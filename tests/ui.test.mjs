@@ -22,7 +22,7 @@ test("guide walks through the whole demo and ends",()=>{
     assert.equal(nextStep(s).waiting,false);step=nextStep(s);
     follow(s,step);
   }
-  assert.ok(s.engines.every(e=>e.phase==="idle")&&!s.externalPower&&!s.apuMaster&&s.ir.every(Boolean));
+  assert.ok(s.engines.every(e=>e.phase==="idle")&&!s.externalPower&&!s.apuMaster&&s.ir.every(mode=>mode===1));
 });
 test("clock text and Taipei time",()=>{
   assert.equal(clockText(17.5),"17:30");assert.equal(clockText(24),"00:00");assert.equal(clockText(0),"00:00");

@@ -4,7 +4,7 @@
 import {hasAc} from "./electrical-logic.mjs";
 import {adjustFcu, toggleFlightDirector} from "./fcu-logic.mjs";
 import {FLAP_POSITIONS, SPEED_BRAKE_POSITIONS, flapsInPlace, slatsInPlace, selectFlaps, selectSpeedBrake} from "./flight-controls-logic.mjs";
-import {NONE, OFF, ON, onOff, glareshieldButton, turning, encoder, guarded, multiPosition} from "./controls-kit.mjs";
+import {NONE, onOff, glareshieldButton, encoder, immovable, multiPosition, twoPosition} from "./controls-kit.mjs";
 
 // `target` is the state field the knob selects and `step` what one detent adds.
 const fcuKnob = (id, label, target, step, name, help) => ({
@@ -16,7 +16,7 @@ const fcuKnob = (id, label, target, step, name, help) => ({
 const flightDirector = index => {
   const id = "fd" + (index + 1), label = "FD " + (index + 1);
   return {
-    id, label, group: "misc", views: ["fcu", index ? "firstOfficer" : "captain"],
+    id, label, group: "misc", place: [2, 1 + index], views: ["fcu", index ? "firstOfficer" : "captain"],
     help: "在" + (index ? "副駕駛" : "機長") + "的主飛行顯示器顯示飛行指引；目前沒有接上飛行物理。",
     operate: s => toggleFlightDirector(s, index),
     sound: "fcu", motion: glareshieldButton(), active: s => s.fd[index],
@@ -34,11 +34,10 @@ function toggleParkingBrake(s) {
 
 export const FLIGHT_CONTROLS = [
   {
-    id: "ParkBrk", label: "PARK BRK", group: "misc", views: ["aftPedestal"],
+    ...twoPosition({id: "ParkBrk", isOn: s => s.parkingBrake, toggle: toggleParkingBrake, kind: "handle", stops: [0, -90]}),
+    label: "PARK BRK", group: "misc", place: [1, 2], views: ["aftPedestal"],
     help: "設定或放開停留煞車。",
-    operate: toggleParkingBrake,
-    sound: "lever", motion: turning("lever", [-90, 0], s => s.parkingBrake ? -90 : 0),
-    legend: s => s.parkingBrake ? ON : OFF,
+    sound: "lever",
     stateText: s => s.parkingBrake ? "已設定" : "已放開"
   },
   fcuKnob("spd-sel", "FCU SPD", "speed", 1, "速度", "選定目標速度，這是設定值，不是飛機的實際速度。"),
@@ -65,23 +64,29 @@ const thrustLever = index => {
     parts: ["thr_" + side + "_button"],
     help: "推力手柄固定在慢車，因為飛機停在輪擋前，加推力與滑行尚未實作。",
     operate: () => "推力手柄固定在慢車；加推力與滑行尚未實作",
-    sound: "lever", motion: guarded()
+    sound: "lever", motion: immovable()
   };
 };
 
 export const LEVER_CONTROLS = [
   {
-    ...multiPosition({id: "FlapsLever", positions: FLAP_POSITIONS, position: s => s.flapLever, select: selectFlaps}),
-    label: "FLAPS", group: "hyd", views: ["pedestal", "aftPedestal"], parts: ["FlapsLever_low"],
+    ...multiPosition({
+      id: "FlapsLever", positions: FLAP_POSITIONS, position: s => s.flapLever, select: selectFlaps,
+      kind: "lever", stops: FLAP_POSITIONS.map((_, i) => -FLAP_LEVER_STEP * i)
+    }),
+    label: "FLAPS", group: "hyd", place: [3, 2], views: ["pedestal", "aftPedestal"], parts: ["FlapsLever_low"],
     help: "選擇襟翼與縫翼的位置；翼面要有液壓才會動，全程約半分鐘。",
-    sound: "lever", motion: turning("lever", [-4 * FLAP_LEVER_STEP, 0], s => -FLAP_LEVER_STEP * s.flapLever),
+    sound: "lever",
     stateText: s => FLAP_POSITIONS[s.flapLever] + (surfacesInPlace(s) ? "" : "（未到位）")
   },
   {
-    ...multiPosition({id: "SpdBrk", positions: SPEED_BRAKE_POSITIONS, position: speedBrakeIndex, select: selectSpeedBrake}),
-    label: "SPEED BRK", group: "hyd", views: ["pedestal", "aftPedestal"],
+    ...multiPosition({
+      id: "SpdBrk", positions: SPEED_BRAKE_POSITIONS, position: speedBrakeIndex, select: selectSpeedBrake,
+      kind: "lever", stops: SPEED_BRAKE_POSITIONS.map((_, i, all) => -SPEED_BRAKE_TRAVEL * i / (all.length - 1))
+    }),
+    label: "SPEED BRK", group: "hyd", place: [3, 1], views: ["pedestal", "aftPedestal"],
     help: "升起機翼上方的擾流板；沒有液壓時手柄會動，擾流板不會動。",
-    sound: "lever", motion: turning("lever", [-SPEED_BRAKE_TRAVEL, 0], s => -SPEED_BRAKE_TRAVEL * s.speedBrakeLever)
+    sound: "lever"
   },
   thrustLever(0), thrustLever(1)
 ];

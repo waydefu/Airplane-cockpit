@@ -49,13 +49,14 @@
 | `sim.mjs` | 初始狀態、`operate`、`advance`、狀態摘要 |
 | `electrical-logic.mjs`、`apu-logic.mjs`、`bleed-logic.mjs`、`engine-logic.mjs` | 電力、APU、引氣、引擎的規則 |
 | `hydraulic-logic.mjs`、`flight-controls-logic.mjs`、`fuel-logic.mjs`、`doors-logic.mjs` | 液壓、襟翼與擾流板、燃油、艙門的規則 |
+| `inertial-logic.mjs` | 三組 ADIRS 旋鈕的位置，以及各位置提供哪些資料 |
 | `lighting-logic.mjs`、`exterior-lights-logic.mjs`、`fcu-logic.mjs` | 座艙燈光、外部燈光與雨刷、FCU 目標值的規則 |
 | `rates-logic.mjs` | 隨時間變化的共用算式 |
 | `controls.mjs` | 控制器登記表與查詢函式 |
 | `controls-power.mjs`、`controls-engine.mjs`、`controls-hydraulic.mjs`、`controls-fuel.mjs` | 電力與引氣、引擎、液壓、燃油控制器的資料 |
 | `controls-flight.mjs`、`controls-lights.mjs`、`controls-exterior-lights.mjs`、`controls-ecam.mjs` | FCU 與手柄、座艙燈光、外部燈光、ECAM 按鍵的資料 |
 | `controls-kit.mjs` | 控制器資料共用的動作與燈號寫法 |
-| `control-panel.mjs` | 依登記表產生手機的「系統」面板 |
+| `control-panel.mjs`、`panel-shapes-logic.mjs` | 依登記表產生手機的「系統」面板；每種控制器的外形、位置名稱的擺放 |
 | `ui.mjs`、`guide.mjs` | 介面元件；燈號文字與逐步引導的步驟表 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
@@ -99,12 +100,13 @@
    | `views` | 看得到它的視角，最適合的放第一個 |
    | `operate(state, direction)` | 呼叫系統規則，回傳給使用者看的句子 |
    | `sound` | `audio.mjs` 的 `SAMPLES` 名稱 |
-   | `motion` | 用 `controls-kit.mjs` 的 `overheadButton()`、`glareshieldButton()`、`turning()`、`encoder()` 或 `guarded()` |
+   | `motion` | 按鍵用 `controls-kit.mjs` 的 `overheadButton()` 或 `glareshieldButton()`，選擇目標值的旋鈕用 `encoder()`，推不動的手柄用 `immovable()`；有段位的控制器由下面的 `multiPosition()` 產生 |
    | `group`、`panelLabel` | 手機面板的分頁和短名稱；省略 `group` 就只能在 3D 操作 |
-   | `legend(state)`、`stateText(state)` | 面板按鈕的燈號；白話狀態 |
+   | `place` | `[列, 欄]`，控制器在分頁底板上的格子，共三欄。登記表的順序和駕駛艙的左右次序不同時才需要；同一分頁要嘛全部寫，要嘛全部不寫 |
+   | `legend(state)`、`stateText(state)` | 按鍵的燈號（只有按鍵有燈）；白話狀態 |
    | `lamps` | `{燈號部件: state => 是否亮起}` |
    | `active(state)`、`releasedBySystem(state)` | 按鍵是否按入；是否由系統自動彈出 |
-   | `positions`、`position(state)`、`select(state, index)` | 固定段位的手柄或旋鈕，用 `multiPosition()` 產生；手機面板為每個位置各做一個按鈕 |
+   | `positions`、`position(state)`、`select(state, index)` | 有固定段位的控制器，包括只有開和關的。用 `multiPosition()` 或 `twoPosition()` 產生，並寫明 `kind`（種類）與 `stops`（每個位置在 3D 模型中的角度） |
    | `target`、`step`、`stepper` | 只用於選擇目標值的旋鈕 |
    | `parts` | 名稱不是「`id` 加短字尾」、但屬於它的部件 |
    | `unavailable` | 功能尚未實作；`help` 和訊息都必須寫明「尚未實作」 |
@@ -113,6 +115,25 @@
 4. 規則寫在對應的 `*-logic.mjs`，不要寫在表裡。
 5. 重建模型，讓這個部件可以活動：`node scripts/rebuild-models.mjs cockpit hashes`（見「重建素材」）。重建之前先標 `awaitsModel: true`；重建後 `verify-assets.sh` 會要求移除它。
 6. 執行測試。`tests/controls.test.mjs` 會檢查每一筆資料，`tests/browser-controls.mjs` 會在瀏覽器裡真的點它。**不需要**修改 `index.html`、`feedback.mjs`、`audio.mjs` 或測試清單。
+
+### 種類決定外形
+
+手機面板畫成什麼，只看登記表的 `motion.kind`；不要在 `control-panel.mjs` 或 `styles.css` 為單一控制器寫例外。
+
+| `kind` | 真機上是什麼 | 面板畫成 |
+| --- | --- | --- |
+| `button` | 按鍵 | 方形按鍵與燈號；沒亮就是黑的。`overheadButton({cover: true})` 表示真機有護蓋 |
+| `knob` | 有固定位置的旋鈕 | 圓旋鈕，指標轉到 3D 模型的角度，位置名稱在周圍 |
+| `handle` | 轉動的拉柄（停機煞車） | 同上，換成拉柄的外形 |
+| `dimmer` | 亮度旋鈕，有兩個止點 | 旋鈕、百分比、− 與 + |
+| `encoder` | 可以一直轉、只選擇目標值的旋鈕 | 數字窗、旋鈕、− 與 + |
+| `switch` | 兩段或三段的撥動開關 | 小撥桿，名稱在每個位置旁 |
+| `lever` | 沿著槽移動的手柄 | 直槽與手柄，名稱在每個位置旁 |
+
+- 位置的次序是固定的：旋鈕與拉柄依**順時針**列出，撥動開關與手柄由**前到後**列出。頂板的後方在上，操縱台的前方在上，面板才會和真機同方向。
+- 點名稱直接到那個位置；點旋鈕或撥桿本身是下一個位置，到底就往回。
+- 每個可點的元件都帶 `data-control`，名稱另有 `data-position`。要選到控制器本身，用 `[data-control="…"]:not([data-position])`，瀏覽器測試用 `browser-kit.mjs` 的 `controlIn()`。
+- `tests/panel-shapes.test.mjs` 拿登記表和出貨的 3D 模型核對種類、方向與次序；新的 `kind` 必須同時有外形、觸覺回饋與說明。
 
 `cockpit.opt.json` 裡轉軸的順序就是登記表的順序，調整順序也需要重建模型。
 

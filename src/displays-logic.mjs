@@ -4,6 +4,7 @@
 // positions) were read from public descriptions and re-drawn; no image, font or code from another simulator or Airbus.
 // Convention: an amber XX is a value this demonstrator does not know or simulate. It is never replaced by a guess.
 import {busSource,hasAc} from "./electrical-logic.mjs";
+import {irAttitude,irMode,irNavigates} from "./inertial-logic.mjs";
 import {COLORS,createPen} from "./displays-pen-logic.mjs";
 import {EWD_FIELDS,ewdModel,paintEwd} from "./displays-ewd-logic.mjs";
 import {sdFields,sdModel,sdPage,paintSd} from "./displays-sd-logic.mjs";
@@ -21,7 +22,10 @@ const finite=v=>typeof v==="number"&&Number.isFinite(v);
 /** The source of the captain's side; the other side when AC 1 is dead. */
 export const acSource=s=>busSource(s,0)||busSource(s,1);
 const SOURCE_NAMES={GEN1:"ENG GEN 1",GEN2:"ENG GEN 2",EXT:"EXT PWR",APU:"APU GEN"};
-export const irFor=(s,side)=>!!(hasAc(s)&&s.ir&&s.ir[side==="fo"?1:0]);
+/** The unit that feeds a side. IR 3 is the spare; the switching to it is not simulated. */
+const unitOf=side=>side==="fo"?1:0;
+/** Its mode: OFF, NAV or ATT. */
+export const irFor=(s,side)=>irMode(s,unitOf(side));
 const heading=s=>finite(s.scene?.headingDeg)?wrap(Math.round(s.scene.headingDeg)):null;
 const elevation=s=>finite(s.scene?.elevationFt)?Math.round(s.scene.elevationFt):null;
 /**
@@ -35,13 +39,14 @@ export function syncInputs(buf,kind,s,side="capt",holdApu=false){
   put(on);
   if(on)switch(kind){
     case "PFD":{
-      const ir=irFor(s,side);
-      put(!!s.fd[0]);put(!!s.fd[1]);put(ir);
-      if(ir){put(s.speed);put(s.heading);put(s.altitude);put(heading(s));put(elevation(s));}
+      const mode=irFor(s,side);
+      put(!!s.fd[0]);put(!!s.fd[1]);put(mode);
+      if(mode!=="OFF"){put(s.speed);put(s.altitude);put(elevation(s));}
+      if(mode==="NAV"){put(s.heading);put(heading(s));}
       break;}
     case "ND":{
-      const ir=irFor(s,side);
-      put(ir);if(ir){put(s.heading);put(heading(s));}
+      const mode=irFor(s,side);
+      put(mode);if(mode==="NAV"){put(s.heading);put(heading(s));}
       break;}
     case "EWD":
       for(const field of EWD_FIELDS)put(field[1](s));
@@ -52,7 +57,7 @@ export function syncInputs(buf,kind,s,side="capt",holdApu=false){
       for(const field of sdFields(page))put(field[1](s));
       break;}
     default:
-      put(acSource(s));put(!!s.ir[0]);put(!!s.ir[1]);put(!!s.ir[2]);
+      put(acSource(s));for(let n=0;n<s.ir.length;n++)put(s.ir[n]);
   }
   if(buf.length!==i){buf.length=i;changed=true;}
   return changed;
@@ -60,18 +65,19 @@ export function syncInputs(buf,kind,s,side="capt",holdApu=false){
 /** Everything that will be shown, as plain data. Built only when a repaint is due. */
 export function displayModel(kind,s,side="capt",holdApu=false){
   if(!hasAc(s))return {kind,on:false};
-  const ir=irFor(s,side),hdg=ir?heading(s):null,alt=ir?elevation(s):null;
+  // ATT: attitude and air data go on. The heading stays flagged until the crew enters one, which is not implemented.
+  const unit=unitOf(side),ir=irAttitude(s,unit),nav=irNavigates(s,unit),hdg=nav?heading(s):null,alt=ir?elevation(s):null;
   switch(kind){
     case "PFD":return {kind,on:true,
       fd:s.fd[0]||s.fd[1]?(s.fd[0]?"1":"-")+" FD "+(s.fd[1]?"2":"-"):"",
       flags:{SPD:!ir,ATT:!ir,ALT:alt===null,"V/S":!ir,HDG:hdg===null},
       airspeed:ir?30:null,pitch:0,roll:0,altitude:alt,verticalSpeed:ir?0:null,heading:hdg,
       selected:ir?{speed:s.speed,heading:s.heading,altitude:s.altitude}:null};
-    case "ND":return {kind,on:true,flags:{HDG:hdg===null},heading:hdg,groundSpeed:ir?0:null,
+    case "ND":return {kind,on:true,flags:{HDG:hdg===null},heading:hdg,groundSpeed:nav?0:null,noHeadingEntry:ir&&!nav,
       selectedHeading:hdg===null?null:s.heading,map:"MAP NOT AVAIL"};
     case "EWD":return {kind,on:true,...ewdModel(s)};
     case "ECAM":return {kind,on:true,...sdModel(s,holdApu)};
-    default:return {kind:"MCDU",on:true,source:SOURCE_NAMES[acSource(s)],ir:[!!s.ir[0],!!s.ir[1],!!s.ir[2]]};
+    default:return {kind:"MCDU",on:true,source:SOURCE_NAMES[acSource(s)],ir:s.ir.map((_,i)=>irMode(s,i))};
   }
 }
 
@@ -216,6 +222,7 @@ function nd(p,m){
   if(!m.flags.HDG){line(C.yellow,4.5,cx,cy-15,cx,cy+25);line(C.yellow,4.5,cx-20,cy,cx+20,cy);line(C.yellow,4.5,cx-9,cy+19,cx+9,cy+19);}
   text(m.map,cx,m.flags.HDG?236:274,19,C.red,.5);
   p.zh("FMS 地圖未實作",cx,m.flags.HDG?266:300,15,C.amber,"center");
+  if(m.noHeadingEntry)p.zh("ATT 模式：航向輸入未實作",cx,136,15,C.amber,"center");
   p.mark();
 }
 
@@ -229,8 +236,8 @@ function mcdu(p,m){
   line(C.grey,1.5,x0,246,x1,246);
   text("SIM STATUS",x0,264,13,C.white);
   text("AC",x0,292,17,C.white);text(m.source,x1,292,17,C.green,1);
-  m.ir.forEach((on,i)=>{const y=322+i*27;text("ADIRS "+(i+1),x0,y,17,C.white);text(on?"NAV":"OFF",x1,y,17,on?C.green:C.white,1);});
-  zh("ADIRS 為簡化模擬，無對準程序",x0,404,15,C.dim);
+  m.ir.forEach((mode,i)=>{const y=322+i*27;text("ADIRS "+(i+1),x0,y,17,C.white);text(mode,x1,y,17,mode==="NAV"?C.green:C.white,1);});
+  zh(m.ir.includes("ATT")?"ATT 的航向輸入未實作，只有姿態":"ADIRS 為簡化模擬，無對準程序",x0,404,15,m.ir.includes("ATT")?C.amber:C.dim);
   line(C.grey,1.5,x0,424,x1,424);
   zh("MCDU 按鍵未接入，無法輸入航路",256,454,20,C.amber,"center");
   p.mark();

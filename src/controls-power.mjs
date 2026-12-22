@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Control tables: batteries, ground power, APU and inertial selectors; engine generators; bleed air and packs.
-import {hasAc, hasDc, toggleBattery, toggleExternalPower, toggleApuGenerator,
+import {hasDc, toggleBattery, toggleExternalPower, toggleApuGenerator,
   generatorOnline, toggleGenerator, toggleBusTie} from "./electrical-logic.mjs";
 import {CROSS_BLEED_POSITIONS, packFlowing, selectCrossBleed, toggleEngineBleed, togglePack} from "./bleed-logic.mjs";
 import {toggleApuMaster, startApu, toggleApuBleed, apuStartPercent} from "./apu-logic.mjs";
-import {NONE, OFF, ON, AVAIL, FAULT, onOff, overheadButton, turning, multiPosition} from "./controls-kit.mjs";
+import {IR_POSITIONS, irMode, selectInertial} from "./inertial-logic.mjs";
+import {NONE, OFF, ON, AVAIL, FAULT, onOff, overheadButton, multiPosition} from "./controls-kit.mjs";
 
 const battery = index => {
   const id = "BatteryBtn" + (index + 1), label = "BAT " + (index + 1);
@@ -19,18 +20,17 @@ const battery = index => {
   };
 };
 
-// s.ir 是旋鈕的機械位置，沒有電也能轉；慣性資料是否有效另外看供電。
-function turnInertial(s, index) {
-  s.ir[index] = !s.ir[index];
-  return "ADIRS " + (index + 1) + " → " + (s.ir[index] ? "NAV（示意）" : "OFF") + (s.ir[index] && !hasAc(s) ? "（無 AC 電源，尚未運作）" : "");
-}
+const IR_STATES = {OFF: "關閉", NAV: "導航", ATT: "只有姿態"};
 const inertial = index => ({
-  id: "IR" + (index + 1) + "ModeKnb", label: "ADIRS " + (index + 1), group: "irs", panelLabel: "IR " + (index + 1), views: ["overhead"],
-  help: "選擇第 " + (index + 1) + " 組慣性系統的模式，轉到 NAV 後立即可用，本模擬沒有對準程序。",
-  operate: s => turnInertial(s, index),
-  sound: "switch", motion: turning("knob", [-35, 0], s => s.ir[index] ? 0 : -35),
-  legend: s => s.ir[index] ? {text: "NAV", tone: "white"} : OFF,
-  stateText: s => s.ir[index] ? (hasAc(s) ? "導航" : "等待供電") : "關閉"
+  ...multiPosition({
+    id: "IR" + (index + 1) + "ModeKnb", positions: IR_POSITIONS, position: s => s.ir[index],
+    select: (s, position) => selectInertial(s, index, position), kind: "knob", stops: [-35, 0, 35]
+  }),
+  label: "ADIRS " + (index + 1), group: "irs", panelLabel: "IR " + (index + 1), views: ["overhead"],
+  place: [1, [1, 3, 2][index]], // on the aircraft IR 3 sits between 1 and 2
+  help: "選擇第 " + (index + 1) + " 組慣性系統的模式：NAV 提供全部資料，ATT 沒有航向與位置；本模擬沒有對準程序。",
+  sound: "switch",
+  stateText: s => s.ir[index] && irMode(s, index) === "OFF" ? "等待供電" : IR_STATES[irMode(s, index)]
 });
 
 export const POWER_CONTROLS = [
@@ -118,7 +118,7 @@ const offLamp = (id, isOn) => ({[id + "2O"]: s => hasDc(s) && !isOn(s)});
 const engineBleed = index => {
   const id = "Eng" + (index + 1) + "BleedBtn", isOn = s => s.engineBleeds[index];
   return {
-    id, label: "ENG " + (index + 1) + " BLEED", panelLabel: "ENG " + (index + 1) + " BLD", group: "eng", views: ["apu", "overhead"],
+    id, label: "ENG " + (index + 1) + " BLEED", panelLabel: "ENG " + (index + 1) + " BLD", group: "eng", place: [2, 1 + 2 * index], views: ["apu", "overhead"],
     help: "讓 " + (index + 1) + " 號引擎供應壓縮空氣，用於空調或啟動另一具引擎。",
     operate: s => toggleEngineBleed(s, index),
     sound: "button", motion: overheadButton(), active: isOn,
@@ -130,7 +130,7 @@ const engineBleed = index => {
 const pack = index => {
   const id = "ACPack" + (index + 1) + "Btn", isOn = s => s.packs[index];
   return {
-    id, label: "PACK " + (index + 1), group: "eng", views: ["apu", "overhead"],
+    id, label: "PACK " + (index + 1), group: "eng", place: [3, 1 + 2 * index], views: ["apu", "overhead"],
     help: "開關 " + (index + 1) + " 號空調組件；引擎啟動時會自動暫停，把空氣讓給起動機。",
     operate: s => togglePack(s, index),
     sound: "button", motion: overheadButton(), active: isOn,
@@ -143,10 +143,13 @@ const pack = index => {
 export const BLEED_CONTROLS = [
   engineBleed(0), engineBleed(1),
   {
-    ...multiPosition({id: "XbleedKnb", positions: CROSS_BLEED_POSITIONS, position: s => s.crossBleed, select: selectCrossBleed}),
-    label: "X BLEED", group: "eng", views: ["apu", "overhead"],
+    ...multiPosition({
+      id: "XbleedKnb", positions: CROSS_BLEED_POSITIONS, position: s => s.crossBleed, select: selectCrossBleed,
+      kind: "knob", stops: [-50, 0, 50]
+    }),
+    label: "X BLEED", group: "eng", place: [2, 2], views: ["apu", "overhead"],
     help: "連接左右引氣管路；用一具運轉中的引擎啟動另一具時要轉到 OPEN。",
-    sound: "switch", motion: turning("knob", [-50, 50], s => (s.crossBleed - 1) * 50)
+    sound: "switch"
   },
   pack(0), pack(1)
 ];

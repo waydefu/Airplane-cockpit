@@ -4,7 +4,9 @@ import {hasAc, hasDc} from "./electrical-logic.mjs";
 
 export const DOME_POSITIONS = Object.freeze(["OFF", "DIM", "BRT"]);
 export const ANNUNCIATOR_POSITIONS = Object.freeze(["DIM", "BRT", "TEST"]);
-const KNOB_STEPS = 5;
+/** The levels a dimmer knob stops at in this demonstrator; the real one turns freely. */
+export const LIGHT_LEVELS = Object.freeze(["0%", "20%", "40%", "60%", "80%", "100%"]);
+const BRIGHTEST = LIGHT_LEVELS.length - 1;
 
 // 燈光需要供電：頂燈由 DC，整體背光、泛光與告示燈測試由對應匯流排供應（簡化）。
 const DC_LIGHTS = new Set(["flood", "pedestalFlood"]);
@@ -19,23 +21,21 @@ export function effectiveLighting(s) {
   };
 }
 
-const cycle = (value, direction, count) => ((value + (direction < 0 ? -1 : 1)) % count + count) % count;
 const unlit = supplied => supplied ? "" : "（無電源，不會點亮）";
 
-export function turnDome(s, direction) {
-  s.dome = cycle(s.dome, direction, DOME_POSITIONS.length);
-  return "DOME LT → " + DOME_POSITIONS[s.dome] + unlit(hasDc(s));
+export function selectDome(s, position) {
+  s.dome = position;
+  return "DOME LT → " + DOME_POSITIONS[position] + unlit(hasDc(s));
 }
 
-export function turnAnnunciator(s, direction) {
-  s.annunciator = cycle(s.annunciator, direction, ANNUNCIATOR_POSITIONS.length);
-  return "ANN LT → " + ANNUNCIATOR_POSITIONS[s.annunciator] + unlit(hasDc(s));
+export function selectAnnunciator(s, position) {
+  s.annunciator = position;
+  return "ANN LT → " + ANNUNCIATOR_POSITIONS[position] + unlit(hasDc(s));
 }
 
-export const lightPercent = (s, key) => Math.round(s.lights[key] * 100) + "%";
-
-/** `key` is a field of s.lights. The value is the knob position (0–1), not a measured brightness. */
-export function turnLightKnob(s, key, direction, label) {
-  s.lights[key] = cycle(Math.round(s.lights[key] * KNOB_STEPS), direction, KNOB_STEPS + 1) / KNOB_STEPS;
-  return label + " → " + lightPercent(s, key) + unlit(powered(s, key));
+/** `key` is a field of s.lights, which holds knob positions from 0 to 1, not measured brightness. */
+export const lightLevel = (s, key) => Math.round(s.lights[key] * BRIGHTEST);
+export function selectLight(s, key, level, label) {
+  s.lights[key] = level / BRIGHTEST;
+  return label + " → " + LIGHT_LEVELS[level] + unlit(powered(s, key));
 }

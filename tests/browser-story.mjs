@@ -4,13 +4,13 @@
 //   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,mistakes (default: both)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,text,stateOf,skip} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,text,stateOf,controlIn,skip} from "./browser-kit.mjs";
 
 const told=page=>text(page,"targetInfo");
 const rowOf=(page,id)=>page.locator(`[data-service="${id}"] em`);
 async function set(page,tab,id,position){
   await system(page,tab);
-  await page.locator(`[data-control="${id}"]`+(position===undefined?"":`[data-position="${position}"]`)).click();
+  await page.locator(controlIn(id,position)).click();
   return told(page);
 }
 async function call(page,id){await sheet(page,"ground");await page.locator(`[data-service="${id}"]`).click();return told(page);}
@@ -40,7 +40,7 @@ const parts={
     assert.equal(taken,STEPS.length+5); // one step asks for all six fuel pumps
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
     assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING/.test(t)),true);
-    await until(page,async()=>await page.locator('[data-control="FlapsLever"]').first().locator("xpath=../../small").textContent()==="1","flaps in position",60);
+    await until(page,async()=>await stateOf(page,"FlapsLever")==="1","flaps in position",60);
     // Doors stay shut while engines run.
     await sheet(page,"ground");await page.locator('[data-door="cargoFwd"]').click();assert.match(await told(page),/引擎運轉中/);
     // Shutdown: the last generator takes the power with it, but the crew has left the ground cable connected.
@@ -64,7 +64,7 @@ const parts={
     await call(page,"clearance");await until(page,async()=>/已許可/.test(await rowOf(page,"clearance").textContent()),"clearance");
     // Flaps without hydraulic pressure stay where they are; the electric pump moves them on.
     assert.match(await set(page,"hyd","FlapsLever",1),/不會動/);
-    await skip(page,20);const flaps=()=>page.locator('[data-control="FlapsLever"]').first().locator("xpath=../../small").textContent();
+    await skip(page,20);const flaps=()=>stateOf(page,"FlapsLever");
     assert.equal(await flaps(),"1（未到位）");
     // The APU is switched off in the middle of a start.
     await set(page,"apu","APUMasterBtn");await set(page,"apu","APUStartBtn");await skip(page,10);await set(page,"apu","APUBleedBtn");await skip(page,3);

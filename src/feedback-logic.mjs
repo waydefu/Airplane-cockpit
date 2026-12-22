@@ -119,7 +119,7 @@ export function splitLampTriangles(index,uvAt,test=isLampUv){
 }
 
 /** 震動樣式（毫秒）。 */
-export const HAPTICS=Object.freeze({button:12,switch:16,knob:8,encoder:6,lever:24,denied:[8,40,8]});
+export const HAPTICS=Object.freeze({button:12,switch:16,knob:8,dimmer:8,encoder:6,lever:24,handle:24,denied:[8,40,8]});
 export function hapticFor(id){const m=controlById(id)?.motion;return !m?null:m.denied?HAPTICS.denied:HAPTICS[m.kind];}
 
 /** 著色器用的燈光量。白天自發光被日光蓋過，因此降低；master 為 UI 滑桿覆寫（0–1 或 null）。 */

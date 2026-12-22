@@ -3,7 +3,7 @@
 import {hasAc, hasDc} from "./electrical-logic.mjs";
 
 // Position names, index = value in the state.
-export const NAV_LOGO_POSITIONS = Object.freeze(["OFF", "SYS 1", "SYS 2"]);
+export const NAV_LOGO_POSITIONS = Object.freeze(["OFF", "1", "2"]);
 export const STROBE_POSITIONS = Object.freeze(["OFF", "AUTO", "ON"]);
 export const LANDING_POSITIONS = Object.freeze(["RETRACT", "OFF", "ON"]);
 export const NOSE_POSITIONS = Object.freeze(["OFF", "TAXI", "T.O"]);

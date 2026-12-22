@@ -10,7 +10,7 @@ import {KINDS,DISPLAY_SIZE,FO_SPLIT_SIZE,COLORS,displayBytes,syncInputs,displayM
 const scene={headingDeg:97.4,elevationFt:18,timeText:"14:32",icao:"RCSS"};
 const make=(o={})=>({...initialState(),scene,...o});
 const powered=(o={})=>make({externalPower:true,batteries:[true,true],...o});
-const nav=(o={})=>powered({ir:[true,true,true],fd:[true,true],...o});
+const nav=(o={})=>powered({ir:[1,1,1],fd:[true,true],...o});
 // A canvas context that accepts every call.
 const stub=()=>new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});
 function paint(kind,state,side="capt",hold=false){
@@ -44,9 +44,23 @@ test("missing scene data gives flags instead of invented heading or altitude",()
   }
 });
 test("captain and first officer sides follow their own ADIRS",()=>{
-  const s=powered({ir:[true,false,true]});
+  const s=powered({ir:[1,0,1]});
   assert.equal(displayModel("PFD",s,"capt").flags.ATT,false);
   assert.equal(displayModel("PFD",s,"fo").flags.ATT,true);
+});
+test("ATT keeps attitude and air data, but no heading and no ground speed",()=>{
+  const s=nav({ir:[2,1,0],heading:300}),m=displayModel("PFD",s),p=paint("PFD",s),n=paint("ND",s);
+  assert.deepEqual(m.flags,{SPD:false,ATT:false,ALT:false,"V/S":false,HDG:true}); // the vertical speed is then barometric
+  assert.deepEqual([m.airspeed,m.pitch,m.altitude,m.heading,m.verticalSpeed],[30,0,18,null,0]);
+  assert.ok(p.has("HDG",COLORS.red)&&!p.has("ATT"));assert.ok(!p.has("300"),"no target on a scale that is not there");
+  assert.ok(n.has("HDG",COLORS.red)&&n.has("MAP NOT AVAIL",COLORS.red)&&n.has("ATT 模式：航向輸入未實作",COLORS.amber));
+  assert.equal(displayModel("ND",s).groundSpeed,null);
+  assert.equal(displayModel("ND",s,"fo").groundSpeed,0,"the other side has its own unit");assert.ok(!paint("ND",s,"fo").has("HDG",COLORS.red));
+  const list=paint("MCDU",s);assert.ok(list.has("ATT",COLORS.white)&&list.has("NAV",COLORS.green)&&list.has("ATT 的航向輸入未實作，只有姿態"));
+  for(const k of ["PFD","ND","MCDU"]){
+    const buf=[];
+    for(const position of [0,1,2])assert.equal(syncInputs(buf,k,nav({ir:[position,1,1]})),true,k+" is painted again when the knob turns");
+  }
 });
 test("E/WD shows engine values only while the engine computer has power, and lists only real memos",()=>{
   const p=paint("EWD",nav({parkingBrake:true,seatbelts:true}));
@@ -86,7 +100,7 @@ test("SD: DOOR after the start, ELEC by its key, source follows the simulation",
   assert.equal(displayModel("ECAM",elec({externalPower:false,externalConnected:false})).external,false);
 });
 test("MCDU says in Chinese that its functions are not implemented",()=>{
-  const p=paint("MCDU",powered({ir:[true,false,false]}));
+  const p=paint("MCDU",powered({ir:[1,0,0]}));
   assert.equal(p.all.filter(t=>t==="未實作").length,4);
   assert.ok(p.has("NAV",COLORS.green));assert.ok(p.has("EXT PWR",COLORS.green));
 });
