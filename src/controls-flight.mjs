@@ -16,7 +16,7 @@ const fcuKnob = (id, label, target, step, name, help) => ({
 const flightDirector = index => {
   const id = "fd" + (index + 1), label = "FD " + (index + 1);
   return {
-    id, label, group: "misc", views: ["fcu", index ? "firstOfficer" : "captain"],
+    id, label, group: "misc", place: [2, 1 + index], views: ["fcu", index ? "firstOfficer" : "captain"],
     help: "在" + (index ? "副駕駛" : "機長") + "的主飛行顯示器顯示飛行指引；目前沒有接上飛行物理。",
     operate: s => toggleFlightDirector(s, index),
     sound: "fcu", motion: glareshieldButton(), active: s => s.fd[index],
@@ -35,7 +35,7 @@ function toggleParkingBrake(s) {
 export const FLIGHT_CONTROLS = [
   {
     ...twoPosition({id: "ParkBrk", isOn: s => s.parkingBrake, toggle: toggleParkingBrake, kind: "handle", stops: [0, -90]}),
-    label: "PARK BRK", group: "misc", views: ["aftPedestal"],
+    label: "PARK BRK", group: "misc", place: [1, 2], views: ["aftPedestal"],
     help: "設定或放開停留煞車。",
     sound: "lever",
     stateText: s => s.parkingBrake ? "已設定" : "已放開"
@@ -74,7 +74,7 @@ export const LEVER_CONTROLS = [
       id: "FlapsLever", positions: FLAP_POSITIONS, position: s => s.flapLever, select: selectFlaps,
       kind: "lever", stops: FLAP_POSITIONS.map((_, i) => -FLAP_LEVER_STEP * i)
     }),
-    label: "FLAPS", group: "hyd", views: ["pedestal", "aftPedestal"], parts: ["FlapsLever_low"],
+    label: "FLAPS", group: "hyd", place: [3, 2], views: ["pedestal", "aftPedestal"], parts: ["FlapsLever_low"],
     help: "選擇襟翼與縫翼的位置；翼面要有液壓才會動，全程約半分鐘。",
     sound: "lever",
     stateText: s => FLAP_POSITIONS[s.flapLever] + (surfacesInPlace(s) ? "" : "（未到位）")
@@ -84,7 +84,7 @@ export const LEVER_CONTROLS = [
       id: "SpdBrk", positions: SPEED_BRAKE_POSITIONS, position: speedBrakeIndex, select: selectSpeedBrake,
       kind: "lever", stops: SPEED_BRAKE_POSITIONS.map((_, i, all) => -SPEED_BRAKE_TRAVEL * i / (all.length - 1))
     }),
-    label: "SPEED BRK", group: "hyd", views: ["pedestal", "aftPedestal"],
+    label: "SPEED BRK", group: "hyd", place: [3, 1], views: ["pedestal", "aftPedestal"],
     help: "升起機翼上方的擾流板；沒有液壓時手柄會動，擾流板不會動。",
     sound: "lever"
   },

@@ -2,6 +2,7 @@
 // The "系統" sheet: builds its tabs from the control registry, draws every control as what it is in the cockpit (push
 // button, knob, dimmer, switch, lever, handle) and keeps names, pointers and texts current.
 import {CONTROL_GROUPS, controlsOfGroup, legend, stateText} from "./controls.mjs";
+import {hasAc} from "./electrical-logic.mjs";
 import {DIAL, NAME, clockwise, dialPlaces, shapeOf, trackRow} from "./panel-shapes-logic.mjs";
 
 function element(tag, attributes = {}, ...children) {
@@ -26,7 +27,7 @@ const at = (radius, degrees) => {
   return (radius * Math.sin(a)).toFixed(2) + " " + (-radius * Math.cos(a)).toFixed(2);
 };
 const tick = (degrees, from, to) => `M${at(from, degrees)}L${at(to, degrees)}`;
-const RING = 24.5, MARK_END = 29; // radii of the scale around a knob
+const RING = 24.5, MARK_END = 29, OVER_END = 69; // radii of the scale around a knob; the last one ends below the upper name
 const scale = (first, last) => `M${at(RING, first)}A${RING} ${RING} 0 ${last - first > 180 ? 1 : 0} 1 ${at(RING, last)}`;
 const GRIPS = {
   knob: '<rect class="grip" x="-8.5" y="-20.5" width="17" height="41" rx="7"/><path class="groove" d="M0-18V-3"/><path class="mark" d="M0-17V-4"/>',
@@ -82,7 +83,7 @@ function withNames(control, main, names, turn) {
 function dialControl(control) {
   const degrees = control.motion.stops.map(d => clockwise(control.motion, d)), {places, above, below} = dialPlaces(degrees);
   // A name above the others is joined to its place on the scale by a line between them.
-  const lines = scale(degrees[0], degrees.at(-1)) + degrees.map((d, i) => tick(d, RING, places[i].column === "over" ? 50 : MARK_END)).join("");
+  const lines = scale(degrees[0], degrees.at(-1)) + degrees.map((d, i) => tick(d, RING, places[i].column === "over" ? OVER_END : MARK_END)).join("");
   const main = body(control, dial(control.motion.kind, lines));
   const names = places.map((p, i) => positionName(control, i, {"data-column": p.column, style: `--y:${p.y}px;--text:${p.text}px`}));
   const oneWay = places[0].column === "top" ? " one-way" : "";
@@ -132,14 +133,17 @@ function dimmerControl(control) {
 
 /** A knob that only selects a target value: the window above it shows what is selected, never what the aircraft does. */
 function encoderControl(control) {
-  const {target, step, stepper} = control, main = body(control, dial("encoder", ""));
+  const {target, step, stepper} = control, main = body(control, dial("encoder", "")), readout = element("output", {id: target + "Readout"});
   main.el.setAttribute("aria-label", stepper + "旋鈕，按一下加一格");
   const adjust = (delta, sign, word) => button(
     {class: "step", "data-adjust": target, "data-delta": String(delta), "aria-label": stepper + word}, sign);
-  const el = group(control, "encoder", "", element("output", {id: target + "Readout"}), main.el,
+  const el = group(control, "encoder", "", readout, main.el,
     element("div", {class: "steps"}, adjust(-step, "−", "減少"), adjust(step, "+", "增加")));
   setText(main.text, "選定" + stepper);
-  const show = state => { main.moving.style.transform = `rotate(${state[target] / step * 11.25 % 360}deg)`; };
+  const show = state => {
+    main.moving.style.transform = `rotate(${state[target] / step * 11.25 % 360}deg)`;
+    setAttribute(readout, "data-dark", String(!hasAc(state))); // like the FCU of the 3D cockpit
+  };
   return {el, entries: [{id: control.id, button: main.el, show}]};
 }
 
@@ -154,7 +158,11 @@ export function buildControlPanel(tabs, holder) {
   const all = [];
   CONTROL_GROUPS.forEach(({id, title}, index) => {
     tabs.append(button({role: "tab", "data-tab": id, "aria-selected": String(index === 0)}, title));
-    const parts = controlsOfGroup(id).map(control => BUILD[shapeOf(control)](control));
+    const parts = controlsOfGroup(id).map(control => {
+      const part = BUILD[shapeOf(control)](control);
+      if (control.place) part.el.style.gridArea = control.place.join("/"); // row / column
+      return part;
+    });
     const plain = parts.every(part => part.el.classList.contains("korry"));
     holder.append(element("div", {class: plain ? "plate" : "plate mixed", role: "tabpanel", "data-panel": id}, ...parts.map(part => part.el)));
     all.push(...parts.flatMap(part => part.entries));

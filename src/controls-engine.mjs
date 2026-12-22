@@ -34,7 +34,7 @@ const master = (index, id, off) => ({
     id, positions: ["ON", "OFF"], isOn: s => s.engineMasters[index], kind: "lever", stops: [0, off],
     toggle: s => s.engineMasters[index] ? toggleEngineMaster(s, index) : withClearArea(s, index, toggleEngineMaster)
   }),
-  label: "ENG MASTER " + (index + 1), panelLabel: "MASTER " + (index + 1), group: "eng", views: ["aftPedestal", "pedestal"],
+  label: "ENG MASTER " + (index + 1), panelLabel: "MASTER " + (index + 1), group: "eng", place: [1, 1 + 2 * index], views: ["aftPedestal", "pedestal"],
   help: "供油並啟動 " + (index + 1) + " 號引擎；要先有引氣，並把 ENG MODE 轉到 IGN/START。",
   sound: "lever",
   stateText: s => engineState(s, index)
@@ -46,7 +46,7 @@ export const ENGINE_CONTROLS = [
     ...multiPosition({
       id: "eng_mode", positions: ENGINE_MODES, position: s => s.engineMode + 1, select: selectEngineMode, kind: "knob", stops: [-53, 0, 53]
     }),
-    label: "ENG MODE", group: "eng", views: ["aftPedestal", "pedestal"],
+    label: "ENG MODE", group: "eng", place: [1, 2], views: ["aftPedestal", "pedestal"],
     help: "引擎啟動前轉到 IGN/START，兩具都穩定後轉回 NORM。",
     sound: "switch"
   }
@@ -55,7 +55,7 @@ export const ENGINE_CONTROLS = [
 const manualStart = index => {
   const id = "Eng" + (index + 1) + "ManStartBtn";
   return {
-    id, label: "MAN START " + (index + 1), panelLabel: "MAN ST " + (index + 1), group: "eng", views: ["apu", "overhead"],
+    id, label: "MAN START " + (index + 1), panelLabel: "MAN ST " + (index + 1), group: "eng", place: [4, 1 + 2 * index], views: ["apu", "overhead"],
     help: "由人員控制 " + (index + 1) + " 號引擎的起動機，用於手動啟動或只轉動引擎；真機有護蓋，本模擬沒有做。",
     operate: s => s.manualStarts[index] ? toggleManualStart(s, index) : withClearArea(s, index, toggleManualStart),
     sound: "button", motion: overheadButton({cover: true}), active: s => s.manualStarts[index], releasedBySystem: () => true,

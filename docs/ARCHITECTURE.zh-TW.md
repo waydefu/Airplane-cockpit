@@ -102,7 +102,7 @@
    | `sound` | `audio.mjs` 的 `SAMPLES` 名稱 |
    | `motion` | 按鍵用 `controls-kit.mjs` 的 `overheadButton()` 或 `glareshieldButton()`，選擇目標值的旋鈕用 `encoder()`，推不動的手柄用 `immovable()`；有段位的控制器由下面的 `multiPosition()` 產生 |
    | `group`、`panelLabel` | 手機面板的分頁和短名稱；省略 `group` 就只能在 3D 操作 |
-   | `place` | 分頁內的左右順序，只在和登記表順序不同時才寫（例如 IR 1、3、2） |
+   | `place` | `[列, 欄]`，控制器在分頁底板上的格子，共三欄。登記表的順序和駕駛艙的左右次序不同時才需要；同一分頁要嘛全部寫，要嘛全部不寫 |
    | `legend(state)`、`stateText(state)` | 按鍵的燈號（只有按鍵有燈）；白話狀態 |
    | `lamps` | `{燈號部件: state => 是否亮起}` |
    | `active(state)`、`releasedBySystem(state)` | 按鍵是否按入；是否由系統自動彈出 |
@@ -123,7 +123,7 @@
 | `kind` | 真機上是什麼 | 面板畫成 |
 | --- | --- | --- |
 | `button` | 按鍵 | 方形按鍵與燈號；沒亮就是黑的。`overheadButton({cover: true})` 表示真機有護蓋 |
-| `knob` | 有固定位置的旋鈕 | 圓旋鈕，指標轉到真實角度，位置名稱在周圍 |
+| `knob` | 有固定位置的旋鈕 | 圓旋鈕，指標轉到 3D 模型的角度，位置名稱在周圍 |
 | `handle` | 轉動的拉柄（停機煞車） | 同上，換成拉柄的外形 |
 | `dimmer` | 亮度旋鈕，有兩個止點 | 旋鈕、百分比、− 與 + |
 | `encoder` | 可以一直轉、只選擇目標值的旋鈕 | 數字窗、旋鈕、− 與 + |

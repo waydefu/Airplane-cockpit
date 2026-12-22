@@ -27,7 +27,7 @@ const inertial = index => ({
     select: (s, position) => selectInertial(s, index, position), kind: "knob", stops: [-35, 0, 35]
   }),
   label: "ADIRS " + (index + 1), group: "irs", panelLabel: "IR " + (index + 1), views: ["overhead"],
-  place: [1, 3, 2][index], // on the aircraft IR 3 sits between 1 and 2
+  place: [1, [1, 3, 2][index]], // on the aircraft IR 3 sits between 1 and 2
   help: "選擇第 " + (index + 1) + " 組慣性系統的模式：NAV 提供全部資料，ATT 沒有航向與位置；本模擬沒有對準程序。",
   sound: "switch",
   stateText: s => s.ir[index] && irMode(s, index) === "OFF" ? "等待供電" : IR_STATES[irMode(s, index)]
@@ -118,7 +118,7 @@ const offLamp = (id, isOn) => ({[id + "2O"]: s => hasDc(s) && !isOn(s)});
 const engineBleed = index => {
   const id = "Eng" + (index + 1) + "BleedBtn", isOn = s => s.engineBleeds[index];
   return {
-    id, label: "ENG " + (index + 1) + " BLEED", panelLabel: "ENG " + (index + 1) + " BLD", group: "eng", views: ["apu", "overhead"],
+    id, label: "ENG " + (index + 1) + " BLEED", panelLabel: "ENG " + (index + 1) + " BLD", group: "eng", place: [2, 1 + 2 * index], views: ["apu", "overhead"],
     help: "讓 " + (index + 1) + " 號引擎供應壓縮空氣，用於空調或啟動另一具引擎。",
     operate: s => toggleEngineBleed(s, index),
     sound: "button", motion: overheadButton(), active: isOn,
@@ -130,7 +130,7 @@ const engineBleed = index => {
 const pack = index => {
   const id = "ACPack" + (index + 1) + "Btn", isOn = s => s.packs[index];
   return {
-    id, label: "PACK " + (index + 1), group: "eng", views: ["apu", "overhead"],
+    id, label: "PACK " + (index + 1), group: "eng", place: [3, 1 + 2 * index], views: ["apu", "overhead"],
     help: "開關 " + (index + 1) + " 號空調組件；引擎啟動時會自動暫停，把空氣讓給起動機。",
     operate: s => togglePack(s, index),
     sound: "button", motion: overheadButton(), active: isOn,
@@ -147,7 +147,7 @@ export const BLEED_CONTROLS = [
       id: "XbleedKnb", positions: CROSS_BLEED_POSITIONS, position: s => s.crossBleed, select: selectCrossBleed,
       kind: "knob", stops: [-50, 0, 50]
     }),
-    label: "X BLEED", group: "eng", views: ["apu", "overhead"],
+    label: "X BLEED", group: "eng", place: [2, 2], views: ["apu", "overhead"],
     help: "連接左右引氣管路；用一具運轉中的引擎啟動另一具時要轉到 OPEN。",
     sound: "switch"
   },

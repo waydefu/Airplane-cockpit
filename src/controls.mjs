@@ -20,7 +20,8 @@ export const CONTROLS = Object.freeze([
 ].map(entry => Object.freeze(entry)));
 
 /** Tabs of the phone panel, in order. A control appears in the tab named by its `group`; without one it is 3D only.
- * Within a tab the order is that of the list above, except where `place` says how the controls sit on the aircraft. */
+ * Within a tab the order is that of the list above. Where that is not how the controls sit on the aircraft, every control
+ * of the tab has a `place`: [row, column] on the plate, which is three columns wide. */
 export const CONTROL_GROUPS = Object.freeze([
   {id: "elec", title: "電力"}, {id: "apu", title: "APU"}, {id: "irs", title: "慣性"},
   {id: "eng", title: "引擎"}, {id: "hyd", title: "液壓襟翼"}, {id: "fuel", title: "燃油"},
@@ -28,7 +29,8 @@ export const CONTROL_GROUPS = Object.freeze([
   {id: "ecam", title: "ECAM"}, {id: "misc", title: "其他"}
 ]);
 
-export const controlsOfGroup = group => CONTROLS.filter(c => c.group === group).sort((a, b) => (a.place || 0) - (b.place || 0));
+export const controlsOfGroup = group => CONTROLS.filter(c => c.group === group)
+  .sort((a, b) => a.place ? a.place[0] - b.place[0] || a.place[1] - b.place[1] : 0);
 
 const byId = new Map(CONTROLS.map(c => [c.id, c]));
 export const controlById = id => byId.get(id) || null;

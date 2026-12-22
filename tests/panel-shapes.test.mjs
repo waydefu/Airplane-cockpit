@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {CONTROLS,controlById,controlsOfGroup} from "../src/controls.mjs";
+import {CONTROLS,CONTROL_GROUPS,controlById,controlsOfGroup} from "../src/controls.mjs";
 import {KINDS} from "../src/controls-kit.mjs";
 import {initialState,operate,selectPosition} from "../src/sim.mjs";
 import {HAPTICS,axisFor,rotationInto} from "../src/feedback-logic.mjs";
@@ -71,11 +71,35 @@ test("the three ADIRS selectors stand as in the cockpit: 1, 3, 2 from left to ri
     assert.deepEqual(c.positions,IR_POSITIONS);assert.equal(s.ir[c.id[2]-1],2,"the knob sets the unit in its name");
   });
 });
+test("a tab that says how its controls sit says it for all of them, and as in the 3D model",()=>{
+  const rows=group=>Object.values(Object.groupBy(controlsOfGroup(group),c=>c.place[0]));
+  for(const {id} of CONTROL_GROUPS){
+    const shown=controlsOfGroup(id);if(!shown.some(c=>c.place))continue;
+    const cells=shown.map(c=>{assert.equal(c.place?.length,2,c.id+" needs a place, like the others in "+id);return c.place.join();});
+    assert.equal(new Set(cells).size,cells.length,id+": two controls in one cell");
+    assert.ok(shown.every(c=>c.place[0]>=1&&c.place[1]>=1&&c.place[1]<=3),id+": the plate has three columns");
+    for(const row of rows(id))for(let i=1;i<row.length;i++){
+      const [a,b]=[row[i-1],row[i]].map(c=>axisFor(c.id,meta).pivot);
+      // +z is the captain's side. Only neighbours in one row of one panel have an order, not SEAT BELTS and PARK BRK.
+      if(Math.abs(a[0]-b[0])<.04&&Math.abs(a[1]-b[1])<.1)assert.ok(a[2]>b[2],row[i-1].id+" is left of "+row[i].id);
+    }
+  }
+  const names=group=>controlsOfGroup(group).map(c=>c.panelLabel||c.label);
+  assert.deepEqual(names("exterior"),["STROBE","BEACON","WING","NAV & LOGO","TURN OFF","LAND L","LAND R","NOSE","WIPER L","WIPER R"]);
+  assert.deepEqual(names("eng").slice(0,6),["MASTER 1","ENG MODE","MASTER 2","ENG 1 BLD","X BLEED","ENG 2 BLD"]);
+  assert.deepEqual(rows("hyd").at(-1).map(c=>c.label),["SPEED BRK","FLAPS"]);
+});
+test("NAV & LOGO has the marks of the panel, and says in words what they mean",()=>{
+  const c=controlById("NavLogoLtSwtch"),s=initialState();
+  assert.deepEqual(c.positions,["OFF","1","2"]);
+  assert.deepEqual([0,1,2].map(i=>{selectPosition(s,c.id,i);return c.stateText(s);}),["關閉","第 1 組","第 2 組"]);
+});
 test("names around a knob never overlap and keep to their own side",()=>{
   for(const c of ofKind("knob","handle")){
     const degrees=c.motion.stops.map(d=>clockwise(c.motion,d)),{places,above,below}=dialPlaces(degrees),columns={};
     places.forEach((p,i)=>{
       assert.ok(p.y-NAME/2>=-above-8&&p.y+NAME/2<=below+8,c.id+" "+c.positions[i]+" leaves the control");
+      assert.ok(NAME/2-Math.abs(p.text)>=14,c.id+" "+c.positions[i]+": a tap just beside the word would mean another name");
       if(p.column==="left")assert.ok(degrees[i]<0,c.id);
       if(["right","beside"].includes(p.column))assert.ok(degrees[i]>0,c.id);
       (columns[p.column]??=[]).push(p.y);

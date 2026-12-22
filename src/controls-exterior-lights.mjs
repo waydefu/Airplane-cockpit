@@ -6,19 +6,19 @@ import {multiPosition, twoPosition} from "./controls-kit.mjs";
 
 const shared = {group: "exterior", views: ["apu", "overhead"], sound: "switch"};
 // Overhead switches point aft for ON. Angles from a320.flightdeck.xml.
-const threeWay = (id, label, positions, position, select, help, travel = 30) => ({
-  ...shared, ...multiPosition({id, positions, position, select, kind: "switch", stops: [travel, 0, -travel]}), label, help
+const threeWay = (id, label, place, positions, position, select, help, travel = 30) => ({
+  ...shared, ...multiPosition({id, positions, position, select, kind: "switch", stops: [travel, 0, -travel]}), label, place, help
 });
-const twoWay = (id, label, field, help) => ({
-  ...shared, label, help,
+const twoWay = (id, label, place, field, help) => ({
+  ...shared, label, place, help,
   ...twoPosition({
     id, isOn: s => s.exteriorLights[field], toggle: s => toggleExteriorLight(s, field, label), kind: "switch", stops: [30, -30]
   })
 });
-const landing = (id, label, side) => threeWay(id, label, LANDING_POSITIONS,
+const landing = (id, label, side) => threeWay(id, label, [3, 1 + side], LANDING_POSITIONS,
   s => s.exteriorLights.landing[side], (s, position) => selectLanding(s, side, position), (side ? "右" : "左") + "側落地燈：收起、放出不亮，或放出並點亮。");
 const wiper = (id, label, side) => ({
-  ...shared, label,
+  ...shared, label, place: [4, 1 + side],
   ...multiPosition({
     id, positions: WIPER_POSITIONS, position: s => s.wipers[side],
     select: (s, position) => selectWiper(s, side, position), kind: "knob", stops: [0, 65, 130]
@@ -27,11 +27,12 @@ const wiper = (id, label, side) => ({
 });
 
 export const EXTERIOR_LIGHT_CONTROLS = [
-  threeWay("StrobeLtSwtch", "STROBE", STROBE_POSITIONS, s => s.exteriorLights.strobe, selectStrobe, "翼尖白色閃光燈；自動位置要離地後才會閃。"),
-  twoWay("WingLtSwtch", "WING", "wing", "照亮機翼前緣，方便檢查結冰。"),
-  threeWay("NavLogoLtSwtch", "NAV & LOGO", NAV_LOGO_POSITIONS, s => s.exteriorLights.navLogo, selectNavLogo, "左紅右綠的航行燈與垂直尾翼照明，兩個位置各用一組燈。", 35),
-  {...twoWay("TurnoffLtSwtch", "RWY TURN OFF", "turnoff", "照亮機頭兩側的地面，轉彎時使用。"), panelLabel: "TURN OFF"},
+  threeWay("StrobeLtSwtch", "STROBE", [1, 1], STROBE_POSITIONS, s => s.exteriorLights.strobe, selectStrobe, "翼尖白色閃光燈；自動位置要離地後才會閃。"),
+  twoWay("WingLtSwtch", "WING", [1, 3], "wing", "照亮機翼前緣，方便檢查結冰。"),
+  {...threeWay("NavLogoLtSwtch", "NAV & LOGO", [2, 1], NAV_LOGO_POSITIONS, s => s.exteriorLights.navLogo, selectNavLogo, "左紅右綠的航行燈與垂直尾翼照明；1 和 2 各用一組燈，亮起來一樣。", 35),
+    stateText: s => ["關閉", "第 1 組", "第 2 組"][s.exteriorLights.navLogo]},
+  {...twoWay("TurnoffLtSwtch", "RWY TURN OFF", [2, 2], "turnoff", "照亮機頭兩側的地面，轉彎時使用。"), panelLabel: "TURN OFF"},
   landing("LandingLtSwtch", "LAND L", 0), landing("LandingLtRSwtch", "LAND R", 1),
-  threeWay("NoseLtSwtch", "NOSE", NOSE_POSITIONS, s => s.exteriorLights.nose, selectNose, "鼻輪支柱上的滑行燈與起飛燈。"),
+  threeWay("NoseLtSwtch", "NOSE", [3, 3], NOSE_POSITIONS, s => s.exteriorLights.nose, selectNose, "鼻輪支柱上的滑行燈與起飛燈。"),
   wiper("LeftWiperKnb", "WIPER L", 0), wiper("RightWiperKnb", "WIPER R", 1)
 ];

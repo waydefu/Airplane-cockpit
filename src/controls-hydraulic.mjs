@@ -15,7 +15,7 @@ const normallyOn = (id, isOn) => ({
 
 const enginePump = (id, colour, index) => ({
   ...normallyOn(id, s => s.hydraulics.enginePumps[colour]),
-  label: "ENG " + (index + 1) + " PUMP", panelLabel: "ENG " + (index + 1) + (index ? " 黃" : " 綠"),
+  place: index ? [2, 1] : [1, 1], label: "ENG " + (index + 1) + " PUMP", panelLabel: "ENG " + (index + 1) + (index ? " 黃" : " 綠"),
   help: "讓 " + (index + 1) + " 號引擎帶動" + (index ? "黃" : "綠") + "色液壓系統的泵。",
   operate: s => toggleEnginePump(s, colour),
   stateText: s => !s.hydraulics.enginePumps[colour] ? "關閉" : engineRunning(s, index) ? "運轉中" : "引擎未轉"
@@ -25,7 +25,7 @@ export const HYDRAULIC_CONTROLS = [
   enginePump("GreenEngPump2", "green", 0),
   {
     ...normallyOn("BlueElecPump", s => s.hydraulics.bluePump),
-    label: "BLUE ELEC PUMP", panelLabel: "ELEC 藍",
+    place: [1, 2], label: "BLUE ELEC PUMP", panelLabel: "ELEC 藍",
     motion: overheadButton({cover: true}),
     help: "藍色液壓系統的電動泵；在自動位置時，任一引擎運轉就會啟動；真機有護蓋，本模擬沒有做。",
     operate: toggleBluePump,
@@ -33,7 +33,7 @@ export const HYDRAULIC_CONTROLS = [
   },
   enginePump("YellowEngPump", "yellow", 1),
   {
-    ...shared, id: "YellowElecPump", label: "YELLOW ELEC PUMP", panelLabel: "ELEC 黃",
+    ...shared, id: "YellowElecPump", place: [2, 2], label: "YELLOW ELEC PUMP", panelLabel: "ELEC 黃",
     help: "用電動泵為黃色液壓系統加壓，引擎沒開時也能放襟翼。",
     operate: toggleYellowPump, active: s => s.hydraulics.yellowElecPump,
     legend: s => s.hydraulics.yellowElecPump ? {...ON, tone: "white"} : NONE,
@@ -42,7 +42,7 @@ export const HYDRAULIC_CONTROLS = [
   },
   {
     ...normallyOn("PTU2", s => s.hydraulics.ptu),
-    label: "PTU", help: "動力傳輸裝置：用黃色或綠色系統的壓力，推動另一個系統。",
+    place: [1, 3], label: "PTU", help: "動力傳輸裝置：用黃色或綠色系統的壓力，推動另一個系統。",
     operate: togglePtu,
     stateText: s => !s.hydraulics.ptu ? "關閉" : s.hydraulics.ptuRunning ? "運轉中" : "自動"
   }

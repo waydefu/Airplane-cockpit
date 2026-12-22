@@ -68,6 +68,40 @@ async function clickInPanel(page,control){
   await page.locator(controlIn(control.id)).click();
   return {got:await answer(page),expected:control.label+"："+operate(state,control.id)};
 }
+// The panel must also be right between the taps: at the size of the layout and, for phones, upright, on its side and small.
+const PANEL_SIZES={desktop:[[1280,800]],phone:[[412,780],[870,380],[360,640]]};
+/** What is wrong with the drawn panel: touch areas, buttons larger than what is drawn, names that touch something. */
+const panelFaults=page=>page.evaluate(async()=>{
+  const bad=[],box=e=>e.getBoundingClientRect(),middle=r=>[(r.left+r.right)/2,(r.top+r.bottom)/2],round=n=>n.toFixed(1);
+  const apart=(a,b)=>Math.max(a.left-b.right,b.left-a.right,a.top-b.bottom,b.top-a.bottom);
+  for(const tab of document.querySelectorAll("[data-tab]")){
+    tab.click();const plate=document.querySelector(`[data-panel="${tab.dataset.tab}"]`);
+    for(const el of plate.querySelectorAll("button")){
+      const r=box(el),what=[tab.dataset.tab,el.dataset.control||el.dataset.turn||el.dataset.adjust,el.textContent].join(" ");
+      if(r.width<44||r.height<44)bad.push(what+": smaller than 44 px");
+      if(el.matches(".korry")&&r.bottom-box(el.lastElementChild).bottom>2)bad.push(what+": "+round(r.bottom-box(el.lastElementChild).bottom)+" px of empty plate press it");
+    }
+    for(const control of plate.querySelectorAll(".control:has(.name)")){
+      const words=[...control.querySelectorAll(".name span")],knob=control.matches(".dial")&&control.querySelector(".body .base");
+      for(const [i,word] of words.entries()){
+        const name=word.parentElement,what=[tab.dataset.tab,name.dataset.control,word.textContent].join(" ");
+        name.scrollIntoView({block:"center"});
+        const w=box(word),[x,y]=middle(w),edge=Math.min(w.left-box(plate).left,box(plate).right-w.right);
+        if(edge<8)bad.push(what+": "+round(edge)+" px from the edge of the plate");
+        // A finger that lands a little beside the middle of the word still means this word.
+        for(const [dx,dy] of [[0,0],[-6,-13],[6,-13],[-6,13],[6,13]])
+          if(!name.contains(document.elementFromPoint(x+dx,y+dy)))bad.push(what+": a tap "+dx+", "+dy+" px from its middle misses it");
+        for(const other of words.slice(i+1))if(apart(w,box(other))<4)bad.push(what+": "+round(apart(w,box(other)))+" px from "+other.textContent);
+        if(!knob)continue;
+        const [cx,cy]=middle(box(knob)),near=Math.hypot(Math.max(w.left-cx,cx-w.right,0),Math.max(w.top-cy,cy-w.bottom,0));
+        if(near<28)bad.push(what+": "+round(near-24.5)+" px from the scale around the knob");
+        const over=control.querySelector("[data-column=over] span"); // a line leads up to it, between the other two names
+        if(over&&over!==word&&Math.max(w.left-cx,cx-w.right)<4)bad.push(what+": covers the line to "+over.textContent);
+      }
+    }
+  }
+  return bad;
+});
 async function run(name,where,page,controls,click){
   const begun=Date.now(),failures=[];
   for(const control of controls){
@@ -85,6 +119,16 @@ try{
     const flat=await enter(options,{routes:page=>page.route("https://cdn.jsdelivr.net/**",route=>route.abort())});
     await flat.waitForFunction(()=>document.querySelector("#loadStatus").dataset.phase==="error",null,{timeout:60000});
     await sheet(flat,"systems");
+    for(const [width,height] of PANEL_SIZES[name]){
+      await flat.setViewportSize({width,height});
+      assert.deepEqual(await panelFaults(flat),[],name+" panel at "+width+"x"+height);
+    }
+    await flat.setViewportSize(options.viewport);
+    // Without power the windows over the FCU knobs are dark, as in the 3D cockpit.
+    const windows=()=>flat.locator("[data-panel=fcu] output").evaluateAll(all=>all.map(o=>getComputedStyle(o).color==="rgba(0, 0, 0, 0)"));
+    assert.deepEqual(await windows(),[true,true,true],"FCU windows of the cold aircraft");
+    await prepare(flat);assert.deepEqual(await windows(),[false,false,false],"FCU windows with ground power");
+    console.log(name,"panel: names, touch areas and buttons are in order at",PANEL_SIZES[name].map(s=>s.join("x")).join(", "));
     await run(name,"panel",flat,selected.filter(c=>c.group),clickInPanel);
     const page=await enter(options);await expectReady(page);
     await run(name,"cockpit",page,selected,(p,control)=>clickInCockpit(p,control,!!options.hasTouch,current));
