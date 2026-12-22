@@ -93,6 +93,8 @@ export function createChatter({holder,settings,save,player,getAudio,getFacts,not
     if(player.playing!==current?.id)current=null;
     put(status,current?"播放中，可隨時停止。":statusText(f));put(now,current?"停止":"現在來一段");
   }
+  // A phone freezes a hidden page at once, so no tick would tell the chooser that the time from here on does not count.
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)chooser.tick(0,{visible:false});});
   return {
     /** Call it several times a second with the seconds since the last call. */
     tick(seconds){

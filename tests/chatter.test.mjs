@@ -132,6 +132,15 @@ test("no repeat until all were heard; the pauses are long and irregular",()=>{
   assert.ok(at[0]>=TIMING.first[0]&&at[0]<=TIMING.first[1]+1);
   const gaps=at.slice(1).map((v,i)=>v-at[i]);assert.ok(Math.min(...gaps)>=150&&Math.max(...gaps)<=421&&new Set(gaps).size>20);
 });
+test("time while something blocks never counts, however long the page was frozen",()=>{
+  for(const [change,why] of [[{visible:false},"locked phone"],[{audio:false},"sound held by the system"],[{guideStep:true},"guide"],[{playing:true},"scenario"]]){
+    const c=createChooser({pieces:PIECES,random:()=>0});
+    for(let i=0;i<59;i++)assert.equal(c.tick(1,free),null);
+    c.tick(.25,{...free,...change});assert.equal(c.tick(3600,free),null,why+": the first tick carries the whole absence");
+    let quiet=TIMING.step;while(!c.tick(.25,free))quiet+=.25;
+    assert.ok(quiet>=TIMING.settle-.25&&quiet<=TIMING.settle,why+" "+quiet);
+  }
+});
 test("choices, needs, what was heard before, and the quiet after a block",()=>{
   const f={...free,doorOpen:false,engineOff:false,mode:"cabin"},heard=new Set();
   for(let i=0;i<30;i++){const p=choose(PIECES,heard,[],f,Math.random);assert.equal(p.kind,"cabin");assert.ok(!p.needs);heard.add(p.id);}

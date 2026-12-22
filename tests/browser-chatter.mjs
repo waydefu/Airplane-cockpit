@@ -97,7 +97,7 @@ const parts={
   async limits(size){
     const {page}=await visit(size);
     await system(page,"elec");await press(page,'[data-control="ExtPwrBtn"]');await press(page,"#sheetClose");
-    await skip(page,LONG);await shown(page,"合成語音");
+    await skip(page,1);await skip(page,LONG);await shown(page,"合成語音"); // the first tick after a block does not count in full
     await system(page,"apu");await press(page,'[data-control="APUMasterBtn"]');
     // The button is pressed inside the page as soon as the piece ends: on a slow machine the APU would be running before a click arrives.
     const told=await page.evaluate(()=>new Promise((done,fail)=>{
@@ -108,6 +108,14 @@ const parts={
     assert.match(told,/啟動 APU/);assert.equal(await visible(page,"subtitle"),false);await sheet(page,"radio");
     await skip(page,20);await press(page,"#chatterNow");await shown(page,"合成語音");
     await page.evaluate(()=>{Object.defineProperty(document,"hidden",{value:true,configurable:true});document.dispatchEvent(new Event("visibilitychange"));});await gone(page);
+    await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
+    // A phone freezes the page: ten minutes pass without one tick, then it is visible again. None of that time counts.
+    await page.evaluate(s=>{
+      globalThis.skipSeconds(s);Object.defineProperty(document,"hidden",{value:false,configurable:true});document.dispatchEvent(new Event("visibilitychange"));
+    },LONG);
+    await page.waitForTimeout(1500);assert.equal(await visible(page,"subtitle"),false,"nothing starts at the moment of the return");
+    await skip(page,10);assert.equal(await visible(page,"subtitle"),false);
+    await skip(page,LONG);await shown(page,"合成語音");
     await page.close();
   }
 };

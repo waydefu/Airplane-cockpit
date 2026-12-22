@@ -7,7 +7,8 @@ import {between} from "./speech-logic.mjs";
 export const MODES=Object.freeze({all:"全部",radio:"只有通話",cabin:"只有廣播",off:"關"});
 export const TIMING=Object.freeze({
   first:[60,120],pause:[150,420],skew:1.8, // seconds of quiet before the first piece and between pieces, mostly short ones
-  settle:20                                // least quiet after anything that blocked
+  settle:20,                               // least quiet after anything that blocked
+  step:1                                   // the most that counts of a tick which began while something still blocked
 });
 
 /**
@@ -65,7 +66,7 @@ export function choose(pieces,heard,recent,f,random){
 /** heard: ids from an earlier visit; unknown ones are dropped. */
 export function createChooser({pieces,heard=[],random=Math.random}){
   const known=new Set(heard.filter(id=>pieces.some(p=>p.id===id))),recent=[];
-  let left=between(TIMING.first,random);
+  let left=between(TIMING.first,random),blocked=false;
   const take=f=>{
     const piece=choose(pieces,known,recent,f,random);
     if(!piece)return null;
@@ -74,10 +75,13 @@ export function createChooser({pieces,heard=[],random=Math.random}){
     return piece;
   };
   return {
-    /** Call it several times a second; returns the piece to start now, or null. Only allowed time counts. */
+    /**
+     * Call it several times a second; returns the piece to start now, or null. Only allowed time counts: the first tick
+     * after a block carries the time of the block, on a phone that was locked a whole hour in one go.
+     */
     tick(seconds,f){
-      if(blockedBy(f)){left=Math.max(left,TIMING.settle);return null;}
-      left-=seconds;
+      if(blockedBy(f)){left=Math.max(left,TIMING.settle);blocked=true;return null;}
+      left-=blocked?Math.min(seconds,TIMING.step):seconds;blocked=false;
       return left>0?null:take(f);
     },
     /** For the button: the same choice without waiting. */
