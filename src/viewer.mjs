@@ -19,6 +19,7 @@ import {createCockpitLight} from "./viewer-light.mjs";
 import {createOutsideStage} from "./viewer-outside.mjs";
 const OPAQUE_LAYER=0,GLASS_LAYER=1;
 const REPORT_MS=500;
+const WELCOME_MS=2500; // how long the first picture shows what can be operated
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 /**
  * getView(): the inside view to start with. onPlace("inside" | "outside", view) reports a cut between the two, and every
@@ -112,7 +113,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   /** Everything a finger needs once the model is there. The rings are part of the last pass, over the window glass. */
   function startPointer(meta){
     const places=createPlaces(meta),view={pose:cameras.pose,size:{width,height},ratio:1};
-    markers=createMarkers({scene,layer:GLASS_LAYER,places,getState,onChange:invalidate,
+    markers=createMarkers({scene,layer:GLASS_LAYER,places,getState,onChange:invalidate,isStill:()=>reducedMotion.matches,
       getView:()=>{view.size.width=width;view.size.height=height;view.ratio=renderer.getPixelRatio();return view;}});
     pointer.start({places,markers,picker:{begin:(x,y,radius)=>picker.begin(camera,x,y,width,height,radius),end:()=>picker.end()},
       feel:{hold:(id,on)=>{call(feedback,"hold",id,on);dirty=true;},selected:()=>call(feedback,"selected")}});
@@ -211,7 +212,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     else{
       if(now-lastDisplays>=REPORT_MS){lastDisplays=now;paintDisplays();} // some pages change with time
       if(call(feedback,"update",dt))dirty=true;
-      markers.update();
+      markers.update(now);
       if(call(surfaces,"update"))dirty=true; // now and then redraws its sun map, so it must run outside draw()
     }
     if(!dirty){
@@ -361,7 +362,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     if(environment?.scene)await compile(environment.scene,outsideCamera);
     if(disposed||contextLost)return;
     picker.prepare(camera,width,height);
-    call(surfaces,"update");draw();ready=true;restartClock();
+    call(surfaces,"update");draw();ready=true;restartClock();markers.showAll(WELCOME_MS);
     canvas.dataset.surfaces=surfaces?.info.shading||"none"; // for the browser smoke test
     const now=performance.now();report(now);
     loadState("ready","A320 駕駛艙載入完成 · 可點擊控制器，或開啟控制面板操作");

@@ -131,7 +131,16 @@ const parts={
     if(touch)await session.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});else await page.mouse.up();
     await page.waitForTimeout(400);assert.equal(await stateOf(page,"ExtPwrBtn"),"供電中");assert.equal(await page.locator(".grip-tag").isVisible(),false);
     await page.evaluate(()=>document.querySelector('[data-control="ExtPwrBtn"]').click());
-    await goTo(page,"fcu");
+    // Tapping a part without a function shows for a moment what can be operated: one draw call more, then none.
+    await goTo(page,"fcu");const before=await onePicture(page);
+    const shown=await page.evaluate(async({x,y,type})=>{
+      const canvas=document.querySelector("#world"),send=name=>canvas.dispatchEvent(new PointerEvent(name,{pointerId:7,pointerType:type,button:0,clientX:x,clientY:y,bubbles:true}));
+      const p=WebGL2RenderingContext.prototype,real=p.drawArrays,seen=[];p.drawArrays=function(mode,first,count){if(mode===this.POINTS)seen.push(count);return real.call(this,mode,first,count);};
+      send("pointerdown");send("pointerup");await new Promise(r=>setTimeout(r,2600));p.drawArrays=real;return seen;
+    },{x:page.viewportSize().width*.45,y:page.viewportSize().height*.75,type:touch?"touch":"mouse"});
+    assert.ok(shown.length>0&&Math.max(...shown)>40,"nothing was marked: "+shown);
+    assert.match(await text(page,"targetInfo"),/僅供檢視/);
+    assert.equal(await onePicture(page),before,"the marks are gone");await expectStill(page,"after the marks");
     // A selected control costs exactly one draw call.
     const without=await onePicture(page);await tapAt(page,touch,await modelPoint(page,"fcu","hdg_sel"));await bar(page).waitFor({state:"visible",timeout:5000});
     assert.equal(await onePicture(page),without+1);await expectStill(page,"with a selected control");

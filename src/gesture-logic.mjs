@@ -117,5 +117,5 @@ export function createGesture(on) {
  */
 export function tapMeaning({control, crowded, selected}) {
   if (control) return control.grip ? "select" : crowded ? "approach" : "operate";
-  return selected ? "close" : "nothing";
+  return selected ? "close" : "mark";
 }

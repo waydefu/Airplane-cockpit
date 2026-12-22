@@ -94,5 +94,5 @@ test("what a tap means",()=>{
   const press={unavailable:false},lever={grip:{}},none={control:null,crowded:false,selected:false};
   assert.equal(tapMeaning({...none,control:press}),"operate");assert.equal(tapMeaning({...none,control:press,crowded:true}),"approach");
   assert.equal(tapMeaning({...none,control:lever,selected:true}),"select");
-  assert.equal(tapMeaning(none),"nothing");assert.equal(tapMeaning({...none,selected:true}),"close");
+  assert.equal(tapMeaning(none),"mark");assert.equal(tapMeaning({...none,selected:true}),"close");
 });

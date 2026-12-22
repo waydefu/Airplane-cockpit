@@ -5,7 +5,7 @@ import {controlById} from "./controls.mjs";
 import {PICK_RADIUS} from "./interaction.mjs";
 import {createGesture,tapMeaning,HOLD_MS,SLOP} from "./gesture-logic.mjs";
 import {createSlide,createWheel,roomOf,slideAxis,withinRoom} from "./grip-logic.mjs";
-const LINE_PIXELS=16,PINCH_WHEEL=8; // touchpads report a pinch as small wheel steps with Ctrl held
+const HINT_MS=1500,LINE_PIXELS=16,PINCH_WHEEL=8; // touchpads report a pinch as small wheel steps with Ctrl held
 const tagText=(control,isSelected)=>control.label+(control.unavailable?" · 尚未實作":!control.grip?"":isSelected?" · 滑動調整":" · 點一下再滑動");
 /**
  * cameras: see viewer-camera.mjs. isUsable(): false while loading or testing. isOutside(): the picture is outside, where
@@ -61,7 +61,7 @@ export function createPointer({canvas,cameras,isUsable,isOutside,tapOutside,getS
         case "approach":endPress();select(null);cameras.comeCloser(press.closer);on.notify("已拉近，再點一次操作");break;
         case "close":endPress();select(null);break;
         default:
-          endPress();
+          endPress();tools.markers.showAll(HINT_MS);
           if(press.hit)on.notify(press.hit.name+" · 此部件僅供檢視（尚未接入控制功能）");
       }
     },
@@ -117,7 +117,7 @@ export function createPointer({canvas,cameras,isUsable,isOutside,tapOutside,getS
     /** Selects a control for turning, or none. */
     select,
     /** Another view: forgets the fingers and puts everything away. */
-    leave(){reset();select(null);},
+    leave(){reset();select(null);tools?.markers.clear();},
     /** Turns the head if the selected control lies behind a part of the interface; `cover` is its place on the page. */
     keepClear(cover){
       if(!selected||!cover)return;
