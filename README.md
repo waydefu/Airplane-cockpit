@@ -36,6 +36,7 @@
 | views.mjs、interaction.mjs | 鏡頭；3D 控制器點選 |
 | displays.mjs、displays-logic.mjs | 航電畫面 |
 | feedback.mjs、feedback-logic.mjs | 按鍵動畫、燈號、背光、震動 |
+| materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |
 | environment.mjs、environment-logic.mjs | 窗外場景、時間與天氣 |
 | audio.mjs、atc.mjs | 音效；塔台示範 |
 

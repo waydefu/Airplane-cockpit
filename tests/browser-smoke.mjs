@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Browser regression: load phase, real 3D picking, touch layout and the interface shell.
-// SMOKE_PARTS=fallback,desktop,mobile,landscape runs a subset; default is all of them, one after another.
+// SMOKE_PARTS=fallback,desktop,scenery,mobile,landscape runs a subset; default is all of them, one after another.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const browser=await chromium.launch({
@@ -18,6 +18,8 @@ async function open(options){
   const page=await browser.newPage({deviceScaleFactor:1,...options});
   const label=options.viewport.width+"x"+options.viewport.height;
   page.on("pageerror",error=>errors.push(label+": "+error.message));
+  // Rejected shaders and optional parts that failed show up only here; the page itself carries on without them.
+  page.on("console",m=>{if(/THREE\.WebGLProgram|\[materials\]|\[viewer\] surfaces/.test(m.text()))errors.push(label+": "+m.text().slice(0,300));});
   page.on("response",r=>{if(r.status()>=400&&!r.url().endsWith("favicon.ico"))errors.push(label+": "+r.status()+" "+r.url());});
   return page;
 }
@@ -27,6 +29,16 @@ async function expectReady(page){
   console.log("GLB viewer:",p,message);
   assert.equal(p,"ready",message);
   assert.ok((await page.locator("#world").evaluate(el=>el.width))>0,"3D canvas buffer missing");
+}
+// Share of nearly black pixels in the lower half of the picture, where the instrument panels are.
+async function blackShare(page){
+  const shot=(await page.screenshot()).toString("base64");
+  return await page.evaluate(async data=>{
+    const image=new Image();image.src="data:image/png;base64,"+data;await image.decode();
+    const c=document.createElement("canvas");c.width=image.width;c.height=image.height;const g=c.getContext("2d");g.drawImage(image,0,0);
+    const d=g.getImageData(0,c.height/2,c.width,c.height/2).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]+d[i+1]+d[i+2]<30)n++;
+    return n/(d.length/4);
+  },shot);
 }
 async function sheet(page,name){
   const button=page.locator(`[data-sheet="${name}"]`);
@@ -136,6 +148,8 @@ const parts={
     const box=await page.locator('[data-adjust="speed"][data-delta="1"]').boundingBox();
     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
     await page.mouse.down();await page.waitForTimeout(1200);
+    // Software rendering can be too slow to repeat often enough in that time.
+    await page.waitForFunction(()=>Number(document.querySelector("#speedReadout").textContent)>=253,null,{timeout:15000}).catch(()=>{});
     const held=await text(page,"speedReadout");await page.mouse.up();
     assert.ok(Number(held)>=253,"press and hold should repeat, got "+held);
     assert.ok(Number(await text(page,"speedReadout"))-Number(held)<=2);
@@ -170,7 +184,18 @@ const parts={
     await radio.click();assert.equal(await page.locator("#subtitle").isVisible(),false);
     await view(page,"captain");await page.waitForTimeout(600);
     await page.screenshot({path:"a320-browser-smoke.png"});
+    assert.ok(["full","plain"].includes(await page.locator("#world").getAttribute("data-surfaces")),"baked surfaces are in use");
+    const black=await blackShare(page);console.log("black share",black.toFixed(2));assert.ok(black<.5,"the flight deck is dark by day: "+black);
     await expectNoHoles(page);
+    await page.close();
+  },
+  // Without the scenery module the flight deck must still be lit.
+  async scenery(){
+    const page=await open({viewport:{width:900,height:560}});
+    await page.route("**/src/environment.mjs",route=>route.abort());
+    await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});
+    await press(page,"#enterButton");await expectReady(page);await page.waitForTimeout(600);
+    const black=await blackShare(page);console.log("black share without scenery",black.toFixed(2));assert.ok(black<.5,"the flight deck is dark: "+black);
     await page.close();
   },
   // A genuine mobile viewport with touch, not simply resizing the desktop page.

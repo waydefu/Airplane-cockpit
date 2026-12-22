@@ -14,6 +14,7 @@
 | Three.js | MIT 授權，固定版本 CDN 載入。 |
 | 本專案自行撰寫的網站程式 | GPL-2.0-only。 |
 | cockpit.opt.glb／.json | 由上列 GPL-2.0 模型以 scripts/optimize-assets.mjs 產生，仍為 GPL-2.0；修改聲明見 public/assets/a320/NOTICE.txt。 |
+| cockpit.surface.bin／.json、surface-detail.bin.gz／.json | 由本專案腳本從上列 GPL-2.0 模型以光線追蹤計算產生，未使用照片或第三方貼圖，授權為 GPL-2.0-only；細節紋理於瀏覽器內以程式產生。 |
 | public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；逐檔來源見該目錄 sources.json。風聲、機坪與雨聲由瀏覽器合成。 |
 | public/audio/atc/ | 自撰腳本，以 Piper 離線合成。使用的語音模型訓練資料為公有領域或 CC0，模型與合成程式均未散布；見該目錄 NOTICE.txt。 |
 | public/assets/rcss/ 山形 | SRTM、GMTED2010、ETOPO1，公有領域，經 Terrain Tiles on AWS 取得。 |
