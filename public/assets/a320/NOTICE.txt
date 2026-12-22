@@ -51,6 +51,9 @@ version 2. `cockpit.glb` itself is unchanged. The changes are:
 - Fully opaque cut-out materials are marked opaque. Two-sided panels got real back faces.
 - Textures are encoded as KTX2 (Basis Universal UASTC) with mipmaps. Small regions of six
   textures are copied into one shared texture. Geometry uses meshopt compression.
+- One letter of the overhead lettering (`fd_glare.png`) is corrected: upstream prints "R TK PUMPS" over both
+  pump groups of the fuel panel. The left one now reads "L TK PUMPS"; the L is copied from "L XFR" in the same
+  picture. The picture inside `cockpit.glb` keeps the upstream lettering.
 - The JSON file lists control axes and angles read from the upstream model XML and AC3D file.
 
 The corresponding source is `cockpit.glb`, `cockpit-manifest.json`, `flightgear-source.tar.gz` and

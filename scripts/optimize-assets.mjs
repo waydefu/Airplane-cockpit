@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-2.0-only
 // Build the runtime cockpit (cockpit.opt.glb + cockpit.opt.json) from the
-// unmodified GPL-2.0 source model cockpit.glb. Nothing in the source is edited.
+// unmodified GPL-2.0 source model cockpit.glb. The source file is never edited;
+// one wrong letter in its lettering is corrected here, see LETTERS.
 //
 //   A320_TOOLS=/dir/with/node_modules KTX_BIN=/path/to/ktx \
 //     node scripts/optimize-assets.mjs [--draft] [--out DIR]
@@ -148,6 +149,13 @@ const images=await Promise.all(src.images.map(async image=>{
   for(let i=3;i<data.length;i+=4){const a=data[i];if(a<minAlpha)minAlpha=a;if(a>maxAlpha)maxAlpha=a;}
   return {name:image.name,data,width:info.width,height:info.height,minAlpha,maxAlpha,opaqueUse:false};
 }));
+// Upstream prints "R TK PUMPS" over both pump groups of the overhead fuel panel. The left one feeds from the left
+// wing tank: its R is covered with the L of "L XFR" from the same picture. [picture, from x y, to x y, width, height]
+const LETTERS=[["fd_glare.png",910,2759,653,2743,8,12]];
+for(const [name,fromX,fromY,toX,toY,w,h] of LETTERS){
+  const {data,width}=images.find(i=>i.name===name),at=(x,y)=>(y*width+x)*4;
+  for(let y=0;y<h;y++)data.copy(data,at(toX,toY+y),at(fromX,fromY+y),at(fromX+w,fromY+y));
+}
 const CUTOFF=64;
 const textureOf=primitive=>{const t=src.materials[primitive.material].pbrMetallicRoughness.baseColorTexture;return t?images[src.textures[t.index].source]:null;};
 const regions=new Map();
