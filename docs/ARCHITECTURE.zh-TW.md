@@ -36,7 +36,7 @@
 
 三條規則：
 
-1. 只有 `operate()`、`selectPosition()`、`adjustFcu()`、`requestService()`、`operateDoor()`、`advance()` 可以改變狀態，而且都經過 `app.mjs` 的 `change()`。
+1. 只有 `operate()`、`selectPosition()`、`adjustFcu()`、`requestService()`、`operateDoor()`、`operateTablet()`、`advance()` 可以改變狀態，而且都經過 `app.mjs` 的 `change()`。
 2. 畫面、聲音和燈號只讀取狀態，不保存自己的一份。
 3. 選定的目標（例如 FCU 高度）和實際狀態分開存放，畫面不得把前者畫成後者。
 
@@ -209,6 +209,14 @@
 4. 每句的 `wait` 是回覆前的秒數範圍，播放時才抽出實際長度，不錄進聲音檔。
 5. 新的警告音要加進 `chatter-logic.mjs` 的 `aircraftFacts()`，隨機對話才會讓開。飛機是否還在停機位，讀 `state.motion.phase`：不是 `parked` 就不播；沒有 `motion` 時一律當成停著。
 
+## 真實時間的規則
+
+`timing-logic.mjs` 是唯一的時間表，`inertial-cycle-logic.mjs`、`apu-cycle-logic.mjs`、`system-timer-logic.mjs` 依它推進。這些模組已有測試，但還沒有接到網頁，所以也不會下載。目前網頁用的是舊的時間。接上時：
+
+1. `inertial-logic.mjs` 是網頁現在用的簡單規則（只看旋鈕，立即可用），`inertial-cycle-logic.mjs` 才有對準過程。接上後由後者提供資料，前者只留旋鈕位置與文字。`apu-logic.mjs` 與 `apu-cycle-logic.mjs` 也是同樣的關係。
+2. 備用儀表已經用真實的 90 秒，寫在 `standby-logic.mjs` 的 `ISIS_INIT_SECONDS`，和 `TIMES.standbyTest` 相同；接上時改讀 `TIMES`，不可留兩份。
+3. 平板檢查單、逐步引導與起飛前的條件目前只看旋鈕在不在 NAV，要一起改成等對準完成。
+
 ## 飛機移動的規則
 
 這些模組已有測試，但還沒有接到網頁：沒有任何頁面程式匯入它們，所以也不會下載。接上時：
@@ -234,7 +242,7 @@
 | 素材 | 指令 | 何時需要 |
 | --- | --- | --- |
 | `cockpit.opt.glb`、`cockpit.opt.json` | `node scripts/optimize-assets.mjs` | 新增控制器或改變登記表順序 |
-| `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做 |
+| `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做；控制器多了位置或改變轉角時也要，因為陰影是依各個位置算的（測試不會提醒） |
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；首次約 6 分鐘，中斷後可接續 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
