@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import {createHash} from "node:crypto";
+import {sunLid} from "../src/sun-lid-logic.mjs";
 import * as M from "../src/materials-logic.mjs";
+import {interiorLight} from "../src/environment-logic.mjs";
 
 const copy=(out,count,stride,from)=>out.set(from.subarray(1,1+count*stride)); // stand-in codec: one header byte
 const packed=data=>Uint8Array.from([160,...data]);
@@ -143,4 +145,29 @@ test("built files belong to the current model and to this code",t=>{
   if(!model)return;
   assert.equal(info.modelHash,model,"run scripts/build-surface-detail.mjs again");
   if(fs.existsSync(file("cockpit.surface.json")))assert.equal(JSON.parse(fs.readFileSync(file("cockpit.surface.json"))).modelHash,model,"run scripts/bake-surface.mjs again");
+});
+test("sun lid: no afternoon sun gets into the groove of the visor",()=>{
+  const {position,index}=sunLid(),P=i=>[...position.slice(i*3,i*3+3)],sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const covered=(from,d)=>{for(let i=0;i<index.length;i+=3){
+    const a=P(index[i]),e=sub(P(index[i+1]),a),f=sub(P(index[i+2]),a),h=cross(d,f),k=dot(e,h);if(Math.abs(k)<1e-12)continue;
+    const s=sub(from,a),u=dot(s,h)/k,q=cross(s,e),v=dot(d,q)/k,t=dot(f,q)/k;if(u>=0&&v>=0&&u+v<=1&&t>0)return true;}return false;};
+  // The groove runs in a straight line; its front edge, its bottom and 16 mm behind it, measured in the model.
+  for(let hour=14;hour<=17.75;hour+=.25){
+    const d=interiorLight(hour,"clear").sunDirection;
+    for(let z=.1;z<.55;z+=.04)for(const back of [0,.008,.016])for(const side of [1,-1])
+      assert.ok(covered([-.436+.63*(z-.14)+back,.828+.04*(z-.14),side*z],d),"open at "+hour+", z "+(side*z).toFixed(2));
+  }
+});
+test("sun lid: closes the same places on both sides, out of sight above the ceiling",()=>{
+  const {position,index}=sunLid(),points=[];for(let i=0;i<position.length;i+=3)points.push([...position.slice(i,i+3)]);
+  assert.equal(index.length%3,0);assert.ok(index.every(i=>Number.isInteger(i)&&points[i]));
+  const has=([x,y,z])=>points.some(p=>Math.hypot(p[0]-x,p[1]-y,p[2]-z)<1e-6);
+  for(const [x,y,z] of points){
+    assert.ok(has([x,y,-z]));
+    // Either behind the rear door or standing on the ceiling panel, whose edge at the post is 0.80 to 0.82 m high and
+    // which rises to 0.85 m at the outer end of the visor slot.
+    const post=y>.8&&y<.9&&x>-.52&&Math.abs(z)<.1,ceiling=.823+.0198*(Math.abs(z)-.085)/.521;
+    assert.ok(x>1.4||post||(y>ceiling&&y<.9&&x>-.49&&x<-.09&&Math.abs(z)<.62),[x,y,z].join());
+  }
 });

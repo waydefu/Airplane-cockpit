@@ -70,7 +70,15 @@
 | `displays-ewd-logic.mjs`、`displays-sd-logic.mjs` | 引擎與警告顯示；系統顯示的選頁與外框 |
 | `displays-sd-power-logic.mjs`、`displays-sd-engine-logic.mjs`、`displays-sd-aircraft-logic.mjs` | 系統顯示的各頁 |
 | `displays-pen-logic.mjs` | 顯示畫面共用的顏色、筆畫字、儀表、活門與泵 |
+| `screens-logic.mjs` | 小型顯示窗的登記表、重畫條件與點擊後的說明 |
+| `screen-isis-logic.mjs`、`screen-clock-logic.mjs`、`screen-battery-logic.mjs`、`screen-unbuilt-logic.mjs` | 備用儀表；時鐘；電池電壓；尚未實作而只寫明「未實作」的窗 |
+| `standby-logic.mjs` | 備用儀表初始化的規則 |
+| `tablet-logic.mjs`、`tablet-kit-logic.mjs`、`tablet-rules-logic.mjs` | 平板的分頁登記表；版面與可點的範圍；開關與換頁的規則 |
+| `tablet-checklist-logic.mjs`、`tablet-ground-logic.mjs`、`tablet-about-logic.mjs` | 平板的檢查單、地勤、關於三頁 |
+| `glass-logic.mjs`、`glass.mjs`、`viewer-screens.mjs` | 薄面的幾何、圖片排列與點擊位置；合成一次繪製的薄面；把小窗與平板放進座艙 |
+| `panel-names-logic.mjs` | 主要顯示器與沒有功能的按鍵，點到時說什麼 |
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
+| `sun-lid-logic.mjs` | 只給日光計算看的遮板，補上模型沒有封起來的地方 |
 | `environment-logic.mjs`、`environment.mjs`、`environment-shaders.mjs` | 太陽、天氣等計算；窗外場景；它的著色器 |
 | `outside.mjs`、`outside-logic.mjs` | 機外場景的組合；機外鏡頭可到達的範圍 |
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
@@ -143,7 +151,7 @@
 
 ## 新增一個視角
 
-**機內**：在 `src/views.mjs` 加一筆：位置 `p`、注視點 `t`（公尺；+x 向機尾、+y 向上、+z 向機長側）、垂直視角 `f`、按鈕文字 `title`，以及選單位置 `area`。然後把 `area` 加進 `styles.css` 的 `.map`。按鈕會自動產生。
+**機內**：在 `src/views.mjs` 加一筆：位置 `p`、注視點 `t`（公尺；+x 向機尾、+y 向上、+z 向機長側）、垂直視角 `f`、需要看清楚文字時的最小水平視角 `across`（可省略；兩個數字，直向與橫向螢幕各一）、按鈕文字 `title`，以及選單位置 `area`。然後把 `area` 加進 `styles.css` 的 `.map`。按鈕會自動產生。
 
 **機外**：在 `src/views-outside.mjs` 加一筆，另外要寫鏡頭離注視點的最近與最遠距離，以及窄螢幕上必須看得到的半徑 `radius`；`tall` 是直向螢幕專用的位置。`area` 加進 `styles.css` 的 `.map-outside`。`tests/outside.test.mjs` 會檢查鏡頭不會進入機身或地面。
 
@@ -167,6 +175,16 @@
 ## 新增一個系統顯示頁
 
 在合適的 `displays-sd-*-logic.mjs` 寫一個 `{fields, paint}`，並登記在 `displays-sd-logic.mjs` 的 `PAGES`。`fields` 是 `[名稱, 讀取函式]` 的清單：`paint` 只能使用這裡列出的值，這些值改變時才會重畫，因此不會漏畫。讀取函式每一幀都會執行，不可以建立物件或字串。要有按鍵時，再到 `controls-ecam.mjs` 加一筆。
+
+## 小型顯示窗與平板
+
+每個小窗、每一個平板分頁都是一個獨立的 `*-logic.mjs`，登記在一張表。把那一筆的 `on` 改成 `false` 就會關閉，其他的照常運作；兩台平板整個拿掉，則把 `tablet-rules-logic.mjs` 的 `TABLETS_ON` 改成 `false`。執行時某一個小窗出錯，只有它變暗；某一個分頁出錯，只有它寫「這一頁無法顯示」，其他分頁仍可點。兩者都會列在「診斷」。
+
+- **小窗**：寫 `{id, on, name, size, places, lit, fields, paint, tell}`，登記在 `screens-logic.mjs` 的 `ALL_SCREENS`，欄位說明在該檔開頭。`fields` 和系統顯示頁相同：`paint` 只能用這裡列出的值。還沒有功能的窗寫在 `screen-unbuilt-logic.mjs`，不可顯示假數字。
+- **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`，登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。
+- **位置**：角點以公尺寫在表裡，順序是乘員看到的左上、右上、右下、左下。更換座艙模型後要重新核對。平板的兩個視角選在平板的列看起來水平的位置，畫面偏上，讓逐步引導蓋不到任何一列；`tests/tablet.test.mjs` 會檢查。`tests/screens.test.mjs` 會檢查模型裡每一片螢幕玻璃都有人負責。
+
+全部小窗合成一次繪製、共用一張 512×512 的圖（約 1.4 MB）；兩台平板也是一次繪製，開啟時 1024×768（約 4.2 MB，低畫質 768×576），關閉時 512×384。只有內容改變時才重畫。
 
 ## 新增一個系統
 
@@ -220,6 +238,7 @@ SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每�
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
+SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop` 或 `phone`；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

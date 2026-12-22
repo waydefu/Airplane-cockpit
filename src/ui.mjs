@@ -76,6 +76,7 @@ export function createSheet({onChange}){
   }
   all("[data-sheet]").forEach(b=>b.addEventListener("click",()=>b.dataset.sheet===current?close():open(b.dataset.sheet)));
   qs("sheetClose").addEventListener("click",close);
+  addEventListener("resize",()=>onChange?.(current,insets())); // on a turned phone the dock moves to another side
   all("[data-tab]").forEach((b,i,tabs)=>{
     b.addEventListener("click",()=>selectTab(b.dataset.tab));
     b.addEventListener("keydown",e=>{

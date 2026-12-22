@@ -13,7 +13,7 @@
 | OpenA3XX Flightdeck | **不採用程式或資產**；GPL-3.0。 |
 | Three.js | MIT 授權，固定版本 CDN 載入。 |
 | 本專案自行撰寫的網站程式 | GPL-2.0-only。 |
-| cockpit.opt.glb／.json | 由上列 GPL-2.0 模型以 scripts/optimize-assets.mjs 產生，仍為 GPL-2.0；修改聲明見 public/assets/a320/NOTICE.txt。 |
+| cockpit.opt.glb／.json | 由上列 GPL-2.0 模型以 scripts/optimize-assets.mjs 產生，仍為 GPL-2.0；上游貼圖在燃油面板左右兩組泵都印成 R TK PUMPS，此處以同一張貼圖的 L 更正左側；修改聲明見 public/assets/a320/NOTICE.txt。 |
 | cockpit.surface.bin／.json、surface-detail.bin.gz／.json | 由本專案腳本從上列 GPL-2.0 模型以光線追蹤計算產生，未使用照片或第三方貼圖，授權為 GPL-2.0-only；細節紋理於瀏覽器內以程式產生。 |
 | public/assets/aircraft/ | 由對應來源包內的 FlightGear A320-family 機身與 LEAP-1A 模型，以 scripts/build-aircraft.mjs 產生，GPL-2.0。上游的註冊編號、廠商標誌與航空公司圖樣已移除，改用本專案自訂、不代表任何航空公司的塗裝。 |
 | public/assets/ground/ | 車輛、人員與貼圖由本專案腳本產生，GPL-2.0-only；腳本即為完整對應來源。字樣以文泉驛正黑與 Liberation Sans 轉成圖形，未散布字型檔。 |

@@ -60,7 +60,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .hint{font-size:13px;color:var(--soft);margin-top:12px;overflow-wrap:anywhere}
 
 /* The view picker is laid out like the flight deck itself: overhead on top, pedestal below. */
-.map{display:grid;gap:6px;grid-template-columns:1fr 1fr 1.25fr 1fr;grid-template-areas:"oh oh pw ap" "fc fc fc fc" "mn mn mn mn" "cp mc pd fo" "ov ov af af"}
+.map{display:grid;gap:6px;grid-template-columns:1fr 1fr 1.25fr 1fr;grid-template-areas:"oh oh pw ap" "fc fc fc fc" "mn mn mn mn" "cp mc pd fo" "tl ov af tr"}
 /* The outside views around the aircraft as seen from above, nose up. Taipei's terminal is on its right. */
 .map-outside{display:grid;gap:6px;grid-template-columns:1fr 84px 1fr;grid-template-areas:"fr fr fr" "fl pl tm" "en pl tm" "wg pl tm" "tl tl tl"}
 .map-outside svg{grid-area:pl;width:84px;height:0;min-height:100%;stroke:var(--soft);stroke-width:1.2}

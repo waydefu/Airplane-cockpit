@@ -69,8 +69,6 @@ export const WINDOWS=Object.freeze([
 ]);
 /** Everything that can be hit by the sun and be seen from the seats lies in this box; it bounds the depth range. */
 const DECK=[[-1,-.55,-1.7],[1.75,1.7,1.7]];
-/** The model is open behind the rear door. This box lid closes it, for the sun only: x from, x to, y from, y to, half width. */
-export const LID=Object.freeze([1.42,1.66,-.55,1.68,1.68]);
 /**
  * Smallest rectangle around the window openings as seen from the sun. d: unit vector towards the sun.
  * Writes a column-major world to clip matrix (z -1 towards the sun). What the rectangle leaves out gets no sun.
