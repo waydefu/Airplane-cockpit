@@ -66,6 +66,19 @@ test("panorama packing is continuous and reversible",()=>{
   assert.equal(L.cloudU(L.panoRel(0)),0);near(L.cloudU(L.panoRel(1)),1,1e-9);
   const s=L.sectorAngles(128,32);near(s[0],L.PANO.left,1e-9);near(s[128],L.PANO.right,1e-9);near(s[160]-s[0],360,1e-9);
 });
+test("the sky shows every part of the cloud picture once, where it was baked for",()=>{
+  const turns=Array.from({length:81},(_,i)=>i/80),{position,uv,index}=L.skyDome(turns,26);assert.equal(index.length,80*26*6);
+  // A column that shows more than its share squeezes the picture into streaks, as the last one once did with all of it.
+  for(let k=0;k<index.length;k+=3){const u=index.slice(k,k+3).map(i=>uv[2*i]);assert.ok(Math.max(...u)-Math.min(...u)<.05,"triangle "+k/3);}
+  for(let k=0;k<position.length/3;k++){
+    const [x,,z]=position.slice(3*k,3*k+3),rel=Math.atan2(-z,-x)*180/Math.PI,off=(L.cloudRel(uv[2*k])-rel)%360;near((off+540)%360-180,0,1e-6);}
+  for(let j=0;j<=26;j++)for(let c=0;c<3;c++)assert.equal(position[3*(j*81+80)+c],position[3*j*81+c],"closed without a gap");
+});
+test("clouds drift slowly, without a jump, and never far from the light they were baked for",()=>{
+  assert.equal(L.cloudDrift(0),0);near(L.cloudDrift(60)*360,6,1e-9);let before=0,most=0;
+  for(let s=0;s<=7200;s++){const now=L.cloudDrift(s)*360;assert.ok(Math.abs(now-before)<=.1001,"jump at "+s);most=Math.max(most,Math.abs(now));before=now;}
+  assert.ok(most>45&&most<=60,String(most));
+});
 test("PAPI shows four reds from the ground and two whites on a 3 degree path",()=>{assert.equal(L.papiWhite(.3),0);assert.equal(L.papiWhite(3),2);assert.equal(L.papiWhite(5),4);});
 test("traffic routes loop at constant speed",()=>{
   const r=L.makeRoute([[0,0],[10,0],[10,10],[0,10]]),o=[0,0,0];assert.equal(r.total,40);r.at(15,o);near(o[0],10,1e-9);near(o[1],5,1e-9);r.at(45,o);near(o[0],5,1e-9);r.at(-5,o);near(o[1],5,1e-9);
