@@ -6,8 +6,9 @@ const GLIDE_DECAY=7,GLIDE_STOP=.02,GLIDE_WINDOW=80; // per second, radians per s
 /**
  * pose: the array of views.mjs, changed in place. onStart() runs before a movement begins, onChange() after each step.
  * isStill(): true when the picture must not glide on after a drag (reduced motion).
+ * grab: false = one finger points where to look (drag right, look right); true = the scene is dragged along instead.
  */
-export function createLook({element,pose,onStart,onChange,isStill}){
+export function createLook({element,pose,onStart,onChange,isStill,grab=false}){
   const pointers=new Map(); // id -> {x,y}
   let enabled=true,yawSpeed=0,pitchSpeed=0,lastMove=0,spread=0;
   const stop=()=>{yawSpeed=pitchSpeed=0;};
@@ -35,8 +36,9 @@ export function createLook({element,pose,onStart,onChange,isStill}){
     const p=pointers.get(e.pointerId);
     if(!p||!enabled)return;
     const [oldX,oldY]=middle();p.x=e.clientX;p.y=e.clientY;const [x,y]=middle();
-    // The scene follows the finger, so the head turns the other way: dragging right looks left.
-    const scale=radiansPerPixel(pose[6],element.clientHeight),yaw=-(x-oldX)*scale,pitch=(y-oldY)*scale;
+    // Two fingers only zoom when one finger points: a turn against the fingers would pull the zoomed part away from them.
+    const way=grab?-1:pointers.size>1?0:1;
+    const scale=way*radiansPerPixel(pose[6],element.clientHeight),yaw=(x-oldX)*scale,pitch=-(y-oldY)*scale;
     turnPose(pose,yaw,pitch);
     const now=fingerSpread();
     if(now>0&&spread>0){zoomPose(pose,now/spread,...fromCentre(x,y),element.clientHeight);stop();}
@@ -68,6 +70,7 @@ export function createLook({element,pose,onStart,onChange,isStill}){
     stop,
     get enabled(){return enabled;},
     set enabled(on){enabled=on;if(!on){stop();pointers.clear();}},
+    set grab(on){grab=!!on;stop();},
     /** Lets the picture glide on after a flick. Call once per frame with seconds. */
     update(dt){
       if(pointers.size||(!yawSpeed&&!pitchSpeed))return;

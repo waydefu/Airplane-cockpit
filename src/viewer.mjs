@@ -14,7 +14,7 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 const mb=bytes=>(bytes/1048576).toFixed(1);
 // The transcoder comes from the same pinned three.js version as everything else in the import map.
 const TRANSCODER=import.meta.resolve?.("three/addons/libs/basis/")||"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/basis/";
-// settings (all optional): {tier, time, weather, haptic, lighting:{panel,flood}, transitions:false}
+// settings (all optional): {tier, time, weather, haptic, lookGrab, lighting:{panel,flood}, transitions:false}
 export function createViewer({canvas,getState,act,notify,loadState,onFrame,getView,settings={}}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   const gl=renderer.getContext();
@@ -64,7 +64,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     if(jump)finishTransition();else dirty=true;
   }
   // The eye stays at the point of the chosen view; dragging turns the head and pinching narrows the view.
-  const look=createLook({element:canvas,pose,onStart:finishTransition,onChange:applyPose,isStill:()=>reducedMotion.matches});
+  const look=createLook({element:canvas,pose,onStart:finishTransition,onChange:applyPose,isStill:()=>reducedMotion.matches,grab:!!settings.lookGrab});
   function setView(id,{instant=false}={}){
     look.stop();writePose(wanted,id);moveTo(instant);
   }
@@ -491,6 +491,8 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
     setHaptics(on){haptics=on;call(feedback,"setHaptics",on);},
+    /** true: dragging moves the picture along; false: dragging points where to look. */
+    setLookGrab(on){look.grab=on;},
     setLighting(value){lighting=value;call(feedback,"setLighting",value);lightSurfaces();dirty=true;},
     getStats(){stats.surfaces=surfaces?.info||null;return stats;}
   };

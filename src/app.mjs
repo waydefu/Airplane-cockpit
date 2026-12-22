@@ -168,6 +168,8 @@ document.querySelectorAll("[data-volume]").forEach(input=>{
 });
 qs("fpsToggle").checked=settings.fps;qs("fpsReadout").hidden=!settings.fps;
 qs("fpsToggle").addEventListener("change",e=>{settings.fps=e.target.checked;qs("fpsReadout").hidden=!settings.fps;viewer?.invalidate?.();saveSettings(settings);});
+qs("lookGrabToggle").checked=settings.lookGrab;
+qs("lookGrabToggle").addEventListener("change",e=>{settings.lookGrab=e.target.checked;viewer?.setLookGrab?.(settings.lookGrab);saveSettings(settings);});
 qs("hapticToggle").checked=settings.haptic;
 qs("hapticToggle").addEventListener("change",e=>{settings.haptic=e.target.checked;viewer?.setHaptics?.(settings.haptic);saveSettings(settings);});
 qs("benchButton").addEventListener("click",()=>void benchmark());
