@@ -43,9 +43,11 @@ export const KINDS = Object.freeze({
  * on the overhead panel the back is the upper end, on the pedestal the front is.
  * A plain tap moves on in the same direction and turns back at the end stop, so touch reaches every position;
  * direction -1 goes one step back. state.sweep remembers the direction.
+ * selectFirst: in the 3D cockpit a tap only selects the control, which is then slid or set in the bar: the field `grip`,
+ * see grip-logic.mjs. A control with two positions is switched by the tap unless its entry says otherwise.
  */
-export const multiPosition = ({id, positions, position, select, kind, stops}) => ({
-  id, positions, position, select,
+export const multiPosition = ({id, positions, position, select, kind, stops, selectFirst = positions.length > 2}) => ({
+  id, positions, position, select, ...selectFirst && {grip: {positions, position, select}},
   motion: {...turning(kind, [Math.min(...stops), Math.max(...stops)], s => stops[position(s)]), stops: Object.freeze(stops)},
   operate(s, direction) {
     const now = position(s), sweep = s.sweep[id] || 1, last = positions.length - 1;
@@ -66,3 +68,9 @@ export const twoPosition = ({isOn, toggle, positions = OFF_ON, ...rest}) => {
     stateText: s => onOff(isOn(s))
   };
 };
+/** The `grip` of a knob that shows a value instead of naming every position: `positions` are the texts of its steps. */
+export const steppedValue = ({name, positions, position, select}) => ({
+  name, keys: [-1, 1], value: s => positions[position(s)],
+  room: s => [position(s), positions.length - 1 - position(s)],
+  turn: (s, steps) => select(s, position(s) + steps)
+});

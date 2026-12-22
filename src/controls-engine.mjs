@@ -32,6 +32,7 @@ function engineState(s, i) {
 const master = (index, id, off) => ({
   ...twoPosition({
     id, positions: ["ON", "OFF"], isOn: s => s.engineMasters[index], kind: "lever", stops: [0, off],
+    selectFirst: true, // two positions only, but it stops an engine: on the real lever one has to pull first
     toggle: s => s.engineMasters[index] ? toggleEngineMaster(s, index) : withClearArea(s, index, toggleEngineMaster)
   }),
   label: "ENG MASTER " + (index + 1), panelLabel: "MASTER " + (index + 1), group: "eng", place: [1, 1 + 2 * index], views: ["aftPedestal", "pedestal"],

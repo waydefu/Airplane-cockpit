@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Control table: interior lights, beacon and cabin signs.
 import {DOME_POSITIONS, ANNUNCIATOR_POSITIONS, LIGHT_LEVELS, selectDome, selectAnnunciator, selectLight, lightLevel} from "./lighting-logic.mjs";
-import {multiPosition, twoPosition} from "./controls-kit.mjs";
+import {multiPosition, steppedValue, twoPosition} from "./controls-kit.mjs";
 
 const toggle = (field, label) => s => {
   s[field] = !s[field];
@@ -18,15 +18,18 @@ const threeWaySwitch = (id, label, positions, field, select, column, name, help)
 });
 const DIMMER_TRAVEL = 250; // degrees between the end stops
 // `light` names the field of state.lights this knob sets.
-const dimmer = (id, label, panelLabel, light, place, name, views) => ({
-  ...multiPosition({
-    id, positions: LIGHT_LEVELS, position: s => lightLevel(s, light), select: (s, level) => selectLight(s, light, level, label),
-    kind: "dimmer", stops: LIGHT_LEVELS.map((_, i, all) => DIMMER_TRAVEL / (all.length - 1) * i - DIMMER_TRAVEL / 2)
-  }),
-  label, panelLabel, group: "light", place, views, light, sound: "knob",
-  help: "調整" + name + "的亮度。",
-  stateText: () => name
-});
+const dimmer = (id, label, panelLabel, light, place, name, views) => {
+  const levels = {positions: LIGHT_LEVELS, position: s => lightLevel(s, light), select: (s, level) => selectLight(s, light, level, label)};
+  return {
+    ...multiPosition({
+      id, ...levels, kind: "dimmer", stops: LIGHT_LEVELS.map((_, i, all) => DIMMER_TRAVEL / (all.length - 1) * i - DIMMER_TRAVEL / 2)
+    }),
+    grip: steppedValue({name, ...levels}), // a brightness, not six keys
+    label, panelLabel, group: "light", place, views, light, sound: "knob",
+    help: "調整" + name + "的亮度。",
+    stateText: () => name
+  };
+};
 
 export const SIGN_CONTROLS = [
   twoWaySwitch("BeaconLtSwtch", "BEACON", "beacon", "exterior", [1, 2], "開關機身上下的紅色防撞燈。"),

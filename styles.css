@@ -153,6 +153,22 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .coach span{color:var(--soft);white-space:nowrap}.coach strong{font-weight:700}.coach em{font-style:normal;color:var(--amber);white-space:nowrap}
 .coach:disabled{cursor:default}.coach:disabled em{display:none}.coach:disabled strong{font-weight:400}
 .deck.sheet-open .notes{bottom:calc(var(--dock) + var(--safe-b) + min(46dvh,400px) + 10px)}
+/* The control selected in the 3D cockpit (src/grip-panel.mjs): above the coach, which keeps its place. */
+.grip-slot{display:contents}
+.grip-bar{pointer-events:auto;width:min(100%,340px);background:var(--night);border-radius:8px;padding:2px 8px 8px}
+.grip-head{display:flex;align-items:center;gap:8px;padding-left:4px;font-size:14px}
+.grip-head strong{color:var(--blue);white-space:nowrap}
+.grip-head span{color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grip-close{margin-left:auto;flex:none;width:44px;height:44px;border:0;background:none;font-size:16px}
+.grip-keys{display:flex;gap:4px}
+.grip-keys button{flex:1 1 44px;min-width:44px;height:48px;padding:0 2px;border:0;border-radius:6px;background:var(--plate-deep);font-size:15px;font-weight:700;touch-action:none}
+.grip-keys button:active{background:var(--plate)}
+.grip-keys button[aria-pressed=true]{background:var(--engraved);color:var(--night)}
+.grip-keys output{flex:1.4 1 64px;background:#0a0d11;color:var(--amber);border-radius:4px;text-align:center;font-size:22px;font-weight:700;line-height:48px;font-variant-numeric:tabular-nums}
+.grip-bar p{font-size:13px;line-height:1.4;color:var(--soft);padding:6px 4px 0;min-height:24px}
+.grip-back{pointer-events:auto;min-height:48px;min-width:96px;border:0;border-radius:8px;background:var(--night);color:var(--blue);font-size:14px;font-weight:700;padding:0 20px}
+.grip-back.is-behind{display:none}
+.grip-tag{position:absolute;left:0;top:0;z-index:4;pointer-events:none;background:var(--night);border-radius:8px;padding:6px 12px;font-size:15px;font-weight:700;white-space:nowrap}
 .subtitle{position:absolute;top:var(--below-net,calc(112px + var(--safe-t)));left:50%;transform:translateX(-50%);width:min(calc(100% - 20px - var(--rail)),520px);display:flex;align-items:flex-start;gap:10px;background:var(--night);border-radius:8px;padding:10px 10px 10px 14px;pointer-events:none}
 .subtitle>div{flex:1;min-width:0}
 .subtitle small{display:block;font-size:12px;color:var(--soft)}.subtitle i{font-style:normal;font-size:12px;color:var(--soft);margin-left:8px}
@@ -200,7 +216,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .gate-foot{padding:14px calc(22px + var(--safe-r)) calc(14px + var(--safe-b)) calc(22px + var(--safe-l));width:min(100%,680px);margin:0 auto;display:grid;gap:4px}
 .gate-foot p{font-size:13px;color:var(--soft);margin-top:4px;text-align:center}
 .noscript{position:fixed;inset:0 0 auto;padding:14px;background:#7a2d24;z-index:20}.noscript.waiting{background:var(--sheet-bg)}.noscript .quiet{margin-left:12px;padding:0 20px;background:var(--night)}
-.deck.is-clean .topline,.deck.is-clean .place,.deck.is-clean .dock,.deck.is-clean .sheet,.deck.is-clean .notes,.deck.is-clean .net{display:none}
+.deck.is-clean .topline,.deck.is-clean .place,.deck.is-clean .dock,.deck.is-clean .sheet,.deck.is-clean .coach,.deck.is-clean .card,.deck.is-clean .net{display:none}
 
 @media(hover:hover) and (pointer:fine){
   .moves .touch{display:none}.moves .mouse{display:block}
@@ -218,6 +234,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .sheet-head .round svg{transform:rotate(-90deg)}
   .plate{grid-template-columns:repeat(3,1fr)}
   .notes{right:calc(var(--rail) + var(--safe-r) + 10px);bottom:calc(10px + var(--safe-b))}
+  .grip-bar,.grip-back{justify-self:end}
   .deck.sheet-open .notes,.deck.sheet-open .topline{right:calc(var(--rail) + var(--safe-r) + var(--sheet-w) + 10px)}
   .deck.sheet-open .notes{bottom:calc(10px + var(--safe-b))}
   .subtitle{top:var(--below-net,calc(8px + var(--safe-t)));left:calc((100% - var(--rail))/2)}
