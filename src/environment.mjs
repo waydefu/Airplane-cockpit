@@ -5,171 +5,13 @@
 import * as THREE from "three";
 import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
 import * as L from "./environment-logic.mjs";
+import {aimFloodlights,createApron,createOutsideLight,outsideGroundUniforms} from "./environment-outside.mjs";
+import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS,STAR_VS,STAR_FS,RAIN_VS,RAIN_FS,SPLASH_VS,SPLASH_FS,PANE_VS,PANE_FS} from "./environment-shaders.mjs";
 
 const {RAD,PANO,STAND,clamp,smooth}=L;
 const EYE=STAND.eyeHeight,GROUND=STAND.groundY,FRONT=128,REAR=32,RINGS=96;
-const f=(x,d=5)=>x.toFixed(d);
 
-const COMMON=/*glsl*/`
-precision highp float;
-uniform vec3 uKey,uSun,uAmb,uSunDir,uBeta,uOverCol,uGlow;uniform vec2 uSunAz;uniform float uSkyGain,uOver,uLamp,uWet;uniform sampler2D uSky;
-vec3 skyAt(vec3 d){
-  float h=max(length(d.xz),1e-4),c=clamp(dot(d.xz,uSunAz)/h,-1.,1.),e=max(d.y,0.);
-  vec2 uv=vec2(sqrt(acos(c)*${f(1/Math.PI)}),sqrt(asin(min(e,1.))*${f(2/Math.PI)}));
-  vec3 s=textureLod(uSky,uv*${f((L.SKY_W-1)/L.SKY_W)}+${f(.5/L.SKY_W)},0.).rgb*uSkyGain;
-  s=mix(s,uOverCol*(.80+.34*e),uOver);
-  return s+uGlow*(.10+exp(-e*7.));
-}
-vec3 fogged(vec3 c,vec3 fogCol,float dist){vec3 t=exp(-uBeta*dist);return c*t+fogCol*(1.-t);}`;
-const FINISH=/*glsl*/`
-#include <tonemapping_fragment>
-#include <colorspace_fragment>`;
-
-const GROUND_VS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vPos,vFog;
-void main(){vUv=uv;vPos=position;vec3 d=position-cameraPosition;vFog=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
-const GROUND_FS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vPos,vFog;uniform sampler2D uColor,uLight,uNight,uMirror;uniform float uLevelSun;
-void main(){
-  vec4 a=texture2D(uColor,vUv),l=texture2D(uLight,vUv);vec3 n=texture2D(uNight,vUv).rgb;
-  vec3 d=vPos-cameraPosition;float dist=length(d);
-  vec3 alb=a.rgb*(1.-.50*uWet);
-  vec3 c=alb*(uSun*(dot(l.rgb,uKey)*uLevelSun)+uAmb*l.a+n*(1.6*uLamp));
-  #ifdef WET
-  float up=max(-d.y/dist,.004),fr=.02+.98*pow(1.-up,5.);
-  float pud=smoothstep(.30,.62,a.a);
-  // A blurred, slightly broken reflection of the baked surroundings: wet concrete, not a mirror.
-  vec2 q=vPos.xz*.9;float rip=sin(q.x*1.7+sin(q.y*2.3))*sin(q.y*1.9+sin(q.x*1.3));
-  vec2 m=vec2(vUv.x+rip*.0011*(1.2-pud),up*${f(1/(16*RAD))}+rip*.012);
-  vec4 r=textureLod(uMirror,m,mix(3.2,1.6,pud));
-  vec3 sky=skyAt(vec3(d.x,abs(d.y)*2.+.06*dist,d.z)/dist);
-  vec3 refl=mix(sky,uAmb*.10,r.a*.85)+r.rgb*(3.4*uLamp);
-  c+=refl*(fr*uWet*mix(.16,.62,pud)*step(.08,a.a));
-  #endif
-  gl_FragColor=vec4(fogged(c,vFog,dist),1.);${FINISH}
-}`;
-
-const PANO_VS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vFog;
-void main(){vUv=uv;vFog=skyAt(normalize(vec3(position.x,length(position.xz)*.035,position.z)));gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
-const PANO_FS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vFog;uniform sampler2D uColor,uLight,uNight;
-void main(){
-  vec4 a=texture2D(uColor,vUv);a.a*=smoothstep(.002,.014,vUv.y);if(a.a<.004)discard;
-  vec4 l=texture2D(uLight,vUv),n=texture2D(uNight,vUv);
-  vec3 c=a.rgb*(uSun*dot(l.rgb,uKey)+uAmb*l.a)*(1.-.28*uWet)+n.rgb*(1.9*uLamp);
-  c=fogged(c,vFog,100.*exp2(n.a*9.45));
-  gl_FragColor=vec4(c,1.);${FINISH}
-  gl_FragColor=vec4(gl_FragColor.rgb*a.a,a.a);
-}`;
-
-const NEAR_VS=/*glsl*/`${COMMON}
-attribute vec4 day,night;varying vec2 vUv;varying vec4 vDay,vNight;varying vec3 vN,vPos,vFog;uniform mat3 uKeys;uniform float uLevelSun;
-void main(){
-  vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vPos=w.xyz;
-  #ifdef MOVER
-  vN=normalize(mat3(modelMatrix)*normal);vDay=vec4(max(uKeys*vN,vec3(0.)),day.a);
-  #else
-  vN=normal;vDay=day;
-  #endif
-  vDay.rgb*=mix(1.,uLevelSun,max(vN.y,0.));
-  vNight=vec4(night.rgb*night.rgb*1.6,night.a*4.);
-  vec3 d=vPos-cameraPosition;vFog=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));gl_Position=projectionMatrix*viewMatrix*w;
-}`;
-const NEAR_FS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec4 vDay,vNight;varying vec3 vN,vPos,vFog;uniform sampler2D uColor,uGlowMap;
-void main(){
-  vec4 a=texture2D(uColor,vUv);vec3 e=texture2D(uGlowMap,vUv).rgb,n=normalize(vN),v=vPos-cameraPosition;float dist=length(v);v/=dist;
-  float sun=dot(vDay.rgb,uKey),nv=clamp(-dot(n,v),0.,1.),fr=1.-nv;fr*=fr;fr*=fr;
-  float gloss=max(a.a,uWet*.55);vec3 r=reflect(v,n);
-  vec3 c=a.rgb*(uSun*sun+uAmb*vDay.a+vNight.rgb*uLamp)+e*(vNight.a*2.1*uLamp);
-  vec3 sky=r.y>0.?skyAt(r):uAmb*.16;
-  c+=sky*((mix(.045,.15,smoothstep(.8,.95,a.a))+.80*fr)*gloss*gloss*(.35+.65*vDay.a));
-  float s=max(dot(r,uSunDir),0.);s*=s;s*=s;s*=s;s*=s;s*=s;c+=uSun*(s*s*gloss*gloss*min(sun*3.,1.)*2.2);
-  gl_FragColor=vec4(fogged(c,vFog,dist),1.);${FINISH}
-}`;
-
-const SKY_VS=/*glsl*/`
-varying vec3 vDir;varying vec2 vUv;
-void main(){vDir=position;vUv=uv;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.999995,p.w);}`;
-const SKY_FS=/*glsl*/`${COMMON}
-varying vec3 vDir;varying vec2 vUv;uniform sampler2D uClouds;uniform vec3 uCloudSun,uCloudAmb,uMoonDir,uMoonX,uMoonY;uniform float uMoon,uCloudFade;
-float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
-float n2(vec2 p){vec2 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(h2(i),h2(i+vec2(1,0)),q.x),mix(h2(i+vec2(0,1)),h2(i+1.),q.x),q.y);}
-void main(){
-  vec3 d=normalize(vDir);vec3 c=skyAt(d);float cs=dot(d,uSunDir);
-  c+=uSun*(smoothstep(.999962,.999978,cs)*(1.-uOver)*60.);
-  if(uMoon>0.){
-    float cm=dot(d,uMoonDir);if(cm>.985){
-      vec2 p=vec2(dot(d,uMoonX),dot(d,uMoonY))/.0072;float r=dot(p,p);c+=vec3(.55,.66,.9)*(uMoon*.055*exp(-(1.-cm)*900.));
-      if(r<1.1){vec3 m=vec3(p,sqrt(max(0.,1.-r)));float lit=smoothstep(-.08,.35,dot(m,vec3(-.72,.42,.55)));
-        float mare=.66+.40*n2(p*1.9+3.)+.16*n2(p*7.);c+=vec3(1.,.96,.88)*(uMoon*lit*mare*.95*smoothstep(1.06,.94,r));}
-    }
-  }
-  vec4 k=texture2D(uClouds,vUv);
-  float a=k.a*uCloudFade,e=max(d.y,0.),haze=exp(-e*13.)*(.75-.35*uOver);
-  vec3 lit=uCloudSun*(dot(k.rgb,uKey)*1.35)+uCloudAmb*(.62+.38*k.g);
-  lit=mix(lit,uOverCol*(.62+.62*k.g),uOver*.9);
-  c=mix(c,mix(lit,c,haze),a);
-  gl_FragColor=vec4(c,1.);${FINISH}
-  gl_FragColor.rgb+=(h2(gl_FragCoord.xy)-.5)/255.; // hides 8-bit banding in smooth skies
-}`;
-
-// info: size, kind (see build script), phase.
-const POINT_VS=/*glsl*/`
-attribute vec3 color,info;varying vec3 vColor;varying float vSoft;uniform float uPix,uOn,uTime,uHaze,uMirrored;
-void main(){
-  vec3 p=position;float g=${f(GROUND)};
-  if(uMirrored>.5){float h=max(p.y-g,0.),k=${f(EYE)}/(${f(EYE)}+h);p.xz*=k;p.y=g+.06;}
-  vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;float d=length(v.xyz),k=info.y,on=uOn,t=fract(uTime*.72+info.z);
-  if(k>.5&&k<1.5)on=max(uOn,.75);
-  else if(k>1.5&&k<2.5)on=max(uOn,.55)*smoothstep(.80,.88,t)*(1.-smoothstep(.93,1.,t))*2.2;
-  else if(k>3.5&&k<4.5)on=uOn*step(.94,fract(uTime*2.-info.z*.5))*2.5;
-  else if(k>5.5)on=uOn*smoothstep(.10,.0,abs(fract(uTime*.125+info.z)-.5))*2.6;
-  float halo=k>4.5&&k<5.5?1.:0.;vSoft=halo;
-  float px=info.x*uPix*(1.05+150./(d+60.))*(1.+uHaze*(1.2+halo));
-  vColor=color*(on*exp(-d*uHaze*.0011)*clamp(1250./(d+260.),.22,1.7));gl_PointSize=clamp(px,1.6,64.)*(uMirrored>.5?1.5:1.);if(on<.01)gl_Position=vec4(2.,2.,2.,1.);
-}`;
-const POINT_FS=/*glsl*/`precision mediump float;varying vec3 vColor;varying float vSoft;uniform highp float uMirrored;
-void main(){vec2 p=gl_PointCoord*2.-1.;if(uMirrored>.5)p.x*=3.2;float r=dot(p,p);if(r>1.)discard;float q=1.-r,g=q*q*q*mix(.55,.20,vSoft)+q*q*q*q*q*q*vSoft*.35+(1.-smoothstep(0.,mix(.16,.02,vSoft),r))*1.25;gl_FragColor=vec4(vColor*g*(uMirrored>.5?.30:1.),1.);}`;
-
-const STAR_VS=/*glsl*/`attribute float size;varying float vA;uniform float uPix;void main(){vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.99999,p.w);gl_PointSize=(1.1+size*1.1)*uPix;vA=(.25+.75*size)*smoothstep(.06,.5,position.y);}`;
-const STAR_FS=/*glsl*/`precision mediump float;varying float vA;uniform float uStars;void main(){vec2 p=gl_PointCoord*2.-1.;float g=max(0.,1.-dot(p,p));gl_FragColor=vec4(vec3(.85,.92,1.)*g*vA*uStars,1.);}`;
-
-const RAIN_VS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vCol;void main(){vUv=uv;vCol=skyAt(normalize(vec3(position.x,3.,position.z)))+uLamp*vec3(.05,.045,.036);gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`;
-const RAIN_FS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vCol;uniform sampler2D uStreaks;uniform float uTime,uRain;
-void main(){
-  float a=texture2D(uStreaks,vec2(vUv.x*9.+vUv.y*.10,vUv.y*1.5+uTime*2.6)).r*.34,b=texture2D(uStreaks,vec2(vUv.x*17.+.37+vUv.y*.16,vUv.y*3.+uTime*3.3)).r*.22;
-  gl_FragColor=vec4(vCol*1.35,1.);${FINISH}
-  gl_FragColor.a=(a+b)*uRain;
-}`;
-const SPLASH_VS=/*glsl*/`
-attribute vec2 seed;varying float vT;uniform float uTime,uPix;
-float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-void main(){float t=uTime*2.3+seed.x*9.,k=floor(t);vT=fract(t);vec2 r=vec2(h(seed+k),h(seed.yx+k*1.7));
-  float d=11.+46.*r.x*r.x,a=(r.y-.62)*2.5;vec3 p=vec3(-cos(a)*d,${f(GROUND+.03)},-sin(a)*d);
-  vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=uPix*(70.+190.*vT)/max(-v.z,1.);}`;
-const SPLASH_FS=/*glsl*/`${COMMON}
-varying float vT;void main(){vec2 p=gl_PointCoord*2.-1.;p.y*=3.4;float r=length(p),ring=(1.-smoothstep(0.,.22,abs(r-.75)))*(1.-vT);if(ring<.02)discard;gl_FragColor=vec4(uOverCol*uOver*1.3+uLamp*.10,1.);${FINISH} gl_FragColor.a=ring*.55;}`;
-// Rain on the glass. Drawn with the outside view but pinned to its near plane, so cockpit parts always cover it.
-const PANE_VS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vDir;void main(){vUv=uv;vDir=position-cameraPosition;vec4 p=projectionMatrix*viewMatrix*vec4(position,1.);p.z=-p.w*.9995;gl_Position=p;}`;
-const PANE_FS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vDir;uniform sampler2D uDrops;uniform float uTime;
-void main(){
-  vec4 a=texture2D(uDrops,vUv*2.3);float life=fract(a.b*7.13+uTime*.055),ma=a.a*smoothstep(0.,.04,life)*(1.-smoothstep(.55,.98,life));
-  vec2 q=vUv*vec2(3.1,1.05)+vec2(.31,0.);float sp=fract(sin(floor(q.x*6.)*91.7)*47.3);q.y+=uTime*(.012+.09*sp*sp)+sp;
-  vec4 b=texture2D(uDrops,q);float mb=b.a*step(.45,sp)*.9;
-  float m=max(ma,mb);if(m<.03)discard;vec2 n=(ma>mb?a.rg:b.rg)*2.-1.;
-  // Drops invert the scene: bright sky low in the drop, dark ground at its top edge.
-  vec3 d=normalize(vDir),s=skyAt(normalize(vec3(d.x+n.x*.3,.16+.5*max(-n.y,0.),d.z)));
-  vec3 c=mix(s*1.25,uAmb*.07+uLamp*vec3(.035,.03,.022),smoothstep(-.35,.75,n.y))+s*(pow(max(dot(normalize(vec3(n,.8)),vec3(-.38,-.525,.76)),0.),22.)*.9);
-  gl_FragColor=vec4(c,1.);${FINISH} gl_FragColor.a=m*.5;
-}`;
-
-export function createEnvironment({renderer,tier="phone"}={}){
+export function createEnvironment({renderer,tier="phone",progress}={}){
   const scene=new THREE.Scene();scene.matrixAutoUpdate=false;
   const skyData=new Float32Array(L.SKY_W*L.SKY_H*4),skyHalf=new Uint16Array(skyData.length);
   const skyTex=new THREE.DataTexture(skyHalf,L.SKY_W,L.SKY_H,THREE.RGBAFormat,THREE.HalfFloatType);skyTex.minFilter=skyTex.magFilter=THREE.LinearFilter;
@@ -177,7 +19,7 @@ export function createEnvironment({renderer,tier="phone"}={}){
   const stub={grey:pixel(120,120,116,90,true),lit:pixel(70,250,70,255),black:pixel(0,0,0,255),none:pixel(0,0,0,0)};
   const v3=()=>({value:new THREE.Vector3()}),v1=(x=0)=>({value:x});
   const shared={uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uGlow:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uSkyGain:v1(1),uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex}};
-  const extra={uLevelSun:v1(1),uTime:v1(),uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1()};
+  const extra={uLevelSun:v1(1),uTime:v1(),uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1(),uOutside:v1()};
   const make=(vs,fs,uniforms={},o={})=>new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:{...shared,...uniforms},...o});
   const owned=new Set(),keep=x=>{owned.add(x);return x;},textures=new Set([skyTex,...Object.values(stub)]);
   const place=(o,order,name)=>{o.name="env:"+name;o.renderOrder=order;o.matrixAutoUpdate=false;scene.add(o);return o;};
@@ -189,12 +31,13 @@ export function createEnvironment({renderer,tier="phone"}={}){
   const angles=L.sectorAngles(FRONT,REAR),rings=L.groundRings(RINGS),sectorU=s=>s<=FRONT?s/FRONT*PANO.frontShare:PANO.frontShare+(s-FRONT)/REAR*(1-PANO.frontShare);
   function polar(from,to){
     const n=to-from+1,p=[],t=[],idx=[];
-    for(let j=0;j<=RINGS;j++)for(let i=0;i<n;i++){const a=angles[from+i]*RAD,r=rings[j],k=j*n+i;p.push(-Math.cos(a)*r,GROUND,-Math.sin(a)*r);t.push(sectorU(from+i),j/RINGS);
-      if(i<n-1&&j<RINGS)idx.push(k,k+1,k+n+1,k,k+n+1,k+n);}
+    for(let j=0;j<=RINGS+1;j++)for(let i=0;i<n;i++){const a=angles[from+i]*RAD,r=j>RINGS?0:rings[j],k=j*n+i;p.push(-Math.cos(a)*r,GROUND,-Math.sin(a)*r);t.push(sectorU(from+i),Math.min(1,j/RINGS)); // the last ring closes the centre
+      if(i<n-1&&j<=RINGS)idx.push(k,k+1,k+n+1,k,k+n+1,k+n);}
     return buffer(p,t,idx);
   }
   const groundU={uColor:{value:stub.grey},uLight:{value:stub.lit},uNight:{value:stub.black},uMirror:{value:stub.none},uLevelSun:extra.uLevelSun};
   const groundDry=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide})),groundWet=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide,defines:{WET:1}}));
+  let groundOut=null,apron=null; // the same two materials for the outside views, made on first use
   const half=FRONT/2,ground=[add(polar(0,half),groundDry,1,"ground-left"),add(polar(half,FRONT),groundDry,1,"ground-right"),add(polar(FRONT,FRONT+REAR),groundDry,1,"ground-rear")];
 
   // ---- sky dome with cloud rows matching the baked layout
@@ -215,6 +58,7 @@ export function createEnvironment({renderer,tier="phone"}={}){
     stars=place(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:STAR_VS,fragmentShader:STAR_FS,uniforms:starU,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}))),2.5,"stars");stars.frustumCulled=false;stars.visible=false;
   }
 
+  const outsideLight=createOutsideLight();let outsideUniforms=null,light=null;
   let hours=10,weather="clear",time=0,idle=0,disposed=false,pending=true,interior=null,moving=true;
   let points=null,wetPoints=null,rain=null,splash=null,panes=null,paneData=null,movers=[],cloudWanted="",cloudHeld="",cloudBusy=false,loader=null;
   const base=new URL("../public/assets/rcss/",import.meta.url);
@@ -239,10 +83,26 @@ export function createEnvironment({renderer,tier="phone"}={}){
     skyU.uCloudSun.value.set((sun[0]*q+late*5.2)*k,(sun[1]*q+late*1.75)*k,(sun[2]*q+late*.95)*k);
     skyU.uCloudAmb.value.set(amb[0]*1.25+.010*night,amb[1]*1.18+.009*night,amb[2]*1.05+.010*night);
     skyU.uMoon.value=o>.8?0:night*(1-o);starU.uStars.value=night*(1-o)*(weather==="cloudy"?.35:1.1);stars.visible=starU.uStars.value>.02;skyU.uCloudFade.value=o>.8?.5-.4*night:1;
-    for(const m of ground)m.material=w.wet>0?groundWet:groundDry;
+    layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
     if(points){points.visible=true;wetPoints.visible=w.wet>0&&extra.uOn.value>.05;}
     weatherParts(w);interior=L.interiorLight(hours,weather);pending=true;
     const kind=weather==="clear"?"fair":"broken";if(kind!==cloudWanted){cloudWanted=kind;useClouds();}
+  }
+  function layGround(w){const set=outsideUniforms?groundOut:null,m=w.wet>0?set?.wet||groundWet:set?.dry||groundDry;for(const part of ground)part.material=m;}
+  function setOutside(options){
+    const next=options?.uniforms||null;extra.uOutside.value=next?1:0;
+    if(next){
+      aimFloodlights(next);
+      apron||=createApron({folder:base,blank:stub.grey,pattern,random:random(11),progress,parse:parseTexture,onChange(){pending=true;}});void apron.load();
+      if(next!==groundOut?.shared)groundOut=outsideGround(next);
+    }
+    outsideUniforms=next;const w=L.weatherParams(weather);layGround(w);weatherParts(w);pending=true;
+  }
+  /** The ground of the outside views reads one set of shared uniforms (shadow map): a new set needs new materials. */
+  function outsideGround(shared){
+    for(const m of [groundOut?.dry,groundOut?.wet])if(m){owned.delete(m);m.dispose();}
+    const uniforms={...groundU,...apron.uniforms,...outsideGroundUniforms(shared)},material=defines=>keep(make(GROUND_VS,GROUND_FS,uniforms,{side:THREE.DoubleSide,defines}));
+    return {shared,dry:material({OUTSIDE:1}),wet:material({OUTSIDE:1,WET:1})};
   }
   async function useClouds(){
     if(!loader||cloudBusy)return; // one request at a time; the loop below picks up a change made meanwhile
@@ -271,7 +131,7 @@ export function createEnvironment({renderer,tier="phone"}={}){
     }
     if(rain)rain.visible=splash.visible=w.rain>0;
     if(w.rain&&paneData&&!panes){panes=add(buffer(paneData.position,paneData.uv),make(PANE_VS,PANE_FS,{uDrops:{value:dropTexture()},uTime:extra.uTime},{transparent:true,depthWrite:false,side:THREE.DoubleSide}),7,"windscreen-drops");panes.frustumCulled=false;}
-    if(panes)panes.visible=w.rain>0;
+    if(panes)panes.visible=w.rain>0&&!outsideUniforms;
   }
   function dropTexture(){
     const S=512,d=new Uint8Array(S*S*4),r=random(4321);for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=128;
@@ -283,7 +143,14 @@ export function createEnvironment({renderer,tier="phone"}={}){
   // ---- loading: every file is optional; sky and a plain apron are always there
   const anisotropy=()=>Math.min(renderer.capabilities.getMaxAnisotropy(),tier==="high"?8:tier==="low"?1:3);
   async function texture(name,wrap=false){
-    const t=await loader.loadAsync(new URL(name+".ktx2",base).href);if(disposed){t.dispose();throw Error("disposed");}
+    return finish(await loader.loadAsync(new URL(name+".ktx2",base).href),name,wrap);
+  }
+  async function parseTexture(bytes,name){
+    if(!loader)throw new Error("這個瀏覽器不支援 KTX2 圖片");
+    return finish(await new Promise((done,fail)=>loader.parse(bytes.buffer,done,fail)),name);
+  }
+  function finish(t,name,wrap=false){
+    if(disposed){t.dispose();throw Error("disposed");}
     t.wrapS=wrap?THREE.RepeatWrapping:THREE.ClampToEdgeWrapping;t.wrapT=THREE.ClampToEdgeWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=t.mipmaps?.length>1?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;
     t.anisotropy=anisotropy();t.name="rcss:"+name;textures.add(t);t.needsUpdate=true;renderer.initTexture?.(t);return t;
   }
@@ -310,7 +177,7 @@ export function createEnvironment({renderer,tier="phone"}={}){
     for(const [name,path,speed,distance] of [["train",road,5.2,40],["pickup",north,8.5,560],["bus",road,7,470],["fuel",north,6,120]]){if(!parts[name])continue;const m=add(part(mg,parts[name]),mm,0,"mover-"+name);m.matrixAutoUpdate=true;movers.push({m,path,speed,distance});}
     moveTraffic(0);
     const g=keep(new THREE.BufferGeometry());attribute(g,"position",view("lights.position"),3);attribute(g,"color",view("lights.color"),4,true);attribute(g,"info",view("lights.info"),3);
-    const lamps=mirrored=>{const m=place(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
+    const lamps=mirrored=>{const m=place(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
     wetPoints=lamps(true);points=lamps(false);paneData={position:view("panes.position"),uv:view("panes.uv")};
   }
   const spot=[0,0,0];
@@ -349,8 +216,12 @@ export function createEnvironment({renderer,tier="phone"}={}){
       if(need){pending=false;idle=0;}return need;
     },
     getInteriorLight:()=>interior,
+    /** Light for the outside views in the exposure of the scene; one reused object. Fields: createOutsideLight(). */
+    getOutsideLight:()=>light,
+    /** {uniforms: createOutsideUniforms()} for outside views, null for the flight deck. */
+    setOutside,
     // headingDeg is magnetic because the flight-deck instruments show it; the scene itself is laid out in true bearings.
     info:Object.freeze({headingDeg:L.magneticHeading(STAND.trueHeadingDeg),trueHeadingDeg:STAND.trueHeadingDeg,elevationFt:STAND.elevationFt,icao:STAND.icao,presets:L.TIME_PRESETS,weathers:Object.freeze(Object.keys(L.WEATHERS))}),
-    dispose(){if(disposed)return;disposed=true;for(const x of owned)x.dispose();for(const t of textures)t.dispose();loader?.dispose();scene.clear();}
+    dispose(){if(disposed)return;disposed=true;apron?.dispose();for(const x of owned)x.dispose();for(const t of textures)t.dispose();loader?.dispose();scene.clear();}
   };
 }

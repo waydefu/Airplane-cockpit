@@ -59,21 +59,21 @@
    "width": 4096,
    "height": 512,
    "format": "UASTC",
-   "bytes": 1399257,
+   "bytes": 1234364,
    "gpuBytes": 2796304
   },
   "ground-night": {
    "width": 2048,
    "height": 512,
    "format": "ETC1S",
-   "bytes": 86795,
+   "bytes": 68545,
    "gpuBytes": 699080
   },
   "mirror": {
    "width": 2048,
    "height": 128,
    "format": "ETC1S",
-   "bytes": 38034,
+   "bytes": 37913,
    "gpuBytes": 349712
   },
   "clouds-fair": {
@@ -117,6 +117,13 @@
    "format": "ETC1S",
    "bytes": 7599,
    "gpuBytes": 873840
+  },
+  "apron": {
+   "width": 2048,
+   "height": 2048,
+   "format": "ETC1S",
+   "bytes": 973013,
+   "gpuBytes": 5592432
   }
  },
  "files": {
@@ -124,17 +131,35 @@
   "aircraft-night.ktx2": 7599,
   "airport-color.ktx2": 317999,
   "airport-night.ktx2": 69381,
-  "airport.bin.gz": 1193965,
+  "airport.bin.gz": 1160331,
+  "apron.ktx2": 973013,
   "clouds-broken.ktx2": 1121479,
   "clouds-fair.ktx2": 965424,
   "ground-color.ktx2": 1936835,
-  "ground-light.ktx2": 1399257,
-  "ground-night.ktx2": 86795,
-  "mirror.ktx2": 38034,
+  "ground-light.ktx2": 1234364,
+  "ground-night.ktx2": 68545,
+  "mirror.ktx2": 37913,
   "pano-color.ktx2": 312391,
   "pano-light.ktx2": 1323775,
   "pano-night.ktx2": 286275
  },
- "downloadBytes": 9528366,
- "textureBytes": 45790320
+ "sha256": {
+  "aircraft-color.ktx2": "835cd0167c8c1deb1506b2fa34990aa91f2104414924a1d6db493228903d2f16",
+  "aircraft-night.ktx2": "b1d9b3ecd7f2274dafdfe4f42873c4584832841551a7565715b0e11548e70563",
+  "airport-color.ktx2": "e6d987de88416af6e717b49e66dfc330430397e6262c8113e230029e5e12ca67",
+  "airport-night.ktx2": "b49c8b7e346bc8d93b080237b45b504aba3e63415bce17948664c878723728fa",
+  "airport.bin.gz": "cb17933137d14eb26ae5a8703efb928c8879e099502c1ac0db8bfe490a0872a5",
+  "apron.ktx2": "c5079ec81ebe563939a672dc3b84d2c2683815cd2f97a60b1e241a80b4f3e22a",
+  "clouds-broken.ktx2": "6bb19321fa41ce410665107d38d9e9de316288f08e0463e0130272f70dca08bc",
+  "clouds-fair.ktx2": "42f179585027a99c94246f6290f348f8f61cb5435222a15769a8ddbb67ede644",
+  "ground-color.ktx2": "cbdbdad3031b0f145eccbcbb54b0377f5b2c11630c8c95c3ac5087dd10051451",
+  "ground-light.ktx2": "94f74471db911d55e611a1651ff6faa1854b003bcfe990ae13769c68be517908",
+  "ground-night.ktx2": "d39e4506fe8f88fc9962693429d035bb9db79b2b4334fb5aed4ca6c4fdf6846b",
+  "mirror.ktx2": "6b4efe8ec1bacb518c4569f1dc9958ee4e9ae1ae7f6aaa0c61ca92a2ef02227e",
+  "pano-color.ktx2": "2cceb425a77414971d58b064c5af64479b846cf69b73148d2fe7b7544915d4d3",
+  "pano-light.ktx2": "1c841e63aa425fb996f7d5421a66677a70c3a369198e98c113927597eddf75f7",
+  "pano-night.ktx2": "a2f38c827238ef8b20b9ec19394064e55d7a038a595bd19c71dbda655472c579"
+ },
+ "downloadBytes": 10284481,
+ "textureBytes": 51382752
 }

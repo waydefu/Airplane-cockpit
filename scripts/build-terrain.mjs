@@ -18,6 +18,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {execFileSync} from "node:child_process";
@@ -696,8 +697,9 @@ function buildAirport(near,far,air){
   put("bus",47,121,96);put("bus",51.5,121,96);put("fuel",56,102,-120);put("tug",40,112,20);put("dolly",36,110.5,20);put("dolly",32.2,109.1,20,false);put("dolly",28.6,107.6,20,false);
   put("belt",84,124,185);put("belt",84,128,184);put("stairs",92,124,180);put("stairs",92.5,129,181);put("pushback",106,121,-150);put("pushback",106,127,-152);for(let i=0;i<5;i++)put("dolly",116+i*3.9,126,2,i%2===0);for(let i=0;i<6;i++)put("dolly",116+i*3.9,130,1,i%3!==0);
   put("gpu",119,78.5,20);put("belt",133,99.5,-150);put("stairs",118,95.5,-72);put("person",122.5,83,40);put("person",136,99,0);put("pickup",98,74,-70);
-  pf("pushback",33,3.2,180);pf("gpu",17.5,-9.5,20);pf("person",24,7.4,180);pf("person",38,5.4,180);pf("person",19.5,-11.5,0);pf("stairs",3.5,-14.5,150);pf("tug",9,-20,160);pf("dolly",12.7,-21.4,160);pf("dolly",16.4,-22.8,160);pf("dolly",20.1,-24.2,160,false);
-  for(const [f,r] of [[8,-4],[8,4],[-6,-20],[-6,20],[0,-9],[27,-7],[27,11]])pf("cone",f,r,0);for(const [a,b] of [[-39,99],[-3,99],[-24,126],[-18,126],[111,79],[108,101],[128,75]])put("cone",a,b,0);
+  // At our own stand only what lies more than 25 m from the aircraft: src/ground.mjs draws the crew and the vehicles that serve it.
+  pf("pushback",33,3.2,180);pf("person",38,5.4,180);
+  for(const [a,b] of [[-39,99],[-3,99],[-24,126],[-18,126],[111,79],[108,101],[128,75]])put("cone",a,b,0);
   // --- floodlight masts
   for(const [a,b,h] of MASTS){const n=Math.hypot(a,b)<186?near:far;n.group=3;n.glow=3;n.at(a,b,0);n.cyl(0,0,0,h,.34,.16,sw(13),8,true,6);n.box(-1.9,1.9,-.35,.35,h-.4,h,{all:sw(2)});n.box(-1.9,1.9,-1.0,-.35,h-.5,h+.25,{side2:"lampHead",all:sw(2)},[0,0,0],1,1,true);n.box(-.7,.7,-.7,.7,0,1,{all:sw(5)});}
   // --- far objects (only in the panorama): tower, hangars, cargo sheds, fence, distant aircraft
@@ -825,7 +827,21 @@ const JOBS={
         const f=trace(SF,0,0,EYE,dx,dy,dz,9000,false),ft=f?hit.t:9000;if(trace(SN,0,0,EYE,dx,dy,dz,ft,false)||f){if(!(hit.t<ft))trace(SF,0,0,EYE,dx,dy,dz,9000,false);const hx=dx*hit.t,hy=dy*hit.t,hz=EYE+dz*hit.t,nx=hit.nx,ny=hit.ny,nz=hit.nz;shadeHit(hx,hy,hz);const r=o.r,q=o.g,b=o.b;let a0=o.er,a1=o.eg,a2=o.eb;if(hx*hx+hy*hy<4e5){lampLight(hx,hy,hz,nx,ny,nz,N3,false);a0+=r*N3[0]*.6;a1+=q*N3[1]*.6;a2+=b*N3[2]*.6;}c++;er+=a0;eg+=a1;eb+=a2;}}
       const k=(y*W+x)*4;out[k]=l2s(er/n);out[k+1]=l2s(eg/n);out[k+2]=l2s(eb/n);out[k+3]=Math.round(255*c/n);}
   },
-  clouds({W,H,out,kind},x0,x1){cloudColumns(W,H,out,kind,x0,x1);}
+  clouds({W,H,out,kind},x0,x1){cloudColumns(W,H,out,kind,x0,x1);},
+  /** The apron around the aircraft for the outside views: rgb surface, a = share of the sky seen past our own aircraft. */
+  apron({W,H,out,open},y0,y1){
+    const {x,z,width,depth}=L.APRON_PATCH,at=(px,py)=>fr(-(x+px*width/W),-(z+py*depth/H));
+    for(let y=y0;y<y1;y++)for(let i=0;i<W;i++){let r=0,gg=0,b=0;const n=6;
+      for(let k=0;k<n;k++){const [p,q]=at(i+(k+.5)/n,y+(k*.618034+.31)%1);groundAt(p,q);r+=g.r;gg+=g.g;b+=g.b;}
+      const k=(y*W+i)*4,u=clamp((i+.5)*open.W/W-.5,0,open.W-1.001),v=clamp((y+.5)*open.H/H-.5,0,open.H-1.001),c=u|0,d=v|0,f=u-c,h=v-d,o=d*open.W+c,s=open.data;
+      out[k]=l2s(r/n);out[k+1]=l2s(gg/n);out[k+2]=l2s(b/n);out[k+3]=Math.round(lerp(lerp(s[o],s[o+1],f),lerp(s[o+open.W],s[o+open.W+1],f),h));}
+  },
+  apronOpen({W,H,out,rays},y0,y1){
+    const {x,z,width,depth}=L.APRON_PATCH;
+    for(let y=y0;y<y1;y++)for(let i=0;i<W;i++){const [a,b]=fr(-(x+(i+.5)*width/W),-(z+(y+.5)*depth/H));let free=0;
+      for(let k=0;k<rays;k++){const s=Math.sqrt((k+.5)/rays),t=(k*.618034+hash(i,y,9))%1*2*Math.PI;if(!trace(SO,a,b,.01,s*Math.cos(t),s*Math.sin(t),Math.sqrt(1-s*s),60,true))free++;}
+      out[y*W+i]=Math.round(free/rays*255);}
+  }
 };
 /** Tree crowns on the hills: metres of extra height. */
 function crown(a,b){const c=cells(a*.085,b*.085,141);return 9*Math.sqrt(Math.max(0,1-c.d*c.d*1.7))*(.55+.6*c.h);}
@@ -994,6 +1010,10 @@ if(!isMainThread){
   if(want("groundlight")){const W=4096/S,H=512/S,d=RAW(W*H*4),e=RAW(W*H);await run("groundLight",{W,H,out:d,sun:draft?1:4,sky:draft?8:20},H,2);await emit("ground-light",d,W,H,{srgb:false,uastc:true,rdo:1.4,alpha:true});
     const w=2048/S,h=512/S,x=RAW(w*h*4);await run("groundNight",{W:w,H:h,out:x},h,2);await emit("ground-night",x,w,h,{q:180});}
   if(want("mirror")){const W=2048/S,H=128/S,d=RAW(W*H*4);await run("mirror",{W,H,out:d},H,2);await emit("mirror",d,W,H,{q:170,alpha:true});}
+  if(want("apron")){
+    const W=2048/S,H=2048/S,open={W:256/S,H:256/S,data:RAW(W*H/64)},d=RAW(W*H*4);
+    await run("apronOpen",{W:open.W,H:open.H,out:open.data,rays:draft?24:144},open.H,8);await run("apron",{W,H,out:d,open},H,16);await emit("apron",d,W,H,{q:215,alpha:true});
+  }
   if(want("clouds"))for(const kind of [0,1]){const W=4096/S,H=512/S,d=RAW(W*H*4);await run("clouds",{W,H,out:d,kind},W,16);dilate(d,W,H,d,14);await emit(kind?"clouds-broken":"clouds-fair",d,W,H,{srgb:false,uastc:true,rdo:2.2,alpha:true});}
   if(want("atlas")){
     await emit("airport-color",ATLAS.day.data,ATLAS.day.w,ATLAS.day.h,{q:225,alpha:true});await emit("airport-night",ATLAS.night.data,ATLAS.night.w,ATLAS.night.h,{q:190});
@@ -1025,7 +1045,8 @@ if(!isMainThread){
     const packed=gzipSync(Buffer.concat([size,head,Buffer.alloc((4-(head.length%4))%4,32),...chunks]),{level:9});fs.writeFileSync(path.join(OUT,"airport.bin.gz"),packed);log("airport.bin.gz",packed.length>>10,"KiB",JSON.stringify(json.meshes).slice(0,600),"lights",pts.length);
   }
   const extra=fs.readdirSync(OUT).filter(x=>x!=="manifest.json"&&x!=="NOTICE.txt").map(x=>[x,fs.statSync(path.join(OUT,x)).size]);
-  fs.writeFileSync(path.join(OUT,"manifest.json"),JSON.stringify({generator:"scripts/build-terrain.mjs",elevationSources:sources,draft,stand:L.STAND,textures:report,files:Object.fromEntries(extra),downloadBytes:extra.reduce((s,x)=>s+x[1],0),textureBytes:Object.values(report).reduce((s,x)=>s+x.gpuBytes,0)},null,1));
+  const sha256=Object.fromEntries(extra.map(([x])=>[x,createHash("sha256").update(fs.readFileSync(path.join(OUT,x))).digest("hex")]));
+  fs.writeFileSync(path.join(OUT,"manifest.json"),JSON.stringify({generator:"scripts/build-terrain.mjs",elevationSources:sources,draft,stand:L.STAND,textures:report,files:Object.fromEntries(extra),sha256,downloadBytes:extra.reduce((s,x)=>s+x[1],0),textureBytes:Object.values(report).reduce((s,x)=>s+x.gpuBytes,0)},null,1));
   log("total download",(extra.reduce((s,x)=>s+x[1],0)/1048576).toFixed(2),"MiB, GPU textures",(Object.values(report).reduce((s,x)=>s+x.gpuBytes,0)/1048576).toFixed(1),"MiB");
   for(const w of workers)w.terminate();
 }

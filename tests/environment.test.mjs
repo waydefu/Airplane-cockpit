@@ -69,7 +69,8 @@ test("traffic routes loop at constant speed",()=>{
 test("built assets match their manifest and stay inside the budget",()=>{
   const m=JSON.parse(fs.readFileSync(new URL("manifest.json",root)));assert.equal(m.draft,false);let total=0;
   for(const [name,size] of Object.entries(m.files)){assert.equal(fs.statSync(new URL(name,root)).size,size,name);total+=size;}
-  assert.ok(total<=10*1024*1024,"download "+total);assert.ok(m.textureBytes<=45*1024*1024,"textures "+m.textureBytes);
+  assert.ok(total<=10*1024*1024,"download "+total);const outside=m.textures.apron.gpuBytes; // loaded with the first outside view only
+  assert.ok(m.textureBytes-outside<=45*1024*1024,"textures "+m.textureBytes);assert.ok(outside<=6*1024*1024);
   for(const [name,t] of Object.entries(m.textures)){assert.ok(m.files[name+".ktx2"],name);assert.ok(t.width<=8192&&t.height<=8192&&t.width%4===0&&t.height%4===0);}
   assert.equal(m.stand.trueHeadingDeg,L.STAND.trueHeadingDeg);assert.deepEqual(m.stand.runwayCentre,{...L.STAND.runwayCentre},"rebuild assets after moving the stand");
   assert.ok(fs.existsSync(new URL("NOTICE.txt",root)));

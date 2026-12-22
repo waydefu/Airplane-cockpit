@@ -224,6 +224,9 @@ export function sectorAngles(front,rear){
   return out;
 }
 
+/** Square of the apron around the aircraft with its own sharper picture (apron.ktx2), world metres. */
+export const APRON_PATCH=Object.freeze({x:-15,z:-30,width:60,depth:60});
+
 /** ICAO style PAPI: how many of four lights look white from an approach angle in degrees. */
 export const papiWhite=angle=>[2.5,2.83,3.17,3.5].filter(a=>angle>a).length;
 
