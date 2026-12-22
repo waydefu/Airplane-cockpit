@@ -84,7 +84,8 @@
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
 | `audio.mjs`、`audio-samples.mjs`、`audio-synth.mjs` | 播放音效；錄音表與音量規則；合成音 |
-| `atc.mjs` | 塔台示範 |
+| `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
+| `atc.mjs` | 塔台示範的腳本 |
 
 ## 新增一個控制器
 

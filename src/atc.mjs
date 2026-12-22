@@ -2,6 +2,7 @@
 // Scripted radio demonstration for a parked aircraft. Not real ATC: call sign, clearance,
 // squawk and weather values are invented, and no real frequency is stated anywhere.
 // scripts/build-atc.mjs renders the audio from SCENARIOS, so subtitles and speech share one source.
+import {createPlayer} from "./speech-player.mjs";
 
 export const DISCLAIMER_ZH="預錄腳本示範，非真實塔台通話；呼號、許可、應答機碼與氣象數值皆為虛構，不可用於航行。";
 
@@ -11,12 +12,17 @@ atis:Object.freeze({voice:"atis",label:"示範・松山 ATIS"}),
 delivery:Object.freeze({voice:"delivery",label:"示範・松山許可頒發"}),
 ground:Object.freeze({voice:"ground",label:"示範・松山地面管制"}),
 tower:Object.freeze({voice:"tower",label:"示範・松山塔台"}),
-pilot:Object.freeze({voice:"pilot",label:"示範・DEMOAIR 320 機組"}),
-system:Object.freeze({voice:null,label:"系統"})
+pilot:Object.freeze({voice:"pilot",label:"示範・DEMOAIR 320 機組"})
 });
 
+// Seconds of silence before a line, [least, most]: a readback comes quickly, a controller who has to look something up
+// or to coordinate takes clearly longer, and a clearance leaves time to get a pen. Sources: docs/REFERENCES.zh-TW.md.
+const WAIT={"radio-check-2":[1.4,3],"radio-check-3":[.6,1.4],
+"clearance-2":[4,7],"clearance-3":[2,4],"clearance-4":[1.2,2.4],"clearance-5":[.6,1.4],
+"startup-hold-2":[3,5.5],"startup-hold-3":[.6,1.4],"startup-approved-2":[3,6],"startup-approved-3":[.7,1.6],
+"ground-info-2":[2.4,4.6],"ground-info-3":[1,2.2]};
 const freeze=v=>{if(v&&typeof v==="object"){Object.values(v).forEach(freeze);Object.freeze(v);}return v;};
-const line=(id,role,...cues)=>({id,role,cues:cues.map(([en,zh])=>({en,zh}))});
+const line=(id,role,...cues)=>({id,role,...(WAIT[id]?{wait:WAIT[id]}:{}),cues:cues.map(([en,zh])=>({en,zh}))});
 const atis=(weather,title,conditions,dewpoint)=>({
 id:"atis-"+weather,title,channel:"ATIS",weather,
 description:"模擬的機場資訊通播。沒有報時，因為本站時間可自由調整。",
@@ -92,138 +98,22 @@ lines:[line("tower-lvp","tower",
 ]);
 
 export const MANIFEST_FILE="atc.json";
-const GAP_S=.55,NOTICE_S=2.5,UNLOCK_LIMIT_S=4,LOAD_LIMIT_S=12,LEAD_S=.02;
-
-const estimate=cue=>.8+cue.en.length*.075;
-// Cue start times and length of one transmission: measured values if available, else scaled estimates.
-export function timing(clip,cues,actual){
-const valid=clip&&Number.isFinite(clip.duration)&&Array.isArray(clip.cues)&&clip.cues.length===cues.length&&clip.cues.every(Number.isFinite);
-if(valid)return {duration:actual||clip.duration,starts:clip.cues};
-const lengths=cues.map(estimate),sum=lengths.reduce((a,b)=>a+b,0),duration=actual||sum;
-let at=0;
-return {duration,starts:lengths.map(v=>{const t=at*duration/sum;at+=v;return t;})};
-}
-
-export function createAtc({audio,onSubtitle,onEnd,baseUrl=new URL("../public/audio/atc/",import.meta.url).href,
-fetch:load=(...a)=>globalThis.fetch(...a),setTimer=(f,ms)=>setTimeout(f,ms),clearTimer=t=>clearTimeout(t)}={}){
-let run=null,manifest=null,disposed=false;
-const call=(f,value)=>{try{f?.(value);}catch(error){console.error("ATC callback failed",error);}};
-const show=(role,cue,id)=>call(onSubtitle,{speaker:ROLES[role].label,label:ROLES[role].label,en:cue.en,zh:cue.zh,id,role});
-const notice=(en,zh)=>show("system",{en,zh},"notice");
-
-// Everything a run waits on goes through these, so stop() leaves nothing behind.
-const after=(r,seconds,f)=>{const t=setTimer(()=>{r.timers.delete(t);if(!r.dead)f();},Math.max(0,seconds*1000));r.timers.add(t);return t;};
-const sleep=(r,seconds)=>new Promise(resolve=>after(r,seconds,resolve));
-const limit=(r,promise,seconds)=>new Promise((resolve,reject)=>{
-const t=after(r,seconds,()=>reject(new Error("timeout")));
-const done=f=>v=>{clearTimer(t);r.timers.delete(t);f(v);};
-Promise.resolve(promise).then(done(resolve),done(reject));
-});
-
-async function getFile(r,name,read){
-const response=await load(baseUrl+name,{signal:r.abort.signal});
-if(!response.ok)throw new Error(name+": HTTP "+response.status);
-return response[read]();
-}
-const running=()=>{try{const ctx=audio?.ctx;return ctx&&ctx.state==="running"?ctx:null;}catch{return null;}};
-async function output(r,unlocked){
-if(!running())await limit(r,unlocked,UNLOCK_LIMIT_S).catch(()=>{});
-const ctx=running();
-if(!ctx)return null;
-try{const bus=audio.bus("atc");return bus?{ctx,bus}:null;}catch{return null;}
-}
-const loadClip=(r,out,id)=>limit(r,getFile(r,id+".mp3","arrayBuffer").then(data=>out.ctx.decodeAudioData(data)),LOAD_LIMIT_S);
-
-function speak(r,{ctx,bus},buffer,item,clip){
-return new Promise(resolve=>{
-const source=ctx.createBufferSource(),{starts}=timing(clip,item.cues,buffer.duration);
-source.buffer=buffer;source.connect(bus);r.source=source;
-source.onended=()=>{source.disconnect();r.source=null;if(!r.dead)resolve();};
-const begin=ctx.currentTime+LEAD_S;
-source.start(begin);
-// Follow the audio clock, not wall time: a suspended context also holds the subtitles.
-const next=k=>{
-show(item.role,item.cues[k],item.id);
-if(k+1<starts.length)arm(k+1);
-};
-const arm=k=>{
-const left=begin+starts[k]-ctx.currentTime;
-if(left<=.01)next(k);
-else after(r,ctx.state==="running"?left:Math.max(left,.25),()=>arm(k));
-};
-next(0);
-});
-}
-async function caption(r,item,clip){
-const {duration,starts}=timing(clip,item.cues);
-for(let k=0;k<starts.length;k++){
-show(item.role,item.cues[k],item.id);
-await sleep(r,(starts[k+1]??duration)-starts[k]);
-}
-}
-async function perform(r,scenario,unlocked){
-if(!manifest)limit(r,getFile(r,MANIFEST_FILE,"json"),LOAD_LIMIT_S).then(v=>{manifest=v;},()=>{});
-let out=await output(r,unlocked),upcoming=null;
-if(r.dead)return;
-const silent=async why=>{
-console.warn("ATC audio unavailable",why);
-out=null;upcoming=null;
-notice("Audio unavailable. Subtitles only.","語音無法播放，改為僅顯示字幕。");
-await sleep(r,NOTICE_S);
-};
-if(!out)await silent("no running audio output");
-for(let i=0;i<scenario.lines.length;i++){
-const item=scenario.lines[i];
-let buffer=null;
-if(out){
-try{buffer=await (upcoming||loadClip(r,out,item.id));}
-catch(error){if(r.dead)return;await silent(error);}
-if(r.dead)return;
-}
-const clip=manifest?.clips?.[item.id];
-if(buffer){
-// Fetch only the next clip while this one plays: small download peak, one decoded clip in reserve.
-const following=scenario.lines[i+1];
-upcoming=following?loadClip(r,out,following.id):null;
-upcoming?.catch(()=>{});
-try{await speak(r,out,buffer,item,clip);}
-catch(error){if(r.dead)return;await silent(error);await caption(r,item,clip);}
-}else await caption(r,item,clip);
-if(i+1<scenario.lines.length)await sleep(r,GAP_S);
-}
-}
-function finish(r,reason){
-if(r.dead)return;
-r.dead=true;run=null;
-r.abort.abort();
-r.timers.forEach(clearTimer);r.timers.clear();
-if(r.source){r.source.onended=null;try{r.source.stop();}catch{}try{r.source.disconnect();}catch{}r.source=null;}
-call(onEnd,{id:r.id,reason});
-}
-const stop=()=>{if(run)finish(run,"stopped");};
+/** The tower scenarios on a speech player; `player` also plays other pieces, one at a time. Options: see speech-player.mjs. */
+export function createAtc({baseUrl=new URL("../public/audio/atc/",import.meta.url).href,...options}={}){
+const player=createPlayer(options);
 return {
 scenarios:SCENARIOS,
 disclaimer:DISCLAIMER_ZH,
-// Id of the running scenario, or null.
-get playing(){return run?run.id:null;},
+player,
+// Id of what is playing, or null.
+get playing(){return player.playing;},
 // Call from a user gesture: the audio context is unlocked here if needed. Never throws.
 start(id){
-if(disposed)return false;
-stop();
 const scenario=SCENARIOS.find(s=>s.id===id);
-if(!scenario){notice("Unknown scenario.","找不到這個通話情境。");return false;}
-const r=run={id,dead:false,timers:new Set(),source:null,abort:new AbortController()};
-let unlocked=null;
-if(!running())try{unlocked=audio?.unlock?.();}catch(error){console.warn("Audio unlock failed",error);}
-perform(r,scenario,unlocked).then(()=>finish(r,"completed"),error=>{
-if(r.dead)return;
-console.error("ATC scenario failed",error);
-notice("Radio demonstration interrupted.","通話示範中斷。");
-finish(r,"error");
-});
-return true;
+if(!scenario){player.stop();player.notice("Unknown scenario.","找不到這個通話情境。");return false;}
+return player.play(scenario,{baseUrl,manifestFile:MANIFEST_FILE,bus:"atc",roles:ROLES});
 },
-stop,
-dispose(){stop();disposed=true;}
+stop:player.stop,
+dispose:player.dispose
 };
 }

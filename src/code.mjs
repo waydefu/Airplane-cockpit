@@ -5,7 +5,8 @@ import {fetchBytes} from "./download.mjs";
 
 const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"));
 /**
- * What each part needs beyond the page itself; the outside views also build on the cockpit. The first one is imported.
+ * What each part needs beyond the page itself; the outside views also build on the cockpit. The first
+ * one is imported.
  * tests/code.test.mjs compares these lists with the source.
  */
 export const PARTS=Object.freeze({
@@ -17,7 +18,7 @@ export const PARTS=Object.freeze({
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-path-logic ground-people
     ground-pick ground-shown-logic ground-vehicles`),
   sound:modules("audio audio-samples audio-synth"),
-  radio:modules("atc")
+  radio:modules("atc speech-player speech-logic")
 });
 const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./atc.mjs")};
 // three.js and what its loaders import, in the version pinned by the import map of index.html. The map also points
@@ -49,8 +50,8 @@ async function fetchCode({files,lists,fresh,onProgress}){
   }catch(error){abort.abort();throw error;}
 }
 /**
- * Fetches and imports a part of the program: "cockpit", "outside", "sound" or "radio". An error with needsNewPage set is
- * lasting: the files are there, but this page would only ever see the same failure again.
+ * Fetches and imports a part of the program: one of PARTS. An error with needsNewPage set is lasting: the files are
+ * there, but this page would only ever see the same failure again.
  */
 export async function importCode(part,{fresh=false,onProgress=()=>{}}={}){
   const own=PARTS[part].map(f=>({url:new URL("./"+f,import.meta.url).href}));

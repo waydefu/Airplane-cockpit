@@ -13,6 +13,7 @@ import {createProgress} from "./progress-logic.mjs";
 import {createLoading} from "./loading.mjs";
 import {downloads,DownloadError,PRIORITY} from "./download.mjs";
 import {importCode} from "./code.mjs";
+import {createSubtitle} from "./subtitle.mjs";
 const settings=loadSettings();
 let state=initialState(),viewer=null,audio=null,atc=null,started=false,busy=false,soundBusy=false;
 let codeBroken=false,freshCode=false; // an import failed for good, only a new page helps; what the browser kept of the program is no use
@@ -22,6 +23,7 @@ let part=null,guideDone=false; // the outside part on show; the guide has been c
 const panelButtons=buildControlPanel(qs("systemTabs"),qs("systemPanels"));
 const groundButtons=buildGroundPanel(qs("serviceList"),qs("doorList"));
 buildViewMap(qs("viewMap"),views);buildViewMap(qs("outsideMap"),outsideViews);
+const subtitle=createSubtitle({onStop:()=>atc?.stop()});
 const progress=createProgress(),loading=createLoading({progress,downloads,onApply:retry});
 const sheet=createSheet({onChange:(_name,insets)=>{viewer?.setInsets?.(insets);loading.render();}});
 function setText(el,text){if(el.textContent!==text)el.textContent=text;}
@@ -121,7 +123,7 @@ async function startAudio(){
     const {createAtc}=await importCode("radio",{fresh:freshCode});
     atc=createAtc({audio:{get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock()},
       fetch:async(url,{signal})=>new Response(await downloads.fetchBytes(url,{signal,priority:PRIORITY.asked})),
-      onSubtitle:showSubtitle,onEnd:()=>{qs("subtitle").hidden=true;listRadio();}});
+      onSubtitle:subtitle.show,onWaiting:subtitle.wait,onEnd:()=>{subtitle.hide();listRadio();}});
     listRadio();
   }catch(error){
     missing||=error;console.warn("塔台示範無法使用",error);
@@ -129,13 +131,6 @@ async function startAudio(){
   }
   soundBusy=false;
   if(missing)progress.fail("sound",missing,startAudio);else if(!progress.get("sound")?.note)progress.done("sound",note);
-}
-function showSubtitle(line){
-  if(!line){qs("subtitle").hidden=true;return;}
-  qs("subtitleWho").textContent=line.label||line.speaker||"示範";
-  qs("subtitleWho").dataset.who=line.role||"system";
-  qs("subtitleZh").textContent=line.zh||"";qs("subtitleEn").textContent=line.en||"";
-  qs("subtitle").hidden=false;
 }
 // Weather-bound broadcasts are only offered when they agree with the view outside.
 function listRadio(playing=atc?.playing){
@@ -147,7 +142,7 @@ function listRadio(playing=atc?.playing){
     button.type="button";words.textContent=scenario.title;note.textContent=scenario.description;words.append(note);
     tail.textContent=active?"停止":"播放";button.append(words,tail);button.classList.toggle("is-playing",active);
     button.addEventListener("click",()=>{
-      if(active){atc.stop();qs("subtitle").hidden=true;listRadio(null);}
+      if(active)atc.stop();
       else{atc.start(scenario.id);listRadio(scenario.id);}
     });
     list.append(button);
@@ -275,6 +270,7 @@ setInterval(()=>{
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(finished)toast(state.last);
 },250);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)atc?.stop();});
 const kept=takeKept();
 if(kept){
   state={...state,...kept.state};seat=kept.seat;returnTo=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
