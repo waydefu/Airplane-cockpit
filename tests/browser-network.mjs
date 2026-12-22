@@ -86,7 +86,8 @@ export function networkParts(browser){
       await enter(page,server);await reach(page,"ready","error");assert.equal(await phase(page),"ready",await text(page,"loadMessage"));
       await settled(page);assert.match(await text(page,"netText"),/^沒有載入成功：座艙材質與陰影、遠山與市區、機場與停放的飛機、地面、雲/);
       server.fault=()=>null;await page.locator("#netButton").tap();
-      await page.waitForFunction(()=>/套用/.test(document.querySelector("#netText").textContent)&&!document.querySelector("#netNumbers").textContent,null,{timeout:60000});
+      // The numbers are empty as well while a size is not known yet; the words tell whether something is still on its way.
+      await page.waitForFunction(()=>/套用/.test(document.querySelector("#netText").textContent)&&!/其餘下載中|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:60000});
       const list=await diagnostics(page);for(const name of ["遠山與市區","機場與停放的飛機","地面","雲"])assert.match(list[name],/^正常/,name);
     }),
     // Bytes that arrive wrong once, in a part that is used before the whole file can be checked, must not stay.
