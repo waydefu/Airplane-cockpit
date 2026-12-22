@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Browser regression: random radio exchanges and crew announcements, their labels and sources, and when they keep quiet.
+// SMOKE_LAYOUT=desktop|phone|landscape runs one layout; SMOKE_PARTS=quiet,piece,cabin,limits a subset. SHOTS=DIR keeps pictures.
+import assert from "node:assert/strict";
+import {browser,errors,LAYOUTS,enter,expectReady,open,press,sheet,skip,system,text,url} from "./browser-kit.mjs";
+import {PIECES,heading} from "../src/chatter-scripts.mjs";
+
+const SIZES={...LAYOUTS,landscape:{viewport:{width:915,height:412},isMobile:true,hasTouch:true},narrow:{viewport:{width:360,height:740},isMobile:true,hasTouch:true}};
+const wanted=process.env.SMOKE_LAYOUT?[process.env.SMOKE_LAYOUT]:["desktop","phone","landscape"],only=process.env.SMOKE_PARTS?.split(",");
+const all=PIECES.map(p=>p.id),LONG=600; // more seconds than any pause between pieces
+const find=id=>PIECES.find(p=>p.id===id);
+const visible=(page,id)=>page.locator("#"+id).isVisible();
+const picture=async(page,name)=>{if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+"/"+name+".png"});};
+
+/** Enters the cockpit; `next` is the only piece not heard yet. Returns the page and what it has asked for so far. */
+async function visit(size,{next,coach=false}={}){
+  const asked=[],page=await enter(size,{coach,routes:async page=>{
+    if(next)await page.addInitScript(ids=>localStorage.setItem("a320-chatter-v1",JSON.stringify(ids)),all.filter(id=>id!==next));
+    page.on("request",r=>{if(/chatter/.test(r.url()))asked.push(r.url());});
+  }});
+  await page.waitForFunction(()=>document.querySelector("#loadStatus").dataset.phase!=="loading",null,{timeout:120000});
+  const early=[...asked];
+  await expectReady(page);
+  await page.locator("#chatterNow").waitFor({state:"attached",timeout:60000});
+  return {page,asked,early};
+}
+const sounds=asked=>asked.filter(u=>/audio\/chatter\//.test(u));
+const shown=(page,pattern)=>page.waitForFunction(([id,p])=>{const el=document.querySelector(id);return !el.hidden&&new RegExp(p).test(el.textContent);},["#subtitle",pattern],{timeout:20000});
+async function gone(page){await page.waitForFunction(()=>document.querySelector("#subtitle").hidden,null,{timeout:5000});}
+/** The box lies on the page, and its button can be pressed. */
+async function expectFits(page){
+  const bad=await page.evaluate(()=>{
+    const box=document.querySelector("#subtitle").getBoundingClientRect(),stop=document.querySelector("#subtitleStop").getBoundingClientRect(),out=[];
+    if(box.left<0||box.right>innerWidth+.5||box.bottom>innerHeight)out.push("the subtitle leaves the page");
+    for(const el of document.querySelectorAll("#subtitle small,#subtitle b,#subtitle i,#subtitle p"))if(el.scrollWidth>el.clientWidth+1&&getComputedStyle(el).display!=="inline")out.push(el.id+" is cut off");
+    if(stop.width<44||stop.height<44)out.push("the stop button is too small");
+    if(document.elementFromPoint(stop.left+stop.width/2,stop.top+stop.height/2)?.id!=="subtitleStop")out.push("something covers the stop button");
+    if(document.documentElement.scrollWidth>innerWidth)out.push("the page scrolls sideways");
+    return out;
+  });
+  assert.deepEqual(bad,[]);
+}
+const parts={
+  // Nothing before the cockpit; nothing by itself while the guide waits, without power, outside, or over a scenario.
+  async quiet(size){
+    const {page,asked,early}=await visit(size,{coach:true});
+    assert.deepEqual(early,[],"nothing of the random pieces is fetched before the cockpit");
+    assert.deepEqual(sounds(asked),[],"no sound is fetched before a piece begins");
+    await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
+    await sheet(page,"radio");await skip(page,1);assert.match(await text(page,"chatterStatus"),/逐步引導/);
+    await sheet(page,"systems");await press(page,"#coachToggle");await skip(page,LONG);
+    await sheet(page,"radio");assert.match(await text(page,"chatterStatus"),/沒有電/);
+    await system(page,"elec");await press(page,'[data-control="ExtPwrBtn"]');
+    await sheet(page,"radio");
+    await page.locator("#atcList button",{hasText:"航路許可"}).click();await shown(page,"示範");
+    await skip(page,LONG);assert.match(await text(page,"subtitleWho"),/^示範/);assert.equal(await text(page,"subtitleTag"),"");
+    assert.deepEqual(sounds(asked),[],"a tower scenario is never interrupted");
+    await expectFits(page);await press(page,"#subtitleStop");await gone(page);
+    // Now everything allows it; the scenario leaves at least 20 quiet seconds behind.
+    await skip(page,5);assert.equal(await visible(page,"subtitle"),false);
+    await skip(page,LONG);await shown(page,"合成語音");assert.ok(sounds(asked).length>=2);
+    await press(page,'[data-chatter="off"]');await gone(page);
+    await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);assert.match(await text(page,"chatterStatus"),/已關閉/);
+    const kept=await page.evaluate(()=>JSON.parse(localStorage.getItem("a320-settings-v1")).chatter);assert.equal(kept,"off");
+    await page.close();
+  },
+  // The button plays at once. Labels, weak proof, the silence before a reply, and the card with all sources.
+  async piece(size,name){
+    const piece=find("r-gator"),{page}=await visit(size,{next:piece.id});
+    await sheet(page,"radio");await press(page,"#chatterNow");
+    await shown(page,"sitting on the taxiway");
+    assert.equal(await text(page,"subtitleTag"),heading(piece));assert.equal(await text(page,"subtitleWho"),"機組");
+    assert.equal(await text(page,"subtitleWeak"),"證據較弱，僅見於 WSB-TV");assert.match(await text(page,"subtitleZh"),/短吻鱷/);
+    await expectFits(page);await picture(page,name+"-radio-sheet");
+    await shown(page,"等待回覆…");await expectFits(page);await press(page,"#sheetClose");await picture(page,name+"-radio-wait");
+    assert.equal(await visible(page,"subtitleZh"),true,"the last sentence stays during the silence");
+    await press(page,"#subtitleStop");await gone(page);await page.waitForTimeout(3500);assert.equal(await visible(page,"subtitle"),false,"a reply that was stopped must not come");
+    await sheet(page,"radio");await press(page,"#chatterCard summary");await picture(page,name+"-radio-card");
+    const card=await text(page,"chatterCard");
+    for(const part of [piece.title,"真實通話重現・合成語音",piece.date,piece.place,piece.cuts,piece.weak,"證據較弱","不是原始錄音"])assert.ok(card.includes(part),part);
+    const links=await page.locator("#chatterCard a").evaluateAll(list=>list.map(a=>[a.href,a.target,a.rel]));
+    assert.deepEqual(links.map(l=>l[0]),Object.values(piece.sources).map(s=>s[1]));for(const [,target,rel] of links){assert.equal(target,"_blank");assert.match(rel,/noreferrer/);}
+    await page.close();
+  },
+  // An announcement plays through, chime and both languages.
+  async cabin(size,name){
+    const piece=find("c-ground-crew"),{page,asked}=await visit(size,{next:piece.id});
+    await sheet(page,"radio");await press(page,"#chatterNow");await press(page,"#sheetClose");
+    await shown(page,"示範・機長");assert.equal(await text(page,"subtitleTag"),heading(piece));assert.match(await text(page,"subtitleTag"),/^原創/);
+    await expectFits(page);await picture(page,name+"-cabin");
+    await page.waitForFunction(()=>document.querySelector("#subtitleWho").textContent==="示範・副機長",null,{timeout:40000});
+    await page.waitForFunction(()=>document.querySelector("#subtitle").hidden,null,{timeout:20000});
+    assert.equal(sounds(asked).filter(u=>u.endsWith(".mp3")).length,2);
+    await page.close();
+  },
+  // What needs attention ends a piece, and the button explains itself. Going into the background or hiding the interface ends it too.
+  async limits(size){
+    const {page}=await visit(size);
+    await system(page,"elec");await press(page,'[data-control="ExtPwrBtn"]');await press(page,"#sheetClose");
+    await skip(page,1);await skip(page,LONG);await shown(page,"合成語音"); // the first tick after a block does not count in full
+    await system(page,"apu");await press(page,'[data-control="APUMasterBtn"]');
+    // The button is pressed inside the page as soon as the piece ends: on a slow machine the APU would be running before a click arrives.
+    const told=await page.evaluate(()=>new Promise((done,fail)=>{
+      const $=s=>document.querySelector(s),late=setTimeout(()=>fail(new Error("the start of the APU did not end the piece")),5000);
+      $('[data-control="APUStartBtn"]').click();
+      const timer=setInterval(()=>{if(!$("#subtitle").hidden)return;clearInterval(timer);clearTimeout(late);$("#chatterNow").click();done($("#targetInfo").textContent);},20);
+    }));
+    assert.match(told,/啟動 APU/);assert.equal(await visible(page,"subtitle"),false);await sheet(page,"radio");
+    await skip(page,20);await press(page,"#chatterNow");await shown(page,"合成語音");
+    await page.evaluate(()=>{Object.defineProperty(document,"hidden",{value:true,configurable:true});document.dispatchEvent(new Event("visibilitychange"));});await gone(page);
+    await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
+    // A phone freezes the page: ten minutes pass without one tick, then it is visible again. None of that time counts.
+    await page.evaluate(s=>{
+      globalThis.skipSeconds(s);Object.defineProperty(document,"hidden",{value:false,configurable:true});document.dispatchEvent(new Event("visibilitychange"));
+    },LONG);
+    await page.waitForTimeout(1500);assert.equal(await visible(page,"subtitle"),false,"nothing starts at the moment of the return");
+    await skip(page,10);assert.equal(await visible(page,"subtitle"),false);
+    // Hiding the interface clears the view: what came by itself ends and nothing new comes. What the user asked for goes on.
+    await skip(page,LONG);await shown(page,"合成語音");await press(page,"#sheetClose");
+    await press(page,"#hideButton");await gone(page);await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
+    await press(page,"#showButton");await sheet(page,"radio");await press(page,"#chatterNow");await shown(page,"合成語音");
+    const running=await text(page,"subtitleTag");await press(page,"#sheetClose");await press(page,"#hideButton");
+    await page.waitForTimeout(800);assert.equal(await visible(page,"subtitle"),true);assert.equal(await text(page,"subtitleTag"),running);
+    await page.close();
+  }
+};
+// A page that never gets its random pieces says so and stays usable.
+async function missing(){
+  const page=await open(SIZES.desktop);
+  await page.route("**/src/chatter-radio.mjs",route=>route.fulfill({status:404,body:""}));
+  await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false})));
+  await page.goto(url,{waitUntil:"domcontentloaded"});await press(page,"#enterButton");await expectReady(page);
+  await page.waitForFunction(()=>/沒有載入成功：隨機對話與廣播/.test(document.querySelector("#netText").textContent),null,{timeout:90000});
+  await page.unroute("**/src/chatter-radio.mjs");await press(page,"#netButton");
+  await page.locator("#chatterNow").waitFor({state:"attached",timeout:30000});
+  await sheet(page,"radio");assert.ok(await page.locator("#atcList button").count());
+  await page.close();
+  const expected=errors.filter(e=>/chatter-radio\.mjs|隨機對話無法使用/.test(e));assert.ok(expected.length);
+  for(const e of expected)errors.splice(errors.indexOf(e),1);
+}
+try{
+  for(const name of wanted)for(const [part,run] of Object.entries(parts))if(!only||only.includes(part)){await run(SIZES[name],name);console.log("ok",name,part);}
+  if((!only||only.includes("missing"))&&wanted.includes("desktop")){await missing();console.log("ok missing");}
+  assert.deepEqual(errors,[]);
+}finally{await browser.close();}

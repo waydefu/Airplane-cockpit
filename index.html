@@ -62,7 +62,7 @@
 
     <div id="netStatus" class="net" role="status" hidden><p><span id="netText"></span> <span id="netNumbers" aria-live="off"></span></p><button id="netButton" type="button" hidden>重試</button></div>
 
-    <div id="subtitle" class="subtitle" hidden aria-live="polite"><b id="subtitleWho"></b><p id="subtitleZh"></p><p id="subtitleEn" lang="en"></p></div>
+    <div id="subtitle" class="subtitle" hidden><div aria-live="polite"><small id="subtitleTag"></small><b id="subtitleWho"></b><i id="subtitleWeak"></i><p id="subtitleZh"></p><p id="subtitleEn" lang="en"></p><p id="subtitleWait"></p></div><button id="subtitleStop" type="button">停止</button></div>
 
     <div class="notes">
       <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
@@ -116,6 +116,9 @@
       </div>
 
       <div class="page" data-page="radio" hidden>
+        <h3>隨機對話與機組廣播</h3>
+        <div id="chatterPanel" class="chatter"><p class="hint">座艙與場景下載完後可用。</p></div>
+        <h3>塔台示範</h3>
         <div id="atcList" class="list"><p class="hint">載入 3D 駕駛艙後即可播放。</p></div>
         <p class="hint">預錄腳本與合成語音，非真實塔台通話。呼號、許可、應答機碼與氣象數值皆為虛構，不可用於航行。</p>
       </div>
@@ -130,6 +133,7 @@
         <label class="slider"><span>座艙</span><input data-volume="cockpit" type="range" min="0" max="1" step="0.05"/></label>
         <label class="slider"><span>機場與天氣</span><input data-volume="ambient" type="range" min="0" max="1" step="0.05"/></label>
         <label class="slider"><span>塔台</span><input data-volume="atc" type="range" min="0" max="1" step="0.05"/></label>
+        <label class="slider"><span>隨機對話與廣播</span><input data-volume="chatter" type="range" min="0" max="1" step="0.05"/></label>
         <label class="switch"><span>拖曳時畫面跟著手指走</span><input id="lookGrabToggle" type="checkbox"/></label>
         <label class="switch"><span>按鍵震動</span><input id="hapticToggle" type="checkbox"/></label>
         <h3>關於</h3>
@@ -175,7 +179,7 @@
       <p>機外塗裝、地勤人員與車輛由本專案自行製作，不代表任何航空公司。引擎錄音取自 CFM56，不是 neo 的 LEAP-1A。</p>
       <p>介面字型 B612 採 SIL OFL 1.1。地形、語音等其他素材的來源與授權見授權審查文件。</p>
       <p>本專案並非 Airbus、FlightGear 或 FlyByWire 官方產品，也不是經認證的飛行訓練設備。</p>
-      <div class="list"><a href="./docs/LICENSE-REVIEW.zh-TW.md" target="_blank" rel="noopener noreferrer">授權審查文件</a><a href="./LICENSE" target="_blank" rel="noopener noreferrer">GPL-2.0 授權全文</a><a href="./public/assets/a320/NOTICE.txt" target="_blank" rel="noopener noreferrer">駕駛艙模型署名與修改紀錄</a><a href="./public/assets/aircraft/NOTICE.txt" target="_blank" rel="noopener noreferrer">機外模型署名與修改紀錄</a><a href="./public/assets/a320/flightgear-source.tar.gz">下載對應原始資料</a><a href="https://github.com/waydefu/Airplane-cockpit" target="_blank" rel="noopener noreferrer">專案原始碼</a></div>
+      <div class="list"><a href="./docs/LICENSE-REVIEW.zh-TW.md" target="_blank" rel="noopener noreferrer">授權審查文件</a><a href="./LICENSE" target="_blank" rel="noopener noreferrer">GPL-2.0 授權全文</a><a href="./public/assets/a320/NOTICE.txt" target="_blank" rel="noopener noreferrer">駕駛艙模型署名與修改紀錄</a><a href="./public/assets/aircraft/NOTICE.txt" target="_blank" rel="noopener noreferrer">機外模型署名與修改紀錄</a><a href="./public/audio/chatter/NOTICE.txt" target="_blank" rel="noopener noreferrer">真實通話的出處與語音署名</a><a href="./public/assets/a320/flightgear-source.tar.gz">下載對應原始資料</a><a href="https://github.com/waydefu/Airplane-cockpit" target="_blank" rel="noopener noreferrer">專案原始碼</a></div>
     </div>
     <div class="gate-foot"><button id="closeAbout" class="solid" type="button">返回駕駛艙</button></div>
   </section>

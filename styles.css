@@ -153,9 +153,19 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .coach span{color:var(--soft);white-space:nowrap}.coach strong{font-weight:700}.coach em{font-style:normal;color:var(--amber);white-space:nowrap}
 .coach:disabled{cursor:default}.coach:disabled em{display:none}.coach:disabled strong{font-weight:400}
 .deck.sheet-open .notes{bottom:calc(var(--dock) + var(--safe-b) + min(46dvh,400px) + 10px)}
-.subtitle{position:absolute;top:var(--below-net,calc(112px + var(--safe-t)));left:50%;transform:translateX(-50%);width:min(calc(100% - 20px - var(--rail)),520px);background:var(--night);border-radius:8px;padding:10px 14px;pointer-events:none}
-.subtitle b{font-size:13px;color:var(--green)}.subtitle b[data-who=pilot]{color:var(--blue)}.subtitle b[data-who=system],.subtitle b[data-who=atis]{color:var(--soft)}
-.subtitle p{font-size:15px}.subtitle p[lang=en]{font-size:13px;color:var(--soft)}
+.subtitle{position:absolute;top:var(--below-net,calc(112px + var(--safe-t)));left:50%;transform:translateX(-50%);width:min(calc(100% - 20px - var(--rail)),520px);display:flex;align-items:flex-start;gap:10px;background:var(--night);border-radius:8px;padding:10px 10px 10px 14px;pointer-events:none}
+.subtitle>div{flex:1;min-width:0}
+.subtitle small{display:block;font-size:12px;color:var(--soft)}.subtitle i{font-style:normal;font-size:12px;color:var(--soft);margin-left:8px}
+.subtitle button{flex:none;min-width:56px;min-height:44px;border:0;border-radius:8px;background:var(--plate-deep);font-size:14px;pointer-events:auto}
+.subtitle b{font-size:13px;color:var(--green)}.subtitle b[data-who^=pilot],.subtitle b[data-who=father],.subtitle b[data-who=daughter]{color:var(--blue)}.subtitle b[data-who=system],.subtitle b[data-who=atis]{color:var(--soft)}
+.subtitle p{font-size:15px}.subtitle p[lang=en],#subtitleWait{font-size:13px;color:var(--soft)}
+/* Random radio exchanges and announcements: why nothing comes now beside the button, then what was played last. */
+.chatter .hint{margin:0}.chatter-now{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;margin-top:8px}
+.chatter .quiet{min-width:112px}
+.source{border-top:1px solid var(--line);margin-top:10px;font-size:13px;line-height:1.55;color:var(--soft)}
+.source summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;color:var(--engraved);cursor:pointer}
+.source summary:after{content:"說明與來源";flex:none;color:var(--amber);font-size:13px}.source[open] summary:after{content:"收起"}
+.source p{margin-top:6px;overflow-wrap:anywhere}.source b{color:var(--engraved)}.source a{display:inline-block;padding:5px 0;color:var(--engraved);text-underline-offset:3px}
 
 /* What is still arriving. Below the button to the outside, where neither controls nor the coach are. */
 .net{position:absolute;top:calc(112px + var(--safe-t));left:calc(10px + var(--safe-l));max-width:min(calc(100% - 20px - var(--rail)),400px);display:flex;align-items:center;gap:10px;background:var(--night);border-radius:8px;padding:0 0 0 12px;pointer-events:none}
