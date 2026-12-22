@@ -82,4 +82,12 @@ test("speeds are in their order and margins for every weight and flap position",
   assert.equal(plan.flapsText,"1+F");near(plan.endAt,914.4,1e-6);assert.ok(plan.thrust>=.75&&plan.thrust<1);
   assert.equal(takeoffPlan(70000,1,{wet:true}).thrust,1);assert.equal(takeoffPlan(77000,2).thrust,1);
   near(takeoffPlan(70000,1,{ceiling:600}).endAt,600,1e-9);
+  // "No ceiling" is still none after saving, whether it was left out, null or Infinity.
+  for(const ceiling of [undefined,null,Infinity]){
+    const plan=takeoffPlan(70000,1,{ceiling});
+    near(plan.endAt,914.4,1e-9);near(takeoffPlan(70000,1,JSON.parse(JSON.stringify({ceiling}))).endAt,914.4,1e-9);
+    assert.deepEqual(JSON.parse(JSON.stringify(plan)),plan);
+  }
+  // Everything was checked with the reported weather only, so no other can be asked for.
+  assert.deepEqual(takeoffPlan(70000,1,{weather:{qnh:1000,celsius:38,headwind:-5}}).weather,{...REPORTED});
 });
