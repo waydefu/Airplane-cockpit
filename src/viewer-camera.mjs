@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Where the picture is taken from. Inside, the eye stays at the point of the chosen view and only the head turns
+// (look.mjs). Outside, the camera walks around a point of the aircraft (OrbitControls) within the limits of its view.
+// Both are in the aircraft's own frame: if the aircraft ever moves, the world is moved around it, not the cameras.
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {createLook} from "./look.mjs";
+import {writePose,createTransition,POSE_SIZE,TRANSITION_MS} from "./views.mjs";
+import {writeOutsidePose} from "./views-outside.mjs";
+
+/**
+ * near and far: the camera of the flight deck and the one of the outside world. They share one projection apart from
+ * their depth limits. mayMove(): false makes changes of view instant. onChange() asks for a new picture.
+ */
+export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange}){
+  const pose=new Float64Array(POSE_SIZE),wanted=new Float64Array(POSE_SIZE),transition=createTransition();
+  const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
+  let width=1,height=1,outsideView=null,held=false; // outsideView: id, or null while inside; held: the user may not move it
+  const look=createLook({element:canvas,pose,onStart:finish,onChange:apply,isStill:()=>reducedMotion.matches,grab});
+  const orbit=new OrbitControls(far,canvas);
+  orbit.enabled=false;orbit.dampingFactor=.08;orbit.screenSpacePanning=true;
+  orbit.addEventListener("change",onChange);
+
+  function project(){
+    for(const camera of [near,far]){
+      camera.fov=pose[6];camera.aspect=width/height;
+      camera.setViewOffset(width,height,pose[7],pose[8],width,height); // also updates the projection
+    }
+  }
+  function apply(){
+    for(const camera of [near,far]){camera.position.set(pose[0],pose[1],pose[2]);camera.lookAt(pose[3],pose[4],pose[5]);camera.updateMatrixWorld();}
+    orbit.target.set(pose[3],pose[4],pose[5]);
+    project();onChange();
+  }
+  /** Outside, the orbit moves the camera itself: brings the pose up to date before something else goes on from it. */
+  function read(){
+    if(!outsideView||transition.active)return;
+    pose[0]=far.position.x;pose[1]=far.position.y;pose[2]=far.position.z;
+    pose[3]=orbit.target.x;pose[4]=orbit.target.y;pose[5]=orbit.target.z;
+  }
+  function finish(){if(transition.finish(pose))apply();}
+  function stop(){
+    look.stop();
+    if(!outsideView)return;
+    // One undamped step uses up what is left of a drag, otherwise it would push the camera off the next view.
+    orbit.enableDamping=false;orbit.update();orbit.enableDamping=!reducedMotion.matches;
+  }
+  function moveTo(instant){
+    const jump=instant||reducedMotion.matches||!mayMove();
+    transition.start(pose,wanted,jump?0:TRANSITION_MS);
+    if(jump)finish();else onChange();
+  }
+  function choose(){look.enabled=!held&&!outsideView;orbit.enabled=!held&&!!outsideView;}
+  return {
+    get outside(){return outsideView!==null;},
+    target:orbit.target,
+    finish,
+    /** Goes to an inside view. Coming from outside, the picture is cut: a flight would go through the skin. */
+    showInside(id,{instant=false}={}){
+      if(!transition.active)stop();
+      const cut=outsideView!==null;outsideView=null;choose();
+      writePose(wanted,id);moveTo(instant||cut);
+    },
+    showOutside(id){
+      if(!transition.active)stop();
+      outsideView=id;choose();
+      const {min,max}=writeOutsidePose(wanted,id,(width-2*wanted[7])/height);
+      orbit.minDistance=min;orbit.maxDistance=max;moveTo(true);
+    },
+    /** Size of the picture in CSS pixels. */
+    resize(w,h){
+      const turned=width<height!==w<h;width=w;height=h;
+      if(turned&&outsideView)this.showOutside(outsideView);else project(); // a turned phone frames the subject again
+    },
+    /** Part of the canvas covered by the interface, in CSS pixels. The view recentres in what is left. */
+    setInsets({right=0,bottom=0}={}){
+      const x=right/2,y=bottom/2;
+      if(wanted[7]===x&&wanted[8]===y)return;
+      if(!transition.active){stop();read();wanted.set(pose);}
+      wanted[7]=x;wanted[8]=y;moveTo(false);
+    },
+    /** Call once per frame. */
+    update(now,dt){
+      if(transition.step(now,pose))apply();
+      else if(outsideView)orbit.update();
+      else look.update(dt);
+    },
+    /** Takes the camera from the user, for the frame-rate test: returns the pose to change and functions to show it and to give it back. */
+    borrow(){
+      finish();stop();read();
+      const back=Float64Array.from(pose);held=true;choose();
+      return {pose,apply,giveBack(){pose.set(back);held=false;choose();apply();}};
+    },
+    /** true: dragging moves the flight deck along; false: dragging points where to look. */
+    setGrab(on){look.grab=on;},
+    dispose(){look.dispose();orbit.dispose();}
+  };
+}

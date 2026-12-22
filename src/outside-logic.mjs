@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Where an outside camera may be. Pure calculations, cockpit metres.
+import {STAND} from "./environment-logic.mjs";
+
+export const GROUND_LEVEL=STAND.groundY;
+const LOWEST=GROUND_LEVEL+.8;        // eye of someone crouching
+const CENTRE=[15,0,0],REACH=60;      // the scenery is detailed enough within this distance of the wing
+// The aircraft as thick lines: from, to, radius. Read off the upstream model, with room for the near plane.
+export const HULL=Object.freeze([
+  [[.4,-.35,0],[27,-.05,0],2.5],                                     // fuselage
+  [[27,.2,0],[34.5,.9,0],1.7],                                       // tail cone
+  [[29.5,3,0],[34.6,8,0],1.0],                                       // fin
+  ...[1,-1].flatMap(side=>[
+    [[12.5,-1.1,2*side],[15.5,-.75,7*side],1.7],[[15.5,-.75,7*side],[18.6,.1,16.6*side],1.1], // wing
+    [[18.3,.6,17*side],[19.4,2.4,17.6*side],.7],                     // wing tip
+    [[31.5,.7,1*side],[34.2,1.2,6*side],1.0],                        // tailplane
+    [[9.4,-2.24,5.65*side],[14.2,-2.2,5.65*side],1.75]               // engine
+  ])
+].map(Object.freeze));
+
+/** Nearest point of a segment to p, as the distance along it from 0 to 1. */
+function nearest([ax,ay,az],[bx,by,bz],p){
+  const dx=bx-ax,dy=by-ay,dz=bz-az;
+  return Math.max(0,Math.min(1,((p[0]-ax)*dx+(p[1]-ay)*dy+(p[2]-az)*dz)/(dx*dx+dy*dy+dz*dz)));
+}
+const depthInHull=p=>{
+  let depth=0;
+  for(const [a,b,radius] of HULL){
+    const k=nearest(a,b,p);
+    depth=Math.max(depth,radius-Math.hypot(p[0]-a[0]-(b[0]-a[0])*k,p[1]-a[1]-(b[1]-a[1])*k,p[2]-a[2]-(b[2]-a[2])*k));
+  }
+  return depth;
+};
+const ROOM=.5,trial=[0,0,0]; // metres kept free around a vehicle, for the near plane
+/**
+ * Moves p out of one vehicle by the shortest way that does not lead into the aircraft. box: {place, size, raisedBy} with
+ * place = {x, z, heading, raise} as placeVehicle() writes it and size = [length, width, height].
+ */
+function leaveVehicle(p,{place,size,raisedBy}){
+  const c=Math.cos(place.heading*Math.PI/180),s=Math.sin(place.heading*Math.PI/180),dx=p[0]-place.x,dz=p[2]-place.z;
+  const along=dx*c+dz*s,across=dz*c-dx*s,length=size[0]/2+ROOM,width=size[1]/2+ROOM,up=GROUND_LEVEL+size[2]+raisedBy*place.raise+ROOM-p[1];
+  if(Math.abs(along)>=length-1e-6||Math.abs(across)>=width-1e-6||up<=1e-6)return false;
+  let best=Infinity,x=p[0],y=p[1],z=p[2];
+  for(let way=0;way<5;way++){
+    const a=way===0?length-along:way===1?-length-along:0,b=way===2?width-across:way===3?-width-across:0,h=way===4?up:0;
+    trial[0]=p[0]+a*c-b*s;trial[1]=p[1]+h;trial[2]=p[2]+a*s+b*c;
+    const cost=Math.abs(a)+Math.abs(b)+h+depthInHull(trial)*20;
+    if(cost<best){best=cost;[x,y,z]=trial;}
+  }
+  p[0]=x;p[1]=y;p[2]=z;return true;
+}
+
+/**
+ * Moves a camera position [x,y,z] out of the aircraft and the vehicles, off the apron and back into reach.
+ * Returns true if it moved.
+ */
+export function clampOutside(p,vehicles=[]){
+  const x=p[0],y=p[1],z=p[2];
+  // Leaving one part can lead into its neighbour, hence a few rounds.
+  for(let round=0;round<8;round++){
+    let free=true;
+    for(const [a,b,radius] of HULL){
+      const k=nearest(a,b,p);let dx=p[0]-a[0]-(b[0]-a[0])*k,dy=p[1]-a[1]-(b[1]-a[1])*k,dz=p[2]-a[2]-(b[2]-a[2])*k;
+      let d=Math.hypot(dx,dy,dz);
+      if(d>=radius-1e-6)continue;
+      if(d<1e-6){dx=0;dy=0;dz=(a[2]+b[2])>=0?1:-1;d=1;}
+      const m=radius/d;free=false;
+      p[0]=a[0]+(b[0]-a[0])*k+dx*m;p[1]=a[1]+(b[1]-a[1])*k+dy*m;p[2]=a[2]+(b[2]-a[2])*k+dz*m;
+      // Between a part and the apron there is only the way to the side.
+      if(p[1]<LOWEST){
+        p[1]=LOWEST;const gap=p[1]-a[1]-(b[1]-a[1])*k,side=Math.sqrt(Math.max(0,radius*radius-gap*gap)),flat=Math.hypot(dx,dz)||1;
+        if(flat===1&&!dx&&!dz)dz=1;
+        p[0]=a[0]+(b[0]-a[0])*k+dx/flat*side;p[2]=a[2]+(b[2]-a[2])*k+dz/flat*side;
+      }
+    }
+    if(p[1]<LOWEST){p[1]=LOWEST;free=false;}
+    for(const box of vehicles)if(leaveVehicle(p,box))free=false;
+    const far=Math.hypot(p[0]-CENTRE[0],p[1]-CENTRE[1],p[2]-CENTRE[2]);
+    if(far>REACH+1e-6){for(let i=0;i<3;i++)p[i]=CENTRE[i]+(p[i]-CENTRE[i])*REACH/far;free=false;}
+    if(free)break;
+  }
+  return p[0]!==x||p[1]!==y||p[2]!==z;
+}
+
+const TARGET_LOW=[-6,GROUND_LEVEL,-20],TARGET_HIGH=[36,8,20]; // the aircraft and the vehicles around it
+/** Keeps the point the camera turns around at the aircraft; the camera moves along. {x,y,z} each; true if it moved. */
+export function clampTarget(target,camera){
+  let moved=false;
+  ["x","y","z"].forEach((k,i)=>{
+    const wanted=Math.min(TARGET_HIGH[i],Math.max(TARGET_LOW[i],target[k]));
+    if(wanted===target[k])return;
+    camera[k]+=wanted-target[k];target[k]=wanted;moved=true;
+  });
+  return moved;
+}
+
+// The outermost points of the aircraft: nose, top of the fin, end of the tail, wing tips, tyres. Read off the upstream model.
+const OUTLINE=[[-2.3,-.4,0],[34.9,7.9,0],[35.2,1.2,0],[19.4,2.4,17.9],[19.4,2.4,-17.9],[2.7,-4,0],[15.3,-4,4.6],[15.3,-4,-4.6]];
+const FREE_RIM=.94;      // share of the picture the subject may fill
+const TALL_FOV=70;       // degrees: the widest vertical angle on a phone held upright, wider looks distorted (示意)
+
+/** The whole aircraft is in the picture of a camera at `eye` that looks at `target`. tan: of half the angles across and up. */
+function showsAircraft(eye,target,across,up){
+  const f=target.map((x,i)=>x-eye[i]),l=Math.hypot(...f),[x,y,z]=f.map(v=>v/l),flat=Math.hypot(x,z);
+  return OUTLINE.every(p=>{
+    const d=p.map((v,i)=>v-eye[i]),depth=d[0]*x+d[1]*y+d[2]*z;
+    const right=(d[2]*x-d[0]*z)/flat,above=d[1]*flat-(d[0]*x+d[2]*z)*y/flat;
+    return depth>1&&Math.abs(right)<=depth*across*FREE_RIM&&Math.abs(above)<=depth*up*FREE_RIM;
+  });
+}
+/**
+ * Pose for a view on a screen of the given shape (width/height), written into out as position, target, vertical field of
+ * view. A phone held upright gets a wider angle, its own direction if the view has one (`tall`), and moves back until the
+ * subject fits: the whole aircraft, or a circle of `radius` around the target. The camera never comes nearer than `p`.
+ */
+export function fitPose(view,aspect,out){
+  const {p,t}=aspect<1&&view.tall||view,rad=Math.PI/180,half=Math.tan(view.f*rad/2);
+  const up=aspect<1?Math.min(Math.tan(TALL_FOV*rad/2),half/aspect):half,across=up*aspect;
+  const d=p.map((x,i)=>x-t[i]),length=Math.hypot(...d),at=k=>d.map((x,i)=>t[i]+x*k/length);
+  let k=Math.max(length,view.radius?view.radius/Math.sin(Math.atan(Math.min(up,across))):0);
+  if(!view.radius)while(k<view.orbit.max&&!showsAircraft(at(k),t,across,up))k+=.25;
+  at(Math.min(k,view.orbit.max)).forEach((x,i)=>{out[i]=x;});
+  clampOutside(out);
+  t.forEach((x,i)=>{out[3+i]=x;});out[6]=Math.atan(up)/rad*2;
+  return out;
+}

@@ -113,3 +113,26 @@ export function createBenchmark({targetMs=TARGET_MS,capacity=7200}={}){
     }
   };
 }
+/**
+ * One frame-rate test. home: pose (views.mjs) to sweep around. In the cockpit the captain's head turns left and right;
+ * outside the camera walks to and fro around the aircraft, looking at the same point.
+ */
+export function createBenchmarkRun({seconds,home,outside=false}){
+  const meter=createBenchmark(),from=outside?3:0,to=3-from; // turn the camera around the target, or the target around the camera
+  const dx=home[to]-home[from],dz=home[to+2]-home[from+2];
+  let started=0,js=0,frames=0,minScale=1;
+  return {
+    /** Writes the pose for this moment; false once the time is over. */
+    move(now,pose){
+      started||=now;
+      const t=(now-started)/1000;
+      if(t>=seconds)return false;
+      const a=Math.sin(t*.7)*(outside?.6:.9),c=Math.cos(a),s=Math.sin(a);
+      pose.set(home);pose[to]=home[from]+dx*c-dz*s;pose[to+2]=home[from+2]+dx*s+dz*c;
+      return true;
+    },
+    addGap(ms){meter.add(ms);},
+    addWork(ms,scale){js+=ms;frames++;minScale=Math.min(minScale,scale);},
+    result:()=>({...meter.result(),jsMs:Math.round(js/Math.max(1,frames)*100)/100,seconds,minScale})
+  };
+}

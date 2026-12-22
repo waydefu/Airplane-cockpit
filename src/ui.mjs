@@ -34,7 +34,7 @@ export function toast(message){
   el.textContent=message;el.classList.add("is-on");
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("is-on"),3200);
 }
-const TITLES={views:"視角",systems:"系統",scene:"場景",radio:"塔台",settings:"設定"};
+const TITLES={views:"視角",systems:"系統",ground:"地勤",scene:"場景",radio:"塔台",settings:"設定"};
 export function createSheet({onChange}){
   const sheet=qs("sidePanel"),deck=qs("simulator");
   let current=null;
@@ -43,6 +43,7 @@ export function createSheet({onChange}){
     current=name;sheet.hidden=false;sheet.scrollTop=0;
     qs("sheetTitle").textContent=TITLES[name];
     all(".page",sheet).forEach(p=>{p.hidden=p.dataset.page!==name;});
+    qs("placeSwitch").hidden=name!=="views";
     if(wasClosed){sheet.classList.remove("is-opening");void sheet.offsetWidth;sheet.classList.add("is-opening");}
     sync();
   }
@@ -77,7 +78,7 @@ export function createSheet({onChange}){
     all("[data-tab]").forEach(b=>{const on=b.dataset.tab===name;b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;});
     all("[data-panel]").forEach(p=>{p.hidden=p.dataset.panel!==name;});
   }
-  selectTab("elec");
+  selectTab(all("[data-tab]")[0].dataset.tab);
   return {open,close,insets,selectTab,get current(){return current;}};
 }
 // One tap = one step; holding repeats and speeds up.
@@ -93,6 +94,19 @@ export function bindStepper(button,step){
   for(const type of ["pointerup","pointercancel","pointerleave"])button.addEventListener(type,stop);
   button.addEventListener("contextmenu",e=>e.preventDefault());
   button.addEventListener("click",()=>{if(repeated){repeated=false;return;}step();});
+}
+/** Fills a view picker from its view table; the CSS grid areas lay it out like the flight deck or the aircraft. */
+export function buildViewMap(holder,views){
+  for(const [id,view] of Object.entries(views)){
+    const button=document.createElement("button");
+    button.type="button";button.dataset.view=id;button.style.gridArea=view.area;button.textContent=view.title;
+    holder.append(button);
+  }
+}
+/** Shows the views of one place, "inside" or "outside", in the picker. */
+export function showViewsOf(place){
+  markChoice("place",place);
+  all("[data-views-of]").forEach(map=>{map.hidden=map.dataset.viewsOf!==place;});
 }
 export function markChoice(attribute,value){
   all(`[data-${attribute}]`).forEach(b=>{
