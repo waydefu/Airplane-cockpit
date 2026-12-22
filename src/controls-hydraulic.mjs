@@ -26,7 +26,8 @@ export const HYDRAULIC_CONTROLS = [
   {
     ...normallyOn("BlueElecPump", s => s.hydraulics.bluePump),
     label: "BLUE ELEC PUMP", panelLabel: "ELEC 藍",
-    help: "藍色液壓系統的電動泵；在自動位置時，任一引擎運轉就會啟動。",
+    motion: overheadButton({cover: true}),
+    help: "藍色液壓系統的電動泵；在自動位置時，任一引擎運轉就會啟動；真機有護蓋，本模擬沒有做。",
     operate: toggleBluePump,
     stateText: s => !s.hydraulics.bluePump ? "關閉" : bluePumpRunning(s) ? "運轉中" : "自動"
   },

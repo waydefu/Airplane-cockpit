@@ -290,7 +290,7 @@ async function main(){
   for(const [id,spec] of Object.entries(CONTROL_MOTION)){
     if(spec.kind==="button")continue;
     const axis=axisFor(id,meta);if(!axis)continue;
-    const nudge=spec.kind==="guarded"?6:0,[least,most]=spec.kind==="encoder"?[0,360]:spec.range,from=least-nudge,to=most+nudge;
+    const nudge=spec.nudge?6:0,[least,most]=spec.kind==="encoder"?[0,360]:spec.range,from=least-nudge,to=most+nudge;
     moverOf.set(id,movers.length);movers.push({id,axis:axis.direction,pivot:axis.pivot,from,to,corners:[]});
   }
   // ---- occluders: opaque surfaces only. Lamp legends are hidden while a lamp is off, decals are mostly air.

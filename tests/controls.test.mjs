@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {CONTROLS,CONTROL_GROUPS,ENCODER_BY_TARGET,controlById,controlOfPart,legend,stateText} from "../src/controls.mjs";
+import {KINDS} from "../src/controls-kit.mjs";
 import {initialState,operate} from "../src/sim.mjs";
 import {SAMPLES} from "../src/audio-samples.mjs";
 import {views} from "../src/views.mjs";
@@ -19,6 +20,7 @@ test("every entry is complete and names things that exist",()=>{
     assert.ok(c.group===undefined||groups.has(c.group),c.id+" group");
     assert.ok(c.views.length&&c.views.every(v=>v in views),c.id+" views");
     assert.ok(SAMPLES[c.sound]&&!SAMPLES[c.sound].loopEnd,c.id+" sound");
+    assert.ok(c.motion.kind in KINDS,c.id+" kind");
     assert.ok(c.motion.kind==="button"||c.motion.kind==="encoder"||c.motion.range.length===2,c.id+" motion");
     for(const mesh of [c.id,...(c.parts||[]),...Object.keys(c.lamps||{})])assert.ok(meshes.has(mesh),mesh+" is not in the source model");
     for(const lamp of Object.keys(c.lamps||{}))assert.equal(controlOfPart(lamp),c.id);

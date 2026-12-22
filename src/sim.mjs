@@ -11,6 +11,7 @@ import {SPOILERS, advanceFlightControls, flightControlsChanging} from "./flight-
 import {advanceFuel} from "./fuel-logic.mjs";
 import {advanceGround, groundBusy, initialGround, requestDoor, requestService as callService} from "./ground-logic.mjs";
 import {advanceHydraulics, hydraulicsChanging} from "./hydraulic-logic.mjs";
+import {irReadout} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {controlById} from "./controls.mjs";
 
@@ -54,7 +55,7 @@ export function initialState() {
       used: [0, 0]                   // kg burned by each engine
     },
     doors: allDoorsClosed(), doorTargets: allDoorsClosed(), // actual and wanted: 0 closed, 1 open
-    ir: [false, false, false],       // selector positions, not alignment
+    ir: [0, 0, 0],                   // selector positions: index into IR_POSITIONS, not alignment
     beacon: false, seatbelts: false, parkingBrake: true, fd: [false, false],
     exteriorLights: {navLogo: 0, strobe: 0, wing: false, landing: [0, 0], nose: 0, turnoff: false}, // switch positions
     wipers: [0, 0],
@@ -151,7 +152,7 @@ export function readouts(s) {
     power: hasAc(s) ? "AC POWER" : "OFF",
     external: s.externalPower ? "ON" : s.externalConnected ? "AVAIL" : "DISCONNECTED",
     apu: apuReadout(s), engines: engineReadout(s),
-    ir: hasAc(s) && s.ir.some(Boolean) ? s.ir.filter(Boolean).length + "/3 NAV（示意）" : "OFF",
+    ir: irReadout(s),
     batteries: s.batteries.map(on => on ? "AUTO" : "OFF"),
     speed: String(s.speed).padStart(3, "0"), heading: String(s.heading).padStart(3, "0"), altitude: String(s.altitude).padStart(5, "0"),
     dome: DOME_POSITIONS[s.dome], annunciator: ANNUNCIATOR_POSITIONS[s.annunciator]

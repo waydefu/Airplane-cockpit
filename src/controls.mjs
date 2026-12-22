@@ -19,13 +19,16 @@ export const CONTROLS = Object.freeze([
   ...FUEL_CONTROLS, ...EXTERIOR_LIGHT_CONTROLS, ...ECAM_CONTROLS
 ].map(entry => Object.freeze(entry)));
 
-/** Tabs of the phone panel, in order. A control appears in the tab named by its `group`; without one it is 3D only. */
+/** Tabs of the phone panel, in order. A control appears in the tab named by its `group`; without one it is 3D only.
+ * Within a tab the order is that of the list above, except where `place` says how the controls sit on the aircraft. */
 export const CONTROL_GROUPS = Object.freeze([
   {id: "elec", title: "電力"}, {id: "apu", title: "APU"}, {id: "irs", title: "慣性"},
   {id: "eng", title: "引擎"}, {id: "hyd", title: "液壓襟翼"}, {id: "fuel", title: "燃油"},
   {id: "fcu", title: "FCU"}, {id: "light", title: "燈光"}, {id: "exterior", title: "外燈"},
   {id: "ecam", title: "ECAM"}, {id: "misc", title: "其他"}
 ]);
+
+export const controlsOfGroup = group => CONTROLS.filter(c => c.group === group).sort((a, b) => (a.place || 0) - (b.place || 0));
 
 const byId = new Map(CONTROLS.map(c => [c.id, c]));
 export const controlById = id => byId.get(id) || null;
@@ -50,7 +53,7 @@ export function controlOfPart(name) {
   return longestFirst.find(id => name.startsWith(id) && SUBPART.test(name.slice(id.length))) || null;
 }
 
-/** Lamp text of a control's button in the phone panel. */
+/** Lamp text of a push button in the phone panel. Nothing else has a lamp. */
 export const legend = (state, id) => controlById(id)?.legend?.(state) || NONE;
 /** Plain-language state under that button; a dark lamp alone would be ambiguous to newcomers. */
 export const stateText = (state, id) => controlById(id)?.stateText?.(state) || "";

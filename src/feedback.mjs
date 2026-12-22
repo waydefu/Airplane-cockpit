@@ -9,7 +9,7 @@ import {CONTROL_MOTION,NUDGE_DEG,PRESS_HOLD,FCU_PARTS,KNOWN_LAMPS,GLYPHS,SEGMENT
   isLampUv,isUnlitLabelUv,splitLampTriangles,hapticFor,lampLevels} from "./feedback-logic.mjs";
 
 const DISPLAY=/\.screen\d?$|_screen$|^dcduScreen/;
-const PRESS_TAU=.02,TURN_TAU={knob:.05,switch:.03,encoder:.045,lever:.1,guarded:.03};
+const PRESS_TAU=.02,TURN_TAU={knob:.05,dimmer:.05,switch:.03,encoder:.045,lever:.1,handle:.1},NUDGE_TAU=.03;
 const nameOf=o=>{for(let p=o;p;p=p.parent)if(p.userData?.sourceName)return p.userData.sourceName;return o.name||"";};
 const isStatic=o=>{for(let p=o;p;p=p.parent)if(p.userData?.static||/^static:/.test(p.userData?.sourceName||p.name||""))return true;return false;};
 const annunciatorGroup=o=>{for(let p=o;p;p=p.parent)if(p.userData?.group==="annunciators")return true;return false;};
@@ -279,7 +279,7 @@ export function createFeedback({model,meta,getState}){
   function press(id,dir=1){
     if(disposed)return false;
     const m=motions.get(id);if(!m)return false;
-    if(m.spec.kind==="guarded"){m.offset=(dir<0?-1:1)*m.spec.nudge*NUDGE_DEG;pulse(m);}
+    if(m.spec.nudge){m.offset=(dir<0?-1:1)*m.spec.nudge*NUDGE_DEG;pulse(m);}
     else if(m.spec.kind==="button"||m.spec.kind==="encoder")pulse(m);
     else m.pressedAt=clock();
     vibrate(id);
@@ -301,7 +301,7 @@ export function createFeedback({model,meta,getState}){
       if(field){
         if(known[field]!==null&&known[field]!==state[field]&&!initial){m.target+=encoderTurn(field,known[field],state[field]);activate(m);}
         known[field]=state[field];
-      }else if(m.spec.angle&&m.spec.kind!=="guarded"){
+      }else if(m.spec.angle&&!m.spec.nudge){
         const target=m.spec.angle(state);
         if(target!==m.target){m.target=target;if(initial)m.angle=target;activate(m);}
       }else if(control.active){
@@ -339,7 +339,7 @@ export function createFeedback({model,meta,getState}){
     // 分頁切回時 dt 可能很大；夾住即可，趨近函式本身不受幀率影響。
     const step=Math.min(Math.max(dt||0,0),.1);
     for(let i=active.length-1;i>=0;i--){
-      const m=active[i],tau=TURN_TAU[m.spec.kind]||.04;
+      const m=active[i],tau=m.spec.nudge?NUDGE_TAU:TURN_TAU[m.spec.kind]||.04;
       m.hold=Math.max(0,m.hold-step);
       m.depth=approach(m.depth,m.hold>0?1:0,step,PRESS_TAU,.004);
       const goal=m.target+(m.hold>0?m.offset:0);
