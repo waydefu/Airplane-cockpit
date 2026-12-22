@@ -1,6 +1,6 @@
 # A320 開源資產授權審查
 
-審查日期：2026-11-18
+審查日期：2026-11-18；2026-12-22 更新（最佳化模型、音效、場景、語音、字型）
 
 ## 法律與技術判定
 
@@ -13,6 +13,15 @@
 | OpenA3XX Flightdeck | **不採用程式或資產**；GPL-3.0。 |
 | Three.js | MIT 授權，固定版本 CDN 載入。 |
 | 本專案自行撰寫的網站程式 | GPL-2.0-only。 |
+| cockpit.opt.glb／.json | 由上列 GPL-2.0 模型以 scripts/optimize-assets.mjs 產生，仍為 GPL-2.0；修改聲明見 public/assets/a320/NOTICE.txt。 |
+| public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；逐檔來源見該目錄 sources.json。風聲、機坪與雨聲由瀏覽器合成。 |
+| public/audio/atc/ | 自撰腳本，以 Piper 離線合成。使用的語音模型訓練資料為公有領域或 CC0，模型與合成程式均未散布；見該目錄 NOTICE.txt。 |
+| public/assets/rcss/ 山形 | SRTM、GMTED2010、ETOPO1，公有領域，經 Terrain Tiles on AWS 取得。 |
+| public/assets/rcss/ 停放飛機 | FlightGear A320-family，GPL-2.0；航空公司名稱與標誌已移除。 |
+| public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、衛星影像或照片。 |
+| public/fonts/ B612 | SIL OFL 1.1，授權全文見 public/fonts/OFL.txt。 |
+| Basis Universal 貼圖解碼器 | Apache-2.0，執行時由固定版本 CDN 載入，本專案不散布；見下方風險。 |
+| 真機照片、手冊、微軟模擬器畫面 | 只作事實與外觀觀察，未複製文字、圖片、貼圖、模型或程式。 |
 
 ## 固定來源
 
@@ -29,16 +38,17 @@
 | cockpit-manifest.json | e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3 |
 | flightgear-source.tar.gz | d327b3b21c7d6ccbe7f50bf3fcf292f1d897260a |
 | LICENSE.txt | 23cb790338e191e29205d6f4123882c0583ef8eb |
-| NOTICE.txt | 65aadd6656f1c8ccd5c9e8b47035c768db5ce9ad |
+| NOTICE.txt | 5233157ed413a9801ce645ecfe590fa86f3c4487 |
 
 GitHub Actions 下載後先以 git hash-object 逐項比對，再提交到功能分支。模型需和授權全文、原始 AC3D 與貼圖、修改聲明及轉換腳本一起提供，符合 GPLv2 對對應來源的義務。網站提供同站來源下載連結。
 
 ## 風險與限制
 
-- 2026-11-18 資產匯入 Actions 成功。所有五項資產的校驗已納入 CI 及正式部署；本地資產缺失禁止發布，不再回退到外部模型。原始來源包的重建驗證由既有驗收報告提供，並非本次重新執行。
+- 2026-11-18 資產匯入 Actions 成功。五項資產與最佳化模型的校驗已納入 CI 及正式部署；本地資產缺失禁止發布，不再回退到外部模型。原始來源包的重建驗證由既有驗收報告提供，並非本次重新執行。
 - 現成模型的個別材質、原始作者來源與版權聲明應在匯入後再次人工審查。
-- 尚未驗證真實手機效能、模型節點、螢幕 UV 座標與完整互動一致性。
+- 尚未驗證真實手機效能。
 - GPLv2 下模型與原始資料的相同位置可取得性非常重要；不能只提供未經核對的上游主分支連結。
+- Basis Universal 解碼器採 Apache-2.0，自由軟體基金會認為該授權與 GPL-2.0-only 不相容。本專案未將它併入或散布，它在獨立的 Web Worker 中執行，只以訊息交換貼圖資料。這是工程上的隔離做法，是否足夠屬法律判斷；若要完全排除疑慮，專案著作權人可為自撰程式加上例外條款，或改用不需解碼器的貼圖格式。
 - 這份工程審查不是律師正式法律意見。
 
 ## 授權參考
