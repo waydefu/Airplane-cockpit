@@ -16,7 +16,7 @@ import {TIERS,detectTier,pixelRatio,createFrameLimiter,createGovernor,createBenc
 const OPAQUE_LAYER=0,GLASS_LAYER=1;
 const REPORT_MS=500;
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
-// settings (all optional): {tier, time, weather, haptic, lighting:{panel,flood}, transitions:false}
+// settings (all optional): {tier, time, weather, haptic, lookGrab, lighting:{panel,flood}, transitions:false}
 // progress: see progress-logic.mjs; every download reports there, and a part that failed says why and how to try again.
 export function createViewer({canvas,getState,act,notify,loadState,progress,onFrame,getView,settings={}}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
@@ -67,7 +67,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,onFr
     if(jump)finishTransition();else dirty=true;
   }
   // The eye stays at the point of the chosen view; dragging turns the head and pinching narrows the view.
-  const look=createLook({element:canvas,pose,onStart:finishTransition,onChange:applyPose,isStill:()=>reducedMotion.matches});
+  const look=createLook({element:canvas,pose,onStart:finishTransition,onChange:applyPose,isStill:()=>reducedMotion.matches,grab:!!settings.lookGrab});
   function setView(id,{instant=false}={}){
     look.stop();writePose(wanted,id);moveTo(instant);
   }
@@ -487,6 +487,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,onFr
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
     setHaptics(on){haptics=on;call(feedback,"setHaptics",on);},
+    /** true: dragging moves the picture along; false: dragging points where to look. */
+    setLookGrab(on){look.grab=on;},
     setLighting(value){lighting=value;call(feedback,"setLighting",value);lightSurfaces();dirty=true;},
     getStats(){stats.surfaces=surfaces?.info||null;return stats;}
   };

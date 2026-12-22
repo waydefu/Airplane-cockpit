@@ -46,16 +46,29 @@ function fakeCanvas(){
     addEventListener:(type,f)=>{handlers[type]=f;},removeEventListener:type=>{delete handlers[type];},handlers,
     fire(type,id,x,y,timeStamp=0,more={}){handlers[type]({pointerId:id,clientX:x,clientY:y,timeStamp,preventDefault(){},...more});}};
 }
-function setup(still=false){
+function setup(still=false,grab=false){
   const element=fakeCanvas(),pose=poseOf("captain");let changes=0;
-  const look=createLook({element,pose,onStart(){},onChange(){changes++;},isStill:()=>still});
+  const look=createLook({element,pose,onStart(){},onChange(){changes++;},isStill:()=>still,grab});
   return {element,pose,look,changes:()=>changes};
 }
 const right=pose=>{const [x,,z]=[pose[3]-pose[0],0,pose[5]-pose[2]];return -Math.atan2(z,-x);};
-test("dragging right looks left, dragging down looks up",()=>{
-  const {element,pose}=setup(),yaw=right(pose),pitch=readDirection(pose).pitch;
+test("one finger points where to look; the setting drags the picture along instead",()=>{
+  const {element,pose,look}=setup(),start=[...pose],yaw=right(pose),pitch=readDirection(pose).pitch;
   element.fire("pointerdown",1,200,400);element.fire("pointermove",1,260,430,16);
-  assert.ok(right(pose)<yaw);assert.ok(readDirection(pose).pitch>pitch);
+  assert.ok(right(pose)>yaw,"drag right, look right");assert.ok(readDirection(pose).pitch<pitch,"drag down, look down");
+  look.grab=true;element.fire("pointermove",1,200,400,32);element.fire("pointermove",1,140,370,48);
+  assert.ok(right(pose)>yaw,"grabbed: drag left, look right");assert.ok(readDirection(pose).pitch<pitch,"grabbed: drag up, look down");
+  look.grab=false;element.fire("pointermove",1,200,400,64); // back to the first finger position
+  element.fire("pointerup",1,200,400,400);assert.deepEqual([...pose.slice(0,3)],start.slice(0,3));
+});
+test("two fingers moving together turn the head only when the picture is dragged along",()=>{
+  for(const grab of [false,true]){
+    const {element,pose}=setup(true,grab),yaw=right(pose);
+    element.fire("pointerdown",1,100,400);element.fire("pointerdown",2,300,400);
+    for(const [id,x] of [[1,140],[2,340]])element.fire("pointermove",id,x,400,16);
+    if(grab)assert.ok(right(pose)<yaw-.01);
+    else assert.ok(Math.abs(right(pose)-yaw)<.05,"a pinch must not swing the view");
+  }
 });
 test("a flick glides on and ends; reduced motion and a rested finger do not glide",()=>{
   for(const [still,pause,glides] of [[false,5,true],[true,5,false],[false,300,false]]){

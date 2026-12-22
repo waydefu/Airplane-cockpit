@@ -4,7 +4,7 @@ export const qs=id=>document.getElementById(id);
 const all=(selector,root=document)=>[...root.querySelectorAll(selector)];
 const KEY="a320-settings-v1";
 export const DEFAULTS=Object.freeze({
-  tier:"auto",fps:false,haptic:true,coach:true,time:17.5,weather:"clear",
+  tier:"auto",fps:false,haptic:true,lookGrab:false,coach:true,time:17.5,weather:"clear",
   volume:Object.freeze({master:.8,cockpit:.9,ambient:.6,atc:.9})
 });
 const clamp=(v,lo,hi,fallback)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):fallback;
@@ -15,6 +15,7 @@ export function sanitize(raw){
     tier:["auto","low","medium","high"].includes(r.tier)?r.tier:DEFAULTS.tier,
     fps:typeof r.fps==="boolean"?r.fps:DEFAULTS.fps,
     haptic:typeof r.haptic==="boolean"?r.haptic:DEFAULTS.haptic,
+    lookGrab:typeof r.lookGrab==="boolean"?r.lookGrab:DEFAULTS.lookGrab,
     coach:typeof r.coach==="boolean"?r.coach:DEFAULTS.coach,
     time:clamp(r.time,0,23.99,DEFAULTS.time),
     weather:["clear","cloudy","rain","fog"].includes(r.weather)?r.weather:DEFAULTS.weather,
