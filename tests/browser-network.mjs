@@ -31,7 +31,9 @@ export function networkParts(browser){
     const client=await page.context().newCDPSession(page);await client.send("Network.enable");
     await client.send("Network.emulateNetworkConditions",{offline:false,latency:speed?latency:0,downloadThroughput:speed||-1,uploadThroughput:speed||-1});
   }
-  const failed=/沒有載入成功/,settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden||!document.querySelector("#netButton").hidden,null,{timeout:90000,polling:200});
+  const failed=/沒有載入成功/,
+    // A failure is said at once, while the rest is still arriving; settled: nothing is on its way any more.
+    settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden||!document.querySelector("#netButton").hidden&&!/其餘下載中|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:90000,polling:200});
   /** An audited file with a few wrong bytes. */
   function wrong(name,at){const bytes=fs.readFileSync(new URL("../public/assets/"+name,import.meta.url));for(let i=at;i<at+300;i++)bytes[i]^=0x5a;return {bytes};}
   async function expectComplete(page){
@@ -96,7 +98,7 @@ export function networkParts(browser){
     // Files that never come: the cockpit opens, says what is missing and why, and the button brings it.
     "network:missing":()=>visit({fault:({path})=>OUTSIDE.test(path)||/cockpit\.surface\.bin/.test(path)?404:null},async(page,server)=>{
       await enter(page,server);await reach(page,"ready");
-      await page.locator("#netButton").waitFor({state:"visible",timeout:30000});
+      await settled(page);assert.ok(await page.locator("#netButton").isVisible());
       assert.match(await text(page,"netText"),/沒有載入成功：座艙材質與陰影、遠山與市區/);
       for(const viewport of [{width:412,height:915},{width:915,height:412}]){
         await page.setViewportSize(viewport);await page.waitForTimeout(300);
