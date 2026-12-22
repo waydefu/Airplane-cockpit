@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Browser regression: load phase, real 3D picking, touch layout and the interface shell.
-// SMOKE_PARTS=fallback,desktop,scenery,mobile,landscape runs a subset; default is all of them, one after another.
+// SMOKE_PARTS=fallback,desktop,scenery,mobile,landscape,network runs a subset; default is all of them, one after another.
+// network:slow and so on run one case of tests/browser-network.mjs.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import {networkParts} from "./browser-network.mjs";
 const browser=await chromium.launch({
   channel:process.env.SMOKE_CHANNEL??"chrome",headless:true,
   args:["--use-gl=angle","--use-angle=swiftshader","--enable-webgl"]
@@ -113,7 +115,9 @@ const parts={
     await page.route("https://cdn.jsdelivr.net/**",route=>route.abort());
     await page.goto(url,{waitUntil:"domcontentloaded"});
     await press(page,"#enterButton");
-    await page.waitForFunction(()=>document.querySelector("#loadStatus")?.dataset.phase==="error");
+    // Every file is tried again for about half a minute; meanwhile the page says so.
+    await page.waitForFunction(()=>/會自動再試/.test(document.querySelector("#loadLeft").textContent),null,{timeout:10000});
+    await page.waitForFunction(()=>document.querySelector("#loadStatus")?.dataset.phase==="error",null,{timeout:60000});
     assert.equal(await page.locator("#manualModal").isVisible(),false);
     assert.equal(await page.locator("#retryButton").isVisible(),true);
     await system(page,"elec");await press(page,'[data-control="ExtPwrBtn"]');
@@ -197,10 +201,10 @@ const parts={
     await expectNoHoles(page);
     await page.close();
   },
-  // Without the scenery module the flight deck must still be lit.
+  // When the scenery cannot start the flight deck must still be lit.
   async scenery(){
     const page=await open({viewport:{width:900,height:560}});
-    await page.route("**/src/environment.mjs",route=>route.abort());
+    await page.route("**/src/environment.mjs",route=>route.fulfill({contentType:"text/javascript",body:'export function createEnvironment(){throw new Error("test");}'}));
     await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});
     await press(page,"#enterButton");await expectReady(page);await page.waitForTimeout(600);
     const black=await blackShare(page);console.log("black share without scenery",black.toFixed(2));assert.ok(black<.5,"the flight deck is dark: "+black);
@@ -250,11 +254,12 @@ const parts={
     await expectNoHoles(page);
     await page.screenshot({path:"a320-mobile-landscape.png"});
     await page.close();
-  }
+  },
+  ...networkParts(browser)
 };
 try{
   for(const [name,run] of Object.entries(parts)){
-    if(wantedParts&&!wantedParts.includes(name))continue;
+    if(wantedParts&&!wantedParts.includes(name)&&!wantedParts.includes(name.split(":")[0]))continue;
     const begun=Date.now();await run();console.log("part",name,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
   }
   assert.deepEqual(errors,[],"browser page errors");
