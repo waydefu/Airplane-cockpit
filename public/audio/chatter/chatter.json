@@ -153,12 +153,12 @@
    "sha256": "584d226acbf0fde75dc622e4b79a6e1175d97d967ff75d28c950e6286008a36f"
   },
   "r-pops-1": {
-   "duration": 0.934,
+   "duration": 0.909,
    "cues": [
     0
    ],
    "bytes": 3204,
-   "sha256": "a09d742e95227325e3825bc483b48d027a2faa02f8e7934c976893c724def5fd"
+   "sha256": "4085984cdcd1f8f4cd8fe5cb5e3a51916279070a409f58fb89f40c7335297a8b"
   },
   "r-pops-2": {
    "duration": 1.191,
@@ -491,12 +491,12 @@
    "sha256": "1f50f9aea43ac258c1aeb67b8e084bf09517ee8c265c8b544da3a8d66eb723d9"
   },
   "r-ufo-9": {
-   "duration": 1.119,
+   "duration": 1.134,
    "cues": [
     0
    ],
    "bytes": 3852,
-   "sha256": "c4eeaf66018ab373ac0c418ceed81045ae8f6451e1984e6982966d4bab1ae066"
+   "sha256": "a85ec9d19fe64f257f0115c64a67c0c921f02e9cc9c64ffbde10062faf259f5f"
   },
   "r-baltimore-1": {
    "duration": 3.913,
@@ -728,14 +728,14 @@
    "sha256": "6ffb55e35a5c4569ddd3f78dd951e354097a8eb8055dd92b332a15f37a55bc40"
   },
   "c-slot-1": {
-   "duration": 12.636,
+   "duration": 12.549,
    "cues": [
     0,
-    5.977,
-    10.835
+    5.9,
+    10.748
    ],
-   "bytes": 38304,
-   "sha256": "78422075a0b95975b9348c0c789739f8bb6be4a557edf5d870897e3c8d507d3c"
+   "bytes": 38088,
+   "sha256": "d8273c908d4c892acf391f59b2d1314768e55fe960966dfa49191e399b39c7a4"
   },
   "c-slot-2": {
    "duration": 5.754,
@@ -757,12 +757,12 @@
    "sha256": "c7420a12f04345f02b417e4fb778c8b72b742dd616a9c55065b76f3ffd607301"
   },
   "c-ground-crew-2": {
-   "duration": 5.263,
+   "duration": 5.235,
    "cues": [
     0
    ],
-   "bytes": 16272,
-   "sha256": "71f1cbd2c16a8258ba1dcb71c9c88c6cc1154221dff175cc8063a2399d2b4206"
+   "bytes": 16164,
+   "sha256": "ff324acae7cc890f9497b23a48a59281af3f83d5e57feed177215602e98a4523"
   },
   "c-turtle-plane-1": {
    "duration": 15.656,
