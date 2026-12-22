@@ -53,10 +53,10 @@ test("a control that is not selected never moves under a drag, however long the 
     assert.ok(!/act|turn|select/.test(h.names()),id);
   }
 });
-test("tapping elsewhere first puts the bar away, then shows what can be operated",()=>{
+test("tapping elsewhere first puts the bar away, then shows what can be operated, and twice returns to the start",()=>{
   let id="hdg_sel";const h=setup({hit:()=>id,state:initialState()});tap(h,200,400);h.names();id="";
   tap(h,50,50,1000);assert.deepEqual(h.log,[["ring",null],["select",null]]);h.names();
-  tap(h,50,50,2000);assert.equal(h.names(),"marks notify");
+  tap(h,50,50,2000);assert.equal(h.names(),"marks notify");tap(h,60,50,2200);assert.equal(h.names(),"home");tap(h,60,50,2400);assert.equal(h.names(),"marks notify");
   id=null;tap(h,60,50,4000);assert.equal(h.names(),"marks","out of the window there is no part to name");
   id="BatteryBtn1";tap(h,60,50,6000);tap(h,60,50,6150);assert.equal(h.names(),"act act","two taps on a button are two presses");
 });

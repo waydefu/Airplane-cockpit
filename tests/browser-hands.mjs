@@ -119,6 +119,14 @@ const parts={
     // Holding a key repeats, the sign keeps saying that this is a selected value.
     await again();assert.match(await page.locator(".grip-head span").textContent(),/^選定/);
     await page.locator(".grip-keys button:visible").nth(3).click();assert.equal(await page.locator(".grip output").textContent(),"010");assert.equal(await text(page,"headingReadout"),"010");
+    // Two quick taps on empty space lead back to the picture this view starts with.
+    await page.locator(".grip-close").click();await drag(page,touch,[{x,y:y-130},{x:x+20,y:y-130},{x:x+70,y:y-140}],0);await page.waitForTimeout(1500);
+    const sky={x,y:y-130};await page.evaluate(({x,y,type})=>{
+      const canvas=document.querySelector("#world"),send=name=>canvas.dispatchEvent(new PointerEvent(name,{pointerId:7,pointerType:type,button:0,clientX:x,clientY:y,bubbles:true}));
+      for(const name of ["pointerdown","pointerup","pointerdown","pointerup"])send(name);
+    },{...sky,type:touch?"touch":"mouse"});
+    await page.waitForTimeout(SETTLE_MS);await tapAt(page,touch,{x,y});await bar(page).waitFor({state:"visible",timeout:5000});
+    assert.equal(await page.locator(".grip strong").textContent(),"FCU HDG");
   },
   async still(page,touch){
     await page.emulateMedia({reducedMotion:"reduce"});await goTo(page,"power");await settled(page);await expectStill(page,"at rest");

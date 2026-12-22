@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createGesture,tapMeaning} from "../src/gesture-logic.mjs";
+import {createGesture,createDoubleTap,tapMeaning} from "../src/gesture-logic.mjs";
 
 /** A gesture that writes down what it calls, and short ways to send it events. */
 function hand(){
@@ -91,8 +91,16 @@ test("whatever the fingers do, everything that starts also ends",()=>{
   }
 });
 test("what a tap means",()=>{
-  const press={unavailable:false},lever={grip:{}},none={control:null,crowded:false,selected:false};
+  const press={unavailable:false},lever={grip:{}},none={control:null,crowded:false,selected:false,second:false};
   assert.equal(tapMeaning({...none,control:press}),"operate");assert.equal(tapMeaning({...none,control:press,crowded:true}),"approach");
   assert.equal(tapMeaning({...none,control:lever,selected:true}),"select");
   assert.equal(tapMeaning(none),"mark");assert.equal(tapMeaning({...none,selected:true}),"close");
+  assert.equal(tapMeaning({...none,selected:true,second:true}),"reset");
+});
+test("two quick taps on empty space belong together; taps on a control never do",()=>{
+  const tap=(x,downTime,time=downTime+50)=>({x,y:0,downTime,time}),fresh=()=>{const f=createDoubleTap();f(tap(0,0),false);return f;};
+  assert.equal(fresh()(tap(20,300),false),true);assert.equal(fresh()(tap(20,400),false),false);assert.equal(fresh()(tap(40,300),false),false);
+  assert.equal(fresh()(tap(0,300),true),false);
+  const three=fresh();three(tap(0,200),false);assert.equal(three(tap(0,400),false),false,"the third tap starts afresh");
+  const mixed=fresh();mixed(tap(0,100),true);assert.equal(mixed(tap(0,200),false),false);
 });

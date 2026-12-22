@@ -3,7 +3,7 @@
 // carried out: finding the control under it, pressing, selecting, sliding, coming closer and looking around.
 import {controlById} from "./controls.mjs";
 import {PICK_RADIUS} from "./interaction.mjs";
-import {createGesture,tapMeaning,HOLD_MS,SLOP} from "./gesture-logic.mjs";
+import {createGesture,createDoubleTap,tapMeaning,HOLD_MS,SLOP} from "./gesture-logic.mjs";
 import {createSlide,createWheel,roomOf,slideAxis,withinRoom} from "./grip-logic.mjs";
 const HINT_MS=1500,LINE_PIXELS=16,PINCH_WHEEL=8; // touchpads report a pinch as small wheel steps with Ctrl held
 const tagText=(control,isSelected)=>control.label+(control.unavailable?" · 尚未實作":!control.grip?"":isSelected?" · 滑動調整":" · 點一下再滑動");
@@ -13,7 +13,7 @@ const tagText=(control,isSelected)=>control.label+(control.unavailable?" · 尚�
  * on: {act(id), turn(id, steps), select(id | null), notify(text), tag(text | null, x, y)}; `turn` comes for every step.
  */
 export function createPointer({canvas,cameras,isUsable,isOutside,tapOutside,getState,on}){
-  const {look,pose}=cameras,wheel=createWheel(),ring={};
+  const {look,pose}=cameras,isSecond=createDoubleTap(),wheel=createWheel(),ring={};
   let tools=null,selected=null,press=null,held=null,slide=null,timer=0,box=null; // tools: see start()
   const size=()=>({width:canvas.clientWidth,height:canvas.clientHeight});
   const at=e=>({x:e.clientX-box.left,y:e.clientY-box.top});
@@ -55,10 +55,11 @@ export function createPointer({canvas,cameras,isUsable,isOutside,tapOutside,getS
     tap(tap){
       if(press.outside){endPress();if(isOutside())tapOutside(tap.x,tap.y);return;}
       const control=pressed();
-      switch(tapMeaning({control,crowded:!!control&&!!closer(),selected:selected!==null})){
+      switch(tapMeaning({control,crowded:!!control&&!!closer(),selected:selected!==null,second:isSecond(tap,!!control)})){
         case "operate":held=null;endPress();select(null);on.act(control.id);break; // act() lets the button come up again
         case "select":endPress();select(control.id);break;
         case "approach":endPress();select(null);cameras.comeCloser(press.closer);on.notify("已拉近，再點一次操作");break;
+        case "reset":endPress();select(null);cameras.home();break;
         case "close":endPress();select(null);break;
         default:
           endPress();tools.markers.showAll(HINT_MS);

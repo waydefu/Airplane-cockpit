@@ -5,6 +5,7 @@
 export const HOLD_MS = 100;                   // after this long a still finger shows what it is on
 export const SLOP = Object.freeze({touch: 10, other: 7}); // CSS pixels a finger or a mouse may slip and still press
 export const MOVING_PX = 60;                  // CSS pixels a second: a picture that moves faster is moving
+const DOUBLE_MS = 300, DOUBLE_PX = 32;        // two taps on empty space that belong together
 
 /**
  * States: idle, press, slide, look, zoom. `on` is called with what follows from an event:
@@ -113,9 +114,19 @@ export function createGesture(on) {
 
 /**
  * What a tap means. control: the entry of controls.mjs, or null; crowded: neighbours are too close to press it here;
- * selected: some control is selected.
+ * selected: some control is selected; second: the second quick tap on empty space.
  */
-export function tapMeaning({control, crowded, selected}) {
+export function tapMeaning({control, crowded, selected, second}) {
   if (control) return control.grip ? "select" : crowded ? "approach" : "operate";
-  return selected ? "close" : "mark";
+  return second ? "reset" : selected ? "close" : "mark";
+}
+
+/** Recognises the second of two quick taps. Call it for every tap; a tap on a control starts afresh. */
+export function createDoubleTap() {
+  let last = null;
+  return (tap, onControl) => {
+    const second = !onControl && !!last && tap.downTime - last.time <= DOUBLE_MS && Math.hypot(tap.x - last.x, tap.y - last.y) <= DOUBLE_PX;
+    last = onControl || second ? null : tap;
+    return second;
+  };
 }

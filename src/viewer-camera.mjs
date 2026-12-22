@@ -11,13 +11,13 @@ import {writeOutsidePose} from "./views-outside.mjs";
 /**
  * near and far: the camera of the flight deck and the one of the outside world. They share one projection apart from
  * their depth limits. mayMove(): false makes changes of view instant. onChange() asks for a new picture. onCloser(on):
- * the picture has come closer to a control, or is back at its usual distance; back() leads back.
+ * the picture has come closer to a control, or is back at its usual distance; back() and home() lead back.
  */
 export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,onCloser}){
   const pose=new Float64Array(POSE_SIZE),wanted=new Float64Array(POSE_SIZE),transition=createTransition();
   const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   let width=1,height=1,outsideView=null,held=false; // outsideView: id, or null while inside; held: the user may not move it
-  let farther=null; // the pose before the picture came closer by itself
+  let seat=null,farther=null; // the inside view; the pose before the picture came closer by itself
   const look=createLook({pose,size:()=>({width,height}),onChange:moved,isStill:()=>reducedMotion.matches,grab});
   const orbit=new OrbitControls(far,canvas);
   orbit.enabled=false;orbit.dampingFactor=.08;orbit.screenSpacePanning=true;
@@ -71,10 +71,12 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,
     /** The same, coming closer: back() returns to the present pose. */
     comeCloser(target){if(!farther){farther=Float64Array.from(pose);onCloser(true);}turnTo(target);},
     back(){const to=farther;usualDistance();if(to)turnTo(to);},
+    /** Back to the picture this inside view starts with. */
+    home(){this.showInside(seat);},
     /** Goes to an inside view. Coming from outside, the picture is cut: a flight would go through the skin. */
     showInside(id,{instant=false}={}){
       if(!transition.active)stop();
-      const cut=outsideView!==null;outsideView=null;usualDistance();choose();
+      const cut=outsideView!==null;outsideView=null;seat=id;usualDistance();choose();
       writePose(wanted,id);moveTo(instant||cut);
     },
     showOutside(id){
