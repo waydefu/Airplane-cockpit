@@ -93,7 +93,7 @@ const parts={
     assert.equal(sounds(asked).filter(u=>u.endsWith(".mp3")).length,2);
     await page.close();
   },
-  // What needs attention ends a piece, and the button explains itself. Going outside or into the background ends it too.
+  // What needs attention ends a piece, and the button explains itself. Going into the background or hiding the interface ends it too.
   async limits(size){
     const {page}=await visit(size);
     await system(page,"elec");await press(page,'[data-control="ExtPwrBtn"]');await press(page,"#sheetClose");
@@ -115,7 +115,12 @@ const parts={
     },LONG);
     await page.waitForTimeout(1500);assert.equal(await visible(page,"subtitle"),false,"nothing starts at the moment of the return");
     await skip(page,10);assert.equal(await visible(page,"subtitle"),false);
-    await skip(page,LONG);await shown(page,"合成語音");
+    // Hiding the interface clears the view: what came by itself ends and nothing new comes. What the user asked for goes on.
+    await skip(page,LONG);await shown(page,"合成語音");await press(page,"#sheetClose");
+    await press(page,"#hideButton");await gone(page);await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
+    await press(page,"#showButton");await sheet(page,"radio");await press(page,"#chatterNow");await shown(page,"合成語音");
+    const running=await text(page,"subtitleTag");await press(page,"#sheetClose");await press(page,"#hideButton");
+    await page.waitForTimeout(800);assert.equal(await visible(page,"subtitle"),true);assert.equal(await text(page,"subtitleTag"),running);
     await page.close();
   }
 };

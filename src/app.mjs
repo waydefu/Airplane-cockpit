@@ -139,7 +139,7 @@ async function startChatter(){
   try{
     const {createChatter}=await importCode("chatter",{fresh:freshCode});
     chatter=createChatter({holder:qs("chatterPanel"),settings,save:()=>saveSettings(settings),player:atc.player,getAudio:()=>audio,notify:toast,
-      getFacts:()=>({state,inside:place==="inside",loading:!viewer||busy||progress.loading.length>0,guideStep:guiding})});
+      getFacts:()=>({state,inside:place==="inside",bare:!qs("showButton").hidden,loading:!viewer||busy||progress.loading.length>0,guideStep:guiding})});
     progress.done("chatter");chatterBusy=false;
   }catch(error){console.warn("隨機對話無法使用",error);progress.fail("chatter",error,()=>{chatterBusy=false;void startChatter();});}
 }

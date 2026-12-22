@@ -117,11 +117,11 @@ test("a reply takes a believable time, mostly short; only long silences are expl
 });
 test("everything that needs attention keeps it quiet, and says so in one sentence",()=>{
   assert.equal(blockedBy(free),"");assert.match(statusText(free),/自己來一段/);
-  for(const change of [{mode:"off"},{saveData:true},{visible:false},{audio:false},{loading:true},{playing:true},{inside:false},{power:false},{parked:false},{starting:true},{warning:true},{guideStep:true},{again:true}]){
+  for(const change of [{mode:"off"},{saveData:true},{visible:false},{audio:false},{loading:true},{playing:true},{inside:false},{power:false},{parked:false},{starting:true},{warning:true},{guideStep:true},{again:true},{bare:true}]){
     const why=blockedBy({...free,...change});assert.notEqual(why,"",JSON.stringify(change));assert.match(reasonText(why),/。$/);assert.equal(statusText({...free,...change}),reasonText(why));
   }
   // What ends a piece that is playing. The user's own press outranks the comfort rules, not a warning.
-  for(const change of [{mode:"off"},{visible:false},{audio:false},{inside:false},{power:false}]){assert.notEqual(endedBy({...free,...change},false),"");assert.equal(endedBy({...free,...change},true),"");}
+  for(const change of [{mode:"off"},{visible:false},{audio:false},{inside:false},{power:false},{bare:true}]){assert.notEqual(endedBy({...free,...change},false),"");assert.equal(endedBy({...free,...change},true),"");}
   for(const change of [{warning:true},{starting:true},{parked:false}])for(const asked of [true,false])assert.notEqual(endedBy({...free,...change},asked),"",JSON.stringify(change));
   assert.equal(endedBy({...free,playing:true,loading:true,guideStep:true},false),"","playing itself, a download or the guide coming back end nothing");
 });

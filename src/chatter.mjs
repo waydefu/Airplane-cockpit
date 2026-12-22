@@ -32,7 +32,7 @@ export function chime(audio,ends,random){
 
 /**
  * holder: empty element for the choices. settings.chatter is one of MODES; save() keeps it. player: of createAtc().
- * getAudio(): what createAudio() returned, or null. getFacts(): {state,inside,loading,guideStep}. notify(text): short message.
+ * getAudio(): what createAudio() returned, or null. getFacts(): {state,inside,bare,loading,guideStep}; bare: the interface is hidden. notify(text): short message.
  */
 export function createChatter({holder,settings,save,player,getAudio,getFacts,notify,random=Math.random,
   baseUrl=new URL("../public/audio/chatter/",import.meta.url).href}){

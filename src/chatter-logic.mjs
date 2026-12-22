@@ -32,6 +32,7 @@ const BLOCKS=[
   ["guide",f=>f.guideStep,"逐步引導完成或關閉後，才會開始不定時播放。"],
   ["power",f=>!f.power,"飛機沒有電，不會自己播放。"],
   ["outside",f=>!f.inside,"回到座艙才聽得到。"],
+  ["bare",f=>f.bare,"介面隱藏時不會自己播放。"], // the subtitle would lie across the view the user wants to see
   ["moving",f=>!f.parked,"飛機離開停機位後不播放。"],
   ["attention",f=>f.starting||f.warning,"啟動 APU、引擎或有警告時不播放。"],
   ["loading",f=>f.loading,"其他檔案下載完才會開始。"],
@@ -45,7 +46,7 @@ export const blockedBy=facts=>found(facts)?.[0]||"";
 export const reasonText=name=>BLOCKS.find(b=>b[0]===name)[2];
 export const statusText=facts=>found(facts)?.[2]||"每隔幾分鐘會自己來一段。";
 /** Why a piece must stop now, or "". asked: the user started it, so only what needs attention ends it. */
-export const endedBy=(facts,asked)=>found(facts,asked?["attention","moving"]:["off","silent","power","outside","moving","attention"])?.[0]||"";
+export const endedBy=(facts,asked)=>found(facts,asked?["attention","moving"]:["off","silent","power","outside","bare","moving","attention"])?.[0]||"";
 
 const fits=(piece,f)=>(f.mode==="all"||f.mode===piece.kind)&&(piece.needs||[]).every(need=>f[need]);
 /** Picks a piece that fits and has not been heard; starts over only when all that fit were heard. */
