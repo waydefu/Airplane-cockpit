@@ -14,7 +14,7 @@ import {createLoading} from "./loading.mjs";
 import {downloads,DownloadError,PRIORITY} from "./download.mjs";
 import {importCode} from "./code.mjs";
 const settings=loadSettings();
-let state=initialState(),viewer=null,audio=null,atc=null,started=false,busy=false,soundBusy=false;
+let state=initialState(),viewer=null,audio=null,atc=null,started=false,busy=false,soundBusy=false,soundTrouble=null;
 let codeBroken=false,freshCode=false; // an import failed for good, only a new page helps; what the browser kept of the program is no use
 let place="inside",seat="captain",outsideView="outFrontLeft"; // where the camera is, and the last view of each place
 let returnTo=null; // the outside view to go back to once the 3D view has been built again
@@ -99,21 +99,22 @@ function setTime(hours,{save=true}={}){
 function setWeather(id){settings.weather=id;markChoice("weather",id);viewer?.setWeather?.(id);audio?.setWeather?.(id);listRadio();saveSettings(settings);}
 function setTier(id){settings.tier=id;markChoice("tier",id);viewer?.setTier?.(id);saveSettings(settings);}
 
-/** Sound and the radio demo. The retry button calls it again if one of them could not be fetched. */
+/** Sound and the radio demo. The retry button calls it again for what could not be fetched. */
 async function startAudio(){
-  if(soundBusy)return;soundBusy=true;
-  let missing=null,note="";
-  if(!audio)try{
+  if(soundBusy)return;soundBusy=true;soundTrouble=null;
+  if(progress.get("sound"))progress.start("sound");
+  let note="";
+  if(audio)await audio.retry();
+  else try{
     const {createAudio}=await importCode("sound",{fresh:freshCode});
     audio=createAudio({baseUrl:new URL("./public/audio/",document.baseURI).href,
-      fetchBytes:(url,options)=>downloads.fetchBytes(url,{...options,priority:PRIORITY.scenery}),
-      onError:(name,error)=>progress.done("sound","有聲音沒有下載成功（"+name+"），使用時會再試："+error.message)});
+      fetchBytes:(url,options)=>downloads.fetchBytes(url,{...options,priority:PRIORITY.scenery}),onFailures:()=>tellSound()});
     for(const [bus,volume] of Object.entries(settings.volume))audio.setVolume(bus,volume);
     await audio.unlock();
     audio.setWeather?.(settings.weather);audio.setTime?.(settings.time);audio.setPlace(place);audio.sync(state,initialState());
   }catch(error){
     audio=null;console.warn("音效無法使用",error);
-    if(error instanceof DownloadError)missing=error;
+    if(error instanceof DownloadError)soundTrouble=error;
     else{note="無法啟動（"+error.message+"）";toast("這個瀏覽器無法播放聲音，其他功能不受影響。");}
   }
   // Subtitles work without sound, so the radio demo does not depend on the step above; sound may also arrive later.
@@ -124,11 +125,16 @@ async function startAudio(){
       onSubtitle:showSubtitle,onEnd:()=>{qs("subtitle").hidden=true;listRadio();}});
     listRadio();
   }catch(error){
-    missing||=error;console.warn("塔台示範無法使用",error);
+    soundTrouble||=error;console.warn("塔台示範無法使用",error);
     qs("atcList").textContent="塔台示範沒有載入成功，可按畫面上方的「重試」。";
   }
-  soundBusy=false;
-  if(missing)progress.fail("sound",missing,startAudio);else if(!progress.get("sound")?.note)progress.done("sound",note);
+  soundBusy=false;tellSound(note);
+}
+/** A missing program part counts first, then the recordings that did not come. */
+function tellSound(note=""){
+  if(soundBusy)return;
+  const failed=[...audio?.failures.values()||[]],error=soundTrouble||failed[0]&&new Error(failed.length+" 個聲音沒有載入成功。"+failed[0].message);
+  if(error)progress.fail("sound",error,startAudio);else progress.done("sound",note||progress.get("sound")?.note);
 }
 function showSubtitle(line){
   if(!line){qs("subtitle").hidden=true;return;}
