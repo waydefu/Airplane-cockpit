@@ -65,8 +65,8 @@ endorsement by Airbus, FlightGear or Scandinavian Airlines.
 Ten samples under `public/audio/a320/` come from the same pinned upstream repository and
 GPL-2.0 distribution. They are trimmed, looped and re-encoded by `scripts/build-audio.sh`;
 `public/audio/a320/sources.json` and the NOTICE there map each file to its original `Sounds/`
-path. The originals are in the downloadable source archive. Wind, apron and rain sounds are
-synthesised in the browser.
+path. The originals are in the downloadable source archive. Wind, apron, rain,
+electric hydraulic pump and ground power unit sounds are synthesised in the browser.
 
 ## Baked surface data
 
@@ -76,6 +76,12 @@ and `cockpit.glb` (FlightGear A320-family, GPL-2.0) by `scripts/bake-surface.mjs
 classes, paint correction and a reflection cube. No photograph or third-party texture is included.
 Licence: GPL-2.0-only. The corresponding source is the two scripts together with the model source
 named above.
+
+## Aircraft seen from outside
+
+The exterior shown by this application is not the upstream livery described above. It is
+`public/assets/aircraft/aircraft.glb`, a modified version made by `scripts/build-aircraft.mjs` with a
+colour scheme of this project that represents no airline; see `public/assets/aircraft/NOTICE.txt`.
 
 ## Paths in this notice
 

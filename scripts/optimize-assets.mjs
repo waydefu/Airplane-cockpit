@@ -22,7 +22,7 @@ import {createRequire} from "node:module";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {fileURLToPath,pathToFileURL} from "node:url";
-import {CONTROL_LABELS} from "../src/sim.mjs";
+import {CONTROLS,controlOfPart} from "../src/controls.mjs";
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const ASSETS=path.join(ROOT,"public/assets/a320");
@@ -73,13 +73,9 @@ const DISPLAYS=new Set(["pfd1.screen","pfd2.screen","ND.screen","ND_R.screen","u
 // FCU window lettering and dashes, master warning/caution, and glass.
 const FCU_WINDOW=/^(fcu_labels|(alt|fpa|hdg|hdg2|lvlch|mach|spd|trk|trk2|vs)\.ind(\.\d+)?|(lat|spd|vs)\.dash|(lat|spd|ver)\.fmgc)$/;
 const MASTER=/^master_(warning|caution)(_on)?$/;
-// "ap1_led", "eng_mode.mark", "BatteryBtn11F" belong to "ap1", "eng_mode", "BatteryBtn1".
-const controlIds=Object.keys(CONTROL_LABELS).sort((a,b)=>b.length-a.length);
-function controlOf(name){
-  if(Object.hasOwn(CONTROL_LABELS,name))return name;
-  for(const id of controlIds)if(name.startsWith(id)&&/^(\.mark|_led|-mode|[A-Za-z0-9]{1,3})$/.test(name.slice(id.length)))return id;
-  return null;
-}
+// Lamps and marks belong to their control, see controlOfPart(). "alt-sel-mode", the 100/1000 ft ring, is kept
+// apart from the static model as well although nothing turns it yet.
+const controlOf=name=>controlOfPart(name)||(name.endsWith("-mode")?controlOfPart(name.slice(0,-5)):null);
 // Upstream shows these only with options/enable-hud or options/eng=IAE, and
 // shows an overlapping part otherwise. The converted source draws both on top
 // of each other. This aircraft is a no-HUD, LEAP-1A (CFM) A320neo.
@@ -553,15 +549,20 @@ function upstreamSign(axisObject,direction){
   return Math.sign(axis[0]*direction[0]+axis[1]*direction[1]+axis[2]*direction[2]);
 }
 const axes={};
-for(const id of Object.keys(CONTROL_LABELS)){
+for(const {id} of CONTROLS){
   const part=manifest.parts.find(p=>p.name===id);
   if(!part)throw new Error("Control "+id+" is not in the model");
   const centre=part.min.map((v,i)=>(v+part.max[i])/2);
-  const turn=animations.find(a=>(a.type==="rotate"||a.type==="knob")&&a.objects.includes(id)&&a.axisObject);
+  const turn=animations.find(a=>(a.type==="rotate"||a.type==="knob")&&a.objects.includes(id)&&(a.axisObject||a.axis));
   const push=animations.find(a=>a.type==="translate"&&a.objects.includes(id)&&a.axis);
   let press;
-  if(push){const [x,y,z]=push.axis,l=Math.hypot(x,y,z);press=round([x/l,z/l,-y/l]);}
-  if(turn){
+  // Inline axes are written in FlightGear's frame: y to the right and z up.
+  const worldDirection=([x,y,z])=>{const l=Math.hypot(x,y,z);return round([x/l,z/l,-y/l]);};
+  if(push)press=worldDirection(push.axis);
+  if(turn&&!turn.axisObject){
+    // Knobs with an inline axis (wipers) turn about their own middle.
+    axes[id]={kind:"rotate",pivot:round(centre),direction:worldDirection(turn.axis),factorDeg:turn.factor,offsetDeg:turn.offsetDeg||0};
+  }else if(turn){
     const axis=manifest.axes[turn.axisObject];
     if(!axis)throw new Error("Missing axis "+turn.axisObject);
     const sign=upstreamSign(turn.axisObject,axis.direction);
