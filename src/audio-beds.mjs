@@ -68,6 +68,7 @@ export async function renderBed(name,Offline,rest=async()=>{}){
       // Diesel with six cylinders at 2000 rpm: 100 power strokes a second, not all alike, and the radiator fan.
       const strokes=ctx.createBuffer(1,length,RATE),d=strokes.getChannelData(0),rnd=random(seed),cylinder=[1,.82,.94,.76,1.04,.88],each=RATE/100;
       for(let k=0;k<length/each;k++){
+        if(k%100===99)await rest();
         const size=cylinder[k%6]*(.9+.2*rnd()),at=Math.round(k*each+rnd()*8);
         for(let i=0;i<150;i++)d[(at+i)%length]+=size*Math.exp(-i/22)*(1-.5*rnd());
       }

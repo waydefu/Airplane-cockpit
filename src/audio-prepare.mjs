@@ -2,7 +2,7 @@
 // Gets a sound ready to be played: fetches and decodes a recording, makes the long loop out of the short one, or renders a
 // synthesised bed. One after another, each in small pieces with pauses, so that nothing stutters while the cockpit opens.
 import {SAMPLES} from "./audio-samples.mjs";
-import {longLoopSteps,strokes} from "./audio-texture.mjs";
+import {longLoopSteps,strokeSteps} from "./audio-texture.mjs";
 import {BEDS,renderBed} from "./audio-beds.mjs";
 import {SYNTHESISED,renderSynth} from "./audio-synth.mjs";
 
@@ -40,11 +40,13 @@ export function createPreparer({getContext,Offline,fetchFile,isOver}){
   async function shape(name,buffer,{loopStart=0,loopEnd=0,long,steady,slots,strokes:seconds}){
     if(!long&&!seconds)return {buffer,loopStart,loopEnd};
     const rate=buffer.sampleRate,data=buffer.getChannelData(0),clock=meter(name);
-    if(seconds){const made=strokes(data,rate,slots,seconds),out={...made,buffer:wrap(made.data,rate)};clock.stop();return out;}
-    const steps=longLoopSteps(data,Math.round(loopStart*rate),Math.round(loopEnd*rate),Math.round(long*rate),rate,{seed:seedOf(name),steady:steady!==false});
+    const steps=seconds?strokeSteps(data,rate,slots,seconds):longLoopSteps(data,Math.round(loopStart*rate),Math.round(loopEnd*rate),Math.round(long*rate),rate,{seed:seedOf(name),steady:steady!==false});
     for(;;){
       const {done,value}=steps.next();
-      if(done){const out=wrap(value,rate);clock.stop();return {buffer:out,loopStart:0,loopEnd:value.length/rate};}
+      if(done){
+        const made=seconds?value:{data:value,loopStart:0,loopEnd:value.length/rate},out={...made,buffer:wrap(made.data,rate)};
+        clock.stop();return out;
+      }
       if(clock.spent<SLICE)continue;
       clock.stop();await pause(0);if(isOver())throw new Error("disposed");clock.go();
     }

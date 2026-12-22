@@ -71,18 +71,16 @@ export function* longLoopSteps(data,start,end,length,rate,{seed=1,steady=true,pi
   for(let i=0;i<F;i++){const [down,up]=crossFade((i+.5)/F,r);out[i]=out[cut+i]*down+out[i]*up;}
   return out.slice(0,cut);
 }
-/** The same in one go. */
-export function longLoop(...what){
-  const steps=longLoopSteps(...what);let step;
-  do step=steps.next();while(!step.done);
-  return step.value;
-}
+/** Runs one of these generators in one go. */
+export function allAtOnce(steps){let step;do step=steps.next();while(!step.done);return step.value;}
+export const longLoop=(...what)=>allAtOnce(longLoopSteps(...what));
 /**
  * The power transfer unit: its recorded start, then its recorded strokes in changing order, at changing distances and slightly
  * changing pitch. startUp: gain of the recorded start; at 1 it is about 5 dB louder than the strokes.
  * slots: [start, seconds] of each stroke in the file, the last one is the start-up. Returns the samples and the loop.
+ * Pauses after each stroke.
  */
-export function strokes(data,rate,slots,seconds,{seed=5,distance=[.29,.40],pitch=.03,level=1.5,startUp=.6}={}){
+export function* strokeSteps(data,rate,slots,seconds,{seed=5,distance=[.29,.40],pitch=.03,level=1.5,startUp=.6}={}){
   const rnd=random(seed),intro=slots[slots.length-1],hits=slots.slice(0,-1),begin=Math.round((intro[1]-.1)*rate);
   const length=Math.round(seconds*rate),out=new Float32Array(begin+length);
   const lay=(slot,at,speed,gain,wrap)=>{
@@ -98,9 +96,11 @@ export function strokes(data,rate,slots,seconds,{seed=5,distance=[.29,.40],pitch
   while(t<seconds-distance[0]*.6){starts.push(t);t+=distance[0]+(distance[1]-distance[0])*rnd();}
   const stretch=seconds/t; // a whole number of strokes in the loop
   for(const s of starts){
+    yield;
     let pick;do pick=Math.floor(rnd()*hits.length);while(pick===last&&rnd()<.75);
     last=pick;
     lay(hits[pick],begin+Math.round(s*stretch*rate),1+pitch*(2*rnd()-1),10**((2*rnd()-1)*level/20),true);
   }
   return {data:out,loopStart:begin/rate,loopEnd:(begin+length)/rate};
 }
+export const strokes=(...what)=>allAtOnce(strokeSteps(...what));
