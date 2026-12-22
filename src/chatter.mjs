@@ -7,7 +7,7 @@ import {between} from "./speech-logic.mjs";
 import {markChoice} from "./ui.mjs";
 
 const HEARD="a320-chatter-v1";
-const CHIME={rate:.84,gain:.55,seconds:[1.9,2.3]}; // the seat belt chime, lower and softer; then a breath before speaking
+const CHIME={rate:.84,gain:.82,seconds:[1.9,2.3]}; // the seat belt chime, lower and softer; then a breath before speaking
 const element=(tag,text="",className="")=>{const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;};
 function readHeard(){try{const list=JSON.parse(localStorage.getItem(HEARD));return Array.isArray(list)?list:[];}catch{return [];}}
 function writeHeard(ids){try{localStorage.setItem(HEARD,JSON.stringify(ids));}catch{/* private mode: remembered for this visit */}}
@@ -20,6 +20,14 @@ export function connect({ctx,bus},line){
   filter.type=way.type;filter.frequency.value=way.frequency;level.gain.value=way.gain;
   filter.connect(level);level.connect(bus);
   return {input:filter,release(){filter.disconnect();level.disconnect();}};
+}
+
+/** The chime before an announcement, at the volume of the announcement. Returns the seconds until somebody speaks. */
+export function chime(audio,ends,random){
+  const {seconds,...sound}=CHIME,bus=audio?.bus("chatter");
+  if(!bus)return .3;
+  const way=audio.ctx.createGain();way.connect(bus);ends(()=>way.disconnect());
+  return audio.play("chime",{...sound,to:way})?between(seconds,random):.3;
 }
 
 /**
@@ -53,13 +61,9 @@ export function createChatter({holder,settings,save,player,getAudio,getFacts,not
   }
 
   // ---- playing ----
-  function chime(){
-    const {seconds,...sound}=CHIME;
-    return getAudio()?.play("chime",sound)?between(seconds,random):.3;
-  }
   function begin(piece,byUser){
     player.play(piece,{baseUrl,manifestFile:MANIFEST_FILE,bus:"chatter",roles:ROLES,connect,
-      heading:heading(piece),weakness:line=>weakness(piece,line),intro:piece.kind==="cabin"?chime:null});
+      heading:heading(piece),weakness:line=>weakness(piece,line),intro:piece.kind==="cabin"?ends=>facts().audio?chime(getAudio(),ends,random):.3:null});
     current=last=piece;asked=byUser;writeHeard(chooser.heard);fillCard();refresh();
   }
   function ask(){

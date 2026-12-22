@@ -147,10 +147,13 @@ export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={
   }
 
   // ---- one-shots ----
-  /** Plays a one-shot now. A sound that is not decoded yet is dropped, never played late. */
-  function play(name,{gain=1,rate=1,pan=0}={}){
+  /**
+   * Plays a one-shot now. A sound that is not decoded yet is dropped, never played late.
+   * to: the audio node it goes to instead of the volume control of the cockpit; the owner of the node looks after volume and end.
+   */
+  function play(name,{gain=1,rate=1,pan=0,to=null}={}){
     const spec=SAMPLES[name];
-    if(!spec||spec.loopEnd||!running()||!audible("cockpit"))return false;
+    if(!spec||spec.loopEnd||!running()||(!to&&!audible("cockpit")))return false;
     const sample=loaded.get(name);
     if(!sample){load(name);return false;}
     const t=ctx.currentTime;
@@ -162,8 +165,8 @@ export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={
     let panner=null;
     if(pan&&ctx.createStereoPanner){
       panner=ctx.createStereoPanner();panner.pan.value=Math.min(1,Math.max(-1,pan));
-      level.connect(panner);panner.connect(buses.cockpit);
-    }else level.connect(buses.cockpit);
+      level.connect(panner);panner.connect(to||buses.cockpit);
+    }else level.connect(to||buses.cockpit);
     source.onended=()=>{source.disconnect();level.disconnect();panner?.disconnect();};
     source.start();return true;
   }

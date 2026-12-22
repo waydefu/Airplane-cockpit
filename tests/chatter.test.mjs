@@ -7,7 +7,7 @@ import {MODES,TIMING,aircraftFacts,blockedBy,choose,createChooser,endedBy,reason
 import {LISTEN_ZH,MANIFEST_FILE,NOTICE_ZH,PIECES,ROLES,SOUND,heading,origins,weakness} from "../src/chatter-scripts.mjs";
 import {REPLY,between,replyDelay,waitNotice} from "../src/speech-logic.mjs";
 import {createPlayer} from "../src/speech-player.mjs";
-import {connect} from "../src/chatter.mjs";
+import {chime,connect} from "../src/chatter.mjs";
 import {DEFAULTS,sanitize} from "../src/ui.mjs";
 import {initialState,operate} from "../src/sim.mjs";
 import {spoken} from "../scripts/chatter-speech.mjs";
@@ -202,7 +202,7 @@ test("every piece plays to its end, with its label on every subtitle",async()=>{
     assert.deepEqual(log.ends,[{id:piece.id,reason:"completed"}]);
   }
 });
-test("announcements come through the open door, the pilots' own a little thinner, radio untouched; nothing stays connected",async()=>{
+test("announcements come through the open door, the pilots' own a little thinner, nothing stays connected",async()=>{
   const expected={"c-boarding":["lowpass",2600,1],"c-captain":["highpass",90,1]};
   for(const [id,[type,frequency,gain]] of Object.entries(expected)){
     const piece=PIECES.find(p=>p.id===id),{atc:player,log,bus,advance}=bench();
@@ -212,6 +212,20 @@ test("announcements come through the open door, the pilots' own a little thinner
     assert.equal(log.sources[0].connected,filter);assert.equal(filter.type,type);assert.equal(filter.frequency.value,frequency);assert.equal(filter.to,level);assert.equal(level.gain.value,gain);assert.equal(level.to,bus);
     player.stop();assert.ok(log.nodes.every(n=>n.to===null));assert.equal(log.sources[0].stopped,true);
   }
+});
+test("the chime has the volume of the announcement, and ends when the user stops it",async()=>{
+  const piece=PIECES.find(p=>p.id==="c-captain");
+  for(const stopped of [true,false]){
+    const {atc:player,ctx,log,bus,advance}=bench(),played=[];
+    const audio={ctx,bus:name=>{assert.equal(name,"chatter");return bus;},play:(name,how)=>{played.push([name,how.to]);return true;}};
+    player.play(piece,set(piece,{intro:ends=>chime(audio,ends,()=>.5)}));await advance(1);
+    const way=log.nodes[0];assert.deepEqual(played,[["chime",way]]);assert.equal(way.to,bus);assert.equal(log.sources.length,0,"nobody speaks yet");
+    if(stopped){player.stop();assert.equal(way.to,null,"the chime is cut off");await advance(10);assert.equal(log.sources.length,0);}
+    else{await advance(2);assert.equal(log.sources.length,1);assert.equal(way.to,null);}
+  }
+  assert.equal(chime(null,()=>assert.fail("no sound, nothing to end"),()=>.5),.3);
+});
+test("radio goes to its volume control without a detour",async()=>{
   const piece=radio[0],{atc:player,log,bus,advance}=bench();
   player.play(piece,set(piece));await advance(.1);assert.equal(log.nodes.length,0);assert.equal(log.sources[0].connected,bus);
 });

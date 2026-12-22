@@ -105,7 +105,11 @@ export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.rando
       await sleep(r,NOTICE_S);
     };
     if(!out)await silent("no running audio output");
-    else if(intro){upcoming=loadClip(r,out,lines[0].id);upcoming.catch(()=>{});await sleep(r,intro());}
+    else if(intro){
+      upcoming=loadClip(r,out,lines[0].id);upcoming.catch(()=>{});
+      await sleep(r,intro(end=>{r.release=end;}));
+      r.release?.();r.release=null;
+    }
     for(let i=0;i<lines.length;i++){
       const line=lines[i],next=lines[i+1];
       let buffer=null;
@@ -130,7 +134,8 @@ export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.rando
     r.dead=true;run=null;
     r.abort.abort();
     r.timers.forEach(clearTimer);r.timers.clear();
-    if(r.source){r.source.onended=null;try{r.source.stop();}catch{/* had not begun */}try{r.release();}catch{/* never connected */}}
+    if(r.source){r.source.onended=null;try{r.source.stop();}catch{/* had not begun */}}
+    try{r.release?.();}catch{/* never connected */}
     call(onEnd,{id:r.id,reason});
   }
   const stop=()=>{if(run)finish(run,"stopped");};
@@ -139,8 +144,9 @@ export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.rando
     get playing(){return run?run.id:null;},
     /**
      * Plays item {id,lines:[{id,role,cues:[{en,zh}],wait,cut}]} instead of whatever is playing. set: baseUrl with
-     * trailing slash, manifestFile, bus, roles; and if wanted heading, weakness(line), intro() that makes a sound and
-     * returns the seconds until the first line, connect({ctx,bus},line) that returns {input,release()}.
+     * trailing slash, manifestFile, bus, roles; and if wanted heading, weakness(line), intro(ends) that makes a sound,
+     * hands ends() what silences it and returns the seconds until the first line, connect({ctx,bus},line) that returns
+     * {input,release()}.
      * Call from a user gesture if the sound may still be locked. Never throws.
      */
     play(item,set){
