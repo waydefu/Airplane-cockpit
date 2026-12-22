@@ -221,6 +221,7 @@ const crew = writeMesh(
 
 const file = glb.finish();
 fs.writeFileSync(path.join(OUT, "ground.glb"), file);
+// The page reads this list first and checks the download against `asset`.
 const report = {
   generator: "scripts/build-ground.mjs",
   draft: DRAFT || undefined,
@@ -232,15 +233,6 @@ const report = {
   atlas: {width: SIZE, height: SIZE}
 };
 fs.writeFileSync(path.join(OUT, "ground.json"), JSON.stringify(report, null, 1) + "\n");
-// The page checks the download against these two lines.
-const reader = path.join(ROOT, "src/ground.mjs");
-fs.writeFileSync(
-  reader,
-  fs
-    .readFileSync(reader, "utf8")
-    .replace(/GROUND_BYTES = \d+;/, `GROUND_BYTES = ${file.length};`)
-    .replace(/GROUND_SHA256 = "[0-9a-f]*";/, `GROUND_SHA256 = "${report.asset.sha256}";`)
-);
 fs.writeFileSync(
   path.join(OUT, "NOTICE.txt"),
   `地勤車輛、設備與人員（示意）

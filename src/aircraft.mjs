@@ -3,9 +3,6 @@
 // keeps its own matrix. aircraft-parts.mjs says what moves, aircraft-logic.mjs when, scripts/build-aircraft.mjs makes
 // the model.
 import * as THREE from "three";
-import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
-import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
-import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
 import {createMotion} from "./aircraft-logic.mjs";
 import {createAircraftLights,GLASS_TINT} from "./aircraft-lights.mjs";
 import {nameOfFixed} from "./aircraft-names.mjs";
@@ -28,7 +25,8 @@ function plainGeometry(source){
   return out;
 }
 
-export function createAircraft({renderer,tier="medium",uniforms}){
+/** pictures: see textures.mjs. */
+export function createAircraft({renderer,tier="medium",uniforms,pictures}){
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const object=new THREE.Group();object.name="aircraft";
   const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),shadow=createShadowMaterial();
@@ -86,14 +84,13 @@ export function createAircraft({renderer,tier="medium",uniforms}){
     get moving(){return motion.moving;},
     async load({signal,onProgress}={}){
       const meta=await readList(new URL("aircraft.json",FOLDER),signal);bytes=meta.bytes;
-      const data=await download(new URL("aircraft.glb",FOLDER),{bytes:meta.bytes,sha256:meta.sha256,what:"機外模型",priority:PRIORITY.outside,signal,onProgress});
-      const ktx2=new KTX2Loader().setTranscoderPath(new URL("libs/basis/",import.meta.resolve("three/addons/")).href).setWorkerLimit(2).detectSupport(renderer);
-      try{
-        await ktx2.init();
-        const gltf=await new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder).parseAsync(data.buffer,"");
-        if(disposed||signal?.aborted){gltf.scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();});throw new DOMException("aborted","AbortError");}
-        build(gltf,meta);place();ready=true;
-      }finally{ktx2.dispose();}
+      const data=await download(new URL("aircraft.glb",FOLDER),{bytes:meta.bytes,sha256:meta.sha256,what:"機外模型",priority:PRIORITY.asked,signal,onProgress});
+      const {gltf,missing}=await pictures.model(data.buffer);
+      if(missing||disposed||signal?.aborted){
+        gltf.scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();});
+        throw disposed||signal?.aborted?new DOMException("aborted","AbortError"):missing;
+      }
+      build(gltf,meta);place();ready=true;
     },
     setState(state){motion.setState(state);lights.setState(state);},
     /** dt in seconds, height of the picture in pixels. True if a new picture is needed. */

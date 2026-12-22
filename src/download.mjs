@@ -55,7 +55,8 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
     try{
       const response=await fetch(url,{signal:local.signal,headers,cache});
       alive();
-      if(!response.ok)throw new DownloadError("伺服器回應 "+response.status+"（"+fileName(url)+"）",{final:isFinalStatus(response.status),damaged:response.status===416}); // 416: the file there is shorter than ours
+      if(response.status===416)doubtLists=true; // the file there is shorter than ours
+      if(!response.ok)throw new DownloadError("伺服器回應 "+response.status+"（"+fileName(url)+"）",{final:isFinalStatus(response.status),damaged:response.status===416});
       if(open(response)===false)return;
       const reader=response.body.getReader();
       for(;;){const {done,value}=await reader.read();if(done)break;alive();arrived=now();take(value);}
@@ -136,7 +137,7 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
         try{
           const all=at===0&&segment.to===bytes;
           // Ranges bypass the browser's own cache: it would make parallel requests for one address wait for each other.
-          // Without our store that is still better than fetching everything again on the next visit.
+          // Without our store it is all there is; then it keeps the smaller files, though not the model.
           await request(href,{signal,idle:done,headers:all?{}:{Range:"bytes="+at+"-"+(segment.to-1)},cache:fresh?"reload":store.problem?"default":"no-store"},response=>{
             if(response.status===206){
               const range=parseContentRange(response.headers.get("Content-Range"));

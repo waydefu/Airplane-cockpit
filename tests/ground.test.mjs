@@ -226,7 +226,7 @@ test("the assets were built from the present sources and stay inside the budget"
   assert.equal(json.draft, undefined); assert.equal(glb.length, json.asset.bytes); assert.equal(sha256(glb), json.asset.sha256);
   assert.equal(sha256(json.sources.map(name => fs.readFileSync(new URL("../" + name, import.meta.url), "utf8")).join("\0")), json.sourceSha256, "run scripts/build-ground.mjs again");
   assert.ok(glb.length < 3.5e6); assert.ok(json.person.triangles <= 1500); assert.ok(json.atlas.width <= 2048 && json.atlas.height <= 2048);
-  assert.match(fs.readFileSync(new URL("../src/ground.mjs", import.meta.url), "utf8"), new RegExp(`GROUND_BYTES = ${glb.length};\\n.*GROUND_SHA256 = "${sha256(glb)}"`));
+  assert.equal(json.asset.file, "ground.glb", "src/ground.mjs downloads the file named here");
   assert.match(fs.readFileSync(new URL("NOTICE.txt", asset), "utf8"), /GPL-2\.0-only/);
 });
 test("every vehicle has its model in the asset, and both holds are loaded for the same time", () => {

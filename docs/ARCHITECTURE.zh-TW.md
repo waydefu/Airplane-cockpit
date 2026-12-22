@@ -21,7 +21,17 @@
         └──► 機外畫面  outside → environment-outside、aircraft、ground
 ```
 
-機外畫面有自己的模型與場景，第一次選機外視角時才下載。`viewer.mjs` 只認識 `viewer-outside.mjs`，後者只認識 `outside.mjs`；機內與機外不會同時繪製。
+機外畫面有自己的模型與場景，第一次選機外視角時才下載。`viewer.mjs` 只認識 `viewer-outside.mjs`，後者用 `app.mjs` 交給它的 `importOutside()` 取得 `outside.mjs`；機內與機外不會同時繪製。
+
+### 下載
+
+所有程式與素材都走同一條路，不另外寫第二套：
+
+- `download.mjs` 只有一個佇列。次序在 `download-logic.mjs` 的 `PRIORITY`：程式、開啟座艙所需、使用者剛要求的（機外視角、塔台示範）、窗外場景與音效、清晰圖片、其餘。它負責重試、續傳、雜湊與瀏覽器儲存。
+- `code.mjs` 的 `PARTS` 列出每一批程式檔。匯入前先下載完，失敗才有機會重試。只有機外才用到的模組放在 `outside`，不會拖慢座艙。`tests/code.test.mjs` 會核對清單。
+- 圖片先小後大由 `small-pictures.mjs` 與 `textures.mjs` 處理。機外的飛機與地勤整份下載，因為使用者正在等。
+- 每一部分以 `progress.start()`、`done()`、`fail(…, 重試函式)` 回報。左上角的狀態列與「診斷」清單都由 `loading.mjs` 依此顯示；新增一部分時，在 `progress-logic.mjs` 的 `LABELS` 加名稱即可。
+- 大小與雜湊寫在各素材的 JSON 清單，不寫進程式。內容與清單不符時，清單會略過瀏覽器快取重讀一次；網站在下載途中更新，靠這一步就能恢復。
 
 三條規則：
 
@@ -50,7 +60,7 @@
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
 | `viewer.mjs`、`performance.mjs` | 渲染生命週期；畫質分級、幀率與幀率測試 |
-| `viewer-camera.mjs`、`viewer-light.mjs`、`viewer-outside.mjs` | 機內與機外鏡頭、換視角的過程；座艙燈光；機外視角的載入與切換 |
+| `viewer-camera.mjs`、`viewer-light.mjs`、`viewer-surfaces.mjs`、`viewer-outside.mjs` | 機內與機外鏡頭、換視角的過程；座艙燈光；座艙材質的載入；機外視角的載入與切換 |
 | `look-logic.mjs`、`look.mjs` | 座艙內轉頭與縮放的計算；把滑鼠與手勢接上去 |
 | `interaction.mjs` | 判斷點到哪個部件 |
 | `feedback-logic.mjs`、`feedback.mjs` | 控制器角度與燈號的計算；套用到 3D 模型 |
@@ -63,8 +73,10 @@
 | `outside.mjs`、`outside-logic.mjs` | 機外場景的組合；機外鏡頭可到達的範圍 |
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
-| `code.mjs` | 先下載 3D 程式碼，失敗時可以重試 |
-| `progress-logic.mjs`、`parts-status.mjs` | 每一部分的下載進度與失敗原因；進度卡片與診斷清單 |
+| `code.mjs` | 每一批程式檔的清單；先下載、可重試，再匯入 |
+| `cockpit-model.mjs`、`small-pictures.mjs` | 座艙模型的下載次序；先取小圖、之後換清晰圖的切法 |
+| `ktx2-logic.mjs`、`textures.mjs` | 圖片檔的結構；解碼、上傳與換成清晰圖片，也負責讀入 GLB |
+| `progress-logic.mjs`、`loading.mjs` | 每一部分的進度、失敗原因與文字；載入畫面、狀態列與診斷清單 |
 | `aircraft-parts.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；固定部件的名稱與說明；燈具表 |
 | `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |

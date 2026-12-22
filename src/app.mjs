@@ -6,31 +6,24 @@ import {buildControlPanel,refreshControlPanel} from "./control-panel.mjs";
 import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
 import {doorStatus} from "./ground-panel-logic.mjs";
 import {nextStep,clockText,taipeiHours,benchmarkVerdict} from "./guide.mjs";
-import {qs,toast,createSheet,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings} from "./ui.mjs";
+import {qs,toast,createSheet,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
 import {views} from "./views.mjs";
 import {outsideViews} from "./views-outside.mjs";
 import {createProgress} from "./progress-logic.mjs";
-import {createPartsStatus} from "./parts-status.mjs";
-import {downloads,PRIORITY} from "./download.mjs";
+import {createLoading} from "./loading.mjs";
+import {downloads,DownloadError,PRIORITY} from "./download.mjs";
+import {importCode} from "./code.mjs";
 const settings=loadSettings();
-let state=initialState(),viewer=null,audio=null,atc=null,started=false,loading=false;
+let state=initialState(),viewer=null,audio=null,atc=null,started=false,busy=false,soundBusy=false;
+let codeBroken=false,freshCode=false; // an import failed for good, only a new page helps; what the browser kept of the program is no use
 let place="inside",seat="captain",outsideView="outFrontLeft"; // where the camera is, and the last view of each place
-let wantedView=outsideView; // the outside view chosen last, reached or not
+let returnTo=null; // the outside view to go back to once the 3D view has been built again
 let part=null,guideDone=false; // the outside part on show; the guide has been completed
 const panelButtons=buildControlPanel(qs("systemTabs"),qs("systemPanels"));
 const groundButtons=buildGroundPanel(qs("serviceList"),qs("doorList"));
 buildViewMap(qs("viewMap"),views);buildViewMap(qs("outsideMap"),outsideViews);
-const progress=createProgress(),status=createPartsStatus({progress,downloads,onRetry:retryParts});
-const sheet=createSheet({onChange:(_name,insets)=>{viewer?.setInsets?.(insets);status.render();}});
-// Loading is a durable state. UI interactions must never overwrite it.
-function loadState(phase,message,progress){
-  const el=qs("loadStatus"),failed=phase==="error";
-  el.dataset.phase=phase;
-  qs("loadTitle").textContent=failed?"3D 駕駛艙沒有載入成功":"正在準備駕駛艙";
-  qs("loadMessage").textContent=message;
-  if(Number.isFinite(progress))qs("loadBar").style.transform="scaleX("+Math.min(1,Math.max(0,progress))+")";
-  qs("retryButton").hidden=!failed;
-}
+const progress=createProgress(),loading=createLoading({progress,downloads,onApply:retry});
+const sheet=createSheet({onChange:(_name,insets)=>{viewer?.setInsets?.(insets);loading.render();}});
 function setText(el,text){if(el.textContent!==text)el.textContent=text;}
 function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);c.toggle("is-busy",!!busy);}
 function refresh(){
@@ -83,23 +76,19 @@ const inform=run=>toast(change(run));
 async function setView(id){
   const outside=id in outsideViews;
   showPart(null);
-  if(!outside)seat=id;else wantedView=id;
-  if(outside&&!viewer){toast("3D 駕駛艙載入後才能看機外");return;}
+  if(outside&&(!viewer||busy)){toast("3D 駕駛艙載入後才能看機外");return;}
+  if(!outside){seat=id;returnTo=null;}
   markChoice("view",id);
-  try{
-    const shown=viewer?.setView(id);
-    if(outside&&await shown)outsideView=id;
-  }catch(error){
+  try{await viewer?.setView(id);}
+  catch(error){ // the small status tells what is missing and offers to try again
     console.warn("機外視角無法使用",error);markChoice("view",place==="outside"?outsideView:seat);
+    if(codeBroken)returnTo=id; // the new page goes there
   }
 }
-/** The card about failed downloads offers this; what has arrived already is not fetched again. */
-function retryParts(){
-  const lost=progress.failed;
-  if(lost.some(p=>p.id==="outside"))void setView(wantedView);
-  for(const p of lost)p.retry?.();
-}
-function placeChanged(next){
+/** view: the outside view that has been reached. */
+function placeChanged(next,view){
+  if(view){outsideView=view;markChoice("view",view);}
+  if(next===place)return;
   place=next;audio?.setPlace(next);showViewsOf(next);showPart(null);
   setText(qs("placeButton"),next==="outside"?"回座艙":"看機外");
 }
@@ -110,26 +99,36 @@ function setTime(hours,{save=true}={}){
 function setWeather(id){settings.weather=id;markChoice("weather",id);viewer?.setWeather?.(id);audio?.setWeather?.(id);listRadio();saveSettings(settings);}
 function setTier(id){settings.tier=id;markChoice("tier",id);viewer?.setTier?.(id);saveSettings(settings);}
 
+/** Sound and the radio demo. The retry button calls it again if one of them could not be fetched. */
 async function startAudio(){
+  if(soundBusy)return;soundBusy=true;
+  let missing=null,note="";
   if(!audio)try{
-    const {createAudio}=await import("./audio.mjs");
+    const {createAudio}=await importCode("sound",{fresh:freshCode});
     audio=createAudio({baseUrl:new URL("./public/audio/",document.baseURI).href,
-      fetchBytes:(url,options)=>downloads.fetchBytes(url,{...options,priority:PRIORITY.rest}),
+      fetchBytes:(url,options)=>downloads.fetchBytes(url,{...options,priority:PRIORITY.scenery}),
       onError:(name,error)=>progress.done("sound","有聲音沒有下載成功（"+name+"），使用時會再試："+error.message)});
-    progress.done("sound");
     for(const [bus,volume] of Object.entries(settings.volume))audio.setVolume(bus,volume);
     await audio.unlock();
     audio.setWeather?.(settings.weather);audio.setTime?.(settings.time);audio.setPlace(place);audio.sync(state,initialState());
   }catch(error){
     audio=null;console.warn("音效無法使用",error);
-    toast("這個瀏覽器無法播放聲音，其他功能不受影響。");
+    if(error instanceof DownloadError)missing=error;
+    else{note="無法啟動（"+error.message+"）";toast("這個瀏覽器無法播放聲音，其他功能不受影響。");}
   }
-  // Subtitles work without sound, so the radio demo does not depend on the step above.
+  // Subtitles work without sound, so the radio demo does not depend on the step above; sound may also arrive later.
   if(!atc)try{
-    const {createAtc}=await import("./atc.mjs");
-    atc=createAtc({audio,onSubtitle:showSubtitle,onEnd:()=>{qs("subtitle").hidden=true;listRadio();}});
+    const {createAtc}=await importCode("radio",{fresh:freshCode});
+    atc=createAtc({audio:{get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock()},
+      fetch:async(url,{signal})=>new Response(await downloads.fetchBytes(url,{signal,priority:PRIORITY.asked})),
+      onSubtitle:showSubtitle,onEnd:()=>{qs("subtitle").hidden=true;listRadio();}});
     listRadio();
-  }catch(error){console.warn("塔台示範無法使用",error);qs("atcList").textContent="塔台示範載入失敗，請重新整理頁面。";}
+  }catch(error){
+    missing||=error;console.warn("塔台示範無法使用",error);
+    qs("atcList").textContent="塔台示範沒有載入成功，可按畫面上方的「重試」。";
+  }
+  soundBusy=false;
+  if(missing)progress.fail("sound",missing,startAudio);else if(!progress.get("sound")?.note)progress.done("sound",note);
 }
 function showSubtitle(line){
   if(!line){qs("subtitle").hidden=true;return;}
@@ -155,23 +154,47 @@ function listRadio(playing=atc?.playing){
   }
 }
 async function begin(){
-  if(loading)return;loading=true;
-  try{
-    loadState("loading","正在初始化 3D 引擎",0);
-    if(viewer){viewer.dispose();viewer=null;placeChanged("inside");}
-    progress.clear();
-    const {createViewer}=await import("./viewer.mjs");
-    viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState,getView:()=>seat,settings,
-      onFrame:showStats,onPlace:placeChanged,progress,onPart:showPart});
-    viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
-    viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
-    await viewer.load();
-    refresh();toast("點座艙裡的按鈕就能操作");
-  }catch(error){
-    if(viewer){viewer.dispose();viewer=null;}
-    loadState("error","請確認網路後重試。沒有 3D 畫面時，「系統」面板仍可操作。（"+error.message+"）");
-    refresh();
-  }finally{loading=false;}
+  if(busy)return;busy=true;
+  if(place==="outside")returnTo=outsideView;
+  for(let again=false;;again=true)try{await openCockpit();break;}
+  catch(error){
+    closeViewer();codeBroken||=!!error.needsNewPage;
+    // Files that are not the ones listed: the site was probably updated while this page was open or loading. The lists
+    // are read afresh from now on, which usually is all it takes. If not, only a new page gets the new program as well.
+    if(error.damaged){if(!again)continue;codeBroken=true;}
+    if(progress.get("code").state==="loading")progress.fail("code",error);
+    loading.state("error",(error.needsNewPage?"3D ":"")+error.message+(error.damaged?"。網站可能剛更新，請按下方按鈕取得新版本。":"。請確認網路後重試，已收到的部分不必重新下載。")+"沒有 3D 畫面時，「系統」面板仍可操作。");
+    refresh();break;
+  }
+  busy=false;
+  if(viewer&&returnTo){const id=returnTo;returnTo=null;void setView(id);}
+}
+function closeViewer(){if(viewer){viewer.dispose();viewer=null;placeChanged("inside");}}
+async function openCockpit(){
+  closeViewer();
+  progress.clear();progress.start("code",{total:1});loading.state("loading","正在連線");
+  const {createViewer}=await importCode("cockpit",{fresh:freshCode,onProgress:(received,total)=>progress.start("code",{total,received})});
+  progress.done("code");
+  viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside,getView:()=>seat,settings,
+    onFrame:showStats,onPlace:placeChanged,onPart:showPart});
+  viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
+  viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
+  await viewer.load();
+  refresh();toast("點座艙裡的按鈕就能操作");
+}
+async function importOutside(){
+  try{return await importCode("outside",{fresh:freshCode});}
+  catch(error){codeBroken||=!!error.needsNewPage;throw error;}
+}
+/** After a failed import only a new page helps. It goes on by itself with the same aircraft, view, time and weather. */
+function retry(){
+  if(!codeBroken){void begin();return;}
+  keepForReload({state,seat,outside:place==="outside"?outsideView:returnTo,time:settings.time,weather:settings.weather});location.reload();
+}
+function start(){
+  started=true;qs("manualModal").hidden=true;qs("simulator").inert=false;
+  qs("enterButton").textContent="返回駕駛艙";
+  void begin();void startAudio();
 }
 function showStats(s){
   if(settings.fps&&Number.isFinite(s.fps))setText(qs("fpsReadout"),Math.round(s.fps)+" FPS");
@@ -192,14 +215,13 @@ function openGate(id,focus){qs(id).hidden=false;qs("simulator").inert=true;qs(fo
 function closeGate(id,focus){qs(id).hidden=true;qs("simulator").inert=false;qs(focus).focus({preventScroll:true});}
 qs("enterButton").addEventListener("click",()=>{
   if(started){closeGate("manualModal","manualButton");return;}
-  started=true;qs("manualModal").hidden=true;qs("simulator").inert=false;
-  qs("enterButton").textContent="返回駕駛艙";
-  void startAudio();void begin();
+  start();
 });
 qs("manualButton").addEventListener("click",()=>openGate("manualModal","enterButton"));
 qs("aboutButton").addEventListener("click",()=>openGate("aboutModal","closeAbout"));
 qs("closeAbout").addEventListener("click",()=>closeGate("aboutModal","aboutButton"));
-qs("retryButton").addEventListener("click",()=>void begin());
+qs("retryButton").addEventListener("click",retry);
+qs("systemsButton").addEventListener("click",()=>{sheet.open("systems");refresh();});
 qs("resetButton").addEventListener("click",()=>{guideDone=false;change(()=>{state=initialState();});toast("已重設為冷艙");});
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!settings.coach;guideDone=false;saveSettings(settings);refresh();});
 qs("coach").addEventListener("click",()=>{
@@ -253,7 +275,13 @@ setInterval(()=>{
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(finished)toast(state.last);
 },250);
+const kept=takeKept();
+if(kept){
+  state={...state,...kept.state};seat=kept.seat;returnTo=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
+  freshCode=true;
+}
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);
-qs("simulator").inert=true;
-qs("manualTitle").focus({preventScroll:true});
+if(kept)start();
+else{qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});}
 refresh();
+window.pageStarted(); // see index.html

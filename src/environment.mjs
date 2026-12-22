@@ -3,7 +3,8 @@
 // this module only relights it. See public/assets/rcss/NOTICE.txt for sources: apart from elevation data and
 // the parked aircraft, buildings and airport details are illustrative, not a survey.
 import * as THREE from "three";
-import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
+import {openFile,readList,DownloadError,PRIORITY} from "./download.mjs";
+import {smallPicture,soon} from "./small-pictures.mjs";
 import * as L from "./environment-logic.mjs";
 import {aimFloodlights,createApron,createOutsideLight,outsideGroundUniforms} from "./environment-outside.mjs";
 import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS,STAR_VS,STAR_FS,RAIN_VS,RAIN_FS,SPLASH_VS,SPLASH_FS,PANE_VS,PANE_FS} from "./environment-shaders.mjs";
@@ -11,7 +12,8 @@ import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_
 const {RAD,PANO,STAND,clamp,smooth}=L;
 const EYE=STAND.eyeHeight,GROUND=STAND.groundY,FRONT=128,REAR=32,RINGS=96;
 
-export function createEnvironment({renderer,tier="phone",progress}={}){
+/** textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen. */
+export function createEnvironment({renderer,tier="phone",textures:pictures,progress,onGroup=()=>{}}={}){
   const scene=new THREE.Scene();scene.matrixAutoUpdate=false;
   const skyData=new Float32Array(L.SKY_W*L.SKY_H*4),skyHalf=new Uint16Array(skyData.length);
   const skyTex=new THREE.DataTexture(skyHalf,L.SKY_W,L.SKY_H,THREE.RGBAFormat,THREE.HalfFloatType);skyTex.minFilter=skyTex.magFilter=THREE.LinearFilter;
@@ -37,7 +39,7 @@ export function createEnvironment({renderer,tier="phone",progress}={}){
   }
   const groundU={uColor:{value:stub.grey},uLight:{value:stub.lit},uNight:{value:stub.black},uMirror:{value:stub.none},uLevelSun:extra.uLevelSun};
   const groundDry=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide})),groundWet=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide,defines:{WET:1}}));
-  let groundOut=null,apron=null; // the same two materials for the outside views, made on first use
+  let groundOut=null,apron=null,apronBusy=false; // the same two materials for the outside views, made on first use
   const half=FRONT/2,ground=[add(polar(0,half),groundDry,1,"ground-left"),add(polar(half,FRONT),groundDry,1,"ground-right"),add(polar(FRONT,FRONT+REAR),groundDry,1,"ground-rear")];
 
   // ---- sky dome with cloud rows matching the baked layout
@@ -60,7 +62,7 @@ export function createEnvironment({renderer,tier="phone",progress}={}){
 
   const outsideLight=createOutsideLight();let outsideUniforms=null,light=null;
   let hours=10,weather="clear",time=0,idle=0,disposed=false,pending=true,interior=null,moving=true;
-  let points=null,wetPoints=null,rain=null,splash=null,panes=null,paneData=null,movers=[],cloudWanted="",cloudHeld="",cloudBusy=false,loader=null;
+  let points=null,wetPoints=null,rain=null,splash=null,panes=null,paneData=null,movers=[],cloudWanted="",cloudHeld="",cloudBusy=false,files=null,signal,eager=false;
   const base=new URL("../public/assets/rcss/",import.meta.url);
   const colour=(t,c,k)=>t.value.set(c[0]*k,c[1]*k,c[2]*k);
 
@@ -93,7 +95,7 @@ export function createEnvironment({renderer,tier="phone",progress}={}){
     const next=options?.uniforms||null;extra.uOutside.value=next?1:0;
     if(next){
       aimFloodlights(next);
-      apron||=createApron({folder:base,blank:stub.grey,pattern,random:random(11),progress,parse:parseTexture,onChange(){pending=true;}});void apron.load();
+      apron||=createApron({blank:stub.grey,pattern,random:random(11)});fetchApron();
       if(next!==groundOut?.shared)groundOut=outsideGround(next);
     }
     outsideUniforms=next;const w=L.weatherParams(weather);layGround(w);weatherParts(w);pending=true;
@@ -104,18 +106,25 @@ export function createEnvironment({renderer,tier="phone",progress}={}){
     const uniforms={...groundU,...apron.uniforms,...outsideGroundUniforms(shared)},material=defines=>keep(make(GROUND_VS,GROUND_FS,uniforms,{side:THREE.DoubleSide,defines}));
     return {shared,dry:material({OUTSIDE:1}),wet:material({OUTSIDE:1,WET:1})};
   }
+  /** The sharp apron is fetched when an outside view is first opened, and then goes ahead of the scenery. A failure is told and can be repaired. */
+  function fetchApron(){
+    if(!files||!apron||apronBusy)return; // load() comes back here once the list of files is there
+    apronBusy=true;
+    void group("apron",[["apron"]],([picture])=>apron.show(picture),{again:fetchApron,priority:PRIORITY.asked,whole:true}).then(done=>{apronBusy=done;});
+  }
   async function useClouds(){
-    if(!loader||cloudBusy)return; // one request at a time; the loop below picks up a change made meanwhile
+    if(!files||cloudBusy)return; // one request at a time; the loop below picks up a change made meanwhile
     cloudBusy=true;
-    try{
-      while(!disposed&&cloudHeld!==cloudWanted){
-        const kind=cloudWanted,t=await texture("clouds-"+kind,true),old=skyU.uClouds.value;
-        skyU.uClouds.value=t;cloudHeld=kind;pending=true;
-        // Only one cloud map stays in GPU memory; the browser cache makes switching back cheap.
-        if(old!==stub.none){textures.delete(old);old.dispose();}
-      }
-    }catch(e){if(!disposed)console.warn("環境雲層載入失敗",e);}
+    while(!disposed&&cloudHeld!==cloudWanted){
+      const kind=cloudWanted,ok=await group("clouds",[["clouds-"+kind,true]],([t])=>{
+        const old=skyU.uClouds.value;skyU.uClouds.value=t;cloudHeld=kind;
+        // Only one cloud map stays in GPU memory. Its large mipmaps are no longer wanted either.
+        if(old!==stub.none){const name=old.name.slice(5);made.delete(name);plans.delete(name);for(const j of late)if(j.t===old)late.delete(j);textures.delete(old);old.dispose();}
+      },{again:useClouds});
+      if(!ok)break;
+    }
     cloudBusy=false;
+    if(cloudHeld===cloudWanted&&broken.delete("clouds"))progress.done("clouds"); // the ones that failed are no longer wanted
   }
 
   // ---- weather parts are only built when first needed
@@ -140,27 +149,75 @@ export function createEnvironment({renderer,tier="phone",progress}={}){
     return pattern(d,S,S,THREE.RGBAFormat);
   }
 
-  // ---- loading: every file is optional; sky and a plain apron are always there
+  // ---- loading: sky and a plain apron are always there, the rest arrives in groups that do not depend on each other
   const anisotropy=()=>Math.min(renderer.capabilities.getMaxAnisotropy(),tier==="high"?8:tier==="low"?1:3);
-  async function texture(name,wrap=false){
-    return finish(await loader.loadAsync(new URL(name+".ktx2",base).href),name,wrap);
-  }
-  async function parseTexture(bytes,name){
-    if(!loader)throw new Error("這個瀏覽器不支援 KTX2 圖片");
-    return finish(await new Promise((done,fail)=>loader.parse(bytes.buffer,done,fail)),name);
-  }
-  function finish(t,name,wrap=false){
+  const made=new Map(),late=new Set(),plans=new Map(); // pictures by name; large mipmaps still to come; what is needed first of each file
+  const broken=new Set();let stale=false; // groups that failed; whether the list of files belongs to an older version of the site
+  const list=new URL("manifest.json",base);
+  const file=name=>{if(!files.files[name])throw new DownloadError("清單裡沒有 "+name);return openFile(new URL(name,base),{bytes:files.files[name],sha256:files.sha256?.[name],what:"窗外素材"});};
+  // Clouds change with the weather. Old and new texture share one file object, so that one is kept (about 1 MB each).
+  const release=(name,f)=>{if(!name.startsWith("clouds-"))f.release();};
+  // plan: what the group needs of each file, for the progress display.
+  async function texture(name,wrap,plan,{priority,whole}){
+    if(made.has(name))return made.get(name);
+    const f=file(name+".ktx2"),options={priority,signal},part={f,to:f.bytes};plan.push(part);plans.set(name,part);
+    await f.restored();
+    let t=null;
+    if(!eager&&!whole&&f.left)try{ // the small mipmaps first, so that a slow connection shows the airport soon
+      const small=await smallPicture(f,0,f.bytes,options,end=>{part.to=end;});
+      if(!small.complete&&f.left)t=await pictures.parse(small.bytes);
+    }catch(error){if(signal.aborted||error instanceof DownloadError)throw error;} // unreadable, perhaps damaged: whole() compares the checksum
+    const small=!!t;
+    if(!small){part.to=f.bytes;t=await pictures.parse(await f.whole(options));}
     if(disposed){t.dispose();throw Error("disposed");}
     t.wrapS=wrap?THREE.RepeatWrapping:THREE.ClampToEdgeWrapping;t.wrapT=THREE.ClampToEdgeWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=t.mipmaps?.length>1?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;
-    t.anisotropy=anisotropy();t.name="rcss:"+name;textures.add(t);t.needsUpdate=true;renderer.initTexture?.(t);return t;
+    t.anisotropy=anisotropy();t.name="rcss:"+name;textures.add(t);t.needsUpdate=true;await pictures.upload(t);
+    if(small)late.add({name,f,t});else release(name,f);
+    made.set(name,t);return t;
   }
-  async function loadAirport(signal){
-    const response=await fetch(new URL("airport.bin.gz",base),{signal});if(!response.ok)throw Error("HTTP "+response.status);
-    let data=await response.arrayBuffer();
-    if(new Uint8Array(data)[0]===0x1f)data=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-    const head=new DataView(data);if(head.getUint32(0,true)!==0x53534352)throw Error("bad airport file");
+  /**
+   * Loads one group and shows it when it is complete. A failed group keeps what has arrived and can be tried again.
+   * again(): what the retry button does. whole: no small mipmaps first.
+   */
+  async function group(id,names,build,{again=()=>group(id,names,build),priority=PRIORITY.scenery,whole=false}={}){
+    const plan=[];
+    progress.start(id,{total:sumOf(plan,p=>p.to),received:sumOf(plan,p=>p.f.received(0,p.to))});
+    if(stale)try{files=await readList(list,signal);stale=false;}catch{/* the old one may still do */}
+    const results=await Promise.allSettled(names.map(([name,wrap])=>name==="airport"?loadAirport(plan):texture(name,wrap,plan,{priority,whole})));
+    if(disposed)return false;
+    try{
+      const bad=results.find(r=>r.status==="rejected");if(bad)throw bad.reason;
+      build(results.map(r=>r.value));pending=true;broken.delete(id);progress.done(id);onGroup();if(settled)void sharpen();return true;
+    }catch(error){broken.add(id);if(error.damaged)stale=true;progress.fail(id,error,again);return false;}
+  }
+  const sumOf=(parts,of)=>()=>{let sum=0;for(const part of parts.values())sum+=of(part);return sum;};
+  const announceSharp=()=>progress.start("outside-sharp",{total:sumOf(plans,p=>p.f.bytes-p.to),received:sumOf(plans,p=>p.f.received(p.to))});
+  /** The large mipmaps, when everything else is there. */
+  let sharpening=false,settled=false; // settled: the first round of groups is over
+  async function sharpen(){
+    if(sharpening)return;
+    if(!late.size){progress.done("outside-sharp",broken.size?"等待失敗的部分":"");return;}
+    sharpening=true;announceSharp();
+    const results=await Promise.allSettled([...late].map(async j=>{
+      const bytes=await j.f.whole({priority:PRIORITY.rest,signal});if(!late.has(j))return;
+      await pictures.sharpen([j.t],bytes);pending=true;
+      if(late.delete(j))release(j.name,j.f);else j.t.dispose(); // replaced by other clouds during the last step
+    }));
+    sharpening=false;if(disposed)return;
+    const bad=results.find(r=>r.status==="rejected");
+    if(bad?.reason.damaged)progress.offer("outside-sharp","有新版本");
+    else if(bad)progress.fail("outside-sharp",bad.reason,sharpen);
+    else await sharpen(); // the weather may have asked for other clouds meanwhile
+  }
+  let airport=null;
+  async function loadAirport(plan){
+    if(airport)return airport;
+    const f=file("airport.bin.gz");plan.push({f,to:f.bytes});
+    let data=(await f.whole({priority:PRIORITY.scenery,signal})).buffer;f.release();
+    data=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    const head=new DataView(data);if(head.getUint32(0,true)!==0x53534352)throw Error("機場資料格式不符");
     const size=head.getUint32(4,true),json=JSON.parse(new TextDecoder().decode(new Uint8Array(data,8,size))),types={Float32Array,Int8Array,Uint16Array,Uint32Array,Uint8Array};
-    return {json,view:n=>{const b=json.buffers[n];return new types[b.type](data,8+size+b.offset,b.length);}};
+    return airport={json,view:n=>{const b=json.buffers[n];return new types[b.type](data,8+size+b.offset,b.length);}};
   }
   function buildObjects({json,view},maps){
     const attribute=(g,name,array,size,normalized)=>g.setAttribute(name,new THREE.BufferAttribute(array,size,normalized));
@@ -191,14 +248,22 @@ export function createEnvironment({renderer,tier="phone",progress}={}){
     const strip=(from,to,n)=>{const p=[],t=[],idx=[],r=900,rows=10;for(let i=0;i<=n;i++){const u=from+(to-from)*i/n,a=bearingAt(u);for(let j=0;j<=rows;j++){const v=j/rows,el=(PANO.elMax-(PANO.elMax-PANO.elMin)*v)*RAD;p.push(-Math.cos(a)*r,GROUND+EYE+Math.tan(el)*r,-Math.sin(a)*r);t.push(u,v);if(i<n&&j<rows){const k=i*(rows+1)+j;idx.push(k,k+1,k+rows+1,k+1,k+rows+2,k+rows+1);}}}return buffer(p,t,idx);};
     const F=PANO.frontShare;add(strip(0,F/2,48),m,3,"panorama-left");add(strip(F/2,F,48),m,3,"panorama-right");add(strip(F,1,40),m,3,"panorama-rear");
   }
-  async function load(signal){
-    const failed=[],guard=(name,p)=>p.catch(e=>{failed.push(name);if(!disposed)console.warn("環境素材載入失敗："+name,e);return null;});
-    try{loader=new KTX2Loader().setTranscoderPath(new URL("libs/basis/",import.meta.resolve("three/addons/")).href).detectSupport(renderer);}catch(e){console.warn("KTX2 不支援",e);loader=null;return {failed:["ktx2"]};}
-    const T=(n,w)=>guard(n,texture(n,w));
-    const groundReady=Promise.all([T("ground-color",true),T("ground-light",true),T("ground-night",true),T("mirror",true)]).then(([c,l,n,m])=>{if(disposed)return;if(c)groundU.uColor.value=c;if(l)groundU.uLight.value=l;if(n)groundU.uNight.value=n;if(m)groundU.uMirror.value=m;pending=true;});
-    const panoReady=Promise.all([T("pano-color",true),T("pano-light",true),T("pano-night",true)]).then(([c,l,n])=>{if(!disposed&&c&&l&&n){buildPanorama(c,l,n);pending=true;}});
-    const objectsReady=Promise.all([guard("airport",loadAirport(signal)),T("airport-color"),T("airport-night"),T("aircraft-color"),T("aircraft-night")]).then(([d,ac,an,pc,pn])=>{if(disposed||!d)return;buildObjects(d,{airport:[ac||stub.grey,an||stub.black],aircraft:[pc||stub.grey,pn||stub.black]});relight();});
-    await Promise.all([groundReady,panoReady,objectsReady,useClouds()]);pending=true;return {failed};
+  /** Resolves when every group has either arrived or failed; progress knows which, and how to try again. */
+  async function load(cancel){
+    signal=cancel;const all=["horizon","airport","ground","clouds"];for(const id of all)progress.start(id);
+    try{files=await readList(list,signal);}
+    catch(error){if(!disposed)all.forEach((id,i)=>progress.fail(id,error,i?undefined:()=>load(cancel)));return;}
+    if(disposed)return;
+    eager=soon(files.downloadBytes);announceSharp();fetchApron();
+    await Promise.all([
+      group("horizon",[["pano-color",true],["pano-light",true],["pano-night",true]],([color,light,night])=>buildPanorama(color,light,night)),
+      group("airport",[["airport"],["airport-color"],["airport-night"],["aircraft-color"],["aircraft-night"]],([data,ac,an,pc,pn])=>{
+        buildObjects(data,{airport:[ac,an],aircraft:[pc,pn]});airport=null;relight();}),
+      group("ground",[["ground-color",true],["ground-light",true],["ground-night",true],["mirror",true]],([color,light,night,mirror])=>{
+        groundU.uColor.value=color;groundU.uLight.value=light;groundU.uNight.value=night;groundU.uMirror.value=mirror;}),
+      useClouds()
+    ]);
+    settled=true;if(!disposed)await sharpen();
   }
   relight();
   return {
@@ -222,6 +287,6 @@ export function createEnvironment({renderer,tier="phone",progress}={}){
     setOutside,
     // headingDeg is magnetic because the flight-deck instruments show it; the scene itself is laid out in true bearings.
     info:Object.freeze({headingDeg:L.magneticHeading(STAND.trueHeadingDeg),trueHeadingDeg:STAND.trueHeadingDeg,elevationFt:STAND.elevationFt,icao:STAND.icao,presets:L.TIME_PRESETS,weathers:Object.freeze(Object.keys(L.WEATHERS))}),
-    dispose(){if(disposed)return;disposed=true;apron?.dispose();for(const x of owned)x.dispose();for(const t of textures)t.dispose();loader?.dispose();scene.clear();}
+    dispose(){if(disposed)return;disposed=true;for(const x of owned)x.dispose();for(const t of textures)t.dispose();scene.clear();}
   };
 }

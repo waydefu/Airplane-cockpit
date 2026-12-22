@@ -57,14 +57,14 @@ try{
     await page.route(AIRCRAFT,route=>route.abort());
     let refusals=1;await page.route(CREW,route=>refusals-->0?route.abort():route.continue());
     await outsideView(page,"outFrontLeft");
-    await page.locator("#outsideRetry").waitFor({state:"visible",timeout:60000});
-    assert.match(await text(page,"outsideMessage"),/沒有載入成功：機外的飛機/);assert.equal(await text(page,"placeButton"),"看機外");
+    await page.locator("#netButton").waitFor({state:"visible",timeout:60000});
+    assert.match(await text(page,"netText"),/沒有載入成功：機外的飛機/);assert.equal(await text(page,"placeButton"),"看機外");
     await sheet(page,"settings");const list=page.locator("#partsList");if(!await list.isVisible())await page.locator("details:has(#partsList) summary").click();
     await page.waitForFunction(()=>/機外的飛機失敗：/.test(document.querySelector("#partsList").textContent));
     await page.locator("#sheetClose").click();
     await page.unroute(AIRCRAFT);
-    await page.locator("#outsideRetry").click();await isOutside(page);assert.ok(refusals<0,"the crew was not fetched again");
-    await page.waitForFunction(()=>document.querySelector("#outsideLoad").hidden,null,{timeout:60000});
+    await page.locator("#netButton").click();await isOutside(page);assert.ok(refusals<0,"the crew was not fetched again");
+    await page.waitForFunction(()=>document.querySelector("#netStatus").hidden,null,{timeout:60000});
     assert.ok(requests.some(u=>u.endsWith("aircraft.glb"))&&requests.some(u=>u.endsWith("ground.glb")));
     // Every view: within budget and at the aircraft.
     for(const id of Object.keys(outsideViews)){

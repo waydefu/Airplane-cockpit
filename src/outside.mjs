@@ -13,9 +13,10 @@ const SHADOW_SECONDS=.5; // vehicles drive for 15 to 20 s: their shadow follows 
 
 /**
  * environment: from createEnvironment(). While active, its scene is part of ours, so that rain and lamp glare are
- * drawn over the aircraft; the viewer then renders `scene` alone. progress: see progress-logic.mjs.
+ * drawn over the aircraft; the viewer then renders `scene` alone. pictures: see textures.mjs. progress: see
+ * progress-logic.mjs.
  */
-export function createOutside({renderer,tier="medium",environment,progress}){
+export function createOutside({renderer,tier="medium",environment,pictures,progress}){
   const scene=new THREE.Scene();scene.name="outside";
   const uniforms=createOutsideUniforms(),raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),size=new THREE.Vector2();
   const shadow=createShadow({renderer,uniforms,tier}),place=new Float64Array(3);
@@ -33,19 +34,32 @@ export function createOutside({renderer,tier="medium",environment,progress}){
     return true;
   }
   const share=()=>environment.setOutside(active?{uniforms}:null);
-  /** Loads one half and puts it into the scene. `id`: its name in the progress. */
-  async function fetchPart(id,made,signal){
+  /**
+   * Loads one half and puts it into the scene. `id`: its name in the progress. A file that is not the one its list
+   * describes means that the site has been updated: the list is then read afresh (see download.mjs), so one more try helps.
+   */
+  async function fetchPart(id,create,signal,again=true){
+    const made=create({renderer,tier,uniforms,pictures});
     let received=0;progress.start(id,{total:()=>made.bytes,received:()=>received});
     try{await made.load({signal,onProgress:n=>{received=n;}});signal.throwIfAborted();}
-    catch(error){made.dispose();throw error;}
+    catch(error){
+      made.dispose();
+      if(again&&error.damaged&&!signal.aborted)return fetchPart(id,create,signal,false);
+      throw error;
+    }
     made.setAmbientMotion?.(ambientMotion);scene.add(made.object);if(state)made.setState(state);shadowStale=true;
     return made;
   }
+  /** Both at once: on a slow connection the second would otherwise let less important downloads go ahead of it. */
   async function loadAll(signal){
-    aircraft||=await fetchPart("outside",createAircraft({renderer,tier,uniforms}),signal);
+    const results=await Promise.allSettled([loadAircraft(signal),loadCrew(signal)]),bad=results.find(r=>r.status==="rejected");
+    if(bad)throw bad.reason;
+  }
+  async function loadAircraft(signal){aircraft||=await fetchPart("outside",createAircraft,signal);}
+  async function loadCrew(signal){
     if(ground)return;
     // The aircraft is worth showing without its crew: a failure here is told and can be repaired, but not thrown.
-    try{ground=await fetchPart("crew",createGround({renderer,tier,uniforms}),signal);progress.done("crew");}
+    try{ground=await fetchPart("crew",createGround,signal);progress.done("crew");}
     catch(error){
       if(signal.aborted)throw error;
       console.warn("地勤素材載入失敗",error);progress.fail("crew",error,()=>void api.load().catch(()=>{}));

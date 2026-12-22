@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import * as THREE from "three";
-import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
-import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
-import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
 import {writePose} from "./views.mjs";
 import {isOutside} from "./views-outside.mjs";
 import {createViewerCamera} from "./viewer-camera.mjs";
 import {displayKind,getName,createPicker,createTapDetector,PICK_RADIUS} from "./interaction.mjs";
 import {createDisplaySet} from "./displays.mjs";
+import {createEnvironment} from "./environment.mjs";
+import {createFeedback} from "./feedback.mjs";
+import {createTextures} from "./textures.mjs";
+import {loadCockpitModel} from "./cockpit-model.mjs";
+import {loadSurfaces} from "./viewer-surfaces.mjs";
 import {TIERS,detectTier,pixelRatio,createFrameLimiter,createGovernor,createBenchmarkRun} from "./performance.mjs";
-import {download,readList} from "./download.mjs";
+import {readList} from "./download.mjs";
 import {createCockpitLight} from "./viewer-light.mjs";
 import {createOutsideStage} from "./viewer-outside.mjs";
 const OPAQUE_LAYER=0,GLASS_LAYER=1;
-const REPORT_MS=500,SURFACE_WAIT_MS=3000;
+const REPORT_MS=500;
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
-const mb=bytes=>(bytes/1048576).toFixed(1);
-// The transcoder comes from the same pinned three.js version as everything else in the import map.
-const TRANSCODER=import.meta.resolve?.("three/addons/libs/basis/")||"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/basis/";
 /**
- * getView(): the inside view to start with. onPlace("inside" | "outside") reports a cut between the two.
- * progress: see progress-logic.mjs, told about the downloads for the outside views. onPart(part | null): an outside
- * part was tapped, {name, text, door?}. settings (all optional): {tier, time, weather, haptic, lookGrab,
- * lighting:{panel,flood}, transitions:false}
+ * getView(): the inside view to start with. onPlace("inside" | "outside", view) reports a cut between the two, and every
+ * outside view that has been reached. progress: see progress-logic.mjs; every download reports there, and a part that
+ * failed says why and how to try again. importOutside(): fetches and imports outside.mjs, see code.mjs. onPart(part |
+ * null): an outside part was tapped, {name, text, door?}. settings (all optional): {tier, time, weather, haptic,
+ * lookGrab, lighting:{panel,flood}, transitions:false}
  */
-export function createViewer({canvas,getState,act,notify,loadState,onFrame,getView,onPlace,progress,onPart,settings={}}){
+export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,settings={}}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   const gl=renderer.getContext();
   renderer.autoClear=false;renderer.info.autoReset=false;
@@ -44,7 +44,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
   const outsideCamera=new THREE.PerspectiveCamera(76,1,1,60000);
 
   let model=null,glass=false,ready=false,disposed=false,raf=0,contextLost=false,dirty=true,sizeChanged=true;
-  let environment=null,feedback=null,surfaces=null,newSurfaces=null,picker=null,ktx2=null,night=null,width=1,height=1,scale=1,benchmark=null;
+  let environment=null,feedback=null,surfaces=null,picker=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
   let time=settings.time,weather=settings.weather,haptics=settings.haptic,lighting=settings.lighting;
   let displays=null,viewTurn=0;
   const abort=new AbortController(),resources=new Set();
@@ -54,27 +54,27 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
   const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const cameras=createViewerCamera({canvas,near:camera,far:outsideCamera,grab:!!settings.lookGrab,
     mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate});
-  function setPlace(on){
-    if(stage.active===on)return;
-    stage.setActive(on);if(!on)updateDisplays();
-    dirty=true;onPlace?.(on?"outside":"inside");
+  function goInside(){
+    if(!stage.active)return;
+    stage.setActive(false);updateDisplays();dirty=true;onPlace?.("inside");
   }
   /** Inside views change at once. For an outside view a promise tells whether it was reached: the first one has to load. */
   function setView(id,{instant=false}={}){
     const turn=++viewTurn;
     if(isOutside(id))return showOutside(id,turn);
-    setPlace(false);cameras.showInside(id,{instant});
+    goInside();cameras.showInside(id,{instant});
     return true;
   }
+  /** turn: tells whether the user has chosen another view while this one was loading, or before it was tried again. */
   async function showOutside(id,turn){
     if(!ready||contextLost)throw new Error("3D 駕駛艙尚未就緒");
-    await stage.prepare(environment);
-    if(turn!==viewTurn||disposed||contextLost)return false; // the user has chosen something else meanwhile
-    cameras.showOutside(id);setPlace(true);
+    await stage.prepare(environment,()=>showOutside(id,turn).catch(()=>{})); // a failure is told by the stage
+    if(turn!==viewTurn||disposed||contextLost)return false;
+    cameras.showOutside(id);stage.setActive(true);dirty=true;onPlace?.("outside",id);
     return true;
   }
-  const stage=createOutsideStage({renderer,camera:outsideCamera,compile,getState,progress,
-    getOptions:()=>({tier,ambientMotion:!reducedMotion.matches})});
+  const stage=createOutsideStage({renderer,camera:outsideCamera,compile,importOutside,getState,progress,
+    getOptions:()=>({tier,ambientMotion:!reducedMotion.matches,pictures:textures})});
   const motionChanged=()=>{stage.setAmbientMotion(!reducedMotion.matches);call(environment,"setAmbientMotion",!reducedMotion.matches);};
   reducedMotion.addEventListener("change",motionChanged);
   setView("captain",{instant:true});
@@ -135,11 +135,11 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
   canvas.addEventListener("webglcontextrestored",restored);
   document.addEventListener("visibilitychange",restartClock);
 
-  // Optional modules (scenery, feedback) may be missing or fail; the cockpit keeps working without them.
+  // A part that throws must not take the cockpit with it. What went wrong is listed under diagnostics.
   const complained=new Set();
   function complain(what,error){
     if(complained.has(what))return;
-    complained.add(what);console.warn("[viewer] "+what+": "+(error?.message||error));
+    complained.add(what);progress.problem(what,error);console.warn("[viewer] "+what+": "+(error?.message||error));
   }
   function call(target,method,a,b){
     if(!target||typeof target[method]!=="function")return undefined;
@@ -265,50 +265,38 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     });
     dirty=true;
   }
-  async function startEnvironment(){
+  function startEnvironment(){
     try{
-      const {createEnvironment}=await import("./environment.mjs");
-      if(disposed)return;
-      environment=createEnvironment({renderer,tier,progress});motionChanged();
+      environment=createEnvironment({renderer,tier,textures,progress,onGroup:showEnvironment});motionChanged();
       if(time!==undefined)call(environment,"setTime",time);
       if(weather!==undefined)call(environment,"setWeather",weather);
       applyInteriorLight();
     }catch(error){complain("environment",error);environment=null;}
   }
-  async function loadEnvironment(){
-    if(!environment)return;
-    try{
-      await environment.load(abort.signal);
-      if(disposed||!environment)return;
-      applyInteriorLight();
-      await compile(environment.scene,outsideCamera);
-    }catch(error){if(!disposed)complain("environment load",error);}
-    if(!disposed){updateDisplays();dirty=true;}
+  /** Another part of the scenery has arrived. */
+  async function showEnvironment(){
+    applyInteriorLight();updateDisplays();
+    try{await compile(environment.scene,outsideCamera);}catch(error){if(!disposed)complain("environment shaders",error);}
+    dirty=true;
   }
-  // Runs beside the model download. Without its files, or when they are late, the cockpit keeps the plain look.
-  let surfacesClosed=false;
-  async function startSurfaces(base,modelHash){
-    try{
-      const {createSurfaces}=await import("./materials.mjs");
-      if(disposed||surfacesClosed)return;
-      const created=newSurfaces=createSurfaces({renderer,tier});
-      if(await created.load(base.href,{modelHash,signal:abort.signal})&&!disposed&&!surfacesClosed)surfaces=created;else created.dispose();
-    }catch(error){complain("surfaces",error);}
-  }
-  async function finishSurfaces(loading){ // the model is ready: optional files get a moment, not a minute
-    call(newSurfaces,"finish",SURFACE_WAIT_MS);
-    await Promise.race([loading,new Promise(r=>setTimeout(r,SURFACE_WAIT_MS+1500))]);
-    surfacesClosed=true;
-  }
-  async function startFeedback(meta){
-    try{
-      const {createFeedback}=await import("./feedback.mjs");
+  /** The large pictures of the cockpit, after a start with small ones. */
+  async function sharpenCockpit(sharpen,texturesOf){
+    const once={sharpen:async(list,bytes)=>{await textures.sharpen(list,bytes);dirty=true;}};
+    try{if(!await sharpen(once,texturesOf)&&!disposed)progress.offer("sharp");}
+    catch(error){
       if(disposed)return;
+      if(error.damaged)progress.offer("sharp","有新版本");
+      else progress.fail("sharp",error,()=>sharpenCockpit(sharpen,texturesOf));
+    }
+  }
+  function startFeedback(meta){
+    try{
       feedback=createFeedback({model,meta,getState});
       if(haptics!==undefined)call(feedback,"setHaptics",haptics);
       if(lighting!==undefined)call(feedback,"setLighting",lighting);
       if(night!==null)call(feedback,"setNight",night);
-    }catch(error){complain("feedback",error);feedback=null;}
+      progress.done("controls");
+    }catch(error){complain("feedback",error);progress.fail("controls",error);feedback=null;}
   }
   // Compiles off the main thread where the driver allows it. A lost context would never report completion.
   function compile(what,view){return Promise.race([renderer.compileAsync(what,view),new Promise(r=>setTimeout(r,10000))]);}
@@ -320,27 +308,27 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
       else o.layers.set(OPAQUE_LAYER);
     });
   }
+  /** Lists the textures made from one picture of the model file; copies with other settings share its source. */
+  function imageTextures({parser}){
+    const sources=new Map();
+    for(const [texture,at] of parser.associations)if(texture.isTexture&&at?.textures!==undefined)sources.set(texture.source,parser.json.textures[at.textures].extensions.KHR_texture_basisu.source);
+    return index=>[...resources].filter(r=>r.isTexture&&sources.get(r.source)===index);
+  }
+  /** Before the file has been checked, a picture that cannot be decoded may mean damage. */
+  async function buildModel(buffer,base,checked){
+    const {gltf,missing}=await textures.model(buffer,base.href);
+    if(missing){if(!checked)throw missing;complain("座艙圖片",missing);}
+    return gltf;
+  }
   async function load(){
-    const base=new URL("./public/assets/a320/",document.baseURI);
-    loadState("loading","正在讀取 A320 駕駛艙清單…");
-    const scenery=startEnvironment();
-    const meta=await readList(new URL("cockpit.opt.json",base),abort.signal);
+    const base=new URL("./public/assets/a320/",document.baseURI),signal=abort.signal;
+    textures=createTextures({renderer,workers:TIERS[tier].decodeWorkers});
+    startEnvironment();
+    // Fails here if the decoder is unreachable: the model loader would only warn and show an untextured cockpit.
+    const [meta]=await Promise.all([readList(new URL("cockpit.opt.json",base),signal),textures.ready()]);
     if(!Number.isSafeInteger(meta.bytes)||!Array.isArray(meta.parts)||!meta.parts.length)throw new Error("控制器清單無效");
-    const surfacesLoading=startSurfaces(base,meta.sha256);
-    let shown=0;
-    const data=await download(new URL("cockpit.opt.glb",base),{bytes:meta.bytes,sha256:meta.sha256,signal:abort.signal,onProgress(received){
-      const now=performance.now();
-      if(now-shown<200)return;
-      shown=now;
-      loadState("loading","正在下載 A320 模型 "+mb(received)+" / "+mb(meta.bytes)+" MB（"+Math.min(100,Math.floor(received/meta.bytes*100))+"%）",received/meta.bytes*.9);
-    }});
-    if(disposed)return;
-    loadState("loading","模型下載完成，正在解析並送入 GPU…",.92);
-    ktx2=new KTX2Loader().setTranscoderPath(TRANSCODER).setWorkerLimit(TIERS[tier].decodeWorkers).detectSupport(renderer);
-    // Fail here if the decoder is unreachable: the model loader would only warn and show an untextured cockpit.
-    await ktx2.init();
-    const gltf=await new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder).parseAsync(data.buffer,base.href);
-    ktx2.dispose();ktx2=null; // the workers are no longer needed
+    const surfacesLoading=loadSurfaces({renderer,getTier:()=>tier,base,modelHash:meta.sha256,signal,progress}).then(made=>{surfaces=made;});
+    const {model:gltf,sharpen}=await loadCockpitModel(new URL("cockpit.opt.glb",base),meta,{signal,progress,build:(buffer,checked)=>buildModel(buffer,base,checked)});
     if(disposed)return;
     model=gltf.scene;
     displays=createDisplaySet({anisotropy:TIERS[tier].anisotropy});
@@ -352,10 +340,9 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     });
     model.updateMatrixWorld(true);
     picker=createPicker({THREE,renderer,model,meta,getState});
-    await scenery;await finishSurfaces(surfacesLoading);if(disposed)return;
+    await surfacesLoading;if(disposed)return;
     call(surfaces,"apply",model,{maxAnisotropy:renderer.capabilities.getMaxAnisotropy()});
-    await startFeedback(meta);
-    if(disposed)return;
+    startFeedback(meta);
     sortLayers();scene.add(model);scene.updateMatrixWorld(true);
     tuneTextures();updateDisplays();lightSurfaces();
     setView(getView(),{instant:true});applySize();
@@ -377,7 +364,9 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     canvas.dataset.surfaces=surfaces?.info.shading||"none"; // for the browser smoke test
     const now=performance.now();report(now);
     loadState("ready","A320 駕駛艙載入完成 · 可點擊控制器，或開啟控制面板操作");
-    loadEnvironment(); // scenery arrives afterwards and never blocks the cockpit
+    // The rest arrives afterwards and never blocks the cockpit.
+    void environment?.load(signal);
+    if(sharpen)void sharpenCockpit(sharpen,imageTextures(gltf));
   }
 
   // --- benchmark ----------------------------------------------------------------------------------------------
@@ -411,9 +400,9 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     document.removeEventListener("visibilitychange",restartClock);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    cameras.dispose();taps.dispose();ktx2?.dispose();picker?.dispose();
+    cameras.dispose();taps.dispose();textures?.dispose();picker?.dispose();
     reducedMotion.removeEventListener("change",motionChanged);stage.dispose();
-    call(feedback,"dispose");call(newSurfaces,"dispose");displays?.dispose();call(environment,"dispose");
+    call(feedback,"dispose");call(surfaces,"dispose");displays?.dispose();call(environment,"dispose");
     scene.traverse(o=>{
       if(o.geometry)resources.add(o.geometry);
       for(const m of [].concat(o.material||[]))resources.add(m);

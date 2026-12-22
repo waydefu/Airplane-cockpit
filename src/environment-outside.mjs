@@ -3,7 +3,6 @@
 // light of the scene as plain numbers for everything that src/outside-material.mjs draws.
 import * as THREE from "three";
 import * as L from "./environment-logic.mjs";
-import {download,readList,PRIORITY} from "./download.mjs";
 
 const f=x=>x.toFixed(4),{x:PX,z:PZ,width:PW,depth:PD}=L.APRON_PATCH;
 // The baked ground light contains the shadow of our own aircraft, standing still at three sun positions. Around the
@@ -91,27 +90,12 @@ function grain(size,random){
   return Uint8Array.from(field,x=>L.clamp(128+x*190,0,255));
 }
 /**
- * The apron around the aircraft in detail, for the ground shader. Its picture is fetched when an outside view is first
- * opened; without it the apron is only as sharp as the cockpit needs it, so a failure is told and can be repaired.
- * folder: URL of the scenery. parse(bytes, name) makes a texture. blank: texture until then. pattern: see environment.mjs.
+ * The apron around the aircraft in detail, for the ground shader. Without its picture it is only as sharp as the cockpit
+ * needs it. blank: texture until show(picture). pattern: see environment.mjs.
  */
-export function createApron({folder,parse,blank,pattern,random,progress,onChange}){
+export function createApron({blank,pattern,random}){
   const size=256,uniforms={uApron:{value:blank},uApronOn:{value:0},uGrain:{value:pattern(grain(size,random),size,size,THREE.RedFormat)}};
-  const stopped=new AbortController(),file="apron.ktx2";let asked=false;
-  async function load(){
-    if(asked)return;
-    asked=true;let received=0;progress?.start("apron");
-    try{
-      const {files,sha256}=await readList(new URL("manifest.json",folder),stopped.signal);
-      progress?.start("apron",{total:files[file],received:()=>received});
-      const bytes=await download(new URL(file,folder),{bytes:files[file],sha256:sha256[file],what:"停機坪近景",priority:PRIORITY.rest,signal:stopped.signal,onProgress:n=>{received=n;}});
-      uniforms.uApron.value=await parse(bytes,"apron");uniforms.uApronOn.value=1;progress?.done("apron");onChange();
-    }catch(error){
-      asked=false;if(stopped.signal.aborted)return;
-      console.warn("停機坪近景載入失敗",error);progress?.fail("apron",error,()=>void load());
-    }
-  }
-  return {uniforms,load,dispose(){stopped.abort();}};
+  return {uniforms,show(picture){uniforms.uApron.value=picture;uniforms.uApronOn.value=1;}};
 }
 
 // Towards the two nearest floodlight masts (MASTS in scripts/build-terrain.mjs, 138 m and 161 m away, 26 m high).

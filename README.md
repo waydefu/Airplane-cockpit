@@ -44,8 +44,11 @@
 | materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |
 | environment*.mjs | 窗外場景、時間與天氣 |
 | outside.mjs、aircraft*.mjs、ground*.mjs | 機外場景、全機外型、地勤 |
-| download*.mjs、store.mjs、code.mjs、parts-status.mjs | 下載：續傳、重試、校驗；進度與診斷清單 |
-| audio.mjs、atc.mjs | 音效；塔台示範 |
+| audio*.mjs、atc.mjs | 音效；塔台示範 |
+| download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |
+| code.mjs | 匯入座艙、機外、聲音的程式前，先把檔案取齊 |
+| cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs | 先用小圖打開座艙，再換上清晰圖片；圖片解碼 |
+| loading.mjs、progress-logic.mjs | 載入畫面、下載狀態、診斷清單 |
 
 完整的模組表與「如何新增控制器、視角、系統、地勤服務」見[架構指南](docs/ARCHITECTURE.zh-TW.md)。`scripts/` 內是離線產生素材的程式，網站本身不需要執行它們。
 
@@ -55,7 +58,7 @@
     node --test tests/*.test.mjs
     bash scripts/verify-assets.sh
 
-瀏覽器測試需要 Playwright 與 Chrome：先啟動上面的伺服器，再執行 `tests/browser-*.mjs`。它們使用軟體渲染，能驗證載入、點選與版面，**不能證明手機幀率**。
+瀏覽器測試需要 Playwright 與 Chrome：先啟動上面的伺服器，再執行 `tests/browser-*.mjs`（`browser-kit.mjs` 與 `browser-network.mjs` 由其他測試引用，不必單獨執行）。它們使用軟體渲染，能驗證載入、點選與版面，**不能證明手機幀率**。`SMOKE_PARTS=network node tests/browser-smoke.mjs` 只測試斷線、停滯、缺檔與低速連線；它使用 `tests/net-server.mjs`，一個可以故意出錯的本機伺服器。
 
 ## 授權
 

@@ -2,29 +2,31 @@
 // The outside views as the viewer uses them: load on first use, cut over once everything is ready, keep the camera
 // within reach, and start again after a failure. What is drawn is the business of outside.mjs.
 import {clampTarget} from "./outside-logic.mjs";
-import {fetchCode,OUTSIDE} from "./code.mjs";
 
 /**
  * camera: the far camera that draws outside views. compile(scene, camera) resolves when the shaders are ready.
- * getOptions(): {tier, ambientMotion}. progress: see progress-logic.mjs; failures are told there, with a way to retry.
+ * importOutside() fetches and imports outside.mjs. getOptions(): {tier, ambientMotion, pictures}, see textures.mjs.
+ * progress: see progress-logic.mjs; failures are told there, with a way to retry.
  */
-export function createOutsideStage({renderer,camera,compile,getState,getOptions,progress}){
+export function createOutsideStage({renderer,camera,compile,importOutside,getState,getOptions,progress}){
   let outside=null,active=false,disposed=false;
 
   async function create(scenery){
     progress.start("outside");
-    await fetchCode(OUTSIDE);
-    const {createOutside}=await import("./outside.mjs");
+    const {createOutside}=await importOutside();
     if(disposed||outside)return;
-    const {tier,ambientMotion}=getOptions();
-    outside=createOutside({renderer,tier,environment:scenery,progress});
+    const {tier,ambientMotion,pictures}=getOptions();
+    outside=createOutside({renderer,tier,environment:scenery,pictures,progress});
     outside.setAmbientMotion(ambientMotion);
   }
   return {
     get active(){return active;},
     get scene(){return outside.scene;},
-    /** Makes sure the aircraft is in memory; the crew may be missing and is then tried again. Rejects without aircraft. */
-    async prepare(scenery){
+    /**
+     * Makes sure the aircraft is in memory; the crew may be missing and is then tried again. Rejects without aircraft.
+     * retry(): what the button beside the message about the failure does.
+     */
+    async prepare(scenery,retry){
       if(outside?.ready){void outside.load().catch(()=>{});return;}
       try{
         if(!scenery)throw new Error("窗外場景沒有載入，無法切到機外");
@@ -35,7 +37,9 @@ export function createOutsideStage({renderer,camera,compile,getState,getOptions,
         await compile(outside.scene,camera);
         progress.done("outside");
       }catch(error){
-        if(!disposed)progress.fail("outside",error.name==="AbortError"?new Error("3D 畫面中斷"):error);
+        if(disposed)throw error;
+        if(error.needsNewPage){progress.problem("機外的飛機",error);progress.offer("outside","程式無法啟動");}
+        else progress.fail("outside",error.name==="AbortError"?new Error("3D 畫面中斷"):error,retry);
         throw error;
       }
     },

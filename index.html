@@ -11,10 +11,34 @@
   <script type="importmap">
   {
     "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.min.js",
+      "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.core.js": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.core.min.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
     }
   }
+  </script>
+  <script>
+  // Until app.mjs runs nothing on the page works, so whatever keeps it away has to be said here: a file that is missing,
+  // damaged (that is an error of the window, not of the script element) or still on its way after some seconds.
+  (function(){
+    var bad=false,timer=setTimeout(say,8000);
+    function say(){
+      var box=document.getElementById("startError");if(!box)return;
+      document.getElementById("startText").textContent=bad?"網路不穩，網頁沒有下載完整。":"仍在下載網頁程式，請稍候。等太久可以重新整理。";
+      box.classList.toggle("waiting",!bad);box.hidden=false;
+    }
+    function broken(e){if(e.target===window||e.target.tagName==="SCRIPT"){bad=true;say();}}
+    addEventListener("error",broken,true);
+    document.addEventListener("click",function(e){if(timer&&e.target.id==="enterButton")say();});
+    window.pageStarted=function(){clearTimeout(timer);timer=0;removeEventListener("error",broken,true);document.getElementById("startError").hidden=true;};
+    // A plain reload would take a damaged file from the browser's cache again.
+    window.reloadPage=function(button){
+      button.disabled=true;
+      var files=performance.getEntriesByType("resource").map(function(r){return r.name;}).filter(function(n){return n.indexOf(location.origin)===0&&/\.(mjs|css)$/.test(n);});
+      var fresh=Promise.all(files.map(function(n){return fetch(n,{cache:"reload"}).then(function(r){return r.blob();}).catch(function(){});}));
+      Promise.race([fresh,new Promise(function(r){setTimeout(r,8000);})]).then(function(){location.reload();});
+    };
+  })();
   </script>
   <script type="module" src="./src/app.mjs"></script>
 </head>
@@ -36,17 +60,21 @@
     <button id="placeButton" class="place" type="button">看機外</button>
     <button id="showButton" class="show" type="button" hidden>顯示介面</button>
 
+    <div id="netStatus" class="net" role="status" hidden><p><span id="netText"></span> <span id="netNumbers" aria-live="off"></span></p><button id="netButton" type="button" hidden>重試</button></div>
+
     <div id="subtitle" class="subtitle" hidden aria-live="polite"><b id="subtitleWho"></b><p id="subtitleZh"></p><p id="subtitleEn" lang="en"></p></div>
 
     <div class="notes">
       <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
-      <div id="outsideLoad" class="card" role="status" hidden><p id="outsideMessage"></p><div class="bar" aria-hidden="true"><i id="outsideBar"></i></div><div id="outsideActions" class="actions" hidden><button id="outsideRetry" class="quiet" type="button">重試</button><button id="outsideClose" class="quiet" type="button">關閉</button></div></div>
       <button id="coach" class="coach" type="button" hidden><span id="coachCount"></span><strong id="coachText"></strong><em>帶我去</em></button>
       <div id="targetInfo" class="toast" role="status" aria-live="polite"></div>
     </div>
 
     <div id="loadStatus" data-phase="idle" class="loading" role="status">
       <strong id="loadTitle">準備中</strong><div class="bar" aria-hidden="true"><i id="loadBar"></i></div><p id="loadMessage"></p>
+      <p class="numbers" aria-live="off"><span id="loadNumbers"></span><b id="loadLeft"></b></p>
+      <p class="ahead">全部約 28 MB。網路慢時，座艙先用較小的圖片打開，清晰的圖片和機場隨後補上。</p>
+      <button id="systemsButton" class="quiet" type="button">先用系統面板</button>
       <button id="retryButton" class="solid" type="button" hidden>重新載入 3D 駕駛艙</button>
     </div>
 
@@ -151,6 +179,8 @@
     </div>
     <div class="gate-foot"><button id="closeAbout" class="solid" type="button">返回駕駛艙</button></div>
   </section>
+  <!-- Plain HTML on purpose: shown when the program of the page itself, or anything it imports, did not arrive. -->
+  <div id="startError" class="noscript" role="alert" hidden><span id="startText"></span><button class="quiet" type="button" onclick="reloadPage(this)">重新整理</button></div>
   <noscript><div class="noscript">這個網頁需要 JavaScript 才能載入 3D 駕駛艙。</div></noscript>
 </body>
 </html>

@@ -5,7 +5,6 @@ import fs from "node:fs";
 import {clampOutside,clampTarget,fitPose,HULL,GROUND_LEVEL} from "../src/outside-logic.mjs";
 import {outsideViews} from "../src/views-outside.mjs";
 import {views} from "../src/views.mjs";
-import {OUTSIDE} from "../src/code.mjs";
 import {VEHICLES,placeVehicle} from "../src/ground-layout.mjs";
 
 /** Where a pose shows a point: function to [x, y], -1 to 1 inside the picture. Same matrices as three.js' camera. */
@@ -71,16 +70,6 @@ test("the camera goes around vehicles, whichever is at the stand",()=>{
     clampOutside(p,boxes);assert.ok(!inside(p),"in the truck: "+p.map(x=>x.toFixed(2)));assert.ok(!insideHull(p),"in the aircraft: "+p);assert.ok(p[1]>=GROUND_LEVEL+.79);
   }
   assert.ok(through>20,"the lines do not lead through the truck any more");
-});
-test("code.mjs lists exactly what the outside views add to the cockpit",()=>{
-  const read=name=>fs.readFileSync(new URL("../src/"+name,import.meta.url),"utf8");
-  const reach=(name,found=new Set())=>{
-    if(found.has(name))return found;
-    found.add(name);for(const [,next] of read(name).matchAll(/^\s*(?:import|export)\s[^;]*?from\s*["']\.\/([^"']+)["']/gm))reach(next,found);
-    return found;
-  };
-  const cockpit=reach("app.mjs");
-  assert.deepEqual([...OUTSIDE].sort(),[...reach("outside.mjs")].filter(f=>!cockpit.has(f)).sort());
 });
 test("the point the camera turns around stays near the aircraft, and the camera moves along with it",()=>{
   const target={x:500,y:-50,z:0},camera={x:520,y:-40,z:9};

@@ -20,7 +20,7 @@ check ../aircraft/aircraft.glb c471343b707edb9f4cb2b64b83bdbea678d39c79
 check ../aircraft/aircraft.json 3c8db0395562157670c858511affd1fbccbd50ee
 check ../aircraft/NOTICE.txt 22f86e7e2c2bbcc6bde4f110d50b06c5d0616baf
 check ../ground/ground.glb 886e7e18eed46fd668bfe65539b175b7db275036
-check ../ground/ground.json 9d6aa25f5a50980d88d77aebe532f19c5db51ea4
+check ../ground/ground.json 3a73fb21d553c284ecf369b3fd24b0a1b5ff67d3
 check ../ground/NOTICE.txt 1a99b84de93d48da2a16563834b35632028ad0f1
 check ../rcss/apron.ktx2 ad4ba064c85ee6c0c34d444e4c85fa164b54e259
 # The derived model must name the audited source it was made from and describe the model next to it.

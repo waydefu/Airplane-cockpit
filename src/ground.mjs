@@ -2,9 +2,6 @@
 // The ground crew and its equipment as seen from outside. Loaded on first use of an outside view.
 // Reads the state and draws it; the rules are in ground-logic, ground-layout and ground-crew-logic.
 import * as THREE from "three";
-import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
-import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
-import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
 import {CREW} from "./ground-crew-logic.mjs";
 import {createGroundCables} from "./ground-cables.mjs";
 import {createShade} from "./ground-lines.mjs";
@@ -12,15 +9,13 @@ import {createPeople} from "./ground-people.mjs";
 import {pickGround} from "./ground-pick.mjs";
 import {createShown} from "./ground-shown-logic.mjs";
 import {createVehicles} from "./ground-vehicles.mjs";
-import {download, PRIORITY} from "./download.mjs";
+import {download, readList, PRIORITY} from "./download.mjs";
 
 const BASE = new URL("../public/assets/ground/", import.meta.url);
-// Size and checksum of ground.glb. scripts/build-ground.mjs writes both lines; a test compares them.
-export const GROUND_BYTES = 743692;
-export const GROUND_SHA256 = "906fb0134ff8d6c0333d36645055c4b946f85a98ffd24aa523bbefcb766ccbb6";
 const ANISOTROPY = {low: 1, medium: 2, high: 8};
 
-export function createGround({renderer, tier = "medium", uniforms}) {
+/** pictures: see textures.mjs. */
+export function createGround({renderer, tier = "medium", uniforms, pictures}) {
   const object = new THREE.Group(),
     shown = createShown();
   object.name = "ground";
@@ -30,7 +25,8 @@ export function createGround({renderer, tier = "medium", uniforms}) {
     cables = null,
     shade = null,
     map = null;
-  let clock = 0,
+  let bytes = 0,
+    clock = 0,
     motion = true,
     wasNight = -1,
     dirty = true,
@@ -47,41 +43,41 @@ export function createGround({renderer, tier = "medium", uniforms}) {
   }
 
   async function load({signal, onProgress} = {}) {
-    const data = await download(new URL("ground.glb", BASE), {
-      bytes: GROUND_BYTES,
-      sha256: GROUND_SHA256,
+    const {asset} = await readList(new URL("ground.json", BASE), signal);
+    bytes = asset.bytes;
+    const data = await download(new URL(asset.file, BASE), {
+      bytes,
+      sha256: asset.sha256,
       what: "地勤素材",
-      priority: PRIORITY.outside,
+      priority: PRIORITY.asked,
       signal,
       onProgress
     });
-    const basis = new URL("libs/basis/", import.meta.resolve("three/addons/")).href;
-    const ktx2 = new KTX2Loader().setTranscoderPath(basis).setWorkerLimit(1).detectSupport(renderer);
-    try {
-      const gltf = await new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder).parseAsync(data.buffer, BASE.href);
-      const equipment = geometryOf(gltf, "equipment"),
-        body = geometryOf(gltf, "person");
-      if (disposed || signal?.aborted) {
-        equipment.dispose();
-        body.dispose();
-        map.dispose();
-        return;
-      }
-      vehicles = createVehicles({source: equipment, map, uniforms});
-      people = createPeople({source: body, map, uniforms});
-      cables = createGroundCables({uniforms, vehicles, people});
-      shade = createShade(CREW.length, uniforms);
-      object.add(vehicles.object, people.object, cables.object, shade.object);
-      api.setTier(tier);
-      dirty = true;
-    } finally {
-      ktx2.dispose();
+    const {gltf, missing} = await pictures.model(data.buffer, BASE.href);
+    const equipment = geometryOf(gltf, "equipment"),
+      body = geometryOf(gltf, "person");
+    if (missing || disposed || signal?.aborted) {
+      equipment.dispose();
+      body.dispose();
+      map?.dispose();
+      if (missing && !disposed) throw missing;
+      return;
     }
+    vehicles = createVehicles({source: equipment, map, uniforms});
+    people = createPeople({source: body, map, uniforms});
+    cables = createGroundCables({uniforms, vehicles, people});
+    shade = createShade(CREW.length, uniforms);
+    object.add(vehicles.object, people.object, cables.object, shade.object);
+    api.setTier(tier);
+    dirty = true;
   }
 
   const api = {
     object,
-    bytes: GROUND_BYTES,
+    /** Size of the download, 0 until it is known. */
+    get bytes() {
+      return bytes;
+    },
     load,
     /** Vehicles a camera must stay out of, or undefined while loading; see clampOutside(). */
     get boxes() {
