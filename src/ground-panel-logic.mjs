@@ -12,6 +12,7 @@ export function serviceStatus(s, id) {
   if (stay.phase === "waiting") return {text: stay.wait || "等待中", action: stay.next === "leaving" ? "" : "取消", tone: "amber"};
   if (stay.phase === "arriving") return {text: service.texts.arriving, action: "取消", tone: "amber"};
   if (stay.phase === "leaving") return {text: service.texts.leaving, action: "", tone: "amber"};
+  if (id === "power" && s.externalPower) return {text: "外部電源供電中", action: service.sendAway, tone: "green"};
   const share = service.stays ? "" : "（" + Math.floor(stay.progress * 100) + "%）";
   return {text: service.texts.active + share, action: service.sendAway || "提早結束", tone: "green"};
 }

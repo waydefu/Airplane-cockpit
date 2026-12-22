@@ -65,6 +65,7 @@ test("fuelling raises the real quantity and stops when the tanks are full", () =
 });
 test("the power cable cannot be pulled while the aircraft uses it", () => {
   const s = ready(); assert.match(requestService(s, "power"), /EXT PWR/); assert.equal(s.ground.services.power.phase, "active");
+  assert.equal(serviceStatus(s, "power").text, "外部電源供電中"); s.externalPower = false; assert.match(serviceStatus(s, "power").text, /可以按 EXT PWR/); s.externalPower = true;
 });
 test("a service in the danger area blocks that engine, and a turning engine keeps the crew away", () => {
   const s = ready(); requestService(s, "loadForward"); assert.ok(startBlockedBy(s, 1)); assert.equal(startBlockedBy(s, 0), "");
