@@ -877,7 +877,12 @@ function density(a,b,z,K){
   const D=DECK[K],h=(z-D.base)/(D.top-D.base);if(h<=0||h>=1)return 0;
   const big=fbm(a*D.scale,b*D.scale,4,K?181:171),group=vnoise(a*D.scale*.21,b*D.scale*.21,K?182:172);
   const c=big+(group-.5)*(K?.22:.40)-(1-D.cover);if(c<=0)return 0;
-  const tall=clamp(c*(K?2.6:3.6)),shape=smooth(0,K?.10:.06,h)*(1-smooth(tall*.72,tall+.06,h));if(shape<=0)return 0;
+  let tall=clamp(c*2.6);
+  if(!K){ // single clouds are domes with towers; a height that simply follows c makes each of them a cone with a peak
+    const q=clamp(c*9),tower=vnoise(a/900,b/900,173)*.65+vnoise(a/330,b/330,174)*.35;
+    tall=Math.sqrt(q*(2-q))*(.2+.35*tower+clamp(c*1.5));
+  }
+  const shape=smooth(0,K?.10:.06,h)*(1-smooth(tall*.72,tall+.06,h));if(shape<=0)return 0;
   const w=n3(a*.0115,b*.0115,z*.0135),f=n3(a*.043+9,b*.043,z*.05),t=n3(a*.15,b*.15+20,z*.16);
   const base=clamp(c*4.6)*shape,er=(1-w)*.80+(1-f)*.46+(1-t)*.20-.34,x=(base-er*(1-.35*base))/(1-.5*er);
   return x>0?Math.min(1,x*3.2)*D.dens:0;
