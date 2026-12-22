@@ -162,7 +162,7 @@
 2. 機組廣播寫在 `chatter-cabin.mjs`，先中文、後簡短英文。需要開著門或引擎停止才合理的，寫在 `needs`。
 3. 數字、縮寫與中文拼音的念法寫在 `scripts/chatter-speech.mjs`，再執行 `node scripts/build-chatter.mjs --only 段落代號`。`NOTICE.txt` 會一併更新。
 4. 每句的 `wait` 是回覆前的秒數範圍，播放時才抽出實際長度，不錄進聲音檔。
-5. 會移動的飛機或新的警告音，要加進 `chatter-logic.mjs` 的 `aircraftFacts()`，隨機對話才會讓開。
+5. 新的警告音要加進 `chatter-logic.mjs` 的 `aircraftFacts()`，隨機對話才會讓開。飛機是否還在停機位，讀 `state.motion.phase`：不是 `parked` 就不播；沒有 `motion` 時一律當成停著。
 
 ## 重建素材
 

@@ -125,6 +125,14 @@ test("the facts come from the simulated aircraft",()=>{
   s.engines[1].phase="off";s.engineMasters[0]=true;assert.equal(aircraftFacts(s).engineOff,false);
   s.engines[0].fault="NO_AIR";assert.equal(aircraftFacts(s).warning,true);
 });
+test("an aircraft that has left its stand keeps it quiet; without state.motion it cannot leave",()=>{
+  const s=initialState();delete s.motion;assert.equal(aircraftFacts(s).parked,true);
+  s.motion={phase:"parked"};assert.equal(aircraftFacts(s).parked,true);
+  for(const phase of ["pushback","towing","standing","roll","ended"]){
+    s.motion={phase};const f={...free,...aircraftFacts(s),power:true};
+    assert.equal(blockedBy(f),"moving",phase);for(const asked of [true,false])assert.equal(endedBy(f,asked),"moving",phase);
+  }
+});
 test("no repeat until all were heard; the pauses are long and irregular",()=>{
   const c=createChooser({pieces:PIECES,random:seeded(3)}),got=[],at=[];let t=0;
   while(got.length<PIECES.length*2){t++;const p=c.tick(1,free);if(p){got.push(p.id);at.push(t);}}

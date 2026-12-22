@@ -12,12 +12,12 @@ export const TIMING=Object.freeze({
 });
 
 /**
- * What matters about the aircraft. parked: it stands at the gate, always true today; a moving aircraft belongs here.
+ * What matters about the aircraft. parked: it stands at the gate; without state.motion it cannot move at all.
  * warning: anything that calls for the crew with a sound or a red or amber message belongs here too.
  */
 export const aircraftFacts=s=>({
   power:hasDc(s),
-  parked:true,
+  parked:!s.motion||s.motion.phase==="parked",
   starting:s.apuStarting||engineStarting(s,0)||engineStarting(s,1),
   warning:s.engines.some(e=>e.fault),
   engineOff:!s.engineMasters.some(Boolean)&&!engineTurning(s,0)&&!engineTurning(s,1),
@@ -32,7 +32,7 @@ const BLOCKS=[
   ["guide",f=>f.guideStep,"逐步引導完成或關閉後，才會開始不定時播放。"],
   ["power",f=>!f.power,"飛機沒有電，不會自己播放。"],
   ["outside",f=>!f.inside,"回到座艙才聽得到。"],
-  ["moving",f=>!f.parked,"飛機移動時不播放。"], // for the later push-back and take-off
+  ["moving",f=>!f.parked,"飛機離開停機位後不播放。"],
   ["attention",f=>f.starting||f.warning,"啟動 APU、引擎或有警告時不播放。"],
   ["loading",f=>f.loading,"其他檔案下載完才會開始。"],
   ["playing",f=>f.playing,"播放中。"]
