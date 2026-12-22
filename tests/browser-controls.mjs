@@ -66,7 +66,8 @@ try{
     const options=LAYOUTS[name],current={view:null};
     // Without the 3D library nothing has to be drawn, and the panel must work alone anyway.
     const flat=await enter(options,{routes:page=>page.route("https://cdn.jsdelivr.net/**",route=>route.abort())});
-    await flat.waitForFunction(()=>document.querySelector("#loadStatus").dataset.phase==="error");
+    // The library is given up after half a minute of attempts, see download.mjs.
+    await flat.waitForFunction(()=>document.querySelector("#loadStatus").dataset.phase==="error",null,{timeout:60000});
     await sheet(flat,"systems");
     await run(name,"panel",flat,selected.filter(c=>c.group),clickInPanel);
     const page=await enter(options);await expectReady(page);

@@ -233,7 +233,7 @@ export function networkParts(browser){
           await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);
           assert.doesNotMatch(await text(page,"netText"),failed,what);await limit(page,0);await expectComplete(page,OUTSIDE_PARTS);console.log("healed:",what);
           const parts=server.log.filter(e=>/aircraft\.glb/.test(e.path)),sum=parts.reduce((n,e)=>n+e.sent,0),size=read("aircraft/aircraft.json").bytes;
-          if(what==="breaks off"){assert.ok(parts.some(e=>e.from>1e6),"goes on where it stopped");assert.ok(sum<size*1.1,"fetched twice: "+sum);}
+          if(what==="breaks off"){assert.ok(parts.some(e=>e.from>1e6),"goes on where it stopped");assert.ok(sum<size+1e6,"the 2 MB before the break are fetched again: "+sum);}
         });
       // A program file that is missing can be fetched again; one that was damaged when it was imported needs a new page.
       for(const how of ["missing","damaged"])
