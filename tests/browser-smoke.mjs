@@ -175,6 +175,14 @@ const parts={
       c.dispatchEvent(new PointerEvent("pointerdown",o));c.dispatchEvent(new PointerEvent("pointerup",o));
     },knob);
     assert.equal(await text(page,"headingReadout"),"002","click cast from the previous view");
+    // Dragging turns the head at a fixed eye: the scene follows the pointer, so the knob is found where it was dragged to.
+    await view(page,"fcu");await page.waitForTimeout(500);
+    const start=await modelPoint(page,"fcu","hdg_sel"),dx=130,dy=-90;
+    await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(start.x+dx,start.y+dy,{steps:4});
+    await page.waitForTimeout(200);await page.mouse.up();
+    assert.equal(await text(page,"headingReadout"),"002","a drag must not operate a control");
+    await page.mouse.click(start.x+dx,start.y+dy);
+    assert.equal(await text(page,"headingReadout"),"003","the scene must follow the pointer while looking around");
     // Radio demo: labelled as a demonstration, only shows weather broadcasts that match the scene, and can be stopped.
     await sheet(page,"radio");
     assert.equal(await page.locator("#atcList button",{hasText:"ATIS"}).count(),1);

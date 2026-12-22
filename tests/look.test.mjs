@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-2.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import {LOOK_LIMITS,readDirection,turnPose,zoomPose,radiansPerPixel,angleBetween} from "../src/look-logic.mjs";
+import {views,writePose,createTransition,POSE_SIZE} from "../src/views.mjs";
+import {createLook} from "../src/look.mjs";
+const poseOf=id=>writePose(new Float64Array(POSE_SIZE),id);
+const near=(a,b,limit=1e-9)=>assert.ok(Math.abs(a-b)<limit,a+" vs "+b);
+let seed=7;const random=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+test("no gesture ever moves the eye, in any view",()=>{
+  for(const id of Object.keys(views)){
+    const pose=poseOf(id),eye=[...pose.slice(0,3)];
+    for(let i=0;i<2000;i++){
+      if(random()<.5)turnPose(pose,(random()-.5)*4,(random()-.5)*4);
+      else zoomPose(pose,.3+random()*3,(random()-.5)*400,(random()-.5)*800,800);
+      const d=readDirection(pose);
+      assert.ok(d.pitch<=LOOK_LIMITS.pitchUp+1e-9&&d.pitch>=LOOK_LIMITS.pitchDown-1e-9);
+      assert.ok(pose[6]>=LOOK_LIMITS.fovMin&&pose[6]<=LOOK_LIMITS.fovMax);
+      assert.ok(pose.every(Number.isFinite));
+    }
+    assert.deepEqual([...pose.slice(0,3)],eye,id);
+  }
+});
+test("turning right by a full circle comes back to the same picture",()=>{
+  const pose=poseOf("captain"),start=Float64Array.from(pose);
+  for(let i=0;i<36;i++)turnPose(pose,Math.PI/18,0);
+  pose.forEach((v,i)=>near(v,start[i]));
+});
+test("zooming keeps the point under the fingers in place",()=>{
+  const pose=poseOf("fcu"),height=800,x=120,before=readDirection(pose).yaw+Math.atan(x*radiansPerPixel(pose[6],height));
+  zoomPose(pose,2,x,0,height);
+  near(angleBetween(before,readDirection(pose).yaw+Math.atan(x*radiansPerPixel(pose[6],height))),0);
+  assert.ok(pose[6]<views.fcu.f);
+});
+test("angles take the short way round",()=>{near(angleBetween(3,-3),2*Math.PI-6);near(angleBetween(-3,3),6-2*Math.PI);});
+test("a view change from looking backwards turns the head and never collapses",()=>{
+  const pose=poseOf("captain"),t=createTransition();turnPose(pose,Math.PI,0);t.start(pose,poseOf("captain"),100);t.step(0,pose);
+  for(let ms=0;ms<=100;ms+=5){t.step(ms,pose);assert.ok(readDirection(pose).distance>.3);}
+  assert.deepEqual([...pose],[...poseOf("captain")]);
+});
+
+function fakeCanvas(){
+  const handlers={};
+  return {clientHeight:800,getBoundingClientRect:()=>({left:0,top:0,width:400,height:800}),setPointerCapture(){},
+    addEventListener:(type,f)=>{handlers[type]=f;},removeEventListener:type=>{delete handlers[type];},handlers,
+    fire(type,id,x,y,timeStamp=0,more={}){handlers[type]({pointerId:id,clientX:x,clientY:y,timeStamp,preventDefault(){},...more});}};
+}
+function setup(still=false){
+  const element=fakeCanvas(),pose=poseOf("captain");let changes=0;
+  const look=createLook({element,pose,onStart(){},onChange(){changes++;},isStill:()=>still});
+  return {element,pose,look,changes:()=>changes};
+}
+const right=pose=>{const [x,,z]=[pose[3]-pose[0],0,pose[5]-pose[2]];return -Math.atan2(z,-x);};
+test("dragging right looks left, dragging down looks up",()=>{
+  const {element,pose}=setup(),yaw=right(pose),pitch=readDirection(pose).pitch;
+  element.fire("pointerdown",1,200,400);element.fire("pointermove",1,260,430,16);
+  assert.ok(right(pose)<yaw);assert.ok(readDirection(pose).pitch>pitch);
+});
+test("a flick glides on and ends; reduced motion and a rested finger do not glide",()=>{
+  for(const [still,pause,glides] of [[false,5,true],[true,5,false],[false,300,false]]){
+    const {element,pose,look,changes}=setup(still);
+    element.fire("pointerdown",1,200,400,0);element.fire("pointermove",1,220,400,16);element.fire("pointermove",1,240,400,32);element.fire("pointerup",1,240,400,32+pause);
+    const before=changes();look.update(1/60);assert.equal(changes()>before,glides);
+    for(let i=0;i<600;i++)look.update(1/60);
+    const end=changes();look.update(1/60);assert.equal(changes(),end,"must come to rest so that no frames are drawn");
+    assert.ok(pose.every(Number.isFinite));
+  }
+});
+test("pinching zooms, lifting one finger does not jump",()=>{
+  const {element,pose}=setup();
+  element.fire("pointerdown",1,150,400);element.fire("pointerdown",2,250,400);
+  element.fire("pointermove",2,350,400,16);assert.ok(pose[6]<views.captain.f);
+  element.fire("pointerup",1,150,400,20);const held=[...pose];element.fire("pointermove",2,350,400,30);
+  pose.forEach((v,i)=>near(v,held[i]));
+});
+test("wheel zooms both ways, disabled look ignores everything, dispose removes the handlers",()=>{
+  const {element,pose,look}=setup();
+  element.fire("wheel",0,200,400,0,{deltaY:-300,deltaMode:0});const closer=pose[6];assert.ok(closer<views.captain.f);
+  element.fire("wheel",0,200,400,0,{deltaY:600,deltaMode:0});assert.ok(pose[6]>closer);
+  look.enabled=false;const held=[...pose];element.fire("pointerdown",1,0,0);element.fire("pointermove",1,90,90,16);element.fire("wheel",0,0,0,0,{deltaY:-300,deltaMode:0});
+  assert.deepEqual([...pose],held);look.dispose();assert.deepEqual(Object.keys(element.handlers),[]);
+});

@@ -3,8 +3,8 @@ import * as THREE from "three";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
 import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
-import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {writePose,createTransition,POSE_SIZE,TRANSITION_MS} from "./views.mjs";
+import {createLook} from "./look.mjs";
 import {displayKind,getName,createPicker,PICK_RADIUS} from "./interaction.mjs";
 import {createDisplaySet} from "./displays.mjs";
 import {TIERS,detectTier,pixelRatio,createFrameLimiter,createGovernor,createBenchmark} from "./performance.mjs";
@@ -36,9 +36,6 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
   for(const light of [ambient,sun,fill]){light.layers.enable(GLASS_LAYER);scene.add(light);}
   const camera=new THREE.PerspectiveCamera(76,1,.015,12);
   const outsideCamera=new THREE.PerspectiveCamera(76,1,1,60000);
-  const orbit=new OrbitControls(camera,canvas);
-  orbit.enableDamping=true;orbit.dampingFactor=.08;orbit.screenSpacePanning=true;
-  orbit.minDistance=.08;orbit.maxDistance=2.2; // stay inside the flight deck and inside the far plane
 
   let model=null,glass=false,ready=false,disposed=false,raf=0,contextLost=false,dirty=true,sizeChanged=true;
   let environment=null,feedback=null,surfaces=null,newSurfaces=null,picker=null,ktx2=null,night=null,width=1,height=1,scale=1,benchmark=null;
@@ -57,36 +54,28 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     outsideCamera.setViewOffset(width,height,pose[7],pose[8],width,height);
   }
   function applyPose(){
-    camera.position.set(pose[0],pose[1],pose[2]);orbit.target.set(pose[3],pose[4],pose[5]);
-    camera.lookAt(orbit.target);applyProjection();dirty=true;
+    camera.position.set(pose[0],pose[1],pose[2]);camera.lookAt(pose[3],pose[4],pose[5]);
+    applyProjection();dirty=true;
   }
   function finishTransition(){if(transition.finish(pose))applyPose();}
-  // Field of view and shift only change through poses; position and target may have been dragged.
-  function readPose(){
-    pose[0]=camera.position.x;pose[1]=camera.position.y;pose[2]=camera.position.z;
-    pose[3]=orbit.target.x;pose[4]=orbit.target.y;pose[5]=orbit.target.z;
-  }
   function moveTo(instant){
     const jump=instant||!ready||reducedMotion.matches||settings.transitions===false;
     transition.start(pose,wanted,jump?0:TRANSITION_MS);
     if(jump)finishTransition();else dirty=true;
   }
-  // Drops what is left of a drag, otherwise its inertia would push the camera off the preset.
-  function stopInertia(){orbit.enableDamping=false;orbit.update();orbit.enableDamping=true;}
+  // The eye stays at the point of the chosen view; dragging turns the head and pinching narrows the view.
+  const look=createLook({element:canvas,pose,onStart:finishTransition,onChange:applyPose,isStill:()=>reducedMotion.matches});
   function setView(id,{instant=false}={}){
-    if(!transition.active)stopInertia();
-    readPose();writePose(wanted,id);moveTo(instant);
+    look.stop();writePose(wanted,id);moveTo(instant);
   }
   // insets: CSS pixels of the canvas covered by the interface. The view recentres in what is left.
   function setInsets({right=0,bottom=0}={}){
     const x=right/2,y=bottom/2;
     if(wanted[7]===x&&wanted[8]===y)return;
-    if(!transition.active){stopInertia();readPose();wanted.set(pose);}
+    if(!transition.active){look.stop();wanted.set(pose);}
     wanted[7]=x;wanted[8]=y;moveTo(false);
   }
   setView("captain",{instant:true});
-  orbit.addEventListener("change",invalidate);
-  orbit.addEventListener("start",finishTransition);
 
   // --- drawing buffer -----------------------------------------------------------------------------------------
   const limiter=createFrameLimiter();
@@ -245,7 +234,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     if(sizeChanged)applySize();
     if(benchmark)benchmark.move(now);
     else if(transition.step(now,pose))applyPose();
-    else orbit.update();
+    else look.update(dt);
     syncOutsideCamera();
     if(now-lastDisplays>=REPORT_MS){lastDisplays=now;paintDisplays();} // some pages change with time
     if(call(feedback,"update",dt))dirty=true;
@@ -444,13 +433,13 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
   function runBenchmark(seconds=20){
     if(!ready)return Promise.reject(new Error("模型尚未載入，無法測試"));
     if(benchmark)return Promise.reject(new Error("效能測試進行中"));
-    finishTransition();readPose();
+    finishTransition();
     const back=Float64Array.from(pose),home=writePose(Float64Array.from(pose),"captain"),meter=createBenchmark();
     const dx=home[3]-home[0],dy=home[4]-home[1],dz=home[5]-home[2];
     return new Promise((resolve,reject)=>{
       let started=0;
-      const end=()=>{benchmark=null;orbit.enabled=true;pose.set(back);applyPose();};
-      orbit.enabled=false;governor.reset();if(scale!==governor.scale){scale=governor.scale;sizeChanged=true;}
+      const end=()=>{benchmark=null;look.enabled=true;pose.set(back);applyPose();};
+      look.enabled=false;governor.reset();if(scale!==governor.scale){scale=governor.scale;sizeChanged=true;}
       benchmark={meter,js:0,frames:0,minScale:1,cancel(){end();reject(new Error("效能測試已取消"));},
         move(now){
           if(!started){started=now;previousRender=0;}
@@ -481,7 +470,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     canvas.removeEventListener("lostpointercapture",pointerCancel);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    orbit.dispose();ktx2?.dispose();picker?.dispose();
+    look.dispose();ktx2?.dispose();picker?.dispose();
     call(feedback,"dispose");call(newSurfaces,"dispose");displays?.dispose();call(environment,"dispose");
     scene.traverse(o=>{
       if(o.geometry)resources.add(o.geometry);
