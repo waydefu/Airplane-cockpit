@@ -11,13 +11,16 @@ export const url=process.env.SMOKE_URL || "http://127.0.0.1:8000/";
 export const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 export const text=(page,id)=>page.locator("#"+id).textContent();
 export const stateOf=(page,id)=>page.locator(`[data-control="${id}"] small`).textContent();
+/** What the bar of the selected control says, see src/grip-panel.mjs. */
+export const gripNote=page=>page.locator(".grip p").textContent();
 export const press=(page,selector)=>page.locator(selector).click();
 export const LAYOUTS={
   desktop:{viewport:{width:1280,height:800}},
-  phone:{viewport:{width:393,height:851},isMobile:true,hasTouch:true}
+  phone:{viewport:{width:393,height:851},isMobile:true,hasTouch:true},
+  landscape:{viewport:{width:915,height:412},isMobile:true,hasTouch:true}
 };
-/** The layouts a test runs in: SMOKE_LAYOUT=desktop|phone, or both. */
-export const wantedLayouts=()=>process.env.SMOKE_LAYOUT?[process.env.SMOKE_LAYOUT]:Object.keys(LAYOUTS);
+/** The layouts a test runs in: SMOKE_LAYOUT=desktop|phone|landscape, or `usual`. */
+export const wantedLayouts=(usual=["desktop","phone"])=>process.env.SMOKE_LAYOUT?[process.env.SMOKE_LAYOUT]:usual;
 /** Opens the page and enters the cockpit, at the cheapest quality level unless told otherwise. */
 export async function enter(options,{coach=false,tier="low",routes}={}){
   const page=await open(options);
@@ -87,4 +90,37 @@ export async function modelPoint(page,view,id,angle=0){
     const x=rect.left+(center.x+1)*rect.width/2-(side?dock.width/2:0),y=rect.top+(1-center.y)*rect.height/2-(side?0:dock.height/2);
     return {x,y,hit:document.elementFromPoint(x,y)?.id};
   },{view,id,angle});
+}
+/**
+ * Where the selected control is, after a tap on it in its view: the head has turned if the bar would cover it.
+ * selectedIn: the state at that tap, if the control has moved since. Returns the middle of its ring on the page and {right, down}: how far a finger goes for one step more.
+ */
+export const gripPoint=(page,view,id,state,selectedIn=state)=>page.evaluate(async ({view,id,state,selectedIn})=>{
+  const load=name=>import(new URL("./src/"+name,document.baseURI).href);
+  const {createPlaces}=await load("aim-logic.mjs"),{slideAxis}=await load("grip-logic.mjs"),{controlById}=await load("controls.mjs"),{views,writePose,POSE_SIZE}=await load("views.mjs");
+  const places=createPlaces(await (await fetch("./public/assets/a320/cockpit.opt.json")).json()),size={width:innerWidth,height:innerHeight};
+  const dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width,pose=writePose(new Float64Array(POSE_SIZE),view);
+  if(side)pose[7]=Math.round(innerWidth-dock.left)/2;else pose[8]=Math.round(innerHeight-dock.top)/2;
+  const bar=document.querySelector(".grip").getBoundingClientRect(),now=places.clear(id,selectedIn,bar,pose,size)||pose;
+  const ring=places.ring(id,state,now,size),axis=slideAxis(controlById(id).grip,places.travel(id,state,now,size),1,0);
+  const clear=ring.x+ring.radius<=bar.left||ring.x-ring.radius>=bar.right||ring.y+ring.radius<=bar.top||ring.y-ring.radius>=bar.bottom;
+  return {x:ring.x,y:ring.y,radius:ring.radius,clear,step:{right:axis.x*axis.pixels,down:axis.y*axis.pixels},hit:document.elementFromPoint(ring.x,ring.y)?.id};
+},{view,id,state,selectedIn});
+/** Drags a finger or the mouse through the points, resting for `rest` milliseconds before it moves. */
+export async function drag(page,touch,points,rest=0){
+  const [first,...others]=points;
+  if(!touch){
+    await page.mouse.move(first.x,first.y);await page.mouse.down();if(rest)await page.waitForTimeout(rest);
+    for(const p of others)await page.mouse.move(p.x,p.y);
+    await page.mouse.up();return;
+  }
+  const session=await page.context().newCDPSession(page),send=(type,p)=>session.send("Input.dispatchTouchEvent",{type,touchPoints:p?[{x:p.x,y:p.y,id:1}]:[]});
+  await send("touchStart",first);if(rest)await page.waitForTimeout(rest);
+  for(const p of others)await send("touchMove",p);
+  await send("touchEnd");await session.detach();
+}
+/** Slides the selected control by some steps, from the middle of its ring. */
+export function slide(page,touch,{x,y,step},steps){
+  const length=Math.hypot(step.right,step.down),ahead=(px,way)=>({x:x+step.right/length*px*way,y:y+step.down/length*px*way}),way=Math.sign(steps);
+  return drag(page,touch,[{x,y},ahead(12,way),ahead(12+length*Math.abs(steps),way)]);
 }
