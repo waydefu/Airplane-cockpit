@@ -1,6 +1,6 @@
 # 總交接
 
-給接手的人（或新的對話）。先讀這一份，再讀 [AGENTS.md](../AGENTS.md)（規則）、[ARCHITECTURE](ARCHITECTURE.zh-TW.md)（模組分工）、[ROADMAP](ROADMAP.zh-TW.md)（交付門檻）。最後更新：2026-12-23。
+給接手的人（或新的對話）。先讀這一份，再讀 [AGENTS.md](../AGENTS.md)（規則）、[ARCHITECTURE](ARCHITECTURE.zh-TW.md)（模組分工）、[ROADMAP](ROADMAP.zh-TW.md)（交付門檻）、[LESSONS](LESSONS.zh-TW.md)（預估時間、經驗與踩坑）。最後更新：2026-12-23。
 
 ## 願景
 
