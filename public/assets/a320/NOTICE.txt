@@ -68,6 +68,15 @@ GPL-2.0 distribution. They are trimmed, looped and re-encoded by `scripts/build-
 path. The originals are in the downloadable source archive. Wind, apron and rain sounds are
 synthesised in the browser.
 
+## Baked surface data
+
+`cockpit.surface.bin`/`.json` and `surface-detail.bin.gz`/`.json` are derived from `cockpit.opt.glb`
+and `cockpit.glb` (FlightGear A320-family, GPL-2.0) by `scripts/bake-surface.mjs` and
+`scripts/build-surface-detail.mjs`. They hold ray-traced occlusion, window visibility, material
+classes, paint correction and a reflection cube. No photograph or third-party texture is included.
+Licence: GPL-2.0-only. The corresponding source is the two scripts together with the model source
+named above.
+
 ## Paths in this notice
 
 Text above that names `public/models/a320`, `vendor/flightgear-a320`, `scripts/convert-aircraft.mjs`

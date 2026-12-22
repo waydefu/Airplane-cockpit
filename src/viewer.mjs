@@ -9,7 +9,7 @@ import {displayKind,getName,createPicker,PICK_RADIUS} from "./interaction.mjs";
 import {createDisplaySet} from "./displays.mjs";
 import {TIERS,detectTier,pixelRatio,createFrameLimiter,createGovernor,createBenchmark} from "./performance.mjs";
 const OPAQUE_LAYER=0,GLASS_LAYER=1;
-const STALL_MS=30000,REPORT_MS=500;
+const STALL_MS=30000,REPORT_MS=500,SURFACE_WAIT_MS=3000;
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 const mb=bytes=>(bytes/1048576).toFixed(1);
 // The transcoder comes from the same pinned three.js version as everything else in the import map.
@@ -41,7 +41,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
   orbit.minDistance=.08;orbit.maxDistance=2.2; // stay inside the flight deck and inside the far plane
 
   let model=null,glass=false,ready=false,disposed=false,raf=0,contextLost=false,dirty=true,sizeChanged=true;
-  let environment=null,feedback=null,picker=null,ktx2=null,night=null,width=1,height=1,scale=1,benchmark=null;
+  let environment=null,feedback=null,surfaces=null,newSurfaces=null,picker=null,ktx2=null,night=null,width=1,height=1,scale=1,benchmark=null;
   let time=settings.time,weather=settings.weather,haptics=settings.haptic,lighting=settings.lighting;
   let displays=null;
   const abort=new AbortController(),resources=new Set();
@@ -106,7 +106,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     const value=TIERS[next]?next:automaticTier;
     if(value===tier)return;
     tier=value;governor=createGovernor({tier});scale=governor.scale;sizeChanged=true;
-    call(environment,"setTier",tier);
+    call(environment,"setTier",tier);call(surfaces,"setTier",tier);
     if(model)tuneTextures();
   }
 
@@ -179,6 +179,19 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     }
     if(l.sunDirection){sun.position.set(l.sunDirection[0],l.sunDirection[1],l.sunDirection[2]);sun.updateMatrixWorld(true);}
     if(night!==!!l.isNight){night=!!l.isNight;call(feedback,"setNight",night);}
+    lightSurfaces(l);
+  }
+  const surfaceLight={}; // reused
+  function lightSurfaces(l=call(environment,"getInteriorLight")){
+    if(!surfaces)return;
+    if(l){ // without scenery the flight deck keeps the daylight createSurfaces() starts with
+      surfaceLight.sunDirection=l.sunDirection;surfaceLight.sunColor=l.sunColor;surfaceLight.sunIntensity=l.sunIntensity;
+      surfaceLight.skyColor=l.ambientColor;surfaceLight.groundColor=l.groundColor;surfaceLight.skyIntensity=l.ambientIntensity;
+      surfaceLight.night=!!l.isNight;
+    }
+    const f=call(feedback,"getLevels");
+    surfaceLight.panel=f?.panel||0;surfaceLight.flood=f?.flood||0;surfaceLight.dome=f?.dome||0;
+    call(surfaces,"setLight",surfaceLight);
   }
   // --- frame loop ---------------------------------------------------------------------------------------------
   const stats={drawCalls:0,triangles:0,textures:0,geometries:0,fps:null,scale:1,tier,jsMs:0,idle:true,
@@ -237,6 +250,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     if(now-lastDisplays>=REPORT_MS){lastDisplays=now;paintDisplays();} // some pages change with time
     if(call(feedback,"update",dt))dirty=true;
     if(call(environment,"update",dt,outsideCamera)){dirty=true;applyInteriorLight();}
+    if(call(surfaces,"update"))dirty=true; // now and then redraws its sun map, so it must run outside draw()
     if(!dirty){
       previousRender=0;
       if(!stats.idle&&now-lastReport>=REPORT_MS)report(now);
@@ -270,7 +284,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
   function paintDisplays(){
     if(displays)try{if(displays.update(displayState()))dirty=true;}catch(error){complain("displays",error);}
   }
-  function updateDisplays(){paintDisplays();call(feedback,"sync",getState());dirty=true;}
+  function updateDisplays(){paintDisplays();call(feedback,"sync",getState());lightSurfaces();dirty=true;}
   function tuneTextures(){
     const wanted=Math.min(renderer.capabilities.getMaxAnisotropy(),TIERS[tier].anisotropy);
     model.traverse(o=>{
@@ -327,6 +341,21 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     }catch(error){if(!disposed)complain("environment load",error);}
     if(!disposed){updateDisplays();dirty=true;}
   }
+  // Runs beside the model download. Without its files, or when they are late, the cockpit keeps the plain look.
+  let surfacesClosed=false;
+  async function startSurfaces(base,modelHash){
+    try{
+      const {createSurfaces}=await import("./materials.mjs");
+      if(disposed||surfacesClosed)return;
+      const created=newSurfaces=createSurfaces({renderer,tier});
+      if(await created.load(base.href,{modelHash,signal:abort.signal})&&!disposed&&!surfacesClosed)surfaces=created;else created.dispose();
+    }catch(error){complain("surfaces",error);}
+  }
+  async function finishSurfaces(loading){ // the model is ready: optional files get a moment, not a minute
+    call(newSurfaces,"finish",SURFACE_WAIT_MS);
+    await Promise.race([loading,new Promise(r=>setTimeout(r,SURFACE_WAIT_MS+1500))]);
+    surfacesClosed=true;
+  }
   async function startFeedback(meta){
     try{
       const {createFeedback}=await import("./feedback.mjs");
@@ -355,6 +384,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     if(!manifest.ok)throw new Error("控制器清單 HTTP "+manifest.status);
     const meta=await manifest.json();
     if(!Number.isSafeInteger(meta.bytes)||!Array.isArray(meta.parts)||!meta.parts.length)throw new Error("控制器清單無效");
+    const surfacesLoading=startSurfaces(base,meta.sha256);
     let shown=0;
     const data=await download(new URL("cockpit.opt.glb",base),meta.bytes,received=>{
       const now=performance.now();
@@ -380,7 +410,8 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     });
     model.updateMatrixWorld(true);
     picker=createPicker({THREE,renderer,model});
-    await scenery;
+    await scenery;await finishSurfaces(surfacesLoading);if(disposed)return;
+    call(surfaces,"apply",model,{maxAnisotropy:renderer.capabilities.getMaxAnisotropy()});
     await startFeedback(meta);
     if(disposed)return;
     sortLayers();scene.add(model);scene.updateMatrixWorld(true);
@@ -395,10 +426,13 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     }
     camera.layers.enable(GLASS_LAYER);
     await compile(scene,camera);
+    // A driver that rejects one of the surface shaders would leave the flight deck invisible: step back to simpler ones.
+    while(!disposed&&!contextLost&&call(surfaces,"verify")===false)await compile(scene,camera);
     if(environment?.scene)await compile(environment.scene,outsideCamera);
     if(disposed||contextLost)return;
     picker.prepare(camera,width,height);
-    draw();ready=true;restartClock();
+    call(surfaces,"update");draw();ready=true;restartClock();
+    canvas.dataset.surfaces=surfaces?.info.shading||"none"; // for the browser smoke test
     const now=performance.now();report(now);
     loadState("ready","A320 駕駛艙載入完成 · 可點擊控制器，或開啟控制面板操作");
     loadEnvironment(); // scenery arrives afterwards and never blocks the cockpit
@@ -448,7 +482,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
     orbit.dispose();ktx2?.dispose();picker?.dispose();
-    call(feedback,"dispose");displays?.dispose();call(environment,"dispose");
+    call(feedback,"dispose");call(newSurfaces,"dispose");displays?.dispose();call(environment,"dispose");
     scene.traverse(o=>{
       if(o.geometry)resources.add(o.geometry);
       for(const m of [].concat(o.material||[]))resources.add(m);
@@ -468,7 +502,7 @@ export function createViewer({canvas,getState,act,notify,loadState,onFrame,getVi
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
     setHaptics(on){haptics=on;call(feedback,"setHaptics",on);},
-    setLighting(value){lighting=value;call(feedback,"setLighting",value);dirty=true;},
-    getStats:()=>stats
+    setLighting(value){lighting=value;call(feedback,"setLighting",value);lightSurfaces();dirty=true;},
+    getStats(){stats.surfaces=surfaces?.info||null;return stats;}
   };
 }

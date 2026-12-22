@@ -27,6 +27,8 @@ class PartPool {
     this.base=new Float32Array(vertices*3);this.normals=this.lamp?null:new Float32Array(vertices*3);
     const uv=new Float32Array(vertices*2),index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices);
     const v=new THREE.Vector3(),inverse=new THREE.Matrix4().copy(parent.matrixWorld).invert(),m=new THREE.Matrix4(),nm=new THREE.Matrix3();
+    // materials.mjs 的烘焙表面資料（遮蔽、窗光、粗糙度）隨頂點一起合併
+    const surface=this.lamp?[]:["surfaceA","surfaceB"].filter(name=>this.parts.every(p=>p.source.geometry.attributes[name])).map(name=>({name,data:new Uint8Array(vertices*4)}));
     let k=0;
     for(const p of this.parts){
       const g=p.source.geometry,pos=g.attributes.position,nor=g.attributes.normal,tex=g.attributes.uv;
@@ -37,6 +39,7 @@ class PartPool {
         if(this.normals&&nor){v.fromBufferAttribute(nor,i).applyMatrix3(nm).normalize();this.normals[o]=v.x;this.normals[o+1]=v.y;this.normals[o+2]=v.z;}
         if(tex){uv[(p.start+i)*2]=tex.getX(i);uv[(p.start+i)*2+1]=tex.getY(i);}
       }
+      for(const s of surface)s.data.set(g.attributes[s.name].array,p.start*4);
       const n=g.index?g.index.count:p.count;
       for(let i=0;i<n;i++)index[k++]=p.start+(g.index?g.index.getX(i):i);
       p.source.visible=false;
@@ -46,6 +49,7 @@ class PartPool {
     geometry.setAttribute("position",this.position);
     if(this.normals){this.normal=new THREE.BufferAttribute(this.normals.slice(),3).setUsage(THREE.DynamicDrawUsage);geometry.setAttribute("normal",this.normal);}
     geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));
+    for(const s of surface)geometry.setAttribute(s.name,new THREE.BufferAttribute(s.data,4,true));
     geometry.setIndex(new THREE.BufferAttribute(index,1));
     this.mesh=new THREE.Mesh(geometry,this.material);
     this.mesh.name=(this.lamp?"feedback:lamps:":"feedback:parts:")+(this.material.name||"");
@@ -364,6 +368,8 @@ export function createFeedback({model,meta,getState}){
       const clean=v=>v===null?null:Number.isFinite(v)?Math.min(1,Math.max(0,v)):undefined;
       const p=clean(panel),f=clean(flood);if(p!==undefined)options.panel=p;if(f!==undefined)options.flood=f;relight();
     },
+    /** 目前的燈光亮度（0–1）；唯讀，重複使用同一物件。 */
+    getLevels:()=>levels,
     setHaptics(value){haptics=!!value;},
     get info(){return {pools:pools.size,parts:[...pools.values()].reduce((n,p)=>n+p.parts.length,0),staticLampMeshes:staticLamps.length,atlasCalibrated:calibrated,
       controls:motions.size,fallbackAxes:Object.keys(CONTROL_MOTION).filter(id=>CONTROL_MOTION[id].kind!=="button"&&axisFor(id,meta)?.fallback!==false),windows:DIGIT_WINDOWS.length};},
