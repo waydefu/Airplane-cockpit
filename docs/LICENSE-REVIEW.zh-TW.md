@@ -1,6 +1,6 @@
 # A320 開源資產授權審查
 
-審查日期：2026-11-18；2026-12-22 更新（最佳化模型、音效、場景、語音、字型）
+審查日期：2026-11-18；2026-12-22 更新（最佳化模型、機外模型、地勤素材、音效、場景、語音、字型）
 
 ## 法律與技術判定
 
@@ -15,7 +15,9 @@
 | 本專案自行撰寫的網站程式 | GPL-2.0-only。 |
 | cockpit.opt.glb／.json | 由上列 GPL-2.0 模型以 scripts/optimize-assets.mjs 產生，仍為 GPL-2.0；修改聲明見 public/assets/a320/NOTICE.txt。 |
 | cockpit.surface.bin／.json、surface-detail.bin.gz／.json | 由本專案腳本從上列 GPL-2.0 模型以光線追蹤計算產生，未使用照片或第三方貼圖，授權為 GPL-2.0-only；細節紋理於瀏覽器內以程式產生。 |
-| public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；逐檔來源見該目錄 sources.json。風聲、機坪與雨聲由瀏覽器合成。 |
+| public/assets/aircraft/ | 由對應來源包內的 FlightGear A320-family 機身與 LEAP-1A 模型，以 scripts/build-aircraft.mjs 產生，GPL-2.0。上游的註冊編號、廠商標誌與航空公司圖樣已移除，改用本專案自訂、不代表任何航空公司的塗裝。 |
+| public/assets/ground/ | 車輛、人員與貼圖由本專案腳本產生，GPL-2.0-only；腳本即為完整對應來源。字樣以文泉驛正黑與 Liberation Sans 轉成圖形，未散布字型檔。 |
+| public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；逐檔來源見該目錄 sources.json。上游整包以 GPL-2.0 發布，沒有另外註明原始錄音者，因此本專案也只能追溯到上游。引擎錄音是 CFM56，不是 LEAP-1A。風聲、機坪、雨聲、電動液壓泵與電源車由瀏覽器合成。 |
 | public/audio/atc/ | 自撰腳本，以 Piper 離線合成。使用的語音模型訓練資料為公有領域或 CC0，模型與合成程式均未散布；見該目錄 NOTICE.txt。 |
 | public/assets/rcss/ 山形 | SRTM、GMTED2010、ETOPO1，公有領域，經 Terrain Tiles on AWS 取得。 |
 | public/assets/rcss/ 停放飛機 | FlightGear A320-family，GPL-2.0；航空公司名稱與標誌已移除。 |
@@ -39,7 +41,7 @@
 | cockpit-manifest.json | e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3 |
 | flightgear-source.tar.gz | d327b3b21c7d6ccbe7f50bf3fcf292f1d897260a |
 | LICENSE.txt | 23cb790338e191e29205d6f4123882c0583ef8eb |
-| NOTICE.txt | 5233157ed413a9801ce645ecfe590fa86f3c4487 |
+| NOTICE.txt | 47ffd01436e0fbc35b818aea9eb324a27916039c（本專案增補修改聲明後的現行版本） |
 
 GitHub Actions 下載後先以 git hash-object 逐項比對，再提交到功能分支。模型需和授權全文、原始 AC3D 與貼圖、修改聲明及轉換腳本一起提供，符合 GPLv2 對對應來源的義務。網站提供同站來源下載連結。
 

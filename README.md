@@ -1,21 +1,25 @@
 # Airplane-cockpit：A320neo 3D 駕駛艙
 
-在手機或電腦瀏覽器裡坐進 A320neo 機長席，停在松山機場，替飛機接上電源。介面為繁體中文。
+在手機或電腦瀏覽器裡坐進 A320neo 機長席，停在松山機場，替飛機接上電源、啟動兩具引擎，也可以走到機外看地勤作業。介面為繁體中文。
 
 網站：https://waydefu.github.io/Airplane-cockpit/
 
 **這是地面展示，不是完整飛行模擬器、原廠操作手冊或航空訓練設備。**
 
+![松山機場的 A320neo，正在加油、裝載行李與補給餐點](docs/images/outside-services.jpg)
+
 ## 功能
 
+- 機外六個視角：全機外型、會轉的風扇、會動的襟翼與艙門；點任何部位會說明它是什麼。
+- 地勤：外部電源、登機梯、行李、加油、空廚，以及開車前的淨空確認。
 - 3D 駕駛艙：九個視角，可直接點按 3D 面板上的開關與旋鈕，有按壓動畫、燈號、聲音與震動。
-- 電力、APU、ADIRS、FCU 目標值與座艙燈光的簡化邏輯，附逐步引導。
+- 電力、APU、引氣、引擎啟動到慢車、液壓、襟翼與擾流板、燃油、艙門、內外燈光、ADIRS 與 FCU 目標值的簡化邏輯，附逐步引導。
 - PFD、ND、E/WD、SD、MCDU 自行繪製；沒有模擬的數值顯示琥珀色 XX。
 - 松山機場窗外場景：真實高度資料的山形、日夜變化、晴雲雨霧。
 - 預錄的塔台示範與中英字幕。
 - 內建幀率測試，可在自己的手機上量測。
 
-引擎、自動駕駛、FMGS 與飛行尚未實作，詳見[操作說明書](docs/MANUAL.zh-TW.md)。
+加推力、後推、滑行、自動駕駛、FMGS 與飛行尚未實作，詳見[操作說明書](docs/MANUAL.zh-TW.md)。
 
 ## 在本機執行
 
@@ -32,16 +36,18 @@
 | app.mjs | 啟動與串接 |
 | ui.mjs、guide.mjs | 介面元件、設定儲存；燈號文字與逐步引導 |
 | sim.mjs | 飛機系統狀態，唯一的狀態來源 |
-| viewer.mjs、performance.mjs | 渲染生命週期；畫質分級、60 幀上限、動態解析度、幀率測試 |
+| viewer*.mjs、performance.mjs | 渲染生命週期；畫質分級、60 幀上限、動態解析度、幀率測試 |
 | views.mjs、look.mjs、look-logic.mjs | 固定視角；從座位上轉頭與縮放 |
 | interaction.mjs | 3D 控制器點選 |
 | displays.mjs、displays-logic.mjs | 航電畫面 |
 | feedback.mjs、feedback-logic.mjs | 按鍵動畫、燈號、背光、震動 |
 | materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |
-| environment.mjs、environment-logic.mjs | 窗外場景、時間與天氣 |
+| environment*.mjs | 窗外場景、時間與天氣 |
+| outside.mjs、aircraft*.mjs、ground*.mjs | 機外場景、全機外型、地勤 |
+| download*.mjs、store.mjs、code.mjs、parts-status.mjs | 下載：續傳、重試、校驗；進度與診斷清單 |
 | audio.mjs、atc.mjs | 音效；塔台示範 |
 
-`scripts/` 內是離線產生素材的程式，網站本身不需要執行它們。
+完整的模組表與「如何新增控制器、視角、系統、地勤服務」見[架構指南](docs/ARCHITECTURE.zh-TW.md)。`scripts/` 內是離線產生素材的程式，網站本身不需要執行它們。
 
 ## 驗證
 
@@ -49,8 +55,8 @@
     node --test tests/*.test.mjs
     bash scripts/verify-assets.sh
 
-瀏覽器測試需要 Playwright 與 Chrome：先啟動上面的伺服器，再執行 `node tests/browser-smoke.mjs`。它使用軟體渲染，能驗證載入、點選與版面，**不能證明手機幀率**。
+瀏覽器測試需要 Playwright 與 Chrome：先啟動上面的伺服器，再執行 `tests/browser-*.mjs`。它們使用軟體渲染，能驗證載入、點選與版面，**不能證明手機幀率**。
 
 ## 授權
 
-專案程式與模型資產為 GPL-2.0-only／GPL-2.0，完整對應來源隨網站提供。其他素材見[授權與來源審查](docs/LICENSE-REVIEW.zh-TW.md)，事實依據見[參考資料](docs/REFERENCES.zh-TW.md)，後續規劃見[交付門檻](docs/ROADMAP.zh-TW.md)。
+專案程式與模型資產為 GPL-2.0-only／GPL-2.0，完整對應來源隨網站提供。其他素材見[授權與來源審查](docs/LICENSE-REVIEW.zh-TW.md)，事實依據見[參考資料](docs/REFERENCES.zh-TW.md)，程式架構與維護方式見[架構指南](docs/ARCHITECTURE.zh-TW.md)，後續規劃見[交付門檻](docs/ROADMAP.zh-TW.md)。
