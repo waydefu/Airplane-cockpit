@@ -1,0 +1,17 @@
+{
+ "version": 1,
+ "modelHash": "32b4022438db6adfc3a3ff37e09f6bb5e17a6480cc5b91d2b6b90f0effcdcfe5",
+ "size": 64,
+ "levels": 6,
+ "bytes": 131040,
+ "cabin": 0.31574,
+ "samples": 9,
+ "eye": [
+  0.12,
+  0.52,
+  0
+ ],
+ "sha256": "559bd7d9e33744b69f26fc52d1a5fae910762b79c4b238c70a99aa92079cdb50",
+ "source": "Ray traced by scripts/build-surface-detail.mjs from cockpit.opt.glb and cockpit.glb (FlightGear A320-family, GPL-2.0)",
+ "license": "GPL-2.0-only"
+}

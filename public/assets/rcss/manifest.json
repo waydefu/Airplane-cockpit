@@ -1,0 +1,140 @@
+{
+ "generator": "scripts/build-terrain.mjs",
+ "elevationSources": [
+  "srtm/N25E121.tif",
+  "gmted/10N120E_20101117_gmted_mea075.tif",
+  "srtm/N24E121.tif",
+  "etopo1/ETOPO1_Bed_g.tif",
+  "srtm/N25E122.tif",
+  "srtm/N24E120.tif"
+ ],
+ "draft": false,
+ "stand": {
+  "icao": "RCSS",
+  "trueHeadingDeg": 150,
+  "magneticVariationWest": 5,
+  "elevationFt": 18,
+  "runwayBearing": 92,
+  "runwayLength": 2605,
+  "runwayWidth": 60,
+  "runwayCentre": {
+   "lat": 25.06959,
+   "lon": 121.55252
+  },
+  "along": 60,
+  "right": 300,
+  "groundY": -4,
+  "eyeHeight": 4.6
+ },
+ "textures": {
+  "pano-color": {
+   "width": 8192,
+   "height": 384,
+   "format": "ETC1S",
+   "bytes": 312391,
+   "gpuBytes": 4194832
+  },
+  "pano-light": {
+   "width": 8192,
+   "height": 384,
+   "format": "UASTC",
+   "bytes": 1323775,
+   "gpuBytes": 4194832
+  },
+  "pano-night": {
+   "width": 8192,
+   "height": 384,
+   "format": "ETC1S",
+   "bytes": 286275,
+   "gpuBytes": 4194832
+  },
+  "ground-color": {
+   "width": 8192,
+   "height": 1024,
+   "format": "ETC1S",
+   "bytes": 1936835,
+   "gpuBytes": 11184912
+  },
+  "ground-light": {
+   "width": 4096,
+   "height": 512,
+   "format": "UASTC",
+   "bytes": 1399257,
+   "gpuBytes": 2796304
+  },
+  "ground-night": {
+   "width": 2048,
+   "height": 512,
+   "format": "ETC1S",
+   "bytes": 86795,
+   "gpuBytes": 699080
+  },
+  "mirror": {
+   "width": 2048,
+   "height": 128,
+   "format": "ETC1S",
+   "bytes": 38034,
+   "gpuBytes": 349712
+  },
+  "clouds-fair": {
+   "width": 4096,
+   "height": 512,
+   "format": "UASTC",
+   "bytes": 965424,
+   "gpuBytes": 2796304
+  },
+  "clouds-broken": {
+   "width": 4096,
+   "height": 512,
+   "format": "UASTC",
+   "bytes": 1121479,
+   "gpuBytes": 2796304
+  },
+  "airport-color": {
+   "width": 2048,
+   "height": 1152,
+   "format": "ETC1S",
+   "bytes": 317999,
+   "gpuBytes": 3145872
+  },
+  "airport-night": {
+   "width": 2048,
+   "height": 1152,
+   "format": "ETC1S",
+   "bytes": 69381,
+   "gpuBytes": 1572936
+  },
+  "aircraft-color": {
+   "width": 2048,
+   "height": 2560,
+   "format": "ETC1S",
+   "bytes": 469157,
+   "gpuBytes": 6990560
+  },
+  "aircraft-night": {
+   "width": 1024,
+   "height": 1280,
+   "format": "ETC1S",
+   "bytes": 7599,
+   "gpuBytes": 873840
+  }
+ },
+ "files": {
+  "aircraft-color.ktx2": 469157,
+  "aircraft-night.ktx2": 7599,
+  "airport-color.ktx2": 317999,
+  "airport-night.ktx2": 69381,
+  "airport.bin.gz": 1193965,
+  "clouds-broken.ktx2": 1121479,
+  "clouds-fair.ktx2": 965424,
+  "ground-color.ktx2": 1936835,
+  "ground-light.ktx2": 1399257,
+  "ground-night.ktx2": 86795,
+  "mirror.ktx2": 38034,
+  "pano-color.ktx2": 312391,
+  "pano-light.ktx2": 1323775,
+  "pano-night.ktx2": 286275
+ },
+ "downloadBytes": 9528366,
+ "textureBytes": 45790320
+}

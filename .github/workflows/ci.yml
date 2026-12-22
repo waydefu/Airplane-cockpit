@@ -13,7 +13,7 @@ jobs:
       - name: Check JavaScript syntax and ground-system behavior
         run: |
           for file in src/*.mjs; do node --check "$file"; done
-          node --test tests/sim.test.mjs
+          node --test tests/*.test.mjs
       - name: Check manual, attribution, and paired model source
         shell: bash
         run: |

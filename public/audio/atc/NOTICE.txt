@@ -1,0 +1,26 @@
+無線電通話示範：來源與授權 / Radio demonstration: sources and licences
+
+這些音檔是預錄的腳本示範，不是真實塔台通話，也不是錄音資料。呼號 DEMOAIR 320、航路許可、
+高度、應答機碼與氣象數值皆為虛構，不可用於航行。未列出任何真實頻率。
+These clips are a scripted demonstration, not real ATC and not recordings of it. The call sign,
+clearance, altitude, squawk and weather values are invented. No real frequency is given.
+
+Script text and audio: GPL-2.0-only, as the rest of this project. The full source is in this repository:
+the script is src/atc.mjs (SCENARIOS) and the renderer is scripts/build-atc.mjs.
+
+Speech was synthesised with Piper (piper-tts 1.9.2, GPL-3.0-or-later, https://pypi.org/project/piper-tts/).
+Piper was only used as a tool; none of its code or voice models is distributed here.
+Radio colour, noise and squelch were generated with ffmpeg. No third-party recording is included.
+
+Voices, from https://huggingface.co/rhasspy/piper-voices (revision 97f2183611472245675bc257b5849a85ad0e853e).
+Dataset licences as stated in each MODEL_CARD, read on 2026-12-22:
+
+  role       voice               dataset                                    licence        training
+  ATIS       ljspeech (high)     https://keithito.com/LJ-Speech-Dataset/    public domain  from scratch
+  delivery   cori (high)         https://librivox.org                       public domain  from scratch
+  ground     kristin (medium)    https://librivox.org                       public domain  from scratch
+  tower      john (medium)       https://librivox.org                       public domain  fine-tuned from kristin
+  pilot      joe (medium)        https://github.com/OHF-Voice/voice-datasets  CC0          fine-tuned from rdh (CC0)
+
+Phraseology was checked against ICAO Doc 4444 (PANS-ATM) chapter 12 and UK CAA CAP 413 edition 24.
+Checksums and measured durations are in atc.json.

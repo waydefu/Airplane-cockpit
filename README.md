@@ -1,66 +1,55 @@
-# Airplane-cockpit — Airbus A320neo 3D Flight Deck
+# Airplane-cockpit：A320neo 3D 駕駛艙
 
-以繁體中文操作說明書作為網站入口的 A320neo 駕駛艙原型。
+在手機或電腦瀏覽器裡坐進 A320neo 機長席，停在松山機場，替飛機接上電源。介面為繁體中文。
 
-**警告：** 本專案為地面操作展示，不是完整飛行模擬器、原廠操作手冊或真實航空訓練設備。
+網站：https://waydefu.github.io/Airplane-cockpit/
 
-## 啟動
+**這是地面展示，不是完整飛行模擬器、原廠操作手冊或航空訓練設備。**
 
-本專案為靜態網站，不需 npm 建置。請在專案目錄執行：
+## 功能
+
+- 3D 駕駛艙：九個視角，可直接點按 3D 面板上的開關與旋鈕，有按壓動畫、燈號、聲音與震動。
+- 電力、APU、ADIRS、FCU 目標值與座艙燈光的簡化邏輯，附逐步引導。
+- PFD、ND、E/WD、SD、MCDU 自行繪製；沒有模擬的數值顯示琥珀色 XX。
+- 松山機場窗外場景：真實高度資料的山形、日夜變化、晴雲雨霧。
+- 預錄的塔台示範與中英字幕。
+- 內建幀率測試，可在自己的手機上量測。
+
+引擎、自動駕駛、FMGS 與飛行尚未實作，詳見[操作說明書](docs/MANUAL.zh-TW.md)。
+
+## 在本機執行
+
+靜態網站，不需建置：
 
     python3 -m http.server 8000
 
-然後開啟 http://localhost:8000/ 。每次進入網站，會先出現繁體中文操作指南；按「我已閱讀，進入駕駛艙」後，才開始載入 3D 模型。
+開啟 http://localhost:8000/ 。Three.js 與貼圖解碼器由固定版本的 CDN 載入，因此需要網路。
 
-## 已規劃功能
+## 程式架構
 
-- FlightGear 衍生的 GPL-2.0 A320neo 駕駛艙模型，九種鏡頭預設（含電力、APU、FCU 近景）與自由視角。
-- 可選取部分 3D 控制器；右側面板提供 BAT、EXT PWR、APU、FCU 的獨立簡化示意操作。
-- PFD、ND、ECAM、MCDU 若能正確識別顯示器網格，會映射到簡化的動態螢幕；並非完整航電。
-- 支援手機觸控、桌面滑鼠與 WebGL 渲染；尚未完成裝置效能測試。
-- 明確標示尚未實作的 AP1、引擎、完整 FMGS、自動駕駛、飛行物理及真實程序。
+| 檔案（src/） | 負責 |
+| --- | --- |
+| app.mjs | 啟動與串接 |
+| ui.mjs、guide.mjs | 介面元件、設定儲存；燈號文字與逐步引導 |
+| sim.mjs | 飛機系統狀態，唯一的狀態來源 |
+| viewer.mjs、performance.mjs | 渲染生命週期；畫質分級、60 幀上限、動態解析度、幀率測試 |
+| views.mjs、interaction.mjs | 鏡頭；3D 控制器點選 |
+| displays.mjs、displays-logic.mjs | 航電畫面 |
+| feedback.mjs、feedback-logic.mjs | 按鍵動畫、燈號、背光、震動 |
+| materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |
+| environment.mjs、environment-logic.mjs | 窗外場景、時間與天氣 |
+| audio.mjs、atc.mjs | 音效；塔台示範 |
 
-## 模型資產
+`scripts/` 內是離線產生素材的程式，網站本身不需要執行它們。
 
-優先使用本專案 public/assets/a320/cockpit.glb。功能分支包含 GitHub Actions 資產匯入流程，下載固定上游版本並逐檔驗證 Git blob 雜湊，連同對應來源檔、GPL 授權全文及修改聲明提交。正式網站僅使用本地經校驗資產，不使用外部模型備援；資產缺失會阻止 CI／部署。
+## 驗證
 
-上游：
+    for file in src/*.mjs; do node --check "$file"; done
+    node --test tests/*.test.mjs
+    bash scripts/verify-assets.sh
 
-- FlightGear A320-family（GPL-2.0）：https://github.com/legoboyvdlp/A320-family
-- 轉換後的 GPLv2 資產來源：https://github.com/radebit/flight-simulator/tree/b2afd173081aea5db00031baa1003aa7c46a789a/public/models/a320
-- FlightGear 原始模型版本：fec1ecba767c8fffd145337b27012e89c01e3ade
+瀏覽器測試需要 Playwright 與 Chrome：先啟動上面的伺服器，再執行 `node tests/browser-smoke.mjs`。它使用軟體渲染，能驗證載入、點選與版面，**不能證明手機幀率**。
 
-**沒有複製** radebit/flight-simulator 未明確授權的網站原始碼，亦沒有混入 FlyByWire 與 OpenA3XX 的 GPL-3.0 程式碼。
+## 授權
 
-本專案新撰寫的程式採 GPL-2.0-only；Three.js 透過固定版本 CDN 提供，原授權 MIT。
-
-## 自動驗證
-
-    node --check src/app.mjs
-    node --check src/sim.mjs
-    node --test tests/sim.test.mjs
-
-這些測試不代表模型已完成下載、3D 互動或實機效能驗收。
-
-## 未合併草稿的公開驗收
-
-GitHub Pages 需要在倉庫 Settings → Pages 由管理者開啟。由於 PR #1 在 Draft 階段，**不應直接合併到 main 來測試**。
-
-管理者可選 **Source: Deploy from a branch**，Branch: **feature/a320-open-source-cockpit-zh-manual**，Folder: **/(root)**，儲存後先以 https://waydefu.github.io/Airplane-cockpit/ 驗收：
-
-1. 進站先讀繁中說明，按進入；
-2. 網頁實際載入本倉庫 GPL-2.0 GLB；
-3. 機長席及頂板可切換視角並點擊控制器；
-4. 透過底部抽屜接通 BAT、EXT PWR，操作 FCU；
-5. 在 393 × 873 手機直向確認控制面板預設隱藏；再測實機觸控與 FPS。
-
-驗收完成、PR 合併至 main 後再把 Pages Source 改為 GitHub Actions（本倉庫已提供 pages.yml），由 main 部署正式版本。**GitHub Pages 回傳 404 時不得宣稱已公開交付。**
-
-## GitHub Pages
-
-合併功能分支後，從 GitHub Settings → Pages 將 Source 設為 GitHub Actions。已提供網站部署工作流程，正式網址仍以成功部署後顯示為準。
-
-說明文件：
-
-- [繁中操作說明書](docs/MANUAL.zh-TW.md)
-- [授權與來源審查](docs/LICENSE-REVIEW.zh-TW.md)
+專案程式與模型資產為 GPL-2.0-only／GPL-2.0，完整對應來源隨網站提供。其他素材見[授權與來源審查](docs/LICENSE-REVIEW.zh-TW.md)，事實依據見[參考資料](docs/REFERENCES.zh-TW.md)，後續規劃見[交付門檻](docs/ROADMAP.zh-TW.md)。

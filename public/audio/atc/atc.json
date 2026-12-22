@@ -1,0 +1,196 @@
+{
+ "notice": "預錄腳本示範，非真實塔台通話；呼號、許可、應答機碼與氣象數值皆為虛構，不可用於航行。",
+ "voicesRevision": "97f2183611472245675bc257b5849a85ad0e853e",
+ "voices": {
+  "atis": "en_US-ljspeech-high",
+  "delivery": "en_GB-cori-high",
+  "ground": "en_US-kristin-medium",
+  "tower": "en_US-john-medium",
+  "pilot": "en_US-joe-medium"
+ },
+ "clips": {
+  "atis-clear": {
+   "duration": 21.584,
+   "cues": [
+    0,
+    4.82,
+    10.902,
+    12.497,
+    18.253
+   ],
+   "bytes": 65196,
+   "sha256": "49b22194ee30f1b80b7277230204210869a83c4c5c82e8ce25db58e25803422c"
+  },
+  "atis-cloudy": {
+   "duration": 24.686,
+   "cues": [
+    0,
+    4.974,
+    10.761,
+    15.605,
+    21.443
+   ],
+   "bytes": 74484,
+   "sha256": "e06e61047195d9f59382f7740c673b4ea4c6e09edcc51e164680c00cac2685ac"
+  },
+  "atis-rain": {
+   "duration": 25.607,
+   "cues": [
+    0,
+    5.06,
+    10.745,
+    16.519,
+    22.379
+   ],
+   "bytes": 77292,
+   "sha256": "4cd6644b913a4b50b2132477fa8bf0425c3926a58a81c1b2d28c8d65aaefefbd"
+  },
+  "atis-fog": {
+   "duration": 25.763,
+   "cues": [
+    0,
+    5.085,
+    10.934,
+    14.106,
+    16.821,
+    22.577
+   ],
+   "bytes": 77724,
+   "sha256": "776167c027bc162a4a10b961e58079a3fbcba1675175bffb7fa964e02e653e24"
+  },
+  "radio-check-1": {
+   "duration": 4,
+   "cues": [
+    0
+   ],
+   "bytes": 12492,
+   "sha256": "c67788c2e0bbfc22a543edf31ae110cd1cf06baea42dffd81c752cfe38b72d8b"
+  },
+  "radio-check-2": {
+   "duration": 5.249,
+   "cues": [
+    0
+   ],
+   "bytes": 16164,
+   "sha256": "d297bb3dbf5320dca8791142e18234d09e87dfb17cd59ec4db21b158480f3ed5"
+  },
+  "radio-check-3": {
+   "duration": 3.433,
+   "cues": [
+    0
+   ],
+   "bytes": 10764,
+   "sha256": "52cfd59b9830562b3942ee68622863309f97edac50577e08c4b1a9d7506ce74f"
+  },
+  "clearance-1": {
+   "duration": 6.888,
+   "cues": [
+    0
+   ],
+   "bytes": 21132,
+   "sha256": "4872b3a77528fae6219af2d76af4c25ce9ff64be208db7a6af558049c0fd5f1a"
+  },
+  "clearance-2": {
+   "duration": 8.672,
+   "cues": [
+    0,
+    5.439
+   ],
+   "bytes": 26424,
+   "sha256": "3d862cebc54b0748e7d6483f6bddee7ebc4f2946170eb214817d38c71a315d64"
+  },
+  "clearance-3": {
+   "duration": 8.499,
+   "cues": [
+    0,
+    3.539
+   ],
+   "bytes": 25992,
+   "sha256": "c24013b4f71da618dfcd31a02c30529d4bc56e37a6d386055f670444e1f92fae"
+  },
+  "clearance-4": {
+   "duration": 5.871,
+   "cues": [
+    0
+   ],
+   "bytes": 18108,
+   "sha256": "a1ab5d042054c6c1c7c5e9347dd54f9d763637cbd71c273a64919ec8f3124bee"
+  },
+  "clearance-5": {
+   "duration": 4.173,
+   "cues": [
+    0
+   ],
+   "bytes": 12924,
+   "sha256": "3746ddc6b7fde629328c07a99928befa994c6d578967fe0a482e545c52b52dd6"
+  },
+  "startup-hold-1": {
+   "duration": 8.457,
+   "cues": [
+    0
+   ],
+   "bytes": 25776,
+   "sha256": "7b1303fb0c62fe4d44571194e890a86e6fd65a0f692805657e909c5e8e72b149"
+  },
+  "startup-hold-2": {
+   "duration": 7.952,
+   "cues": [
+    0,
+    5.397
+   ],
+   "bytes": 24264,
+   "sha256": "934607234ba304e55858142c7b8ddb01ef5535ea15ac6659e8e049f00eab118d"
+  },
+  "startup-hold-3": {
+   "duration": 3.427,
+   "cues": [
+    0
+   ],
+   "bytes": 10764,
+   "sha256": "d5b453e71cd835f81a1685bbdc5c4770fc8602f8f2a6051dc0fd8337af5f6947"
+  },
+  "ground-info-1": {
+   "duration": 5.044,
+   "cues": [
+    0
+   ],
+   "bytes": 15624,
+   "sha256": "3a99399d3d32755ffeb064603dd61573039ad057ee6cdf116d48776c99bd5531"
+  },
+  "ground-info-2": {
+   "duration": 12.267,
+   "cues": [
+    0,
+    8.611
+   ],
+   "bytes": 37224,
+   "sha256": "62051e7027c674864b2f5f421a29aa11092c60d4e8a33a6d4f38799df9b198c9"
+  },
+  "ground-info-3": {
+   "duration": 5.197,
+   "cues": [
+    0
+   ],
+   "bytes": 16056,
+   "sha256": "52a0b357de53592afb222055767e052b181c1a50c81dc515fe6b473e5ae7bc2c"
+  },
+  "tower-birds": {
+   "duration": 8.464,
+   "cues": [
+    0,
+    6.496
+   ],
+   "bytes": 25884,
+   "sha256": "e15856e542f7be54031588c0af1abc8028ca38686246c71ec78d309ce767a562"
+  },
+  "tower-lvp": {
+   "duration": 7.251,
+   "cues": [
+    0,
+    5.408
+   ],
+   "bytes": 22212,
+   "sha256": "3571f6afd07b13a48a41a4951039d36b1414d4ae7387478094fa8318273912ba"
+  }
+ }
+}

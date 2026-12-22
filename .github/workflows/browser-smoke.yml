@@ -14,7 +14,7 @@ jobs:
           node-version: '22'
       - name: Confirm model and source are present
         run: |
-          test -s public/assets/a320/cockpit.glb
+          test -s public/assets/a320/cockpit.opt.glb
           test -s public/assets/a320/flightgear-source.tar.gz
       - name: Install browser automation
         run: npm install --no-save --no-package-lock playwright@1.57.0
@@ -32,4 +32,5 @@ jobs:
           path: |
             a320-browser-smoke.png
             a320-mobile-portrait.png
+            a320-mobile-landscape.png
           if-no-files-found: ignore

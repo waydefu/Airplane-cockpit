@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-2.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import zlib from "node:zlib";
+import {createHash} from "node:crypto";
+import * as M from "../src/materials-logic.mjs";
+
+const copy=(out,count,stride,from)=>out.set(from.subarray(1,1+count*stride)); // stand-in codec: one header byte
+const packed=data=>Uint8Array.from([160,...data]);
+function sidecar(){
+  const a=Uint8Array.from({length:12},(_,i)=>i),b=Uint8Array.from({length:12},(_,i)=>100+i),A=packed(a),B=packed(b);
+  return {a,b,bytes:Uint8Array.from([...A,...B]),json:{modelHash:"abc",meshes:[{name:"static:0",primitive:0,count:3,surfaceA:[0,13],surfaceB:[13,13]}]}};
+}
+test("sidecar: reads ranges in every accepted spelling",()=>{
+  const s=sidecar(),read=json=>M.readSidecar(json,s.bytes,"abc",copy).get("static:0|0");
+  assert.deepEqual(read(s.json),{count:3,a:s.a,b:s.b});
+  const object={...s.json,meshes:[{name:"static:0",count:3,attributes:{surfaceA:{byteOffset:0,byteLength:13},surfaceB:{offset:13,length:13}}}]};
+  assert.deepEqual(read(object),{count:3,a:s.a,b:s.b});
+  const mixed=new Uint8Array(24);for(let i=0;i<3;i++){mixed.set(s.a.subarray(i*4,i*4+4),i*8);mixed.set(s.b.subarray(i*4,i*4+4),i*8+4);}
+  const one=M.readSidecar({modelHash:"abc",encoding:"raw",meshes:[{name:"x",primitive:1,count:3,surface:[0,24]}]},mixed,"abc",copy).get("x|1");
+  assert.deepEqual(one,{count:3,a:s.a,b:s.b});
+  // A packed stream can happen to be exactly as long as its content and must still be decoded.
+  const same=(out,count,stride,from)=>out.set(from.map(x=>x^255)),flip=Uint8Array.from([...s.a,...s.b],x=>x^255);
+  const equal=M.readSidecar({modelHash:"abc",meshes:[{name:"y",count:3,surfaceA:[0,12],surfaceB:[12,12]}]},flip,"abc",same).get("y|0");
+  assert.deepEqual(equal,{count:3,a:s.a,b:s.b});
+});
+test("sidecar: refuses another model, damage and nonsense",()=>{
+  const s=sidecar();
+  assert.equal(M.readSidecar(s.json,s.bytes,"other",copy),null);
+  assert.equal(M.readSidecar(s.json,s.bytes,undefined,copy),null);
+  assert.equal(M.readSidecar({...s.json,modelHash:undefined},s.bytes,undefined,copy),null);
+  assert.equal(M.readSidecar(s.json,s.bytes.subarray(0,20),"abc",copy),null);
+  assert.ok(M.readSidecar({...s.json,bytes:s.bytes.length},s.bytes,"abc",copy));
+  assert.equal(M.readSidecar({...s.json,bytes:s.bytes.length+1},s.bytes,"abc",copy),null,"recorded length");
+  assert.equal(M.readSidecar(s.json,s.bytes,"abc",()=>{throw new Error("bad stream");}),null);
+  assert.equal(M.readSidecar(null,s.bytes,"abc",copy),null);
+  assert.equal(M.readSidecar({modelHash:"abc",meshes:[{name:"x",count:1e9,surfaceA:[0,1],surfaceB:[0,1]}]},s.bytes,"abc",copy),null);
+});
+test("room cube: slices exactly",()=>{
+  const bytes=new Uint8Array(M.ROOM_BYTES),levels=M.sliceRoom(bytes);
+  assert.equal(levels.length,M.ROOM_LEVELS);
+  levels.forEach((faces,l)=>{assert.equal(faces.length,6);for(const f of faces)assert.equal(f.length,4*(M.ROOM_SIZE>>l)**2);});
+  assert.throws(()=>M.sliceRoom(bytes.subarray(4)));
+  assert.equal(M.roomRoughness(M.ROOM_LEVELS-1),1);
+});
+test("detail tiles: repeatable, seamless, neutral when far away",()=>{
+  for(let i=0;i<M.DETAIL_LAYERS;i++){
+    const l=M.detailLayer(i,64);
+    assert.deepEqual(l[0],M.detailLayer(i,64)[0]);
+    assert.equal(l.length,7);assert.equal(l.at(-1).length,4);
+    const [x,y,cavity]=l.at(-1);
+    assert.ok(Math.abs(x-127.5)<3&&Math.abs(y-127.5)<3,"layer "+i+" must average to a flat normal, got "+[x,y]);
+    assert.ok(Math.abs(cavity-127.5)<8,"layer "+i+" must not tint distant surfaces, got "+cavity);
+    // the step across the border is no larger than steps inside
+    let inside=0,border=0;
+    for(let r=0;r<64;r++){border+=Math.abs(l[0][(r*64+63)*4+2]-l[0][r*64*4+2]);for(let c=0;c<63;c++)inside+=Math.abs(l[0][(r*64+c)*4+2]-l[0][(r*64+c+1)*4+2])/63;}
+    assert.ok(border<=inside*1.8+8,"seam in layer "+i+": "+border+" against "+inside);
+    // lost slope comes back as roughness
+    const mean=d=>{let s=0;for(let k=3;k<d.length;k+=4)s+=d[k];return s/(d.length/4);};
+    assert.ok(mean(l.at(-1))>=mean(l[0])-1);
+  }
+  const all=M.detailLevels([M.detailLayer(0,8),M.detailLayer(1,8)]);
+  assert.deepEqual(all.map(d=>d.length),[512,128,32,8]);
+  assert.equal(M.CLASS_USE.length,7);for(const [layer] of M.CLASS_USE)assert.ok(layer>=0&&layer<M.DETAIL_LAYERS);
+});
+test("light: follows day, night and lamps without surprises",()=>{
+  const day=M.computeLight({sunDirection:[-.07,1,-.04],sunColor:[1,.95,.88],sunIntensity:3.1,skyColor:[.72,.84,1],groundColor:[.34,.33,.31],skyIntensity:2.5});
+  const night=M.computeLight({sunDirection:[-1,.2,0],sunColor:[.6,.7,1],sunIntensity:.05,skyColor:[.17,.21,.34],groundColor:[.05,.05,.06],skyIntensity:.22,night:true});
+  for(const l of [day,night,M.computeLight(),M.computeLight({})])for(const v of Object.values(l))for(const x of [].concat(v))assert.ok(Number.isFinite(x)&&(v===l.direction||x>=0));
+  assert.ok(day.sky[1]>night.sky[1]*20);assert.ok(day.toe>night.toe*5,"no toe at night");
+  assert.ok(day.sky[2]/day.sky[0]<1.15,"skylight must stay close to white");
+  const dome=M.computeLight({skyIntensity:0,sunIntensity:0,night:true,dome:1});
+  assert.ok(dome.room[1]>night.room[1]&&dome.cabin[1]>0);
+  assert.equal(Math.hypot(...M.computeLight({sunDirection:[3,4,0]}).direction),1);
+  const out=M.createLight();assert.equal(M.computeLight({},out),out,"must reuse its result");
+});
+test("light: never starts black, so a missing environment.mjs cannot hide the flight deck",()=>{
+  const l=M.computeLight({});for(const k of ["sky","ground","sun","cabin","room"])assert.ok(l[k].every(x=>x>.02),k);
+  const code=fs.readFileSync(new URL("../src/materials.mjs",import.meta.url),"utf8");
+  assert.match(code,/light=computeLight\(\{\}\)/);assert.doesNotMatch(code,/light=createLight\(\)/);
+});
+test("light: the day passes without jumps",()=>{
+  let last=null;
+  for(let h=6;h<=18;h+=.1){
+    const e=Math.sin((h-6)/12*Math.PI)*1.3+.12,l=M.computeLight({sunDirection:[.3,Math.sin(e),-Math.cos(e)],sunIntensity:3.1,skyIntensity:2.5});
+    if(last)assert.ok(Math.abs(l.sky[1]/last-1)<.06,"at "+h.toFixed(1)+" h: "+l.sky[1]/last);last=l.sky[1];
+  }
+  const by=sun=>M.computeLight({sunDirection:[-.07,1,-.04],sunIntensity:sun,skyIntensity:2.4}).sky[1];
+  for(let i=0;i<3;i+=.1)assert.ok(Math.abs(by(i+.1)/by(i)-1)<.08);
+});
+test("paint correction and class share one byte",()=>{
+  for(let c=0;c<=6;c++)for(const paint of [.4,1,1.3,2.26]){const b=M.packClass(c,paint),u=M.unpackClass(b);assert.ok(b>=0&&b<256);assert.equal(u.detail,c);assert.ok(Math.abs(u.paint-paint)<=M.PAINT_STEP/2+1e-9);}
+  assert.equal(M.unpackClass(M.packClass(3)).paint,1);assert.ok(M.packClass(6,99)<256);
+});
+test("sun map: covers every window from every side and keeps depth in order",()=>{
+  const clip=(m,p)=>[0,1,2].map(r=>m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2]+m[12+r]);
+  for(const d of [[-.07,.997,-.04],[.74,.15,-.65],[-.3,.57,.76],[0,1,0],[1,0,0],[0,0,1]]){
+    const l=Math.hypot(...d),u=d.map(x=>x/l),m=M.sunMatrix(u);assert.ok(m.every(Number.isFinite));
+    for(const w of M.WINDOWS)for(const [x,y,z] of w)for(const s of [1,-1]){
+      const c=clip(m,[x,y,z*s]);assert.ok(Math.abs(c[0])<=1&&Math.abs(c[1])<=1&&Math.abs(c[2])<=1,"window corner "+c);
+      const e=clip(m,[x+u[0]*.1,y+u[1]*.1,z*s+u[2]*.1]);
+      assert.ok(Math.abs(e[0]-c[0])<1e-5&&Math.abs(e[1]-c[1])<1e-5,"along the beam the place stays");assert.ok(e[2]<c[2],"nearer to the sun is nearer");
+    }
+    for(const r of [0,1])assert.ok(2/Math.hypot(m[r],m[4+r],m[8+r])/M.SUN_MAP<.0036,"texel size");
+  }
+});
+test("tone curve: rises steadily, never reaches white, keeps sunlit legends readable",()=>{
+  const knee=Number(/max\(q-([\d.]+),0/.exec(M.TONE_GLSL)[1]),span=Number(/x\/\(x\+([\d.]+)\)/.exec(M.TONE_GLSL)[1]);assert.ok(Math.abs(knee+span-1)<1e-9,"starts with slope 1");
+  const tone=c=>{const p=c+1e-5,q=p*p/(p+M.LIGHT.toe),x=Math.max(q-knee,0);return Math.min(q,knee)+span*x/(x+span);};
+  let last=-1;for(let c=0;c<20;c+=.01){const t=tone(c);assert.ok(t>last&&t<1);last=t;}
+});
+test("shaders: texture samples stay inside the budget",()=>{
+  const sampled=(text,detail)=>{ // resolves the #ifdef blocks used here
+    const keep=[true];let n=0;
+    for(const line of text.split("\n")){
+      if(/^#ifdef SF_DETAIL/.test(line))keep.push(keep.at(-1)&&detail);
+      else if(/^#if/.test(line))keep.push(keep.at(-1));
+      else if(/^#else/.test(line)){const now=keep.pop();keep.push(keep.at(-1)&&!now);}
+      else if(/^#endif/.test(line))keep.pop();
+      else if(keep.at(-1))n+=(line.match(/\btexture(?:Lod)?\(/g)||[]).length;
+    }
+    assert.equal(keep.length,1);return n;
+  };
+  const text=M.FRAGMENT_ALBEDO+M.FRAGMENT_MAIN;
+  assert.equal(sampled(text,true),4);assert.equal(sampled(text,false),2);
+  assert.equal(sampled(M.SCREEN_FRAGMENT_MAIN,true),1);
+  assert.ok(!/\bfor\s*\(|\bpow\(/.test(text));
+  assert.match(text,/if\(sfNoL\*sfBeam>0\.\)sfBeam\*=textureLod\(uSfSunMap/,"the sun map is read only where a surface faces the sun");
+  // Whatever the fragment shader reads must be declared, and every uniform must exist in materials.mjs.
+  const code=fs.readFileSync(new URL("../src/materials.mjs",import.meta.url),"utf8"),all=M.VERTEX_PARS+M.VERTEX_MAIN+M.FRAGMENT_PARS+text+M.TONE_GLSL+M.SCREEN_FRAGMENT_PARS+M.SCREEN_FRAGMENT_MAIN;
+  for(const u of new Set(all.match(/\buSf\w+/g))){assert.ok(code.includes(u+":"),u+" has a value");assert.match(all,new RegExp("uniform[^;]*\\b"+u+"\\b"),u+" is declared");}
+  assert.ok(M.SCREEN_LIMIT<=.03,"reflections must not wash out the displays");
+});
+test("built files belong to the current model and to this code",t=>{
+  const base=new URL("../public/assets/a320/",import.meta.url),file=n=>new URL(n,base);
+  if(!fs.existsSync(file("surface-detail.json")))return t.skip("not built");
+  const info=JSON.parse(fs.readFileSync(file("surface-detail.json"))),packedRoom=fs.readFileSync(file("surface-detail.bin.gz"));
+  assert.equal(createHash("sha256").update(packedRoom).digest("hex"),info.sha256);
+  const levels=M.sliceRoom(new Uint8Array(zlib.gunzipSync(packedRoom)));assert.ok(info.samples>=9);
+  const mean=face=>{const d=levels[5][face];return d[0]+d[1];};assert.ok(mean(1)>4*mean(0),"windows ahead, wall behind"); // faces -x and +x
+  const model=JSON.parse(fs.readFileSync(file("cockpit.opt.json"))).sha256;
+  if(!model)return;
+  assert.equal(info.modelHash,model,"run scripts/build-surface-detail.mjs again");
+  if(fs.existsSync(file("cockpit.surface.json")))assert.equal(JSON.parse(fs.readFileSync(file("cockpit.surface.json"))).modelHash,model,"run scripts/bake-surface.mjs again");
+});

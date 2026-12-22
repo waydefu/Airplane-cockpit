@@ -22,8 +22,8 @@ jobs:
         run: |
           for file in src/*.mjs; do node --check "$file"; done
           bash scripts/verify-assets.sh
-          node --test tests/sim.test.mjs
-          test -s public/assets/a320/cockpit.glb
+          node --test tests/*.test.mjs
+          test -s public/assets/a320/cockpit.opt.glb
           test -s public/assets/a320/flightgear-source.tar.gz
           test -s public/assets/a320/LICENSE.txt
           test -s public/assets/a320/NOTICE.txt

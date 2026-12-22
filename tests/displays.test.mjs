@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-2.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import {initialState,operate,advance} from "../src/sim.mjs";
+import {KINDS,DISPLAY_SIZE,FO_SPLIT_SIZE,COLORS,displayBytes,syncInputs,displayModel,paintDisplay,canWrite,sdPage,acSource,clockText,apuN} from "../src/displays-logic.mjs";
+const scene={headingDeg:97.4,elevationFt:18,timeText:"14:32",icao:"RCSS"};
+const make=(o={})=>({...initialState(),scene,...o});
+const powered=(o={})=>make({externalPower:true,batteries:[true,true],...o});
+const nav=(o={})=>powered({ir:[true,true,true],fd:[true,true],...o});
+// A canvas context that accepts every call.
+const stub=()=>new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});
+function paint(kind,state,side="capt",hold=false){
+  const trace=[];paintDisplay(stub(),displayModel(kind,state,side,hold),DISPLAY_SIZE[kind],trace);
+  return {trace,all:trace.map(t=>t.text),has:(text,color)=>trace.some(t=>t.text===text&&(!color||t.color===color))};
+}
+test("without AC power every display is dark",()=>{
+  for(const s of [make(),make({batteries:[true,true]}),make({apuMaster:true,apuStarting:true,apuSeconds:4,batteries:[true,true]})])
+    for(const k of KINDS){assert.equal(displayModel(k,s).on,false);assert.equal(paint(k,s).trace.length,0);}
+});
+test("PFD and ND show red flags, no data and no targets while ADIRS is off",()=>{
+  const p=paint("PFD",powered({speed:211,altitude:7000,heading:123}));
+  for(const f of ["ATT","SPD","ALT","HDG"])assert.ok(p.has(f,COLORS.red),f);
+  for(const v of ["211","7000","123"])assert.ok(!p.has(v),v);
+  const n=paint("ND",powered());
+  assert.ok(n.has("HDG",COLORS.red));assert.ok(n.has("MAP NOT AVAIL",COLORS.red));assert.ok(!n.has("0"));
+});
+test("with ADIRS NAV the PFD shows the parked state, and FCU values only as cyan targets",()=>{
+  const s=nav({speed:211,altitude:7000,heading:300}),m=displayModel("PFD",s);
+  assert.deepEqual([m.airspeed,m.pitch,m.roll,m.altitude,m.heading,m.verticalSpeed],[30,0,0,18,97,0]);
+  const p=paint("PFD",s);
+  for(const v of ["211","7000","300"])assert.deepEqual(p.trace.filter(t=>t.text===v).map(t=>t.color),[COLORS.cyan],v);
+  assert.ok(!p.has("ATT"));assert.ok(p.has("1 FD 2"));
+  assert.ok(paint("PFD",nav({fd:[false,true]})).has("- FD 2"));
+});
+test("missing scene data gives flags instead of invented heading or altitude",()=>{
+  for(const sc of [undefined,{},{headingDeg:NaN,elevationFt:null}]){
+    const p=paint("PFD",nav({scene:sc}));
+    assert.ok(p.has("HDG",COLORS.red));assert.ok(p.has("ALT",COLORS.red));assert.ok(!p.has("ATT"));
+    assert.ok(paint("ND",nav({scene:sc})).has("HDG",COLORS.red));
+  }
+});
+test("captain and first officer sides follow their own ADIRS",()=>{
+  const s=powered({ir:[true,false,true]});
+  assert.equal(displayModel("PFD",s,"capt").flags.ATT,false);
+  assert.equal(displayModel("PFD",s,"fo").flags.ATT,true);
+});
+test("E/WD never shows engine numbers and lists only real memos",()=>{
+  const p=paint("EWD",nav({parkingBrake:true,seatbelts:true}));
+  assert.equal(p.trace.filter(t=>t.text==="XX"&&t.color===COLORS.amber).length,10);
+  assert.ok(p.all.every(t=>!/^\d/.test(t)),"no numeric readout");
+  for(const m of ["PARK BRK","SEAT BELTS"])assert.ok(p.has(m,COLORS.green));
+  assert.ok(!p.has("APU AVAIL"));assert.ok(!p.has("EXT PWR"),"not an E/WD memo");
+  const apu=powered({apuMaster:true,apuAvailable:true});
+  assert.ok(paint("EWD",apu).has("APU AVAIL",COLORS.green));
+  const bleed=paint("EWD",{...apu,apuBleed:true});
+  assert.ok(bleed.has("APU BLEED",COLORS.green));assert.ok(!bleed.has("APU AVAIL"),"BLEED replaces AVAIL");
+  assert.ok(!paint("EWD",nav({parkingBrake:false})).has("PARK BRK"));
+});
+test("SD: APU page from MASTER ON until AVAIL and again during run-down",()=>{
+  assert.equal(sdPage(powered()),"ELEC");
+  assert.equal(sdPage(powered({apuMaster:true})),"APU");
+  const down=powered({apuN:75});
+  assert.equal(sdPage(down),"APU");assert.equal(apuN(down),74);
+  assert.ok(paint("ECAM",down).has("停轉中（簡化模擬）"));
+  assert.ok(paint("ECAM",powered({apuMaster:true})).has("尚未按下 START"));
+});
+test("SD: ELEC after the start, source follows the simulation",()=>{
+  const start=powered({apuMaster:true,apuStarting:true,apuN:50.9});
+  assert.equal(sdPage(start),"APU");
+  assert.ok(paint("ECAM",start).has("50",COLORS.green));
+  assert.ok(!paint("ECAM",start).has("AVAIL"));
+  const done=powered({apuMaster:true,apuAvailable:true});
+  assert.equal(sdPage(done),"ELEC");assert.equal(sdPage(done,true),"APU");
+  assert.ok(paint("ECAM",done,"capt",true).has("AVAIL",COLORS.green));
+  assert.equal(acSource(done),"EXT");
+  assert.equal(acSource({...done,externalPower:false}),"APU");
+  assert.equal(displayModel("ECAM",{...done,externalPower:false}).apu.contactor,true);
+  assert.ok(paint("ECAM",powered({batteries:[true,false]})).has("OFF",COLORS.white));
+  assert.equal(displayModel("ECAM",{...done,externalPower:false,externalConnected:false}).ext,null);
+});
+test("MCDU says in Chinese that its functions are not implemented",()=>{
+  const p=paint("MCDU",powered({ir:[true,false,false]}));
+  assert.equal(p.all.filter(t=>t==="未實作").length,4);
+  assert.ok(p.has("NAV",COLORS.green));assert.ok(p.has("EXT PWR",COLORS.green));
+});
+test("every powered page carries the demo mark and uses only drawable characters",()=>{
+  const states=[powered(),nav(),nav({scene:{headingDeg:359.7,elevationFt:-40,timeText:"9:05"},altitude:49000,heading:0}),
+    powered({apuMaster:true,apuStarting:true,apuN:99.9}),make({apuMaster:true,apuAvailable:true,apuBleed:true}),powered({apuMaster:true,apuAvailable:true,apuGenerator:false})];
+  for(const s of states)for(const k of KINDS)for(const hold of [false,true]){
+    const p=paint(k,s,"capt",hold);
+    assert.ok(p.has("DEMO · NOT FOR FLIGHT"),k);
+    for(const t of p.all)assert.ok(canWrite(t)||/[\u4e00-\u9fff]/.test(t),k+": "+t);
+  }
+});
+test("repaint is requested exactly when the model changes",()=>{
+  // Walk through random operations; the input comparison must never miss a change of the model.
+  const ids=["BatteryBtn1","BatteryBtn2","ExtPwrBtn","APUMasterBtn","APUStartBtn","APUGenBtn","APUBleedBtn","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","BeaconLtSwtch","SeatBeltSwtch","ParkBrk","fd1","fd2","spd-sel","hdg_sel","alt-sel"];
+  let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)%2147483648)%n;
+  const s=make(),seen={};
+  for(let step=0;step<4000;step++){
+    const op=rnd(24);
+    if(op<18)operate(s,ids[op],rnd(2)?1:-1);
+    else if(op<20)advance(s,.7);
+    else if(op===20)s.scene={...s.scene,headingDeg:rnd(3600)/10};
+    else if(op===21)s.scene={...s.scene,elevationFt:rnd(300)};
+    else if(op===22)s.scene={...s.scene,timeText:rnd(24)+":"+String(rnd(60)).padStart(2,"0")};
+    else s.externalConnected=!!rnd(2);
+    for(const k of KINDS)for(const side of ["capt","fo"]){
+      const key=k+side,e=seen[key]||={buf:[],json:""},json=JSON.stringify(displayModel(k,s,side));
+      const changed=syncInputs(e.buf,k,s,side);
+      if(json!==e.json)assert.ok(changed,key+" missed a change at step "+step);
+      assert.equal(syncInputs(e.buf,k,s,side),false);
+      e.json=json;
+    }
+  }
+});
+test("things that are not visible do not cause a repaint",()=>{
+  const same=(kind,a,b)=>{const buf=[];syncInputs(buf,kind,a);return !syncInputs(buf,kind,b);};
+  assert.ok(same("PFD",powered({heading:10}),powered({heading:20})),"flagged PFD ignores the FCU");
+  assert.ok(same("PFD",nav(),nav({beacon:true,last:"x",scene:{...scene,timeText:"14:33",headingDeg:97.1}})));
+  assert.ok(same("ECAM",make(),make({batteries:[true,true]})),"dark SD");
+  const start=powered({apuMaster:true});operate(start,"APUStartBtn");let n=0;const buf=[];
+  while(start.apuStarting){if(syncInputs(buf,"ECAM",start))n++;advance(start,1/60);}
+  assert.ok(n>=45&&n<=50,"APU start repaints "+n);
+});
+test("texture budget: at most 10 MB, also with separate first officer screens",()=>{
+  const base=KINDS.reduce((n,k)=>n+displayBytes(DISPLAY_SIZE[k]),0);
+  assert.ok(base+2*displayBytes(FO_SPLIT_SIZE)<=10e6);
+});
+test("clock text",()=>{
+  assert.equal(clockText("9:05"),"09 H 05");assert.equal(clockText("2026-01-01 14:32:10"),"14 H 32");assert.equal(clockText(undefined),"");
+});

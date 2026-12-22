@@ -1,0 +1,131 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: GPL-2.0-only
+// Renders public/audio/atc/*.mp3 and atc.json from SCENARIOS in src/atc.mjs. Offline tool, not used by the site.
+//   python3 -m venv VENV && VENV/bin/pip install piper-tts==1.9.2
+//   node scripts/build-atc.mjs --python VENV/bin/python --voices DIR [--keep-dry DIR] [--only ID,ID]
+// Needs ffmpeg with libmp3lame. Missing voices are downloaded into --voices at the pinned revision and MD5-checked.
+// Speech synthesis has a random part, so a rebuild sounds alike but is not byte-identical.
+import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync,copyFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {dirname,join,resolve} from "node:path";
+import {fileURLToPath,pathToFileURL} from "node:url";
+import {SCENARIOS,ROLES,MANIFEST_FILE,DISCLAIMER_ZH} from "../src/atc.mjs";
+
+const OUT=resolve(dirname(fileURLToPath(import.meta.url)),"../public/audio/atc");
+const REVISION="97f2183611472245675bc257b5849a85ad0e853e";
+const REPO="https://huggingface.co/rhasspy/piper-voices/resolve/"+REVISION+"/";
+// Only voices whose MODEL_CARD gives a public-domain or CC0 dataset, for the whole training chain: ljspeech, cori
+// and kristin were trained from scratch, john was fine-tuned from kristin, joe (CC0) from the rdh base (CC0).
+export const VOICES={
+atis:{model:"en_US-ljspeech-high",path:"en/en_US/ljspeech/high/",md5:"dad093b5d2cff6a5fda99883ceda09d1",speed:1},
+delivery:{model:"en_GB-cori-high",path:"en/en_GB/cori/high/",md5:"3474a80133d9a03e6870d2ac42c18806",speed:1},
+ground:{model:"en_US-kristin-medium",path:"en/en_US/kristin/medium/",md5:"5fed42d2296baca042e2bf74785db725",speed:1.12},
+tower:{model:"en_US-john-medium",path:"en/en_US/john/medium/",md5:"70480857f21f2560f3a232722023b36d",speed:1},
+pilot:{model:"en_US-joe-medium",path:"en/en_US/joe/medium/",md5:"8dd388e2a102cbde27ca3fba4e78f488",speed:1}
+};
+// Radio colour per role: audio band in Hz, noise floor in dBFS, squelch tail or not.
+const RADIO={
+atis:{low:300,high:3400,noise:-50,squelch:false},
+delivery:{low:320,high:3200,noise:-46,squelch:true},
+ground:{low:300,high:3300,noise:-46,squelch:true},
+tower:{low:320,high:3200,noise:-46,squelch:true},
+pilot:{low:360,high:3100,noise:-46,squelch:true}
+};
+const RATE=22050,HEAD=.12,CUE_GAP=.3,TAIL=.1,SQUELCH=.09,LOUDNESS=-18;
+
+const DIGITS=["zero","one","two","three","four","five","six","seven","eight","niner"];
+// Written form to spoken form: digits one by one, whole thousands of feet, ICAO "niner".
+export function toSpeech(text){
+return text
+.replace(/start up, (?=DEMOAIR)/g,"start up; ") // a longer pause, or "up" runs into the call sign
+.replace(/\b(\d+)000 feet\b/g,(_,n)=>[...n].map(d=>DIGITS[d]).join(" ")+" thousand feet")
+.replace(/\b(\d)00 metres\b/g,(_,n)=>DIGITS[n]+" hundred metres")
+.replace(/\d+/g,n=>[...n].map(d=>DIGITS[d]).join(" "))
+.replace(/DEMOAIR/g,"Demo air").replace(/QNH/g,"Q N H").replace(/CAVOK/g,"Cav, oh, kay").replace(/Alfa/g,"Alpha")
+.replace(/Climb to/g,"[[ klˈaɪm tuː ]]").replace(/Songshan/g,"[[ sˈʌŋ ʃˈɑːn ]]").replace(/Kinmen/g,"[[ kˈɪnmˈɛn ]]").replace(/, dewpoint/g,"; dew point");
+}
+
+function exec(command,args,options={}){
+const result=spawnSync(command,args,{maxBuffer:1<<28,...options});
+if(result.status!==0)throw new Error(command+" failed: "+(result.error||result.stderr));
+return result;
+}
+const ffmpeg=(...args)=>exec("ffmpeg",["-hide_banner","-nostats","-y",...args]);
+const hash=(kind,data)=>createHash(kind).update(data).digest("hex");
+const round=v=>Math.round(v*1000)/1000;
+
+async function ensureVoice(dir,{model,path,md5}){
+for(const name of [model+".onnx",model+".onnx.json"]){
+const file=join(dir,name);
+if(existsSync(file))continue;
+const response=await fetch(REPO+path+name);
+if(!response.ok)throw new Error(name+": HTTP "+response.status);
+writeFileSync(file,Buffer.from(await response.arrayBuffer()));
+}
+const actual=hash("md5",readFileSync(join(dir,model+".onnx")));
+if(actual!==md5)throw new Error("MD5 mismatch: "+model);
+}
+// Speech as float samples with silence trimmed from both ends.
+function synthesise(python,voices,work,voice,text){
+const wav=join(work,"piper.wav");
+exec(python,["-m","piper","-m",join(voices,voice.model+".onnx"),"-f",wav,"--length-scale",String(1/voice.speed),
+"--noise-scale","0.4","--noise-w-scale","0.4","--sentence-silence","0.22"],{input:text+"\n"});
+const trim="silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.07";
+const raw=ffmpeg("-i",wav,"-af",`aresample=${RATE},${trim},areverse,${trim},areverse`,"-ac","1","-f","f32le","-").stdout;
+return new Float32Array(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+}
+function radio(input,output,{low,high,noise,squelch},duration){
+const amp=db=>Math.pow(10,db/20).toFixed(5),end=duration-SQUELCH;
+const band=`highpass=f=${low},highpass=f=${low},lowpass=f=${high},lowpass=f=${high}`;
+// The 2.2 kHz lift keeps consonants clear through the narrow band.
+const voice=`[0:a]${band},equalizer=f=2200:t=q:w=0.7:g=5,dynaudnorm=f=150:g=5:p=0.7:m=6,acompressor=threshold=0.1:ratio=6:attack=3:release=90:makeup=1.2,asoftclip=type=tanh,${band},lowpass=f=${high}[v]`;
+const hiss=`anoisesrc=r=${RATE}:d=${duration}:c=white:a=1:s=320,${band},volume=${amp(noise+6)}[h]`;
+const burst=`anoisesrc=r=${RATE}:d=${duration}:c=white:a=1:s=321,highpass=f=500,lowpass=f=${high},volume='${squelch?amp(-15):0}*(between(t,0,0.025)*0.5+gte(t,${end}))':eval=frame[b]`;
+// Short frames keep the squelch edges sharp when the gate is evaluated per frame.
+const graph=`${voice};${hiss};${burst.replace("anoisesrc=","anoisesrc=n=64:")};[v][h][b]amix=inputs=3:normalize=0:duration=longest`;
+const mixed=output.replace(/\.mp3$/,".wav");
+ffmpeg("-i",input,"-filter_complex",graph,"-ar",String(RATE),"-c:a","pcm_f32le",mixed);
+const report=String(ffmpeg("-i",mixed,"-af","ebur128","-f","null","-").stderr);
+const loudness=Number(report.match(/Integrated loudness:\s+I:\s+(-?[\d.]+)/)[1]);
+ffmpeg("-i",mixed,"-af",`volume=${LOUDNESS-loudness}dB,alimiter=limit=0.8:level=false`,
+"-ar","16000","-ac","1","-c:a","libmp3lame","-b:a","24k","-map_metadata","-1","-id3v2_version","0",output);
+}
+const seconds=file=>ffmpeg("-i",file,"-ac","1","-ar","16000","-f","s16le","-").stdout.length/2/16000;
+
+async function main(){
+const arg=name=>{const i=process.argv.indexOf("--"+name);return i<0?null:process.argv[i+1];};
+const python=arg("python")||"python3",voices=resolve(arg("voices")||"piper-voices"),dry=arg("keep-dry");
+mkdirSync(voices,{recursive:true});mkdirSync(OUT,{recursive:true});if(dry)mkdirSync(dry,{recursive:true});
+for(const voice of Object.values(VOICES))await ensureVoice(voices,voice);
+const work=mkdtempSync(join(tmpdir(),"atc-"));
+const only=arg("only")?.split(","),all=SCENARIOS.flatMap(s=>s.lines),todo=only?all.filter(l=>only.includes(l.id)):all;
+if(!todo.length)throw new Error("Unknown line id: "+only);
+const clips=only?JSON.parse(readFileSync(join(OUT,MANIFEST_FILE))).clips:{};
+try{
+for(const {role,id,cues} of todo){
+const key=ROLES[role].voice,parts=cues.map(c=>synthesise(python,voices,work,VOICES[key],toSpeech(c.en)));
+const starts=[];let at=HEAD;
+for(const p of parts){starts.push(at);at+=p.length/RATE+CUE_GAP;}
+const duration=at-CUE_GAP+TAIL+SQUELCH,samples=new Float32Array(Math.ceil(duration*RATE));
+parts.forEach((p,i)=>samples.set(p,Math.round(starts[i]*RATE)));
+const raw=join(work,"line.f32"),wav=join(work,"line.wav"),mp3=join(work,id+".mp3");
+writeFileSync(raw,Buffer.from(samples.buffer));
+ffmpeg("-f","f32le","-ar",String(RATE),"-ac","1","-i",raw,wav);
+if(dry)copyFileSync(wav,join(dry,id+".wav"));
+radio(wav,mp3,RADIO[key],duration);
+const data=readFileSync(mp3);
+clips[id]={duration:round(seconds(mp3)),cues:starts.map((v,i)=>i?round(v):0),bytes:data.length,sha256:hash("sha256",data)};
+console.log(id.padEnd(16),clips[id].duration.toFixed(2)+" s",data.length+" B");
+}
+// Replace the old set only after every line has rendered.
+if(!only)for(const name of readdirSync(OUT))if(name.endsWith(".mp3"))rmSync(join(OUT,name));
+for(const {id} of todo)copyFileSync(join(work,id+".mp3"),join(OUT,id+".mp3"));
+}finally{rmSync(work,{recursive:true,force:true});}
+const models=Object.fromEntries(Object.entries(VOICES).map(([k,v])=>[k,v.model]));
+writeFileSync(join(OUT,MANIFEST_FILE),JSON.stringify({notice:DISCLAIMER_ZH,voicesRevision:REVISION,voices:models,clips},null,1)+"\n");
+const rendered=Object.values(clips);
+console.log("total",round(rendered.reduce((n,c)=>n+c.duration,0))+" s",rendered.reduce((n,c)=>n+c.bytes,0)+" B");
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();
