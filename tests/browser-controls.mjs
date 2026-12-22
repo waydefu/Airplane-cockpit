@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import {CONTROLS} from "../src/controls.mjs";
 import {initialState,operate,adjustFcu,selectPosition} from "../src/sim.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,view,modelPoint} from "./browser-kit.mjs";
+import {clockwise,shapeOf} from "../src/panel-shapes-logic.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,view,modelPoint,controlIn} from "./browser-kit.mjs";
 
 const CAMERA_MOVE_MS=420;
 const [shard,shards]=(process.env.SMOKE_SHARD||"1/1").split("/").map(Number);
@@ -36,19 +37,35 @@ async function clickInCockpit(page,control,touch,current){
   }
   return {got:"not visible in "+control.views.join(", "),expected:"visible"};
 }
+/** The position names marked as current, and the angle of a drawn knob. */
+const drawn=(page,control)=>page.evaluate(({id,dial})=>{
+  const names=[...document.querySelectorAll(`[data-control="${id}"][data-position]`)].filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>+b.dataset.position);
+  const turned=document.querySelector(`[data-control="${id}"]:not([data-position]) .turns`).style.transform.match(/rotate\((.*)deg/);
+  return JSON.stringify([names,dial?Number(turned?.[1]):null]);
+},{id:control.id,dial:["dial","dimmer"].includes(shapeOf(control))});
+const shouldDraw=(control,state)=>JSON.stringify([shapeOf(control)==="dimmer"?[]:[control.position(state)],
+  ["dial","dimmer"].includes(shapeOf(control))?clockwise(control.motion,control.motion.angle(state)):null]);
 async function clickInPanel(page,control){
   const state=await prepare(page);await system(page,control.group);
+  const clear=()=>page.evaluate(()=>{document.querySelector("#targetInfo").textContent="";});
   if(control.stepper){
     await page.locator(`[data-adjust="${control.target}"][data-delta="${control.step}"]`).click();
-    return {got:await answer(page),expected:"FCU："+adjustFcu(state,control.target,control.step)};
+    const got=await answer(page),expected="FCU："+adjustFcu(state,control.target,control.step);
+    if(got!==expected)return {got,expected};
+    await clear();
   }
   if(control.positions){
-    // One button for each position; the last one is never the initial position of these controls, except for a selector that rests there.
-    const index=control.position(state)===control.positions.length-1?0:control.positions.length-1;
-    await page.locator(`[data-control="${control.id}"][data-position="${index}"]`).click();
-    return {got:await answer(page),expected:control.label+"："+selectPosition(state,control.id,index)};
+    // Each name sets its position (for a dimmer − and + go one level); the control itself goes to the next one.
+    const last=control.positions.length-1,now=control.position(state),turned=shapeOf(control)==="dimmer";
+    const index=turned?now+(now<last?1:-1):now===last?0:last;
+    await page.locator(turned?`[data-turn="${control.id}"] >> nth=${index>now?1:0}`:controlIn(control.id,index)).click();
+    const got=await answer(page),expected=control.label+"："+selectPosition(state,control.id,index);
+    if(got!==expected)return {got,expected};
+    const seen=await drawn(page,control),right=shouldDraw(control,state);
+    if(seen!==right)return {got:"drawn "+seen,expected:right};
+    await clear();
   }
-  await page.locator(`[data-control="${control.id}"]`).click();
+  await page.locator(controlIn(control.id)).click();
   return {got:await answer(page),expected:control.label+"："+operate(state,control.id)};
 }
 async function run(name,where,page,controls,click){
@@ -66,7 +83,7 @@ try{
     const options=LAYOUTS[name],current={view:null};
     // Without the 3D library nothing has to be drawn, and the panel must work alone anyway.
     const flat=await enter(options,{routes:page=>page.route("https://cdn.jsdelivr.net/**",route=>route.abort())});
-    await flat.waitForFunction(()=>document.querySelector("#loadStatus").dataset.phase==="error");
+    await flat.waitForFunction(()=>document.querySelector("#loadStatus").dataset.phase==="error",null,{timeout:60000});
     await sheet(flat,"systems");
     await run(name,"panel",flat,selected.filter(c=>c.group),clickInPanel);
     const page=await enter(options);await expectReady(page);

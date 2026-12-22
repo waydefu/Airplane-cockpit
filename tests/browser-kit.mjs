@@ -10,7 +10,9 @@ export const errors=[];
 export const url=process.env.SMOKE_URL || "http://127.0.0.1:8000/";
 export const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 export const text=(page,id)=>page.locator("#"+id).textContent();
-export const stateOf=(page,id)=>page.locator(`[data-control="${id}"] small`).textContent();
+/** In the panel: one position name of a control, or without a position the control itself. */
+export const controlIn=(id,position)=>`[data-control="${id}"]`+(position===undefined?":not([data-position])":`[data-position="${position}"]`);
+export const stateOf=(page,id)=>page.locator(controlIn(id)+" small").textContent();
 export const press=(page,selector)=>page.locator(selector).click();
 export const LAYOUTS={
   desktop:{viewport:{width:1280,height:800}},

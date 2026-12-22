@@ -4,12 +4,12 @@
 //   SMOKE_URL=http://127.0.0.1:8000/ node scripts/take-screenshots.mjs [desktop|night|phone ...]
 // Needs Playwright like the browser tests. Software rendering is enough for pictures, it says nothing about speed.
 import {fileURLToPath} from "node:url";
-import {browser,LAYOUTS,enter,expectReady,sheet,system,skip} from "../tests/browser-kit.mjs";
+import {browser,LAYOUTS,enter,expectReady,sheet,system,skip,controlIn} from "../tests/browser-kit.mjs";
 
 const OUT=fileURLToPath(new URL("../docs/images/",import.meta.url));
 const press=async(page,tab,id,position)=>{
   await system(page,tab);
-  await page.locator(`[data-control="${id}"]`+(position===undefined?"":`[data-position="${position}"]`)).click();
+  await page.locator(controlIn(id,position)).click();
 };
 const call=async(page,id)=>{await sheet(page,"ground");await page.locator(`[data-service="${id}"]`).click();};
 const close=async page=>{if(await page.locator("#sidePanel").isVisible())await page.locator("#sheetClose").click();};
@@ -24,7 +24,7 @@ const sharp=layout=>({...LAYOUTS[layout],deviceScaleFactor:1.6,reducedMotion:"re
 const shoot=async(page,name)=>{await page.waitForTimeout(3500);await page.screenshot({path:OUT+name+".jpg",type:"jpeg",quality:82,scale:"css"});console.log(name);};
 async function power(page){
   for(const [tab,id] of [["elec","BatteryBtn1"],["elec","BatteryBtn2"],["elec","ExtPwrBtn"]])await press(page,tab,id);
-  await system(page,"irs");for(const n of [1,2,3])await page.locator(`[data-control="IR${n}ModeKnb"]`).first().click();
+  await system(page,"irs");for(const n of [1,2,3])await page.locator(controlIn(`IR${n}ModeKnb`,1)).click();
 }
 async function startEngines(page){
   await press(page,"apu","APUMasterBtn");await press(page,"apu","APUStartBtn");await skip(page,12);await press(page,"apu","APUBleedBtn");

@@ -31,7 +31,7 @@ function refresh(){
   if(settings.coach&&!guideDone&&!step){guideDone=true;toast("逐步引導完成。可以到機外看看，或重設為冷艙再走一次");}
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
-  lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",state.ir.some(Boolean));const idle=r.engines.includes("慢車");lamp("lampEngines",idle,!idle&&r.engines!=="OFF");
+  lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT/.test(r.ir));const idle=r.engines.includes("慢車");lamp("lampEngines",idle,!idle&&r.engines!=="OFF");
   refreshControlPanel(panelButtons,state,step&&!step.waiting?step.id:null,step?.position);
   refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
   refreshPart();
@@ -66,6 +66,8 @@ function choose(name,index){
   const now=controlById(name).position(state);
   if(index!==now)move(name,Math.sign(index-now),()=>selectPosition(state,name,index));
 }
+/** One level up or down, as far as the end stop. */
+const turn=(name,step)=>{const {position,positions}=controlById(name),to=position(state)+step;if(positions[to])choose(name,to);};
 function adjust(target,delta){
   const {id}=ENCODER_BY_TARGET[target];
   audio?.press?.(id);viewer?.press?.(id,Math.sign(delta));
@@ -229,12 +231,13 @@ qs("coach").addEventListener("click",()=>{
   if(step.service)sheet.open("ground");
   else{void setView(step.view);sheet.open("systems");sheet.selectTab(controlById(step.id).group);}
   refresh();
+  document.querySelector(".is-next")?.scrollIntoView({block:"nearest"});
 });
 for(const {kind,id,button} of groundButtons)button.addEventListener("click",()=>inform(()=>kind==="service"?requestService(state,id):operateDoor(state,id)));
 qs("partAction").addEventListener("click",()=>inform(()=>operateDoor(state,part.door)));
 qs("placeButton").addEventListener("click",()=>void setView(place==="outside"?seat:outsideView));
 document.querySelectorAll("[data-place]").forEach(b=>b.addEventListener("click",()=>showViewsOf(b.dataset.place)));
-for(const {id,index,button} of panelButtons)button.addEventListener("click",()=>index===undefined?act(id):choose(id,index));
+for(const {id,index,step,button} of panelButtons)button.addEventListener("click",()=>step?turn(id,step):index===undefined?act(id):choose(id,index));
 document.querySelectorAll("[data-adjust]").forEach(b=>bindStepper(b,()=>adjust(b.dataset.adjust,Number(b.dataset.delta))));
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{sheet.close();void setView(b.dataset.view);refresh();}));
 document.querySelectorAll("[data-sheet],#sheetClose").forEach(b=>b.addEventListener("click",refresh));
