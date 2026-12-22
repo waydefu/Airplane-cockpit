@@ -11,7 +11,11 @@ const QUICK=[.6,1.4]; // short readback or chat
 const PLAIN=[1.2,2.6]; // simple answer
 const THINK=[2.4,4.4]; // looks something up, or is puzzled
 const CUT=[1.6,2.6]; // stands for time that was left out
-/** quotedIn: keys of the articles that print this line; pauseSource: the article that describes the pause before it. */
+/**
+ * sources: [name and date, address, origin]. origin only when the article takes its words from somebody else: the key of
+ * that article, or a name. Articles with the same origin prove a line only once, see weakness() in chatter-scripts.mjs.
+ * quotedIn: keys of the articles that print this line; pauseSource: the article that describes the pause before it.
+ */
 const line=(role,wait,quotedIn,cues,pauseSource)=>({role,wait,cut:wait===CUT,quotedIn:quotedIn.split(" "),pauseSource,cues});
 const piece=(about,lines)=>({...about,kind:"radio",label:"真實通話重現",year:Number(about.date.slice(0,4)),lines});
 
@@ -37,10 +41,10 @@ export const RADIO_PIECES=[
     note:"龜由工作人員移到海灘。最後一句是誰說的，報導只寫「身分不明的人」。",
     cuts:"兩處刪節：塔台通報與起飛之間，以及最後兩句之前。最後兩句來自另一篇報導，先後順序是推定的。",
     weak:"第 2、6、7 句只有 CBS New York 一個出處，第 2 句報導只寫「一位飛行員」，依上下文當成同一架飛機。第 3 到 5 句的兩個出處是同一篇 AP 稿。NBC New York 把「跑道上還有一隻」寫成塔台告知機組的話，這裡採用 AP 的版本。",
-    sources:{cbs:["CBS News／AP，2011-06-29","https://www.cbsnews.com/news/turtles-on-runway-cause-delays-at-jfk-airport/"],
+    sources:{cbs:["CBS News／AP，2011-06-29","https://www.cbsnews.com/news/turtles-on-runway-cause-delays-at-jfk-airport/","美聯社（AP）"],
       cbsny:["CBS New York，2011-06-29","https://www.cbsnews.com/newyork/news/jfk-turtles-explain-runway-crawl-on-twitter/"],
       nbcny:["NBC New York，2011-06-29","https://www.nbcnewyork.com/news/local/turtles-jfk-airport-delays-runway/1900949/"],
-      spokesman:["The Spokesman-Review／AP，2011-06-29","https://www.spokesman.com/stories/2011/jun/29/nyc-airport-invaded-turtles/"]}},[
+      spokesman:["The Spokesman-Review／AP，2011-06-29","https://www.spokesman.com/stories/2011/jun/29/nyc-airport-invaded-turtles/","美聯社（AP）"]}},[
     line("atc",0,"cbsny nbcny",[["American 1009, there's a report of a turtle on the runway.","American 1009，有人回報跑道上有一隻烏龜。"],["Do you want to have it removed first?","要不要先把牠移走？"]]),
     line("pilot",PLAIN,"cbsny",[["Sure.","好啊。"]]),
     line("pilot",CUT,"cbs spokesman",[["Be advised, 30 feet into the takeoff roll, left side of the centerline, there's another turtle.","通知一下，起飛滑行大約 30 呎的地方，中心線左邊，還有一隻烏龜。"]]),
@@ -87,14 +91,14 @@ export const RADIO_PIECES=[
     note:"純屬玩笑，飛機照常下降落地。客隊是佛羅里達美洲豹（Panthers）。沒有查到有人因此受罰。",
     cuts:"三處刪節。客隊機組當時怎麼回答，報導沒有引述；問比分的是大約五分鐘後另一架飛機。",
     weak:"第 3 句（前半）與第 6 句只有 Global News 一個出處；第 6 句 Sports Illustrated 寫 can。"
-      +"第 4、5 句 Sportskeeda 說是兩位管制員，Toronto Hockey Daily 說是客隊機組，這裡依 Global News 與 Daily Hive：另一架飛機問，管制員答。"
+      +"第 4、5 句 Sportskeeda 說是兩位管制員，Toronto Hockey Daily 說是客隊機組，這裡依 Global News 與 Daily Hive：另一架飛機問，管制員答。Toronto Hockey Daily 註明取材自 Sportskeeda，所以這兩句都只算一個出處。"
       +"第 7 句 Global News（so they would have to divert, but I didn't see them there）與 Daily Hive（I've threatened them with a hold until they'd have to divert）的聽寫不同。",
     sources:{global:["Global News，2024-06","https://globalnews.ca/news/10565455/edmonton-oilers-florida-panthers-flight/"],
       si:["Sports Illustrated，2024-06","https://www.si.com/nhl/panthers-plane-air-traffic-control-edmonton-oilers"],
       hive:["Daily Hive，2024-06","https://dailyhive.com/edmonton/edmonton-air-traffic-controller-troll-panthers-oilers"],
       sportskeeda:["Sportskeeda，2024-06","https://sportskeeda.com/us/nhl/news-that-s-act-war-serious-hockey-fans-there-nhl-fans-react-canadian-air-traffic-controllers-joke-panthers-pilots-ahead-game-3"],
       outkick:["OutKick，2024-06","https://www.outkick.com/sports/air-traffic-control-jokes-diverting-panthers-plane-edmonton"],
-      hockeydaily:["Toronto Hockey Daily（原 Maple Leafs Daily），2024-06","https://www.torontohockeydaily.com/nhl-team/edmonton-oilers/canadian-air-traffic-controller-plays-prank-on-panthers-plane-before-game-3"]}},[
+      hockeydaily:["Toronto Hockey Daily（原 Maple Leafs Daily），2024-06","https://www.torontohockeydaily.com/nhl-team/edmonton-oilers/canadian-air-traffic-controller-plays-prank-on-panthers-plane-before-game-3","sportskeeda"]}},[
     line("atc",0,"global hive outkick",[
       ["I've got about a two-hour hold for you,","你們大概要在空中等待兩個小時，"],
       ["or whatever it would take for you to be low enough on fuel that you'll have to divert from Edmonton.","或是等到油量夠低，只好轉降別的地方，不來艾德蒙頓。"]]),
@@ -109,9 +113,9 @@ export const RADIO_PIECES=[
     description:"一架客機在滑行道上停了下來，機組向塔台說明原因。",
     note:"鵜鶘沒有受傷，後來有機場人員開車過去請牠離開。飛機準時落地。",
     cuts:"第一句有三處刪節，是報導原本就省略的。NBC 在最後一句後面也有刪節號。",
-    weak:"「Roger.」只有 NBC 一個出處；WFTV 引用的是同一家 NBC 電視台。另一家（KSWB）的聽寫略有不同。",
+    weak:"三句都只有 NBC 7 San Diego（KNSD）一個出處；WFTV 引用的就是這家電視台。另一家（KSWB）的聽寫略有不同。",
     sources:{nbc:["NBC 7 San Diego，2022-04","https://www.nbcsandiego.com/news/local/pelican-blocks-plane-from-takeoff-at-san-diego-airport/2933418/"],
-      wftv:["WFTV／Cox，2022-04-29","https://www.wftv.com/news/trending/pelican-sitting-tarmac-delays-planes-flight/LXMLYGB3WZCUZFVWMRD5GD6I3E/"]}},[
+      wftv:["WFTV／Cox，2022-04-29","https://www.wftv.com/news/trending/pelican-sitting-tarmac-delays-planes-flight/LXMLYGB3WZCUZFVWMRD5GD6I3E/","nbc"]}},[
     line("pilot",0,"nbc wftv",[
       ["2179 sir （略）","這裡是 2179（略）"],
       ["You're not going to believe this but we are unable because of a pelican sitting here on the taxiway （略）","你一定不會相信，我們沒辦法照做，因為有一隻鵜鶘坐在滑行道上（略）"],
@@ -191,7 +195,7 @@ export const RADIO_PIECES=[
     weak:"前三句只有 NBC 一個出處。後三句 Global News 引用 CBS，所以只算一個聽寫；NBC 另一篇報導的最後一句是「we didn't see the Iron Man」。NBC 寫 7 月 29 日，其他寫 28 日。",
     sources:{cbsla:["CBS Los Angeles，2021-07-28","https://www.cbsnews.com/losangeles/news/another-possible-jet-pack-sighting-reported-near-lax"],
       nbcla:["NBC Los Angeles，2021-10-06","https://www.nbclosangeles.com/investigations/lax-jet-pack-man-sightings-airport-ufo-air-traffic-control-jetpack-reports-rocket-man/2708392/"],
-      global:["Global News，2021-07","https://globalnews.ca/news/8073471/lax-jetpack-man-iron-ufo-airport/"]}},[
+      global:["Global News，2021-07","https://globalnews.ca/news/8073471/lax-jetpack-man-iron-ufo-airport/","cbsla"]}},[
     line("pilot",0,"nbcla",[["Connie 363, possible jet pack man in sight at position Gate.","Connie 363，在 Gate 這個位置看到疑似噴射背包人。"]]),
     line("atcF",PLAIN,"nbcla",[["Was he off your left or right, sir?","他在你們左邊還是右邊？"]]),
     line("pilot",PLAIN,"nbcla",[["Uh, right wing, red outfit.","呃，右翼那邊，穿紅色衣服。"]]),
@@ -205,7 +209,7 @@ export const RADIO_PIECES=[
     cuts:"報導引述的三句，中間是否有刪節，報導沒有說明。",
     weak:"V101.9 取材自 WSOC，所以實際上只有一個出處。",
     sources:{wsoc:["WSOC-TV，2026-04-09","https://www.wsoctv.com/news/local/air-traffic-control-clears-way-dad-flying-sons-birth/7UICUW6VBZHXTPTAWOAALWXXFU/"],
-      v1019:["V101.9，2026-04-15","https://v1019.com/2026/04/15/charlotte-pilot-makes-sons-birth-after-air-traffic-controllers-clear-path-home/"]}},[
+      v1019:["V101.9，2026-04-15","https://v1019.com/2026/04/15/charlotte-pilot-makes-sons-birth-after-air-traffic-controllers-clear-path-home/","wsoc"]}},[
     line("pilot",0,"wsoc v1019",[["Hey, we got somebody who's, uh, onboard whose wife is in labor.","嘿，我們機上有個人，呃，他太太要生了。"],["Can we get around Piedmont?","可以讓我們先過 Piedmont 嗎？"]]),
     line("atc",QUICK,"wsoc v1019",[["Yeah, man, we can do that!","好啊，兄弟，沒問題！"]],"wsoc"),
     line("pilot2",PLAIN,"wsoc v1019",[["Alright, we'll slow down here a little bit, let them go around.","好，我們這邊慢一點，讓他們先過。"],["We heard, uh, labor. Piedmont 5827. Congratulations!","我們聽到，呃，要生了。Piedmont 5827。恭喜！"]])

@@ -104,7 +104,7 @@ r-panthers  先等兩個小時  2024-06-12, Edmonton, Canada（加拿大艾德�
     https://www.torontohockeydaily.com/nhl-team/edmonton-oilers/canadian-air-traffic-controller-plays-prank-on-panthers-plane-before-game-3
   controllers: NAV CANADA, not US federal staff
   刪節 cuts: 三處刪節。客隊機組當時怎麼回答，報導沒有引述；問比分的是大約五分鐘後另一架飛機。
-  證據較弱 weak proof: 第 3 句（前半）與第 6 句只有 Global News 一個出處；第 6 句 Sports Illustrated 寫 can。第 4、5 句 Sportskeeda 說是兩位管制員，Toronto Hockey Daily 說是客隊機組，這裡依 Global News 與 Daily Hive：另一架飛機問，管制員答。第 7 句 Global News（so they would have to divert, but I didn't see them there）與 Daily Hive（I've threatened them with a hold until they'd have to divert）的聽寫不同。
+  證據較弱 weak proof: 第 3 句（前半）與第 6 句只有 Global News 一個出處；第 6 句 Sports Illustrated 寫 can。第 4、5 句 Sportskeeda 說是兩位管制員，Toronto Hockey Daily 說是客隊機組，這裡依 Global News 與 Daily Hive：另一架飛機問，管制員答。Toronto Hockey Daily 註明取材自 Sportskeeda，所以這兩句都只算一個出處。第 7 句 Global News（so they would have to divert, but I didn't see them there）與 Daily Hive（I've threatened them with a hold until they'd have to divert）的聽寫不同。
 
 r-pelican  你一定不會相信  2022-04-28, San Diego（聖地牙哥機場）
   NBC 7 San Diego，2022-04
@@ -113,7 +113,7 @@ r-pelican  你一定不會相信  2022-04-28, San Diego（聖地牙哥機場）
     https://www.wftv.com/news/trending/pelican-sitting-tarmac-delays-planes-flight/LXMLYGB3WZCUZFVWMRD5GD6I3E/
   controllers: expected to be staff of the FAA, a US federal agency (not checked for each airport)
   刪節 cuts: 第一句有三處刪節，是報導原本就省略的。NBC 在最後一句後面也有刪節號。
-  證據較弱 weak proof: 「Roger.」只有 NBC 一個出處；WFTV 引用的是同一家 NBC 電視台。另一家（KSWB）的聽寫略有不同。
+  證據較弱 weak proof: 三句都只有 NBC 7 San Diego（KNSD）一個出處；WFTV 引用的就是這家電視台。另一家（KSWB）的聽寫略有不同。
 
 r-jetpack  剛剛有個人飛過去  2020-08-30, Los Angeles LAX（洛杉磯機場）
   The War Zone，2020-09-01

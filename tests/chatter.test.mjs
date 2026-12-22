@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync,readdirSync} from "node:fs";
 import {MODES,TIMING,aircraftFacts,blockedBy,choose,createChooser,endedBy,reasonText,statusText} from "../src/chatter-logic.mjs";
-import {LISTEN_ZH,MANIFEST_FILE,NOTICE_ZH,PIECES,ROLES,SOUND,heading,weakness} from "../src/chatter-scripts.mjs";
+import {LISTEN_ZH,MANIFEST_FILE,NOTICE_ZH,PIECES,ROLES,SOUND,heading,origins,weakness} from "../src/chatter-scripts.mjs";
 import {REPLY,between,replyDelay,waitNotice} from "../src/speech-logic.mjs";
 import {createPlayer} from "../src/speech-player.mjs";
 import {connect} from "../src/chatter.mjs";
@@ -38,7 +38,7 @@ test("twelve real exchanges and eight announcements, each with an honest label",
   }
   assert.match(NOTICE_ZH,/不是原始錄音/);assert.match(LISTEN_ZH,/合成，不是原始錄音/);
 });
-test("every radio line names the articles that print it; a line with only one is marked as weak",()=>{
+test("every radio line names the articles that print it; a line with only one origin is marked as weak",()=>{
   for(const p of radio){
     assert.ok(p.year>=2000&&p.date.startsWith(String(p.year))&&p.placeEn&&p.cuts&&["us-federal","canada"].includes(p.controllers),p.id);
     assert.ok(p.lines.length>=3&&p.lines.length<=11&&!p.lines[0].cut,p.id);
@@ -47,13 +47,23 @@ test("every radio line names the articles that print it; a line with only one is
     for(const l of p.lines){
       assert.ok(l.quotedIn.length,l.id);for(const k of [...l.quotedIn,...(l.pauseSource?[l.pauseSource]:[])])assert.ok(keys.includes(k),l.id+" "+k);
       assert.equal(ROLES[l.role].sound,"radio");
-      assert.equal(!!weakness(p,l),l.quotedIn.length===1,l.id);if(l.quotedIn.length===1)assert.ok(p.weak,p.id);
+      const from=origins(p,l);assert.ok(from.length>=1&&from.length<=l.quotedIn.length,l.id);
+      assert.equal(!!weakness(p,l),from.length===1,l.id);if(from.length===1)assert.ok(p.weak,p.id);
       for(const c of l.cues)assert.equal(c.en.includes("（略）"),c.zh.includes("（略）"),l.id);
     }
     for(const k of keys)assert.ok(p.lines.some(l=>l.quotedIn.includes(k)||l.pauseSource===k),p.id+" unused source "+k);
   }
   assert.equal(weakness(radio.find(p=>p.id==="r-gator"),radio.find(p=>p.id==="r-gator").lines[1]),"證據較弱，僅見於 WSB-TV");
   for(const p of cabin)for(const l of p.lines)assert.equal(weakness(p,l),"");
+});
+test("an article that copies another one, or the same agency, proves nothing more",()=>{
+  // Read in the articles themselves: whom they name for the words they print.
+  const only={"r-newdad":["WSOC-TV",1,2,3],"r-turtles":["美聯社（AP）",3,4,5],"r-ironman":["CBS Los Angeles",4,5,6],"r-pelican":["NBC 7 San Diego",1,2,3],"r-panthers":["Sportskeeda",4,5]};
+  for(const [id,[name,...numbers]] of Object.entries(only)){
+    const p=radio.find(p=>p.id===id);for(const n of numbers)assert.equal(weakness(p,p.lines[n-1]),"證據較弱，僅見於 "+name,id+"-"+n);
+  }
+  for(const p of radio)for(const [,,origin] of Object.values(p.sources))if(origin)assert.ok(origin in p.sources||/[（）]/.test(origin),p.id+": a key that does not exist, or a name? "+origin);
+  const kennedy=radio.find(p=>p.id==="r-kennedy");for(const l of kennedy.lines)assert.equal(weakness(kennedy,l),"");
 });
 test("the spoken form adds and drops no word",()=>{
   const say={"1009":"ten oh nine","30":"thirty","1r":"one right","4977":"forty nine seventy seven","8948":"eighty nine forty eight","2179":"twenty one seventy nine","1997":"nineteen ninety seven","300":"three hundred","5432":"fifty four thirty two","2 300":"two thousand three hundred","363":"three sixty three","3626":"thirty six twenty six","5827":"fifty eight twenty seven","2021":"twenty twenty one"};
@@ -175,7 +185,7 @@ test("every piece plays to its end, with its label on every subtitle",async()=>{
     player.play(piece,set(piece));await advance();
     assert.deepEqual(log.subtitles.map(s=>s.zh),piece.lines.flatMap(l=>l.cues.map(c=>c.zh)),piece.id);
     assert.ok(log.subtitles.every(s=>s.heading===heading(piece)));
-    assert.deepEqual(log.subtitles.map(s=>!!s.weak),piece.lines.flatMap(l=>l.cues.map(()=>l.quotedIn?.length===1)));
+    assert.deepEqual(log.subtitles.map(s=>!!s.weak),piece.lines.flatMap(l=>l.cues.map(()=>l.quotedIn?origins(piece,l).length===1:false)));
     assert.equal(log.waiting.filter(w=>w.text==="（略）").length,piece.lines.filter(l=>l.cut).length,piece.id);
     assert.deepEqual(log.ends,[{id:piece.id,reason:"completed"}]);
   }

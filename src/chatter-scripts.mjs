@@ -37,5 +37,7 @@ export const PIECES=freeze([...RADIO_PIECES,...CABIN_PIECES].map(piece=>({...pie
 const NAME=source=>source[0].split("，")[0];
 /** The line above the subtitle, visible for the whole piece so that nobody takes it for live traffic. */
 export const heading=piece=>[piece.label,"合成語音",piece.kind==="radio"?piece.year+" "+piece.place:"機內廣播"].join("・");
-/** Said with the line itself when only one article prints it. */
-export const weakness=(piece,line)=>line.quotedIn?.length===1?"證據較弱，僅見於 "+NAME(piece.sources[line.quotedIn[0]]):"";
+/** Who really vouches for a line: articles that copy one another, or the same agency, count once. */
+export const origins=({sources},{quotedIn=[]})=>[...new Set(quotedIn.map(key=>{const from=sources[key][2]||key;return from in sources?NAME(sources[from]):from;}))];
+/** Said with the line itself when it has only one origin. */
+export const weakness=(piece,line)=>{const from=origins(piece,line);return from.length===1?"證據較弱，僅見於 "+from[0]:"";};
