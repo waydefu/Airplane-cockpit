@@ -1,0 +1,96 @@
+{
+ "licence": "GPL-2.0-only",
+ "upstream": "https://github.com/legoboyvdlp/A320-family",
+ "revision": "fec1ecba767c8fffd145337b27012e89c01e3ade",
+ "correspondingSource": "public/assets/a320/flightgear-source.tar.gz",
+ "builtBy": "scripts/build-audio.sh",
+ "totalBytes": 150231,
+ "files": {
+  "avionics.mp3": {
+   "source": "Sounds/SASA/A320_cabin.wav",
+   "sourceSha256": "752aea475b1a7f9a613bbafd63ff2e0e7c080a5b753a27b3b9e8b513bae19e18",
+   "sha256": "2bf9b1bb5163db9169a5e137cfce522a636754007400cb69ef30c1591c53131f",
+   "bytes": 30215,
+   "kind": "loop",
+   "edits": "resample 22050 Hz; highpass=f=45; 3307-sample tri cross-fade; 3 dB; MP3 56 kbit/s mono",
+   "loopStart": 0.149977,
+   "loopEnd": 4.068345
+  },
+  "aircond.mp3": {
+   "source": "Sounds/SASA/A320_aircond.wav",
+   "sourceSha256": "4411cd673fb939c0aa9b21a35c9b654d16d7f8520e838d828c86f6f58c9c6c90",
+   "sha256": "2bc8953fb6c26a33f5eb089043d7a5b00e5169262a9adaf0406023cdaa48b41b",
+   "bytes": 26558,
+   "kind": "loop",
+   "edits": "resample 22050 Hz; highpass=f=70,highpass=f=70; 6615-sample qsin cross-fade; 0 dB; MP3 56 kbit/s mono",
+   "loopStart": 0.149977,
+   "loopEnd": 3.551338
+  },
+  "apu.mp3": {
+   "source": "Sounds/SASA/x320_apu.wav",
+   "sourceSha256": "2cb6651f37bef312e6cd9e7bcc6f6c08fb441eb8c95d6c682441e4b47d2c5004",
+   "sha256": "49c8b346003823921c35d8646c99fd0274ca6b34a6ce75b0101de0b671a77540",
+   "bytes": 21804,
+   "kind": "loop",
+   "edits": "resample 22050 Hz; highpass=f=45,lowpass=f=2600:p=1; 4410-sample tri cross-fade; -3 dB; MP3 56 kbit/s mono",
+   "loopStart": 0.149977,
+   "loopEnd": 2.871066
+  },
+  "button.wav": {
+   "source": "Sounds/Cockpit/pushbutton.wav",
+   "sourceSha256": "9ded39d2e811af55bbb060610f103008011df1f48dc2b9a98af18d435e79183f",
+   "sha256": "5206fb32d98d3bd013354cea54c48a30b6e3a915b62574936f3e712b6f376b6e",
+   "bytes": 8016,
+   "kind": "shot",
+   "edits": "atrim=start=0.039:duration=0.090,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=0.06:d=0.030,volume=2dB; 44100 Hz"
+  },
+  "fcu.wav": {
+   "source": "Sounds/Cockpit/button3.wav",
+   "sourceSha256": "6365a22bfcf8ef847078b338a0a6624de1aef865892d45618d5d98c08d2593f4",
+   "sha256": "ea36c64b26e5952151d848e28adbd5cf6fa05e8e49f5bfcb791104ff86e6813e",
+   "bytes": 3254,
+   "kind": "shot",
+   "edits": "atrim=start=0.003:duration=0.036,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=0.026:d=0.010,volume=-4dB; 44100 Hz"
+  },
+  "switch.wav": {
+   "source": "Sounds/Cockpit/switch.wav",
+   "sourceSha256": "effc4c603b6fccc27f2ec87a1348f57ff9aa9b38afd5c691b97b5712e1f45658",
+   "sha256": "4a1f8a2b26c5c1925d91a5e1ea16d250d1ba8255408fa1fca1a9674cedb06968",
+   "bytes": 9678,
+   "kind": "shot",
+   "edits": "atrim=start=0.017:duration=0.100,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=0.07:d=0.030,volume=-5dB; 48000 Hz"
+  },
+  "knob.wav": {
+   "source": "Sounds/Cockpit/knob.wav",
+   "sourceSha256": "a15ae281821e99079eba57b0abe25511f592d53b0934c1fe40b68ed86e06e249",
+   "sha256": "51410a3cd56aed79ea071e2ec66de4c22e6e3be0798aa0ef52cba8ee82af922f",
+   "bytes": 1894,
+   "kind": "shot",
+   "edits": "atrim=start=0:duration=0.0206,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=0.0146:d=0.006,volume=-6dB; 44100 Hz"
+  },
+  "lever.wav": {
+   "source": "Sounds/Cockpit/detenta.wav",
+   "sourceSha256": "c9adb4a9bdc534ec9bd63d80f30c87fdcc0dbd9bab2cfb6f7cf007ec702e1cd0",
+   "sha256": "be0bbf5337dd626992037a8b3aebe0d4c053afaf67e25cd46b419d2fc24b9a23",
+   "bytes": 6958,
+   "kind": "shot",
+   "edits": "atrim=start=0.024:duration=0.078,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=0.058:d=0.020,volume=-5dB; 44100 Hz"
+  },
+  "relay.wav": {
+   "source": "Sounds/Cockpit/relay-external.wav",
+   "sourceSha256": "13a49277378b0d87ee94513ed734815784c3db5542d050bf591802ebffbb3ad2",
+   "sha256": "5b3c21c7add4fe84ce4b3425b1ed53d7e528c9412ca44623949e427e4e3c41c6",
+   "bytes": 33582,
+   "kind": "shot",
+   "edits": "atrim=start=0.058:duration=0.349,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=0.309:d=0.040,volume=-4dB; 48000 Hz"
+  },
+  "chime.mp3": {
+   "source": "Sounds/Cockpit/cabin-chime.wav",
+   "sourceSha256": "40c620f1d270762573764fcc7b29715c380d98420c01e3d877e1d630fae2e0e0",
+   "sha256": "b445f28c74ca2e91971337ebd11bee0f14e6a655fd9462c3840e147119ff8b81",
+   "bytes": 8272,
+   "kind": "shot",
+   "edits": "atrim=start=0:duration=1.075,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=1.015:d=0.060,volume=0dB; 22050 Hz"
+  }
+ }
+}
