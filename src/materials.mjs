@@ -5,8 +5,9 @@
 import * as THREE from "three";
 import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
 import {ROOM_SIZE,DETAIL_SIZE,DETAIL_LAYERS,readSidecar,sliceRoom,detailLayer,detailLevels,DETAIL_BYTES,ROOM_BYTES,
-  computeLight,SUN_MAP,LID,sunMatrix,SUN_VERTEX,SUN_FRAGMENT,VERTEX_PARS,VERTEX_MAIN,FRAGMENT_PARS,FRAGMENT_ALBEDO,FRAGMENT_MAIN,
+  computeLight,SUN_MAP,sunMatrix,SUN_VERTEX,SUN_FRAGMENT,VERTEX_PARS,VERTEX_MAIN,FRAGMENT_PARS,FRAGMENT_ALBEDO,FRAGMENT_MAIN,
   SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
+import {sunLid} from "./sun-lid-logic.mjs";
 import {openFile,readList,fetchBytes,DownloadError,PRIORITY} from "./download.mjs";
 
 // What the light model reads; environment.getInteriorLight() calls some of them ambient* and isNight.
@@ -58,9 +59,8 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
     const scene=sun.scene=new THREE.Scene();scene.matrixWorldAutoUpdate=false;sun.camera=new THREE.Camera();
     const add=(geometry,matrix)=>{const o=new THREE.Mesh(geometry,m);o.frustumCulled=false;o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false;if(matrix)o.matrixWorld.copy(matrix);scene.add(o);};
     sun.model.traverseVisible(o=>{if(o.isMesh&&upgraded.has(o.material)&&!(o.material.alphaTest>0))add(o.geometry,o.matrixWorld);});
-    const [x0,x1,y0,y1,z]=LID,g=sun.lid=new THREE.BufferGeometry();
-    g.setAttribute("position",new THREE.BufferAttribute(Float32Array.of(x0,y0,z,x0,y1,z,x1,y0,z,x1,y1,z,x0,y0,-z,x0,y1,-z,x1,y0,-z,x1,y1,-z),3));
-    g.setIndex([0,1,2,2,1,3,4,5,6,6,5,7,1,3,5,5,3,7,2,3,6,6,3,7]);add(g);
+    const lid=sunLid(),g=sun.lid=new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.BufferAttribute(lid.position,3));g.setIndex(lid.index);add(g);
   }
   function drawSunMap(){
     if(!sun.frame)openSunMap();

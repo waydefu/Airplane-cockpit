@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import {createHash} from "node:crypto";
+import {sunLid} from "../src/sun-lid-logic.mjs";
 import * as M from "../src/materials-logic.mjs";
 
 const copy=(out,count,stride,from)=>out.set(from.subarray(1,1+count*stride)); // stand-in codec: one header byte
@@ -143,4 +144,14 @@ test("built files belong to the current model and to this code",t=>{
   if(!model)return;
   assert.equal(info.modelHash,model,"run scripts/build-surface-detail.mjs again");
   if(fs.existsSync(file("cockpit.surface.json")))assert.equal(JSON.parse(fs.readFileSync(file("cockpit.surface.json"))).modelHash,model,"run scripts/bake-surface.mjs again");
+});
+test("sun lid: closes the same places on both sides, out of sight above the ceiling",()=>{
+  const {position,index}=sunLid(),points=[];for(let i=0;i<position.length;i+=3)points.push([...position.slice(i,i+3)]);
+  assert.equal(index.length%3,0);assert.ok(index.every(i=>Number.isInteger(i)&&points[i]));
+  const has=([x,y,z])=>points.some(p=>Math.hypot(p[0]-x,p[1]-y,p[2]-z)<1e-6);
+  for(const [x,y,z] of points){
+    assert.ok(has([x,y,-z]));
+    // Either behind the rear door or standing on the ceiling panel, whose edge at the post is 0.80 to 0.82 m high.
+    assert.ok(x>1.4||(y>.8&&y<.9&&x>-.52&&Math.abs(z)<.1),[x,y,z].join());
+  }
 });
