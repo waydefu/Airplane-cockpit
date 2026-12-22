@@ -100,6 +100,9 @@
 | `atc.mjs` | 塔台示範的腳本 |
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
 | `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
+| `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；拖車路線與速度上限（網頁尚未使用） |
+| `motion-logic.mjs`、`clock-logic.mjs`、`departure-logic.mjs` | 飛機實際的位置與動作；固定步長的時鐘；從停機位到起飛的階段表（網頁尚未使用） |
+| `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話（網頁尚未使用） |
 
 ## 新增一個控制器
 
@@ -205,6 +208,22 @@
 3. 數字、縮寫與念錯的字的念法寫在 `scripts/chatter-speech.mjs`，再執行 `node scripts/build-chatter.mjs --only 段落代號`。`NOTICE.txt` 會一併更新。
 4. 每句的 `wait` 是回覆前的秒數範圍，播放時才抽出實際長度，不錄進聲音檔。
 5. 新的警告音要加進 `chatter-logic.mjs` 的 `aircraftFacts()`，隨機對話才會讓開。飛機是否還在停機位，讀 `state.motion.phase`：不是 `parked` 就不播；沒有 `motion` 時一律當成停著。
+
+## 飛機移動的規則
+
+這些模組已有測試，但還沒有接到網頁：沒有任何頁面程式匯入它們，所以也不會下載。接上時：
+
+1. 在狀態加入 `motion: initialMotion()` 與 `departure: initialDeparture()`。只有 `motion-logic.mjs` 可以寫 `state.motion`；FCU 的目標值不得進入它。
+2. 移動時由 `clock-logic.mjs` 的 `passFrame()` 推進時間：`motion` 步驟呼叫 `advanceMotion()`（回傳要喊的話），`system` 步驟呼叫 `advance()` 與 `advanceDeparture()`。寫法見 `tests/motion-kit.mjs`。同一時間不可再用原本每 250 ms 的計時。`timeStops()` 為真時（在空中結束）要暫停時鐘，否則引擎會繼續耗油；按「再起飛一次」或「回到停機位」後再放行。
+3. `state.motion` 的 `u`、`v` 是兩組主輪中間的位置，座標定義在 `airport-logic.mjs`；`NOTES` 的三句說明要顯示給使用者。
+4. 按下後推後，就不能再呼叫地勤車輛、接電源線或開門：先問 `standRefusal()`，有理由就停用並顯示理由。`onStand()` 不夠，因為等待許可與接拖車時它仍為真。規則本身也會把闖入的車輛請走，或讓拖車停下並由 `towStop()` 說明原因；`openNeeds()` 列出目前在等什麼。
+5. `engine-logic.mjs` 的慢車會把 EGT 拉回 520 °C；`engine-power-logic.mjs` 沒有計算慢車以上的 EGT，顯示起飛推力前要先補上。
+6. 路線表第一次使用時計算一次，請在按下按鈕前先呼叫 `towGoal()`。
+7. 後推時啟動引擎：由拖車固定飛機，停留煞車必須放開。`start-checks-logic.mjs` 的停留煞車那一項要改成 `s.parkingBrake || heldByTractor(s)`，否則引導會要使用者設定煞車，拖車就停住。
+8. 起飛示範中，停留煞車、減速板與襟翼手柄由示範程式操作（`HELD_CONTROLS`）。移動任何控制器前先問 `heldText()`，有文字就不移動並顯示它。規則每一步都會把這三項放回，所以畫面與動作不會不一致。ENG MASTER 不在其中：關掉它就是引擎失效。
+9. 收起落架、拖車接上與脫離的秒數讀 `timing-logic.mjs` 的 `TIMES`。其他真實時間接上時也一樣，不可留兩份。
+10. 慣導目前只看旋鈕在不在 NAV。`inertial-cycle-logic.mjs` 接上後，`departure-logic.mjs` 的 `irs` 要改成等對準完成；對準中移動飛機會重新開始對準。
+11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
 
 ## 重建素材
 
