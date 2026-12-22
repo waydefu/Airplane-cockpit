@@ -27,6 +27,14 @@ export function loadSettings(){
 export function saveSettings(settings){
   try{localStorage.setItem(KEY,JSON.stringify(settings));}catch{/* private mode: settings last for this visit */}
 }
+// What a deliberate reload of the page hands over to the next one. Read once.
+const KEPT="a320-reload-v1";
+export function keepForReload(value){
+  try{sessionStorage.setItem(KEPT,JSON.stringify(value));}catch{/* the page then starts from the beginning */}
+}
+export function takeKept(){
+  try{const value=JSON.parse(sessionStorage.getItem(KEPT));sessionStorage.removeItem(KEPT);return value;}catch{return null;}
+}
 let toastTimer=0;
 export function toast(message){
   const el=qs("targetInfo");
