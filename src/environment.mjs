@@ -44,13 +44,9 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
 
   // ---- sky dome with cloud rows matching the baked layout
   const moonDir=new THREE.Vector3(...L.directionFromBearing(L.MOON.bearing,L.MOON.elevation)),moonX=moonDir.clone().cross(new THREE.Vector3(0,1,0)).normalize(),moonY=moonX.clone().cross(moonDir);
-  const skyU={uClouds:{value:stub.none},uCloudSun:v3(),uCloudAmb:v3(),uMoonDir:{value:moonDir},uMoonX:{value:moonX},uMoonY:{value:moonY},uMoon:v1(),uCloudFade:v1(1)};
-  {
-    const A=FRONT/2,S=A+REAR/2,rows=26,p=[],t=[],idx=[];
-    for(let j=0;j<=rows;j++)for(let i=0;i<=S;i++){const v=j/rows,el=j===rows?-.35:L.cloudElevation(v),u=sectorU(i*2),a=bearingAt(u),c=Math.cos(el);p.push(-Math.cos(a)*c,Math.sin(el),-Math.sin(a)*c);t.push(L.cloudU(a/RAD),Math.min(v,.998));
-      if(i<S&&j<rows){const k=j*(S+1)+i;idx.push(k,k+S+1,k+1,k+1,k+S+1,k+S+2);}}
-    add(buffer(p,t,idx),make(SKY_VS,SKY_FS,skyU,{side:THREE.DoubleSide,depthWrite:false}),2,"sky").frustumCulled=false;
-  }
+  const skyU={uClouds:{value:stub.none},uCloudSun:v3(),uCloudAmb:v3(),uMoonDir:{value:moonDir},uMoonX:{value:moonX},uMoonY:{value:moonY},uMoon:v1(),uCloudFade:v1(1),uCloudDrift:v1()};
+  const dome=L.skyDome(Array.from({length:(FRONT+REAR)/2+1},(_,i)=>sectorU(i*2)),26);
+  add(buffer(dome.position,dome.uv,dome.index),make(SKY_VS,SKY_FS,skyU,{side:THREE.DoubleSide,depthWrite:false}),2,"sky").frustumCulled=false;
   // ---- stars
   const starU={uStars:v1(),uPix:extra.uPix};let stars;
   {
@@ -61,7 +57,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   }
 
   const outsideLight=createOutsideLight();let outsideUniforms=null,light=null;
-  let hours=10,weather="clear",time=0,idle=0,disposed=false,pending=true,interior=null,moving=true;
+  let hours=10,weather="clear",time=0,drifted=0,idle=0,disposed=false,pending=true,interior=null,moving=true;
   let points=null,wetPoints=null,rain=null,splash=null,panes=null,paneData=null,movers=[],cloudWanted="",cloudHeld="",cloudBusy=false,files=null,signal,eager=false;
   const base=new URL("../public/assets/rcss/",import.meta.url);
   const colour=(t,c,k)=>t.value.set(c[0]*k,c[1]*k,c[2]*k);
@@ -271,10 +267,10 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;relight();},
     setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;relight();},
     setTier(id){tier=id;const a=anisotropy();for(const t of textures)if(t.isCompressedTexture&&t.anisotropy!==a){t.anisotropy=a;t.needsUpdate=true;}pending=true;},
-    /** Stops traffic and other ambient motion; rain keeps falling. */
+    /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling. */
     setAmbientMotion(on){moving=!!on;pending=true;},
     update(dt,camera){
-      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;if(moving)moveTraffic(step);
+      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;if(moving){moveTraffic(step);skyU.uCloudDrift.value=L.cloudDrift(drifted+=step);}
       extra.uPix.value=Math.max(.7,renderer.domElement.height/900)*clamp(60/(camera?.fov||60),.75,1.6);
       // Rain animates every frame; otherwise the parked scene only needs about 30 updates a second.
       const need=pending||extra.uRain.value>0||moving&&movers.length>0&&idle>=.0325;

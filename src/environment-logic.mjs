@@ -205,6 +205,25 @@ export const cloudU=rel=>(rel-PANO.left)/360;
 /** Cloud dome rows: elevation (radians) for texture v, 0 at the zenith; most rows are near the horizon. */
 export const cloudElevation=v=>(1-v)**2.6*Math.PI/2-.012;
 export const cloudRow=el=>1-Math.pow(clamp((el+.012)/(Math.PI/2)),1/2.6);
+/** Dome of the sky, {position, uv, index}: `turns` are panorama u from 0 to 1, whose last column stands on the first but shows the other end of the picture. */
+export function skyDome(turns,rows){
+  const position=[],uv=[],index=[],n=turns.length;
+  for(let j=0;j<=rows;j++)for(let i=0;i<n;i++){
+    const v=j/rows,el=j===rows?-.35:cloudElevation(v),u=turns[i],a=panoRel(u>=1?0:u)*RAD,c=Math.cos(el),k=j*n+i;
+    position.push(-Math.cos(a)*c,Math.sin(el),-Math.sin(a)*c);uv.push(cloudU(panoRel(u)),Math.min(v,.998));
+    if(i<n-1&&j<rows)index.push(k,k+n,k+1,k+1,k+n,k+n+1);
+  }
+  return {position,uv,index};
+}
+/**
+ * How far the clouds have drifted after `seconds`, as a share of a full turn. A tenth of a degree a second is a fresh wind some
+ * kilometres away. Their light is baked for where they stand, so they turn back, slowly, before it would look wrong.
+ */
+export const CLOUD_DRIFT=Object.freeze({speed:.1,reach:60,ease:20});
+export function cloudDrift(seconds){
+  const {speed,reach,ease}=CLOUD_DRIFT,x=((seconds*speed+reach)%(4*reach)+4*reach)%(4*reach)-reach,away=x>reach?2*reach-x:x,over=Math.abs(away)-(reach-ease);
+  return Math.sign(away)*(over>0?reach-ease+over-over*over/(2*ease):Math.abs(away))/360;
+}
 /** Ground rings (metres from the stand), evenly spread over the texture rows as seen from eye height. */
 export function groundRings(count,{inner=2.2,outer=PANO.ground,height=STAND.eyeHeight}={}){
   const a0=Math.atan(height/outer),a1=Math.atan(height/inner),M=4000,cum=[0];

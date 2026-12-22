@@ -99,8 +99,8 @@ void main(){
 }`;
 
 export const SKY_VS=/*glsl*/`
-varying vec3 vDir;varying vec2 vUv;
-void main(){vDir=position;vUv=uv;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.999995,p.w);}`;
+varying vec3 vDir;varying vec2 vUv;uniform float uCloudDrift;
+void main(){vDir=position;vUv=vec2(uv.x-uCloudDrift,uv.y);vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.999995,p.w);}`;
 export const SKY_FS=/*glsl*/`${COMMON}
 varying vec3 vDir;varying vec2 vUv;uniform sampler2D uClouds;uniform vec3 uCloudSun,uCloudAmb,uMoonDir,uMoonX,uMoonY;uniform float uMoon,uCloudFade;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
