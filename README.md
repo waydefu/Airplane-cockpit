@@ -40,6 +40,10 @@
 | materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |
 | environment.mjs、environment-logic.mjs | 窗外場景、時間與天氣 |
 | audio.mjs、atc.mjs | 音效；塔台示範 |
+| download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |
+| code.mjs | 匯入 3D 程式前先把所有檔案取齊 |
+| cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs | 先用小圖打開座艙，再換上清晰圖片 |
+| loading.mjs、progress-logic.mjs | 載入畫面、下載狀態、診斷清單 |
 
 `scripts/` 內是離線產生素材的程式，網站本身不需要執行它們。
 
@@ -49,7 +53,7 @@
     node --test tests/*.test.mjs
     bash scripts/verify-assets.sh
 
-瀏覽器測試需要 Playwright 與 Chrome：先啟動上面的伺服器，再執行 `node tests/browser-smoke.mjs`。它使用軟體渲染，能驗證載入、點選與版面，**不能證明手機幀率**。
+瀏覽器測試需要 Playwright 與 Chrome：先啟動上面的伺服器，再執行 `node tests/browser-smoke.mjs`。它使用軟體渲染，能驗證載入、點選與版面，**不能證明手機幀率**。`SMOKE_PARTS=network` 只測試斷線、停滯、缺檔與低速連線；它使用 `tests/net-server.mjs`，一個可以故意出錯的本機伺服器。
 
 ## 授權
 

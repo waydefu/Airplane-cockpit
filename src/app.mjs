@@ -2,22 +2,18 @@
 // Start-up and wiring. Interface parts live in ui.mjs, rendering in viewer.mjs, aircraft state in sim.mjs.
 import {initialState,operate,adjustFcu,advance,readouts,hasAc,apuSpoolingDown,CONTROL_LABELS} from "./sim.mjs";
 import {legend,stateText,nextStep,clockText,taipeiHours,benchmarkVerdict} from "./guide.mjs";
-import {qs,toast,createSheet,bindStepper,markChoice,loadSettings,saveSettings} from "./ui.mjs";
+import {qs,toast,createSheet,bindStepper,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
+import {createProgress} from "./progress-logic.mjs";
+import {createLoading} from "./loading.mjs";
+import {downloads,DownloadError} from "./download.mjs";
+import {fetchCode,importModule} from "./code.mjs";
 const settings=loadSettings();
-let state=initialState(),viewer=null,audio=null,atc=null,started=false,loading=false,selectedView="captain";
+let state=initialState(),viewer=null,audio=null,atc=null,started=false,busy=false,soundBusy=false,selectedView="captain",codeBroken=false,freshCode=false;
 const controls=[...document.querySelectorAll("[data-control]")].map(button=>({
   button,id:button.dataset.control,light:button.querySelector("i"),text:button.querySelector("small")
 }));
-const sheet=createSheet({onChange:(_name,insets)=>viewer?.setInsets?.(insets)});
-// Loading is a durable state. UI interactions must never overwrite it.
-function loadState(phase,message,progress){
-  const el=qs("loadStatus"),failed=phase==="error";
-  el.dataset.phase=phase;
-  qs("loadTitle").textContent=failed?"3D 駕駛艙沒有載入成功":"正在準備駕駛艙";
-  qs("loadMessage").textContent=message;
-  if(Number.isFinite(progress))qs("loadBar").style.transform="scaleX("+Math.min(1,Math.max(0,progress))+")";
-  qs("retryButton").hidden=!failed;
-}
+const progress=createProgress(),loading=createLoading({progress,downloads,onApply:()=>void begin()});
+const sheet=createSheet({onChange:(_name,insets)=>{viewer?.setInsets?.(insets);loading.render();}});
 function setText(el,text){if(el.textContent!==text)el.textContent=text;}
 function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);c.toggle("is-busy",!!busy);}
 function refresh(){
@@ -60,23 +56,33 @@ function setTime(hours,{save=true}={}){
 function setWeather(id){settings.weather=id;markChoice("weather",id);viewer?.setWeather?.(id);audio?.setWeather?.(id);listRadio();saveSettings(settings);}
 function setTier(id){settings.tier=id;markChoice("tier",id);viewer?.setTier?.(id);saveSettings(settings);}
 
+/** Sound and the radio demo. The retry button calls it again if one of them could not be fetched. */
 async function startAudio(){
+  if(soundBusy)return;soundBusy=true;
+  let missing=null,note="";
   if(!audio)try{
-    const {createAudio}=await import("./audio.mjs");
-    audio=createAudio({baseUrl:new URL("./public/audio/",document.baseURI).href});
+    const {createAudio}=await importModule("audio.mjs");
+    audio=createAudio({baseUrl:new URL("./public/audio/",document.baseURI).href,
+      onError:(name,error)=>progress.done("sound","有聲音沒有下載成功（"+name+"），使用時會再試："+error.message)});
     for(const [bus,volume] of Object.entries(settings.volume))audio.setVolume(bus,volume);
     await audio.unlock();
     audio.setWeather?.(settings.weather);audio.setTime?.(settings.time);audio.sync(state,initialState());
   }catch(error){
     audio=null;console.warn("音效無法使用",error);
-    toast("這個瀏覽器無法播放聲音，其他功能不受影響。");
+    if(error instanceof DownloadError)missing=error;
+    else{note="無法啟動（"+error.message+"）";toast("這個瀏覽器無法播放聲音，其他功能不受影響。");}
   }
-  // Subtitles work without sound, so the radio demo does not depend on the step above.
+  // Subtitles work without sound, so the radio demo does not depend on the step above; sound may also arrive later.
   if(!atc)try{
-    const {createAtc}=await import("./atc.mjs");
-    atc=createAtc({audio,onSubtitle:showSubtitle,onEnd:()=>{qs("subtitle").hidden=true;listRadio();}});
+    const {createAtc}=await importModule("atc.mjs"),sound={get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock()};
+    atc=createAtc({audio:sound,onSubtitle:showSubtitle,onEnd:()=>{qs("subtitle").hidden=true;listRadio();}});
     listRadio();
-  }catch(error){console.warn("塔台示範無法使用",error);qs("atcList").textContent="塔台示範載入失敗，請重新整理頁面。";}
+  }catch(error){
+    missing||=error;console.warn("塔台示範無法使用",error);
+    qs("atcList").textContent="塔台示範沒有載入成功，可按畫面上方的「重試」。";
+  }
+  soundBusy=false;
+  if(missing)progress.fail("sound",missing,startAudio);else if(!progress.get("sound")?.note)progress.done("sound",note);
 }
 function showSubtitle(line){
   if(!line){qs("subtitle").hidden=true;return;}
@@ -102,21 +108,42 @@ function listRadio(playing=atc?.playing){
   }
 }
 async function begin(){
-  if(loading)return;loading=true;
-  try{
-    loadState("loading","正在初始化 3D 引擎",0);
-    if(viewer){viewer.dispose();viewer=null;}
-    const {createViewer}=await import("./viewer.mjs");
-    viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState,getView:()=>selectedView,settings,onFrame:showStats});
-    viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
-    viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
-    await viewer.load();
-    refresh();toast("點座艙裡的按鈕就能操作");
-  }catch(error){
-    if(viewer){viewer.dispose();viewer=null;}
-    loadState("error","請確認網路後重試。沒有 3D 畫面時，「系統」面板仍可操作。（"+error.message+"）");
-    refresh();
-  }finally{loading=false;}
+  if(busy)return;busy=true;
+  for(let again=false;;again=true)try{await openCockpit();break;}
+  catch(error){
+    viewer?.dispose();viewer=null;
+    // Files that are not the ones listed: the site was probably updated while this page was open or loading. The lists
+    // are read afresh from now on, which usually is all it takes. If not, only a new page gets the new program as well.
+    if(error.damaged){if(!again)continue;codeBroken=true;}
+    if(progress.get("code").state==="loading")progress.fail("code",error);
+    loading.state("error",error.message+(error.damaged?"。網站可能剛更新，請按下方按鈕取得新版本。":"。請確認網路後重試，已收到的部分不必重新下載。")+"沒有 3D 畫面時，「系統」面板仍可操作。");
+    refresh();break;
+  }
+  busy=false;
+}
+async function openCockpit(){
+  if(viewer){viewer.dispose();viewer=null;}
+  progress.clear();progress.start("code",{total:1});loading.state("loading","正在連線");
+  await fetchCode({fresh:freshCode,onProgress:(received,total)=>progress.start("code",{total,received})});
+  let createViewer;
+  // The files are there, so a failure now is lasting: this page would only ever see the same failure again.
+  try{({createViewer}=await import("./viewer.mjs"));}catch(error){codeBroken=true;throw new Error("3D 程式無法啟動（"+error.message+"）");}
+  progress.done("code");
+  viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,getView:()=>selectedView,settings,onFrame:showStats});
+  viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
+  viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
+  await viewer.load();
+  refresh();toast("點座艙裡的按鈕就能操作");
+}
+/** After a failed import only a new page helps. It goes on by itself with the same aircraft, view, time and weather. */
+function retry(){
+  if(!codeBroken){void begin();return;}
+  keepForReload({state,view:selectedView,time:settings.time,weather:settings.weather});location.reload();
+}
+function start(){
+  started=true;qs("manualModal").hidden=true;qs("simulator").inert=false;
+  qs("enterButton").textContent="返回駕駛艙";
+  void begin();void startAudio();
 }
 function showStats(s){
   if(settings.fps&&Number.isFinite(s.fps))setText(qs("fpsReadout"),Math.round(s.fps)+" FPS");
@@ -137,14 +164,13 @@ function openGate(id,focus){qs(id).hidden=false;qs("simulator").inert=true;qs(fo
 function closeGate(id,focus){qs(id).hidden=true;qs("simulator").inert=false;qs(focus).focus({preventScroll:true});}
 qs("enterButton").addEventListener("click",()=>{
   if(started){closeGate("manualModal","manualButton");return;}
-  started=true;qs("manualModal").hidden=true;qs("simulator").inert=false;
-  qs("enterButton").textContent="返回駕駛艙";
-  void startAudio();void begin();
+  start();
 });
 qs("manualButton").addEventListener("click",()=>openGate("manualModal","enterButton"));
 qs("aboutButton").addEventListener("click",()=>openGate("aboutModal","closeAbout"));
 qs("closeAbout").addEventListener("click",()=>closeGate("aboutModal","aboutButton"));
-qs("retryButton").addEventListener("click",()=>void begin());
+qs("retryButton").addEventListener("click",retry);
+qs("systemsButton").addEventListener("click",()=>{sheet.open("systems");refresh();});
 qs("resetButton").addEventListener("click",()=>{change(()=>{state=initialState();});toast("已重設為冷艙");});
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!settings.coach;saveSettings(settings);refresh();});
 qs("coach").addEventListener("click",()=>{
@@ -193,7 +219,13 @@ setInterval(()=>{
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(finished)toast(state.last);
 },250);
+const kept=takeKept();
+if(kept){
+  state={...state,...kept.state};selectedView=kept.view;settings.time=kept.time;settings.weather=kept.weather;
+  freshCode=true; // what the browser kept of the program could not be used
+}
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",selectedView);
-qs("simulator").inert=true;
-qs("manualTitle").focus({preventScroll:true});
+if(kept)start();
+else{qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});}
 refresh();
+window.pageStarted(); // see index.html

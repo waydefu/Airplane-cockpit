@@ -18,6 +18,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {execFileSync} from "node:child_process";
@@ -1025,7 +1026,8 @@ if(!isMainThread){
     const packed=gzipSync(Buffer.concat([size,head,Buffer.alloc((4-(head.length%4))%4,32),...chunks]),{level:9});fs.writeFileSync(path.join(OUT,"airport.bin.gz"),packed);log("airport.bin.gz",packed.length>>10,"KiB",JSON.stringify(json.meshes).slice(0,600),"lights",pts.length);
   }
   const extra=fs.readdirSync(OUT).filter(x=>x!=="manifest.json"&&x!=="NOTICE.txt").map(x=>[x,fs.statSync(path.join(OUT,x)).size]);
-  fs.writeFileSync(path.join(OUT,"manifest.json"),JSON.stringify({generator:"scripts/build-terrain.mjs",elevationSources:sources,draft,stand:L.STAND,textures:report,files:Object.fromEntries(extra),downloadBytes:extra.reduce((s,x)=>s+x[1],0),textureBytes:Object.values(report).reduce((s,x)=>s+x.gpuBytes,0)},null,1));
+  const sha256=Object.fromEntries(extra.map(([x])=>[x,createHash("sha256").update(fs.readFileSync(path.join(OUT,x))).digest("hex")]));
+  fs.writeFileSync(path.join(OUT,"manifest.json"),JSON.stringify({generator:"scripts/build-terrain.mjs",elevationSources:sources,draft,stand:L.STAND,textures:report,files:Object.fromEntries(extra),sha256,downloadBytes:extra.reduce((s,x)=>s+x[1],0),textureBytes:Object.values(report).reduce((s,x)=>s+x.gpuBytes,0)},null,1));
   log("total download",(extra.reduce((s,x)=>s+x[1],0)/1048576).toFixed(2),"MiB, GPU textures",(Object.values(report).reduce((s,x)=>s+x.gpuBytes,0)/1048576).toFixed(1),"MiB");
   for(const w of workers)w.terminate();
 }

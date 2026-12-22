@@ -7,6 +7,7 @@ import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
 import {ROOM_SIZE,DETAIL_SIZE,DETAIL_LAYERS,readSidecar,sliceRoom,detailLayer,detailLevels,DETAIL_BYTES,ROOM_BYTES,
   computeLight,SUN_MAP,LID,sunMatrix,SUN_VERTEX,SUN_FRAGMENT,VERTEX_PARS,VERTEX_MAIN,FRAGMENT_PARS,FRAGMENT_ALBEDO,FRAGMENT_MAIN,
   SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
+import {openFile,readList,fetchBytes,DownloadError,PRIORITY} from "./download.mjs";
 
 // What the light model reads; environment.getInteriorLight() calls some of them ambient* and isNight.
 const FIELDS=["sunDirection","sunColor","sunIntensity","skyColor","groundColor","skyIntensity","night","panel","flood","dome","displays"];
@@ -102,21 +103,13 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   }
 
   // ---- resources
-  let deadline=0;
-  const get=async(url,signal)=>{const r=await fetch(url,{signal});if(!r.ok)throw new Error(url.pathname.split("/").pop()+" HTTP "+r.status);return r;};
-  async function unzip(bytes,zipped){
-    return zipped?new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()):bytes;
-  }
+  const unzip=async bytes=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
   function makeRoom(bytes,cabin){
     const levels=sliceRoom(bytes).map((faces,l)=>faces.map(d=>new THREE.DataTexture(d,ROOM_SIZE>>l,ROOM_SIZE>>l)));
     const t=new THREE.CubeTexture(levels[0]);
     t.mipmaps=levels.slice(1).map(image=>({image}));t.format=THREE.RGBAFormat;t.colorSpace=THREE.NoColorSpace;
     t.generateMipmaps=false;t.flipY=false;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;
     t.name="surface:room";t.userData={cabin};t.needsUpdate=true;return t;
-  }
-  function plainRoom(){ // without the baked cube: half open window front, no picture
-    const bytes=new Uint8Array(ROOM_BYTES);for(let i=0;i<bytes.length;i+=4){bytes[i]=60;bytes[i+1]=20;bytes[i+2]=60;}
-    return makeRoom(bytes,.3);
   }
   // The micro-detail is computed here instead of downloaded, in a worker so that loading stays smooth.
   function detailInWorker(){
@@ -156,40 +149,26 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     const wanted=Math.min(maxAnisotropy,level==="high"?4:2);if(wanted===anisotropy)return;
     anisotropy=wanted;if(detail){detail.anisotropy=wanted;detail.needsUpdate=true;}
   }
-  /** Throws when the bytes are not the ones the JSON file describes. Without HTTPS only the length can be compared. */
-  async function check(name,bytes,json){
-    if(json.bytes!==undefined&&name==="cockpit.surface"&&json.bytes!==bytes.byteLength)throw new Error(name+" has another length than recorded");
-    if(!globalThis.crypto?.subtle||!json.sha256)return;
-    const hash=[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(b=>b.toString(16).padStart(2,"0")).join("");
-    if(hash!==json.sha256)throw new Error(name+" is damaged");
-  }
-  async function loadRoom(file,signal,model){
-    const info=await get(file("surface-detail.json"),signal).then(r=>r.json());
-    if(info.modelHash!==await model)throw new Error("surface-detail does not belong to this model");
-    const packed=await get(file("surface-detail.bin.gz"),signal).then(r=>r.arrayBuffer()),head=new Uint8Array(packed);
-    const zipped=head[0]===0x1f&&head[1]===0x8b; // some servers unpack .gz files on the way; then only the length is known
-    if(zipped)await check("surface-detail",packed,info);
-    return makeRoom(await unzip(head,zipped),info.cabin);
-  }
   /**
-   * Downloads and unpacks the surface data. Never rejects; returns false when the flight deck keeps its old look.
-   * It may take as long as the model takes: once that is ready, call finish(), which puts an end to waiting.
+   * Downloads and unpacks the surface data. Rejects with the reason when that finally fails;
+   * the flight deck then keeps its plain look. onFile(file) hands over the large download for the progress display.
    */
-  async function load(baseUrl,{modelHash,signal}={}){
-    const stop=()=>abort.abort();if(signal?.aborted)stop();signal?.addEventListener("abort",stop);
+  async function load(baseUrl,{modelHash,signal:outer,onFile}={}){
+    const stop=()=>abort.abort();if(outer?.aborted)stop();outer?.addEventListener("abort",stop);
     try{
-      const signal=abort.signal,file=name=>new URL(name,new URL(baseUrl,document.baseURI));
-      const model=modelHash?Promise.resolve(modelHash):get(file("cockpit.opt.json"),signal).then(r=>r.json()).then(m=>m.sha256);
-      const reflections=loadRoom(file,signal,model).catch(error=>{if(!disposed)complain("reflections",error);return plainRoom();});
-      const [json,bin,hash]=await Promise.all([get(file("cockpit.surface.json"),signal).then(r=>r.json()),get(file("cockpit.surface.bin"),signal).then(r=>r.arrayBuffer()),model]);
-      await Promise.all([MeshoptDecoder.ready,check("cockpit.surface",bin,json)]);
-      const meshes=readSidecar(json,new Uint8Array(bin),hash,(target,count,stride,from)=>MeshoptDecoder.decodeVertexBuffer(target,count,stride,from));
-      if(!meshes)throw new Error("cockpit.surface does not belong to this model; keeping the plain look");
-      const [cube]=await Promise.all([reflections,needDetail()]);
+      const signal=abort.signal,at=name=>new URL(name,new URL(baseUrl,document.baseURI)),options={priority:PRIORITY.open,signal};
+      const [json,info,hash]=await Promise.all([readList(at("cockpit.surface.json"),signal),readList(at("surface-detail.json"),signal),modelHash||readList(at("cockpit.opt.json"),signal).then(m=>m.sha256)]);
+      if(json.modelHash!==hash||info.modelHash!==hash)throw new DownloadError("座艙材質資料屬於另一版模型",{damaged:true});
+      const file=openFile(at("cockpit.surface.bin"),{bytes:json.bytes,sha256:json.sha256,what:"座艙材質"});onFile?.(file);
+      const [bin,packed]=await Promise.all([file.whole(options),fetchBytes(at("surface-detail.bin.gz"),{...options,sha256:info.sha256}),MeshoptDecoder.ready]);
+      const meshes=readSidecar(json,bin,hash,(target,count,stride,from)=>MeshoptDecoder.decodeVertexBuffer(target,count,stride,from));
+      if(!meshes)throw new Error("座艙材質資料無法使用");
+      const cube=makeRoom(await unzip(packed),info.cabin);
       if(disposed){cube.dispose();return false;}
-      room=cube;data=meshes;uniforms.uSfCube.value=room;writeLight();
-      return true;
-    }catch(error){if(!disposed)complain("load",error);return false;}finally{clearTimeout(deadline);signal?.removeEventListener("abort",stop);}
+      room=cube;await needDetail();if(disposed)return false;
+      data=meshes;uniforms.uSfCube.value=room;writeLight();
+      file.release();return true;
+    }finally{outer?.removeEventListener("abort",stop);}
   }
 
   // ---- materials
@@ -277,8 +256,6 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
   }
   return {
     load,apply,verify,
-    /** The model is ready: downloads that are still running get ms more, then the flight deck does without them. */
-    finish(ms=3000){clearTimeout(deadline);deadline=setTimeout(()=>abort.abort(),ms);},
     /** Same fields as environment.getInteriorLight(): ambient* are accepted for sky*. Cheap; call when something changed. */
     setLight(l={}){
       if(!changed(l))return; // rain repaints every frame; that must not cost anything here
@@ -301,7 +278,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     get info(){return {...applied,tier:level,tone,shading:off?"three":simple()?"plain":"full",samples:off?0:simple()?2:4,sunMaps:sun.renders,sun:sun.ready,
       gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(sun.frame?SUN_MAP*SUN_MAP*2:0)};},
     dispose(){
-      if(disposed)return;disposed=true;abort.abort();clearTimeout(deadline);canvas.removeEventListener("webglcontextrestored",restored);
+      if(disposed)return;disposed=true;abort.abort();canvas.removeEventListener("webglcontextrestored",restored);
       room?.dispose();detail?.dispose();sun.texture?.dispose();sun.material?.dispose();sun.lid?.dispose();if(sun.frame&&!gl.isContextLost())gl.deleteFramebuffer(sun.frame);
       upgraded.clear();data=null;sun.scene=sun.model=null;
     }
