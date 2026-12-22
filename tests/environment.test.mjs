@@ -61,6 +61,9 @@ test("panorama packing is continuous and reversible",()=>{
   assert.ok((L.panoU(20)-L.panoU(19))>4*(L.panoU(170)-L.panoU(169)));
   const rings=L.groundRings(96);assert.equal(rings.length,97);assert.equal(rings[0],L.PANO.ground);for(let i=1;i<rings.length;i++)assert.ok(rings[i]<rings[i-1]);
   for(const v of [0,.3,.7,.95])near(L.cloudRow(L.cloudElevation(v)),v,1e-6);
+  // Clouds are looked at from outside in every direction: the same share of the picture everywhere, one seam, at the same place.
+  for(const rel of [-100,0,76,170,259.9]){near(L.cloudRel(L.cloudU(rel)),rel,1e-9);near(L.cloudU(rel+1)-L.cloudU(rel),1/360,1e-9);}
+  assert.equal(L.cloudU(L.panoRel(0)),0);near(L.cloudU(L.panoRel(1)),1,1e-9);
   const s=L.sectorAngles(128,32);near(s[0],L.PANO.left,1e-9);near(s[128],L.PANO.right,1e-9);near(s[160]-s[0],360,1e-9);
 });
 test("PAPI shows four reds from the ground and two whites on a 3 degree path",()=>{assert.equal(L.papiWhite(.3),0);assert.equal(L.papiWhite(3),2);assert.equal(L.papiWhite(5),4);});

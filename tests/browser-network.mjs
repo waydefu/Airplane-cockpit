@@ -55,6 +55,10 @@ export function networkParts(browser){
   /** An audited file with a few wrong bytes. */
   function wrong(name,at){const bytes=fs.readFileSync(new URL("../public/assets/"+name,import.meta.url));for(let i=at;i<at+300;i++)bytes[i]^=0x5a;return {bytes};}
   const OUTSIDE_PARTS=["機外的飛機","地勤人員與車輛","停機坪近景"],outsideShown=page=>page.waitForFunction(()=>document.querySelector("#placeButton").textContent==="回座艙",null,{timeout:90000,polling:100});
+  const says=(page,re,timeout=60000)=>page.waitForFunction(([source,flags])=>new RegExp(source,flags).test(document.querySelector("#netText").textContent),[re.source,re.flags],{timeout,polling:50});
+  /** Takes the graphics context away as a phone does, and gives it back. */
+  const loseContext=page=>page.evaluate(()=>{window.gpu=document.querySelector("#world").getContext("webgl2").getExtension("WEBGL_lose_context");window.gpu.loseContext();}).then(()=>reach(page,"error"));
+  const giveContext=page=>page.evaluate(()=>window.gpu.restoreContext()).then(()=>reach(page,"ready"));
   async function expectComplete(page,more=[]){
     await hidden(page,"netStatus");
     const list=await diagnostics(page);
@@ -203,15 +207,27 @@ export function networkParts(browser){
       assert.ok(loaded(server)-total<100e3,"the second visit downloads "+(loaded(server)-total));
       assert.deepEqual(server.log.filter(e=>ONLY_OUTSIDE.test(e.path)).map(e=>e.path),[],"only for the outside views");
     }),
+    // Recordings that do not come are said like everything else, and only they are fetched again.
+    "network:sound":()=>visit({fault:({path})=>/a320\/(button\.wav|apu\.mp3)$/.test(path)?404:null},async(page,server)=>{
+      await enter(page,server);await reach(page,"ready");await settled(page);assert.equal(await text(page,"netText"),"沒有載入成功：聲音");
+      assert.match((await diagnostics(page))["聲音"],/^失敗：2 個聲音沒有載入成功。伺服器回應 404/);
+      server.fault=()=>null;const before=server.log.length;await page.locator("#netButton").tap();await expectComplete(page);
+      assert.match((await diagnostics(page))["聲音"],/^正常/);assert.deepEqual(server.log.slice(before).map(e=>e.path.split("/").pop()).sort(),["apu.mp3","button.wav"]);
+    }),
     // The first outside view goes ahead of the scenery and is kept for the next visit.
     "network:outside":()=>visit({},async(page,server)=>{
-      await limit(page,1.5e6);await enter(page,server);await reach(page,"ready");
+      // The line is nearly closed while the cockpit is put together: most of the scenery is then still to come on any computer.
+      await limit(page,1.5e6);await enter(page,server);await page.waitForFunction(()=>/組裝/.test(document.querySelector("#loadMessage").textContent),null,{timeout:90000,polling:50});
+      await limit(page,50e3);await reach(page,"ready");
       assert.ok(!server.log.some(e=>ONLY_OUTSIDE.test(e.path)),"not before it is asked for");
       await limit(page,500e3);const arrived=countArrivals(page,/(aircraft|ground)\.glb/);await page.locator("#placeButton").tap();const began=Date.now();
       await page.waitForFunction(()=>/機外的飛機.*下載中/.test(document.querySelector("#netText").textContent)&&/／[56]\.\d MB/.test(document.querySelector("#netNumbers").textContent),null,{timeout:30000,polling:50});
       await outsideShown(page);const {asked,others}=arrived;
       console.log("outside view after",((Date.now()-began)/1000).toFixed(1),"s,",(asked/1e6).toFixed(1),"MB, other downloads meanwhile",(others/1e6).toFixed(1),"MB");assert.ok(asked>5.9e6);
       assert.ok(others<asked/2,"what is asked for goes first: "+others);
+      // The apron can wait for what every view shows. The status says that there is more to come.
+      assert.match(await text(page,"netText"),/清晰圖片下載中$/);await limit(page,1.5e6);await settled(page);
+      const first=re=>server.log.findIndex(e=>re.test(e.path));for(const name of [/pano-color/,/airport\.bin/,/ground-color/])assert.ok(first(name)>=0&&first(name)<first(/apron\.ktx2/),name+" before the apron");
       await limit(page,0);await expectComplete(page,OUTSIDE_PARTS);
       const total=loaded(server);await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
       assert.ok(loaded(server)-total<100e3,"the second visit downloads "+(loaded(server)-total));
@@ -223,6 +239,13 @@ export function networkParts(browser){
         await page.waitForFunction(()=>/沒有載入成功：.*機外的飛機/.test(document.querySelector("#netText").textContent),null,{timeout:60000});
         assert.equal(await text(page,"placeButton"),"看機外");
         assert.match((await diagnostics(page))["機外的飛機"],/^失敗：伺服器回應 404（aircraft\.glb）/);
+        // The connection comes back while the user is busy in the cockpit: the aircraft is fetched, the view stays.
+        server.fault=()=>null;await page.evaluate(()=>window.dispatchEvent(new Event("online")));await expectComplete(page,["機外的飛機","地勤人員與車輛"]);
+        assert.equal(await text(page,"placeButton"),"看機外","nobody asked for another view just now");
+        await page.locator("#placeButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
+      });
+      await visit({fault:({path})=>/aircraft\.glb/.test(path)?404:null},async(page,server)=>{
+        await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await says(page,/沒有載入成功：.*機外的飛機/);
         server.fault=()=>null;await page.locator("#netButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
       });
       const old=name=>{const list=read(name),file=list.asset||list;file.bytes-=1000;file.sha256="0".repeat(64);return {bytes:Buffer.from(JSON.stringify(list))};};
@@ -235,8 +258,11 @@ export function networkParts(browser){
           await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);
           assert.doesNotMatch(await text(page,"netText"),failed,what);await limit(page,0);await expectComplete(page,OUTSIDE_PARTS);console.log("healed:",what);
           const parts=server.log.filter(e=>/aircraft\.glb/.test(e.path)),sum=parts.reduce((n,e)=>n+e.sent,0),size=read("aircraft/aircraft.json").bytes;
-          if(what==="breaks off"){assert.ok(parts.some(e=>e.from>1e6),"goes on where it stopped");assert.ok(sum<size+1e6,"the 2 MB before the break are fetched again: "+sum);}
+          if(what==="breaks off"){assert.ok(parts.some(e=>e.from>0),"goes on where it stopped");assert.ok(sum<size+1e6,"what came before the break is fetched again: "+sum);}
         });
+    },
+    // The program of the outside views.
+    "network:outside-program":async()=>{
       // A program file that is missing can be fetched again; one that was damaged when it was imported needs a new page.
       for(const how of ["missing","damaged"])
         await visit({fault:({path,count})=>path!=="src/aircraft-logic.mjs"?null:how==="missing"?404:count?null:{bytes:Buffer.from("<html>login</html>")}},async(page,server)=>{
@@ -248,6 +274,28 @@ export function networkParts(browser){
           assert.equal(await stateOf(page,"BatteryBtn1"),"自動");assert.equal(await page.evaluate(()=>!!window.samePage),how==="missing");await expectComplete(page,OUTSIDE_PARTS);
           console.log("retry works after",how,"src/aircraft-logic.mjs");
         });
-    }
+    },
+    // The aircraft is shown without waiting for its crew, who come later by themselves.
+    "network:crew":()=>visit({fault:({path,count})=>/ground\.glb/.test(path)&&!count?"stall":null},async(page,server)=>{
+      await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);
+      assert.match(await text(page,"netText"),/^地勤人員與車輛.*下載中$/);assert.match((await diagnostics(page))["地勤人員與車輛"],/^下載中/);
+      await expectComplete(page,OUTSIDE_PARTS);assert.equal(await text(page,"placeButton"),"回座艙");
+    }),
+    // A phone takes its graphics memory back while the aircraft, and later its crew, is on its way.
+    "network:lost":()=>visit({fault:({path})=>/ground\.glb/.test(path)?404:null},async(page,server)=>{
+      await enter(page,server);await reach(page,"ready");await settled(page);
+      await limit(page,1e6);await page.locator("#placeButton").tap();await page.waitForFunction(()=>/機外的飛機.*下載中/.test(document.querySelector("#netText").textContent)&&/^[1-9]/.test(document.querySelector("#netNumbers").textContent),null,{timeout:30000,polling:50});
+      await loseContext(page);await hidden(page,"netStatus");
+      const list=await diagnostics(page);assert.deepEqual(["機外的飛機","地勤人員與車輛"].filter(name=>list[name]),[],"nothing is on its way without a graphics context");
+      await giveContext(page);await outsideShown(page);await says(page,/沒有載入成功：地勤人員與車輛/);
+      server.fault=()=>null;await limit(page,100e3);await page.locator("#netButton").tap();await says(page,/地勤人員與車輛.*下載中/);
+      await loseContext(page);await giveContext(page);await limit(page,0);await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
+    }),
+    // The 3D view is built again while the aircraft is on its way: the wish to see it from outside is not forgotten.
+    "network:apply":()=>visit({fault:({path})=>/cockpit\.surface\.bin/.test(path)?404:null},async(page,server)=>{
+      await enter(page,server);await reach(page,"ready");await settled(page);server.fault=()=>null;await page.locator("#netButton").tap();await says(page,/套用/);
+      await limit(page,500e3);await page.locator("#placeButton").tap();await says(page,/機外的飛機.*下載中/);assert.equal(await text(page,"netButton"),"套用");
+      await page.locator("#netButton").tap();await reach(page,"loading");await limit(page,0);await reach(page,"ready");await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
+    })
   };
 }

@@ -148,6 +148,12 @@ const images=await Promise.all(src.images.map(async image=>{
   for(let i=3;i<data.length;i+=4){const a=data[i];if(a<minAlpha)minAlpha=a;if(a>maxAlpha)maxAlpha=a;}
   return {name:image.name,data,width:info.width,height:info.height,minAlpha,maxAlpha,opaqueUse:false};
 }));
+{ // Upstream prints "R TK PUMPS" above both groups of fuel pumps. The left group gets the L of "L XFR", same picture and size.
+  const {data,width}=images.find(i=>i.name==="fd_glare.png"),size=[10,12],from=[909,2759],to=[652,2743],at=([x,y],i,j)=>((y+j)*width+x+i)*4;
+  const ink=([x,y])=>{let n=0;for(let j=0;j<size[1];j++)for(let i=0;i<size[0];i++)n+=data[at([x,y],i,j)+3];return n;};
+  if(data[at(to,1,5)+3]<200||data[at(from,1,5)+3]<200||ink(from)>=ink(to))throw new Error("fd_glare.png: the fuel pump label is not where it was");
+  for(let j=0;j<size[1];j++)for(let i=0;i<size[0];i++)data.copy(data,at(to,i,j),at(from,i,j),at(from,i,j)+4);
+}
 const CUTOFF=64;
 const textureOf=primitive=>{const t=src.materials[primitive.material].pbrMetallicRoughness.baseColorTexture;return t?images[src.textures[t.index].source]:null;};
 const regions=new Map();
@@ -274,6 +280,24 @@ function repairConcaveFans(g,index){
   for(const k of ["position","normal","uv"]){const a=new Float32Array(g[k].length+added[k].length);a.set(g[k]);a.set(added[k],g[k].length);g[k]=a;}
   return new Uint32Array(out);
 }
+// The foot of the centre window post stands 4 mm off the overhead lining. That slot is too narrow for the sun map, so its
+// back wall lit up as a bright slit. Its triangles take a black spot of the same picture instead, and a normal that points
+// straight down, where the sun never is.
+const SLOT={part:"pedestal_low_glare.001",low:[-.51,.803,-.08],high:[-.45,.82,.08],black:[2868/4096,480/4096],triangles:12};
+function darkenSlot(g,index){
+  const extra=[];let n=g.position.length/3,found=0;
+  for(let i=0;i<index.length;i+=3){
+    const p=[0,1,2].map(k=>g.position.subarray(index[i+k]*3,index[i+k]*3+3));
+    if(!p.every(v=>v.every((x,k)=>x>SLOT.low[k]&&x<SLOT.high[k])))continue;
+    const [a,b]=[1,2].map(k=>p[k].map((x,c)=>x-p[0][c])),f=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],l=Math.hypot(...f);
+    if(f[0]<l*.5||Math.abs(f[1])>l*.2)continue;
+    for(let k=0;k<3;k++){extra.push(index[i+k]);index[i+k]=n++;}
+    found++;
+  }
+  if(found!==SLOT.triangles)throw new Error("slot at the centre post: "+found+" triangles");
+  const more=(a,size,value)=>{const out=new Float32Array(a.length+extra.length*size);out.set(a);extra.forEach((v,i)=>out.set(value||a.subarray(v*size,v*size+size),a.length+i*size));return out;};
+  g.position=more(g.position,3);g.normal=more(g.normal,3,[0,-1,0]);g.uv=more(g.uv,2,SLOT.black);
+}
 let sourceTriangles=0,clearTriangles=0;
 for(const node of src.nodes){
   const name=node.extras.sourceName,role=classify(name);
@@ -284,6 +308,7 @@ for(const node of src.nodes){
     const fans=readAccessor(primitive.indices),index=role==="drop"?fans:repairConcaveFans(g,fans);
     sourceTriangles+=fans.length/3;
     if(role==="drop"){dropped.push(name);continue;}
+    if(name===SLOT.part)darkenSlot(g,index);
     let image=textureOf(primitive);const color=pbr.baseColorFactor;
     if(image&&regions.has(image.name)){
       const {map}=regions.get(image.name);

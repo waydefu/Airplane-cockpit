@@ -22,16 +22,22 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .deck{position:fixed;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none}
 #world{display:block;width:100%;height:100%;touch-action:none}
 
-.topline{position:absolute;top:calc(8px + var(--safe-t));left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r) + var(--rail));display:flex;align-items:center;gap:8px;pointer-events:none}
+.topline{position:absolute;top:calc(8px + var(--safe-t));left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r) + var(--rail));display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;pointer-events:none}
 .topline>*{pointer-events:auto}
 .status{display:flex;background:var(--night);border-radius:8px;padding:0 4px;margin-right:auto;pointer-events:none}
-.lamp{display:grid;padding:5px 9px;line-height:1.25}
+.lamp{display:grid;padding:5px 7px;line-height:1.25}
 .lamp b{font-weight:400;font-size:12px;color:var(--soft)}
 .lamp i{font-style:normal;font-weight:700;font-size:13px;color:var(--soft);white-space:nowrap}
 .lamp.is-live i{color:var(--green)}
 .lamp.is-busy i{color:var(--amber)}
 .fps{background:var(--night);border-radius:8px;padding:9px 10px;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none}
 .round{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--night)}
+/* Upright, the longest readouts need the whole width: the buttons go below them, beside the one for the place. */
+@media(max-width:480px){
+  .status{flex:1 0 100%;justify-content:space-between}
+  .lamp{padding:5px}
+  .lamp i{font-size:12px}
+}
 .place{position:absolute;left:calc(10px + var(--safe-l));top:calc(60px + var(--safe-t));min-height:44px;border:0;border-radius:8px;background:var(--night);color:var(--amber);font-size:14px;font-weight:700;padding:0 14px}
 .show{position:absolute;right:calc(12px + var(--safe-r));top:calc(12px + var(--safe-t));min-height:44px;border:0;border-radius:8px;background:var(--night);padding:0 16px;font-size:14px}
 

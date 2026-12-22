@@ -15,16 +15,17 @@ const BUSES=["master","cockpit","ambient","atc"];
 const GESTURES=["pointerup","touchend","keydown","click"];
 /**
  * baseUrl is the audio directory that contains a320/; leave it out for the project's own.
- * fetchBytes(url, {signal}) downloads one recording as Uint8Array; onError(name, error) hears of one that failed.
+ * fetchBytes(url, {signal, cache}) downloads one recording as Uint8Array. onFailures() is called whenever `failures`
+ * (name to Error) has changed; retry() fetches those again and resolves when each of them has come or failed.
  * `env` replaces browser globals in tests. `ctx` and bus() are null until unlock().
  */
-export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={}){
+export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis}={}){
   const base=baseUrl?new URL(baseUrl,env.document?.baseURI||import.meta.url):new URL("../public/audio/",import.meta.url);
   if(!base.pathname.endsWith("/"))base.pathname+="/";
   const doc=env.document,volumes={master:1,cockpit:1,ambient:1,atc:1},buses={};
-  const cache=new Map(),loaded=new Map(),wanted=new Map(),playing=new Map(),lastPlayed=new Map(),noiseCache={};
+  const cache=new Map(),loaded=new Map(),failures=new Map(),wanted=new Map(),playing=new Map(),lastPlayed=new Map(),noiseCache={};
   const abort=new AbortController();
-  let ctx=null,muted=false,ready=false,disposed=false,armed=false,unlocking=null;
+  let ctx=null,muted=false,disposed=false,armed=false,unlocking=null;
   let heard=null,next={},lastState=null,apu=null,weather="clear",hours=12,place=0,apuPlace=null,ambientQueue=Promise.resolve();
 
   const gainFor=bus=>bus==="master"&&muted?0:volumes[bus];
@@ -36,17 +37,28 @@ export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={
   const isLoop=name=>name in LOOPS||name in SYNTHESISED;
 
   // ---- buffers ----
+  function fail(name,error){if(disposed)return;failures.set(name,error);onFailures();}
   // Resolves to {buffer,loopStart,loopEnd}, or null if it cannot be had. After a failure the next use retries, at most every 5 s.
+  // Loops that are wanted by then start by themselves, whoever asked for the recording.
   function load(name){
     if(!ctx||disposed)return Promise.resolve(null);
     let p=cache.get(name);
     if(!p){
       p=(name in SYNTHESISED?queueBed(name):fetchSample(name))
-        .then(sample=>{if(disposed)return null;loaded.set(name,sample);return sample;})
-        .catch(error=>{setTimeout(()=>cache.delete(name),5000).unref?.();if(!disposed)onError(name,error);return null;});
+        .then(sample=>{if(disposed)return null;loaded.set(name,sample);if(failures.delete(name))onFailures();startWaiting(name);return sample;})
+        .catch(error=>{setTimeout(()=>{if(cache.get(name)===p)cache.delete(name);},5000).unref?.();fail(name,error);return null;});
       cache.set(name,p);
     }
     return p;
+  }
+  function startWaiting(key){
+    for(const name of wanted.keys())if(sampleOf(name)===key)applyLoop(name);
+    if(key==="apu")applyApu();
+  }
+  function retry(){
+    const names=[...failures.keys()];if(names.length){failures.clear();onFailures();}
+    for(const name of names)cache.delete(name);
+    return Promise.all(names.map(name=>name==="context"?unlock():load(name)));
   }
   // One bed at a time, each in its own task and after the clicks, so entering the cockpit does not stutter.
   function queueBed(name){
@@ -58,9 +70,13 @@ export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={
   }
   async function fetchSample(name){
     const spec=SAMPLES[name];
-    const bytes=await fetchBytes(new URL("a320/"+spec.file,base).href,{signal:abort.signal});
-    const buffer=await ctx.decodeAudioData(bytes.buffer);
-    return {buffer,loopStart:spec.loopStart||0,loopEnd:spec.loopEnd||buffer.duration};
+    for(let cache;;cache="reload"){ // the browser may have kept something else under this name, such as the login page of a hotel
+      const bytes=await fetchBytes(new URL("a320/"+spec.file,base).href,{signal:abort.signal,cache});
+      try{
+        const buffer=await ctx.decodeAudioData(bytes.buffer);
+        return {buffer,loopStart:spec.loopStart||0,loopEnd:spec.loopEnd||buffer.duration};
+      }catch(error){if(cache)throw new Error("聲音檔內容損壞（"+spec.file+"）",{cause:error});}
+    }
   }
 
   // ---- loops ----
@@ -91,7 +107,7 @@ export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={
       return;
     }
     const key=sampleOf(name),sample=loaded.get(key);
-    if(!sample){load(key).then(s=>{if(s)applyLoop(name);});return;}
+    if(!sample){load(key);return;}
     const level=want.gain*(SAMPLES[key]||SYNTHESISED[key]).gain;
     const loop=voice||startVoice(sample,buses[busOf(name)],LOOPS[name]?.pan);
     if(!voice)playing.set(name,loop);
@@ -126,7 +142,7 @@ export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={
     const mode=heard?.apu||"off";
     if(mode==="off"||!audible("cockpit")){if(apu)dropApu();return;}
     const sample=loaded.get("apu");
-    if(!sample){load("apu").then(got=>{if(got)applyApu();});return;}
+    if(!sample){load("apu");return;}
     const n=heard.apuN;
     // sync() repeats while the speed changes; a schedule that is already right is left alone.
     if(apu?.mode===mode&&Math.abs(apuNow()-n)<.08)return;
@@ -248,9 +264,7 @@ export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={
   async function begin(){
     const clicks=Promise.all(ESSENTIAL.map(load));ambientQueue=clicks;
     applyAmbience(3);applyMix();
-    const essentials=await clicks;
-    if(disposed)return;
-    ready=essentials.every(Boolean);
+    await clicks;if(disposed)return;
     // The rest is small; fetch it early so power-up is heard at once.
     for(const name of EARLY)await load(name);
   }
@@ -262,7 +276,7 @@ export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={
     const Context=env.AudioContext||env.webkitAudioContext;
     if(!Context)return Promise.resolve(false);
     try{ctx=new Context({latencyHint:"interactive"});}
-    catch(error){ctx=null;onError("context",error);return Promise.resolve(false);}
+    catch(error){ctx=null;fail("context",error);return Promise.resolve(false);}
     for(const bus of BUSES){buses[bus]=ctx.createGain();buses[bus].gain.value=gainFor(bus);}
     buses.master.connect(ctx.destination);
     for(const bus of BUSES)if(bus!=="master")buses[bus].connect(buses.master);
@@ -270,24 +284,24 @@ export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={
     ctx.addEventListener?.("statechange",onStateChange);
     doc?.addEventListener("visibilitychange",onVisibility);
     arm();
-    begin().catch(error=>onError("samples",error));
+    begin().catch(error=>fail("context",error));
     const limit=new Promise(done=>setTimeout(()=>done(running()),1500));
     unlocking=Promise.race([resume(),limit]).then(ok=>{if(ok)disarm();unlocking=null;return ok;});
     return unlocking;
   }
   function dispose(){
-    if(disposed)return;disposed=true;ready=false;
+    if(disposed)return;disposed=true;
     abort.abort();disarm();doc?.removeEventListener("visibilitychange",onVisibility);
     if(ctx){
       ctx.removeEventListener?.("statechange",onStateChange);
       for(const v of [...playing.values(),apu])try{v?.source.stop();}catch{/* already stopped */}
       if(ctx.state!=="closed")Promise.resolve(ctx.close()).catch(()=>{});
     }
-    playing.clear();wanted.clear();loaded.clear();cache.clear();noiseCache.buffer=null;apu=null;
+    playing.clear();wanted.clear();loaded.clear();cache.clear();failures.clear();noiseCache.buffer=null;apu=null;
   }
   return {
-    get ctx(){return ctx;},get ready(){return ready;},get muted(){return muted;},
-    unlock,setVolume,setMuted,bus:name=>buses[name]||null,
+    get ctx(){return ctx;},get ready(){return ESSENTIAL.every(name=>loaded.has(name));},get muted(){return muted;},get failures(){return failures;},
+    unlock,retry,setVolume,setMuted,bus:name=>buses[name]||null,
     play,press,setLoop,setWeather,setTime,setPlace,sync,dispose
   };
 }

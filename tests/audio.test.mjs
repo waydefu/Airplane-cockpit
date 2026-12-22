@@ -38,14 +38,14 @@ class Base{
   createStereoPanner(){return Object.assign(new Node("panner"),{pan:new Param(0)});}
   createBuffer(c,l,r){return fakeBuffer(c,l,r);}
 }
-function setup({failing=()=>false}={}){
+function setup({failing=()=>false,damaged=()=>false}={}){
   nodes.length=0;
   const fetched=[],listeners=new Map(),contexts=[];
   const env={
     AudioContext:class extends Base{
       constructor(){super();this.state="suspended";this.currentTime=0;this.destination=new Node("destination");contexts.push(this);}
       async resume(){this.state="running";}async suspend(){this.state="suspended";}async close(){this.state="closed";}
-      async decodeAudioData(name){return Object.assign(fakeBuffer(1,48000*5,48000),{name});} // the stand-in for bytes is the file name
+      async decodeAudioData(name){if(name==="<html>")throw new Error("Unable to decode audio data");return Object.assign(fakeBuffer(1,48000*5,48000),{name});} // the stand-in for bytes is the file name
     },
     OfflineAudioContext:class extends Base{
       constructor(c,l,r){super();this.args=[c,l,r];this.destination=new Node("destination");}
@@ -55,13 +55,13 @@ function setup({failing=()=>false}={}){
       addEventListener(t,f){this.listeners.set(t,f);},removeEventListener(t){this.listeners.delete(t);}},
     addEventListener(t,f){listeners.set(t,f);},removeEventListener(t){listeners.delete(t);}
   };
-  const fetchBytes=async url=>{
+  const fetchBytes=async(url,{cache})=>{
     const name=url.split("/").pop();fetched.push(name);
     if(failing(name))throw new Error("HTTP 404");
-    return {buffer:name};
+    return {buffer:damaged(name,cache)?"<html>":name};
   };
-  const errors=[];
-  const audio=createAudio({env,fetchBytes,onError:(...e)=>errors.push(e)});
+  const errors=[]; // the failures each time they have changed
+  const audio=createAudio({env,fetchBytes,onFailures:()=>errors.push(Object.fromEntries(audio.failures))});
   const voices=name=>nodes.filter(n=>n.kind==="source"&&n.started&&n.stopped===undefined&&n.buffer?.name===name);
   return {audio,env,fetched,contexts,listeners,errors,voices};
 }
@@ -261,10 +261,28 @@ test("missing files and missing WebAudio never throw",async()=>{
   const {audio,errors,voices}=setup({failing:name=>name!=="button.wav"});
   const s=initialState();operate(s,"ExtPwrBtn");audio.sync(s);await audio.unlock();await settle();
   assert.equal(audio.ready,false);assert.ok(errors.length>0);
+  assert.equal(audio.failures.get("relay").message,"HTTP 404");assert.ok(audio.failures.size>5,"each one is known, not only the last");
   assert.equal(audio.play("button"),true);assert.equal(audio.play("relay"),false);
   assert.equal(voices("avionics.mp3").length,0);audio.dispose();
   const bare=createAudio({env:{}});
   assert.equal(await bare.unlock(),false);bare.sync(s);assert.equal(bare.play("button"),false);bare.dispose();
+});
+test("recordings that failed are fetched again on request, and a loop that is wanted then starts by itself",async()=>{
+  let broken=true;const {audio,fetched,voices,errors}=setup({failing:name=>broken&&["avionics.mp3","apu.mp3","chime.mp3"].includes(name)});
+  const s=initialState();operate(s,"ExtPwrBtn");s.apuMaster=s.apuAvailable=true;audio.sync(s);await audio.unlock();await settle();
+  const names=Object.keys(SAMPLES).filter(n=>["avionics.mp3","apu.mp3","chime.mp3"].includes(SAMPLES[n].file)).sort();
+  assert.deepEqual([...audio.failures.keys()].sort(),names);assert.equal(voices("avionics.mp3").length+voices("apu.mp3").length,0);
+  await audio.retry();assert.deepEqual([...audio.failures.keys()].sort(),names,"still missing, still told");
+  const before=fetched.length;broken=false;await audio.retry();await settle();
+  assert.equal(audio.failures.size,0);assert.deepEqual(errors.at(-1),{});assert.equal(fetched.length-before,names.length,"nothing else is fetched again");
+  assert.equal(audio.ready,true);assert.equal(voices("avionics.mp3").length,1);assert.equal(voices("apu.mp3").length,1);audio.dispose();
+});
+test("a recording that the browser kept damaged is fetched past its cache, once",async()=>{
+  const {audio,fetched}=setup({damaged:(name,cache)=>name==="button.wav"&&cache!=="reload"||name==="chime.mp3"});
+  await audio.unlock();await settle();
+  assert.deepEqual([...audio.failures].map(([n,e])=>[n,e.message]),[["chime","聲音檔內容損壞（chime.mp3）"]]);
+  assert.equal(audio.play("button"),true);for(const name of ["button.wav","chime.mp3"])assert.equal(fetched.filter(n=>n===name).length,2);
+  audio.dispose();
 });
 test("loop API rejects unknown names",()=>{
   const {audio}=setup();

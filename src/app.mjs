@@ -14,10 +14,12 @@ import {createLoading} from "./loading.mjs";
 import {downloads,DownloadError,PRIORITY} from "./download.mjs";
 import {importCode} from "./code.mjs";
 const settings=loadSettings();
-let state=initialState(),viewer=null,audio=null,atc=null,started=false,busy=false,soundBusy=false;
+let state=initialState(),viewer=null,audio=null,atc=null,started=false,busy=false,soundBusy=false,soundTrouble=null;
 let codeBroken=false,freshCode=false; // an import failed for good, only a new page helps; what the browser kept of the program is no use
 let place="inside",seat="captain",outsideView="outFrontLeft"; // where the camera is, and the last view of each place
-let returnTo=null; // the outside view to go back to once the 3D view has been built again
+// The outside view that the user asked for and has not left. It outlives everything on the way there: a download, a lost
+// graphics context, a 3D view that is built again and a new page. Choosing an inside view or a failure for good ends it.
+let wish=null,asked=0;
 let part=null,guideDone=false; // the outside part on show; the guide has been completed
 const panelButtons=buildControlPanel(qs("systemTabs"),qs("systemPanels"));
 const groundButtons=buildGroundPanel(qs("serviceList"),qs("doorList"));
@@ -79,12 +81,13 @@ async function setView(id){
   const outside=id in outsideViews;
   showPart(null);
   if(outside&&(!viewer||busy)){toast("3D 駕駛艙載入後才能看機外");return;}
-  if(!outside){seat=id;returnTo=null;}
+  const turn=++asked;wish=outside?id:null;if(!outside)seat=id;
   markChoice("view",id);
   try{await viewer?.setView(id);}
   catch(error){ // the small status tells what is missing and offers to try again
-    console.warn("機外視角無法使用",error);markChoice("view",place==="outside"?outsideView:seat);
-    if(codeBroken)returnTo=id; // the new page goes there
+    console.warn("機外視角無法使用",error);if(turn!==asked)return;
+    markChoice("view",place==="outside"?outsideView:seat);
+    if(!codeBroken&&error.name!=="AbortError")wish=null; // else the new 3D view or the new page goes there
   }
 }
 /** view: the outside view that has been reached. */
@@ -101,21 +104,22 @@ function setTime(hours,{save=true}={}){
 function setWeather(id){settings.weather=id;markChoice("weather",id);viewer?.setWeather?.(id);audio?.setWeather?.(id);listRadio();saveSettings(settings);}
 function setTier(id){settings.tier=id;markChoice("tier",id);viewer?.setTier?.(id);saveSettings(settings);}
 
-/** Sound and the radio demo. The retry button calls it again if one of them could not be fetched. */
+/** Sound and the radio demo. The retry button calls it again for what could not be fetched. */
 async function startAudio(){
-  if(soundBusy)return;soundBusy=true;
-  let missing=null,note="";
-  if(!audio)try{
+  if(soundBusy)return;soundBusy=true;soundTrouble=null;
+  if(progress.get("sound"))progress.start("sound");
+  let note="";
+  if(audio)await audio.retry();
+  else try{
     const {createAudio}=await importCode("sound",{fresh:freshCode});
     audio=createAudio({baseUrl:new URL("./public/audio/",document.baseURI).href,
-      fetchBytes:(url,options)=>downloads.fetchBytes(url,{...options,priority:PRIORITY.scenery}),
-      onError:(name,error)=>progress.done("sound","有聲音沒有下載成功（"+name+"），使用時會再試："+error.message)});
+      fetchBytes:(url,options)=>downloads.fetchBytes(url,{...options,priority:PRIORITY.scenery}),onFailures:()=>tellSound()});
     for(const [bus,volume] of Object.entries(settings.volume))audio.setVolume(bus,volume);
     await audio.unlock();
     audio.setWeather?.(settings.weather);audio.setTime?.(settings.time);audio.setPlace(place);audio.sync(state,initialState());
   }catch(error){
     audio=null;console.warn("音效無法使用",error);
-    if(error instanceof DownloadError)missing=error;
+    if(error instanceof DownloadError)soundTrouble=error;
     else{note="無法啟動（"+error.message+"）";toast("這個瀏覽器無法播放聲音，其他功能不受影響。");}
   }
   // Subtitles work without sound, so the radio demo does not depend on the step above; sound may also arrive later.
@@ -126,11 +130,16 @@ async function startAudio(){
       onSubtitle:showSubtitle,onEnd:()=>{qs("subtitle").hidden=true;listRadio();}});
     listRadio();
   }catch(error){
-    missing||=error;console.warn("塔台示範無法使用",error);
+    soundTrouble||=error;console.warn("塔台示範無法使用",error);
     qs("atcList").textContent="塔台示範沒有載入成功，可按畫面上方的「重試」。";
   }
-  soundBusy=false;
-  if(missing)progress.fail("sound",missing,startAudio);else if(!progress.get("sound")?.note)progress.done("sound",note);
+  soundBusy=false;tellSound(note);
+}
+/** A missing program part counts first, then the recordings that did not come. */
+function tellSound(note=""){
+  if(soundBusy)return;
+  const failed=[...audio?.failures.values()||[]],error=soundTrouble||failed[0]&&new Error(failed.length+" 個聲音沒有載入成功。"+failed[0].message);
+  if(error)progress.fail("sound",error,startAudio);else progress.done("sound",note||progress.get("sound")?.note);
 }
 function showSubtitle(line){
   if(!line){qs("subtitle").hidden=true;return;}
@@ -157,7 +166,6 @@ function listRadio(playing=atc?.playing){
 }
 async function begin(){
   if(busy)return;busy=true;
-  if(place==="outside")returnTo=outsideView;
   for(let again=false;;again=true)try{await openCockpit();break;}
   catch(error){
     closeViewer();codeBroken||=!!error.needsNewPage;
@@ -169,8 +177,10 @@ async function begin(){
     refresh();break;
   }
   busy=false;
-  if(viewer&&returnTo){const id=returnTo;returnTo=null;void setView(id);}
+  goOn();
 }
+/** To the outside view that something came in the way of. */
+function goOn(){if(viewer&&wish)void setView(wish);}
 function closeViewer(){if(viewer){viewer.dispose();viewer=null;placeChanged("inside");}}
 async function openCockpit(){
   closeViewer();
@@ -178,7 +188,7 @@ async function openCockpit(){
   const {createViewer}=await importCode("cockpit",{fresh:freshCode,onProgress:(received,total)=>progress.start("code",{total,received})});
   progress.done("code");
   viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside,getView:()=>seat,settings,
-    onFrame:showStats,onPlace:placeChanged,onPart:showPart});
+    onFrame:showStats,onPlace:placeChanged,onPart:showPart,askView:id=>void setView(id),onRestored:goOn});
   viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
@@ -191,7 +201,7 @@ async function importOutside(){
 /** After a failed import only a new page helps. It goes on by itself with the same aircraft, view, time and weather. */
 function retry(){
   if(!codeBroken){void begin();return;}
-  keepForReload({state,seat,outside:place==="outside"?outsideView:returnTo,time:settings.time,weather:settings.weather});location.reload();
+  keepForReload({state,seat,outside:wish,time:settings.time,weather:settings.weather});location.reload();
 }
 function start(){
   started=true;qs("manualModal").hidden=true;qs("simulator").inert=false;
@@ -280,7 +290,7 @@ setInterval(()=>{
 },250);
 const kept=takeKept();
 if(kept){
-  state={...state,...kept.state};seat=kept.seat;returnTo=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
+  state={...state,...kept.state};seat=kept.seat;wish=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
   freshCode=true;
 }
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);

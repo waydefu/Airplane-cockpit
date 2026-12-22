@@ -47,7 +47,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const skyU={uClouds:{value:stub.none},uCloudSun:v3(),uCloudAmb:v3(),uMoonDir:{value:moonDir},uMoonX:{value:moonX},uMoonY:{value:moonY},uMoon:v1(),uCloudFade:v1(1)};
   {
     const A=FRONT/2,S=A+REAR/2,rows=26,p=[],t=[],idx=[];
-    for(let j=0;j<=rows;j++)for(let i=0;i<=S;i++){const v=j/rows,el=j===rows?-.35:L.cloudElevation(v),u=sectorU(i*2),a=bearingAt(u),c=Math.cos(el);p.push(-Math.cos(a)*c,Math.sin(el),-Math.sin(a)*c);t.push(u,Math.min(v,.998));
+    for(let j=0;j<=rows;j++)for(let i=0;i<=S;i++){const v=j/rows,el=j===rows?-.35:L.cloudElevation(v),u=sectorU(i*2),a=bearingAt(u),c=Math.cos(el);p.push(-Math.cos(a)*c,Math.sin(el),-Math.sin(a)*c);t.push(L.cloudU(a/RAD),Math.min(v,.998));
       if(i<S&&j<rows){const k=j*(S+1)+i;idx.push(k,k+S+1,k+1,k+1,k+S+1,k+S+2);}}
     add(buffer(p,t,idx),make(SKY_VS,SKY_FS,skyU,{side:THREE.DoubleSide,depthWrite:false}),2,"sky").frustumCulled=false;
   }
@@ -106,11 +106,11 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const uniforms={...groundU,...apron.uniforms,...outsideGroundUniforms(shared)},material=defines=>keep(make(GROUND_VS,GROUND_FS,uniforms,{side:THREE.DoubleSide,defines}));
     return {shared,dry:material({OUTSIDE:1}),wet:material({OUTSIDE:1,WET:1})};
   }
-  /** The sharp apron is fetched when an outside view is first opened, and then goes ahead of the scenery. A failure is told and can be repaired. */
+  /** The sharp apron is fetched when an outside view is first opened, after the horizon and the airport, which every view shows. A failure is told and can be repaired. */
   function fetchApron(){
     if(!files||!apron||apronBusy)return; // load() comes back here once the list of files is there
     apronBusy=true;
-    void group("apron",[["apron"]],([picture])=>apron.show(picture),{again:fetchApron,priority:PRIORITY.asked,whole:true}).then(done=>{apronBusy=done;});
+    void group("apron",[["apron"]],([picture])=>apron.show(picture),{again:fetchApron,priority:PRIORITY.near,whole:true}).then(done=>{apronBusy=done;});
   }
   async function useClouds(){
     if(!files||cloudBusy)return; // one request at a time; the loop below picks up a change made meanwhile

@@ -6,7 +6,15 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: views
+            parts: fallback,desktop,scenery,mobile,landscape
+          - name: network
+            parts: network
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,11 +32,13 @@ jobs:
           sleep 2
           curl --fail http://127.0.0.1:8000/index.html >/dev/null
       - name: Smoke test entry manual, power controls, and WebGL model
+        env:
+          SMOKE_PARTS: ${{ matrix.parts }}
         run: node tests/browser-smoke.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: a320-browser-screenshot
+          name: a320-browser-screenshot-${{ matrix.name }}
           path: |
             a320-browser-smoke.png
             a320-mobile-portrait.png

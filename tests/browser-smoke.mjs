@@ -57,6 +57,21 @@ async function expectReachable(page){
   });
   assert.deepEqual(bad,[],"touch targets");
 }
+/** The longest texts of the status, with the frame rate shown: every button above the cockpit stays whole and apart from the others. */
+async function expectRoomAbove(page,sizes){
+  const before=page.viewportSize();
+  await page.evaluate(()=>{for(const [id,text] of Object.entries({power:"AC POWER",apu:"STOPPING 100%",irs:"3/3 NAV",engines:"2/2 慢車"}))document.querySelector("#"+id+"Readout").textContent=text;
+    const fps=document.querySelector("#fpsReadout");fps.hidden=false;fps.textContent="60 FPS";});
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height});await page.waitForTimeout(300);
+    const boxes=await page.evaluate(()=>[".status","#fpsReadout","#fullscreenButton","#hideButton","#placeButton"].map(s=>{const {left,right,top,bottom}=document.querySelector(s).getBoundingClientRect();return {s,left,right,top,bottom};}));
+    const dock=await page.locator(".dock").boundingBox(),edge=dock.x>0?dock.x:width,label=" at "+width+"x"+height;
+    for(const b of boxes)assert.ok(b.left>=0&&b.right<=edge,b.s+" is cut off"+label+": "+Math.round(b.left)+" to "+Math.round(b.right));
+    for(const a of boxes)for(const b of boxes)assert.ok(a.s>=b.s||a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,a.s+" covers "+b.s+label);
+    assert.ok(await page.evaluate(()=>[...document.querySelectorAll(".lamp")].every(l=>l.scrollWidth<=l.clientWidth+1)),"a readout runs out of its lamp"+label);
+  }
+  await page.setViewportSize(before);await page.evaluate(()=>{document.querySelector("#fpsReadout").hidden=true;});
+}
 const parts={
   // CDN failure must not prevent manual dismissal or fallback controls.
   async fallback(){
@@ -192,6 +207,7 @@ const parts={
     assert.equal(await text(page,"headingReadout"),"002","mobile 3D FCU tap");
     await view(page,"captain");await page.waitForTimeout(600);
     await page.screenshot({path:"a320-mobile-portrait.png"});
+    await expectRoomAbove(page,[[360,740],[393,851],[412,915]]);
     await page.close();
   },
   async landscape(){
@@ -206,6 +222,7 @@ const parts={
     assert.ok(panel.x>=830*.45,"side panel must leave the left half to the cockpit");
     await expectNoHoles(page);
     await page.screenshot({path:"a320-mobile-landscape.png"});
+    await expectRoomAbove(page,[[640,360],[830,360],[915,412]]);
     await page.close();
   },
   ...networkParts(browser)

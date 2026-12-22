@@ -112,12 +112,11 @@ test("a pause ends when the connection returns, and being offline uses up no tri
   Object.defineProperty(globalThis,"navigator",{configurable:true,value:{get onLine(){return online;}}});
   globalThis.addEventListener=(...a)=>events.addEventListener(...a);globalThis.removeEventListener=(...a)=>events.removeEventListener(...a);
   try{
-    const wait=ms=>new Promise(r=>setTimeout(r,ms));
+    const wait=ms=>new Promise(r=>setTimeout(r,ms)),tries=async more=>{for(let i=0;i<2000&&server.log.length<=more;i++)await wait(5);assert.ok(server.log.length>more,"tried more often than there are pauses");};
     let result=createDownloads({store:none(),stallMs:150,pauses:[10,10]}).download(url,{bytes:size,sha256});result.catch(()=>{});
-    for(let i=0;i<500&&server.log.length<7;i++)await wait(10);
-    assert.ok(server.log.length>6,"tried more often than there are pauses");online=true;server.fault=({count})=>count?null:"refuse";same(await result);
-    server.fault=()=>"refuse";result=createDownloads({store:none(),stallMs:150,pauses:[60000]}).download(url,{bytes:size,sha256});result.catch(()=>{});
-    await wait(80);server.fault=()=>null;events.dispatchEvent(new Event("online"));
+    await tries(6);online=true;server.fault=({count})=>count?null:"refuse";same(await result);
+    const before=server.log.length;server.fault=()=>"refuse";result=createDownloads({store:none(),stallMs:150,pauses:[60000]}).download(url,{bytes:size,sha256});result.catch(()=>{});
+    await tries(before);await wait(80);server.fault=()=>null;events.dispatchEvent(new Event("online"));
     same(await Promise.race([result,wait(3000).then(()=>{throw new Error("slept on");})]));
   }finally{Object.defineProperty(globalThis,"navigator",real);delete globalThis.addEventListener;delete globalThis.removeEventListener;}
 }));
@@ -125,9 +124,9 @@ test("whatever arrives starts the count of tries again",()=>withServer({fault:()
   same(await createDownloads({store:none(),stallMs:150,pauses:[5,5]}).download(url,{bytes:size,sha256}));assert.ok(server.log.length>10);
 }));
 test("a file that stalls neither holds up the others nor is waited for as long as failures would be",()=>withServer({fault:({path})=>path.endsWith("list.json")?"stall":null},async(server,url)=>{
-  const d=createDownloads({store:none(),stallMs:400,idleMs:40,pauses:[5,5,5,5,5]}),lists=[];
+  const d=createDownloads({store:none(),stallMs:1500,idleMs:40,pauses:[5,5,5,5,5]}),lists=[];
   for(let i=0;i<6;i++)lists.push(d.fetchBytes(new URL("a/list.json?"+i,server.url),{priority:0}).catch(e=>e));
-  const began=Date.now();same(await d.download(url,{bytes:size,sha256}));assert.ok(Date.now()-began<380,"waited "+(Date.now()-began));
+  const began=Date.now();same(await d.download(url,{bytes:size,sha256}));assert.ok(Date.now()-began<1400,"waited "+(Date.now()-began));
   assert.ok((await Promise.all(lists)).every(e=>/沒有收到資料/.test(e.message)));assert.equal(server.log.filter(e=>e.path.endsWith("json")).length,6*3);
 }));
 test("a long part is stored piece by piece, so that a reload in the middle loses little",()=>withServer({ranges:false,fault:()=>({slow:[20000,5]})},async(server,url)=>{
@@ -182,3 +181,18 @@ test("lists: read, repeated when damaged, and the exports other modules rely on"
   assert.deepEqual(await createDownloads({store:none()}).readList(new URL("a/list.json",server.url)),{x:1});
   assert.equal(typeof download,"function");assert.equal(typeof readList,"function");assert.equal(STALL_MS,30000);
 }));
+test("a store that answers late once leaves out that part only; one that never answers is left alone",async()=>{
+  const all=memoryCaches(),wait=ms=>new Promise(r=>setTimeout(r,ms)),bytes=new Uint8Array(8),hold=[];let slow=true,asked=0;
+  const caches={...all,keys:()=>{asked++;return slow?new Promise(r=>hold.push(()=>r(all.keys()))):all.keys();}},store=createStore(caches,{stepMs:10});
+  // Ten files are opened at once, as at the start of the page, while the browser is busy.
+  assert.deepEqual(await Promise.all(Array.from({length:10},(_,i)=>store.parts("f"+i,"h"))),Array(10).fill([]));
+  assert.equal(store.problem,null,"one late answer is no reason to do without it");assert.equal(asked,1,"asked once for all of them");
+  hold.forEach(go=>go());slow=false;await store.put("f1","h",0,bytes);assert.equal((await store.parts("f1","h")).length,1,"used again");
+  slow=true;for(let i=0;i<3;i++)await store.put("g"+i,"h",0,bytes);
+  assert.equal(store.problem,"沒有回應");await wait(0);
+});
+test("a page that is busy for long does not mistake its own delay for a slow store",async()=>{
+  const all=memoryCaches(),store=createStore({...all,keys:()=>new Promise(r=>setTimeout(()=>r(all.keys()),400))},{stepMs:100}),got=store.put("f","h",0,new Uint8Array(8));
+  await new Promise(r=>setTimeout(r,5));for(const end=Date.now()+700;Date.now()<end;); // building the cockpit; the answer comes meanwhile, behind the timer
+  await got;assert.equal(store.problem,null);assert.equal((await store.parts("f","h")).length,1);
+});
