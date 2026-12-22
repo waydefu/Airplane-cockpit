@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Control table: interior lights, beacon and cabin signs.
-import {DOME_POSITIONS, ANNUNCIATOR_POSITIONS, turnDome, turnAnnunciator, turnLightKnob, lightPercent} from "./lighting-logic.mjs";
+import {DOME_POSITIONS, ANNUNCIATOR_POSITIONS, turnDome, turnAnnunciator, turnLightKnob, lightPercent,
+  lightKnobRoom, selectAnnunciator, selectDome, stepLightKnob} from "./lighting-logic.mjs";
 import {OFF, ON, onOff, turning} from "./controls-kit.mjs";
 
 const toggle = (field, label) => s => {
@@ -19,6 +20,8 @@ const dimmer = (id, label, panelLabel, light, name, views) => ({
   id, label, panelLabel, group: "light", views, light,
   help: "調整" + name + "的亮度。",
   operate: (s, direction) => turnLightKnob(s, light, direction, label),
+  grip: {name, keys: [-1, 1], value: s => lightPercent(s, light),
+    room: s => lightKnobRoom(s, light), turn: (s, steps) => stepLightKnob(s, light, steps, label)},
   sound: "knob", motion: turning("knob", [-125, 125], s => -125 + 250 * s.lights[light]),
   legend: s => ({text: lightPercent(s, light), tone: "white"}),
   stateText: () => name
@@ -34,6 +37,7 @@ export const INTERIOR_LIGHT_CONTROLS = [
     id: "DomeLtSwtch", label: "DOME LT", panelLabel: "DOME", group: "light", views: ["apu", "overhead"],
     help: "切換座艙頂燈的亮度。",
     operate: turnDome,
+    grip: {positions: DOME_POSITIONS, position: s => s.dome, select: selectDome},
     sound: "switch", motion: turning("switch", [-30, 30], s => (1 - s.dome) * 30),
     legend: s => ({text: DOME_POSITIONS[s.dome], tone: "white"}),
     stateText: () => "頂燈"
@@ -42,6 +46,7 @@ export const INTERIOR_LIGHT_CONTROLS = [
     id: "AnnunciatorLtSwtch", label: "ANN LT", group: "light", views: ["apu", "overhead"],
     help: "切換指示燈亮度，TEST 會點亮所有燈號。",
     operate: turnAnnunciator,
+    grip: {positions: ANNUNCIATOR_POSITIONS, position: s => s.annunciator, select: selectAnnunciator},
     sound: "switch", motion: turning("switch", [-30, 30], s => (1 - s.annunciator) * 30),
     legend: s => ({text: ANNUNCIATOR_POSITIONS[s.annunciator], tone: "white"}),
     stateText: () => "指示燈"

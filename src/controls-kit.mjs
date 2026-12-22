@@ -29,9 +29,10 @@ export const guarded = ({nudge = 1} = {}) => ({kind: "guarded", range: [0, 0], a
  * `select(state, index)` moves there and returns the sentence for the user.
  * A plain tap moves on in the same direction and turns back at the end stop, so touch reaches every position;
  * direction -1 goes one step back. state.sweep remembers the direction.
+ * `grip` makes the 3D cockpit select the control first and then slide it or choose a position, see grip-logic.mjs.
  */
 export const multiPosition = ({id, positions, position, select}) => ({
-  id, positions, position, select,
+  id, positions, position, select, grip: {positions, position, select},
   operate(s, direction) {
     const now = position(s), sweep = s.sweep[id] || 1, last = positions.length - 1;
     let step = direction < 0 ? -sweep : sweep;

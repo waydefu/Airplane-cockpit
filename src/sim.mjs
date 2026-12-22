@@ -6,13 +6,14 @@ import {advanceApu, apuSpoolingDown, apuStartPercent, settleApu} from "./apu-log
 import {advanceBleed, bleedChanging} from "./bleed-logic.mjs";
 import {advanceDoors, doorsChanging, DOOR_IDS} from "./doors-logic.mjs";
 import {advanceEngine, engineChanging, engineRunning, engineStarting, engineTurning, newEngine} from "./engine-logic.mjs";
-import {settleFcu} from "./fcu-logic.mjs";
+import {fcuText, settleFcu} from "./fcu-logic.mjs";
 import {SPOILERS, advanceFlightControls, flightControlsChanging} from "./flight-controls-logic.mjs";
 import {advanceFuel} from "./fuel-logic.mjs";
 import {advanceGround, groundBusy, initialGround, requestDoor, requestService as callService} from "./ground-logic.mjs";
 import {advanceHydraulics, hydraulicsChanging} from "./hydraulic-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {controlById} from "./controls.mjs";
+import {turnGrip} from "./grip-logic.mjs";
 
 export {hasAc, hasDc} from "./electrical-logic.mjs";
 export {apuSpoolingDown} from "./apu-logic.mjs";
@@ -92,9 +93,11 @@ export function operate(s, id, direction = 1) {
 /** Moves a control with several positions straight to one of them. */
 export function selectPosition(s, id, index) {
   const control = controlById(id);
-  if (!control?.positions?.[index]) return "控制器 " + id + " 沒有這個位置";
-  return finish(s, control.select(s, index));
+  if (!control?.grip?.positions?.[index]) return "控制器 " + id + " 沒有這個位置";
+  return finish(s, control.grip.position(s) === index ? "已在這個位置" : control.grip.select(s, index));
 }
+/** Turns or slides a control by some steps and stops at its ends, see grip-logic.mjs. */
+export const turnControl = (s, id, steps) => finish(s, turnGrip(controlById(id).grip, s, steps));
 /** Calls a ground service or sends it away. */
 export const requestService = (s, id) => finish(s, callService(s, id));
 /** Opens or closes a door from outside. */
@@ -153,7 +156,7 @@ export function readouts(s) {
     apu: apuReadout(s), engines: engineReadout(s),
     ir: hasAc(s) && s.ir.some(Boolean) ? s.ir.filter(Boolean).length + "/3 NAV（示意）" : "OFF",
     batteries: s.batteries.map(on => on ? "AUTO" : "OFF"),
-    speed: String(s.speed).padStart(3, "0"), heading: String(s.heading).padStart(3, "0"), altitude: String(s.altitude).padStart(5, "0"),
+    speed: fcuText(s, "speed"), heading: fcuText(s, "heading"), altitude: fcuText(s, "altitude"),
     dome: DOME_POSITIONS[s.dome], annunciator: ANNUNCIATOR_POSITIONS[s.annunciator]
   };
 }

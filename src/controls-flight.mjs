@@ -2,7 +2,7 @@
 // Control tables: glareshield (FCU knobs, flight directors, autopilot), parking brake, and the levers for flaps,
 // speed brake and thrust.
 import {hasAc} from "./electrical-logic.mjs";
-import {adjustFcu, toggleFlightDirector} from "./fcu-logic.mjs";
+import {adjustFcu, fcuRoom, fcuText, toggleFlightDirector} from "./fcu-logic.mjs";
 import {FLAP_POSITIONS, SPEED_BRAKE_POSITIONS, flapsInPlace, slatsInPlace, selectFlaps, selectSpeedBrake} from "./flight-controls-logic.mjs";
 import {NONE, OFF, ON, onOff, glareshieldButton, turning, encoder, guarded, multiPosition} from "./controls-kit.mjs";
 
@@ -10,6 +10,9 @@ import {NONE, OFF, ON, onOff, glareshieldButton, turning, encoder, guarded, mult
 const fcuKnob = (id, label, target, step, name, help) => ({
   id, label, group: "fcu", panelLabel: label.slice(4), stepper: name, target, step, help, views: ["fcu"],
   operate: (s, direction) => adjustFcu(s, target, step * direction),
+  // Marked as selected: the number is a target, never what the aircraft does.
+  grip: {name: "選定" + name, keys: step === 1 ? [-10, -1, 1, 10] : [-1, 1], value: s => fcuText(s, target),
+    room: s => fcuRoom(s, target), turn: (s, steps) => adjustFcu(s, target, step * steps)},
   sound: "knob", motion: encoder()
 });
 

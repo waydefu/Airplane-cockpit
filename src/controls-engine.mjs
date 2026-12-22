@@ -29,10 +29,13 @@ function engineState(s, i) {
   return e.phase === "stopping" ? "停轉中" : s.engineMasters[i] ? "未啟動" : "關閉";
 }
 
+const moveMaster = (s, index) => s.engineMasters[index] ? toggleEngineMaster(s, index) : withClearArea(s, index, toggleEngineMaster);
 const master = (index, id, off) => ({
   id, label: "ENG MASTER " + (index + 1), panelLabel: "MASTER " + (index + 1), group: "eng", views: ["aftPedestal", "pedestal"],
   help: "供油並啟動 " + (index + 1) + " 號引擎；要先有引氣，並把 ENG MODE 轉到 IGN/START。",
-  operate: s => s.engineMasters[index] ? toggleEngineMaster(s, index) : withClearArea(s, index, toggleEngineMaster),
+  operate: s => moveMaster(s, index),
+  // Two positions only, but it stops an engine: on the real lever one has to pull first, here to select it.
+  grip: {positions: ["OFF", "ON"], position: s => s.engineMasters[index] ? 1 : 0, select: s => moveMaster(s, index)},
   sound: "lever", motion: turning("lever", [Math.min(0, off), Math.max(0, off)], s => s.engineMasters[index] ? 0 : off),
   legend: s => s.engines[index].fault ? FAULT : s.engineMasters[index] ? ON : OFF,
   stateText: s => engineState(s, index)

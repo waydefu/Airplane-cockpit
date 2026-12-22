@@ -7,8 +7,8 @@
 資料只往一個方向走：
 
 ```
-點擊 3D 控制器／面板按鈕
-        │  act(id, direction)                    src/app.mjs
+點擊或滑動 3D 控制器／面板按鈕
+        │  act(id, direction)、turn(id, steps)     src/app.mjs
         ▼
 控制器登記表的 operate(state) ──► 系統規則        src/controls-*.mjs、src/*-logic.mjs
         │  advance(state, seconds) 每 250 ms
@@ -35,7 +35,7 @@
 
 三條規則：
 
-1. 只有 `operate()`、`selectPosition()`、`adjustFcu()`、`requestService()`、`operateDoor()`、`advance()` 可以改變狀態，而且都經過 `app.mjs` 的 `change()`。
+1. 只有 `operate()`、`selectPosition()`、`turnControl()`、`adjustFcu()`、`requestService()`、`operateDoor()`、`advance()` 可以改變狀態，而且都經過 `app.mjs` 的 `change()`。
 2. 畫面、聲音和燈號只讀取狀態，不保存自己的一份。
 3. 選定的目標（例如 FCU 高度）和實際狀態分開存放，畫面不得把前者畫成後者。
 
@@ -61,7 +61,8 @@
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
 | `viewer.mjs`、`performance.mjs` | 渲染生命週期；畫質分級、幀率與幀率測試 |
 | `viewer-camera.mjs`、`viewer-light.mjs`、`viewer-surfaces.mjs`、`viewer-outside.mjs` | 機內與機外鏡頭、換視角的過程；座艙燈光；座艙材質的載入；機外視角的載入與切換 |
-| `look-logic.mjs`、`look.mjs` | 座艙內轉頭與縮放的計算；把滑鼠與手勢接上去 |
+| `look-logic.mjs`、`look.mjs` | 座艙內轉頭與縮放的計算；轉頭、縮放與滑行 |
+| `grip-logic.mjs` | 選取後滑動多少算一格 |
 | `interaction.mjs` | 判斷點到哪個部件 |
 | `feedback-logic.mjs`、`feedback.mjs` | 控制器角度與燈號的計算；套用到 3D 模型 |
 | `displays-logic.mjs`、`displays.mjs` | 每個顯示器的內容與重畫條件，PFD、ND、MCDU；畫布與貼圖 |
@@ -105,6 +106,7 @@
    | `lamps` | `{燈號部件: state => 是否亮起}` |
    | `active(state)`、`releasedBySystem(state)` | 按鍵是否按入；是否由系統自動彈出 |
    | `positions`、`position(state)`、`select(state, index)` | 固定段位的手柄或旋鈕，用 `multiPosition()` 產生；手機面板為每個位置各做一個按鈕 |
+   | `grip` | 有這一欄的控制器在 3D 裡點一下只會選取，之後再滑動或用操作列調整；沒有的點一下就動作。`multiPosition()` 會自動產生。段位用 `{positions, position, select}`，數值用 `{name, keys, value, room, turn}`，見 `grip-logic.mjs` |
    | `target`、`step`、`stepper` | 只用於選擇目標值的旋鈕 |
    | `parts` | 名稱不是「`id` 加短字尾」、但屬於它的部件 |
    | `unavailable` | 功能尚未實作；`help` 和訊息都必須寫明「尚未實作」 |
@@ -187,6 +189,6 @@ SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
 ```
 
-- `SMOKE_LAYOUT` 是 `desktop` 或 `phone`；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。
+- `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。
 - 瀏覽器測試在 CI 使用軟體繪圖，只能證明功能正確，**不能**代表手機幀率。
 - `tests/browser-kit.mjs` 會收集頁面錯誤、被拒絕的著色器、WebGL 錯誤與「載入失敗」的警告；任何一項都讓測試失敗。故意中斷下載的測試，要自己說明預期的那一筆。
