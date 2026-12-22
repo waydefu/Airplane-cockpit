@@ -19,6 +19,8 @@
 | public/assets/ground/ | 車輛、人員與貼圖由本專案腳本產生，GPL-2.0-only；腳本即為完整對應來源。字樣以文泉驛正黑與 Liberation Sans 轉成圖形，未散布字型檔。 |
 | public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；逐檔來源見該目錄 sources.json。上游整包以 GPL-2.0 發布，沒有另外註明原始錄音者，因此本專案也只能追溯到上游。引擎錄音是 CFM56，不是 LEAP-1A。風聲、機坪、雨聲、電動液壓泵與電源車由瀏覽器合成。 |
 | public/audio/atc/ | 自撰腳本，以 Piper 離線合成。使用的語音模型訓練資料為公有領域或 CC0，模型與合成程式均未散布；見該目錄 NOTICE.txt。 |
+| public/audio/chatter/ 語音 | 以 Piper 離線合成，模型與合成程式均未散布，沒有使用任何錄音。語音資料為公有領域或 CC0；中文語音 chaowen 本身為 CC0，但由採 CC BY 4.0 的 Hi-Fi TTS 資料集訓練的語音微調而來，已在該目錄 NOTICE.txt 署名。 |
+| public/audio/chatter/ 無線電台詞 | **不屬於本專案的 GPL 範圍**：新聞報導引述的真實通話短句，逐段列出出處，本專案不主張權利。中文翻譯、說明與機組廣播為自撰，GPL-2.0-only。 |
 | public/assets/rcss/ 山形 | SRTM、GMTED2010、ETOPO1，公有領域，經 Terrain Tiles on AWS 取得。 |
 | public/assets/rcss/ 停放飛機 | FlightGear A320-family，GPL-2.0；航空公司名稱與標誌已移除。 |
 | public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、衛星影像或照片。 |
@@ -52,6 +54,7 @@ GitHub Actions 下載後先以 git hash-object 逐項比對，再提交到功能
 - 尚未驗證真實手機效能。
 - GPLv2 下模型與原始資料的相同位置可取得性非常重要；不能只提供未經核對的上游主分支連結。
 - Basis Universal 解碼器採 Apache-2.0，自由軟體基金會認為該授權與 GPL-2.0-only 不相容。本專案未將它併入或散布，它在獨立的 Web Worker 中執行，只以訊息交換貼圖資料。這是工程上的隔離做法，是否足夠屬法律判斷；若要完全排除疑慮，專案著作權人可為自撰程式加上例外條款，或改用不需解碼器的貼圖格式。
+- 無線電引句：美國聯邦職員的職務發言在美國不受著作權保護（17 USC 105），但沒有逐一查證每位管制員的身分；機組與加拿大 NAV CANADA 的發言不適用這一條。引用的是簡短、功能性的句子並附來源；是否完全符合台灣著作權法第 52 條的合理引用目的，沒有定論。有人要求移除時，刪掉該段資料與音檔即可。
 - 這份工程審查不是律師正式法律意見。
 
 ## 授權參考
