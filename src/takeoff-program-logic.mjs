@@ -39,6 +39,9 @@ const limit = (value, most) => Math.max(-most, Math.min(most, value));
 /** Phases of the take-off, in the order in which they come; "stopping" and "stopped" are the way out before V1. */
 export const TAKEOFF_PHASES = Object.freeze(["roll", "rotate", "climb", "accelerate", "ended", "stopping", "stopped"]);
 
+/** The controls in the cockpit that the demonstration keeps in its own hands until the aircraft stands or the picture does. */
+export const HELD_CONTROLS = Object.freeze(["ParkBrk", "SpdBrk", "FlapsLever"]);
+
 /** The controls for this moment: {thrust share, pitchRate, brakes, spoilers, gearDown, flapLever}. `body` as in flight-logic.mjs. */
 export function fly(m, body, n1) {
   const plan = m.plan, speed = indicated(m.airspeed, body.air) / KNOT;

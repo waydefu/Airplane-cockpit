@@ -6,8 +6,9 @@ import {FOOT,KNOT,airAt,indicated,speedForLift} from "../src/air-logic.mjs";
 import {DEPARTURE_OBSTACLES,RUNWAY} from "../src/airport-logic.mjs";
 import {skip} from "../src/clock-logic.mjs";
 import {greatestLift,WING_AREA,aircraftMass} from "../src/takeoff-speeds-logic.mjs";
-import {CALLS,nextPhase} from "../src/takeoff-program-logic.mjs";
-import {operate} from "../src/sim.mjs";
+import {heldText,stopTakeoff} from "../src/motion-logic.mjs";
+import {CALLS,HELD_CONTROLS,nextPhase} from "../src/takeoff-program-logic.mjs";
+import {operate,selectPosition} from "../src/sim.mjs";
 import {rolling,stepsOf,until} from "./motion-kit.mjs";
 
 const over=s=>s.motion.phase==="ended"||s.motion.phase==="stopped";
@@ -85,6 +86,33 @@ test("an engine never lifts more than the wing can, so nobody hangs in the air b
   const stall=speedForLift(aircraftMass(s),WING_AREA,greatestLift(s));
   Object.assign(s.motion,{airspeed:stall*.9,verticalSpeed:0,pitch:25*Math.PI/180});wait(flight,.02);
   assert.ok(s.motion.load<.95,"load "+s.motion.load);
+});
+test("giving up at any speed brings both engines back to idle",()=>{
+  for(const seconds of [1,2,5,8,12,20]){
+    const flight=rolling(72000),{s}=flight;wait(flight,seconds);assert.ok(stopTakeoff(s));
+    until(flight,over,90);wait(flight,30);
+    assert.equal(s.motion.phase,"stopped");
+    for(const e of s.engines)assert.ok(Math.abs(e.n1-20.1)<1e-9&&Math.abs(e.ff-290)<1e-9,seconds+" s: N1 "+e.n1+", "+e.ff+" kg/h");
+    assert.ok(s.motion.thrust.every(t=>t<8000));
+  }
+});
+test("the controls that the demonstration holds do not move, so the displays and the motion agree",()=>{
+  const plain=x=>JSON.parse(JSON.stringify(x)),undisturbed=rolling(72000);until(undisturbed,over,300);
+  const flight=rolling(72000),{s}=flight;let wrong=0,moved=0;
+  const steps=stepsOf(flight),meddle=()=>{
+    operate(s,"ParkBrk");selectPosition(s,"SpdBrk",2);selectPosition(s,"FlapsLever",s.motion.phase==="roll"?0:4);moved++;
+  };
+  for(let i=0;i<300*2&&!over(s);i++){
+    meddle();skip(flight.clock,.5,steps);
+    if(s.parkingBrake||s.speedBrakeLever||s.spoilers.some(Boolean)||s.flapLever!==s.motion.flapLever)wrong++;
+    for(const id of HELD_CONTROLS)if(!over(s))assert.match(heldText(s,id),/自動示範/);
+  }
+  assert.ok(moved>100);assert.equal(wrong,0);
+  assert.deepEqual(plain({m:s.motion,flaps:s.flaps}),plain({m:undisturbed.s.motion,flaps:undisturbed.s.flaps}));
+  assert.equal(heldText(s,"Lcutoff"),"");
+  const stopped=rolling(72000);wait(stopped,10);stopTakeoff(stopped.s);until(stopped,over,90);
+  assert.equal(heldText(stopped.s,"ParkBrk"),"","the aircraft stands: the parking brake is the user's again");
+  operate(stopped.s,"ParkBrk");wait(stopped,1);assert.equal(stopped.s.parkingBrake,true);
 });
 test("no call says what did not happen",()=>{
   const f=loseEngine(72000,1,(v,m)=>v>=m.plan.v1+1),ids=f.flight.told.filter(id=>CALLS.some(c=>c.id===id));

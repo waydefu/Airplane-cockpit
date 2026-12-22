@@ -7,10 +7,10 @@ import {parkedAt} from "./aircraft-size-logic.mjs";
 import {OUR_STAND, trueBearing} from "./airport-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {advancePower, engineThrust, n1For} from "./engine-power-logic.mjs";
-import {selectFlaps} from "./flight-controls-logic.mjs";
+import {selectFlaps, selectSpeedBrake} from "./flight-controls-logic.mjs";
 import {advanceFlight} from "./flight-logic.mjs";
 import {approach, moveTowards} from "./rates-logic.mjs";
-import {TAKEOFF_PHASES, callsBetween, fly, heard, nextPhase} from "./takeoff-program-logic.mjs";
+import {HELD_CONTROLS, TAKEOFF_PHASES, callsBetween, fly, heard, nextPhase} from "./takeoff-program-logic.mjs";
 import {aircraftMass} from "./takeoff-speeds-logic.mjs";
 import {TOW_SPEEDS, buildRoute, poseAt, speedLimitAt, speedLimits} from "./tow-route-logic.mjs";
 
@@ -116,7 +116,18 @@ function whenEngineStops(s, speed) {
   return running && speed >= m.plan.v1 ? "" : "stopping";
 }
 
+const stillHeld = m => TAKEOFF_PHASES.includes(m.phase) && m.phase !== "stopped";
+/** "" or why the user cannot move this control now. The interface asks here before it lets anybody move one. */
+export const heldText = (s, id) => stillHeld(s.motion) && HELD_CONTROLS.includes(id) ? "自動示範操作中，現在不能移動" : "";
+/** Puts the held controls where the demonstration has them, so that the displays never show what the motion does not do. */
+function holdControls(s) {
+  s.parkingBrake = false;
+  if (s.speedBrakeLever !== 0) selectSpeedBrake(s, 0);
+  if (s.flapLever !== s.motion.flapLever) selectFlaps(s, s.motion.flapLever);
+}
+
 function takeoffStep(s, air, seconds) {
+  holdControls(s);
   const m = s.motion, plan = m.plan, before = heard(m, air, enginesRunning(s)), body = bodyOf(s, air);
   const n1 = Math.min(s.engines[0].n1, s.engines[1].n1), controls = fly(m, body, n1);
   for (const i of [0, 1]) advancePower(s, i, controls.thrust, seconds);
@@ -140,7 +151,11 @@ export function advanceMotion(s, seconds) {
   if (m.phase === "ended") return [];         // the picture stands still
   const air = airAt(takeoff ? m.plan.weather : REPORTED, m.height);
   for (const i of [0, 1]) m.thrust[i] = engineThrust(s, i, m.airspeed, air);
-  if (takeoff) return m.phase === "stopped" ? [] : takeoffStep(s, air, seconds);
+  if (m.phase === "stopped") {
+    for (const i of [0, 1]) advancePower(s, i, 0, seconds); // the engines may still be running down to idle
+    return [];
+  }
+  if (takeoff) return takeoffStep(s, air, seconds);
   if (m.way < m.goal && !(m.halted && m.groundSpeed === 0)) towStep(s, seconds);
   return [];
 }
