@@ -32,7 +32,7 @@ test("stored settings are validated",()=>{
   assert.deepEqual(sanitize(null),sanitize(DEFAULTS));
   const s=sanitize({tier:"ultra",time:99,weather:"snow",fps:"yes",volume:{master:-3,atc:"x",cockpit:.2}});
   assert.equal(s.tier,"auto");assert.equal(s.time,23.99);assert.equal(s.weather,"clear");assert.equal(s.fps,false);
-  assert.deepEqual(s.volume,{master:0,cockpit:.2,ambient:.6,atc:.9});
+  assert.deepEqual(s.volume,{master:0,cockpit:.2,ambient:.6,atc:.9,chatter:.6});
 });
 test("benchmark verdict does not flatter",()=>{
   assert.equal(benchmarkVerdict({samples:10,avgFps:60,p1Fps:60}),"樣本太少，請重新測試");

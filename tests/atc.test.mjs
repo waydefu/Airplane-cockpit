@@ -3,38 +3,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync,readdirSync} from "node:fs";
-import {createAtc,timing,SCENARIOS,ROLES,DISCLAIMER_ZH,MANIFEST_FILE} from "../src/atc.mjs";
+import {createAtc,SCENARIOS,ROLES,DISCLAIMER_ZH,MANIFEST_FILE} from "../src/atc.mjs";
+import {timing} from "../src/speech-player.mjs";
+import {REPLY} from "../src/speech-logic.mjs";
+import {speechBench} from "./speech-kit.mjs";
 import {toSpeech,VOICES} from "../scripts/build-atc.mjs";
 
 const DIR=new URL("../public/audio/atc/",import.meta.url);
 const manifest=JSON.parse(readFileSync(new URL(MANIFEST_FILE,DIR)));
 const lines=SCENARIOS.flatMap(s=>s.lines),cues=lines.flatMap(l=>l.cues);
 
-// Virtual clock: timers and the audio context share it, so a whole scenario runs in microseconds.
-function bench({fail=()=>false,state="running",unlock,manifestOk=true,decode}={}){
-let now=0,seq=0;const timers=new Map(),log={subtitles:[],ends:[],fetched:[],sources:[],decoded:0,unlocks:0};
-const ctx={state,get currentTime(){return ctx.state==="running"?now:ctx.frozen??now;},
-async decodeAudioData(data){log.decoded++;if(decode)return decode(data);return {duration:manifest.clips[data.id].duration};},
-createBufferSource(){const s={connected:null,stopped:false,connect(n){s.connected=n;},disconnect(){s.connected=null;},
-start(t){s.at=t;timers.set("s"+(++seq),{t:t+s.buffer.duration,f:()=>{if(!s.stopped)s.onended?.();}});},stop(){s.stopped=true;}};log.sources.push(s);return s;}};
-const bus={};
-const audio={ctx,bus:name=>{assert.equal(name,"atc");return bus;},unlock:()=>{log.unlocks++;return unlock?unlock(ctx):Promise.resolve();}};
-const atc=createAtc({audio,baseUrl:"x/",onSubtitle:s=>log.subtitles.push({...s,at:now}),onEnd:e=>log.ends.push(e),
-fetch:async url=>{const name=url.slice(2);log.fetched.push(name);if(fail(name))return {ok:false,status:404};
-return name===MANIFEST_FILE?{ok:manifestOk,status:200,json:async()=>manifest}:{ok:true,arrayBuffer:async()=>({id:name.replace(".mp3","")})};},
-setTimer:(f,ms)=>{const id=++seq;timers.set(id,{t:now+ms/1000,f});return id;},clearTimer:id=>timers.delete(id)});
-const settle=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
-async function advance(limit=300){
-const end=now+limit;await settle();
-while(timers.size){
-const [id,next]=[...timers].reduce((a,b)=>b[1].t<a[1].t?b:a);
-if(next.t>end)break;
-timers.delete(id);now=Math.max(now,next.t);next.f();await settle();
-}
-if(limit<300)now=end;
-}
-return {atc,ctx,bus,log,timers,advance,audio};
-}
+const bench=options=>speechBench({start:base=>createAtc({...base,baseUrl:"x/"}),manifest,manifestFile:MANIFEST_FILE,busName:"atc",...options});
 const spoken=(log,id)=>log.subtitles.filter(s=>s.id===id);
 
 test("every line has a rendered clip matching the manifest, within the download budget",()=>{
@@ -109,7 +88,7 @@ assert.equal(log.fetched.length+log.unlocks,0);
 });
 test("stop is immediate and leaves no timer or late subtitle",async()=>{
 const {atc,log,timers,advance}=bench();
-atc.start("clearance");await advance(9);
+atc.start("clearance");await advance(3);
 const seen=log.subtitles.length,playing=log.sources.at(-1);
 atc.stop();
 assert.equal(playing.stopped,true);assert.equal(playing.connected,null);
@@ -119,6 +98,37 @@ assert.deepEqual(log.ends,[{id:"clearance",reason:"stopped"}]);
 await advance();
 assert.equal(log.subtitles.length,seen);assert.equal(log.ends.length,1);
 atc.stop();assert.equal(log.ends.length,1);
+});
+// Silence between the end of one clip and the start of the next.
+const silences=log=>log.sources.slice(1).map((s,i)=>s.at-(log.sources[i].at+log.sources[i].buffer.duration));
+test("every reply is preceded by the silence its line asks for",async()=>{
+for(const s of SCENARIOS)s.lines.forEach((l,i)=>{assert.equal(!!l.wait,i>0,l.id);if(i)assert.ok(l.wait[0]>0&&l.wait[0]<l.wait[1]&&l.wait[1]<=REPLY.longest,l.id);});
+for(const end of [0,1])for(const scenario of SCENARIOS){
+const {atc,log,advance}=bench({random:()=>end});
+atc.start(scenario.id);await advance();
+silences(log).forEach((gap,i)=>assert.ok(Math.abs(gap-scenario.lines[i+1].wait[end])<.05,scenario.lines[i+1].id+" "+gap));
+const long=scenario.lines.slice(1).filter(l=>l.wait[end]>REPLY.showOver).length;
+assert.deepEqual(log.waiting.map(w=>w.text),Array(long).fill("等待回覆…"),scenario.id);
+}
+});
+test("a slow download hides behind the silence, and is named once it takes longer",async()=>{
+const slow=bench({random:()=>0,seconds:n=>n==="clearance-2.mp3"?9:0});
+slow.atc.start("clearance");await slow.advance();
+assert.ok(Math.abs(silences(slow.log)[0]-4)<.05);
+const late=bench({random:()=>0,seconds:n=>n==="radio-check-2.mp3"?11:0});
+late.atc.start("radio-check");await late.advance();
+assert.ok(silences(late.log)[0]>4&&silences(late.log)[0]<11);
+assert.deepEqual(late.log.waiting.map(w=>w.text),["語音載入中…"]);
+});
+test("stop during the silence before a reply leaves nothing behind",async()=>{
+const {atc,log,timers,advance}=bench({random:()=>1});
+atc.start("clearance");await advance(8);
+assert.equal(log.sources.length,1);assert.equal(log.sources[0].connected,null);
+atc.stop();
+assert.equal([...timers.keys()].filter(k=>typeof k==="number").length,0);
+await advance();
+assert.equal(log.sources.length,1);assert.equal(log.waiting.length,0);assert.equal(log.subtitles.length,1);
+assert.deepEqual(log.ends,[{id:"clearance",reason:"stopped"}]);
 });
 test("stop during loading prevents playback",async()=>{
 const {atc,log,advance}=bench();

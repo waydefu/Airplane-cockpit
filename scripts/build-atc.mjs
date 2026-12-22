@@ -14,7 +14,7 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {SCENARIOS,ROLES,MANIFEST_FILE,DISCLAIMER_ZH} from "../src/atc.mjs";
 
 const OUT=resolve(dirname(fileURLToPath(import.meta.url)),"../public/audio/atc");
-const REVISION="97f2183611472245675bc257b5849a85ad0e853e";
+export const REVISION="97f2183611472245675bc257b5849a85ad0e853e";
 const REPO="https://huggingface.co/rhasspy/piper-voices/resolve/"+REVISION+"/";
 // Only voices whose MODEL_CARD gives a public-domain or CC0 dataset, for the whole training chain: ljspeech, cori
 // and kristin were trained from scratch, john was fine-tuned from kristin, joe (CC0) from the rdh base (CC0).
@@ -33,7 +33,8 @@ ground:{low:300,high:3300,noise:-46,squelch:true},
 tower:{low:320,high:3200,noise:-46,squelch:true},
 pilot:{low:360,high:3100,noise:-46,squelch:true}
 };
-const RATE=22050,HEAD=.12,CUE_GAP=.3,TAIL=.1,SQUELCH=.09,LOUDNESS=-18;
+export const RATE=22050;
+const HEAD=.12,CUE_GAP=.3,TAIL=.1,SQUELCH=.09,LOUDNESS=-18;
 
 const DIGITS=["zero","one","two","three","four","five","six","seven","eight","niner"];
 // Written form to spoken form: digits one by one, whole thousands of feet, ICAO "niner".
@@ -47,16 +48,16 @@ return text
 .replace(/Climb to/g,"[[ klˈaɪm tuː ]]").replace(/Songshan/g,"[[ sˈʌŋ ʃˈɑːn ]]").replace(/Kinmen/g,"[[ kˈɪnmˈɛn ]]").replace(/, dewpoint/g,"; dew point");
 }
 
-function exec(command,args,options={}){
+export function exec(command,args,options={}){
 const result=spawnSync(command,args,{maxBuffer:1<<28,...options});
 if(result.status!==0)throw new Error(command+" failed: "+(result.error||result.stderr));
 return result;
 }
-const ffmpeg=(...args)=>exec("ffmpeg",["-hide_banner","-nostats","-y",...args]);
-const hash=(kind,data)=>createHash(kind).update(data).digest("hex");
-const round=v=>Math.round(v*1000)/1000;
+export const ffmpeg=(...args)=>exec("ffmpeg",["-hide_banner","-nostats","-y",...args]);
+export const hash=(kind,data)=>createHash(kind).update(data).digest("hex");
+export const round=v=>Math.round(v*1000)/1000;
 
-async function ensureVoice(dir,{model,path,md5}){
+export async function ensureVoice(dir,{model,path,md5}){
 for(const name of [model+".onnx",model+".onnx.json"]){
 const file=join(dir,name);
 if(existsSync(file))continue;
@@ -76,7 +77,7 @@ const trim="silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.
 const raw=ffmpeg("-i",wav,"-af",`aresample=${RATE},${trim},areverse,${trim},areverse`,"-ac","1","-f","f32le","-").stdout;
 return new Float32Array(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
 }
-function radio(input,output,{low,high,noise,squelch},duration){
+export function radio(input,output,{low,high,noise,squelch},duration,bitrate){
 const amp=db=>Math.pow(10,db/20).toFixed(5),end=duration-SQUELCH;
 const band=`highpass=f=${low},highpass=f=${low},lowpass=f=${high},lowpass=f=${high}`;
 // The 2.2 kHz lift keeps consonants clear through the narrow band.
@@ -87,12 +88,24 @@ const burst=`anoisesrc=r=${RATE}:d=${duration}:c=white:a=1:s=321,highpass=f=500,
 const graph=`${voice};${hiss};${burst.replace("anoisesrc=","anoisesrc=n=64:")};[v][h][b]amix=inputs=3:normalize=0:duration=longest`;
 const mixed=output.replace(/\.mp3$/,".wav");
 ffmpeg("-i",input,"-filter_complex",graph,"-ar",String(RATE),"-c:a","pcm_f32le",mixed);
-const report=String(ffmpeg("-i",mixed,"-af","ebur128","-f","null","-").stderr);
-const loudness=Number(report.match(/Integrated loudness:\s+I:\s+(-?[\d.]+)/)[1]);
-ffmpeg("-i",mixed,"-af",`volume=${LOUDNESS-loudness}dB,alimiter=limit=0.8:level=false`,
-"-ar","16000","-ac","1","-c:a","libmp3lame","-b:a","24k","-map_metadata","-1","-id3v2_version","0",output);
+encode(mixed,output,bitrate);
 }
-const seconds=file=>ffmpeg("-i",file,"-ac","1","-ar","16000","-f","s16le","-").stdout.length/2/16000;
+/** Same loudness for every clip, then a small mono file. */
+export function encode(wav,output,bitrate="24k"){
+const report=String(ffmpeg("-i",wav,"-af","ebur128","-f","null","-").stderr);
+const loudness=Number(report.match(/Integrated loudness:\s+I:\s+(-?[\d.]+)/)[1]);
+ffmpeg("-i",wav,"-af",`volume=${LOUDNESS-loudness}dB,alimiter=limit=0.8:level=false`,
+"-ar","16000","-ac","1","-c:a","libmp3lame","-b:a",bitrate,"-map_metadata","-1","-id3v2_version","0",output);
+}
+/** Puts the cues of one line behind each other, with room for the squelch at the end. */
+export function assemble(parts){
+const starts=[];let at=HEAD;
+for(const p of parts){starts.push(at);at+=p.length/RATE+CUE_GAP;}
+const duration=at-CUE_GAP+TAIL+SQUELCH,samples=new Float32Array(Math.ceil(duration*RATE));
+parts.forEach((p,i)=>samples.set(p,Math.round(starts[i]*RATE)));
+return {starts,duration,samples};
+}
+export const seconds=file=>ffmpeg("-i",file,"-ac","1","-ar","16000","-f","s16le","-").stdout.length/2/16000;
 
 async function main(){
 const arg=name=>{const i=process.argv.indexOf("--"+name);return i<0?null:process.argv[i+1];};
@@ -106,10 +119,7 @@ const clips=only?JSON.parse(readFileSync(join(OUT,MANIFEST_FILE))).clips:{};
 try{
 for(const {role,id,cues} of todo){
 const key=ROLES[role].voice,parts=cues.map(c=>synthesise(python,voices,work,VOICES[key],toSpeech(c.en)));
-const starts=[];let at=HEAD;
-for(const p of parts){starts.push(at);at+=p.length/RATE+CUE_GAP;}
-const duration=at-CUE_GAP+TAIL+SQUELCH,samples=new Float32Array(Math.ceil(duration*RATE));
-parts.forEach((p,i)=>samples.set(p,Math.round(starts[i]*RATE)));
+const {starts,duration,samples}=assemble(parts);
 const raw=join(work,"line.f32"),wav=join(work,"line.wav"),mp3=join(work,id+".mp3");
 writeFileSync(raw,Buffer.from(samples.buffer));
 ffmpeg("-f","f32le","-ar",String(RATE),"-ac","1","-i",raw,wav);

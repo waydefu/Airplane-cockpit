@@ -4,8 +4,8 @@ export const qs=id=>document.getElementById(id);
 const all=(selector,root=document)=>[...root.querySelectorAll(selector)];
 const KEY="a320-settings-v1";
 export const DEFAULTS=Object.freeze({
-  tier:"auto",fps:false,haptic:true,lookGrab:false,coach:true,time:17.5,weather:"clear",
-  volume:Object.freeze({master:.8,cockpit:.9,ambient:.6,atc:.9})
+  tier:"auto",fps:false,haptic:true,lookGrab:false,coach:true,time:17.5,weather:"clear",chatter:"all",
+  volume:Object.freeze({master:.8,cockpit:.9,ambient:.6,atc:.9,chatter:.6})
 });
 const clamp=(v,lo,hi,fallback)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):fallback;
 // Stored values are untrusted: anything out of range falls back to the default.
@@ -19,6 +19,7 @@ export function sanitize(raw){
     coach:typeof r.coach==="boolean"?r.coach:DEFAULTS.coach,
     time:clamp(r.time,0,23.99,DEFAULTS.time),
     weather:["clear","cloudy","rain","fog"].includes(r.weather)?r.weather:DEFAULTS.weather,
+    chatter:["all","radio","cabin","off"].includes(r.chatter)?r.chatter:DEFAULTS.chatter,
     volume:Object.fromEntries(Object.entries(DEFAULTS.volume).map(([k,d])=>[k,clamp(v[k],0,1,d)]))
   };
 }

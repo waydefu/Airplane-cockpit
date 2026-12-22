@@ -242,6 +242,13 @@ test("mute stops loops and one-shots, and unmute brings the loops back",async()=
   assert.equal(audio.setVolume("nope",1),false);
   audio.dispose();
 });
+test("a one-shot can go to another volume than that of the cockpit",async()=>{
+  const {audio,voices}=setup();await audio.unlock();await settle();
+  const way=audio.ctx.createGain();audio.setVolume("cockpit",0);
+  assert.equal(audio.play("chime"),false);assert.equal(audio.play("chime",{to:way}),true);
+  assert.deepEqual(voices("chime.mp3")[0].outputs[0].outputs,[way]);
+  audio.dispose();
+});
 test("samples load from a320/ under the given audio root",async()=>{
   const urls=[],{env}=setup(),fetchBytes=async url=>{urls.push(url);throw new Error("HTTP 404");};
   const audio=createAudio({baseUrl:"public/audio",fetchBytes,env});await audio.unlock();await settle();

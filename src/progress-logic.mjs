@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What has arrived, what is missing and why, and the sentences that say so. No DOM: tested in Node.
 export const LABELS=Object.freeze({code:"3D 程式",model:"座艙外形與面板",surfaces:"座艙材質與陰影",controls:"按鈕動畫與燈號",
-  horizon:"遠山與市區",airport:"機場與停放的飛機",ground:"地面",clouds:"雲",sharp:"清晰的座艙圖片","outside-sharp":"清晰的窗外圖片",outside:"機外的飛機",crew:"地勤人員與車輛",apron:"停機坪近景",sound:"聲音"});
+  horizon:"遠山與市區",airport:"機場與停放的飛機",ground:"地面",clouds:"雲",sharp:"清晰的座艙圖片","outside-sharp":"清晰的窗外圖片",outside:"機外的飛機",crew:"地勤人員與車輛",apron:"停機坪近景",sound:"聲音",chatter:"隨機對話與廣播"});
 const OPENING=["code","model","surfaces"]; // needed before the cockpit opens
 const ASKED=["outside","crew"]; // fetched when an outside view is first opened, ahead of everything else
 const SCENERY=["horizon","airport","ground"],PICTURES=[...SCENERY,"clouds","sharp","outside-sharp"]; // these arrive by themselves after the start
@@ -35,7 +35,7 @@ export function createProgress(){
     offer(id,why="已下載"){set(id,{state:"waiting",why,total:0,received:0});},
     /** Trouble that is no download: shown under diagnostics. */
     problem(what,error){problems.set(what,reason(error));changed();},
-    clear(){for(const id of [...parts.keys()])if(id!=="code"&&id!=="sound")parts.delete(id);problems.clear();},
+    clear(){for(const id of [...parts.keys()])if(!["code","sound","chatter"].includes(id))parts.delete(id);problems.clear();},
     get:id=>parts.get(id),
     get failed(){return has("failed");},
     get offered(){return has("waiting");},
