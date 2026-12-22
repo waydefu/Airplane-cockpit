@@ -441,5 +441,6 @@ test("loops are prepared one after another, after the clicks, and their cost is 
   assert.ok(clicks.every(n=>names.includes(n)&&names.indexOf(n)<names.indexOf("avionics")));
   assert.ok(names.indexOf("engineOutside")>names.indexOf("engineInside"),"what is heard only outside comes last");
   assert.ok(!fetched.includes("pump.mp3")&&!fetched.includes("ptu.mp3"),"what is rarely needed is not fetched ahead");
+  assert.deepEqual(audio.pending,[]);
   const {bytes}=audio.costs.get("avionics");assert.ok(Math.abs(bytes-19*22050*4)<22050*4*.05,"kept at the rate of the file");audio.dispose();
 });

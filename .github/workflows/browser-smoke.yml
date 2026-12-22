@@ -79,6 +79,9 @@ jobs:
       matrix:
         layout: [desktop, phone]
         test: [browser-story, browser-outside, browser-chatter]
+        include: # numbers only, the same in every layout
+          - layout: desktop
+            test: browser-sound
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

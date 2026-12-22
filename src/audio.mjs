@@ -293,6 +293,8 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     get ctx(){return ctx;},get ready(){return ESSENTIAL.every(name=>loaded.has(name));},get muted(){return muted;},get failures(){return failures;},
     /** Name to {ms, longest, bytes} of every sound that has been prepared, see audio-prepare.mjs. */
     get costs(){return preparer.costs;},
+    /** What has been asked for and is not ready yet. */
+    get pending(){return [...cache.keys()].filter(name=>!loaded.has(name)&&!failures.has(name));},
     unlock,retry,setVolume,setMuted,bus:name=>mixer?.buses[name]||null,
     /** Somebody speaks on this bus for so many seconds from now, 0: no longer. Loops step back meanwhile; presses, chimes and warnings do not. */
     speech(seconds,bus="atc"){if(!seconds||audible(bus))mixer?.speech(seconds);},
