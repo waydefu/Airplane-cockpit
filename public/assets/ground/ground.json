@@ -1,0 +1,32 @@
+{
+ "generator": "scripts/build-ground.mjs",
+ "sourceSha256": "3e4fe8872b96a1d39fdcfb124f5c9980562e5d33c9dd15000521ef4d223a59f4",
+ "sources": [
+  "scripts/build-ground.mjs",
+  "scripts/ground/atlas.mjs",
+  "scripts/ground/mesh.mjs",
+  "scripts/ground/openness.mjs",
+  "scripts/ground/people.mjs",
+  "scripts/ground/poses.mjs",
+  "scripts/ground/vehicle-kit.mjs",
+  "scripts/ground/vehicles-at-doors.mjs",
+  "scripts/ground/vehicles.mjs"
+ ],
+ "asset": {
+  "file": "ground.glb",
+  "bytes": 743692,
+  "sha256": "906fb0134ff8d6c0333d36645055c4b946f85a98ffd24aa523bbefcb766ccbb6"
+ },
+ "equipment": {
+  "triangles": 17138,
+  "vertices": 14034
+ },
+ "person": {
+  "triangles": 1500,
+  "vertices": 954
+ },
+ "atlas": {
+  "width": 2048,
+  "height": 2048
+ }
+}
