@@ -87,6 +87,7 @@
 | `atc.mjs` | 塔台示範 |
 | `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；拖車路線與速度上限（網頁尚未使用） |
 | `clock-logic.mjs` | 固定步長的時鐘（網頁尚未使用） |
+| `air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs` | 大氣；慢車以上的引擎；重量與速度（網頁尚未使用） |
 
 ## 新增一個控制器
 
