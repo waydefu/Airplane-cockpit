@@ -16,7 +16,7 @@
 - 電力、APU、引氣、引擎啟動到慢車、液壓、襟翼與擾流板、燃油、艙門、內外燈光、ADIRS 與 FCU 目標值的簡化邏輯，附逐步引導。
 - PFD、ND、E/WD、SD、MCDU 自行繪製；沒有模擬的數值顯示琥珀色 XX。
 - 松山機場窗外場景：真實高度資料的山形、日夜變化、晴雲雨霧。
-- 預錄的塔台示範與中英字幕。
+- 預錄的塔台示範與中英字幕；隨機播放上過新聞的真實塔台通話（合成語音重現，附來源）與機組廣播。
 - 內建幀率測試，可在自己的手機上量測。
 
 加推力、後推、滑行、自動駕駛、FMGS 與飛行尚未實作，詳見[操作說明書](docs/MANUAL.zh-TW.md)。
@@ -44,7 +44,7 @@
 | materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |
 | environment*.mjs | 窗外場景、時間與天氣 |
 | outside.mjs、aircraft*.mjs、ground*.mjs | 機外場景、全機外型、地勤 |
-| audio*.mjs、atc.mjs | 音效；塔台示範 |
+| audio*.mjs、atc.mjs、speech*.mjs、chatter*.mjs | 音效；塔台示範；語音播放；隨機對話與機組廣播 |
 | download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |
 | code.mjs | 匯入座艙、機外、聲音的程式前，先把檔案取齊 |
 | cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs | 先用小圖打開座艙，再換上清晰圖片；圖片解碼 |

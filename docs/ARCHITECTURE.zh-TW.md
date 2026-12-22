@@ -28,7 +28,7 @@
 所有程式與素材都走同一條路，不另外寫第二套：
 
 - `download.mjs` 只有一個佇列。次序在 `download-logic.mjs` 的 `PRIORITY`：程式、開啟座艙所需、使用者剛要求的（機外視角、塔台示範）、窗外場景與音效、清晰圖片、其餘。它負責重試、續傳、雜湊與瀏覽器儲存。
-- `code.mjs` 的 `PARTS` 列出每一批程式檔。匯入前先下載完，失敗才有機會重試。只有機外才用到的模組放在 `outside`，不會拖慢座艙。`tests/code.test.mjs` 會核對清單。
+- `code.mjs` 的 `PARTS` 列出每一批程式檔。匯入前先下載完，失敗才有機會重試。只有機外才用到的模組放在 `outside`，不會拖慢座艙；隨機對話放在 `chatter`，等其他檔案都到了才開始。`tests/code.test.mjs` 會核對清單。
 - 圖片先小後大由 `small-pictures.mjs` 與 `textures.mjs` 處理。機外的飛機與地勤整份下載，因為使用者正在等。
 - 每一部分以 `progress.start()`、`done()`、`fail(…, 重試函式)` 回報。左上角的狀態列與「診斷」清單都由 `loading.mjs` 依此顯示；新增一部分時，在 `progress-logic.mjs` 的 `LABELS` 加名稱即可。
 - 大小與雜湊寫在各素材的 JSON 清單，不寫進程式。內容與清單不符時，清單會略過瀏覽器快取重讀一次；網站在下載途中更新，靠這一步就能恢復。
@@ -86,6 +86,8 @@
 | `audio.mjs`、`audio-samples.mjs`、`audio-synth.mjs` | 播放音效；錄音表與音量規則；合成音 |
 | `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
 | `atc.mjs` | 塔台示範的腳本 |
+| `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
+| `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
 
 ## 新增一個控制器
 
@@ -154,6 +156,14 @@
 3. 每個常數都要註明公開來源；沒有來源就標「示意」。
 4. 測試正常流程，也測試中途斷電、順序錯誤和長時間間隔。把「不可能出現的狀態」加進 `tests/sequences.test.mjs`：它會隨機操作所有控制器、艙門與地勤，並確認逐步引導總能走到兩具引擎運轉。`SEQUENCES=300 node --test tests/sequences.test.mjs` 可跑更久。
 
+## 新增一段隨機對話或機組廣播
+
+1. 真實通話寫在 `chatter-radio.mjs`：只收報導引述的原句，每一句都要在 `quotedIn` 寫明是哪幾篇；刪節標「（略）」，私人姓名不寫。只有一篇報導的句子，畫面會自動標「證據較弱」，這時 `weak` 必填。
+2. 機組廣播寫在 `chatter-cabin.mjs`，先中文、後簡短英文。需要開著門或引擎停止才合理的，寫在 `needs`。
+3. 數字、縮寫與中文拼音的念法寫在 `scripts/chatter-speech.mjs`，再執行 `node scripts/build-chatter.mjs --only 段落代號`。`NOTICE.txt` 會一併更新。
+4. 每句的 `wait` 是回覆前的秒數範圍，播放時才抽出實際長度，不錄進聲音檔。
+5. 會移動的飛機或新的警告音，要加進 `chatter-logic.mjs` 的 `aircraftFacts()`，隨機對話才會讓開。
+
 ## 重建素材
 
 工具版本寫在各腳本開頭。共用的環境變數有三個：`A320_TOOLS`（含 `node_modules` 的目錄）、`KTX_BIN`（`ktx` 執行檔）、`A320_CACHE`（可保留的暫存目錄，讓長時間的計算可以接續）。
@@ -170,6 +180,7 @@
 | `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效 |
 | `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞 |
+| `public/audio/chatter/*` | `node scripts/build-chatter.mjs` | 改變隨機對話或機組廣播；念法寫在 `scripts/chatter-speech.mjs`。`--only` 可只重做一段 |
 
 `cockpit.surface` 記錄了它所屬模型的雜湊。兩者不符時，網頁會退回沒有烘焙陰影的外觀並在主控台警告，不會套用錯誤的資料。
 
@@ -186,6 +197,7 @@ node tests/browser-smoke.mjs
 SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每一個控制器
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
+SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop` 或 `phone`；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

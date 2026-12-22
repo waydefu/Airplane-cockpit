@@ -11,7 +11,7 @@ const EARLY=["avionics","apu","aircond","engineInside","engineOutside","starter"
 const FOLLOW=.3; // seconds: the state arrives every quarter of a second, each step fades into the next
 const CROSS_FADE=.5; // seconds between inside and outside
 const OUTSIDE_CLICKS=.6;
-const BUSES=["master","cockpit","ambient","atc"];
+const BUSES=["master","cockpit","ambient","atc","chatter"];
 const GESTURES=["pointerup","touchend","keydown","click"];
 /**
  * baseUrl is the audio directory that contains a320/; leave it out for the project's own.
@@ -21,7 +21,7 @@ const GESTURES=["pointerup","touchend","keydown","click"];
 export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={}){
   const base=baseUrl?new URL(baseUrl,env.document?.baseURI||import.meta.url):new URL("../public/audio/",import.meta.url);
   if(!base.pathname.endsWith("/"))base.pathname+="/";
-  const doc=env.document,volumes={master:1,cockpit:1,ambient:1,atc:1},buses={};
+  const doc=env.document,volumes={master:1,cockpit:1,ambient:1,atc:1,chatter:1},buses={};
   const cache=new Map(),loaded=new Map(),wanted=new Map(),playing=new Map(),lastPlayed=new Map(),noiseCache={};
   const abort=new AbortController();
   let ctx=null,muted=false,ready=false,disposed=false,armed=false,unlocking=null;

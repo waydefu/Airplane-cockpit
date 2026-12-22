@@ -5,7 +5,7 @@ import {fetchBytes} from "./download.mjs";
 
 const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"));
 /**
- * What each part needs beyond the page itself; the outside views also build on the cockpit. The first
+ * What each part needs beyond the page itself; the outside views also build on the cockpit, chatter on radio. The first
  * one is imported.
  * tests/code.test.mjs compares these lists with the source.
  */
@@ -18,9 +18,11 @@ export const PARTS=Object.freeze({
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-path-logic ground-people
     ground-pick ground-shown-logic ground-vehicles`),
   sound:modules("audio audio-samples audio-synth"),
-  radio:modules("atc speech-player speech-logic")
+  radio:modules("atc speech-player speech-logic"),
+  chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin")
 });
-const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./atc.mjs")};
+const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./atc.mjs"),
+  chatter:()=>import("./chatter.mjs")};
 // three.js and what its loaders import, in the version pinned by the import map of index.html. The map also points
 // three.core.js, which the small build of three.js asks for by that name, to its small build.
 export const LIBRARY=["loaders/GLTFLoader.js","loaders/KTX2Loader.js","libs/meshopt_decoder.module.js","utils/BufferGeometryUtils.js","utils/SkeletonUtils.js",

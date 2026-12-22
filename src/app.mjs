@@ -15,7 +15,7 @@ import {downloads,DownloadError,PRIORITY} from "./download.mjs";
 import {importCode} from "./code.mjs";
 import {createSubtitle} from "./subtitle.mjs";
 const settings=loadSettings();
-let state=initialState(),viewer=null,audio=null,atc=null,started=false,busy=false,soundBusy=false;
+let state=initialState(),viewer=null,audio=null,atc=null,chatter=null,started=false,busy=false,soundBusy=false,chatterBusy=false,guiding=false; // guiding: a step of the guide is waiting for the user
 let codeBroken=false,freshCode=false; // an import failed for good, only a new page helps; what the browser kept of the program is no use
 let place="inside",seat="captain",outsideView="outFrontLeft"; // where the camera is, and the last view of each place
 let returnTo=null; // the outside view to go back to once the 3D view has been built again
@@ -31,6 +31,7 @@ function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);
 function refresh(){
   const r=readouts(state),step=settings.coach&&!guideDone?nextStep(state):null;
   if(settings.coach&&!guideDone&&!step){guideDone=true;toast("逐步引導完成。可以到機外看看，或重設為冷艙再走一次");}
+  guiding=!!step;
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
   lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",state.ir.some(Boolean));const idle=r.engines.includes("慢車");lamp("lampEngines",idle,!idle&&r.engines!=="OFF");
@@ -131,6 +132,16 @@ async function startAudio(){
   }
   soundBusy=false;
   if(missing)progress.fail("sound",missing,startAudio);else if(!progress.get("sound")?.note)progress.done("sound",note);
+}
+/** Random radio exchanges and announcements: last of all, once the cockpit and everything else has arrived. */
+async function startChatter(){
+  if(chatter||chatterBusy)return;chatterBusy=true;
+  try{
+    const {createChatter}=await importCode("chatter",{fresh:freshCode});
+    chatter=createChatter({holder:qs("chatterPanel"),settings,save:()=>saveSettings(settings),player:atc.player,getAudio:()=>audio,notify:toast,
+      getFacts:()=>({state,inside:place==="inside",loading:!viewer||busy||progress.loading.length>0,guideStep:guiding})});
+    progress.done("chatter");chatterBusy=false;
+  }catch(error){console.warn("隨機對話無法使用",error);progress.fail("chatter",error,()=>{chatterBusy=false;void startChatter();});}
 }
 // Weather-bound broadcasts are only offered when they agree with the view outside.
 function listRadio(playing=atc?.playing){
@@ -269,6 +280,8 @@ setInterval(()=>{
   if(needsTick(state))change(()=>{finished=advance(state,elapsed);});
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(finished)toast(state.last);
+  if(chatter)chatter.tick(elapsed);
+  else if(atc&&!chatterBusy&&!busy&&viewer&&!progress.loading.length)void startChatter();
 },250);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)atc?.stop();});
 const kept=takeKept();
