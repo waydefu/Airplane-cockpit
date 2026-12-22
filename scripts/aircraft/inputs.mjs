@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// A fingerprint of everything in this repository that shapes aircraft.glb. The build stores it in aircraft.json and
+// tests/aircraft.test.mjs compares it, so a forgotten rebuild is noticed. Texts in src/aircraft-parts.mjs may change
+// freely: from src only the numbers count.
+import fs from "node:fs";
+import {createHash} from "node:crypto";
+import {AIRCRAFT_PARTS,writePartPose} from "../../src/aircraft-parts.mjs";
+import {LAMPS} from "../../src/aircraft-lamps.mjs";
+import {MOTION,POSES} from "./model.mjs";
+
+const SCRIPTS=["build-aircraft","bake-aircraft","raytrace","aircraft/ac3d","aircraft/atlas","aircraft/engine","aircraft/glb","aircraft/livery","aircraft/model"];
+export function modelInputs(){
+  const parts=AIRCRAFT_PARTS.map(p=>[p.id,p.with,p.pivot,p.axis,Object.values(POSES).map(state=>writePartPose(p,state,MOTION,{}))]);
+  const texts=SCRIPTS.map(name=>fs.readFileSync(new URL("../"+name+".mjs",import.meta.url),"utf8"));
+  return createHash("sha256").update(JSON.stringify([parts,LAMPS,texts])).digest("hex");
+}
