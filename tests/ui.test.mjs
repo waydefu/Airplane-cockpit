@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-2.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import {initialState,operate,advance} from "../src/sim.mjs";
+import {legend,stateText,nextStep,STEPS,clockText,taipeiHours,benchmarkVerdict} from "../src/guide.mjs";
+import {sanitize,DEFAULTS} from "../src/ui.mjs";
+test("legends follow the dark-cockpit rule",()=>{
+  const s=initialState();
+  assert.deepEqual(legend(s,"BatteryBtn1"),{text:"OFF",tone:"white"});
+  assert.deepEqual(legend(s,"ExtPwrBtn"),{text:"AVAIL",tone:"green"});
+  operate(s,"BatteryBtn1");operate(s,"ExtPwrBtn");
+  assert.equal(legend(s,"BatteryBtn1").text,"");assert.equal(stateText(s,"BatteryBtn1"),"自動");
+  assert.deepEqual(legend(s,"ExtPwrBtn"),{text:"ON",tone:"blue"});
+});
+test("guide walks through the whole demo and ends",()=>{
+  const s=initialState();let guard=0,step;
+  while((step=nextStep(s))){
+    assert.ok(++guard<=STEPS.length+1,"guide must not stall at "+step.id);
+    if(step.waiting){advance(s,9);assert.equal(nextStep(s).waiting,false);}
+    operate(s,step.id);
+  }
+  assert.ok(s.apuBleed&&s.externalPower&&s.ir.every(Boolean));
+});
+test("clock text and Taipei time",()=>{
+  assert.equal(clockText(17.5),"17:30");assert.equal(clockText(24),"00:00");assert.equal(clockText(0),"00:00");
+  assert.equal(taipeiHours(new Date("2026-12-22T20:15:00Z")),4.25);
+});
+test("stored settings are validated",()=>{
+  assert.deepEqual(sanitize(null),sanitize(DEFAULTS));
+  const s=sanitize({tier:"ultra",time:99,weather:"snow",fps:"yes",volume:{master:-3,atc:"x",cockpit:.2}});
+  assert.equal(s.tier,"auto");assert.equal(s.time,23.99);assert.equal(s.weather,"clear");assert.equal(s.fps,false);
+  assert.deepEqual(s.volume,{master:0,cockpit:.2,ambient:.6,atc:.9});
+});
+test("benchmark verdict does not flatter",()=>{
+  assert.equal(benchmarkVerdict({samples:10,avgFps:60,p1Fps:60}),"樣本太少，請重新測試");
+  assert.equal(benchmarkVerdict({samples:1200,avgFps:59.8,p1Fps:55}),"穩定 60 幀");
+  assert.equal(benchmarkVerdict({samples:1200,avgFps:59,p1Fps:30}),"接近 60 幀，偶爾掉幀");
+  assert.equal(benchmarkVerdict({samples:1200,avgFps:40,p1Fps:30}),"未達 60 幀");
+});
