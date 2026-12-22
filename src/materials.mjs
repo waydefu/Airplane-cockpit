@@ -3,11 +3,11 @@
 // interior reflections, inside the materials the model already has. An ordinary frame gets no extra draw calls, lights
 // or passes. Only when the sun has moved is the cockpit drawn once more, into a depth map that says what the sun reaches.
 import * as THREE from "three";
-import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
 import {ROOM_SIZE,DETAIL_SIZE,DETAIL_LAYERS,readSidecar,sliceRoom,detailLayer,detailLevels,DETAIL_BYTES,ROOM_BYTES,
   computeLight,SUN_MAP,LID,sunMatrix,SUN_VERTEX,SUN_FRAGMENT,VERTEX_PARS,VERTEX_MAIN,FRAGMENT_PARS,FRAGMENT_ALBEDO,FRAGMENT_MAIN,
   SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
 import {openFile,readList,fetchBytes,DownloadError,PRIORITY} from "./download.mjs";
+import {gunzip} from "./model-pack-logic.mjs";
 
 // What the light model reads; environment.getInteriorLight() calls some of them ambient* and isNight.
 const FIELDS=["sunDirection","sunColor","sunIntensity","skyColor","groundColor","skyIntensity","night","panel","flood","dome","displays"];
@@ -103,7 +103,6 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   }
 
   // ---- resources
-  const unzip=async bytes=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
   function makeRoom(bytes,cabin){
     const levels=sliceRoom(bytes).map((faces,l)=>faces.map(d=>new THREE.DataTexture(d,ROOM_SIZE>>l,ROOM_SIZE>>l)));
     const t=new THREE.CubeTexture(levels[0]);
@@ -159,11 +158,11 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
       const signal=abort.signal,at=name=>new URL(name,new URL(baseUrl,document.baseURI)),options={priority:PRIORITY.open,signal};
       const [json,info,hash]=await Promise.all([readList(at("cockpit.surface.json"),signal),readList(at("surface-detail.json"),signal),modelHash||readList(at("cockpit.opt.json"),signal).then(m=>m.sha256)]);
       if(json.modelHash!==hash||info.modelHash!==hash)throw new DownloadError("座艙材質資料屬於另一版模型",{damaged:true});
-      const file=openFile(at("cockpit.surface.bin"),{bytes:json.bytes,sha256:json.sha256,what:"座艙材質"});onFile?.(file);
-      const [bin,packed]=await Promise.all([file.whole(options),fetchBytes(at("surface-detail.bin.gz"),{...options,sha256:info.sha256}),MeshoptDecoder.ready]);
-      const meshes=readSidecar(json,bin,hash,(target,count,stride,from)=>MeshoptDecoder.decodeVertexBuffer(target,count,stride,from));
+      const file=openFile(at("cockpit.surface.bin.gz"),{bytes:json.bytes,sha256:json.sha256,what:"座艙材質"});onFile?.(file);
+      const [bin,packed]=await Promise.all([file.whole(options),fetchBytes(at("surface-detail.bin.gz"),{...options,sha256:info.sha256})]);
+      const meshes=readSidecar(json,await gunzip(bin),hash);
       if(!meshes)throw new Error("座艙材質資料無法使用");
-      const cube=makeRoom(await unzip(packed),info.cabin);
+      const cube=makeRoom(await gunzip(packed),info.cabin);
       if(disposed){cube.dispose();return false;}
       room=cube;await needDetail();if(disposed)return false;
       data=meshes;uniforms.uSfCube.value=room;writeLight();

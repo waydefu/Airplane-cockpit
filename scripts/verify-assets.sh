@@ -6,21 +6,21 @@ check cockpit.glb b9f584c21f00fba72e31aeb08a2a521fd44c14a7
 check cockpit-manifest.json e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3
 check flightgear-source.tar.gz d327b3b21c7d6ccbe7f50bf3fcf292f1d897260a
 check LICENSE.txt 23cb790338e191e29205d6f4123882c0583ef8eb
-check NOTICE.txt 47ffd01436e0fbc35b818aea9eb324a27916039c
+check NOTICE.txt 9dc48fef1dd13fffbc4ac6dfa51354e6425b81e6
 # Built from the files above by scripts/optimize-assets.mjs; rebuild and review before changing these.
-check cockpit.opt.glb 50511ac2fa48d6634d6d4c8c4434c1849ad53fa6
-check cockpit.opt.json e2fcfdb1f23273aabf947e88e10540b3bc406476
+check cockpit.opt.glb 5bd3d1b6c223db3be94f5d69789fd728e3121ded
+check cockpit.opt.json a3ccc10e1137e7fe25c8c938077cf8486f5887ec
 # Baked from the optimized model by scripts/bake-surface.mjs and scripts/build-surface-detail.mjs.
-check cockpit.surface.bin 79088943a11004e377e3ba36154af77673bd7037
-check cockpit.surface.json 39bf802d141b181aee5d1694547705bcd927c399
-check surface-detail.bin.gz 2e5f9ca484cca7b4a2c1b7eb607fd20d89cd7ce7
-check surface-detail.json a852fa0d9810c5d8972eb295ca2a5ce4de9cff72
+check cockpit.surface.bin.gz 3eb7991aef65bda4a3af9f8ab9f38bbe681780d6
+check cockpit.surface.json af7f2e955e21142c02bad9c421258d7392b70d5e
+check surface-detail.bin.gz 803cc5b1bb371fc10be0d807828e772b9fafc989
+check surface-detail.json 55851e2fc1f0bafb851250621180829d03758e07
 # The aircraft from outside, made from the archive above by scripts/build-aircraft.mjs; ground equipment is our own work.
-check ../aircraft/aircraft.glb 25bbd77dccf42e8cc79ea271eb91a05e59c190f1
-check ../aircraft/aircraft.json ce727d68d4de8964d9760b04078613969802ea0b
+check ../aircraft/aircraft.glb 49cdc72e70d31265e23567b723b3bd21264401d5
+check ../aircraft/aircraft.json 2983467319a3e9ad7c3bc67c696ea4b1e34515d2
 check ../aircraft/NOTICE.txt 22f86e7e2c2bbcc6bde4f110d50b06c5d0616baf
-check ../ground/ground.glb 886e7e18eed46fd668bfe65539b175b7db275036
-check ../ground/ground.json 3a73fb21d553c284ecf369b3fd24b0a1b5ff67d3
+check ../ground/ground.glb 3f1656fdf487120f51b3cb11998cb7c30f59f456
+check ../ground/ground.json b1f7cc4a35ce3e0299bab79ae3a6b1ea1f6216c7
 check ../ground/NOTICE.txt 1a99b84de93d48da2a16563834b35632028ad0f1
 check ../rcss/apron.ktx2 ad4ba064c85ee6c0c34d444e4c85fa164b54e259
 # The derived model must name the audited source it was made from and describe the model next to it.

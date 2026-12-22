@@ -3,63 +3,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import {gunzipSync} from "node:zlib";
 import {createHash} from "node:crypto";
-import {unpackClass} from "../src/materials-logic.mjs";
+import {readSidecar,unpackClass} from "../src/materials-logic.mjs";
+import {unpackGlb} from "../src/ktx2-logic.mjs";
 import {materialOf,MATERIALS,buildBvh,trace,bake,OUT,FAR} from "../scripts/bake-surface.mjs";
 
 const at=name=>new URL("../public/assets/a320/"+name,import.meta.url);
 const sha256=b=>createHash("sha256").update(b).digest("hex");
-const meta=JSON.parse(fs.readFileSync(at("cockpit.surface.json"),"utf8")),bin=fs.readFileSync(at("cockpit.surface.bin")),model=fs.readFileSync(at("cockpit.opt.glb"));
+const meta=JSON.parse(fs.readFileSync(at("cockpit.surface.json"),"utf8")),bin=fs.readFileSync(at("cockpit.surface.bin.gz")),model=fs.readFileSync(at("cockpit.opt.glb"));
 
-// Independent decoder for meshopt vertex streams, format version 0 (EXT_meshopt_compression, mode ATTRIBUTES).
-function decodeAttributes(data,count,stride){
-  assert.equal(data[0],0xa0,"vertex stream version 0");
-  const out=new Uint8Array(count*stride),tail=Math.max(stride,32),last=Uint8Array.from(data.subarray(data.length-stride));
-  const block=Math.min(256,Math.floor(8192/stride)&~15);let p=1;
-  for(let base=0;base<count;base+=block){
-    const n=Math.min(block,count-base),groups=Math.ceil(n/16);
-    for(let k=0;k<stride;k++){
-      const header=p;p+=Math.ceil(groups/4);let value=last[k];
-      for(let g=0;g<groups;g++){
-        const bits=[0,2,4,8][data[header+(g>>2)]>>(g&3)*2&3],packed=p;p+=bits*2;
-        for(let i=0;i<16;i++){
-          let d=0;
-          if(bits===8)d=data[packed+i];
-          else if(bits){d=data[packed+(i*bits>>3)]>>8-bits-(i*bits&7)&(1<<bits)-1;if(d===(1<<bits)-1)d=data[p++];}
-          if(g*16+i<n){value=value+(d>>1^-(d&1))&255;out[(base+g*16+i)*stride+k]=value;}
-        }
-      }
-      last[k]=value;
-    }
-  }
-  assert.equal(p+tail,data.length,"the stream has exactly the expected length");
-  return out;
+// Positions as floats, normals as three 8-bit numbers: the model the way the GPU gets it.
+const plain=await unpackGlb(new Uint8Array(model)),jsonLength=new DataView(plain.buffer).getUint32(12,true);
+const gltf=JSON.parse(new TextDecoder().decode(plain.subarray(20,20+jsonLength)));
+function numbers(accessorIndex,Typed){
+  const {bufferView,count}=gltf.accessors[accessorIndex],{byteOffset,byteStride}=gltf.bufferViews[bufferView];
+  return new Typed(plain.buffer,28+jsonLength+byteOffset,count*byteStride/Typed.BYTES_PER_ELEMENT);
 }
-const jsonLength=model.readUInt32LE(12),gltf=JSON.parse(model.subarray(20,20+jsonLength)),body=model.subarray(28+jsonLength);
-function positions(accessorIndex){
-  const a=gltf.accessors[accessorIndex],e=gltf.bufferViews[a.bufferView].extensions.EXT_meshopt_compression;
-  assert.equal(e.filter,"EXPONENTIAL");
-  const raw=decodeAttributes(body.subarray(e.byteOffset||0,(e.byteOffset||0)+e.byteLength),e.count,e.byteStride),words=new Int32Array(raw.buffer);
-  return Float32Array.from(words,v=>(v<<8>>8)*2**(v>>24));
-}
-/** Upward part of the normals (octahedral filter, 8 bits). */
-function upward(accessorIndex){
-  const a=gltf.accessors[accessorIndex],e=gltf.bufferViews[a.bufferView].extensions.EXT_meshopt_compression;
-  assert.equal(e.filter,"OCTAHEDRAL");assert.equal(e.byteStride,4);
-  const q=new Int8Array(decodeAttributes(body.subarray(e.byteOffset||0,(e.byteOffset||0)+e.byteLength),e.count,4).buffer);
-  return Float32Array.from({length:e.count},(_,v)=>{
-    let x=q[v*4],y=q[v*4+1];const z=q[v*4+2]-Math.abs(x)-Math.abs(y),t=Math.max(-z,0);
-    x-=x>=0?t:-t;y-=y>=0?t:-t;return y/Math.hypot(x,y,z);
-  });
-}
+const positions=accessorIndex=>numbers(accessorIndex,Float32Array);
+/** Upward part of the normals. */
+const upward=accessorIndex=>Float32Array.from(numbers(accessorIndex,Int8Array).filter((_,i)=>i%4===1),y=>y/127);
 const meshes=new Map(),expected=[];
 for(const node of gltf.nodes)if(node.mesh!==undefined)gltf.meshes[node.mesh].primitives.forEach((p,primitive)=>{
   if(gltf.materials[p.material].alphaMode!=="BLEND")expected.push({name:node.name,primitive,count:gltf.accessors[p.attributes.POSITION].count,position:p.attributes.POSITION,normal:p.attributes.NORMAL,material:gltf.materials[p.material].name});
 });
-for(const m of meta.meshes){
-  const read=({byteOffset:o,byteLength:n})=>decodeAttributes(bin.subarray(o,o+n),m.count,4);
-  meshes.set(m.name+"/"+m.primitive,{...m,A:read(m.surfaceA),B:read(m.surfaceB)});
-}
+const surfaces=readSidecar(meta,gunzipSync(bin),sha256(model));
+for(const m of meta.meshes){const {a,b}=surfaces.get(m.name+"|"+m.primitive);meshes.set(m.name+"/"+m.primitive,{...m,A:a,B:b});}
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
 /** Mean of one channel over the vertices that lie in a box. */
 function region(channel,min,max,materials=/./,facingUp=false){
@@ -78,13 +47,10 @@ test("data belongs to the committed model and is complete",()=>{
   assert.equal(meta.sha256,sha256(bin));assert.equal(meta.bytes,bin.length);
   assert.deepEqual(meta.meshes.map(({name,primitive,count})=>({name,primitive,count})),expected.map(({name,primitive,count})=>({name,primitive,count})));
   assert.equal(meta.vertices,expected.reduce((n,e)=>n+e.count,0));
-  let end=0;
-  for(const m of meta.meshes)for(const {byteOffset:o,byteLength:n} of [m.surfaceA,m.surfaceB]){assert.ok(o>=end&&o%4===0);end=o+n;}
-  assert.ok(end<=bin.length);
   assert.ok(meta.sources.length&&meta.sources.every(s=>/GPL-2\.0/.test(s.licence)));
 });
 test("stays inside the download and memory budget",()=>{
-  assert.ok(bin.length+fs.statSync(at("cockpit.surface.json")).size<1.8*1048576,"download");
+  assert.ok(bin.length+fs.statSync(at("cockpit.surface.json")).size<1e6,"download");
   assert.equal(meta.gpuBytes,meta.vertices*8);assert.ok(meta.gpuBytes<5*1048576,"GPU memory");
 });
 test("values are physically plausible and match the materials table",()=>{

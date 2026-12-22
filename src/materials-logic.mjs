@@ -3,43 +3,25 @@
 export const DETAIL=Object.freeze({none:0,paint:1,plastic:2,leather:3,fabric:4,metal:5,glass:6});
 
 // ---- sidecar ----------------------------------------------------------------------------------------------------
-const range=value=>{
-  if(Array.isArray(value))return {byteOffset:value[0],byteLength:value[1]};
-  if(!value||typeof value!=="object")return null;
-  return {byteOffset:value.byteOffset??value.offset??0,byteLength:value.byteLength??value.length};
-};
-const valid=(r,size)=>r&&Number.isSafeInteger(r.byteOffset)&&Number.isSafeInteger(r.byteLength)&&r.byteOffset>=0&&r.byteLength>0&&r.byteOffset+r.byteLength<=size;
 /**
- * Reads cockpit.surface.json + .bin. decode(target,count,stride,bytes) is meshopt's vertex decoder.
- * Returns Map "name|primitive" -> {count,a,b}, or null when the data was made for another model, has another length
- * than recorded or cannot be decoded. It does not notice changed bytes; materials.mjs compares the SHA-256 for that.
+ * Reads cockpit.surface.json and the unzipped cockpit.surface.bin.gz: eight bytes per vertex, four for the attribute
+ * surfaceA and four for surfaceB. First comes the first byte of all vertices of all meshes, then the second, and so on.
+ * Returns Map "name|primitive" -> {count,a,b}, or null when the data was made for another model or has another length than
+ * the list says. It does not notice changed bytes; materials.mjs compares the SHA-256 for that.
  */
-export function readSidecar(json,bytes,modelHash,decode){
+export function readSidecar(json,data,modelHash){
   if(!json||!Array.isArray(json.meshes)||!json.meshes.length||!modelHash||json.modelHash!==modelHash)return null;
-  if(json.bytes!==undefined&&json.bytes!==bytes.length)return null;
-  const raw=json.encoding==="raw"; // never guess from the size: a short packed stream can be as long as its content
-  const unpack=(r,count,stride)=>{
-    const from=bytes.subarray(r.byteOffset,r.byteOffset+r.byteLength),out=new Uint8Array(count*stride);
-    if(raw){if(from.length!==out.length)throw new Error("size");out.set(from);}else decode(out,count,stride,from);
-    return out;
-  };
-  const meshes=new Map();
-  try{
-    for(const m of json.meshes){
-      const count=m.count,parts=m.attributes||m;
-      if(typeof m.name!=="string"||!Number.isSafeInteger(count)||count<1||count>5e6)return null;
-      let a,b;const both=range(parts.surface),ra=range(parts.surfaceA),rb=range(parts.surfaceB);
-      if(both){
-        if(!valid(both,bytes.length))return null;
-        const mixed=unpack(both,count,8);a=new Uint8Array(count*4);b=new Uint8Array(count*4);
-        for(let i=0;i<count*4;i++){const o=(i>>2)*8+(i&3);a[i]=mixed[o];b[i]=mixed[o+4];}
-      }else{
-        if(!valid(ra,bytes.length)||!valid(rb,bytes.length))return null;
-        a=unpack(ra,count,4);b=unpack(rb,count,4);
-      }
-      meshes.set(m.name+"|"+(m.primitive||0),{count,a,b});
-    }
-  }catch{return null;}
+  if(!json.meshes.every(m=>typeof m.name==="string"&&Number.isSafeInteger(m.count)&&m.count>0))return null;
+  const total=json.meshes.reduce((n,m)=>n+m.count,0),meshes=new Map();let first=0;
+  if(data.length!==total*8)return null;
+  for(const {name,primitive=0,count} of json.meshes){
+    const [a,b]=[0,4].map(from=>{
+      const out=new Uint8Array(count*4);
+      for(let c=0;c<4;c++){const at=(from+c)*total+first;for(let v=0;v<count;v++)out[v*4+c]=data[at+v];}
+      return out;
+    });
+    meshes.set(name+"|"+primitive,{count,a,b});first+=count;
+  }
   return meshes;
 }
 

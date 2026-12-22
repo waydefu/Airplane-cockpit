@@ -13,7 +13,7 @@ import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath, pathToFileURL} from "node:url";
-import {createGlb} from "./aircraft/glb.mjs";
+import {createGlb} from "./glb.mjs";
 import {SIZE, paintAtlas} from "./ground/atlas.mjs";
 import {bakeOpenness} from "./ground/openness.mjs";
 import {MODELS, SHAPES} from "./ground/vehicles.mjs";
@@ -219,7 +219,7 @@ const crew = writeMesh(
   bodyVertices
 );
 
-const file = glb.finish();
+const file = await glb.finish();
 fs.writeFileSync(path.join(OUT, "ground.glb"), file);
 // The page reads this list first and checks the download against `asset`.
 const report = {

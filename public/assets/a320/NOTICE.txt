@@ -50,7 +50,8 @@ version 2. `cockpit.glb` itself is unchanged. The changes are:
   duplicate screens, are left out. Fully transparent triangles are removed.
 - Fully opaque cut-out materials are marked opaque. Two-sided panels got real back faces.
 - Textures are encoded as KTX2 (Basis Universal UASTC) with mipmaps. Small regions of six
-  textures are copied into one shared texture. Geometry uses meshopt compression.
+  textures are copied into one shared texture. Blocks that look the same are repeated to make the
+  download smaller. Geometry is packed as described in `src/model-pack-logic.mjs`, which also unpacks it.
 - The JSON file lists control axes and angles read from the upstream model XML and AC3D file.
 
 The corresponding source is `cockpit.glb`, `cockpit-manifest.json`, `flightgear-source.tar.gz` and
@@ -70,7 +71,7 @@ electric hydraulic pump and ground power unit sounds are synthesised in the brow
 
 ## Baked surface data
 
-`cockpit.surface.bin`/`.json` and `surface-detail.bin.gz`/`.json` are derived from `cockpit.opt.glb`
+`cockpit.surface.bin.gz`/`.json` and `surface-detail.bin.gz`/`.json` are derived from `cockpit.opt.glb`
 and `cockpit.glb` (FlightGear A320-family, GPL-2.0) by `scripts/bake-surface.mjs` and
 `scripts/build-surface-detail.mjs`. They hold ray-traced occlusion, window visibility, material
 classes, paint correction and a reflection cube. No photograph or third-party texture is included.

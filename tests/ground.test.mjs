@@ -14,6 +14,7 @@ import {totalFuel} from "../src/fuel-logic.mjs";
 import {doorStatus, serviceStatus} from "../src/ground-panel-logic.mjs";
 import {createShown} from "../src/ground-shown-logic.mjs";
 import {DOOR_IDS} from "../src/doors-logic.mjs";
+import {unpackGlb} from "../src/ktx2-logic.mjs";
 
 const RAD = Math.PI / 180, STEP = .25;
 const ready = () => { const s = initialState(); s.externalPower = true; advance(s, STEP); return s; };
@@ -221,22 +222,26 @@ test("the marshaller shows engine two first, then engine one", () => {
 
 // ---- assets
 const asset = new URL("../public/assets/ground/", import.meta.url), sha256 = b => createHash("sha256").update(b).digest("hex");
+const modelJson = async () => {
+  const glb = Buffer.from((await unpackGlb(new Uint8Array(fs.readFileSync(new URL("ground.glb", asset))))).buffer);
+  return JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)));
+};
 test("the assets were built from the present sources and stay inside the budget", () => {
   const json = JSON.parse(fs.readFileSync(new URL("ground.json", asset))), glb = fs.readFileSync(new URL("ground.glb", asset));
   assert.equal(json.draft, undefined); assert.equal(glb.length, json.asset.bytes); assert.equal(sha256(glb), json.asset.sha256);
   assert.equal(sha256(json.sources.map(name => fs.readFileSync(new URL("../" + name, import.meta.url), "utf8")).join("\0")), json.sourceSha256, "run scripts/build-ground.mjs again");
-  assert.ok(glb.length < 3.5e6); assert.ok(json.person.triangles <= 1500); assert.ok(json.atlas.width <= 2048 && json.atlas.height <= 2048);
+  assert.ok(glb.length < 1e6); assert.ok(json.person.triangles <= 1500); assert.ok(json.atlas.width <= 2048 && json.atlas.height <= 2048);
   assert.equal(json.asset.file, "ground.glb", "src/ground.mjs downloads the file named here");
   assert.match(fs.readFileSync(new URL("NOTICE.txt", asset), "utf8"), /GPL-2\.0-only/);
 });
-test("every vehicle has its model in the asset, and both holds are loaded for the same time", () => {
-  const glb = fs.readFileSync(new URL("ground.glb", asset)), json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)));
+test("every vehicle has its model in the asset, and both holds are loaded for the same time", async () => {
+  const json = await modelJson();
   const {models} = json.nodes.find(n => n.name === "equipment").extras;
   for (const id of VEHICLE_IDS) assert.ok(models[VEHICLES[id].model]?.length, id + ": no model " + VEHICLES[id].model);
   assert.deepEqual(serviceById("loadForward").seconds, serviceById("loadAft").seconds);
 });
-test("the pose table in the asset belongs to POSES", () => {
-  const glb = fs.readFileSync(new URL("ground.glb", asset)), json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12))), extras = json.nodes.find(n => n.name === "person").extras;
+test("the pose table in the asset belongs to POSES", async () => {
+  const json = await modelJson(), extras = json.nodes.find(n => n.name === "person").extras;
   assert.equal(extras.poses, POSES.length); assert.equal(Buffer.from(extras.matrices, "base64").length, extras.poses * extras.bones * 12 * 2);
 });
 test("an open door or a new vehicle ends the clearance, and a cancelled check never says the area is clear", () => {
