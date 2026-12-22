@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Controller identification and picking. Three.js is passed in, so the rules stay testable in Node.
-import {CONTROL_LABELS} from "./sim.mjs";
+import {controlById,controlOfPart} from "./controls.mjs";
+import {axisFor} from "./feedback-logic.mjs";
 export const displayKind={"pfd1.screen":"PFD","pfd2.screen":"PFD","ND.screen":"ND","ND_R.screen":"ND",
 "uecam.screen":"EWD","lecam.screen":"ECAM","mcdu1.screen":"MCDU","mcdu2.screen":"MCDU"};
 export const STATIC_PART="駕駛艙結構";
@@ -8,22 +9,11 @@ export function getName(o){
   let p=o;
   while(p){
     if(typeof p.userData?.sourceName==="string"&&p.userData.sourceName)return p.userData.sourceName;
-    if(CONTROL_LABELS[p.name]||displayKind[p.name])return p.name;
+    if(controlById(p.name)||displayKind[p.name])return p.name;
     if(p.userData?.static)return STATIC_PART;
     p=p.parent;
   }
   return o.name||"未命名部件";
-}
-// FlightGear GLB retains subparts such as BatteryBtn11F and APUStartBtn2O.
-// Resolve those to their parent controller without copying third-party application code.
-const keysByLength=Object.keys(CONTROL_LABELS).sort((a,b)=>b.length-a.length);
-export function findControl(raw){
-  if(CONTROL_LABELS[raw])return raw;
-  for(const name of keysByLength){
-    const suffix=raw.slice(name.length);
-    if(raw.startsWith(name)&&suffix&&/^[A-Za-z0-9]{1,3}$/.test(suffix))return name;
-  }
-  return null;
 }
 // Reach around the pointer, in CSS pixels. Only visible pixels of a control count, so reach never sees through a panel.
 export const PICK_RADIUS=Object.freeze({mouse:4,pen:8,touch:18});
@@ -70,14 +60,15 @@ void main(){
 // JavaScript. begin() runs on pointer down and queues an asynchronous copy; end() on pointer up reads it,
 // by which time the GPU has normally finished, so a tap does not stall the frame.
 // Create it before createFeedback(): feedback merges moving parts and hides the originals, while picking keeps
-// using the untouched part shapes in their rest position.
-export function createPicker({THREE,renderer,model}){
+// using the untouched part shapes. Levers, knobs and switches are turned here to where their control stands.
+export function createPicker({THREE,renderer,model,meta,getState}){
   const gl=renderer.getContext(),scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
   scene.matrixWorldAutoUpdate=false;
   const target=new THREE.WebGLRenderTarget(PICK_SIZE,PICK_SIZE,{
     minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,generateMipmaps:false,depthBuffer:true});
   const pixels=new Uint8Array(PICK_SIZE*PICK_SIZE*4),clearColor=new THREE.Color();
-  const entries=[null],ids=new Map(),materials=new Map(),warm=[];
+  const entries=[null],ids=new Map(),materials=new Map(),warm=[],turning=[];
+  let turn=null,shift=null; // scratch matrices
   let buffer=null,pending=false;
   const idFor=(name,control)=>{
     const key=control||name;
@@ -99,14 +90,33 @@ export function createPicker({THREE,renderer,model}){
   };
   model.traverse(o=>{
     if(!o.isMesh)return;
-    const name=getName(o),control=findControl(name),source=Array.isArray(o.material)?o.material[0]:o.material;
+    const name=getName(o),control=controlOfPart(name),source=Array.isArray(o.material)?o.material[0]:o.material;
     // Window glass and other blended overlays are looked through.
     if(source.transparent&&!control&&!displayKind[name])return;
     const proxy=new THREE.Mesh(o.geometry,materialFor(idFor(name,control),source,!!control));
     proxy.matrixAutoUpdate=false;proxy.matrixWorldAutoUpdate=false;
     proxy.matrixWorld=o.matrixWorld;
+    const angle=control&&controlById(control).motion.angle,axis=angle&&axisFor(control,meta);
+    if(axis&&!axis.fallback){
+      turn||=new THREE.Matrix4();shift||=new THREE.Matrix4();
+      proxy.matrixWorld=o.matrixWorld.clone();
+      turning.push({proxy,angle,at:0,rest:model.matrixWorld.clone().invert().multiply(o.matrixWorld),
+        pivot:new THREE.Vector3(...axis.pivot),direction:new THREE.Vector3(...axis.direction)});
+    }
     proxy.frustumCulled=false;scene.add(proxy);warm.push(proxy);
   });
+  function turnToState(){
+    if(!turning.length)return;
+    const state=getState();
+    for(const part of turning){
+      const angle=part.angle(state);
+      if(angle===part.at)continue;
+      part.at=angle;
+      turn.makeRotationAxis(part.direction,angle*Math.PI/180);
+      shift.makeTranslation(part.pivot).multiply(turn).multiply(turn.makeTranslation(-part.pivot.x,-part.pivot.y,-part.pivot.z));
+      part.proxy.matrixWorld.multiplyMatrices(model.matrixWorld,shift).multiply(part.rest);
+    }
+  }
   return {
     scene,camera,entries,
     begin(viewCamera,x,y,width,height,radius){
@@ -117,6 +127,7 @@ export function createPicker({THREE,renderer,model}){
       const view=viewCamera.view,shiftX=view?.enabled?view.offsetX:0,shiftY=view?.enabled?view.offsetY:0;
       camera.setViewOffset(width,height,x-radius+shiftX,y-radius+shiftY,radius*2,radius*2);
       camera.updateMatrixWorld(true);
+      turnToState();
       const alpha=renderer.getClearAlpha(),previous=renderer.getRenderTarget();
       renderer.getClearColor(clearColor);
       renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear();
@@ -147,4 +158,34 @@ export function createPicker({THREE,renderer,model}){
     contextLost(){buffer=null;pending=false;},
     dispose(){if(buffer)gl.deleteBuffer(buffer);buffer=null;target.dispose();materials.forEach(m=>m.dispose());}
   };
+}
+
+const TAP_MS=550,TAP_SLOP={touch:10,other:7}; // CSS pixels a finger or mouse may slip
+/**
+ * Tells taps from drags and pinches. onDown(place, pointerType) runs on the press and may return null to ignore it;
+ * onTap(place, whatOnDownReturned, shiftKey) runs on the release. place: {x, y, width, height} within the element.
+ */
+export function createTapDetector(element,{onDown,onTap}){
+  const pointers=new Set();let gesture=false,down=null;
+  const placeOf=e=>{const box=element.getBoundingClientRect();return {x:e.clientX-box.left,y:e.clientY-box.top,width:box.width,height:box.height};};
+  const press=e=>{
+    pointers.add(e.pointerId);
+    if(pointers.size!==1){gesture=true;down=null;return;}
+    gesture=false;down=null;
+    if(e.button!==0)return;
+    const token=onDown(placeOf(e),e.pointerType);
+    if(token!==null)down={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,token};
+  };
+  const cancel=e=>{pointers.delete(e.pointerId);down=null;gesture=true;};
+  const release=e=>{
+    pointers.delete(e.pointerId);
+    const start=down;down=null;
+    if(gesture||!start||start.id!==e.pointerId)return;
+    // Event timestamps, not the clock: a busy main thread must not turn a tap into a long press.
+    if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>(TAP_SLOP[e.pointerType]||TAP_SLOP.other)||e.timeStamp-start.time>TAP_MS)return;
+    onTap(placeOf(e),start.token,e.shiftKey);
+  };
+  const events={pointerdown:press,pointerup:release,pointercancel:cancel,lostpointercapture:cancel};
+  for(const [name,run] of Object.entries(events))element.addEventListener(name,run);
+  return {dispose(){for(const [name,run] of Object.entries(events))element.removeEventListener(name,run);}};
 }

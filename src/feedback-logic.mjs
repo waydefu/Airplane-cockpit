@@ -1,40 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // 按鍵行程、旋鈕角度、告示燈與 FCU 數字窗的純邏輯（不依賴 three，可在 Node 測試）。
 // 角度、行程方向與燈號條件依 FlightGear A320-family 的 Models/FlightDeck/a320.flightdeck.xml（GPL-2.0）。
-import {CONTROL_LABELS,hasAc,hasDc,effectiveLighting} from "./sim.mjs";
+import {hasAc,hasDc} from "./electrical-logic.mjs";
+import {effectiveLighting} from "./lighting-logic.mjs";
+import {CONTROLS,ENCODER_BY_TARGET,mapControls,controlById} from "./controls.mjs";
+import {OVERHEAD_PUSH,GLARESHIELD_PUSH} from "./controls-kit.mjs";
 
-const OVERHEAD_PUSH=[-.36500,.93101,0]; // XML translate axis (-.13646,0,.904695)→(-.14011,0,.914005)
-const GLARESHIELD_PUSH=[-.96043,-.27854,0]; // XML (-.366265,·,.481225)→(-.375885,·,.478435)
-const button=(push,travel,denied=false)=>({kind:"button",push,travel,denied});
-const turn=(kind,angle,denied=false)=>({kind,angle,denied});
-const lightKnob=key=>turn("knob",s=>-125+250*s.lights[key]);
-// XML 的頂板按鍵行程為 0.75 mm、遮光罩按鍵 1.5 mm；手機上看不出來，這裡刻意放大。
-const OVERHEAD_TRAVEL=.0022,GLARESHIELD_TRAVEL=.0024;
-const overhead=()=>button(OVERHEAD_PUSH,OVERHEAD_TRAVEL);
-// 角度採右手定則。XML 的大小照用；撥桿與停留煞車的正負號以面板印字（ON／TEST／BRT 在後方、PARK BRK ON 為順時針）校正並經截圖確認。
-export const CONTROL_MOTION=Object.freeze({
-BatteryBtn1:overhead(),BatteryBtn2:overhead(),ExtPwrBtn:overhead(),
-APUMasterBtn:overhead(),APUStartBtn:overhead(),APUGenBtn:overhead(),APUBleedBtn:overhead(),
-fd1:button(GLARESHIELD_PUSH,GLARESHIELD_TRAVEL),fd2:button(GLARESHIELD_PUSH,GLARESHIELD_TRAVEL),
-ap1:button(GLARESHIELD_PUSH,GLARESHIELD_TRAVEL,true),
-IR1ModeKnb:turn("knob",s=>s.ir[0]?0:-35),IR2ModeKnb:turn("knob",s=>s.ir[1]?0:-35),IR3ModeKnb:turn("knob",s=>s.ir[2]?0:-35),
-BeaconLtSwtch:turn("switch",s=>s.beacon?-30:30),SeatBeltSwtch:turn("switch",s=>s.seatbelts?-30:30),
-DomeLtSwtch:turn("switch",s=>(1-s.dome)*30),AnnunciatorLtSwtch:turn("switch",s=>(1-s.annunciator)*30),
-OHPMarkLtKnb:lightKnob("overhead"),integ_lt:lightKnob("panel"),flood_lt_main:lightKnob("flood"),flood_lt_ped:lightKnob("pedestalFlood"),
-ParkBrk:turn("lever",s=>s.parkingBrake?-90:0),
-"spd-sel":turn("encoder",null),hdg_sel:turn("encoder",null),"alt-sel":turn("encoder",null),
-// 引擎系統未實作：只做「推了但推不動」的小幅回彈，不留在新位置。
-Lcutoff:turn("guarded",()=>0,true),Rcutoff:turn("guarded",()=>0,true),eng_mode:turn("guarded",()=>0,true)
-});
+export const CONTROL_MOTION=mapControls(c=>c.motion);
 export const NUDGE_DEG=6,DETENT_DEG=11.25;
 
-const controlIds=Object.keys(CONTROL_LABELS).sort((a,b)=>b.length-a.length);
-/** 回傳部件所屬控制器；字尾僅限燈號（1F、2O…）、.mark 與 _led。 */
-export function ownerOf(name){
-  if(Object.hasOwn(CONTROL_LABELS,name))return name;
-  for(const id of controlIds)if(name.startsWith(id)&&/^(?:[A-Za-z0-9]{1,3}|\.mark|_led)$/.test(name.slice(id.length)))return id;
-  return null;
-}
+/** 部件所屬控制器；規則見 controls.mjs。 */
+export {controlOfPart as ownerOf} from "./controls.mjs";
 const unit=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l);};
 /** 轉軸：優先使用資產的真實軸；缺少時退回包圍盒中心與面板法線。 */
 export function axisFor(id,meta){
@@ -57,32 +33,18 @@ export function rotationInto(out,axis,degrees){
   return out;
 }
 /** 與幀率無關的指數趨近；距離夠小時直接到位，讓動畫能真正結束。 */
-export function approach(current,target,dt,tau,snap){
-  const next=target+(current-target)*Math.exp(-dt/tau);
-  return Math.abs(next-target)<=snap?target:next;
-}
+export {approach} from "./rates-logic.mjs";
 export const PRESS_HOLD=.085;
 
-const FCU=[["speed",1],["heading",1],["altitude",1000]];
 /** 目標值改變時旋鈕要轉幾度；順時針為增加。航向跨 360 取短邊，單次最多半圈。 */
 export function encoderTurn(key,from,to){
   let delta=to-from;
   if(key==="heading")delta=((delta+540)%360+360)%360-180;
-  const step=FCU.find(f=>f[0]===key)[1];
-  return Math.max(-180,Math.min(180,delta/step*DETENT_DEG));
+  return Math.max(-180,Math.min(180,delta/ENCODER_BY_TARGET[key].step*DETENT_DEG));
 }
-export const ENCODERS=Object.freeze({"spd-sel":"speed",hdg_sel:"heading","alt-sel":"altitude"});
 
 /** 告示燈是否點亮。沒有對應模擬的 FAULT／MASTER WARN 等只在 ANN LT TEST 亮。 */
-const LAMPS={
-BatteryBtn12O:s=>hasDc(s)&&!s.batteries[0],BatteryBtn22O:s=>hasDc(s)&&!s.batteries[1],
-// 地面電源接上插座時 AVAIL 由外部電源本身點亮，冷艙也看得到。
-ExtPwrBtn1A:s=>s.externalConnected&&!s.externalPower,ExtPwrBtn2O:s=>s.externalConnected&&s.externalPower,
-APUMasterBtn2O:s=>hasDc(s)&&s.apuMaster,
-APUStartBtn1A:s=>hasDc(s)&&s.apuAvailable,APUStartBtn2O:s=>hasDc(s)&&s.apuStarting,
-APUGenBtn2O:s=>hasDc(s)&&!s.apuGenerator,APUBleedBtn2O:s=>hasDc(s)&&s.apuBleed,
-fd1_led:s=>hasAc(s)&&s.fd[0],fd2_led:s=>hasAc(s)&&s.fd[1]
-};
+const LAMPS=Object.assign({},...CONTROLS.map(c=>c.lamps));
 /** FCU 視窗固定顯示「選定」模式的標籤；代管（managed）圓點、MACH、TRK、FPA 未實作。 */
 const FCU_SELECTED=new Set(["spd.ind","hdg.ind","hdg2.ind","alt.ind","lvlch.ind","vs.ind","vs.ind.001","vs.dash"]);
 export const FCU_PARTS=Object.freeze([...FCU_SELECTED,"mach.ind","trk.ind","trk2.ind","fpa.ind","fpa.ind.001","spd.fmgc","lat.fmgc","ver.fmgc","spd.dash","lat.dash"]);
@@ -158,7 +120,7 @@ export function splitLampTriangles(index,uvAt,test=isLampUv){
 
 /** 震動樣式（毫秒）。 */
 export const HAPTICS=Object.freeze({button:12,switch:16,knob:8,encoder:6,lever:24,denied:[8,40,8]});
-export function hapticFor(id){const m=CONTROL_MOTION[id];return !m?null:m.denied?HAPTICS.denied:HAPTICS[m.kind];}
+export function hapticFor(id){const m=controlById(id)?.motion;return !m?null:m.denied?HAPTICS.denied:HAPTICS[m.kind];}
 
 /** 著色器用的燈光量。白天自發光被日光蓋過，因此降低；master 為 UI 滑桿覆寫（0–1 或 null）。 */
 export function lampLevels(state,{isNight=false,panel=null,flood=null}={},out={}){

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import {CONTROL_LABELS,initialState,hasDc,hasAc,operate,advance,adjustFcu,readouts,effectiveLighting,apuSpoolingDown} from "../src/sim.mjs";
+import {CONTROL_LABELS,initialState,hasDc,hasAc,operate,selectPosition,advance,adjustFcu,readouts,effectiveLighting,apuSpoolingDown} from "../src/sim.mjs";
+import {exteriorLighting,wiperSpeed} from "../src/exterior-lights-logic.mjs";
 
 test("Cold & Dark means no AC and no DC",()=>{
   const s=initialState();
@@ -61,10 +62,10 @@ test("headings wrap and altitude respects limits",()=>{
   adjustFcu(s,"altitude",-100000);assert.equal(s.altitude,100,"FCU window minimum");
   adjustFcu(s,"altitude",1000);assert.equal(s.altitude,1000,"thousands stay round");
 });
-test("unimplemented controls never claim real autopilot or engine action",()=>{
+test("unimplemented controls never claim real autopilot or thrust action",()=>{
   const s=initialState();
   assert.match(operate(s,"ap1"),/尚未實作/);
-  assert.match(operate(s,"Lcutoff"),/尚未實作/);
+  assert.match(operate(s,"thr_l_body"),/尚未實作/);
   assert.equal(s.apuAvailable,false);
 });
 test("ADIRS selectors are mechanical, but navigation needs power",()=>{
@@ -109,4 +110,16 @@ test("annunciator switch cycles BRT, TEST, DIM and is OFF without power",()=>{
 });
 test("every labelled control is handled by the simulation",()=>{
  for(const id of Object.keys(CONTROL_LABELS))assert.doesNotMatch(operate(initialState(),id),/尚未接入/);
+});
+test("a plain tap walks through all positions and turns back at the end stop; shift goes one step back",()=>{
+ const s=initialState(),seen=[];for(let i=0;i<9;i++){operate(s,"FlapsLever");seen.push(s.flapLever);}
+ assert.deepEqual(seen,[1,2,3,4,3,2,1,0,1]);operate(s,"FlapsLever",-1);assert.equal(s.flapLever,0);operate(s,"FlapsLever");assert.equal(s.flapLever,1);
+ assert.match(selectPosition(s,"FlapsLever",4),/FULL/);assert.match(selectPosition(s,"FlapsLever",5),/沒有這個位置/);assert.match(selectPosition(s,"BatteryBtn1",0),/沒有這個位置/);
+ assert.equal(s.flapLever,4);assert.deepEqual(s.batteries,[false,false]);
+});
+test("exterior lamps need AC, the wipers DC, and STROBE AUTO stays dark on the ground",()=>{
+ const s=initialState();selectPosition(s,"NavLogoLtSwtch",1);selectPosition(s,"StrobeLtSwtch",1);selectPosition(s,"LandingLtSwtch",2);selectPosition(s,"NoseLtSwtch",2);selectPosition(s,"LeftWiperKnb",2);operate(s,"BeaconLtSwtch");
+ const dark=exteriorLighting(s);assert.deepEqual([dark.nav,dark.beacon,dark.landingLeft,dark.nose,wiperSpeed(s,0)],[false,false,false,0,0]);assert.equal(dark.landingLeftOut,true,"the switch itself lowers the lamp");
+ operate(s,"ExtPwrBtn");const lit=exteriorLighting(s);assert.deepEqual([lit.nav,lit.logo,lit.beacon,lit.landingLeft,lit.landingRight,lit.nose,lit.strobe,wiperSpeed(s,0)],[true,true,true,true,false,2,false,2]);
+ selectPosition(s,"StrobeLtSwtch",2);assert.equal(exteriorLighting(s,lit).strobe,true);
 });

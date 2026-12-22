@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import {initialState,operate,advance} from "../src/sim.mjs";
+import {initialState,operate,operateDoor,advance,hasAc} from "../src/sim.mjs";
+import {CONTROLS} from "../src/controls.mjs";
+import {DOOR_IDS} from "../src/doors-logic.mjs";
+import {withBothEngines} from "./aircraft-kit.mjs";
+import {SD_PAGES} from "../src/displays-sd-logic.mjs";
 import {KINDS,DISPLAY_SIZE,FO_SPLIT_SIZE,COLORS,displayBytes,syncInputs,displayModel,paintDisplay,canWrite,sdPage,acSource,clockText,apuN} from "../src/displays-logic.mjs";
 const scene={headingDeg:97.4,elevationFt:18,timeText:"14:32",icao:"RCSS"};
 const make=(o={})=>({...initialState(),scene,...o});
@@ -44,10 +48,12 @@ test("captain and first officer sides follow their own ADIRS",()=>{
   assert.equal(displayModel("PFD",s,"capt").flags.ATT,false);
   assert.equal(displayModel("PFD",s,"fo").flags.ATT,true);
 });
-test("E/WD never shows engine numbers and lists only real memos",()=>{
+test("E/WD shows engine values only while the engine computer has power, and lists only real memos",()=>{
   const p=paint("EWD",nav({parkingBrake:true,seatbelts:true}));
-  assert.equal(p.trace.filter(t=>t.text==="XX"&&t.color===COLORS.amber).length,10);
-  assert.ok(p.all.every(t=>!/^\d/.test(t)),"no numeric readout");
+  assert.equal(p.trace.filter(t=>t.text==="XX"&&t.color===COLORS.amber).length,8,"N1, N2, EGT and FF of two engines");
+  assert.deepEqual(p.all.filter(t=>/^\d/.test(t)),["6000"],"fuel on board is the only number");
+  const ready=paint("EWD",nav({engineMode:1}));
+  assert.ok(!ready.has("XX"));assert.equal(ready.all.filter(t=>t==="0.0").length,4);
   for(const m of ["PARK BRK","SEAT BELTS"])assert.ok(p.has(m,COLORS.green));
   assert.ok(!p.has("APU AVAIL"));assert.ok(!p.has("EXT PWR"),"not an E/WD memo");
   const apu=powered({apuMaster:true,apuAvailable:true});
@@ -57,26 +63,27 @@ test("E/WD never shows engine numbers and lists only real memos",()=>{
   assert.ok(!paint("EWD",nav({parkingBrake:false})).has("PARK BRK"));
 });
 test("SD: APU page from MASTER ON until AVAIL and again during run-down",()=>{
-  assert.equal(sdPage(powered()),"ELEC");
+  assert.equal(sdPage(powered()),"DOOR");
   assert.equal(sdPage(powered({apuMaster:true})),"APU");
   const down=powered({apuN:75});
   assert.equal(sdPage(down),"APU");assert.equal(apuN(down),74);
   assert.ok(paint("ECAM",down).has("停轉中（簡化模擬）"));
   assert.ok(paint("ECAM",powered({apuMaster:true})).has("尚未按下 START"));
 });
-test("SD: ELEC after the start, source follows the simulation",()=>{
+test("SD: DOOR after the start, ELEC by its key, source follows the simulation",()=>{
   const start=powered({apuMaster:true,apuStarting:true,apuN:50.9});
   assert.equal(sdPage(start),"APU");
   assert.ok(paint("ECAM",start).has("50",COLORS.green));
   assert.ok(!paint("ECAM",start).has("AVAIL"));
   const done=powered({apuMaster:true,apuAvailable:true});
-  assert.equal(sdPage(done),"ELEC");assert.equal(sdPage(done,true),"APU");
+  assert.equal(sdPage(done),"DOOR");assert.equal(sdPage(done,true),"APU");
   assert.ok(paint("ECAM",done,"capt",true).has("AVAIL",COLORS.green));
   assert.equal(acSource(done),"EXT");
   assert.equal(acSource({...done,externalPower:false}),"APU");
-  assert.equal(displayModel("ECAM",{...done,externalPower:false}).apu.contactor,true);
-  assert.ok(paint("ECAM",powered({batteries:[true,false]})).has("OFF",COLORS.white));
-  assert.equal(displayModel("ECAM",{...done,externalPower:false,externalConnected:false}).ext,null);
+  const elec=o=>({...done,sdPage:"ELEC",...o});
+  assert.equal(displayModel("ECAM",elec({externalPower:false})).feeding,true);
+  assert.ok(paint("ECAM",elec({batteries:[true,false]})).has("OFF",COLORS.white));
+  assert.equal(displayModel("ECAM",elec({externalPower:false,externalConnected:false})).external,false);
 });
 test("MCDU says in Chinese that its functions are not implemented",()=>{
   const p=paint("MCDU",powered({ir:[true,false,false]}));
@@ -86,6 +93,8 @@ test("MCDU says in Chinese that its functions are not implemented",()=>{
 test("every powered page carries the demo mark and uses only drawable characters",()=>{
   const states=[powered(),nav(),nav({scene:{headingDeg:359.7,elevationFt:-40,timeText:"9:05"},altitude:49000,heading:0}),
     powered({apuMaster:true,apuStarting:true,apuN:99.9}),make({apuMaster:true,apuAvailable:true,apuBleed:true}),powered({apuMaster:true,apuAvailable:true,apuGenerator:false})];
+  const engines=withBothEngines(),oneSide={...engines,busTie:false,generators:[false,true]};
+  for(const page of SD_PAGES)states.push(powered({sdPage:page}),{...engines,sdPage:page},{...oneSide,sdPage:page});
   for(const s of states)for(const k of KINDS)for(const hold of [false,true]){
     const p=paint(k,s,"capt",hold);
     assert.ok(p.has("DEMO · NOT FOR FLIGHT"),k);
@@ -94,17 +103,20 @@ test("every powered page carries the demo mark and uses only drawable characters
 });
 test("repaint is requested exactly when the model changes",()=>{
   // Walk through random operations; the input comparison must never miss a change of the model.
-  const ids=["BatteryBtn1","BatteryBtn2","ExtPwrBtn","APUMasterBtn","APUStartBtn","APUGenBtn","APUBleedBtn","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","BeaconLtSwtch","SeatBeltSwtch","ParkBrk","fd1","fd2","spd-sel","hdg_sel","alt-sel"];
+  const ids=CONTROLS.map(c=>c.id);
   let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)%2147483648)%n;
   const s=make(),seen={};
   for(let step=0;step<4000;step++){
     const op=rnd(24);
-    if(op<18)operate(s,ids[op],rnd(2)?1:-1);
-    else if(op<20)advance(s,.7);
+    if(op<14)operate(s,ids[rnd(ids.length)],rnd(2)?1:-1);
+    else if(op<17)advance(s,rnd(80)/4);
+    else if(op===17)operateDoor(s,DOOR_IDS[rnd(DOOR_IDS.length)]);
+    else if(op===18){if(!hasAc(s)){s.externalConnected=true;if(!s.busTie)operate(s,"BusTieBtn");operate(s,"ExtPwrBtn");}}
+    else if(op===19)s.sdPage=["",...SD_PAGES][rnd(SD_PAGES.length+1)];
     else if(op===20)s.scene={...s.scene,headingDeg:rnd(3600)/10};
     else if(op===21)s.scene={...s.scene,elevationFt:rnd(300)};
     else if(op===22)s.scene={...s.scene,timeText:rnd(24)+":"+String(rnd(60)).padStart(2,"0")};
-    else s.externalConnected=!!rnd(2);
+    else s.externalConnected=!!rnd(4);
     for(const k of KINDS)for(const side of ["capt","fo"]){
       const key=k+side,e=seen[key]||={buf:[],json:""},json=JSON.stringify(displayModel(k,s,side));
       const changed=syncInputs(e.buf,k,s,side);
