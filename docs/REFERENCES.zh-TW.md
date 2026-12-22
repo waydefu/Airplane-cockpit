@@ -265,8 +265,70 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 
 - EXT PWR 的 ON 燈顏色、地平線顏色、ELEC 頁 EXT PWR 標題顏色：來源衝突。
 - E/WD 是否有 EXT PWR 備忘。
-- 顯示器自檢時間、APU 冷卻時間、FCU 冷啟動初始值。
+- FCU 冷啟動初始值。顯示器自檢與 APU 冷卻時間只有模擬器的資料，見第 8 節。
 - FCU 數字的實際顏色、各燈的實際亮度與色度。
 - 控制器的實際操作力、行程與轉角（目前只有模型動畫值）。
 - ADIRS 對準時間的 Airbus 原始數據。
 - 本文件沒有以實機、訓練模擬機或 Airbus 手冊驗證。
+
+## 8. 真實時間（`timing-logic.mjs`）
+
+程式裡的真實時間只放在 `src/timing-logic.mjs`，每一項都有數值、單位、可信度與來源代號。**這些時間尚未接到模擬器**，目前網頁上的等待時間仍是舊的示意值。只取事實，沒有複製文字或圖。**沒有找到任何 A320neo／LEAP 的 FCOM 或 AMM 原文**；電腦自檢時間只有模擬器或無法引用的非官方資料。
+
+可信度在本節沿用研究筆記的分級：**高**（廠商或主管機關的公開資料，已重新核對）、**中**（直接量測、非官方整理或模擬器引用的實測資料，但有型號、版本或獨立性的疑問）、**低**與**低–中**（只有模擬器、論壇、學習卡，或來源互相矛盾）、**示意**（沒有來源，本專案自己選的值）。
+
+### 來源
+
+F1、F2、F3、A4 見上方來源清單。本節的 F2 另含 [A32NX 新手指南的啟動程序](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-beginner-guide/starting-the-aircraft/)（警告電腦約 50 秒）與 [APU 面板頁](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/apu/)。
+
+第三方網站上傳的手冊一律不引用。公開來源給出相同數值時引用公開來源；公開來源沒有、或數值不同時，保留原數值，標 **示意**、來源代號 UNOFFICIAL，不附連結與文件名稱。
+
+| 代號 | 內容 | 備註 |
+| --- | --- | --- |
+| R2 | [FlyByWire aircraft](https://github.com/flybywiresim/aircraft) 的 APU 與 ADIRS 程式與 APS3200 資料（同 F3 的專案） | 模擬器；GPL-3.0，只作事實參考 |
+| R6 | [EASA／DGAC AD F-2004-117 R1](https://ad.easa.europa.eu/blob/easa_ad_2005_4752_F20041171tb.pdf/AD_F-2004-117R1_1) | 官方 |
+| R7 | [FlightGlobal，2016-02，CFM 談 50 秒啟動](https://www.flightglobal.com/cfm-claims-50-second-start-up-time-for-a320neo-engine/119550.article) | 廠商公開發言 |
+| R8 | [AviationHunt，LEAP-1A 啟動與關車](https://www.aviationhunt.com/?p=8653) | 非官方 |
+| R9 | [學習卡，CEO／NEO 引擎對照](https://brainscape.com/flashcards/engines-7192182/packs/11601526) | 非官方 |
+| R10 | [部落格，引用 DSC-21-10-50](https://avistory.tistory.com/entry/PACK-and-ENGINE-STARTING-SYSTEM-DSC-21-10-50-P-210) | 非官方，未寫引擎型號 |
+| R11 | [DLR，A320 起落架阻力](https://elib.dlr.de/214681/1/deiler-fezans-2025-modeling-of-the-a320-landing-gear-drag-during-their-extension-and-retraction.pdf) | 影片與飛行數據 |
+| R12 | [HAW Hamburg 論文，過站時間量測](https://www.fzt.haw-hamburg.de/pers/Scholz/arbeiten/TextRico.pdf)，表 A.4–A.23 | 影片平均，多為 A319、737，不是 A320neo |
+| SIM | 模擬器的行為，研究筆記沒有指明版本 | 一律視為低 |
+| STUDY | 學習文件，研究筆記沒有指明出處 | 一律視為低 |
+| OWN | 沒有來源，本專案自選 | 示意 |
+| UNOFFICIAL | 網路上可見的非官方資料，無法引用，僅供示意 | 示意 |
+
+A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，各公司實際時間不同）。
+
+### 衝突
+
+保留表中數值，以下是公開來源的不同說法（F1、F3 為上方列出的修訂）。
+
+| 項目 | 本表 | 公開來源的說法 |
+| --- | --- | --- |
+| 慣導對準時間算式 | 依緯度，松山 331 秒 | F3 相同；F1 用另一條二次式 |
+| 姿態可用 | 30 秒 | F3 28 秒；F1 20–25 秒 |
+| 航向可用 | 300 秒 | F3 在剩餘時間少於 120 秒時（松山約 211 秒） |
+| ON BAT 燈 | 2 秒後亮 5 秒 | F3 10.5 秒後亮 5.5 秒；F1 立即亮 5 秒 |
+| 快速對準 | 30 秒 | F3 180 秒 |
+| 顯示器自檢 | 15 秒 | F3 預設 15 秒；F1 35–40 秒 |
+| 警告電腦自檢 | 50 秒 | F2 約 50 秒；F3 程式 5 秒 |
+| FMGC 自檢 | 120 秒 | F3 30 秒 |
+| FCU 自檢 | 10 秒 | F3 4 秒 |
+| APU 進氣門打開 | 20 秒 | F3 6–12 秒；F1 12 秒 |
+| APU 引氣後冷卻 | 120 秒 | F1、F3（APS3200）120 秒；F2 寫 60 秒 |
+
+MCDU 自檢沒有找到公開數值。
+
+### 只能當示意的項目（低、低–中、示意）
+
+- 慣導：`alignAtEquator`、`alignFormulaMaxLatitude`、`alignHighLatitude`、`alignPolarMinLatitude`、`alignPolar`、`attitudeValid`、`airDataValid`、`headingValid`、`onBatDelay`、`onBatLamp`、`fastAlign`、`fastAlignWindow`。對準中移動飛機就重新開始，也是示意（沒有真實的門檻與時間）。
+- 電腦：`displayTest`、`displayOffKeeps`、`warningComputerTest`、`mcduTest`、`guidanceComputerTest`、`fcuTest`、`standbyTest`。其他電腦斷電多久都重新自檢，是示意。
+- APU：`apuSelfTest`、`apuFlapOpen`、`apuCooldown`、`apuSpoolDown`、`apuStopN`、`apuFlapCloseN`、`apuFlapClose`。冷卻中再開 MASTER 就繼續運轉、沒有電時進氣門停在原位、停轉中重新啟動時轉速繼續依停轉曲線下降直到啟動曲線超過它，是示意。
+- 引擎：`engineFuelOnAt`、`engineIgnitionN2Min`、`engineIgnitionN2Max`、`engineLightOffAt`、`ignitionOffN2`、`ignitionOffAt`、`coldMotoring`、`engineSpinDown`、`engineStopped`、`engineNoAirAbort`、`egtCoolingTau`、`oilWarmingTau`。啟動總長之內的各個時間點都不可靠。
+- 引氣、液壓、操縱面、艙門、起落架：`ductPressure`、`apuBleedValve`、`crossBleedValve`、`packReopen`、`hydraulicPressureUp`、`ptuAfterCargoDoor`、`slatsToOne`、`slatsToFull`、`flapsToFull`、`spoilerTravel`、`surfaceDroop`、`surfaceRecover`、`doorTravel`、`cargoDoorTravel`、`gearRetract`。
+- 地勤：`clearanceArrive`、`clearanceWork`、`clearanceLeave`。
+
+### 不模擬
+
+油量、CIDS、RMP、VHF、AEVC 的通電自檢，熱引擎的啟動前冷轉，以及兩具啟動的固定間隔（沒有這樣的秒數）。
