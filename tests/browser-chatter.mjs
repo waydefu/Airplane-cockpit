@@ -98,8 +98,14 @@ const parts={
     const {page}=await visit(size);
     await system(page,"elec");await press(page,'[data-control="ExtPwrBtn"]');await press(page,"#sheetClose");
     await skip(page,LONG);await shown(page,"合成語音");
-    await system(page,"apu");await press(page,'[data-control="APUMasterBtn"]');await press(page,'[data-control="APUStartBtn"]');await gone(page);
-    await sheet(page,"radio");await press(page,"#chatterNow");assert.match(await text(page,"targetInfo"),/啟動 APU/);assert.equal(await visible(page,"subtitle"),false);
+    await system(page,"apu");await press(page,'[data-control="APUMasterBtn"]');
+    // The button is pressed inside the page as soon as the piece ends: on a slow machine the APU would be running before a click arrives.
+    const told=await page.evaluate(()=>new Promise((done,fail)=>{
+      const $=s=>document.querySelector(s),late=setTimeout(()=>fail(new Error("the start of the APU did not end the piece")),5000);
+      $('[data-control="APUStartBtn"]').click();
+      const timer=setInterval(()=>{if(!$("#subtitle").hidden)return;clearInterval(timer);clearTimeout(late);$("#chatterNow").click();done($("#targetInfo").textContent);},20);
+    }));
+    assert.match(told,/啟動 APU/);assert.equal(await visible(page,"subtitle"),false);await sheet(page,"radio");
     await skip(page,20);await press(page,"#chatterNow");await shown(page,"合成語音");
     await page.evaluate(()=>{Object.defineProperty(document,"hidden",{value:true,configurable:true});document.dispatchEvent(new Event("visibilitychange"));});await gone(page);
     await page.close();
