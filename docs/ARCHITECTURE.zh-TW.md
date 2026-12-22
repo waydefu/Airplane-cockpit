@@ -156,6 +156,17 @@
 3. 每個常數都要註明公開來源；沒有來源就標「示意」。
 4. 測試正常流程，也測試中途斷電、順序錯誤和長時間間隔。把「不可能出現的狀態」加進 `tests/sequences.test.mjs`：它會隨機操作所有控制器、艙門與地勤，並確認逐步引導總能走到兩具引擎運轉。`SEQUENCES=300 node --test tests/sequences.test.mjs` 可跑更久。
 
+## 飛機移動的規則
+
+這些模組已有測試，但還沒有接到網頁：沒有任何頁面程式匯入它們，所以也不會下載。接上時：
+
+1. 在狀態加入 `motion: initialMotion()` 與 `departure: initialDeparture()`。只有 `motion-logic.mjs` 可以寫 `state.motion`；FCU 的目標值不得進入它。
+2. 移動時由 `clock-logic.mjs` 的 `passFrame()` 推進時間：`motion` 步驟呼叫 `advanceMotion()`（回傳要喊的話），`system` 步驟呼叫 `advance()` 與 `advanceDeparture()`。寫法見 `tests/motion-kit.mjs`。同一時間不可再用原本每 250 ms 的計時。
+3. `state.motion` 的 `u`、`v` 是兩組主輪中間的位置，座標定義在 `airport-logic.mjs`；`NOTES` 的三句說明要顯示給使用者。
+4. 飛機不在停機位時（`onStand()` 為否），要停用呼叫地勤車輛。
+5. `engine-logic.mjs` 的慢車會把 EGT 拉回 520 °C；`engine-power-logic.mjs` 沒有計算慢車以上的 EGT，顯示起飛推力前要先補上。
+6. 路線表第一次使用時計算一次，請在按下按鈕前先呼叫 `towGoal()`。
+
 ## 重建素材
 
 工具版本寫在各腳本開頭。共用的環境變數有三個：`A320_TOOLS`（含 `node_modules` 的目錄）、`KTX_BIN`（`ktx` 執行檔）、`A320_CACHE`（可保留的暫存目錄，讓長時間的計算可以接續）。
