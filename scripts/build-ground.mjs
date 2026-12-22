@@ -13,7 +13,7 @@ import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath, pathToFileURL} from "node:url";
-import {createGlb} from "./aircraft/glb.mjs";
+import {createGlb} from "./glb.mjs";
 import {SIZE, paintAtlas} from "./ground/atlas.mjs";
 import {bakeOpenness} from "./ground/openness.mjs";
 import {MODELS, SHAPES} from "./ground/vehicles.mjs";
@@ -38,6 +38,7 @@ const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 /** The files the assets are made from; tests/ground.test.mjs compares the hash, so a forgotten rebuild is noticed. */
 export const SOURCES = [
   "scripts/build-ground.mjs",
+  "scripts/glb.mjs",
   "scripts/ground/atlas.mjs",
   "scripts/ground/mesh.mjs",
   "scripts/ground/openness.mjs",
@@ -45,7 +46,8 @@ export const SOURCES = [
   "scripts/ground/poses.mjs",
   "scripts/ground/vehicle-kit.mjs",
   "scripts/ground/vehicles-at-doors.mjs",
-  "scripts/ground/vehicles.mjs"
+  "scripts/ground/vehicles.mjs",
+  "src/model-pack-logic.mjs" // the format in which glb.mjs writes the file
 ];
 const sourceSha256 = sha256(SOURCES.map(name => fs.readFileSync(path.join(ROOT, name), "utf8")).join("\0"));
 
@@ -219,7 +221,7 @@ const crew = writeMesh(
   bodyVertices
 );
 
-const file = glb.finish();
+const file = await glb.finish();
 fs.writeFileSync(path.join(OUT, "ground.glb"), file);
 // The page reads this list first and checks the download against `asset`.
 const report = {

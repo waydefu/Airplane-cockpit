@@ -49,7 +49,7 @@
 | audio*.mjs、atc.mjs、speech*.mjs、chatter*.mjs | 音效；塔台示範；語音播放；隨機對話與機組廣播 |
 | download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |
 | code.mjs | 匯入座艙、機外、聲音的程式前，先把檔案取齊 |
-| cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs | 先用小圖打開座艙，再換上清晰圖片；圖片解碼 |
+| cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs、model-pack-logic.mjs | 先用小圖打開座艙，再換上清晰圖片；圖片解碼；模型外形的還原 |
 | loading.mjs、progress-logic.mjs | 載入畫面、下載狀態、診斷清單 |
 
 完整的模組表與「如何新增控制器、視角、系統、地勤服務」見[架構指南](docs/ARCHITECTURE.zh-TW.md)。`scripts/` 內是離線產生素材的程式，網站本身不需要執行它們。

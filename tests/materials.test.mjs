@@ -8,36 +8,23 @@ import {sunLid} from "../src/sun-lid-logic.mjs";
 import * as M from "../src/materials-logic.mjs";
 import {interiorLight} from "../src/environment-logic.mjs";
 
-const copy=(out,count,stride,from)=>out.set(from.subarray(1,1+count*stride)); // stand-in codec: one header byte
-const packed=data=>Uint8Array.from([160,...data]);
 function sidecar(){
-  const a=Uint8Array.from({length:12},(_,i)=>i),b=Uint8Array.from({length:12},(_,i)=>100+i),A=packed(a),B=packed(b);
-  return {a,b,bytes:Uint8Array.from([...A,...B]),json:{modelHash:"abc",meshes:[{name:"static:0",primitive:0,count:3,surfaceA:[0,13],surfaceB:[13,13]}]}};
+  // Vertex v of all meshes together has the bytes v*10+0..7: four for surfaceA, four for surfaceB.
+  const data=new Uint8Array(5*8);for(let v=0;v<5;v++)for(let k=0;k<8;k++)data[k*5+v]=v*10+k;
+  return {data,json:{modelHash:"abc",meshes:[{name:"static:0",primitive:0,count:3},{name:"knob",count:2}]}};
 }
-test("sidecar: reads ranges in every accepted spelling",()=>{
-  const s=sidecar(),read=json=>M.readSidecar(json,s.bytes,"abc",copy).get("static:0|0");
-  assert.deepEqual(read(s.json),{count:3,a:s.a,b:s.b});
-  const object={...s.json,meshes:[{name:"static:0",count:3,attributes:{surfaceA:{byteOffset:0,byteLength:13},surfaceB:{offset:13,length:13}}}]};
-  assert.deepEqual(read(object),{count:3,a:s.a,b:s.b});
-  const mixed=new Uint8Array(24);for(let i=0;i<3;i++){mixed.set(s.a.subarray(i*4,i*4+4),i*8);mixed.set(s.b.subarray(i*4,i*4+4),i*8+4);}
-  const one=M.readSidecar({modelHash:"abc",encoding:"raw",meshes:[{name:"x",primitive:1,count:3,surface:[0,24]}]},mixed,"abc",copy).get("x|1");
-  assert.deepEqual(one,{count:3,a:s.a,b:s.b});
-  // A packed stream can happen to be exactly as long as its content and must still be decoded.
-  const same=(out,count,stride,from)=>out.set(from.map(x=>x^255)),flip=Uint8Array.from([...s.a,...s.b],x=>x^255);
-  const equal=M.readSidecar({modelHash:"abc",meshes:[{name:"y",count:3,surfaceA:[0,12],surfaceB:[12,12]}]},flip,"abc",same).get("y|0");
-  assert.deepEqual(equal,{count:3,a:s.a,b:s.b});
+test("sidecar: every vertex gets its own bytes",()=>{
+  const {json,data}=sidecar(),meshes=M.readSidecar(json,data,"abc"),of=(v,from)=>[0,1,2,3].map(k=>v*10+from+k);
+  assert.deepEqual(meshes.get("static:0|0"),{count:3,a:Uint8Array.from([0,1,2].flatMap(v=>of(v,0))),b:Uint8Array.from([0,1,2].flatMap(v=>of(v,4)))});
+  assert.deepEqual(meshes.get("knob|0"),{count:2,a:Uint8Array.from([3,4].flatMap(v=>of(v,0))),b:Uint8Array.from([3,4].flatMap(v=>of(v,4)))});
 });
-test("sidecar: refuses another model, damage and nonsense",()=>{
-  const s=sidecar();
-  assert.equal(M.readSidecar(s.json,s.bytes,"other",copy),null);
-  assert.equal(M.readSidecar(s.json,s.bytes,undefined,copy),null);
-  assert.equal(M.readSidecar({...s.json,modelHash:undefined},s.bytes,undefined,copy),null);
-  assert.equal(M.readSidecar(s.json,s.bytes.subarray(0,20),"abc",copy),null);
-  assert.ok(M.readSidecar({...s.json,bytes:s.bytes.length},s.bytes,"abc",copy));
-  assert.equal(M.readSidecar({...s.json,bytes:s.bytes.length+1},s.bytes,"abc",copy),null,"recorded length");
-  assert.equal(M.readSidecar(s.json,s.bytes,"abc",()=>{throw new Error("bad stream");}),null);
-  assert.equal(M.readSidecar(null,s.bytes,"abc",copy),null);
-  assert.equal(M.readSidecar({modelHash:"abc",meshes:[{name:"x",count:1e9,surfaceA:[0,1],surfaceB:[0,1]}]},s.bytes,"abc",copy),null);
+test("sidecar: refuses another model, another length and nonsense",()=>{
+  const {json,data}=sidecar();
+  assert.equal(M.readSidecar(json,data,"other"),null);assert.equal(M.readSidecar(json,data,undefined),null);
+  assert.equal(M.readSidecar({...json,modelHash:undefined},data,undefined),null);
+  assert.equal(M.readSidecar(json,data.subarray(0,20),"abc"),null);assert.equal(M.readSidecar(null,data,"abc"),null);
+  assert.equal(M.readSidecar({modelHash:"abc",meshes:[{name:"x",count:1e9}]},data,"abc"),null);
+  assert.equal(M.readSidecar({modelHash:"abc",meshes:[{name:"x",count:-5}]},data,"abc"),null);
 });
 test("room cube: slices exactly",()=>{
   const bytes=new Uint8Array(M.ROOM_BYTES),levels=M.sliceRoom(bytes);

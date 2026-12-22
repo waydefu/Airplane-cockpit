@@ -18,7 +18,8 @@ import {execFileSync} from "node:child_process";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {buildBvh,trace} from "./raytrace.mjs";
 import {coverage,cutAt,fillGaps,makeCharts,pack,pointOn,toSheet} from "./aircraft/atlas.mjs";
-import {createGlb} from "./aircraft/glb.mjs";
+import {createGlb} from "./glb.mjs";
+import {createPictures} from "./pictures.mjs";
 import {WINDOW,createPainter,findWindows,loadSkins} from "./aircraft/livery.mjs";
 import {insideEngine,DISC,withReflections} from "./aircraft/engine.mjs";
 import {modelInputs} from "./aircraft/inputs.mjs";
@@ -90,20 +91,12 @@ function paintSheet(sheet){
   for(let i=0;i<bytes.length;i++)bytes[i]=Math.max(0,Math.min(255,Math.round(filled[i])));
   return bytes;
 }
-async function encode(pixels,name){
-  const cli=["create","--format","R8G8B8A8_SRGB","--assign-tf","srgb","--assign-primaries","bt709","--generate-mipmap","--testrun",
-    "--encode","uastc","--uastc-quality",DRAFT?"0":"2",...(DRAFT?[]:["--uastc-rdo","--uastc-rdo-m","--uastc-rdo-l","3"]),"--zstd",DRAFT?"3":"20"];
-  const cached=path.join(CACHE,sha256(JSON.stringify([sha256(pixels),cli])).slice(0,24)+".ktx2"),png=path.join(CACHE,name+".png");
-  await sharp(pixels,{raw:{width:SIZE,height:SIZE,channels:4}}).png({compressionLevel:3}).toFile(png);
-  if(!fs.existsSync(cached)){
-    execFileSync(KTX,[...cli,png,cached+".tmp"],{env:{...process.env,LD_LIBRARY_PATH:[path.join(path.dirname(KTX),"../lib"),process.env.LD_LIBRARY_PATH||""].join(":")}});
-    fs.renameSync(cached+".tmp",cached);
-  }
-  return fs.readFileSync(cached);
-}
+// Settings of scripts/pictures.mjs: 53 dB for the paint, 49 dB for the occlusion in alpha.
+const encode=createPictures({ktx:KTX,cache:CACHE,draft:DRAFT}),LOSS={rdo:1,errorPerByte:40};
+const encodeSheet=async pixels=>encode({png:await sharp(pixels,{raw:{width:SIZE,height:SIZE,channels:4}}).png({compressionLevel:3}).toBuffer(),alpha:true,...LOSS});
 for(const t of skin)t.texel=texelSize(t)/1000;
 const pictures=[];
-for(let i=0;i<SHEETS;i++){const pixels=paintSheet(i);say("painted sheet",i);pictures.push(await encode(pixels,"skin-"+i));say("encoded sheet",i,(pictures[i].length/1048576).toFixed(2)+" MB");}
+for(let i=0;i<SHEETS;i++){const pixels=paintSheet(i);say("painted sheet",i);pictures.push(await encodeSheet(pixels));say("encoded sheet",i,(pictures[i].length/1048576).toFixed(2)+" MB");}
 
 // ---- glass: the windscreen of the model, and one small pane for every cabin window whose blind is up
 function cabinPanes(){
@@ -175,7 +168,7 @@ for(const t of [...skin,...windscreen,...cabinPanes()]){
 const ranges=addNode("Airframe",fixed,[16,0,0],true);
 for(const [part,list] of [...moving].sort((a,b)=>a[0].id<b[0].id?-1:1))addNode(part.id,list,part.pivot,false);
 
-const file=glb.finish(),textureBytes=SHEETS*Array.from({length:Math.log2(SIZE)+1},(_,i)=>Math.max(1,(SIZE>>i)/4)**2*16).reduce((a,b)=>a+b);
+const file=await glb.finish(),textureBytes=SHEETS*Array.from({length:Math.log2(SIZE)+1},(_,i)=>Math.max(1,(SIZE>>i)/4)**2*16).reduce((a,b)=>a+b);
 const meta={
   sourceSha256,inputs:modelInputs(),sha256:sha256(file),bytes:file.length,parts:[...moving.keys()].map(p=>p.id).sort(),ranges,
   stats:{triangles:triangleCount,vertices:vertexCount,textureBytes,geometryBytes:vertexCount*20+triangleCount*12,...(DRAFT||!BAKE?{draft:true}:{})}
