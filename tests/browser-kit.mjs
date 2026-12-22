@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Shared by the browser tests: starting Chromium, waiting for the cockpit, opening panels and projecting controls.
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+export const browser=await chromium.launch({
+  channel:process.env.SMOKE_CHANNEL??"chrome",headless:true,
+  args:["--use-gl=angle","--use-angle=swiftshader","--enable-webgl"]
+});
+export const errors=[];
+export const url=process.env.SMOKE_URL || "http://127.0.0.1:8000/";
+export const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
+export const text=(page,id)=>page.locator("#"+id).textContent();
+export const stateOf=(page,id)=>page.locator(`[data-control="${id}"] small`).textContent();
+export const press=(page,selector)=>page.locator(selector).click();
+export const LAYOUTS={
+  desktop:{viewport:{width:1280,height:800}},
+  phone:{viewport:{width:393,height:851},isMobile:true,hasTouch:true}
+};
+/** The layouts a test runs in: SMOKE_LAYOUT=desktop|phone, or both. */
+export const wantedLayouts=()=>process.env.SMOKE_LAYOUT?[process.env.SMOKE_LAYOUT]:Object.keys(LAYOUTS);
+/** Opens the page and enters the cockpit, at the cheapest quality level unless told otherwise. */
+export async function enter(options,{coach=false,tier="low",routes}={}){
+  const page=await open(options);
+  await page.addInitScript(chosen=>localStorage.setItem("a320-settings-v1",JSON.stringify(chosen)),{tier,coach});
+  // Lets skip() move the clock of the page, so that nobody waits a minute for an engine.
+  await page.addInitScript(()=>{let ahead=0;const real=performance.now.bind(performance);performance.now=()=>real()+ahead;globalThis.skipSeconds=s=>{ahead+=s*1000;};});
+  await routes?.(page);
+  await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});
+  await page.locator("#enterButton").click();
+  return page;
+}
+/** Lets this many seconds pass in the simulator, whose clock ticks four times a second. */
+export async function skip(page,seconds){
+  await page.evaluate(s=>globalThis.skipSeconds(s),seconds);await page.waitForTimeout(600);
+}
+export async function open(options){
+  const page=await browser.newPage({deviceScaleFactor:1,...options});
+  const label=options.viewport.width+"x"+options.viewport.height;
+  page.on("pageerror",error=>errors.push(label+": "+error.message));
+  // Rejected shaders and optional parts that failed show up only here; the page itself carries on without them.
+  page.on("console",m=>{if(/THREE\.WebGLProgram|GL_INVALID|\[materials\]|\[viewer\] |載入失敗|無法使用/.test(m.text()))errors.push(label+": "+m.text().slice(0,300));});
+  page.on("response",r=>{if(r.status()>=400&&!r.url().endsWith("favicon.ico"))errors.push(label+": "+r.status()+" "+r.url());});
+  return page;
+}
+export async function expectReady(page){
+  await page.waitForFunction(()=>["ready","error"].includes(document.querySelector("#loadStatus")?.dataset.phase),null,{timeout:120000});
+  const p=await phase(page),message=await text(page,"loadMessage");
+  console.log("GLB viewer:",p,message);
+  assert.equal(p,"ready",message);
+  assert.ok((await page.locator("#world").evaluate(el=>el.width))>0,"3D canvas buffer missing");
+}
+export async function sheet(page,name){
+  const button=page.locator(`.dock [data-sheet="${name}"]`);
+  if(await button.getAttribute("aria-expanded")!=="true")await button.click();
+}
+export async function system(page,tab){await sheet(page,"systems");await press(page,`[data-tab="${tab}"]`);}
+export async function view(page,id){
+  await sheet(page,"views");await press(page,`[data-view="${id}"]`);
+  assert.equal(await page.locator("#sidePanel").isVisible(),false,"choosing a view must reveal the cockpit");
+}
+/** Where a point of the aircraft lies on the page right after an outside view has been chosen. */
+export const outsidePoint=(page,view,point)=>page.evaluate(async ({view,point})=>{
+  const load=name=>import(new URL("./src/"+name,document.baseURI).href),THREE=await import("three");
+  const {outsideViews}=await load("views-outside.mjs"),{fitPose}=await load("outside-logic.mjs");
+  const rect=document.querySelector("#world").getBoundingClientRect(),dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width;
+  const pose=fitPose(outsideViews[view],rect.width/rect.height,[]),camera=new THREE.PerspectiveCamera(pose[6],rect.width/rect.height,.1,500);
+  camera.position.set(...pose.slice(0,3));camera.lookAt(...pose.slice(3,6));camera.updateMatrixWorld(true);
+  const at=new THREE.Vector3(...point).project(camera);
+  return [rect.left+(at.x+1)*rect.width/2-(side?dock.width/2:0),rect.top+(1-at.y)*rect.height/2-(side?0:dock.height/2)];
+},{view,point});
+// Projects the middle of a control, turned to its position in `angle` degrees, with the same camera the page uses, including the shift for the space the dock covers.
+export async function modelPoint(page,view,id,angle=0){
+  return await page.evaluate(async ({view,id,angle})=>{
+    const THREE=await import("three");
+    const {views}=await import(new URL("./src/views.mjs",document.baseURI).href);
+    const manifest=await (await fetch("./public/assets/a320/cockpit-manifest.json")).json();
+    const entry=manifest.parts.find(p=>p.name===id);
+    if(!entry)throw Error("missing control "+id);
+    const v=views[view],rect=document.querySelector("#world").getBoundingClientRect();
+    const dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width;
+    const camera=new THREE.PerspectiveCamera(v.f,rect.width/rect.height,.015,150);
+    camera.position.set(...v.p);camera.lookAt(...v.t);camera.updateMatrixWorld(true);
+    const center=new THREE.Vector3(...entry.min.map((x,i)=>(x+entry.max[i])/2));
+    const axis=(await (await fetch("./public/assets/a320/cockpit.opt.json")).json()).axes[id];
+    if(angle){const pivot=new THREE.Vector3(...axis.pivot);center.sub(pivot).applyAxisAngle(new THREE.Vector3(...axis.direction),angle*Math.PI/180).add(pivot);}
+    center.project(camera);
+    const x=rect.left+(center.x+1)*rect.width/2-(side?dock.width/2:0),y=rect.top+(1-center.y)*rect.height/2-(side?0:dock.height/2);
+    return {x,y,hit:document.elementFromPoint(x,y)?.id};
+  },{view,id,angle});
+}

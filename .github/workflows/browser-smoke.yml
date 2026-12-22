@@ -34,3 +34,54 @@ jobs:
             a320-mobile-portrait.png
             a320-mobile-landscape.png
           if-no-files-found: ignore
+  # Clicks every registered control in the panel and in the 3D cockpit; split so that each job takes a minute or two.
+  controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [desktop, phone]
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser automation
+        run: npm install --no-save --no-package-lock playwright@1.57.0
+      - name: Start static file server
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/a320-http.log 2>&1 &
+          sleep 2
+          curl --fail http://127.0.0.1:8000/index.html >/dev/null
+      - name: Click every registered control
+        env:
+          SMOKE_LAYOUT: ${{ matrix.layout }}
+          SMOKE_SHARD: ${{ matrix.shard }}
+        run: node tests/browser-controls.mjs
+  # From the cold aircraft to two running engines and back, with the usual mistakes; and the views from outside.
+  story:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [desktop, phone]
+        test: [browser-story, browser-outside]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser automation
+        run: npm install --no-save --no-package-lock playwright@1.57.0
+      - name: Start static file server
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/a320-http.log 2>&1 &
+          sleep 2
+          curl --fail http://127.0.0.1:8000/index.html >/dev/null
+      - name: Play the test in the browser
+        env:
+          SMOKE_LAYOUT: ${{ matrix.layout }}
+        run: node tests/${{ matrix.test }}.mjs
