@@ -425,6 +425,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     setWeather(value){weather=value;call(environment,"setWeather",value);applyInteriorLight();updateDisplays();dirty=true;},
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
+    /** Outside: where the camera stands and the point it looks at, [x, y, z, x, y, z]; inside null. For the sound. */
+    get eye(){const p=outsideCamera.position,t=cameras.target;return stage.active?[p.x,p.y,p.z,t.x,t.y,t.z]:null;},
     setHaptics(on){haptics=on;call(feedback,"setHaptics",on);},
     /** true: dragging moves the picture along; false: dragging points where to look. */
     setLookGrab:cameras.setGrab,

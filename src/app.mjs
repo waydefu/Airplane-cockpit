@@ -97,7 +97,7 @@ async function setView(id){
 function placeChanged(next,view){
   if(view){outsideView=view;markChoice("view",view);}
   if(next===place)return;
-  place=next;audio?.setPlace(next);showViewsOf(next);showPart(null);
+  place=next;audio?.setPlace(next,viewer?.eye);showViewsOf(next);showPart(null);
   setText(qs("placeButton"),next==="outside"?"回座艙":"看機外");
 }
 function setTime(hours,{save=true}={}){
@@ -128,7 +128,7 @@ async function startAudio(){
   // Subtitles work without sound, so the radio demo does not depend on the step above; sound may also arrive later.
   if(!atc)try{
     const {createAtc}=await importCode("radio",{fresh:freshCode});
-    atc=createAtc({audio:{get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock()},
+    atc=createAtc({audio:{get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock(),speech:(...line)=>audio?.speech(...line)},
       fetch:async(url,{signal})=>new Response(await downloads.fetchBytes(url,{signal,priority:PRIORITY.asked})),
       onSubtitle:subtitle.show,onWaiting:subtitle.wait,onEnd:()=>{subtitle.hide();listRadio();}});
     listRadio();
@@ -293,6 +293,7 @@ setInterval(()=>{
   if(needsTick(state))change(()=>{finished=advance(state,elapsed);});
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(finished)toast(state.last);
+  if(place==="outside")audio?.setEar(viewer?.eye);
   if(chatter)chatter.tick(elapsed);
   else if(atc&&!chatterBusy&&!busy&&viewer&&!progress.loading.length)void startChatter();
 },250);

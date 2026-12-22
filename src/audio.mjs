@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Plays the sounds of the aircraft: GPL-2.0 FlightGear recordings (public/audio/a320/sources.json) and synthesised
-// beds. The tables and rules are in audio-samples.mjs. Nothing is created or downloaded before unlock(), and nothing
-// here runs per frame: fades and spool-ups are scheduled on the audio thread when the state changes.
-import {APU_PLACE,APU_START_SECONDS,APU_STOP_SECONDS,LOOPS,SAMPLES,SYNTHESISED,ambientLevels,apuLevel,apuRate,audioEvents,clamp01,placeNumber,readAudioState,soundForControl} from "./audio-samples.mjs";
-import {renderBed} from "./audio-synth.mjs";
+// beds. The tables and rules are in audio-samples.mjs, the mix in audio-mixer.mjs. Nothing is created or downloaded before
+// unlock(), and nothing here runs per frame: fades and spool-ups are scheduled on the audio thread when the state changes.
+import {APU_START_SECONDS,APU_STOP_SECONDS,CLICKS,LOOPS,SAMPLES,ambientLevels,apuLevel,apuRate,audioEvents,clamp01,clickFor,placeNumber,readAudioState} from "./audio-samples.mjs";
+import {createPreparer} from "./audio-prepare.mjs";
+import {BUSES,createMixer} from "./audio-mixer.mjs";
+import {FIRST_EAR,openness} from "./mix-logic.mjs";
 
-
-const ESSENTIAL=["button","fcu","switch","knob","lever","relay","chime"];
-const EARLY=["avionics","apu","aircond","engineInside","engineOutside","starter"]; // so that a start is heard at once
+const used=new Set(Object.values(LOOPS).map(loop=>loop.sample));
+// Everything that answers a press, first of all. "slide" is the one of them that is not a recording.
+const ESSENTIAL=[...Object.keys(SAMPLES).filter(n=>!SAMPLES[n].loopEnd&&!SAMPLES[n].strokes),"slide"];
+// So that a start is heard at once. What is heard only outside comes last.
+const EARLY=["avionics","apu","airflow","aircond","shaft","startAir","engineInside","fan","burner","starter","engineOutside"].filter(n=>n==="apu"||used.has(n));
 const FOLLOW=.3; // seconds: the state arrives every quarter of a second, each step fades into the next
 const CROSS_FADE=.5; // seconds between inside and outside
 const OUTSIDE_CLICKS=.6;
-const BUSES=["master","cockpit","ambient","atc","chatter"];
 const GESTURES=["pointerup","touchend","keydown","click"];
 /**
  * baseUrl is the audio directory that contains a320/; leave it out for the project's own.
@@ -22,19 +25,18 @@ const GESTURES=["pointerup","touchend","keydown","click"];
 export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis}={}){
   const base=baseUrl?new URL(baseUrl,env.document?.baseURI||import.meta.url):new URL("../public/audio/",import.meta.url);
   if(!base.pathname.endsWith("/"))base.pathname+="/";
-  const doc=env.document,volumes={master:1,cockpit:1,ambient:1,atc:1,chatter:1},buses={};
-  const cache=new Map(),loaded=new Map(),failures=new Map(),wanted=new Map(),playing=new Map(),lastPlayed=new Map(),noiseCache={};
+  const doc=env.document,volumes={master:1,cockpit:1,ambient:1,atc:1,chatter:1};
+  const cache=new Map(),loaded=new Map(),failures=new Map(),wanted=new Map(),playing=new Map(),lastPlayed=new Map();
   const abort=new AbortController();
-  let ctx=null,muted=false,disposed=false,armed=false,unlocking=null;
-  let heard=null,next={},lastState=null,apu=null,weather="clear",hours=12,place=0,apuPlace=null,ambientQueue=Promise.resolve();
+  let ctx=null,mixer=null,muted=false,disposed=false,armed=false,unlocking=null;
+  let heard=null,next={},lastState=null,apu=null,weather="clear",hours=12,place=0,ear=FIRST_EAR,presses=0;
+  const preparer=createPreparer({getContext:()=>ctx,Offline:env.OfflineAudioContext||env.webkitOfflineAudioContext,isOver:()=>disposed,
+    fetchFile:(file,cache)=>fetchBytes(new URL("a320/"+file,base).href,{signal:abort.signal,cache})});
 
   const gainFor=bus=>bus==="master"&&muted?0:volumes[bus];
   const audible=bus=>!muted&&volumes.master>0&&volumes[bus]>0;
   const running=()=>!!ctx&&ctx.state==="running";
-  // A loop is one of LOOPS, or a bed that the weather asks for under its own name.
-  const sampleOf=name=>LOOPS[name]?.sample||name;
-  const busOf=name=>LOOPS[name]?LOOPS[name].bus||"cockpit":"ambient";
-  const isLoop=name=>name in LOOPS||name in SYNTHESISED;
+  const busOf=name=>LOOPS[name].bus||"cockpit";
 
   // ---- buffers ----
   function fail(name,error){if(disposed)return;failures.set(name,error);onFailures();}
@@ -44,7 +46,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(!ctx||disposed)return Promise.resolve(null);
     let p=cache.get(name);
     if(!p){
-      p=(name in SYNTHESISED?queueBed(name):fetchSample(name))
+      p=preparer.prepare(name)
         .then(sample=>{if(disposed)return null;loaded.set(name,sample);if(failures.delete(name))onFailures();startWaiting(name);return sample;})
         .catch(error=>{setTimeout(()=>{if(cache.get(name)===p)cache.delete(name);},5000).unref?.();fail(name,error);return null;});
       cache.set(name,p);
@@ -52,31 +54,13 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     return p;
   }
   function startWaiting(key){
-    for(const name of wanted.keys())if(sampleOf(name)===key)applyLoop(name);
+    for(const name of wanted.keys())if(LOOPS[name].sample===key)applyLoop(name);
     if(key==="apu")applyApu();
   }
   function retry(){
     const names=[...failures.keys()];if(names.length){failures.clear();onFailures();}
     for(const name of names)cache.delete(name);
     return Promise.all(names.map(name=>name==="context"?unlock():load(name)));
-  }
-  // One bed at a time, each in its own task and after the clicks, so entering the cockpit does not stutter.
-  function queueBed(name){
-    const turn=ambientQueue.then(()=>new Promise(next=>setTimeout(next,30))).then(()=>{
-      if(disposed)throw new Error("disposed");
-      return renderBed(name,env.OfflineAudioContext||env.webkitOfflineAudioContext,noiseCache);
-    });
-    ambientQueue=turn.catch(()=>{});return turn;
-  }
-  async function fetchSample(name){
-    const spec=SAMPLES[name];
-    for(let cache;;cache="reload"){ // the browser may have kept something else under this name, such as the login page of a hotel
-      const bytes=await fetchBytes(new URL("a320/"+spec.file,base).href,{signal:abort.signal,cache});
-      try{
-        const buffer=await ctx.decodeAudioData(bytes.buffer);
-        return {buffer,loopStart:spec.loopStart||0,loopEnd:spec.loopEnd||buffer.duration};
-      }catch(error){if(cache)throw new Error("聲音檔內容損壞（"+spec.file+"）",{cause:error});}
-    }
   }
 
   // ---- loops ----
@@ -87,43 +71,43 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     v.from=from;v.to=to;v.t0=t;v.t1=t+Math.max(.01,seconds);
     const g=v.gain.gain;g.cancelScheduledValues(0);g.setValueAtTime(from,t);g.linearRampToValueAtTime(to,v.t1);
   }
-  function startVoice(sample,out,pan=0){
-    const source=ctx.createBufferSource(),gain=ctx.createGain();
-    source.buffer=sample.buffer;source.loop=true;source.loopStart=sample.loopStart;source.loopEnd=sample.loopEnd;
-    const panner=pan&&ctx.createStereoPanner?ctx.createStereoPanner():null;
-    gain.gain.value=0;source.connect(gain);
-    if(panner){panner.pan.value=pan;gain.connect(panner);panner.connect(out);}else gain.connect(out);
-    source.onended=()=>{source.disconnect();gain.disconnect();panner?.disconnect();};
-    source.start(0,sample.loopStart+Math.random()*(sample.loopEnd-sample.loopStart));
+  /** fromStart: begins with what stands before the loop, else anywhere in it. */
+  function startVoice(sample,out,fromStart=false){
+    const source=ctx.createBufferSource(),gain=ctx.createGain(),{buffer,loopStart,loopEnd}=sample;
+    source.buffer=buffer;source.loop=true;source.loopStart=loopStart;source.loopEnd=loopEnd;
+    gain.gain.value=0;source.connect(gain);gain.connect(out);
+    source.onended=()=>{source.disconnect();gain.disconnect();};
+    source.start(0,fromStart?0:loopStart+Math.random()*(loopEnd-loopStart));
     return {source,gain,from:0,to:0,t0:0,t1:0,rate:0};
   }
   function applyLoop(name){
-    const want=wanted.get(name),on=!!want?.on&&audible(busOf(name)),voice=playing.get(name);
+    const want=wanted.get(name),on=!!want?.on&&audible(busOf(name)),voice=playing.get(name),row=LOOPS[name];
     if(!ctx)return;
     if(!on){
       if(!voice)return;
       const fade=want?.fade??.4;
+      if(row.runUp)glide(voice,voice.rate*row.runUp[0],fade);
       playing.delete(name);ramp(voice,0,fade);voice.source.stop(ctx.currentTime+fade+.05);
       return;
     }
-    const key=sampleOf(name),sample=loaded.get(key);
-    if(!sample){load(key);return;}
-    const level=want.gain*(SAMPLES[key]||SYNTHESISED[key]).gain;
-    const loop=voice||startVoice(sample,buses[busOf(name)],LOOPS[name]?.pan);
-    if(!voice)playing.set(name,loop);
+    const sample=loaded.get(row.sample);
+    if(!sample){load(row.sample);return;}
+    const level=want.gain*row.gain;
+    const loop=voice||startVoice(sample,mixer.out(row.from,busOf(name),row.alert),row.fromStart);
+    if(!voice){playing.set(name,loop);if(row.runUp)loop.rate=want.rate*row.runUp[0];}
     if(!voice||voice.to!==level)ramp(loop,level,want.fade);
-    if(loop.rate!==want.rate)glide(loop,want.rate);
+    if(loop.rate!==want.rate)glide(loop,want.rate,voice?FOLLOW:row.runUp?.[1]);
   }
-  /** Changes the pitch; a new voice starts with the right one. */
-  function glide(voice,rate){
+  /** Changes the pitch; a new voice without a run-up starts with the right one. */
+  function glide(voice,rate,seconds=FOLLOW){
     const param=voice.source.playbackRate,t=ctx.currentTime;
     param.cancelScheduledValues(0);param.setValueAtTime(voice.rate||rate,t);
-    if(voice.rate)param.linearRampToValueAtTime(rate,t+FOLLOW);
+    if(voice.rate)param.linearRampToValueAtTime(rate,t+seconds);
     voice.rate=rate;
   }
   /** Turns a looping sound on or off. Returns false for a name that is not a loop; the APU follows sync(). */
   function setLoop(name,on,{gain=1,fade=.6,rate=1}={}){
-    if(!isLoop(name))return false;
+    if(!(name in LOOPS))return false;
     const w=wanted.get(name);
     if(w&&w.on===!!on&&w.gain===gain&&w.rate===rate){w.fade=fade;return true;}
     wanted.set(name,{on:!!on,gain,fade,rate});applyLoop(name);return true;
@@ -148,7 +132,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(apu?.mode===mode&&Math.abs(apuNow()-n)<.08)return;
     if(apu?.mode==="stop")dropApu(); // that voice already has a stop time
     const fresh=!apu;
-    if(fresh)apu=Object.assign(startVoice(sample,apuPlace),{n,mode,at:ctx.currentTime});
+    if(fresh)apu=Object.assign(startVoice(sample,mixer.out("apu","cockpit")),{n,mode,at:ctx.currentTime});
     // Present values come from the schedule itself: AudioParam.value ignores automation in some browsers.
     const t=ctx.currentTime,present=apuNow(),{source:{playbackRate:rate},gain:{gain:level}}=apu;
     Object.assign(apu,{n,mode,at:t});
@@ -164,30 +148,28 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
 
   // ---- one-shots ----
   /**
-   * Plays a one-shot now. A sound that is not decoded yet is dropped, never played late.
+   * Plays one of CLICKS now. What is not decoded yet is dropped, never played late.
    * to: the audio node it goes to instead of the volume control of the cockpit; the owner of the node looks after volume and end.
    */
-  function play(name,{gain=1,rate=1,pan=0,to=null}={}){
-    const spec=SAMPLES[name];
-    if(!spec||spec.loopEnd||!running()||(!to&&!audible("cockpit")))return false;
-    const sample=loaded.get(name);
-    if(!sample){load(name);return false;}
-    const t=ctx.currentTime;
-    if(t-(lastPlayed.get(name)??-1)<.03)return false;
-    lastPlayed.set(name,t);
-    const source=ctx.createBufferSource(),level=ctx.createGain();
-    source.buffer=sample.buffer;source.playbackRate.value=rate;level.gain.value=gain*spec.gain*(place?OUTSIDE_CLICKS:1);
-    source.connect(level);
-    let panner=null;
-    if(pan&&ctx.createStereoPanner){
-      panner=ctx.createStereoPanner();panner.pan.value=Math.min(1,Math.max(-1,pan));
-      level.connect(panner);panner.connect(to||buses.cockpit);
-    }else level.connect(to||buses.cockpit);
-    source.onended=()=>{source.disconnect();level.disconnect();panner?.disconnect();};
-    source.start();return true;
+  function play(kind,{gain=1,rate=1,to=null}={}){
+    const make=CLICKS[kind];
+    if(!make||!running()||(!to&&!audible("cockpit")))return false;
+    const t=ctx.currentTime,here=list=>loaded.has(list[0][0]);let parts=make(Math.random,presses);
+    for(const [name] of parts)if(!loaded.has(name))load(name);
+    if(!here(parts))parts=[0,1].map(n=>make(()=>.5,n)).find(here); // of two that take turns, the one that has arrived
+    if(!parts||t-(lastPlayed.get(kind)??-1)<.03)return false;
+    lastPlayed.set(kind,t);presses++;
+    for(const [name,level,speed,delay] of parts)if(loaded.has(name)){
+      const source=ctx.createBufferSource(),volume=ctx.createGain();
+      source.buffer=loaded.get(name).buffer;source.playbackRate.value=rate*speed;volume.gain.value=gain*level*(place?OUTSIDE_CLICKS:1);
+      source.connect(volume);volume.connect(to||mixer.buses.cockpit);
+      source.onended=()=>{source.disconnect();volume.disconnect();};
+      source.start(delay?t+delay:0);
+    }
+    return true;
   }
-  /** Click for a control press or a knob step, with slight variation so repeats do not sound mechanical. */
-  function press(id){return play(soundForControl(id),{rate:.96+Math.random()*.08});}
+  /** What a control sounds like when it is pressed or moved on by one step. */
+  function press(id){return play(clickFor(id));}
 
   // ---- state ----
   /**
@@ -206,18 +188,26 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   }
   /** Levels of all aircraft loops from the state and the place of the listener. `crossing`: the place has just changed. */
   function applyLoops(state,crossing=false){
-    for(const name of Object.keys(LOOPS)){
-      const {hear,place:loudness,fade}=LOOPS[name],{level,rate}=hear(state),gain=level*loudness[place];
+    const open=openness(state);
+    mixer?.listen(place?ear:null,open,crossing?CROSS_FADE:FOLLOW*3);
+    for(const [name,{hear,place:loudness,leak,fade}] of Object.entries(LOOPS)){
+      if(!hear)continue; // follows the weather
+      const {level,rate}=hear(state),gain=level*(leak&&!place?open:loudness[place]);
       setLoop(name,gain>0,{gain:gain||1,rate,fade:crossing?CROSS_FADE:!fade?FOLLOW:fade[gain>0?0:1]});
     }
   }
-  /** "inside" the cockpit or "outside" on the apron: the same machines sound different there. */
-  function setPlace(name){
+  /** "inside" the cockpit or "outside" on the apron. at: see setEar(). */
+  function setPlace(name,at){
+    if(at)ear=at;
     if(placeNumber(name)===place)return;
     place=placeNumber(name);
     if(lastState)applyLoops(lastState,true);
     applyAmbience(CROSS_FADE);
-    apuPlace?.gain.setTargetAtTime(APU_PLACE[place],ctx.currentTime,CROSS_FADE/3);
+  }
+  /** Where the listener stands outside and what he looks at, [x, y, z, x, y, z] in metres of the aircraft. Call it as often as the camera moves. */
+  function setEar(at){
+    if(!at||!place)return;
+    ear=at;if(lastState)mixer?.listen(ear,openness(lastState),FOLLOW*2);
   }
   // Weather and local time select the synthesised outside noise.
   function applyAmbience(fade){
@@ -231,7 +221,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   // ---- mix ----
   function applyMix(){
     if(!ctx)return;
-    for(const bus of BUSES)buses[bus].gain.setTargetAtTime(gainFor(bus),ctx.currentTime,.03);
+    for(const bus of BUSES)mixer.setVolume(bus);
     for(const name of wanted.keys())applyLoop(name); // silent buses keep no loop running
     applyApu();
   }
@@ -265,7 +255,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     else{arm();resume().then(ok=>{if(ok)disarm();});}
   }
   async function begin(){
-    const clicks=Promise.all(ESSENTIAL.map(load));ambientQueue=clicks;
+    const clicks=Promise.all(ESSENTIAL.map(load));preparer.waitFor(clicks);
     applyAmbience(3);applyMix();
     await clicks;if(disposed)return;
     // The rest is small; fetch it early so power-up is heard at once.
@@ -280,10 +270,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(!Context)return Promise.resolve(false);
     try{ctx=new Context({latencyHint:"interactive"});}
     catch(error){ctx=null;fail("context",error);return Promise.resolve(false);}
-    for(const bus of BUSES){buses[bus]=ctx.createGain();buses[bus].gain.value=gainFor(bus);}
-    buses.master.connect(ctx.destination);
-    for(const bus of BUSES)if(bus!=="master")buses[bus].connect(buses.master);
-    apuPlace=ctx.createGain();apuPlace.gain.value=APU_PLACE[place];apuPlace.connect(buses.cockpit);
+    mixer=createMixer(ctx,gainFor);mixer.listen(place?ear:null,openness(lastState),0);
     ctx.addEventListener?.("statechange",onStateChange);
     doc?.addEventListener("visibilitychange",onVisibility);
     arm();
@@ -300,11 +287,15 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
       for(const v of [...playing.values(),apu])try{v?.source.stop();}catch{/* already stopped */}
       if(ctx.state!=="closed")Promise.resolve(ctx.close()).catch(()=>{});
     }
-    playing.clear();wanted.clear();loaded.clear();cache.clear();failures.clear();noiseCache.buffer=null;apu=null;
+    playing.clear();wanted.clear();loaded.clear();cache.clear();failures.clear();preparer.dispose();apu=null;
   }
   return {
     get ctx(){return ctx;},get ready(){return ESSENTIAL.every(name=>loaded.has(name));},get muted(){return muted;},get failures(){return failures;},
-    unlock,retry,setVolume,setMuted,bus:name=>buses[name]||null,
-    play,press,setLoop,setWeather,setTime,setPlace,sync,dispose
+    /** Name to {ms, longest, bytes} of every sound that has been prepared, see audio-prepare.mjs. */
+    get costs(){return preparer.costs;},
+    unlock,retry,setVolume,setMuted,bus:name=>mixer?.buses[name]||null,
+    /** Somebody speaks on this bus for so many seconds from now, 0: no longer. Loops step back meanwhile; presses, chimes and warnings do not. */
+    speech(seconds,bus="atc"){if(!seconds||audible(bus))mixer?.speech(seconds);},
+    play,press,setLoop,setWeather,setTime,setPlace,setEar,sync,dispose
   };
 }

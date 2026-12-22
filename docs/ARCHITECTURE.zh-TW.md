@@ -85,7 +85,10 @@
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
-| `audio.mjs`、`audio-samples.mjs`、`audio-synth.mjs` | 播放音效；錄音表與音量規則；合成音 |
+| `audio.mjs`、`audio-samples.mjs`、`audio-items.mjs` | 播放音效；哪個控制器、哪個狀態用哪種聲音；每一種聲音現在與之前的做法，全在一張表 |
+| `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、講話時讓開、機身悶音、距離與方向；依規則接出 Web Audio 節點 |
+| `audio-prepare.mjs`、`audio-texture.mjs` | 逐一、分段準備聲音並記下耗時；把短錄音重新排列成長迴圈 |
+| `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、氣流、電源車、雨、APU；風與遠處機坪 |
 | `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
 | `atc.mjs` | 塔台示範的腳本 |
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
@@ -103,7 +106,7 @@
    | `help` | 一句繁體中文說明，以句號結尾 |
    | `views` | 看得到它的視角，最適合的放第一個 |
    | `operate(state, direction)` | 呼叫系統規則，回傳給使用者看的句子 |
-   | `sound` | `audio.mjs` 的 `SAMPLES` 名稱 |
+   | `sound` | `audio-samples.mjs` 的 `SAMPLES` 名稱；選檔旋鈕與亮度旋鈕的聲音依 `motion.kind` 決定，見 `clickFor()` |
    | `motion` | 按鍵用 `controls-kit.mjs` 的 `overheadButton()` 或 `glareshieldButton()`，選擇目標值的旋鈕用 `encoder()`，推不動的手柄用 `immovable()`；有段位的控制器由下面的 `multiPosition()` 產生 |
    | `group`、`panelLabel` | 手機面板的分頁和短名稱；省略 `group` 就只能在 3D 操作 |
    | `place` | `[列, 欄]`，控制器在分頁底板上的格子，共三欄。登記表的順序和駕駛艙的左右次序不同時才需要；同一分頁要嘛全部寫，要嘛全部不寫 |
@@ -162,7 +165,15 @@
 
 ## 新增一種聲音
 
-在 `src/audio-samples.mjs` 登記。錄音放進 `SAMPLES`，並在 `scripts/build-audio.sh` 加上來源與剪輯方式；合成音放進 `SYNTHESISED`，波形寫在 `audio-synth.mjs`。何時多大聲寫在 `ambientLevels()` 或 `audioEvents()`，可用 Node 測試。`audio.mjs` 只負責播放，通常不必改。
+1. 在 `src/audio-items.mjs` 的 `ITEMS` 加一筆。錄音寫在 `samples`，並在 `scripts/build-audio.sh` 加上來源與剪輯方式；合成音的波形寫在 `audio-beds.mjs`。
+2. 持續的聲音寫在 `loops`：`hear(state)` 決定何時多大聲，`place` 是座艙內與機外的音量，`from` 是它在飛機上的位置。位置登記在 `mix-logic.mjs` 的 `SOURCES`，距離、方向與機身悶音就會自動套用。
+3. 按下去的聲音寫在 `clicks`，由 `audio-samples.mjs` 的 `clickFor()` 指定給控制器；由狀態引起的寫在 `audioEvents()`。
+4. 警告音寫 `alert: true`，講話時不會變小。單次播放的聲音本來就不會。
+5. `audio.mjs` 只負責播放，通常不必改。先跑 `node --test tests/*.test.mjs`，再跑 `node tests/browser-sound.mjs`：它用瀏覽器算出最大聲時有沒有破音，以及準備聲音要花多久。
+
+**改回某一種聲音**：每一筆都有 `now` 與 `before`。把它的代號加進同一檔的 `PUT_BACK`，執行 `bash scripts/build-audio.sh`，錄音也會照以前的方式剪。
+
+**限幅**：瀏覽器的壓縮器會自己加上約 4.4 dB，`makeUp()` 算出這個值再扣掉，所以平常的聲音不會變大。
 
 ## 新增一個系統顯示頁
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 # Rebuilds public/audio/a320 from the GPL-2.0 WAVs kept in the repository's own
-# corresponding-source archive. Needs: tar, ffmpeg (libmp3lame), ffprobe, python3.
+# corresponding-source archives. Needs: tar, ffmpeg (libmp3lame), ffprobe, python3, node.
 #
 # Loops: the source is filtered and cross-faded into an exactly periodic loop of P
 # samples, then encoded with PAD seconds of the same period before and after it.
@@ -9,16 +9,24 @@
 # window inside a periodic signal, so the loop is seamless in every decoder.
 # One-shots stay PCM WAV: no codec delay between the press and the click.
 set -euo pipefail
+# The second archive holds five more WAVs of the same upstream commit. It is a separate file because the aircraft model
+# is tied to the SHA-256 of the first one.
 cd "$(dirname "$0")/.."
 ARCHIVE=public/assets/a320/flightgear-source.tar.gz
-OUT=public/audio/a320
+EXTRA=public/assets/a320/flightgear-audio-source.tar.gz
+OUT=${OUT:-public/audio/a320}
 ROOT=vendor/flightgear-a320
 RATE=22050
 PAD=3307   # samples, about 0.15 s; more than any MP3 encoder+decoder delay
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 tar -xzf "$ARCHIVE" -C "$TMP" "$ROOT/Sounds" "$ROOT/LICENSE" "$ROOT/README.copyright.md" "$ROOT/REVISION" 2>/dev/null
 SRC="$TMP/$ROOT/Sounds"
+tar -xzf "$EXTRA" -C "$TMP"
 mkdir -p "$OUT"
+# The items of src/audio-items.mjs that sound as they did before are also cut as before.
+PUT_BACK=${PUT_BACK-$(node -e 'import("./src/audio-items.mjs").then(m=>console.log(m.PUT_BACK.join(" ")))')}
+before(){ [[ " $PUT_BACK " == *" $1 "* ]]; }
+rm -f "$OUT"/*.mp3 "$OUT"/*.wav
 : > "$TMP/rows.tsv"
 ff(){ ffmpeg -nostdin -v error -y -fflags +bitexact "$@"; }
 
@@ -50,7 +58,7 @@ loop(){
 # shot NAME SOURCE START_SECONDS LENGTH_SECONDS FADEOUT_SECONDS RATE GAIN_DB
 shot(){
   local name=$1 source=$2 start=$3 length=$4 fade=$5 rate=$6 gain=$7
-  local edits="atrim=start=$start:duration=$length,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=$(python3 -c "print(round($length-$fade,4))"):d=$fade,volume=${gain}dB"
+  local edits="${HIGHPASS:+highpass=f=$HIGHPASS,}atrim=start=$start:duration=$length,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=$(python3 -c "print(round($length-$fade,4))"):d=$fade,volume=${gain}dB"
   if [[ "${8:-wav}" == mp3 ]]; then
     ff -i "$SRC/$source" -af "$edits,aresample=$rate" -ac 1 -c:a libmp3lame -b:a 56k -flags:a +bitexact -map_metadata -1 "$OUT/$name.mp3"
   else
@@ -59,26 +67,68 @@ shot(){
   printf '%s\t%s\t%s\t%s\t%s\n' "$name.${8:-wav}" "$source" shot 0 "$edits; $rate Hz" >> "$TMP/rows.tsv"
 }
 
+# slots NAME GAIN_DB BITRATE FILTERS SOURCE:START:LENGTH ...   Each part gets its own slot between two silences, so a codec
+# delay cannot cut into it. Slot lengths are rounded up to 10 ms and written to sources.json.
+slots(){
+  local name=$1 gain=$2 bitrate=$3 filters=$4; shift 4
+  : > "$TMP/$name.f32"; local list="" at=0 i=0
+  for part in "$@"; do
+    IFS=: read -r source start length <<<"$part"
+    ff -i "$SRC/$source" -af "aresample=$RATE,atrim=start=$start:duration=$length,asetpts=PTS-STARTPTS,$filters,afade=t=in:d=0.004,afade=t=out:st=$(python3 -c "print(round($length-.02,4))"):d=0.02,volume=${gain}dB" -ac 1 -ar $RATE -f f32le "$TMP/part.f32"
+    python3 -I - "$TMP/part.f32" "$TMP/$name.f32" "$RATE" "$SLOT_SILENCE" "$TMP/slot" <<'PYSLOT'
+import sys,math
+data=open(sys.argv[1],"rb").read();rate=int(sys.argv[3]);quiet=int(float(sys.argv[4])*rate)
+n=len(data)//4;total=math.ceil((n+2*quiet)/(rate/100))*rate//100
+open(sys.argv[2],"ab").write(b"\0"*4*quiet+data+b"\0"*4*(total-n-quiet));open(sys.argv[5],"w").write("%.6f"%(total/rate))
+PYSLOT
+    list+="${list:+,}[$at,$(cat "$TMP/slot")]"; at=$(python3 -c "print(round($at+$(cat "$TMP/slot"),6))"); i=$((i+1))
+  done
+  ff -f f32le -ar $RATE -ac 1 -i "$TMP/$name.f32" -c:a libmp3lame -b:a $bitrate -flags:a +bitexact -map_metadata -1 "$OUT/$name.mp3"
+  local first="${1%%:*}"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name.mp3" "$first" slots "$list" "parts (source:start:seconds) $*; $filters; ${gain} dB; $SLOT_SILENCE s of silence on both sides of each part; MP3 $bitrate mono" "$*" >> "$TMP/rows.tsv"
+}
+SLOT_SILENCE=0.06
+
 #    name     source                     start fade period curve gain  filters
 loop avionics SASA/A320_cabin.wav        2205  3307 86400  tri   3     "highpass=f=45"
 loop aircond  SASA/A320_aircond.wav      4410  6615 75000  qsin  0     "highpass=f=70,highpass=f=70"
 loop apu      SASA/x320_apu.wav          4410  4410 60000  tri   -3    "highpass=f=45,lowpass=f=2600:p=1"
 
-# Engines: the archive has CFM56 recordings, not the LEAP-1A of the A320neo.
-loop engine-inside  SASA/CFM56B/cockpit/cfm-idle.wav  2205  8820 110250 qsin  -1  "highpass=f=30,lowpass=f=5000:p=1"
-loop engine-outside SASA/CFM56B/external/cfm-idle.wav 2205  6615 130095 qsin  -1  "highpass=f=30"
-loop starter        SASA/CFM56B/start/A320_cockpit_starter.wav 44100 11025 99225 qsin 14 "highpass=f=30,lowpass=f=3000:p=1"
-loop flaps          SASA/A320_flapmotor.wav           4410  6615 77175  qsin  -3  "highpass=f=45"
-# Four strokes of the power transfer unit, cut in the pauses between two strokes.
-loop ptu            Hydraulic/airbus_ptu.wav          25346 600  28652  tri   9   "highpass=f=60"
+# Engines: the archive has CFM56 recordings, not the LEAP-1A of the A320neo. The steady tones, which give the CFM56 away,
+# are cut out; only the broadband noise is kept. The tones for the LEAP-1A are synthesised in the browser.
+cut(){ local out="" f w g p; for p in "$@"; do IFS=: read -r f w g <<<"$p"; out+=",equalizer=f=$f:width_type=h:width=$w:g=-$g"; done; echo "${out#,}"; } # FREQUENCY:WIDTH_HZ:DB
+INSIDE_TONES="$(cut 69.3:8:12 131.9:10:18 264.5:12:24 390.3:12:12 528.2:14:10 818.3:14:8 2160.7:24:9 3173.5:24:11 3661:24:7 3961:24:9 4075.2:30:13 4102:24:9 4225.2:30:13 4489.7:24:22 4753.5:22:15)"
+OUTSIDE_TONES="$(cut 131.9:10:7 148:10:8 220:14:21 295.4:12:16 339.8:12:15 2087.4:20:8 4251.5:24:7 5610.5:26:21 6284:44:15 6937:30:9 7083.1:36:12 7352.9:24:5 7828.7:24:7)"
+if before idle-inside; then INSIDE_GAIN=-1 INSIDE_TONES=""; else INSIDE_GAIN=0 INSIDE_TONES+=","; fi
+if before idle-outside; then OUTSIDE_TONES=""; else OUTSIDE_TONES+=","; fi
+loop engine-inside  SASA/CFM56B/cockpit/cfm-idle.wav  2205  8820 110250 qsin  $INSIDE_GAIN  "${INSIDE_TONES}highpass=f=30,lowpass=f=5000:p=1"
+loop engine-outside SASA/CFM56B/external/cfm-idle.wav 2205  6615 130095 qsin  -1 "${OUTSIDE_TONES}highpass=f=30"
+if before starter; then loop starter SASA/CFM56B/start/A320_cockpit_starter.wav 44100 11025 99225 qsin 14 "highpass=f=30,lowpass=f=3000:p=1"; fi
+loop flaps          SASA/A320_flapmotor.wav           4410  6615 77175  qsin  -3 "highpass=f=45"
+if ! before pump; then loop pump Hydraulic/yellowHydPump.wav 1102  6615 40000  tri   -4 "highpass=f=60"; fi
+# Power transfer unit: its start, and the only three strokes of the take that are not copies of each other.
+# Before: four strokes, cut in the pauses between two of them.
+if before ptu; then loop ptu Hydraulic/airbus_ptu.wav 25346 600 28652 tri 9 "highpass=f=60"
+else slots ptu 6 56k "highpass=f=60" Hydraulic/airbus_ptu.wav:0.13:0.31 Hydraulic/airbus_ptu.wav:0.44:0.31 Hydraulic/airbus_ptu.wav:0.76:0.35 Hydraulic/airbus_ptu_on.wav:0:0.93; fi
 
 #    name     source                     start  len   fade  rate  gain
-shot button   Cockpit/pushbutton.wav     0.039  0.090 0.030 44100 2
+if before button; then shot button Cockpit/pushbutton.wav 0.039 0.090 0.030 44100 2
+else
+  shot button   Cockpit/pushbutton.wav   0.034  0.050 0.020 44100 2
+  shot button2  Cockpit/button2.wav      0.338  0.055 0.020 44100 -2
+fi
 shot fcu      Cockpit/button3.wav        0.003  0.036 0.010 44100 -4
-shot switch   Cockpit/switch.wav         0.017  0.100 0.030 48000 -5
+if before switch; then shot switch Cockpit/switch.wav 0.017 0.100 0.030 48000 -5
+else shot switch Cockpit/switch.wav      0.013  0.070 0.030 44100 -5; fi
 shot knob     Cockpit/knob.wav           0      0.0206 0.006 44100 -6
-shot lever    Cockpit/detenta.wav        0.024  0.078 0.020 44100 -5
-shot relay    Cockpit/relay-external.wav 0.058  0.349 0.040 48000 -4
+if before thrust; then shot lever Cockpit/detenta.wav 0.024 0.078 0.020 44100 -5
+else HIGHPASS=80 shot lever Cockpit/detenta.wav 0.020 0.060 0.020 44100 -5; fi
+if ! before flaplever; then shot flaplever SASA/A320_flaplever.wav 0.115 0.135 0.030 22050 0; fi
+if before relay; then shot relay Cockpit/relay-external.wav 0.058 0.349 0.040 48000 -4
+else
+  shot relay  Cockpit/relay-external.wav 0.046  0.355 0.040 16000 -4
+  shot relay-battery Cockpit/relay-battery.wav 0 0.120 0.030 16000 2
+fi
 shot chime    Cockpit/cabin-chime.wav    0      1.075 0.060 22050 0 mp3
 
 cp "$TMP/$ROOT/LICENSE" "$OUT/LICENSE.txt"
@@ -101,36 +151,46 @@ level-adjusted, cross-faded into loops and re-encoded. sources.json lists, for e
 file, the upstream path, both SHA-256 values and the exact edits.
 
 Corresponding source: the unmodified WAVs are in ../../assets/a320/flightgear-source.tar.gz
-under $ROOT/Sounds/, and scripts/build-audio.sh in this project's repository rebuilds
-every file here from that archive.
+and ../../assets/a320/flightgear-audio-source.tar.gz, under $ROOT/Sounds/ in both,
+and scripts/build-audio.sh in this project's repository rebuilds every file here from them.
 
-The engine recordings (engine-inside, engine-outside, starter) are of a CFM56 engine, as in the
-upstream project. The application shows an A320neo with LEAP-1A engines, which sound different.
-Levels, and the change of pitch while an engine speeds up or slows down, are our own (illustrative).
+The engine recordings (engine-inside, engine-outside) are of a CFM56 engine, as in the
+upstream project. The application shows an A320neo with LEAP-1A engines, which sound different. The strongest
+steady tones of the CFM56 have been cut out, so that these two files are used as background noise only.
+The tones of the LEAP-1A are SYNTHESISED, not recorded: their frequencies are calculated from the type
+certificate data (N1 100 % = 3856 rpm, N2 100 % = 16645 rpm) and 18 fan blades; their levels are our own guess.
+The aircraft, engine and microphone position of every upstream recording are otherwise unknown; none of them is
+claimed to be an A320neo. "pump" is one recording used for both the yellow and the blue electric pump.
+Levels, and the change of pitch while a machine speeds up or slows down, are our own (illustrative).
 
 Only samples used by the application are distributed here. The master-warning recording is left out
-because that system is not simulated. Wind, rain, distant apron noise, the electric hydraulic pumps and
-the ground power unit are not recorded: src/audio-synth.mjs synthesises them.
+because that system is not simulated. Wind, rain, distant apron noise, the ground power unit, the airflow of the
+air conditioning, the engine and starter tones, the light-off, the APU starter and the sliding of a lever are not
+recorded: src/audio-synth.mjs and src/audio-beds.mjs synthesise them.
 The project does not imply endorsement by Airbus or FlightGear.
 NOTICE
+[[ -z "$PUT_BACK" ]] || printf '\nThese items are as they were in an earlier version, unlike what is said above: %s\n' "$PUT_BACK"
 } > "$OUT/NOTICE.txt"
 
-python3 -I - "$TMP" "$OUT" "$SRC" "$RATE" "$PAD" "$ARCHIVE" <<'PY'
+python3 -I - "$TMP" "$OUT" "$SRC" "$RATE" "$PAD" "$ARCHIVE" "$EXTRA" <<'PY'
 import sys,json,hashlib,os
-tmp,out,src,rate,pad,archive=sys.argv[1:]
+tmp,out,src,rate,pad,archive,extra=sys.argv[1:]
 rate,pad=int(rate),int(pad)
 sha=lambda p:hashlib.sha256(open(p,"rb").read()).hexdigest()
 files={}
 for row in open(tmp+"/rows.tsv"):
-    name,source,kind,period,edits=row.rstrip("\n").split("\t")
+    name,source,kind,period,edits,*more=row.rstrip("\n").split("\t")
     entry={"source":"Sounds/"+source,"sourceSha256":sha(os.path.join(src,source)),"sha256":sha(os.path.join(out,name)),
            "bytes":os.path.getsize(os.path.join(out,name)),"kind":kind,"edits":edits}
     if kind=="loop":
         entry["loopStart"]=round(pad/rate,6);entry["loopEnd"]=round((pad+int(period))/rate,6)
+    if kind=="slots":
+        entry["slots"]=json.loads("["+period+"]")
+        entry["otherSources"]={"Sounds/"+p:sha(os.path.join(src,p)) for p in sorted({m.split(":")[0] for m in more[0].split()}-{source})}
     files[name]=entry
 data={"licence":"GPL-2.0-only","upstream":"https://github.com/legoboyvdlp/A320-family",
       "revision":open(tmp+"/vendor/flightgear-a320/REVISION").read().strip(),
-      "correspondingSource":archive,"builtBy":"scripts/build-audio.sh",
+      "correspondingSource":archive,"moreCorrespondingSource":extra,"builtBy":"scripts/build-audio.sh",
       "totalBytes":sum(f["bytes"] for f in files.values()),"files":files}
 json.dump(data,open(out+"/sources.json","w"),indent=1);open(out+"/sources.json","a").write("\n")
 print("audio:",len(files),"files,",data["totalBytes"],"bytes")

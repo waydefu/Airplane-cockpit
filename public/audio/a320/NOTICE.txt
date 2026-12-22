@@ -25,14 +25,20 @@ level-adjusted, cross-faded into loops and re-encoded. sources.json lists, for e
 file, the upstream path, both SHA-256 values and the exact edits.
 
 Corresponding source: the unmodified WAVs are in ../../assets/a320/flightgear-source.tar.gz
-under vendor/flightgear-a320/Sounds/, and scripts/build-audio.sh in this project's repository rebuilds
-every file here from that archive.
+and ../../assets/a320/flightgear-audio-source.tar.gz, under vendor/flightgear-a320/Sounds/ in both,
+and scripts/build-audio.sh in this project's repository rebuilds every file here from them.
 
-The engine recordings (engine-inside, engine-outside, starter) are of a CFM56 engine, as in the
-upstream project. The application shows an A320neo with LEAP-1A engines, which sound different.
-Levels, and the change of pitch while an engine speeds up or slows down, are our own (illustrative).
+The engine recordings (engine-inside, engine-outside) are of a CFM56 engine, as in the
+upstream project. The application shows an A320neo with LEAP-1A engines, which sound different. The strongest
+steady tones of the CFM56 have been cut out, so that these two files are used as background noise only.
+The tones of the LEAP-1A are SYNTHESISED, not recorded: their frequencies are calculated from the type
+certificate data (N1 100 % = 3856 rpm, N2 100 % = 16645 rpm) and 18 fan blades; their levels are our own guess.
+The aircraft, engine and microphone position of every upstream recording are otherwise unknown; none of them is
+claimed to be an A320neo. "pump" is one recording used for both the yellow and the blue electric pump.
+Levels, and the change of pitch while a machine speeds up or slows down, are our own (illustrative).
 
 Only samples used by the application are distributed here. The master-warning recording is left out
-because that system is not simulated. Wind, rain, distant apron noise, the electric hydraulic pumps and
-the ground power unit are not recorded: src/audio-synth.mjs synthesises them.
+because that system is not simulated. Wind, rain, distant apron noise, the ground power unit, the airflow of the
+air conditioning, the engine and starter tones, the light-off, the APU starter and the sliding of a lever are not
+recorded: src/audio-synth.mjs and src/audio-beds.mjs synthesise them.
 The project does not imply endorsement by Airbus or FlightGear.
