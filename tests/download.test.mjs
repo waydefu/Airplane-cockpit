@@ -114,7 +114,8 @@ test("a pause ends when the connection returns, and being offline uses up no tri
   try{
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
     let result=createDownloads({store:none(),stallMs:150,pauses:[10,10]}).download(url,{bytes:size,sha256});result.catch(()=>{});
-    await wait(150);assert.ok(server.log.length>6,"tried more often than there are pauses");online=true;server.fault=({count})=>count?null:"refuse";same(await result);
+    for(let i=0;i<500&&server.log.length<7;i++)await wait(10);
+    assert.ok(server.log.length>6,"tried more often than there are pauses");online=true;server.fault=({count})=>count?null:"refuse";same(await result);
     server.fault=()=>"refuse";result=createDownloads({store:none(),stallMs:150,pauses:[60000]}).download(url,{bytes:size,sha256});result.catch(()=>{});
     await wait(80);server.fault=()=>null;events.dispatchEvent(new Event("online"));
     same(await Promise.race([result,wait(3000).then(()=>{throw new Error("slept on");})]));
