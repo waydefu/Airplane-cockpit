@@ -161,11 +161,14 @@
 這些模組已有測試，但還沒有接到網頁：沒有任何頁面程式匯入它們，所以也不會下載。接上時：
 
 1. 在狀態加入 `motion: initialMotion()` 與 `departure: initialDeparture()`。只有 `motion-logic.mjs` 可以寫 `state.motion`；FCU 的目標值不得進入它。
-2. 移動時由 `clock-logic.mjs` 的 `passFrame()` 推進時間：`motion` 步驟呼叫 `advanceMotion()`（回傳要喊的話），`system` 步驟呼叫 `advance()` 與 `advanceDeparture()`。寫法見 `tests/motion-kit.mjs`。同一時間不可再用原本每 250 ms 的計時。
+2. 移動時由 `clock-logic.mjs` 的 `passFrame()` 推進時間：`motion` 步驟呼叫 `advanceMotion()`（回傳要喊的話），`system` 步驟呼叫 `advance()` 與 `advanceDeparture()`。寫法見 `tests/motion-kit.mjs`。同一時間不可再用原本每 250 ms 的計時。`timeStops()` 為真時（在空中結束）要暫停時鐘，否則引擎會繼續耗油；按「再起飛一次」或「回到停機位」後再放行。
 3. `state.motion` 的 `u`、`v` 是兩組主輪中間的位置，座標定義在 `airport-logic.mjs`；`NOTES` 的三句說明要顯示給使用者。
-4. 飛機不在停機位時（`onStand()` 為否），要停用呼叫地勤車輛。
+4. 按下後推後，就不能再呼叫地勤車輛、接電源線或開門：先問 `standRefusal()`，有理由就停用並顯示理由。`onStand()` 不夠，因為等待許可與接拖車時它仍為真。規則本身也會把闖入的車輛請走，或讓拖車停下並由 `towStop()` 說明原因；`openNeeds()` 列出目前在等什麼。
 5. `engine-logic.mjs` 的慢車會把 EGT 拉回 520 °C；`engine-power-logic.mjs` 沒有計算慢車以上的 EGT，顯示起飛推力前要先補上。
 6. 路線表第一次使用時計算一次，請在按下按鈕前先呼叫 `towGoal()`。
+7. 後推時啟動引擎：由拖車固定飛機，停留煞車必須放開。`start-checks-logic.mjs` 的停留煞車那一項要改成 `s.parkingBrake || heldByTractor(s)`，否則引導會要使用者設定煞車，拖車就停住。
+8. 起飛示範中，停留煞車、減速板與襟翼手柄由示範程式操作（`HELD_CONTROLS`）。移動任何控制器前先問 `heldText()`，有文字就不移動並顯示它。規則每一步都會把這三項放回，所以畫面與動作不會不一致。ENG MASTER 不在其中：關掉它就是引擎失效。
+9. `timing-logic.mjs` 合併後，這裡的秒數要改讀 `TIMES`，不可留兩份：`motion-logic.mjs` 的 `GEAR_SECONDS` 是 `gearRetract`；`departure-logic.mjs` 的 `COUPLE_SECONDS` 是 `towArrive` 加 `towPrepare`，`UNCOUPLE_SECONDS` 是 `towDisconnect`。參考資料的代號在該文件是 R12，這裡是 M2，同一份論文，合併時留一個。
 
 ## 重建素材
 
