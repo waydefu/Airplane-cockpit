@@ -12,6 +12,8 @@ import {advanceFuel} from "./fuel-logic.mjs";
 import {advanceGround, groundBusy, initialGround, requestDoor, requestService as callService} from "./ground-logic.mjs";
 import {advanceHydraulics, hydraulicsChanging} from "./hydraulic-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
+import {advanceStandby, initialStandby, isisStarting, settleStandby} from "./standby-logic.mjs";
+import {initialTablet, touchTablet} from "./tablet-rules-logic.mjs";
 import {controlById} from "./controls.mjs";
 
 export {hasAc, hasDc} from "./electrical-logic.mjs";
@@ -63,6 +65,7 @@ export function initialState() {
     speed: 250, heading: 0, altitude: 1000, // FCU targets: kt, degrees, ft
     sdPage: "",                      // page chosen with an ECAM key; "" is automatic
     ground: initialGround(),
+    standby: initialStandby(), tablet: initialTablet(),
     sweep: {},                       // which way a plain tap moves a control with several positions
     last: "冷艙已就緒，請依序接通電源"
   };
@@ -75,6 +78,7 @@ const join = (first, second) => first && second ? first + SEPARATOR + second : f
 function settle(s) {
   const told = join(settleElectrical(s), settleApu(s));
   settleFcu(s);
+  settleStandby(s);
   return told;
 }
 function finish(s, message) {
@@ -99,6 +103,8 @@ export function selectPosition(s, id, index) {
 export const requestService = (s, id) => finish(s, callService(s, id));
 /** Opens or closes a door from outside. */
 export const operateDoor = (s, id) => finish(s, requestDoor(s, id));
+/** Something was touched on the glass of a tablet, see tablet-rules-logic.mjs. */
+export const operateTablet = (s, touch) => finish(s, touchTablet(s, touch));
 
 /** One small step of every system. Suppliers come before consumers. */
 function step(s, seconds, tell) {
@@ -111,6 +117,7 @@ function step(s, seconds, tell) {
   tell(advanceDoors(s, seconds));
   tell(advanceGround(s, seconds));
   advanceFuel(s, seconds);
+  advanceStandby(s, seconds);
   tell(settle(s));
 }
 
@@ -128,7 +135,7 @@ export function advance(s, seconds) {
 /** True while anything changes by itself, so time has to be advanced. */
 export function needsTick(s) {
   return s.apuStarting || apuSpoolingDown(s) || bleedChanging(s) || engineChanging(s, 0) || engineChanging(s, 1) ||
-    hydraulicsChanging(s) || flightControlsChanging(s) || doorsChanging(s) || groundBusy(s);
+    hydraulicsChanging(s) || flightControlsChanging(s) || doorsChanging(s) || groundBusy(s) || isisStarting(s);
 }
 
 function apuReadout(s) {

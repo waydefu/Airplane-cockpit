@@ -2,7 +2,7 @@
 import {readDirection,writeDirection,angleBetween} from "./look-logic.mjs";
 // The views from the seats and close to the panels; those from outside are in views-outside.mjs. Eye position p and
 // look-at target t in the aircraft's own frame (metres, +x aft, +y up, +z to the captain's side), vertical field of view
-// f in degrees. The eye must be inside the flight deck with room to turn the head all the way round: the interface never
+// f in degrees, and `across`: a horizontal field that must fit as well, for something to be read on a narrow picture. The eye must be inside the flight deck with room to turn the head all the way round: the interface never
 // moves it from there. `title` is the button text and `area` its place in the picker (styles.css .map).
 export const views=Object.freeze({
   overhead:{title:"頂部面板",area:"oh",p:[.82,.10,0],t:[.35,1.07,0],f:76},
@@ -15,15 +15,18 @@ export const views=Object.freeze({
   pedestal:{title:"中央操縱台",area:"pd",p:[.36,.51,.11],t:[-.14,-.10,0],f:64},
   firstOfficer:{title:"副駕駛席",area:"fo",p:[.24,.62,-.52],t:[-.55,.30,-.35],f:76},
   aftPedestal:{title:"操縱台後段",area:"af",p:[.34,.42,0],t:[.09,-.12,0],f:58},
+  tablet:{title:"左平板",area:"tl",p:[.192,.426,.534],t:[-.078,.333,.92],f:28,across:36},
+  tabletRight:{title:"右平板",area:"tr",p:[.192,.426,-.534],t:[-.078,.333,-.92],f:28,across:36},
   overview:{title:"全景",area:"ov",p:[.91,.64,.06],t:[-.3,.44,0],f:86}
 });
 // A pose is nine numbers: position xyz, look-at target xyz, vertical field of view, and how many CSS pixels the
 // picture is shifted left and up to stay centred in the part of the canvas the interface leaves free.
 export const POSE_SIZE=9;
-/** Takes the id of a view in the table above, or a view. */
-export function writePose(out,view){
+/** Takes the id of a view in the table above, or a view. aspect: width by height of the picture. */
+export function writePose(out,view,aspect=0){
   const v=view.p?view:views[view]||views.captain;
   out[0]=v.p[0];out[1]=v.p[1];out[2]=v.p[2];out[3]=v.t[0];out[4]=v.t[1];out[5]=v.t[2];out[6]=v.f;
+  if(v.across&&aspect)out[6]=Math.max(v.f,Math.atan(Math.tan(v.across*Math.PI/360)/aspect)*360/Math.PI);
   return out;
 }
 export const TRANSITION_MS=280;

@@ -58,7 +58,7 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange}
     showInside(id,{instant=false}={}){
       if(!transition.active)stop();
       const cut=outsideView!==null;outsideView=null;choose();
-      writePose(wanted,id);moveTo(instant||cut);
+      writePose(wanted,id,width/height);moveTo(instant||cut);
     },
     showOutside(id){
       if(!transition.active)stop();

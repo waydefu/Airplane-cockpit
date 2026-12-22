@@ -31,6 +31,12 @@ export function hasDc(s) {
   return s.batteries.some(Boolean) || hasAc(s);
 }
 
+/**
+ * Volts at the terminals of battery `i`, whatever its button says. 示意: 28 while a transformer charges it, less when it
+ * has to feed the aircraft on its own. The normal range of the real windows is 25 to 31 V, see REFERENCES.
+ */
+export const batteryVolts = (s, i) => !s.batteries[i] ? 25.9 : hasAc(s) ? 28 : 25.4;
+
 export function toggleBattery(s, index) {
   s.batteries[index] = !s.batteries[index];
   return "BAT " + (index + 1) + " → " + (s.batteries[index] ? "AUTO" : "OFF");
