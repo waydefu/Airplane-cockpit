@@ -28,8 +28,11 @@ export const ROLES=freeze({
   captain:{voice:"captain",label:"示範・機長",sound:"flightDeck"},
   firstOfficer:{voice:"firstOfficer",label:"示範・副機長",sound:"flightDeck"}
 });
-/** What the way to the listener does to a voice: the cabin loudspeakers are heard through the open cockpit door. */
-export const SOUND=freeze({radio:null,cabin:{type:"lowpass",frequency:2600,gain:.5},flightDeck:{type:"highpass",frequency:90,gain:1}});
+/**
+ * What the way to the listener does to a voice: the cabin loudspeakers are heard through the open cockpit door, duller but
+ * as loud as the pilots. Measured as mixed, 400 to 2600 Hz: cabin -26 to -28 LUFS, captain -26 to -28, avionics and air -37.
+ */
+export const SOUND=freeze({radio:null,cabin:{type:"lowpass",frequency:2600,gain:1},flightDeck:{type:"highpass",frequency:90,gain:1}});
 
 export const PIECES=freeze([...RADIO_PIECES,...CABIN_PIECES].map(piece=>({...piece,
   lines:piece.lines.map((line,i)=>({...line,id:piece.id+"-"+(i+1),cues:line.cues.map(([en,zh])=>({en,zh}))}))})));

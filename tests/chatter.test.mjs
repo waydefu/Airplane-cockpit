@@ -117,7 +117,7 @@ test("a reply takes a believable time, mostly short; only long silences are expl
 });
 test("everything that needs attention keeps it quiet, and says so in one sentence",()=>{
   assert.equal(blockedBy(free),"");assert.match(statusText(free),/自己來一段/);
-  for(const change of [{mode:"off"},{saveData:true},{visible:false},{audio:false},{loading:true},{playing:true},{inside:false},{power:false},{parked:false},{starting:true},{warning:true},{guideStep:true}]){
+  for(const change of [{mode:"off"},{saveData:true},{visible:false},{audio:false},{loading:true},{playing:true},{inside:false},{power:false},{parked:false},{starting:true},{warning:true},{guideStep:true},{again:true}]){
     const why=blockedBy({...free,...change});assert.notEqual(why,"",JSON.stringify(change));assert.match(reasonText(why),/。$/);assert.equal(statusText({...free,...change}),reasonText(why));
   }
   // What ends a piece that is playing. The user's own press outranks the comfort rules, not a warning.
@@ -170,6 +170,18 @@ test("choices, needs, what was heard before, and the quiet after a block",()=>{
   const rest=createChooser({pieces:PIECES,heard:[...PIECES.slice(1).map(p=>p.id),"gone"],random:()=>0});
   assert.ok(!rest.heard.includes("gone"));assert.equal(rest.now(free).id,PIECES[0].id);
 });
+test("cabin crew speak only before the engines run, while the cockpit door may be open",()=>{
+  const crew=cabin.filter(p=>p.lines.some(l=>ROLES[l.role].sound==="cabin"));assert.equal(crew.length,4);
+  for(const p of crew)assert.ok(p.needs?.includes("engineOff"),p.id);
+  assert.ok(SOUND.cabin.gain>=SOUND.flightDeck.gain,"not quieter than the pilots");
+});
+test("a piece that is the only one left to fit does not come over and over by itself",()=>{
+  const running={...free,doorOpen:false,engineOff:false,mode:"cabin"},c=createChooser({pieces:PIECES,random:()=>0});
+  assert.equal(c.again(running),false);const first=c.now(running);assert.equal(first.id,"c-turtle-plane");
+  assert.equal(c.again(running),true);assert.equal(c.again({...running,mode:"all"}),false);assert.equal(c.again({...running,engineOff:true}),false);
+  const f={...running,again:true};assert.equal(c.tick(3600,f),null);assert.match(statusText(f),/不會自己重播/);
+  assert.equal(endedBy(f,false),"","it does not end the piece itself");assert.equal(c.now(f),first,"the button still plays it");
+});
 test("the setting is validated and old settings still load",()=>{
   assert.equal(DEFAULTS.chatter,"all");for(const mode of Object.keys(MODES))assert.equal(sanitize({chatter:mode}).chatter,mode);
   assert.equal(sanitize({chatter:"loud"}).chatter,"all");
@@ -191,7 +203,7 @@ test("every piece plays to its end, with its label on every subtitle",async()=>{
   }
 });
 test("announcements come through the open door, the pilots' own a little thinner, radio untouched; nothing stays connected",async()=>{
-  const expected={"c-boarding":["lowpass",2600,.5],"c-captain":["highpass",90,1]};
+  const expected={"c-boarding":["lowpass",2600,1],"c-captain":["highpass",90,1]};
   for(const [id,[type,frequency,gain]] of Object.entries(expected)){
     const piece=PIECES.find(p=>p.id===id),{atc:player,log,bus,advance}=bench();
     player.play(piece,set(piece,{intro:()=>2}));await advance(2.5);

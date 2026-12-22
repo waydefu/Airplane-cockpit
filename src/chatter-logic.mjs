@@ -35,7 +35,8 @@ const BLOCKS=[
   ["moving",f=>!f.parked,"飛機離開停機位後不播放。"],
   ["attention",f=>f.starting||f.warning,"啟動 APU、引擎或有警告時不播放。"],
   ["loading",f=>f.loading,"其他檔案下載完才會開始。"],
-  ["playing",f=>f.playing,"播放中。"]
+  ["playing",f=>f.playing,"播放中。"],
+  ["again",f=>f.again,"目前適合的只有剛才那一段，不會自己重播。"]
 ];
 const found=(facts,names)=>BLOCKS.find(([name,test])=>(!names||names.includes(name))&&test(facts));
 /** Why nothing may start by itself now, or "". */
@@ -86,6 +87,8 @@ export function createChooser({pieces,heard=[],random=Math.random}){
     },
     /** For the button: the same choice without waiting. */
     now:f=>take(f.mode==="off"?{...f,mode:"all"}:f),
+    /** Only the piece that came last fits these facts, so by itself it would be heard over and over. */
+    again:f=>{const possible=pieces.filter(p=>fits(p,f));return possible.length===1&&possible[0]===recent[0];},
     get heard(){return [...known];}
   };
 }

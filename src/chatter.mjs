@@ -47,8 +47,9 @@ export function createChatter({holder,settings,save,player,getAudio,getFacts,not
 
   function facts(){
     const {state,...page}=getFacts(),audio=getAudio();
-    return {...page,...aircraftFacts(state),mode:settings.chatter,visible:!document.hidden,playing:!!player.playing,saveData:!!navigator.connection?.saveData,
+    const f={...page,...aircraftFacts(state),mode:settings.chatter,visible:!document.hidden,playing:!!player.playing,saveData:!!navigator.connection?.saveData,
       audio:audio?.ctx?.state==="running"&&!audio.muted&&settings.volume.master>0&&settings.volume.chatter>0};
+    return {...f,again:chooser.again(f)};
   }
 
   // ---- playing ----

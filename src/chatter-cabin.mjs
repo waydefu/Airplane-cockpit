@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Announcements of the crew, written for this project: Mandarin first, then short English. They fit an aircraft that
 // stands at the gate, copy no airline, and say nothing about the present state of this aircraft.
-// needs: facts that must be true before the piece may come by itself, see aircraftFacts() in chatter-logic.mjs.
+// needs: facts that must be true before the piece may come, see aircraftFacts() in chatter-logic.mjs. Cabin crew are heard
+// through the open cockpit door. By the time the engines run it is shut and locked, so their pieces need engineOff.
 // The spoken form of the Mandarin lines is in scripts/chatter-speech.mjs.
 
 /** wait: seconds of silence before the line, [least, most]. */
@@ -32,7 +33,7 @@ export const CABIN_PIECES=[
       ["This flight is for Kinmen.","本班機前往金門。"],
       ["If you were expecting Penghu, please tell us now, while it is still funny.","如果您要去的是澎湖，請趁現在還好笑的時候告訴我們。"]])
   ]),
-  piece({id:"c-powerbank",title:"行動電源今天休息",theme:"safety",
+  piece({id:"c-powerbank",title:"行動電源今天休息",theme:"safety",needs:["engineOff"],
     description:"行動電源的使用提醒。",
     note:"內容依據台灣自 2026 年 4 月起的規定（機上禁止使用行動電源或為它充電）；後半句是玩笑。規定若有變動，這段要下架重寫。",
     reference:"https://udn.com/news/story/7266/9428049"},[
@@ -42,7 +43,7 @@ export const CABIN_PIECES=[
     line("attendant",[.9,1.6],[
       ["Please keep your power bank with you. It must not be used or charged on board. Today, it has the day off.","行動電源請隨身攜帶，機上不能使用，也不能充電。它今天放假。"]])
   ]),
-  piece({id:"c-safety",title:"起飛前安全提醒",theme:"safety",
+  piece({id:"c-safety",title:"起飛前安全提醒",theme:"safety",needs:["engineOff"],
     description:"安全帶、椅背、緊急出口與禁菸。",
     note:"正常廣播。安全帶、椅背、緊急出口與禁菸依據航空器飛航作業管理規則第 45、107 條，用詞重新撰寫。只提醒起飛前要做的事，不表示本機即將起飛，也不代表安全帶燈號的狀態。",
     reference:"https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=K0090041"},[
