@@ -6,15 +6,15 @@ check cockpit.glb b9f584c21f00fba72e31aeb08a2a521fd44c14a7
 check cockpit-manifest.json e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3
 check flightgear-source.tar.gz d327b3b21c7d6ccbe7f50bf3fcf292f1d897260a
 check LICENSE.txt 23cb790338e191e29205d6f4123882c0583ef8eb
-check NOTICE.txt 47ffd01436e0fbc35b818aea9eb324a27916039c
+check NOTICE.txt 08dd1fa47a208bae8dee49b311de9eb14651d2d2
 # Built from the files above by scripts/optimize-assets.mjs; rebuild and review before changing these.
-check cockpit.opt.glb 50511ac2fa48d6634d6d4c8c4434c1849ad53fa6
-check cockpit.opt.json e2fcfdb1f23273aabf947e88e10540b3bc406476
+check cockpit.opt.glb 4251308e474551f764b76b641f85dd7e88fc18fd
+check cockpit.opt.json fbb0547a47803ed870c1bb6d89d800d566e07d9a
 # Baked from the optimized model by scripts/bake-surface.mjs and scripts/build-surface-detail.mjs.
-check cockpit.surface.bin 79088943a11004e377e3ba36154af77673bd7037
-check cockpit.surface.json 39bf802d141b181aee5d1694547705bcd927c399
-check surface-detail.bin.gz 2e5f9ca484cca7b4a2c1b7eb607fd20d89cd7ce7
-check surface-detail.json a852fa0d9810c5d8972eb295ca2a5ce4de9cff72
+check cockpit.surface.bin 595a3ea964165b13193f6aa3f3a960113704a9bf
+check cockpit.surface.json b8ad6608edd1b2e6b0b90a05d318322ae5f807c6
+check surface-detail.bin.gz bc5b9d7edc2b8ea9796a6df111a3271cdcc89fb5
+check surface-detail.json 0ca83206b907c7dc56ffc714eab28249899cf365
 # The aircraft from outside, made from the archive above by scripts/build-aircraft.mjs; ground equipment is our own work.
 check ../aircraft/aircraft.glb 25bbd77dccf42e8cc79ea271eb91a05e59c190f1
 check ../aircraft/aircraft.json ce727d68d4de8964d9760b04078613969802ea0b

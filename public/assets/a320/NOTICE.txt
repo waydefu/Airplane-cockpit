@@ -46,6 +46,10 @@ version 2. `cockpit.glb` itself is unchanged. The changes are:
   the breaker wall behind the seats. Positions, normals and texture coordinates are quantized.
 - 355 concave polygons that the glTF conversion had split wrongly are triangulated again from
   the same corners. This uncovers buttons and switch wells that were hidden, such as APU MASTER SW.
+- The label above the two left wing fuel pumps reads "L TK PUMPS". Upstream prints "R TK PUMPS"
+  above both groups. The letter is copied from the label "L XFR" in the same texture, fd_glare.png.
+- Twelve small triangles in the slot between the centre window post and the overhead lining
+  use a black spot of their texture and a normal that points down, so that no bright slit shows there.
 - Parts that upstream shows only with the head-up display option or with IAE engines, and two
   duplicate screens, are left out. Fully transparent triangles are removed.
 - Fully opaque cut-out materials are marked opaque. Two-sided panels got real back faces.

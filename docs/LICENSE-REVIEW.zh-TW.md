@@ -41,7 +41,7 @@
 | cockpit-manifest.json | e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3 |
 | flightgear-source.tar.gz | d327b3b21c7d6ccbe7f50bf3fcf292f1d897260a |
 | LICENSE.txt | 23cb790338e191e29205d6f4123882c0583ef8eb |
-| NOTICE.txt | 47ffd01436e0fbc35b818aea9eb324a27916039c（本專案增補修改聲明後的現行版本） |
+| NOTICE.txt | 08dd1fa47a208bae8dee49b311de9eb14651d2d2（本專案增補修改聲明後的現行版本） |
 
 GitHub Actions 下載後先以 git hash-object 逐項比對，再提交到功能分支。模型需和授權全文、原始 AC3D 與貼圖、修改聲明及轉換腳本一起提供，符合 GPLv2 對對應來源的義務。網站提供同站來源下載連結。
 
