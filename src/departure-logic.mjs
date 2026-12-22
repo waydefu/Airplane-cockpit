@@ -10,7 +10,7 @@ import {hasAc} from "./electrical-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
 import {FLAP_DEGREES, SLAT_DEGREES, flapsInPlace, slatsInPlace} from "./flight-controls-logic.mjs";
-import {requestService} from "./ground-logic.mjs";
+import {crewAtStand, requestService} from "./ground-logic.mjs";
 import {arrivedAt, beginTakeoff, haltTow, initialMotion, placeOnRunway, stopTakeoff, towTo, underTow} from "./motion-logic.mjs";
 import {TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
 
@@ -25,6 +25,7 @@ export const NOTES = Object.freeze({
 
 // What is needed: open(s) says whether it is missing; text and control (with its position) say what the user can do about it.
 const need = (open, text, control, position) => Object.freeze({open, text, control, position});
+const cableAtNose = s => s.externalConnected || Boolean(s.ground.services.power);
 const NEEDS = {
   power: need(s => !hasAc(s) || s.externalPower && !s.apuAvailable && !engineRunning(s, 0) && !engineRunning(s, 1),
     "飛機還沒有自己的電力，請先啟動 APU", "APUMasterBtn"),
@@ -36,33 +37,41 @@ const NEEDS = {
   flaps: need(s => !TAKEOFF_FLAPS.includes(s.flapLever), "襟翼手柄不在起飛位置（1 到 3）", "FlapsLever", 1),
   flapsMoving: need(s => !flapsInPlace(s) || !slatsInPlace(s), "縫翼與襟翼還沒有到位", "FlapsLever"),
   speedBrake: need(s => s.speedBrakeLever !== 0 || s.spoilers.some(degrees => degrees > 0), "減速板還沒有收好", "SpdBrk", 0),
-  doors: need(s => !doorsClosed(s), "艙門還沒有全部關閉")
+  doors: need(s => !doorsClosed(s), "艙門還沒有全部關閉"),
+  cable: need(s => cableAtNose(s), "外部電源線還沒有拔除"),
+  crew: need(s => crewAtStand(s) !== "", "地勤車輛還在飛機旁"),
+  clearance: need(s => !s.ground.startClearance, "地勤還沒有確認引擎周圍淨空")
 };
 const TO_LEAVE = [NEEDS.power, NEEDS.external, ...NEEDS.irs, NEEDS.beacon];
 const TO_FLY = [...NEEDS.engines, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.doors, NEEDS.beacon];
+const CLEAR_STAND = [NEEDS.power, NEEDS.external, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.clearance];
 const missing = (s, list) => list.filter(item => item.open(s)).map(({text, control, position}) => ({text, control, position}));
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
 const COUPLE_SECONDS = 31 + 103, UNCOUPLE_SECONDS = 83; // tractor drives up and is coupled; is uncoupled and drives off
 const REVERSE_SECONDS = 5;                     // between pushing and pulling, 示意
 
+/** Asks for a clear stand, as often as somebody undoes it: a door or a vehicle ends the clearance, see ground-logic.mjs. */
+function askForClearStand(s) {
+  const {services, startClearance} = s.ground;
+  if (services.power && services.power.phase !== "leaving") requestService(s, "power");
+  if (!startClearance && !services.clearance) requestService(s, "clearance");
+}
+
 /**
  * One row for each stage. text: what is going on; seconds: how long it takes at least; enter(s): what happens at its
- * beginning; ready(s): whether the next stage may follow; needs: what the user has to see to first; radio: the exchange
- * that belongs to it; button: the stage waits for the user. moves: the tractor or the aircraft moves in it.
+ * beginning; during(s): what is seen to all the time; ready(s): whether the next stage may follow; needs: what it waits
+ * for, mostly the business of the user; radio: the exchange that belongs to it; button: the stage waits for the user;
+ * moves: the tractor or the aircraft moves in it.
  */
 export const STAGES = Object.freeze([
   {id: "parked", text: "停在 88 號停機位", button: "開始後推與牽引", needs: TO_LEAVE},
+  {id: "clearing", text: "地勤撤離車輛、關閉艙門、拔除電源線", during: askForClearStand, needs: CLEAR_STAND},
+  {id: "askPushback", text: "等待塔台許可後推", radio: "pushback", seconds: REPLY_SECONDS, during: askForClearStand, needs: CLEAR_STAND},
   {
-    id: "clearing", text: "地勤撤離車輛、關閉艙門、拔除電源線",
-    enter: s => {
-      if (s.ground.services.power) requestService(s, "power");
-      if (!s.ground.startClearance && !s.ground.services.clearance) requestService(s, "clearance");
-    },
-    ready: s => doorsClosed(s) && !s.ground.services.power && !s.externalConnected && s.ground.startClearance
+    id: "coupling", text: "拖車接上鼻輪，移開輪擋", seconds: COUPLE_SECONDS, during: askForClearStand, needs: CLEAR_STAND,
+    enter: s => {s.departure.tug = "coming";}
   },
-  {id: "askPushback", text: "等待塔台許可後推", radio: "pushback", seconds: REPLY_SECONDS},
-  {id: "coupling", text: "拖車接上鼻輪，移開輪擋", seconds: COUPLE_SECONDS, enter: s => {s.departure.tug = "coming";}},
   {
     id: "pushback", text: "後推中", moves: true,
     enter: s => {
@@ -98,13 +107,19 @@ export const STAGES = Object.freeze([
 ].map(Object.freeze));
 const indexOf = id => STAGES.findIndex(stage => stage.id === id);
 export const stageOf = s => STAGES[indexOf(s.departure.stage)];
-/** What the user still has to do before this stage can end: [{text, control, position}]. */
+/** What this stage still waits for: [{text, control, position}]; with a control if the user has to do it. */
 export const openNeeds = s => missing(s, stageOf(s).needs || []);
+/** "" or why no vehicle, no cable and no open door may come to the aircraft now. Whoever calls one has to ask here first. */
+export const standRefusal = s => s.departure.stage === "parked" ? "" : "飛機正要離開或已經離開停機位，不能再呼叫地勤或開門";
+/** The tractor holds the aircraft, with the parking brake released: that is how the engines are started in the push-back. */
+export const heldByTractor = s => s.departure.tug === "attached";
 
 function enter(s, id) {
   const stage = STAGES[indexOf(id)];
   Object.assign(s.departure, {stage: id, seconds: 0});
   stage.enter?.(s);
+  stage.during?.(s);
+  haltTow(s, towStop(s) !== "");
   return stage.text;
 }
 const following = stage => STAGES[indexOf(stage.id) + 1].id;
@@ -117,9 +132,9 @@ function press(s, id) {
   return open.length ? "還不能" + stage.button.replace("開始", "") + "：" + open[0].text : enter(s, following(stage));
 }
 export const startDeparture = s => press(s, "parked");
-/** `conditions` = {wet, ceiling in metres, weather}, all optional, see takeoffPlan(). */
+/** `conditions` = {wet, ceiling in metres}, both optional, see takeoffPlan(). */
 export function startTakeoff(s, conditions = {}) {
-  s.departure.conditions = conditions;
+  if (s.departure.stage === "lineUp") s.departure.conditions = {...conditions};
   return press(s, "lineUp");
 }
 /** Stops the tractor smoothly, or lets it go on. */
@@ -156,18 +171,25 @@ export function takeoffAgain(s) {
 export function towStop(s) {
   if (!["pushback", "towing", "liningUp"].includes(s.departure.stage)) return "";
   const door = DOOR_IDS.find(id => s.doors[id] > 0);
-  return door ? DOORS[door].name + "打開了，拖車停下" : s.parkingBrake ? "停留煞車已設定，拖車停下" : s.departure.stoppedByUser ? "拖車已停下，可以繼續或回到停機位" : "";
+  if (door) return DOORS[door].name + "打開了，拖車停下";
+  if (cableAtNose(s)) return "外部電源線還接著，拖車停下";
+  if (crewAtStand(s)) return crewAtStand(s) + "還在飛機旁，拖車停下";
+  return s.parkingBrake ? "停留煞車已設定，拖車停下" : s.departure.stoppedByUser ? "拖車已停下，可以繼續或回到停機位" : "";
 }
 
 /** Lets time pass in the steps of the systems. Returns the sentence that belongs to a new stage, or "". */
 export function advanceDeparture(s, seconds) {
   const d = s.departure, stage = stageOf(s);
   if (stage.button !== undefined) return "";
+  stage.during?.(s);
   haltTow(s, towStop(s) !== "");
   d.seconds += seconds;
   if (d.seconds < (stage.seconds || 0) || stage.ready && !stage.ready(s) || openNeeds(s).length) return "";
   return enter(s, following(stage));
 }
+
+/** The demonstration ended in the air: the picture stands still, and so must the clock, else the engines go on burning fuel. */
+export const timeStops = s => s.departure.stage === "over" && s.motion.phase === "ended";
 
 const TURNING = .07;                           // rad of the nose wheel
 /** The fastest time that is allowed now: only on the long way behind the tractor with both engines running, less in turns. */

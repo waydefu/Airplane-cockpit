@@ -2,7 +2,7 @@
 // The moving aircraft for several tests: the state with its two new parts, and time that passes as in the application.
 import {advance,operate,selectPosition} from "../src/sim.mjs";
 import {newClock,skip} from "../src/clock-logic.mjs";
-import {advanceDeparture,initialDeparture,startDeparture} from "../src/departure-logic.mjs";
+import {advanceDeparture,initialDeparture,startDeparture,timeStops} from "../src/departure-logic.mjs";
 import {selectFlaps} from "../src/flight-controls-logic.mjs";
 import {advanceMotion,beginTakeoff,initialMotion,placeOnRunway} from "../src/motion-logic.mjs";
 import {MASS_WITHOUT_FUEL,aircraftMass,takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
@@ -15,7 +15,7 @@ export function moving(s=withBothEngines()){
 }
 export const stepsOf=(flight,each=()=>{})=>({
   motion:seconds=>{flight.told.push(...advanceMotion(flight.s,seconds));each(flight.s);},
-  system:seconds=>{advance(flight.s,seconds);const text=advanceDeparture(flight.s,seconds);if(text)flight.told.push(text);}
+  system:seconds=>{advance(flight.s,seconds);const text=advanceDeparture(flight.s,seconds);if(text)flight.told.push(text);if(timeStops(flight.s))flight.clock.paused=true;}
 });
 /** Lets time pass until done(s); fails after `most` seconds. Returns the seconds. */
 export function until(flight,done,most,each){

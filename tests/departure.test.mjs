@@ -6,8 +6,10 @@ import {OUR_STAND} from "../src/airport-logic.mjs";
 import {parkedAt} from "../src/aircraft-size-logic.mjs";
 import {controlById} from "../src/controls.mjs";
 import {passFrame,skip} from "../src/clock-logic.mjs";
-import {NOTES,STAGES,advanceDeparture,fastestTime,initialDeparture,openNeeds,rejectTakeoff,returnToStand,startDeparture,startTakeoff,stageOf,takeoffAgain,toggleTow,towStop} from "../src/departure-logic.mjs";
+import {NOTES,STAGES,advanceDeparture,fastestTime,heldByTractor,initialDeparture,openNeeds,rejectTakeoff,returnToStand,standRefusal,startDeparture,startTakeoff,stageOf,takeoffAgain,timeStops,toggleTow,towStop} from "../src/departure-logic.mjs";
 import {arrivedAt,initialMotion,onStand,towGoal,towTo} from "../src/motion-logic.mjs";
+import {engineRunning} from "../src/engine-logic.mjs";
+import {openStartCheck} from "../src/start-checks-logic.mjs";
 import {initialState,operate,operateDoor,requestService,selectPosition} from "../src/sim.mjs";
 import {lineUp,atStage,moving,readyToLeave,stepsOf,until} from "./motion-kit.mjs";
 
@@ -27,8 +29,8 @@ test("the whole way: push-back, tow, line-up, take-off, again, and back to the s
   assert.equal(startTakeoff(s),"等待塔台許可起飛");
   until(flight,atStage("over"),300);
   assert.equal(s.motion.phase,"ended");assert.ok(s.motion.height>900);
-  const height=s.motion.height;wait(flight,5);assert.equal(s.motion.height,height,"the picture stands still");
-  takeoffAgain(s);
+  const atEnd=JSON.stringify(s);wait(flight,600);assert.equal(JSON.stringify(s),atEnd,"picture, engines and fuel stand still");
+  takeoffAgain(s);flight.clock.paused=false;
   assert.deepEqual([s.departure.stage,s.motion.height,s.flapLever,s.flaps,s.motion.gear,openNeeds(s).length],["lineUp",0,1,10,1,0]);
   startTakeoff(s);until(flight,s2=>s2.motion.height>100,200);
   returnToStand(s);
@@ -63,6 +65,58 @@ test("vehicles, open doors and the power cable are away before the tractor comes
   assert.match(openNeeds(s)[0].text,/2 號引擎/);
   wait(flight,60);
   assert.equal(s.departure.stage,"holding");assert.ok(arrivedAt(s,"hold")&&!arrivedAt(s,"lineUp"));
+});
+/** Ready to leave with the engines off and the APU running. */
+function readyWithoutEngines(){
+  const flight=readyToLeave(),{s}=flight;
+  operate(s,"Lcutoff");operate(s,"Rcutoff");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");wait(flight,130);
+  assert.deepEqual(openNeeds(s),[]);
+  return flight;
+}
+test("a door, the stairs or the cable that comes back only delays the departure, and it says what it waits for",()=>{
+  const disturb={
+    door:flight=>{operateDoor(flight.s,"L1");wait(flight,20);operateDoor(flight.s,"L1");},
+    openDoor:({s})=>operateDoor(s,"R1"),
+    stairs:({s})=>requestService(s,"stairs"),
+    stairsCancelled:flight=>{requestService(flight.s,"stairs");wait(flight,2);requestService(flight.s,"stairs");},
+    cable:({s})=>requestService(s,"power"),
+    fuelling:({s})=>requestService(s,"fuelling")
+  };
+  for(const [name,act] of Object.entries(disturb))for(const at of ["clearing","askPushback","coupling"]){
+    const flight=readyWithoutEngines(),{s}=flight,what=name+" while "+at;
+    startDeparture(s);until(flight,atStage(at),200);wait(flight,3);
+    assert.equal(s.departure.stage,at);
+    act(flight);
+    let silent=0;
+    until(flight,atStage("pushback"),500,()=>{if(s.departure.stage==="clearing"&&!openNeeds(s).length)silent+=.02;});
+    assert.ok(silent<=.5,what+": waits without a word for "+silent+" s");
+    // Never a move with the cable, a vehicle or an open door.
+    until(flight,atStage("reversing"),200,()=>{
+      if(s.motion.groundSpeed>0)assert.ok(!s.externalConnected&&!s.ground.services.power&&!s.ground.services.stairs&&!s.ground.services.fuelling&&Object.values(s.doors).every(d=>d===0),what);
+    });
+  }
+});
+test("whoever is called although the aircraft leaves makes the tractor stop at once",()=>{
+  for(const [id,text] of [["stairs",/登機梯還在飛機旁/],["power",/外部電源線還接著/]]){
+    const flight=readyWithoutEngines(),{s}=flight;assert.equal(standRefusal(s),"");
+    startDeparture(s);assert.match(standRefusal(s),/不能再呼叫/);
+    until(flight,atStage("pushback"),400);wait(flight,30);assert.ok(s.motion.groundSpeed>1);
+    const at=s.motion.way;requestService(s,id);wait(flight,8);
+    assert.match(towStop(s),text);assert.equal(s.motion.groundSpeed,0);assert.ok(s.motion.way-at<4,id+" rolls on for "+(s.motion.way-at)+" m");
+    requestService(s,id);until(flight,atStage("reversing"),400);assert.notEqual(standRefusal(s),"");
+  }
+});
+test("the engines are started during the push-back while the tractor holds the aircraft",()=>{
+  const flight=readyWithoutEngines(),{s}=flight;operate(s,"APUBleedBtn");startDeparture(s);
+  assert.equal(heldByTractor(s),false);until(flight,atStage("pushback"),400);wait(flight,3);
+  assert.equal(heldByTractor(s),true);
+  // The start check of the parked aircraft asks for the parking brake; that is the one point that the tractor replaces.
+  assert.equal(openStartCheck(s).fix.id,"ParkBrk");
+  s.parkingBrake=true;assert.equal(openStartCheck(s),undefined);s.parkingBrake=false;
+  selectPosition(s,"eng_mode",2);operate(s,"Rcutoff");
+  wait(flight,65);operate(s,"Lcutoff");
+  until(flight,s2=>engineRunning(s2,0)&&engineRunning(s2,1),200,()=>{assert.equal(towStop(s),"");});
+  until(flight,atStage("uncoupling"),1500);assert.equal(heldByTractor(s),false);
 });
 test("the tractor stops for an open door, the parking brake and the user, and goes on from there",()=>{
   const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("towing"),600);wait(flight,40);
