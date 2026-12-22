@@ -7,7 +7,7 @@
 // [C] 14 CFR 25.109(c). 示意 marks our own choice. Not performance data.
 import {GRAVITY, KNOT} from "./air-logic.mjs";
 import {moveTowards} from "./rates-logic.mjs";
-import {WING_AREA} from "./takeoff-speeds-logic.mjs";
+import {WING_AREA, greatestLift} from "./takeoff-speeds-logic.mjs";
 
 const RAD = Math.PI / 180;
 const DRAG = .017, GEAR_DRAG = .017, INDUCED = .038;      // coefficients; the last times lift squared [O]
@@ -20,6 +20,7 @@ const BRAKING = 10 * .3048;                               // m/s², "steady brak
 const BRAKED_SHARE = .94;                                 // of the weight stands on the wheels with brakes [A]
 const DRY_GRIP = .5, ANTI_SKID = .8;                      // 示意, well below the .8 of [A]; fully modulating [C]
 const SPOILER_DRAG = .06, SPOILERS_LEAVE = .1;            // 示意: drag of the ground spoilers, lift that they leave
+const STALL_MARGIN = 1.05;                                // times the stall speed, 示意
 const PITCH_ACCELERATION = 3 * RAD;                       // rad/s², 示意
 
 /** Grip of tyres at 200 psi on a wet runway at this ground speed [C]. */
@@ -28,6 +29,8 @@ function wetGrip(speed) {
   return ANTI_SKID * (((-.0331 * v + .252) * v - .658) * v + .692);
 }
 const liftLevel = ({slats, flaps}) => LIFT_LEVEL + LIFT_PER_SLAT * slats + LIFT_PER_FLAP * flaps;
+/** The angle of attack that leaves a margin to the stall: the lift at 1.05 times the stall speed. */
+export const highestIncidence = body => (greatestLift(body) / STALL_MARGIN ** 2 - liftLevel(body)) / LIFT_PER_RADIAN;
 
 /**
  * Lift and drag in N. `body` is what the aircraft is like now: {mass kg, slats and flaps degrees, thrust N, air, headwind m/s,
@@ -35,7 +38,7 @@ const liftLevel = ({slats, flaps}) => LIFT_LEVEL + LIFT_PER_SLAT * slats + LIFT_
  */
 function airForces(m, body, incidence, spoilers) {
   const pressure = .5 * body.air.density * m.airspeed ** 2 * WING_AREA;
-  const cl = (liftLevel(body) + LIFT_PER_RADIAN * incidence) * (spoilers ? SPOILERS_LEAVE : 1);
+  const cl = Math.min(greatestLift(body), liftLevel(body) + LIFT_PER_RADIAN * incidence) * (spoilers ? SPOILERS_LEAVE : 1);
   const cd = DRAG + GEAR_DRAG * m.gear + FLAP_DRAG * Math.sin(body.flaps * RAD) ** 2 + INDUCED * cl * cl + (spoilers ? SPOILER_DRAG : 0);
   return {lift: pressure * cl, drag: pressure * cd};
 }

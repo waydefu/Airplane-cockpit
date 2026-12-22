@@ -29,7 +29,8 @@ export const initialMotion = () => ({
   thrust: [0, 0],              // actual, N
   way: 0, goal: 0,             // metres along the tow route: where the aircraft is, and how far it may go
   halted: false,               // the tractor was asked to stop
-  thrustSet: false, plan: null // take-off: the wanted thrust was reached; see takeoffPlan()
+  thrustSet: false, plan: null, // take-off: the wanted thrust was reached; see takeoffPlan()
+  seconds: 0, flapLever: 0     // take-off: since the roll began; what the demonstration has selected
 });
 
 let built = null; // always the same, so it is no part of the state
@@ -85,16 +86,18 @@ function towStep(s, seconds) {
   poseAt(route, m.way, m);
 }
 
+const enginesRunning = s => [0, 1].filter(i => engineRunning(s, i)).length;
 /** What flight-logic.mjs needs to know of the aircraft now. */
 const bodyOf = (s, air) => ({
-  mass: aircraftMass(s), slats: s.slats, flaps: s.flaps, flapLever: s.flapLever, thrust: s.motion.thrust[0] + s.motion.thrust[1],
+  enginesRunning: enginesRunning(s),
+  mass: aircraftMass(s), slats: s.slats, flaps: s.flaps, thrust: s.motion.thrust[0] + s.motion.thrust[1],
   air, headwind: s.motion.plan.weather.headwind, wet: s.motion.plan.wet
 });
 
 /** Begins the take-off roll with a plan of takeoffPlan(). Whether it is allowed is the business of departure-logic.mjs. */
 export function beginTakeoff(s, plan) {
   if (!arrivedAt(s, "lineUp") || s.motion.groundSpeed) return false;
-  Object.assign(s.motion, {phase: "roll", plan, thrustSet: false, noseWheel: 0, brakes: 0, airspeed: plan.weather.headwind});
+  Object.assign(s.motion, {phase: "roll", plan, seconds: 0, flapLever: plan.flaps, thrustSet: false, noseWheel: 0, brakes: 0, airspeed: plan.weather.headwind});
   return true;
 }
 /** Gives the take-off up. Only before V1: later there is not enough runway left. */
@@ -107,27 +110,28 @@ export function stopTakeoff(s) {
 
 /** "" or the phase that follows when an engine stops. After V1 one engine carries the aircraft on, as it has to. */
 function whenEngineStops(s, speed) {
-  const m = s.motion, running = [0, 1].filter(i => engineRunning(s, i)).length;
+  const m = s.motion, running = enginesRunning(s);
   if (running === 2 || m.phase === "stopping") return "";
   if (m.height > 0) return running ? "" : "ended"; // gliding is not part of the demonstration
   return running && speed >= m.plan.v1 ? "" : "stopping";
 }
 
 function takeoffStep(s, air, seconds) {
-  const m = s.motion, plan = m.plan, before = heard(m, air), body = bodyOf(s, air);
+  const m = s.motion, plan = m.plan, before = heard(m, air, enginesRunning(s)), body = bodyOf(s, air);
   const n1 = Math.min(s.engines[0].n1, s.engines[1].n1), controls = fly(m, body, n1);
   for (const i of [0, 1]) advancePower(s, i, controls.thrust, seconds);
   const lost = whenEngineStops(s, before.speed);
   if (lost) m.phase = lost;
   m.thrustSet ||= m.phase === "roll" && n1 >= n1For(plan.thrust) - .5;
-  if (controls.flapLever < s.flapLever) selectFlaps(s, controls.flapLever);
+  if (controls.flapLever !== m.flapLever) selectFlaps(s, m.flapLever = controls.flapLever);
+  m.seconds += seconds;
   m.gear = moveTowards(m.gear, controls.gearDown ? 1 : 0, seconds / GEAR_SECONDS);
   // The pilots keep to the centre line; what the tow left over is a matter of centimetres.
   m.heading = approach(m.heading, 2 * Math.PI, seconds, 3, 1e-6);
   m.v = approach(m.v, 0, seconds, 5, 1e-4);
   advanceFlight(m, body, controls, seconds);
   m.phase = nextPhase(m, air);
-  return callsBetween(before, heard(m, air), plan);
+  return callsBetween(before, heard(m, air, enginesRunning(s)), plan);
 }
 
 /** One step of movement. Returns the ids of what is to be called out now, see CALLS. */
