@@ -38,5 +38,6 @@ export const withReflections=open=>open/(1-REFLECTS*(1-open/255));
 /**
  * The blurred disc stands for blades whose edges shine in the light of the sky, which a flat face turned forward does
  * not. So it counts as fully open and is painted lighter: by eye, until a fan keeps its brightness while it spins up.
+ * It is dull, because blades that point every way never mirror a floodlight all at once, as a flat face would.
  */
-export const DISC={open:255,paint:1.35};
+export const DISC={open:255,paint:1.1,roughness:.9,metalness:0};

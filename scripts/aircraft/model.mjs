@@ -9,7 +9,7 @@ import {SPOILERS} from "../../src/flight-controls-logic.mjs";
 import {buildBvh,trace} from "../raytrace.mjs";
 import {LAMP} from "../../src/aircraft-lamps.mjs";
 import {readAc3d,toWorld,triangulate} from "./ac3d.mjs";
-import {deepInEngine,guideVanes,isVane} from "./engine.mjs";
+import {DISC,deepInEngine,guideVanes,isVane} from "./engine.mjs";
 
 // Other engine and wing tip options, the clear covers in front of the wing tip lamps, the ram air turbine (stowed on the ground), a sample container, small stickers
 // (painted into the skin instead, see livery.mjs) and loose helper objects.
@@ -166,6 +166,7 @@ export function surfaceOf(t){
   if(/^glass/.test(t.colour.material))return make(.15,0);
   if(/^Intake/.test(name))return make(.22,.95); // polished inlet lip
   if(/^Exhaust/.test(name))return make(.42,.85);
+  if(partOfObject(name)?.disc)return make(DISC.roughness,DISC.metalness);
   if(/^Fan/.test(name)||isVane(name))return make(.35,.35);
   if(t.texture==="LandingGears.png")return /Wheels/.test(name)?make(.75,.1):make(.45,.25);
   if(t.texture==="Static-Elements.png"||/\.Inner$/.test(name))return make(.7,.1);
