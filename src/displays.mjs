@@ -1,55 +1,87 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import * as THREE from "three";
-import {hasAc} from "./sim.mjs";
-export function makeDisplay(kind){
-  const canvas=document.createElement("canvas");canvas.width=512;canvas.height=512;
+import {DISPLAY_SIZE,FO_SPLIT_SIZE,APU_PAGE_HOLD_MS,syncInputs,displayModel,paintDisplay,displayBytes,irFor} from "./displays-logic.mjs";
+/**
+ * One canvas texture. A display may be reused by several screens of the same kind.
+ * side: "capt" (default, uses ADIRS 1) or "fo" (uses ADIRS 2); it only matters for PFD and ND.
+ */
+export function makeDisplay(kind,{side="capt",size=DISPLAY_SIZE[kind]||512,anisotropy=4}={}){
+  const canvas=document.createElement("canvas");canvas.width=canvas.height=size;
   const texture=new THREE.CanvasTexture(canvas);
   texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;
-  return {kind,canvas,texture};
+  texture.minFilter=THREE.LinearMipmapLinearFilter;texture.anisotropy=anisotropy;
+  return {kind,side,size,canvas,texture,inputs:[],apuSeen:false,holdUntil:0,bytes:displayBytes(size)};
 }
-export function drawDisplay(display,state){
-  const {kind,canvas,texture}=display,c=canvas.getContext("2d");
-  if(!c)return;
-  c.fillStyle="#020708";c.fillRect(0,0,512,512);
-  if(!hasAc(state)){texture.needsUpdate=true;return;}
-  const text=(value,x,y,size=21,color="#98e8bf")=>{
-    c.font=size+"px monospace";c.fillStyle=color;c.fillText(value,x,y);
-  };
-  c.strokeStyle="#436d72";c.lineWidth=2;c.strokeRect(8,8,496,496);
-  if(kind==="PFD"){
-    text("SPD",22,49,20);text("ALT",395,49,20);
-    c.fillStyle="#365e86";c.fillRect(110,73,288,136);
-    c.fillStyle="#81513c";c.fillRect(110,209,288,80);
-    c.strokeStyle="#f1e4bd";c.lineWidth=4;c.beginPath();c.moveTo(125,209);c.lineTo(380,209);c.stroke();
-    text("---",16,238,32,"#ffffff");text("-----",402,238,26,"#ffffff");
-    text("HDG ---",185,346,27);
-    text("A320 / PROTOTYPE",86,433,19,"#e9c48a");
-    text("NOT FOR FLIGHT",147,477,15,"#df988c");
-  }else if(kind==="ND"){
-    text("ND / DEMONSTRATION",32,54,22);
-    c.strokeStyle="#82cba9";
-    for(const r of [65,120,180]){c.beginPath();c.arc(256,303,r,Math.PI*1.12,Math.PI*1.88);c.stroke();}
-    c.beginPath();c.moveTo(256,303);c.lineTo(256,148);c.stroke();
-    text("HDG ---",166,466,24);
-  }else if(kind==="EWD"){
-    text("ENGINE / WARN (DEMO)",36,58,21);
-    text("ENG 1      ENG 2",44,134,26);
-    text("OFF        OFF",44,189,22,"#e4bc80");
-    text("APU "+(state.apuAvailable?"AVAIL":state.apuStarting?"START":"OFF"),44,277,27);
-    text("NOT AN AIRCRAFT SYSTEM",34,470,16,"#df988c");
-  }else if(kind==="ECAM"){
-    text("ELEC / STATUS",60,59,29);
-    text("BAT 1 "+(state.batteries[0]?"AUTO":"OFF"),46,137,22);
-    text("BAT 2 "+(state.batteries[1]?"AUTO":"OFF"),46,185,22);
-    text("EXT PWR "+(state.externalPower?"ON":"OFF"),46,233,22);
-    text("APU GEN "+(state.apuGenerator?"ON":"OFF"),46,281,22);
-    text("SIMPLIFIED",55,451,20,"#e4bc80");
-  }else{
-    text("MCDU",220,75,31,"#f6edc7");
-    text("INIT       1/1",55,143,25);
-    text("COCKPIT DEMONSTRATOR",39,215,19);
-    text("F-PLN UNAVAILABLE",39,286,22,"#df988c");
-    text("SEE USER MANUAL",39,371,21);
+/** Repaints only when the visible content changed. Returns true if it did. Cheap enough to call every frame. */
+export function drawDisplay(display,state,now=performance.now()){
+  let hold=false;
+  if(display.kind==="ECAM"){
+    // Like the aircraft, keep the APU page for some seconds after AVAIL, then return to ELEC.
+    if(state.apuStarting){display.apuSeen=true;display.holdUntil=0;}
+    else if(!state.apuAvailable){display.apuSeen=false;display.holdUntil=0;}
+    else if(display.apuSeen){display.apuSeen=false;display.holdUntil=now+APU_PAGE_HOLD_MS;}
+    hold=now<display.holdUntil;
   }
-  texture.needsUpdate=true;
+  if(!syncInputs(display.inputs,display.kind,state,display.side,hold))return false;
+  const c=display.canvas.getContext("2d",{alpha:false});
+  if(!c){display.inputs.length=0;return false;}
+  paintDisplay(c,displayModel(display.kind,state,display.side,hold),display.size);
+  display.texture.needsUpdate=true;
+  return true;
+}
+/** Forces the next drawDisplay to repaint. */
+export function invalidateDisplay(display){display.inputs.length=0;}
+/**
+ * One display per kind for all screens. Captain and first officer PFD/ND share a texture while they
+ * show the same thing; when ADIRS 1 and 2 differ, the first officer side gets its own smaller one.
+ *   const set=createDisplaySet(); mesh.material=set.screen("PFD","fo"); set.update(state) -> repainted?
+ */
+export function createDisplaySet({anisotropy=4}={}){
+  const shared=new Map(),split=new Map(),screens=new Map();
+  const get=(map,kind,side,size)=>{
+    let d=map.get(kind);
+    if(!d)map.set(kind,d=makeDisplay(kind,{side,size,anisotropy}));
+    return d;
+  };
+  return {
+    screen(kind,side="capt"){
+      const key=kind+":"+side;
+      let s=screens.get(key);
+      if(!s){
+        const map=get(shared,kind,"capt",DISPLAY_SIZE[kind]).texture;
+        s={kind,side,material:new THREE.MeshBasicMaterial({map,toneMapped:false,side:THREE.DoubleSide})};
+        screens.set(key,s);
+      }
+      return s.material;
+    },
+    update(state,now=performance.now()){
+      let changed=false;
+      for(const d of shared.values())if(drawDisplay(d,state,now))changed=true;
+      const differs=irFor(state,"capt")!==irFor(state,"fo");
+      for(const s of screens.values()){
+        if(s.side!=="fo"||(s.kind!=="PFD"&&s.kind!=="ND"))continue;
+        let d=shared.get(s.kind);
+        if(differs){
+          d=get(split,s.kind,"fo",FO_SPLIT_SIZE);
+          if(drawDisplay(d,state,now))changed=true;
+        }
+        if(s.material.map!==d.texture){
+          s.material.map=d.texture;changed=true;
+          if(!differs){const old=split.get(s.kind);if(old){old.texture.dispose();invalidateDisplay(old);}}
+        }
+      }
+      return changed;
+    },
+    /** GPU bytes currently in use by the displays. */
+    get bytes(){
+      let n=0;for(const d of shared.values())n+=d.bytes;
+      for(const s of screens.values())if(s.material.map===split.get(s.kind)?.texture)n+=split.get(s.kind).bytes;
+      return n;
+    },
+    dispose(){
+      for(const d of [...shared.values(),...split.values()]){d.texture.dispose();d.canvas.width=d.canvas.height=0;}
+      for(const s of screens.values())s.material.dispose();
+      shared.clear();split.clear();screens.clear();
+    }
+  };
 }
