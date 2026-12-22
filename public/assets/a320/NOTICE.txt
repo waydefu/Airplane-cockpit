@@ -33,24 +33,47 @@ license. Upstream's copyright notice is preserved in
   includes the retained upstream source assets and conversion script. Rebuild
   it with `npm run models:source` after changes to source assets or conversion.
 
+## Optimized flight deck (modified 2026-12-22)
+
+`cockpit.opt.glb` and `cockpit.opt.json` are a modified version of `cockpit.glb`, made by
+the Airplane-cockpit project and distributed under the same GNU General Public License
+version 2. `cockpit.glb` itself is unchanged. The changes are:
+
+- Static parts are merged by material and area. Movable controls, annunciators and
+  instrument screens stay separate and keep their upstream names and positions.
+- Merged geometry is simplified. The position error bound is 0.2 mm on the front panels,
+  0.3 to 0.6 mm overhead, 0.6 to 1 mm on side consoles, seats and cabin walls, and 2 mm on
+  the breaker wall behind the seats. Positions, normals and texture coordinates are quantized.
+- 355 concave polygons that the glTF conversion had split wrongly are triangulated again from
+  the same corners. This uncovers buttons and switch wells that were hidden, such as APU MASTER SW.
+- Parts that upstream shows only with the head-up display option or with IAE engines, and two
+  duplicate screens, are left out. Fully transparent triangles are removed.
+- Fully opaque cut-out materials are marked opaque. Two-sided panels got real back faces.
+- Textures are encoded as KTX2 (Basis Universal UASTC) with mipmaps. Small regions of six
+  textures are copied into one shared texture. Geometry uses meshopt compression.
+- The JSON file lists control axes and angles read from the upstream model XML and AC3D file.
+
+The corresponding source is `cockpit.glb`, `cockpit-manifest.json`, `flightgear-source.tar.gz` and
+the build script `scripts/optimize-assets.mjs`, which documents its tools and their versions.
+
 Redistributions of these model assets must retain the license, attribution,
 modification notices and corresponding source. The project does not imply an
 endorsement by Airbus, FlightGear or Scandinavian Airlines.
 
 ## Sound assets
 
-The 18 unmodified WAV samples under `public/audio/a320/` come from the same pinned
-upstream repository and GPL-2.0 distribution. `sources.json` maps each local
-filename to its original `Sounds/` path. Original WAVs and the upstream common /
-LEAP sound XML are retained under `vendor/flightgear-a320/Sounds/` and included in
-the downloadable source archive. Upstream's LEAP sound configuration uses CFM56
-samples; this application retains that provenance and does not claim these are
-certified or type-specific LEAP recordings. The new browser mixer changes gain,
-panning, playback rate and looping at runtime, without modifying the source WAVs.
+Ten samples under `public/audio/a320/` come from the same pinned upstream repository and
+GPL-2.0 distribution. They are trimmed, looped and re-encoded by `scripts/build-audio.sh`;
+`public/audio/a320/sources.json` and the NOTICE there map each file to its original `Sounds/`
+path. The originals are in the downloadable source archive. Wind, apron and rain sounds are
+synthesised in the browser.
 
-The terminal, apron, ground-service vehicles, markings and procedural pavement
-texture are application-authored geometry. Dark versions of button legends are
-generated at runtime from upstream textures; original letter positions are kept.
+## Paths in this notice
+
+Text above that names `public/models/a320`, `vendor/flightgear-a320`, `scripts/convert-aircraft.mjs`
+or `package-lock.json` describes the upstream conversion project. Here the model files are in
+`public/assets/a320/` and the original FlightGear files are inside `flightgear-source.tar.gz`.
+The scenery has its own notice in `public/assets/rcss/NOTICE.txt`.
 
 ## Reference documentation
 
