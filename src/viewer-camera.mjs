@@ -4,7 +4,7 @@
 // Both are in the aircraft's own frame: if the aircraft ever moves, the world is moved around it, not the cameras.
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {createLook} from "./look.mjs";
-import {writePose,createTransition,POSE_SIZE,TRANSITION_MS} from "./views.mjs";
+import {views,writePose,createTransition,POSE_SIZE,TRANSITION_MS} from "./views.mjs";
 import {writeOutsidePose} from "./views-outside.mjs";
 
 /**
@@ -14,7 +14,7 @@ import {writeOutsidePose} from "./views-outside.mjs";
 export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange}){
   const pose=new Float64Array(POSE_SIZE),wanted=new Float64Array(POSE_SIZE),transition=createTransition();
   const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
-  let width=1,height=1,outsideView=null,held=false; // outsideView: id, or null while inside; held: the user may not move it
+  let width=1,height=1,insideView="",outsideView=null,held=false; // outsideView: id, or null while inside; held: the user may not move it
   const look=createLook({element:canvas,pose,onStart:finish,onChange:apply,isStill:()=>reducedMotion.matches,grab});
   const orbit=new OrbitControls(far,canvas);
   orbit.enabled=false;orbit.dampingFactor=.08;orbit.screenSpacePanning=true;
@@ -57,7 +57,7 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange}
     /** Goes to an inside view. Coming from outside, the picture is cut: a flight would go through the skin. */
     showInside(id,{instant=false}={}){
       if(!transition.active)stop();
-      const cut=outsideView!==null;outsideView=null;choose();
+      const cut=outsideView!==null;outsideView=null;insideView=id;choose();
       writePose(wanted,id,width/height);moveTo(instant||cut);
     },
     showOutside(id){
@@ -69,7 +69,7 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange}
     /** Size of the picture in CSS pixels. */
     resize(w,h){
       const turned=width<height!==w<h;width=w;height=h;
-      if(turned&&outsideView)this.showOutside(outsideView);else project(); // a turned phone frames the subject again
+      if(turned&&outsideView)this.showOutside(outsideView);else if(turned&&views[insideView]?.across)this.showInside(insideView,{instant:true});else project(); // a turned phone frames the subject again
     },
     /** Part of the canvas covered by the interface, in CSS pixels. The view recentres in what is left. */
     setInsets({right=0,bottom=0}={}){

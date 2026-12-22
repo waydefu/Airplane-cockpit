@@ -69,6 +69,11 @@ try{
     const before=await page.evaluate(()=>drawCalls);await page.waitForTimeout(2000);
     assert.equal(await page.evaluate(()=>drawCalls)-before,0,"draws while nothing changes");
     await page.emulateMedia({reducedMotion:"no-preference"});
+    if(touch){ // a turned phone shows the whole tablet again; the tap finds it only there
+      await page.setViewportSize({width:851,height:393});await page.waitForTimeout(900);
+      assert.match(await tap("tabletRight",at(right,960,166)),/啟動引擎之後/);assert.match(await tap("tabletRight",at(right,64,166)),/啟動引擎之前/);
+      await page.setViewportSize(options.viewport);await page.waitForTimeout(900);
+    }
     // First row of this part: fuel pumps.
     assert.match(await tap("tabletRight",at(right,400,270)),/平板：燃油泵/);seat="";
     assert.equal(await page.locator('[data-tab="fuel"]').getAttribute("aria-selected"),"true","the panel of the pumps opens");
