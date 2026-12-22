@@ -5,7 +5,7 @@
 // in the aircraft's own frame (+x aft, +y up, +z to the captain's side). If the aircraft ever moves, the outside world
 // is moved around it (see syncOutsideCamera in viewer.mjs), so the eye travels with the flight deck by itself.
 const DEG=Math.PI/180;
-export const LOOK_LIMITS=Object.freeze({pitchDown:-80*DEG,pitchUp:85*DEG,fovMin:12,fovMax:90});
+export const LOOK_LIMITS=Object.freeze({pitchDown:-80*DEG,pitchUp:85*DEG,fovMin:8,fovMax:90});
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 
 /** Writes {yaw,pitch,distance} of the line of sight into `out`, angles in radians. Pitch is positive upwards. */
@@ -33,6 +33,15 @@ export function turnPose(pose,yaw,pitch){
 }
 /** Radians per CSS pixel in the middle of the picture: what is under the finger stays under it. */
 export const radiansPerPixel=(fov,height)=>2*Math.tan(fov*DEG/2)/Math.max(1,height);
+// Seen steeply from below or above, a turn moves the picture sideways by only the cosine of the elevation. Dragging
+// makes up for that; the limit keeps the head from spinning when looking straight up.
+const LEVEL_MIN=.35;
+export const levelShare=pitch=>Math.max(LEVEL_MIN,Math.cos(pitch));
+/** Turns the head by a movement of the finger in CSS pixels: the picture moves as far as the finger, in any view. */
+export function dragPose(pose,dx,dy,height){
+  const scale=radiansPerPixel(pose[6],height);
+  return turnPose(pose,dx*scale/levelShare(readDirection(pose,direction).pitch),-dy*scale);
+}
 /**
  * Zooms by narrowing the field of view; the eye does not move, so it cannot leave the flight deck.
  * x and y are CSS pixels from the middle of the picture (right, down): that point keeps its place.
