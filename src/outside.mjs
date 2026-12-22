@@ -9,6 +9,7 @@ import {clampOutside} from "./outside-logic.mjs";
 import {createShadow} from "./outside-shadow.mjs";
 
 const KEEP_MS=60000; // small phones give the memory back this long after the last outside view
+const CREW_WAIT_MS=3000; // the view opens without its crew after this time; they walk in when they have arrived
 const SHADOW_SECONDS=.5; // vehicles drive for 15 to 20 s: their shadow follows in steps, never every frame
 
 /**
@@ -20,7 +21,8 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
   const scene=new THREE.Scene();scene.name="outside";
   const uniforms=createOutsideUniforms(),raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),size=new THREE.Vector2();
   const shadow=createShadow({renderer,uniforms,tier}),place=new Float64Array(3);
-  let aircraft=null,ground=null,loading=null,abort=null,state=null,active=false,disposed=false,idle=0;
+  let aircraft=null,ground=null,abort=null,state=null,active=false,disposed=false,idle=0;
+  const running=new Map(); // name of a part to its load: whoever asks meanwhile shares it
   const underway=new Set(); // parts that were moving at the last update
   let light=0,shadowStale=true,shadowAge=0,ambientMotion=true;
 
@@ -50,36 +52,40 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     made.setAmbientMotion?.(ambientMotion);scene.add(made.object);if(state)made.setState(state);shadowStale=true;
     return made;
   }
-  /** Both at once: on a slow connection the second would otherwise let less important downloads go ahead of it. */
-  async function loadAll(signal){
-    const results=await Promise.allSettled([loadAircraft(signal),loadCrew(signal)]),bad=results.find(r=>r.status==="rejected");
-    if(bad)throw bad.reason;
+  /** A running load is shared, what failed is tried again. */
+  function once(id,run){
+    if(running.has(id))return running.get(id);
+    abort||=new AbortController();
+    const job=run(abort.signal).finally(()=>{if(running.get(id)===job)running.delete(id);});
+    running.set(id,job);return job;
   }
-  async function loadAircraft(signal){aircraft||=await fetchPart("outside",createAircraft,signal);}
-  async function loadCrew(signal){
-    if(ground)return;
-    // The aircraft is worth showing without its crew: a failure here is told and can be repaired, but not thrown.
+  async function fetchAircraft(signal){aircraft=await fetchPart("outside",createAircraft,signal);}
+  /** The aircraft is worth showing without its crew: a failure here is told and can be repaired, but not thrown. */
+  async function fetchCrew(signal){
     try{ground=await fetchPart("crew",createGround,signal);progress.done("crew");}
     catch(error){
-      if(signal.aborted)throw error;
-      console.warn("地勤素材載入失敗",error);progress.fail("crew",error,()=>void api.load().catch(()=>{}));
+      if(signal.aborted)return;
+      console.warn("地勤素材載入失敗",error);progress.fail("crew",error,()=>void api.loadCrew());
     }
   }
   function release(){
-    abort?.abort();abort=null;loading=null;
+    abort?.abort();abort=null;running.clear();progress.forget("crew");
     for(const p of parts()){scene.remove(p.object);p.dispose();}
     aircraft=ground=null;underway.clear();shadow.clear();
   }
   const api={
     scene,uniforms,
     get ready(){return !!aircraft;},
-    /** Safe to call again: a running load is shared, what failed is tried again. Rejects without the aircraft. */
-    load(){
-      if(loading)return loading;
-      abort=new AbortController();
-      const mine=loadAll(abort.signal).finally(()=>{if(loading===mine)loading=null;});
-      return loading=mine;
+    /** Resolves when the aircraft is in the scene, and its crew as well if they are quick. Rejects without the aircraft. */
+    async load(){
+      // Both are asked for at once: on a slow connection less important downloads would otherwise go ahead of the crew.
+      const plane=aircraft?null:once("outside",fetchAircraft),crew=api.loadCrew(),{signal}=abort;
+      await plane;
+      await Promise.race([crew,new Promise(resolve=>setTimeout(resolve,CREW_WAIT_MS))]);
+      signal.throwIfAborted();
     },
+    /** Never rejects: see progress for a failure. */
+    async loadCrew(){if(!ground)await once("crew",fetchCrew);},
     /** Call when an outside view opens and when the user goes back in. */
     setActive(on){
       if(on===active)return;

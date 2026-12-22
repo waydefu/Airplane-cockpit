@@ -17,7 +17,9 @@ const settings=loadSettings();
 let state=initialState(),viewer=null,audio=null,atc=null,started=false,busy=false,soundBusy=false,soundTrouble=null;
 let codeBroken=false,freshCode=false; // an import failed for good, only a new page helps; what the browser kept of the program is no use
 let place="inside",seat="captain",outsideView="outFrontLeft"; // where the camera is, and the last view of each place
-let returnTo=null; // the outside view to go back to once the 3D view has been built again
+// The outside view that the user asked for and has not left. It outlives everything on the way there: a download, a lost
+// graphics context, a 3D view that is built again and a new page. Choosing an inside view or a failure for good ends it.
+let wish=null,asked=0;
 let part=null,guideDone=false; // the outside part on show; the guide has been completed
 const panelButtons=buildControlPanel(qs("systemTabs"),qs("systemPanels"));
 const groundButtons=buildGroundPanel(qs("serviceList"),qs("doorList"));
@@ -77,12 +79,13 @@ async function setView(id){
   const outside=id in outsideViews;
   showPart(null);
   if(outside&&(!viewer||busy)){toast("3D 駕駛艙載入後才能看機外");return;}
-  if(!outside){seat=id;returnTo=null;}
+  const turn=++asked;wish=outside?id:null;if(!outside)seat=id;
   markChoice("view",id);
   try{await viewer?.setView(id);}
   catch(error){ // the small status tells what is missing and offers to try again
-    console.warn("機外視角無法使用",error);markChoice("view",place==="outside"?outsideView:seat);
-    if(codeBroken)returnTo=id; // the new page goes there
+    console.warn("機外視角無法使用",error);if(turn!==asked)return;
+    markChoice("view",place==="outside"?outsideView:seat);
+    if(!codeBroken&&error.name!=="AbortError")wish=null; // else the new 3D view or the new page goes there
   }
 }
 /** view: the outside view that has been reached. */
@@ -161,7 +164,6 @@ function listRadio(playing=atc?.playing){
 }
 async function begin(){
   if(busy)return;busy=true;
-  if(place==="outside")returnTo=outsideView;
   for(let again=false;;again=true)try{await openCockpit();break;}
   catch(error){
     closeViewer();codeBroken||=!!error.needsNewPage;
@@ -173,8 +175,10 @@ async function begin(){
     refresh();break;
   }
   busy=false;
-  if(viewer&&returnTo){const id=returnTo;returnTo=null;void setView(id);}
+  goOn();
 }
+/** To the outside view that something came in the way of. */
+function goOn(){if(viewer&&wish)void setView(wish);}
 function closeViewer(){if(viewer){viewer.dispose();viewer=null;placeChanged("inside");}}
 async function openCockpit(){
   closeViewer();
@@ -182,7 +186,7 @@ async function openCockpit(){
   const {createViewer}=await importCode("cockpit",{fresh:freshCode,onProgress:(received,total)=>progress.start("code",{total,received})});
   progress.done("code");
   viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside,getView:()=>seat,settings,
-    onFrame:showStats,onPlace:placeChanged,onPart:showPart});
+    onFrame:showStats,onPlace:placeChanged,onPart:showPart,askView:id=>void setView(id),onRestored:goOn});
   viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
@@ -195,7 +199,7 @@ async function importOutside(){
 /** After a failed import only a new page helps. It goes on by itself with the same aircraft, view, time and weather. */
 function retry(){
   if(!codeBroken){void begin();return;}
-  keepForReload({state,seat,outside:place==="outside"?outsideView:returnTo,time:settings.time,weather:settings.weather});location.reload();
+  keepForReload({state,seat,outside:wish,time:settings.time,weather:settings.weather});location.reload();
 }
 function start(){
   started=true;qs("manualModal").hidden=true;qs("simulator").inert=false;
@@ -283,7 +287,7 @@ setInterval(()=>{
 },250);
 const kept=takeKept();
 if(kept){
-  state={...state,...kept.state};seat=kept.seat;returnTo=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
+  state={...state,...kept.state};seat=kept.seat;wish=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
   freshCode=true;
 }
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);

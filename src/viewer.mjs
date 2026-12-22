@@ -21,10 +21,11 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
  * getView(): the inside view to start with. onPlace("inside" | "outside", view) reports a cut between the two, and every
  * outside view that has been reached. progress: see progress-logic.mjs; every download reports there, and a part that
  * failed says why and how to try again. importOutside(): fetches and imports outside.mjs, see code.mjs. onPart(part |
- * null): an outside part was tapped, {name, text, door?}. settings (all optional): {tier, time, weather, haptic,
+ * null): an outside part was tapped, {name, text, door?}. askView(id): the user wants that outside view once more, after a
+ * failure. onRestored(): the graphics context is back, and the view is inside. settings (all optional): {tier, time, weather, haptic,
  * lookGrab, lighting:{panel,flood}, transitions:false}
  */
-export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,settings={}}){
+export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,askView,onRestored,settings={}}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   const gl=renderer.getContext();
   renderer.autoClear=false;renderer.info.autoReset=false;
@@ -67,8 +68,11 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
   /** turn: tells whether the user has chosen another view while this one was loading, or before it was tried again. */
   async function showOutside(id,turn){
-    if(!ready||contextLost)throw new Error("3D 駕駛艙尚未就緒");
-    await stage.prepare(environment,()=>showOutside(id,turn).catch(()=>{})); // a failure is told by the stage
+    if(!ready||contextLost)throw Object.assign(new Error("3D 駕駛艙尚未就緒"),{name:"AbortError"});
+    // The button opens the view as if it had been chosen again. When the connection returns by itself, the user may be
+    // busy in the cockpit: then the aircraft is only fetched.
+    const again=automatic=>automatic||turn!==viewTurn?stage.prepare(environment,again).catch(()=>{}):askView(id);
+    await stage.prepare(environment,again);
     if(turn!==viewTurn||disposed||contextLost)return false;
     cameras.showOutside(id);stage.setActive(true);dirty=true;onPlace?.("outside",id);
     return true;
@@ -129,7 +133,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   };
   const restored=()=>{
     contextLost=false;sizeChanged=true;restartClock();
-    if(ready){updateDisplays();loadState("ready","A320 駕駛艙已恢復");}
+    if(ready){updateDisplays();loadState("ready","A320 駕駛艙已恢復");onRestored?.();}
   };
   canvas.addEventListener("webglcontextlost",lost);
   canvas.addEventListener("webglcontextrestored",restored);

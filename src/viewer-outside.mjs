@@ -9,12 +9,14 @@ import {clampTarget} from "./outside-logic.mjs";
  * progress: see progress-logic.mjs; failures are told there, with a way to retry.
  */
 export function createOutsideStage({renderer,camera,compile,importOutside,getState,getOptions,progress}){
-  let outside=null,active=false,disposed=false;
+  let outside=null,active=false,disposed=false,generation=0; // counts lost contexts: what was begun before one is of no use
+  /** Nobody has to repair this: the app opens the view again as soon as there is a graphics context. */
+  const interrupted=()=>Object.assign(new Error("3D 畫面中斷"),{name:"AbortError"});
 
-  async function create(scenery){
+  async function create(scenery,check){
     progress.start("outside");
-    const {createOutside}=await importOutside();
-    if(disposed||outside)return;
+    const {createOutside}=await importOutside();check();
+    if(disposed||outside)return; // somebody else was quicker
     const {tier,ambientMotion,pictures}=getOptions();
     outside=createOutside({renderer,tier,environment:scenery,pictures,progress});
     outside.setAmbientMotion(ambientMotion);
@@ -24,22 +26,22 @@ export function createOutsideStage({renderer,camera,compile,importOutside,getSta
     get scene(){return outside.scene;},
     /**
      * Makes sure the aircraft is in memory; the crew may be missing and is then tried again. Rejects without aircraft.
-     * retry(): what the button beside the message about the failure does.
+     * retry(automatic): what the button beside the message about the failure does, or the return of the connection.
      */
     async prepare(scenery,retry){
-      if(outside?.ready){void outside.load().catch(()=>{});return;}
+      if(outside?.ready){void outside.loadCrew();return;}
+      const mine=generation,check=()=>{if(disposed||mine!==generation)throw interrupted();};
       try{
         if(!scenery)throw new Error("窗外場景沒有載入，無法切到機外");
-        if(!outside)await create(scenery);
-        if(disposed)return;
-        await outside.load();
+        if(!outside)await create(scenery,check);
+        await outside.load();check();
         outside.setState(getState());
-        await compile(outside.scene,camera);
+        await compile(outside.scene,camera);check();
         progress.done("outside");
       }catch(error){
-        if(disposed)throw error;
+        check();
         if(error.needsNewPage){progress.problem("機外的飛機",error);progress.offer("outside","程式無法啟動");}
-        else progress.fail("outside",error.name==="AbortError"?new Error("3D 畫面中斷"):error,retry);
+        else progress.fail("outside",error,retry);
         throw error;
       }
     },
@@ -64,9 +66,10 @@ export function createOutsideStage({renderer,camera,compile,importOutside,getSta
     setAmbientMotion(on){outside?.setAmbientMotion(on);},
     /** After a lost context nothing on the GPU is left: the next outside view loads again. */
     reset(){
+      generation++;if(progress.get("outside")?.state==="loading")progress.forget("outside");
       if(!outside)return;
       active=false;outside.dispose();outside=null;
     },
-    dispose(){this.reset();disposed=true;}
+    dispose(){disposed=true;this.reset();}
   };
 }

@@ -106,11 +106,11 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const uniforms={...groundU,...apron.uniforms,...outsideGroundUniforms(shared)},material=defines=>keep(make(GROUND_VS,GROUND_FS,uniforms,{side:THREE.DoubleSide,defines}));
     return {shared,dry:material({OUTSIDE:1}),wet:material({OUTSIDE:1,WET:1})};
   }
-  /** The sharp apron is fetched when an outside view is first opened, and then goes ahead of the scenery. A failure is told and can be repaired. */
+  /** The sharp apron is fetched when an outside view is first opened, after the horizon and the airport, which every view shows. A failure is told and can be repaired. */
   function fetchApron(){
     if(!files||!apron||apronBusy)return; // load() comes back here once the list of files is there
     apronBusy=true;
-    void group("apron",[["apron"]],([picture])=>apron.show(picture),{again:fetchApron,priority:PRIORITY.asked,whole:true}).then(done=>{apronBusy=done;});
+    void group("apron",[["apron"]],([picture])=>apron.show(picture),{again:fetchApron,priority:PRIORITY.near,whole:true}).then(done=>{apronBusy=done;});
   }
   async function useClouds(){
     if(!files||cloudBusy)return; // one request at a time; the loop below picks up a change made meanwhile

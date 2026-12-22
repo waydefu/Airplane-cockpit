@@ -85,11 +85,11 @@ try{
     // A service while watching.
     await sheet(page,"ground");await page.locator('[data-service="catering"]').click();await skip(page,60);
     assert.match(await page.locator('[data-service="catering"] em').textContent(),/空廚車|補給/);
-    // The GPU is lost and comes back while outside: the cockpit returns, and so does everything outside.
+    // The GPU is lost and comes back while outside: the view returns by itself, and so does everything outside.
     await page.locator("#sheetClose").click();
     await page.evaluate(()=>{globalThis.lost=document.querySelector("#world").getContext("webgl2").getExtension("WEBGL_lose_context");lost.loseContext();});
     await page.waitForTimeout(500);await page.evaluate(()=>lost.restoreContext());await page.waitForTimeout(500);
-    await expectReady(page);await outsideView(page,"outTail");await isOutside(page);await page.waitForTimeout(3000);
+    await expectReady(page);await isOutside(page);await outsideView(page,"outTail");await page.waitForTimeout(3000);
     const again=await counts(page);assert.ok(again.triangles>150000,"something is missing after the restart: "+again.triangles);
     await sheet(page,"ground");
     // Straight back in, with the cockpit working.
