@@ -86,8 +86,8 @@
 | `audio.mjs`、`audio-samples.mjs`、`audio-synth.mjs` | 播放音效；錄音表與音量規則；合成音 |
 | `atc.mjs` | 塔台示範 |
 | `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；拖車路線與速度上限（網頁尚未使用） |
-| `clock-logic.mjs` | 固定步長的時鐘（網頁尚未使用） |
-| `air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs` | 大氣；慢車以上的引擎；重量與速度（網頁尚未使用） |
+| `motion-logic.mjs`、`clock-logic.mjs`、`departure-logic.mjs` | 飛機實際的位置與動作；固定步長的時鐘；從停機位到起飛的階段表（網頁尚未使用） |
+| `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話（網頁尚未使用） |
 
 ## 新增一個控制器
 
