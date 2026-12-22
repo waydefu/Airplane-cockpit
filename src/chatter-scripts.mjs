@@ -19,14 +19,10 @@ export const ROLES=freeze({
   pilot:{voice:"crew",label:"機組",sound:"radio"},
   pilot2:{voice:"otherCrew",label:"另一架航機組員",sound:"radio"},
   pilot3:{voice:"woman",label:"另一位飛行員",sound:"radio"},
-  father:{voice:"crew",label:"爸爸（飛行員）",sound:"radio"},
-  daughter:{voice:"woman",label:"女兒（另一架航機機長）",sound:"radio"},
   staff:{voice:"otherCrew",label:"機場人員",sound:"radio"},
   other:{voice:"woman",label:"頻道上的另一個人",sound:"radio"},
   purser:{voice:"purser",label:"示範・座艙長",sound:"cabin"},
-  attendant:{voice:"attendant",label:"示範・空服員",sound:"cabin"},
-  captain:{voice:"captain",label:"示範・機長",sound:"flightDeck"},
-  firstOfficer:{voice:"firstOfficer",label:"示範・副機長",sound:"flightDeck"}
+  captain:{voice:"captain",label:"示範・機長",sound:"flightDeck"}
 });
 /**
  * What the way to the listener does to a voice: the cabin loudspeakers are heard through the open cockpit door, duller but

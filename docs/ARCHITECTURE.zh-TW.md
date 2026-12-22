@@ -181,8 +181,8 @@
 ## 新增一段隨機對話或機組廣播
 
 1. 真實通話寫在 `chatter-radio.mjs`：只收報導引述的原句，每一句都要在 `quotedIn` 寫明是哪幾篇；刪節標「（略）」，私人姓名不寫。報導取材自別家時，在它的 `sources` 補第三欄（那篇的代號或通訊社名稱），互相轉載的只算一個出處。只有一個出處的句子，畫面會自動標「證據較弱」，這時 `weak` 必填。
-2. 機組廣播寫在 `chatter-cabin.mjs`，先中文、後簡短英文。需要開著門或引擎停止才合理的，寫在 `needs`；座艙長與空服員的廣播是從開著的駕駛艙門傳進來，一律要 `engineOff`。
-3. 數字、縮寫與中文拼音的念法寫在 `scripts/chatter-speech.mjs`，再執行 `node scripts/build-chatter.mjs --only 段落代號`。`NOTICE.txt` 會一併更新。
+2. 機組廣播寫在 `chatter-cabin.mjs`，只播英文、附中文字幕。需要開著門或引擎停止才合理的，寫在 `needs`；座艙長的廣播是從開著的駕駛艙門傳進來，一律要 `engineOff`。
+3. 數字、縮寫與念錯的字的念法寫在 `scripts/chatter-speech.mjs`，再執行 `node scripts/build-chatter.mjs --only 段落代號`。`NOTICE.txt` 會一併更新。
 4. 每句的 `wait` 是回覆前的秒數範圍，播放時才抽出實際長度，不錄進聲音檔。
 5. 新的警告音要加進 `chatter-logic.mjs` 的 `aircraftFacts()`，隨機對話才會讓開。飛機是否還在停機位，讀 `state.motion.phase`：不是 `parked` 就不播；沒有 `motion` 時一律當成停著。
 

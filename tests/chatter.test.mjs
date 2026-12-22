@@ -21,8 +21,8 @@ const seeded=(x=7)=>()=>{x=Math.imul(x,1664525)+1013904223|0;return (x>>>0)/4294
 const free={mode:"all",visible:true,audio:true,inside:true,power:true,parked:true,engineOff:true,doorOpen:true};
 
 // ---- texts
-test("twelve real exchanges and eight announcements, each with an honest label",()=>{
-  assert.equal(radio.length,12);assert.equal(cabin.length,8);
+test("nine real exchanges and eight announcements, each with an honest label",()=>{
+  assert.equal(radio.length,9);assert.equal(cabin.length,8);
   assert.equal(new Set(lines.map(l=>l.id)).size,lines.length);
   assert.ok(!PIECES.some(p=>/proposal/.test(p.id)),"a private proposal is nobody's business");
   for(const p of PIECES){
@@ -40,7 +40,7 @@ test("twelve real exchanges and eight announcements, each with an honest label",
 });
 test("every radio line names the articles that print it; a line with only one origin is marked as weak",()=>{
   for(const p of radio){
-    assert.ok(p.year>=2000&&p.date.startsWith(String(p.year))&&p.placeEn&&p.cuts&&["us-federal","canada"].includes(p.controllers),p.id);
+    assert.ok(p.year>=2000&&p.date.startsWith(String(p.year))&&p.placeEn&&p.cuts&&p.controllers==="us-federal",p.id);
     assert.ok(p.lines.length>=3&&p.lines.length<=11&&!p.lines[0].cut,p.id);
     const keys=Object.keys(p.sources);
     for(const [name,url] of Object.values(p.sources)){assert.ok(name);assert.match(url,/^https:\/\//);assert.ok(notices.includes(url),url+" is missing in NOTICE.txt");}
@@ -58,12 +58,11 @@ test("every radio line names the articles that print it; a line with only one or
 });
 test("an article that copies another one, or the same agency, proves nothing more",()=>{
   // Read in the articles themselves: whom they name for the words they print.
-  const only={"r-newdad":["WSOC-TV",1,2,3],"r-turtles":["美聯社（AP）",3,4,5],"r-ironman":["CBS Los Angeles",4,5,6],"r-pelican":["NBC 7 San Diego",1,2,3],"r-panthers":["Sportskeeda",4,5]};
+  const only={"r-newdad":["WSOC-TV",1,2,3],"r-turtles":["美聯社（AP）",3,4,5],"r-ironman":["CBS Los Angeles",4,5,6],"r-pelican":["NBC 7 San Diego",1,2,3]};
   for(const [id,[name,...numbers]] of Object.entries(only)){
     const p=radio.find(p=>p.id===id);for(const n of numbers)assert.equal(weakness(p,p.lines[n-1]),"證據較弱，僅見於 "+name,id+"-"+n);
   }
   for(const p of radio)for(const [,,origin] of Object.values(p.sources))if(origin)assert.ok(origin in p.sources||/[（）]/.test(origin),p.id+": a key that does not exist, or a name? "+origin);
-  const kennedy=radio.find(p=>p.id==="r-kennedy");for(const l of kennedy.lines)assert.equal(weakness(kennedy,l),"");
 });
 test("the spoken form adds and drops no word",()=>{
   const say={"1009":"ten oh nine","30":"thirty","1r":"one right","4977":"forty nine seventy seven","8948":"eighty nine forty eight","2179":"twenty one seventy nine","1997":"nineteen ninety seven","300":"three hundred","5432":"fifty four thirty two","2 300":"two thousand three hundred","363":"three sixty three","3626":"thirty six twenty six","5827":"fifty eight twenty seven","2021":"twenty twenty one"};
@@ -72,19 +71,12 @@ test("the spoken form adds and drops no word",()=>{
     .replace(/commuteair/g,"commute air").replace(/skywest/g,"sky west").replace(/\bok\b/g,"okay").replace(/\bt a\b/g,"ta").replace(/\bv f r\b/g,"vfr").replace(/\bu f o\b/g,"ufo").replace(/l\.a\./g,"la")
     .replace(/[^a-z0-9']+/g," ").trim().replace(/\b(2 300|[0-9]+[a-z]?)\b/g,x=>{assert.ok(say[x],x);return say[x];});
   for(const l of lines){
-    const {mandarin,parts}=spoken(l);assert.equal(parts.length,l.cues.length,l.id);
+    const parts=spoken(l);assert.equal(parts.length,l.cues.length,l.id);
     l.cues.forEach((c,i)=>{
-      if(!mandarin){
-        assert.equal(plain(parts[i]),plain(c.en),l.id);
-        assert.doesNotMatch(parts[i],/[0-9（]|\]\]!/,l.id+": digits, a cut mark or an exclamation mark after sounds would be read out");
-        return;
-      }
-      // One syllable per character, and nothing in the subtitle that has none.
-      assert.equal(parts[i].split(" ").filter(x=>/^[a-z]+[1-5]$/.test(x)).length,[...c.zh].filter(x=>/[\u3007\u4e00-\u9fff]/.test(x)).length,c.zh);
-      assert.doesNotMatch(c.zh,/[A-Za-z0-9]/);
+      assert.equal(plain(parts[i]),plain(c.en),l.id);
+      assert.doesNotMatch(parts[i],/[0-9（]|\]\]!/,l.id+": digits, a cut mark or an exclamation mark after sounds would be read out");
     });
   }
-  for(const p of PIECES)assert.equal(spoken(p.lines[0]).mandarin,p.kind==="cabin",p.id+": radio in English, announcements in Mandarin first");
 });
 test("nothing can be taken for this aircraft, traffic at Songshan, a frequency or a value",()=>{
   for(const l of lines)for(const {en,zh} of l.cues)assert.doesNotMatch(en+" "+zh,/DEMOAIR|Songshan|松山|QNH|squawk|應答機|\bwind\b|風向|MHz|\d\.\d|cleared|許可前往|runway \d|跑道 \d|start up|開車|mayday|pan.pan/i,l.id);
@@ -105,7 +97,7 @@ test("every line has its sound, as listed, within the size limit; voices are cre
   }
   assert.ok(total<1.05e6,"total "+total);assert.equal(manifest.notice,NOTICE_ZH);
   for(const {model} of Object.values(VOICES))assert.ok(notices.includes(model.split("-")[1]),model);
-  for(const words of [/CC BY 4\.0/,/openslr\.org\/109/,/合成/,/nobody has listened|沒有人(實際)?聽過/])assert.match(notices,words);
+  for(const words of [/public domain/,/CC0/,/合成/,/not every clip has been listened to/,/不是每一段都有人實際聽過/])assert.match(notices,words);
 });
 
 // ---- rules
@@ -203,7 +195,7 @@ test("every piece plays to its end, with its label on every subtitle",async()=>{
   }
 });
 test("announcements come through the open door, the pilots' own a little thinner, nothing stays connected",async()=>{
-  const expected={"c-boarding":["lowpass",2600,1],"c-captain":["highpass",90,1]};
+  const expected={"c-destination":["lowpass",2600,1],"c-slot":["highpass",90,1]};
   for(const [id,[type,frequency,gain]] of Object.entries(expected)){
     const piece=PIECES.find(p=>p.id===id),{atc:player,log,bus,advance}=bench();
     player.play(piece,set(piece,{intro:()=>2}));await advance(2.5);
@@ -214,7 +206,7 @@ test("announcements come through the open door, the pilots' own a little thinner
   }
 });
 test("the chime has the volume of the announcement, and ends when the user stops it",async()=>{
-  const piece=PIECES.find(p=>p.id==="c-captain");
+  const piece=PIECES.find(p=>p.id==="c-slot");
   for(const stopped of [true,false]){
     const {atc:player,ctx,log,bus,advance}=bench(),played=[];
     const audio={ctx,bus:name=>{assert.equal(name,"chatter");return bus;},play:(name,how)=>{played.push([name,how.to]);return true;}};

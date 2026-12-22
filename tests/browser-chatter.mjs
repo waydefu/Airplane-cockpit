@@ -82,15 +82,14 @@ const parts={
     assert.deepEqual(links.map(l=>l[0]),Object.values(piece.sources).map(s=>s[1]));for(const [,target,rel] of links){assert.equal(target,"_blank");assert.match(rel,/noreferrer/);}
     await page.close();
   },
-  // An announcement plays through, chime and both languages.
+  // An announcement plays through, with its chime.
   async cabin(size,name){
     const piece=find("c-ground-crew"),{page,asked}=await visit(size,{next:piece.id});
     await sheet(page,"radio");await press(page,"#chatterNow");await press(page,"#sheetClose");
     await shown(page,"示範・機長");assert.equal(await text(page,"subtitleTag"),heading(piece));assert.match(await text(page,"subtitleTag"),/^原創/);
     await expectFits(page);await picture(page,name+"-cabin");
-    await page.waitForFunction(()=>document.querySelector("#subtitleWho").textContent==="示範・副機長",null,{timeout:40000});
-    await page.waitForFunction(()=>document.querySelector("#subtitle").hidden,null,{timeout:20000});
-    assert.equal(sounds(asked).filter(u=>u.endsWith(".mp3")).length,2);
+    await page.waitForFunction(()=>document.querySelector("#subtitle").hidden,null,{timeout:40000});
+    assert.equal(sounds(asked).filter(u=>u.endsWith(".mp3")).length,1);
     await page.close();
   },
   // What needs attention ends a piece, and the button explains itself. Going into the background or hiding the interface ends it too.

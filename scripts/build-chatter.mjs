@@ -15,21 +15,18 @@ import {spoken} from "./chatter-speech.mjs";
 import {writeNotice} from "./chatter-notice.mjs";
 
 const HERE=dirname(fileURLToPath(import.meta.url)),OUT=resolve(HERE,"../public/audio/chatter");
-const CHAOWEN={model:"zh_CN-chaowen-medium",path:"zh/zh_CN/chaowen/medium/",md5:"6a5fa2ac1cdacad3deb10eb60844a35d",speed:1.075};
+const MIKE={model:"en_US-mike-medium",path:"en/en_US/mike/medium/",md5:"4d59d1813484bedfb99a44204ce6e991"};
 /**
- * mike: CC0, trained from the CC0 voice rdh. chaowen: CC0 recordings, but trained from a voice whose recordings are
- * CC BY 4.0, so it needs the credit in public/audio/chatter/NOTICE.txt. The others as in build-atc.mjs.
+ * mike: CC0, trained from the CC0 voice rdh. The others as in build-atc.mjs.
  * pitch: factor; the crew of the scenarios is lowered here so that nobody takes it for the crew of this aircraft.
  */
 export const VOICES={
   controller:{...ATC.tower,speed:1.08},
   woman:{...ATC.ground,speed:1.05},
-  crew:{model:"en_US-mike-medium",path:"en/en_US/mike/medium/",md5:"4d59d1813484bedfb99a44204ce6e991",speed:1.08},
+  crew:{...MIKE,speed:1.08},
   otherCrew:{...ATC.pilot,speed:.98,pitch:.92},
-  purser:{...CHAOWEN,pitch:1.05},
-  captain:{...CHAOWEN,pitch:.91},
-  attendant:{...ATC.delivery,speed:1.12},
-  firstOfficer:{...ATC.pilot,speed:1.05}
+  purser:{...ATC.delivery,speed:1.05},
+  captain:{...MIKE,speed:1,pitch:.93}
 };
 const RADIO={low:320,high:3200,noise:-46,squelch:true};
 // Loudspeakers of the cabin: no deep or high tones, and the short echo of a narrow room.
@@ -52,9 +49,9 @@ async function main(){
   for(const voice of Object.values(VOICES))await ensureVoice(voices,voice);
   try{
     const jobs=todo.map(line=>{
-      const {model,speed}=VOICES[ROLES[line.role].voice],{mandarin,parts}=spoken(line);
-      const subtitle=line.cues.map(c=>mandarin?c.zh:c.en.replaceAll("（略）","")).join(" ");
-      return {id:line.id,model:join(voices,model+".onnx"),speed,mandarin,parts,subtitle};
+      const {model,speed}=VOICES[ROLES[line.role].voice],parts=spoken(line);
+      const subtitle=line.cues.map(c=>c.en.replaceAll("（略）","")).join(" ");
+      return {id:line.id,model:join(voices,model+".onnx"),speed,parts,subtitle};
     });
     writeFileSync(join(work,"jobs.json"),JSON.stringify(jobs));
     const said=exec(python,["-I",join(HERE,"chatter-voice.py"),join(work,"jobs.json"),work,arg("takes")||"6",...(arg("whisper")?[arg("whisper")]:[])],{stdio:["ignore","pipe","inherit"]});

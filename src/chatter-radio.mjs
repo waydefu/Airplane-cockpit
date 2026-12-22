@@ -20,22 +20,6 @@ const line=(role,wait,quotedIn,cues,pauseSource)=>({role,wait,cut:wait===CUT,quo
 const piece=(about,lines)=>({...about,kind:"radio",label:"真實通話重現",year:Number(about.date.slice(0,4)),lines});
 
 export const RADIO_PIECES=[
-  piece({id:"r-kennedy",title:"生了沒？",theme:"baby",date:"2026-04-04",place:"紐約甘迺迪機場",placeEn:"New York JFK",controllers:"us-federal",
-    description:"一架從牙買加飛來的客機降落時，機上有位旅客生產。到了地面，管制員關心了一下，順便建議名字。",
-    note:"母子平安，航空公司表示沒有宣告緊急狀況。寶寶後來是否真的叫這個名字，沒有查到。",
-    cuts:"這段地面通話完整。先前進場時的通話沒有收錄。",
-    sources:{wing:["View from the Wing，2026-04","https://viewfromthewing.com/baby-born-as-flight-lands-at-jfk-air-traffic-control-says-name-the-baby-kennedy/"],
-      upworthy:["Upworthy，2026-04","https://www.upworthy.com/pn-baby-born-jfk-air-traffic-control-kennedy-name/"],
-      vice:["VICE，2026-04","https://www.vice.com/en/article/a-passenger-gave-birth-just-before-landing-at-jfk-and-the-audio-fully-delivers/"],
-      global:["Global News，2026-04","https://globalnews.ca/news/11766433/pregnant-passenger-gives-birth-in-flight-jfk/"]}},[
-    line("atc",0,"wing upworthy",[["Caribbean five, ground.","Caribbean 5，這裡是地面管制。"]]),
-    line("pilot",QUICK,"wing upworthy",[["Yes sir, go ahead.","是，請說。"]]),
-    line("atc",PLAIN,"wing upworthy vice global",[["Is it out yet?","生出來了沒？"]]),
-    line("pilot",PLAIN,"wing upworthy vice global",[["Yes, sir.","對，生了。"]]),
-    line("atc",PLAIN,"wing upworthy vice",[["All right. Tell her she's got to name it Kennedy.","好。跟她說，名字一定要取甘迺迪。"]]),
-    line("pilot",[1.4,2.4],"wing upworthy vice global",[["Ahh, Kennedy. Will do.","啊，甘迺迪。一定轉達。"]]),
-    line("atc",QUICK,"wing upworthy",[["All right. Have a good day.","好，祝您愉快。"]])
-  ]),
   piece({id:"r-turtles",title:"牠剛才還在",theme:"animal",date:"2011-06-29",place:"紐約甘迺迪機場",placeEn:"New York JFK",controllers:"us-federal",
     description:"大約 150 隻龜爬上跑道和滑行道，要找地方產卵。塔台和幾架飛機在頻道上互相通報。",
     note:"龜由工作人員移到海灘。最後一句是誰說的，報導只寫「身分不明的人」。",
@@ -66,48 +50,6 @@ export const RADIO_PIECES=[
     line("pilot",0,"cnn fox ynet",[["We got a situation in the cabin.","我們客艙裡有點狀況。"],["We need to hold somewhere for a minute.","得找個地方停一下。"]]),
     line("pilot",CUT,"cnn fox ynet marysue",[["Thanks for accommodating.","謝謝你們通融。"],["We had a cat loose in the cabin.","剛才有隻貓在客艙裡跑出來了。"]]),
     line("atc",THINK,"cnn ynet marysue fox boston25",[["That is a new one.","這個我倒是第一次聽到。"],["Have a good day. Meow.","祝您愉快。喵。"]])
-  ]),
-  piece({id:"r-pops",title:"老爸？",theme:"family",date:"2026-09-01",place:"華盛頓杜勒斯機場",placeEn:"Washington Dulles",controllers:"us-federal",
-    description:"一位飛行員在頻道上講話，另一架飛機的機長聽出來，那是她爸爸。",
-    note:"父女兩人事後很樂意受訪。這裡不列出姓名。",
-    cuts:"通話連續。錄音最後還有兩句關於結婚的玩笑，牽涉私事，沒有收錄。",
-    weak:"完整逐句只有 One Mile at a Time 一個出處。GodTube 證實第 1、5 句，第 8 句寫法不同（Aren't you a proud papa?）；第 9 句另有當地電視台證實，但那則報導的網址含有姓名，所以不列出。",
-    sources:{mile:["One Mile at a Time，2026-09","https://onemileatatime.com/news/pilot-dad-daughter-cross-paths-atc-frequency/"],
-      godtube:["GodTube，2026-10","https://www.godtube.com/watch/?v=GGPGDWNX"]}},[
-    line("daughter",0,"mile godtube",[["Pops?","老爸？"]]),
-    line("father",PLAIN,"mile",[["Hello, where you at?","哈囉，妳在哪裡？"]]),
-    line("daughter",QUICK,"mile",[["About to depart 1R, safe travels.","正要從 1R 跑道起飛，一路平安。"]]),
-    line("father",QUICK,"mile",[["Buh-bye.","掰掰。"]]),
-    line("atc",PLAIN,"mile godtube",[["That's your daughter?!","那是你女兒？！"]]),
-    line("father",QUICK,"mile",[["Apparently.","看來是。"]]),
-    line("daughter",QUICK,"mile",[["Yeah, CommuteAir 4977.","對，CommuteAir 4977。"]]),
-    line("atc",PLAIN,"mile",[["So your daughter's a pilot, aren't you proud, papa?","女兒也是飛行員，老爸你不驕傲嗎？"]]),
-    line("father",[1.6,2.8],"mile",[["Sort of.","算是啦。"]]),
-    line("atc",PLAIN,"mile",[["Is she still living in your house?","她還住在你家嗎？"]]),
-    line("father",PLAIN,"mile",[["Oh no, but she is on my cell phone plan.","沒有，不過她的手機還掛在我的門號方案底下。"]])
-  ]),
-  piece({id:"r-panthers",title:"先等兩個小時",theme:"sport",date:"2024-06-12",place:"加拿大艾德蒙頓",placeEn:"Edmonton, Canada",controllers:"canada",
-    description:"冰球總決賽打完兩場，客隊的包機正要飛進主隊的城市。管制員跟機組開了一個玩笑。",
-    note:"純屬玩笑，飛機照常下降落地。客隊是佛羅里達美洲豹（Panthers）。沒有查到有人因此受罰。",
-    cuts:"三處刪節。客隊機組當時怎麼回答，報導沒有引述；問比分的是大約五分鐘後另一架飛機。",
-    weak:"第 3 句（前半）與第 6 句只有 Global News 一個出處；第 6 句 Sports Illustrated 寫 can。"
-      +"第 4、5 句 Sportskeeda 說是兩位管制員，Toronto Hockey Daily 說是客隊機組，這裡依 Global News 與 Daily Hive：另一架飛機問，管制員答。Toronto Hockey Daily 註明取材自 Sportskeeda，所以這兩句都只算一個出處。"
-      +"第 7 句 Global News（so they would have to divert, but I didn't see them there）與 Daily Hive（I've threatened them with a hold until they'd have to divert）的聽寫不同。",
-    sources:{global:["Global News，2024-06","https://globalnews.ca/news/10565455/edmonton-oilers-florida-panthers-flight/"],
-      si:["Sports Illustrated，2024-06","https://www.si.com/nhl/panthers-plane-air-traffic-control-edmonton-oilers"],
-      hive:["Daily Hive，2024-06","https://dailyhive.com/edmonton/edmonton-air-traffic-controller-troll-panthers-oilers"],
-      sportskeeda:["Sportskeeda，2024-06","https://sportskeeda.com/us/nhl/news-that-s-act-war-serious-hockey-fans-there-nhl-fans-react-canadian-air-traffic-controllers-joke-panthers-pilots-ahead-game-3"],
-      outkick:["OutKick，2024-06","https://www.outkick.com/sports/air-traffic-control-jokes-diverting-panthers-plane-edmonton"],
-      hockeydaily:["Toronto Hockey Daily（原 Maple Leafs Daily），2024-06","https://www.torontohockeydaily.com/nhl-team/edmonton-oilers/canadian-air-traffic-controller-plays-prank-on-panthers-plane-before-game-3","sportskeeda"]}},[
-    line("atc",0,"global hive outkick",[
-      ["I've got about a two-hour hold for you,","你們大概要在空中等待兩個小時，"],
-      ["or whatever it would take for you to be low enough on fuel that you'll have to divert from Edmonton.","或是等到油量夠低，只好轉降別的地方，不來艾德蒙頓。"]]),
-    line("atc",[2.6,4.4],"global hive si",[["Mention it to your passengers.","跟你們的乘客說一聲。"],["Maybe they'll figure it out.","也許他們會聽懂。"]],"hockeydaily"),
-    line("atc",CUT,"global",[["Delta 8948, against my better judgment, when ready, descend.","Delta 8948，雖然我明知不該，準備好就可以下降。"]]),
-    line("pilot2",CUT,"sportskeeda hockeydaily",[["You got a score on the hockey game?","冰球賽現在幾比幾？"]]),
-    line("atc",PLAIN,"sportskeeda",[["Game's tomorrow.","比賽是明天。"]]),
-    line("pilot2",CUT,"global",[["Maybe you could divert them.","也許你可以叫他們轉降。"]]),
-    line("atc",PLAIN,"si outkick sportskeeda",[["I threatened them with a hold until they would have to divert.","我已經威脅過了，要讓他們等到非轉降不可。"]])
   ]),
   piece({id:"r-pelican",title:"你一定不會相信",theme:"animal",date:"2022-04-28",place:"聖地牙哥機場",placeEn:"San Diego",controllers:"us-federal",
     description:"一架客機在滑行道上停了下來，機組向塔台說明原因。",
