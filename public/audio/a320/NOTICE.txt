@@ -28,7 +28,11 @@ Corresponding source: the unmodified WAVs are in ../../assets/a320/flightgear-so
 under vendor/flightgear-a320/Sounds/, and scripts/build-audio.sh in this project's repository rebuilds
 every file here from that archive.
 
-Only samples used by the application are distributed here. Engine, PTU, flap and
-master-warning recordings are left out because those systems are not simulated.
-Wind, rain and distant apron noise is not recorded: src/audio.mjs synthesises it.
+The engine recordings (engine-inside, engine-outside, starter) are of a CFM56 engine, as in the
+upstream project. The application shows an A320neo with LEAP-1A engines, which sound different.
+Levels, and the change of pitch while an engine speeds up or slows down, are our own (illustrative).
+
+Only samples used by the application are distributed here. The master-warning recording is left out
+because that system is not simulated. Wind, rain, distant apron noise, the electric hydraulic pumps and
+the ground power unit are not recorded: src/audio-synth.mjs synthesises them.
 The project does not imply endorsement by Airbus or FlightGear.

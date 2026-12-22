@@ -1,166 +1,39 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Cockpit sound: GPL-2.0 FlightGear samples (public/audio/a320/sources.json) plus
-// synthesised wind, rain and distant apron noise. Nothing is created or downloaded
-// before unlock(), and nothing here runs per frame: all fades and spool-ups are
-// scheduled once on the audio thread. Engines are not simulated, so none are heard.
-import {hasAc,hasDc} from "./sim.mjs";
+// Plays the sounds of the aircraft: GPL-2.0 FlightGear recordings (public/audio/a320/sources.json) and synthesised
+// beds. The tables and rules are in audio-samples.mjs. Nothing is created or downloaded before unlock(), and nothing
+// here runs per frame: fades and spool-ups are scheduled on the audio thread when the state changes.
+import {APU_PLACE,APU_START_SECONDS,APU_STOP_SECONDS,LOOPS,SAMPLES,SYNTHESISED,ambientLevels,apuLevel,apuRate,audioEvents,clamp01,placeNumber,readAudioState,soundForControl} from "./audio-samples.mjs";
+import {renderBed} from "./audio-synth.mjs";
 
-// Same durations as sim.mjs, so one schedule per phase stays in step with the simulated speed.
-export const APU_START_SECONDS=8,APU_STOP_SECONDS=16;
-// loopStart/loopEnd come from sources.json; tests keep both in step.
-export const SAMPLES=Object.freeze({
-  button:{file:"button.wav",gain:.5},
-  fcu:{file:"fcu.wav",gain:.45},
-  switch:{file:"switch.wav",gain:.4},
-  knob:{file:"knob.wav",gain:.3},
-  lever:{file:"lever.wav",gain:.55},
-  relay:{file:"relay.wav",gain:.6},
-  chime:{file:"chime.mp3",gain:.35},
-  avionics:{file:"avionics.mp3",gain:.32,loopStart:.149977,loopEnd:4.068345},
-  aircond:{file:"aircond.mp3",gain:.6,loopStart:.149977,loopEnd:3.551338},
-  apu:{file:"apu.mp3",gain:.22,loopStart:.149977,loopEnd:2.871066}
-});
+
 const ESSENTIAL=["button","fcu","switch","knob","lever","relay","chime"];
-const AMBIENT_RATE=24000,LEAD=.25,FADE=.6;
-export const AMBIENT=Object.freeze({
-  wind:{seconds:12.1,channels:1,gain:.3},
-  gust:{seconds:8.7,channels:2,gain:.3},
-  apron:{seconds:10.3,channels:1,gain:.3},
-  rain:{seconds:6.1,channels:2,gain:.6}
-});
-const WEATHER=Object.freeze({
-  clear:{wind:.5,gust:.35,apron:1,rain:0},
-  cloudy:{wind:.8,gust:.7,apron:.9,rain:0},
-  rain:{wind:1,gust:.8,apron:.5,rain:1},
-  fog:{wind:.25,gust:.1,apron:.6,rain:0}
-});
-const CONTROL_SOUNDS=[
-  [/^(ParkBrk|[LR]cutoff)$/,"lever"],[/^(fd|ap)[12]$/,"fcu"],
-  [/Swtch$|ModeKnb$|^eng_mode$/,"switch"],[/Knb$|[-_]sel$|_lt/,"knob"]
-];
-/** Mechanical sound of a control. It says the control moved, not that a system reacted. */
-export function soundForControl(id){return CONTROL_SOUNDS.find(([pattern])=>pattern.test(id))?.[1]||"button";}
-
-const clamp01=v=>Math.min(1,Math.max(0,Number(v)||0));
-/** Audible APU speed for simulated N 0..1: slow on the starter, then accelerating. */
-export function apuSpeed(progress){const p=clamp01(progress);return .3*p+.7*p*p*(3-2*p);}
-const apuRate=n=>.22+.78*apuSpeed(n);
-const apuLevel=n=>SAMPLES.apu.gain*Math.pow(apuSpeed(n),1.3);
-/** Ambient loop levels for weather and local time; Songshan's apron is quiet at night. */
-export function ambientLevels(weather,hours=12){
-  const w=WEATHER[weather]||WEATHER.clear,h=((Number(hours)||0)%24+24)%24;
-  return {...w,apron:w.apron*(h>=23||h<6?.3:1)};
-}
-/** The parts of the simulator state that can be heard. Writes into `out`. */
-export function readAudioState(s,out={}){
-  out.bat1=!!s.batteries?.[0];out.bat2=!!s.batteries?.[1];
-  out.ext=!!s.externalPower;out.gen=!!(s.apuAvailable&&s.apuGenerator);
-  out.ac=hasAc(s);out.dc=hasDc(s);
-  out.bleed=!!(s.apuAvailable&&s.apuBleed); // packs are not simulated and are assumed ON
-  out.belts=!!s.seatbelts;
-  out.master=!!s.apuMaster;
-  out.apu=s.apuAvailable?"run":s.apuStarting?"start":s.apuN>0?"stop":"off";
-  out.apuN=out.apu==="run"?1:clamp01(s.apuN/100);
-  return out;
-}
-/** Calls emit(name,options) for every one-shot caused by going from `a` to `b`. */
-export function audioEvents(a,b,emit){
-  if(a.ext!==b.ext)emit("relay");
-  if(a.gen!==b.gen)emit("relay",{gain:.7,rate:1.08});
-  if(a.bat1!==b.bat1||a.bat2!==b.bat2)emit("relay",{gain:.35,rate:1.25});
-  if(a.belts!==b.belts&&b.dc)emit("chime");
-}
-
-/** Equal-power fold of the tail after the loop into its start, so the loop wraps without a seam. */
-export function foldLoop(data,start,length,fade){
-  for(let i=0;i<fade;i++){
-    const t=(i+.5)/fade*Math.PI/2;
-    data[start+i]=data[start+i]*Math.sin(t)+data[start+length+i]*Math.cos(t);
-  }
-  return data;
-}
-export function fillNoise(data,seed=1){
-  let x=seed>>>0||1;
-  for(let i=0;i<data.length;i++){x=Math.imul(x,1664525)+1013904223|0;data[i]=x/2147483648;}
-  return data;
-}
-
-// Builds one ambient bed on an OfflineAudioContext; the browser renders it off the main thread.
-async function renderAmbient(name,Offline,noiseCache){
-  const spec=AMBIENT[name],length=Math.round(spec.seconds*AMBIENT_RATE);
-  const lead=Math.round(LEAD*AMBIENT_RATE),fade=Math.round(FADE*AMBIENT_RATE);
-  const ctx=new Offline(spec.channels,lead+length+fade,AMBIENT_RATE);
-  if(!noiseCache.buffer){
-    noiseCache.buffer=ctx.createBuffer(1,Math.round(13.3*AMBIENT_RATE),AMBIENT_RATE); // buffers may be shared between contexts
-    fillNoise(noiseCache.buffer.getChannelData(0),20261);
-  }
-  const noise=noiseCache.buffer;
-  const merger=spec.channels>1?ctx.createChannelMerger(spec.channels):null;
-  if(merger)merger.connect(ctx.destination);
-  const outputs=[];
-  for(let ch=0;ch<spec.channels;ch++){
-    const g=ctx.createGain();
-    if(merger)g.connect(merger,0,ch);else g.connect(ctx.destination);
-    outputs.push(g);
-  }
-  const source=(buffer,offset)=>{const s=ctx.createBufferSource();s.buffer=buffer;s.loop=true;s.start(0,offset);return s;};
-  const chain=(from,to,gain,...filters)=>{
-    let node=from;
-    for(const [type,frequency,Q=.7] of filters){
-      const f=ctx.createBiquadFilter();f.type=type;f.frequency.value=frequency;f.Q.value=Q;node.connect(f);node=f;
-    }
-    const g=ctx.createGain();g.gain.value=gain;node.connect(g);g.connect(to);return {gain:g,last:node};
-  };
-  // Swell with a whole number of cycles per loop, so the level also matches at the seam.
-  const swell=(param,cycles,depth)=>{
-    const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=cycles/spec.seconds;g.gain.value=depth;
-    o.connect(g);g.connect(param);o.start();
-  };
-  outputs.forEach((out,ch)=>{
-    const white=source(noise,1.7+ch*5.3);
-    if(name==="wind"){
-      const a=chain(white,out,.9,["lowpass",190],["highpass",45]);swell(a.gain.gain,2,.3);swell(a.gain.gain,5,.15);
-    }else if(name==="gust"){
-      const a=chain(white,out,.35,["bandpass",430,1.1],["lowpass",900]);swell(a.gain.gain,1,.2);swell(a.gain.gain,3,.1);
-      swell(a.last.frequency,2,170);
-    }else if(name==="apron"){
-      const a=chain(white,out,.9,["lowpass",130],["highpass",50]);swell(a.gain.gain,1,.25);
-      const b=chain(white,out,.05,["bandpass",620,3]);swell(b.gain.gain,2,.03);
-    }else if(name==="rain"){
-      chain(white,out,.1,["highpass",900],["lowpass",4200]);
-      // Single drops on the skin and windshield: sparse impulses through two resonances.
-      const drops=ctx.createBuffer(1,lead+length+fade,AMBIENT_RATE),d=drops.getChannelData(0);
-      let x=77+ch*991;
-      const random=()=>{x=Math.imul(x,1664525)+1013904223|0;return (x>>>8)/16777216;};
-      for(let i=0;i<d.length;i+=1+Math.floor(-Math.log(1-random())*AMBIENT_RATE/140))d[i]=(random()<.5?-1:1)*(.25+random()**4*2.4);
-      const hits=ctx.createBufferSource();hits.buffer=drops;hits.start();
-      chain(hits,out,1.6,["bandpass",2300,2.2]);chain(hits,out,1.7,["bandpass",620,3]);
-    }
-  });
-  const buffer=await ctx.startRendering();
-  for(let ch=0;ch<spec.channels;ch++)foldLoop(buffer.getChannelData(ch),lead,length,fade);
-  return {buffer,loopStart:lead/AMBIENT_RATE,loopEnd:(lead+length)/AMBIENT_RATE};
-}
-
+const EARLY=["avionics","apu","aircond","engineInside","engineOutside","starter"]; // so that a start is heard at once
+const FOLLOW=.3; // seconds: the state arrives every quarter of a second, each step fades into the next
+const CROSS_FADE=.5; // seconds between inside and outside
+const OUTSIDE_CLICKS=.6;
 const BUSES=["master","cockpit","ambient","atc"];
 const GESTURES=["pointerup","touchend","keydown","click"];
 /**
  * baseUrl is the audio directory that contains a320/; leave it out for the project's own.
+ * fetchBytes(url, {signal}) downloads one recording as Uint8Array; onError(name, error) hears of one that failed.
  * `env` replaces browser globals in tests. `ctx` and bus() are null until unlock().
  */
-export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
+export function createAudio({baseUrl,onError=()=>{},fetchBytes,env=globalThis}={}){
   const base=baseUrl?new URL(baseUrl,env.document?.baseURI||import.meta.url):new URL("../public/audio/",import.meta.url);
   if(!base.pathname.endsWith("/"))base.pathname+="/";
   const doc=env.document,volumes={master:1,cockpit:1,ambient:1,atc:1},buses={};
   const cache=new Map(),loaded=new Map(),wanted=new Map(),playing=new Map(),lastPlayed=new Map(),noiseCache={};
   const abort=new AbortController();
   let ctx=null,muted=false,ready=false,disposed=false,armed=false,unlocking=null;
-  let heard=null,next={},lastState=null,apu=null,weather="clear",hours=12,ambientQueue=Promise.resolve();
+  let heard=null,next={},lastState=null,apu=null,weather="clear",hours=12,place=0,apuPlace=null,ambientQueue=Promise.resolve();
 
   const gainFor=bus=>bus==="master"&&muted?0:volumes[bus];
   const audible=bus=>!muted&&volumes.master>0&&volumes[bus]>0;
   const running=()=>!!ctx&&ctx.state==="running";
-  const busOf=name=>name in AMBIENT?"ambient":"cockpit";
+  // A loop is one of LOOPS, or a bed that the weather asks for under its own name.
+  const sampleOf=name=>LOOPS[name]?.sample||name;
+  const busOf=name=>LOOPS[name]?LOOPS[name].bus||"cockpit":"ambient";
+  const isLoop=name=>name in LOOPS||name in SYNTHESISED;
 
   // ---- buffers ----
   // Resolves to {buffer,loopStart,loopEnd}, or null if it cannot be had. After a failure the next use retries, at most every 5 s.
@@ -168,7 +41,7 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
     if(!ctx||disposed)return Promise.resolve(null);
     let p=cache.get(name);
     if(!p){
-      p=(name in AMBIENT?queueAmbient(name):fetchSample(name))
+      p=(name in SYNTHESISED?queueBed(name):fetchSample(name))
         .then(sample=>{if(disposed)return null;loaded.set(name,sample);return sample;})
         .catch(error=>{setTimeout(()=>cache.delete(name),5000).unref?.();if(!disposed)onError(name,error);return null;});
       cache.set(name,p);
@@ -176,18 +49,17 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
     return p;
   }
   // One bed at a time, each in its own task and after the clicks, so entering the cockpit does not stutter.
-  function queueAmbient(name){
+  function queueBed(name){
     const turn=ambientQueue.then(()=>new Promise(next=>setTimeout(next,30))).then(()=>{
       if(disposed)throw new Error("disposed");
-      return renderAmbient(name,env.OfflineAudioContext||env.webkitOfflineAudioContext,noiseCache);
+      return renderBed(name,env.OfflineAudioContext||env.webkitOfflineAudioContext,noiseCache);
     });
     ambientQueue=turn.catch(()=>{});return turn;
   }
   async function fetchSample(name){
     const spec=SAMPLES[name];
-    const response=await env.fetch(new URL("a320/"+spec.file,base).href,{signal:abort.signal});
-    if(!response.ok)throw new Error("HTTP "+response.status+" "+spec.file);
-    const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+    const bytes=await fetchBytes(new URL("a320/"+spec.file,base).href,{signal:abort.signal});
+    const buffer=await ctx.decodeAudioData(bytes.buffer);
     return {buffer,loopStart:spec.loopStart||0,loopEnd:spec.loopEnd||buffer.duration};
   }
 
@@ -199,13 +71,15 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
     v.from=from;v.to=to;v.t0=t;v.t1=t+Math.max(.01,seconds);
     const g=v.gain.gain;g.cancelScheduledValues(0);g.setValueAtTime(from,t);g.linearRampToValueAtTime(to,v.t1);
   }
-  function startVoice(name,sample){
+  function startVoice(sample,out,pan=0){
     const source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=sample.buffer;source.loop=true;source.loopStart=sample.loopStart;source.loopEnd=sample.loopEnd;
-    gain.gain.value=0;source.connect(gain);gain.connect(buses[busOf(name)]);
-    source.onended=()=>{source.disconnect();gain.disconnect();};
+    const panner=pan&&ctx.createStereoPanner?ctx.createStereoPanner():null;
+    gain.gain.value=0;source.connect(gain);
+    if(panner){panner.pan.value=pan;gain.connect(panner);panner.connect(out);}else gain.connect(out);
+    source.onended=()=>{source.disconnect();gain.disconnect();panner?.disconnect();};
     source.start(0,sample.loopStart+Math.random()*(sample.loopEnd-sample.loopStart));
-    return {source,gain,from:0,to:0,t0:0,t1:0};
+    return {source,gain,from:0,to:0,t0:0,t1:0,rate:0};
   }
   function applyLoop(name){
     const want=wanted.get(name),on=!!want?.on&&audible(busOf(name)),voice=playing.get(name);
@@ -216,19 +90,27 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
       playing.delete(name);ramp(voice,0,fade);voice.source.stop(ctx.currentTime+fade+.05);
       return;
     }
-    const sample=loaded.get(name);
-    if(!sample){load(name).then(s=>{if(s)applyLoop(name);});return;}
-    const level=want.gain*(SAMPLES[name]||AMBIENT[name]).gain;
-    if(voice){if(voice.to!==level)ramp(voice,level,want.fade);return;}
-    const fresh=startVoice(name,sample);
-    playing.set(name,fresh);ramp(fresh,level,want.fade);
+    const key=sampleOf(name),sample=loaded.get(key);
+    if(!sample){load(key).then(s=>{if(s)applyLoop(name);});return;}
+    const level=want.gain*(SAMPLES[key]||SYNTHESISED[key]).gain;
+    const loop=voice||startVoice(sample,buses[busOf(name)],LOOPS[name]?.pan);
+    if(!voice)playing.set(name,loop);
+    if(!voice||voice.to!==level)ramp(loop,level,want.fade);
+    if(loop.rate!==want.rate)glide(loop,want.rate);
   }
-  /** Turns a looping sound on or off. Returns false for a name that is not a loop. */
-  function setLoop(name,on,{gain=1,fade=.6}={}){
-    if(name==="apu"||!(name in AMBIENT||SAMPLES[name]?.loopEnd))return false; // the APU follows sync()
+  /** Changes the pitch; a new voice starts with the right one. */
+  function glide(voice,rate){
+    const param=voice.source.playbackRate,t=ctx.currentTime;
+    param.cancelScheduledValues(0);param.setValueAtTime(voice.rate||rate,t);
+    if(voice.rate)param.linearRampToValueAtTime(rate,t+FOLLOW);
+    voice.rate=rate;
+  }
+  /** Turns a looping sound on or off. Returns false for a name that is not a loop; the APU follows sync(). */
+  function setLoop(name,on,{gain=1,fade=.6,rate=1}={}){
+    if(!isLoop(name))return false;
     const w=wanted.get(name);
-    if(w&&w.on===!!on&&w.gain===gain){w.fade=fade;return true;}
-    wanted.set(name,{on:!!on,gain,fade});applyLoop(name);return true;
+    if(w&&w.on===!!on&&w.gain===gain&&w.rate===rate){w.fade=fade;return true;}
+    wanted.set(name,{on:!!on,gain,fade,rate});applyLoop(name);return true;
   }
 
   // ---- APU: one loop whose pitch and level follow the simulated speed ----
@@ -250,7 +132,7 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
     if(apu?.mode===mode&&Math.abs(apuNow()-n)<.08)return;
     if(apu?.mode==="stop")dropApu(); // that voice already has a stop time
     const fresh=!apu;
-    if(fresh)apu=Object.assign(startVoice("apu",sample),{n,mode,at:ctx.currentTime});
+    if(fresh)apu=Object.assign(startVoice(sample,apuPlace),{n,mode,at:ctx.currentTime});
     // Present values come from the schedule itself: AudioParam.value ignores automation in some browsers.
     const t=ctx.currentTime,present=apuNow(),{source:{playbackRate:rate},gain:{gain:level}}=apu;
     Object.assign(apu,{n,mode,at:t});
@@ -275,7 +157,7 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
     if(t-(lastPlayed.get(name)??-1)<.03)return false;
     lastPlayed.set(name,t);
     const source=ctx.createBufferSource(),level=ctx.createGain();
-    source.buffer=sample.buffer;source.playbackRate.value=rate;level.gain.value=gain*spec.gain;
+    source.buffer=sample.buffer;source.playbackRate.value=rate;level.gain.value=gain*spec.gain*(place?OUTSIDE_CLICKS:1);
     source.connect(level);
     let panner=null;
     if(pan&&ctx.createStereoPanner){
@@ -299,16 +181,30 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
     const before=heard||(prev&&prev!==state?readAudioState(prev):null);
     if(before)audioEvents(before,next,play);
     const spare=heard||{};heard=next;next=spare;
-    setLoop("avionics",heard.ac,{fade:heard.ac?2.5:1.4});
-    setLoop("aircond",heard.bleed,{fade:heard.bleed?3:2});
+    applyLoops(state);
     if(heard.master)load("apu"); // ahead of the START press
     applyApu();
+  }
+  /** Levels of all aircraft loops from the state and the place of the listener. `crossing`: the place has just changed. */
+  function applyLoops(state,crossing=false){
+    for(const name of Object.keys(LOOPS)){
+      const {hear,place:loudness,fade}=LOOPS[name],{level,rate}=hear(state),gain=level*loudness[place];
+      setLoop(name,gain>0,{gain:gain||1,rate,fade:crossing?CROSS_FADE:!fade?FOLLOW:fade[gain>0?0:1]});
+    }
+  }
+  /** "inside" the cockpit or "outside" on the apron: the same machines sound different there. */
+  function setPlace(name){
+    if(placeNumber(name)===place)return;
+    place=placeNumber(name);
+    if(lastState)applyLoops(lastState,true);
+    applyAmbience(CROSS_FADE);
+    apuPlace?.gain.setTargetAtTime(APU_PLACE[place],ctx.currentTime,CROSS_FADE/3);
   }
   // Weather and local time select the synthesised outside noise.
   function applyAmbience(fade){
     if(!ctx||disposed)return;
-    const levels=ambientLevels(weather,hours);
-    for(const name of Object.keys(AMBIENT))setLoop(name,levels[name]>0,{gain:levels[name]||1,fade});
+    const levels=ambientLevels(weather,hours,place);
+    for(const name of Object.keys(levels))setLoop(name,levels[name]>0,{gain:levels[name]||1,fade});
   }
   function setWeather(kind){weather=kind;applyAmbience(2);}
   function setTime(value){hours=value;applyAmbience(2);}
@@ -356,7 +252,7 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
     if(disposed)return;
     ready=essentials.every(Boolean);
     // The rest is small; fetch it early so power-up is heard at once.
-    for(const name of ["avionics","apu","aircond"])await load(name);
+    for(const name of EARLY)await load(name);
   }
   /** Call from a user gesture. Resolves true once the context runs; samples follow, see `ready`. */
   function unlock(){
@@ -370,6 +266,7 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
     for(const bus of BUSES){buses[bus]=ctx.createGain();buses[bus].gain.value=gainFor(bus);}
     buses.master.connect(ctx.destination);
     for(const bus of BUSES)if(bus!=="master")buses[bus].connect(buses.master);
+    apuPlace=ctx.createGain();apuPlace.gain.value=APU_PLACE[place];apuPlace.connect(buses.cockpit);
     ctx.addEventListener?.("statechange",onStateChange);
     doc?.addEventListener("visibilitychange",onVisibility);
     arm();
@@ -391,6 +288,6 @@ export function createAudio({baseUrl,onError=()=>{},env=globalThis}={}){
   return {
     get ctx(){return ctx;},get ready(){return ready;},get muted(){return muted;},
     unlock,setVolume,setMuted,bus:name=>buses[name]||null,
-    play,press,setLoop,setWeather,setTime,sync,dispose
+    play,press,setLoop,setWeather,setTime,setPlace,sync,dispose
   };
 }

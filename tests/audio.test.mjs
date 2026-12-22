@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync,readdirSync} from "node:fs";
 import {initialState,operate,advance,CONTROL_LABELS} from "../src/sim.mjs";
-import {createAudio,APU_START_SECONDS,APU_STOP_SECONDS,SAMPLES,AMBIENT,soundForControl,apuSpeed,ambientLevels,readAudioState,audioEvents,foldLoop,fillNoise} from "../src/audio.mjs";
+import {createAudio} from "../src/audio.mjs";
+import {APU_START_SECONDS,APU_STOP_SECONDS,LOOPS,SAMPLES,SYNTHESISED,soundForControl,apuSpeed,ambientLevels,engineSound,readAudioState,audioEvents} from "../src/audio-samples.mjs";
+import {foldLoop,fillNoise} from "../src/audio-synth.mjs";
 
 const dir=new URL("../public/audio/a320/",import.meta.url);
 const sources=JSON.parse(readFileSync(new URL("sources.json",dir)));
@@ -40,14 +42,10 @@ function setup({failing=()=>false}={}){
   nodes.length=0;
   const fetched=[],listeners=new Map(),contexts=[];
   const env={
-    fetch:async url=>{
-      const name=url.split("/").pop();fetched.push(name);
-      return failing(name)?{ok:false,status:404}:{ok:true,arrayBuffer:async()=>name};
-    },
     AudioContext:class extends Base{
       constructor(){super();this.state="suspended";this.currentTime=0;this.destination=new Node("destination");contexts.push(this);}
       async resume(){this.state="running";}async suspend(){this.state="suspended";}async close(){this.state="closed";}
-      async decodeAudioData(name){return Object.assign(fakeBuffer(1,48000*5,48000),{name});}
+      async decodeAudioData(name){return Object.assign(fakeBuffer(1,48000*5,48000),{name});} // the stand-in for bytes is the file name
     },
     OfflineAudioContext:class extends Base{
       constructor(c,l,r){super();this.args=[c,l,r];this.destination=new Node("destination");}
@@ -57,12 +55,23 @@ function setup({failing=()=>false}={}){
       addEventListener(t,f){this.listeners.set(t,f);},removeEventListener(t){this.listeners.delete(t);}},
     addEventListener(t,f){listeners.set(t,f);},removeEventListener(t){listeners.delete(t);}
   };
+  const fetchBytes=async url=>{
+    const name=url.split("/").pop();fetched.push(name);
+    if(failing(name))throw new Error("HTTP 404");
+    return {buffer:name};
+  };
   const errors=[];
-  const audio=createAudio({env,onError:(...e)=>errors.push(e)});
+  const audio=createAudio({env,fetchBytes,onError:(...e)=>errors.push(e)});
   const voices=name=>nodes.filter(n=>n.kind==="source"&&n.started&&n.stopped===undefined&&n.buffer?.name===name);
   return {audio,env,fetched,contexts,listeners,errors,voices};
 }
-const settle=()=>new Promise(r=>setTimeout(r,220)); // longer than the paced ambient rendering
+/** Waits until nothing new has been built for five turns, each longer than the pause between two beds: a busy machine may take its time. */
+async function settle(){
+  for(let quiet=0,seen=-1;quiet<5;){
+    await new Promise(r=>setTimeout(r,40));
+    if(nodes.length===seen)quiet++;else{quiet=0;seen=nodes.length;}
+  }
+}
 
 test("distributed samples match sources.json, the player table and the size target",()=>{
   let total=0;
@@ -83,8 +92,18 @@ test("distributed samples match sources.json, the player table and the size targ
   assert.match(readFileSync(new URL("NOTICE.txt",dir),"utf8"),new RegExp(sources.revision));
   assert.match(readFileSync(new URL("LICENSE.txt",dir),"utf8"),/GNU GENERAL PUBLIC LICENSE/);
 });
-test("no engine, PTU, flap or warning recording is distributed",()=>{
-  for(const e of Object.values(sources.files))assert.doesNotMatch(e.source,/CFM|starter|SASA\/A320\.wav|ptu|flap|crc/i);
+test("recordings of another engine are named as such, and no warning tone is distributed",()=>{
+  const files=Object.values(sources.files),notice=readFileSync(new URL("NOTICE.txt",dir),"utf8");
+  assert.ok(files.some(e=>/CFM56B/.test(e.source)));assert.match(notice,/CFM56/);assert.match(notice,/LEAP-1A/);
+  for(const e of files)assert.doesNotMatch(e.source,/crc/i);
+  assert.match(notice,/hydraulic pumps[^]*synthesises/);
+});
+test("every loop has a recording or a synthesised bed and is heard somewhere",()=>{
+  for(const [name,loop] of Object.entries(LOOPS)){
+    assert.ok(SAMPLES[loop.sample]?.loopEnd||SYNTHESISED[loop.sample],name);
+    assert.ok(Math.max(...loop.place)>0,name);assert.ok(!(name in SYNTHESISED)||name===loop.sample,name);
+    const {level,rate}=loop.hear(initialState());assert.ok(level>=0&&level<=1&&rate>0,name);
+  }
 });
 test("every control has a mechanical one-shot",()=>{
   for(const id of Object.keys(CONTROL_LABELS)){
@@ -105,7 +124,7 @@ test("sounds follow state changes, not key presses",()=>{
   step("SeatBeltSwtch");
   assert.deepEqual(step("ExtPwrBtn"),["relay"]);
   assert.deepEqual(step("SeatBeltSwtch"),["chime"]);
-  assert.deepEqual(step("Lcutoff"),[],"engines are not simulated");
+  assert.deepEqual(step("Lcutoff"),[],"an engine is a loop, not a one-shot");
   assert.deepEqual(step("APUStartBtn"),[],"start refused without master");
   assert.deepEqual(step(null),[]);
 });
@@ -124,12 +143,34 @@ test("APU phase lengths match the simulator",()=>{
   operate(s,"APUMasterBtn");
   assert.ok(Math.abs(time(()=>readAudioState(s).apu==="off")-APU_STOP_SECONDS)<.11);
 });
+test("an engine gets louder and higher with N2 and is silent at rest",()=>{
+  const at=(n2,phase="lit")=>engineSound({n2,phase});
+  assert.equal(at(0,"off").level,0);assert.ok(at(1).level===0);
+  for(let n=5;n<70;n+=5){assert.ok(at(n+5).level>at(n).level);assert.ok(at(n+5).rate>at(n).rate);}
+  assert.ok(Math.abs(at(70.2,"idle").level-1)<1e-9);assert.ok(Math.abs(at(70.2,"idle").rate-1)<1e-9);
+  assert.ok(at(40,"stopping").level<at(40,"lit").level,"without flame it only turns");
+});
+test("every machine is heard while it works: start, pumps, PTU, flaps, shutdown",()=>{
+  const s=initialState(),level=name=>LOOPS[name].hear(s).level,run=seconds=>{for(let t=0;t<seconds;t+=.25)advance(s,.25);};
+  const press=id=>operate(s,id);
+  assert.equal(level("gpu"),1,"the power unit runs on the apron from the start");
+  press("BatteryBtn1");press("BatteryBtn2");press("ExtPwrBtn");run(1);assert.equal(level("avionics"),1);
+  s.hydraulics.yellowElecPump=true;assert.equal(level("yellowPump"),1);
+  let ptu=0;for(let i=0;i<40;i++){advance(s,.25);ptu=Math.max(ptu,level("ptu"));}assert.equal(ptu,s.hydraulics.ptuRunning||ptu?1:0);
+  s.flapLever=1;run(.5);assert.equal(level("flaps"),1);run(60);assert.equal(level("flaps"),0);
+  s.engines[1].phase="motoring";s.engines[1].starterTurning=true;assert.equal(level("starter"),1);
+  Object.assign(s.engines[1],{phase:"idle",starterTurning:false,n1:20.1,n2:70.2});
+  assert.equal(level("starter"),0);assert.equal(level("engine2Outside"),1);assert.equal(level("engine1Outside"),0);
+});
 test("folded ambient loop is continuous where it wraps",()=>{
   const start=100,length=2000,fade=300,data=new Float32Array(start+length+fade);
   for(let i=0;i<data.length;i++)data[i]=Math.sin(i*.01);
   const last=data[start+length-1];
   foldLoop(data,start,length,fade);
   assert.ok(Math.abs(data[start]-last)<.03);
+  const wave=2*Math.PI/200,steady=Float32Array.from({length:start+length+fade},(_,i)=>Math.sin(i*wave));
+  foldLoop(steady,start,length,fade,true);
+  for(let i=start;i<start+fade;i++)assert.ok(Math.abs(steady[i]-Math.sin(i*wave))<1e-5,"a tone keeps its level across the seam");
   const noise=fillNoise(new Float32Array(20000));
   assert.ok(Math.abs(noise.reduce((a,b)=>a+b,0)/noise.length)<.02);
   assert.ok(noise.every(v=>v>=-1&&v<=1));
@@ -151,7 +192,7 @@ test("unlock starts the loops the state already asks for",async()=>{
   assert.equal(contexts.length,1);assert.equal(audio.ready,true);
   assert.equal(voices("avionics.mp3").length,1);
   assert.equal(voices("aircond.mp3").length,0);
-  assert.equal(voices("ambient").length,3,"wind, gust, apron; no rain in clear weather");
+  assert.equal(voices("ambient").length,4,"wind, gust, apron, ground power unit; no rain in clear weather");
   assert.equal(listeners.size,0,"gesture listeners are gone once running");
   assert.equal(await audio.unlock(),true);assert.equal(contexts.length,1);
   audio.sync(s);audio.sync(s);
@@ -202,8 +243,8 @@ test("mute stops loops and one-shots, and unmute brings the loops back",async()=
   audio.dispose();
 });
 test("samples load from a320/ under the given audio root",async()=>{
-  const urls=[],{env}=setup();env.fetch=async url=>{urls.push(url);return {ok:false,status:404};};
-  const audio=createAudio({baseUrl:"public/audio",env});await audio.unlock();await settle();
+  const urls=[],{env}=setup(),fetchBytes=async url=>{urls.push(url);throw new Error("HTTP 404");};
+  const audio=createAudio({baseUrl:"public/audio",fetchBytes,env});await audio.unlock();await settle();
   assert.ok(urls.includes("http://localhost/public/audio/a320/button.wav"));audio.dispose();
 });
 test("a hidden tab suspends the context and drops one-shots",async()=>{
@@ -229,5 +270,21 @@ test("loop API rejects unknown names",()=>{
   const {audio}=setup();
   assert.equal(audio.setLoop("engine",true),false);assert.equal(audio.setLoop("button",true),false);
   assert.equal(audio.setLoop("rain",true,{gain:.5,fade:1}),true);
-  assert.ok(Object.keys(AMBIENT).includes("rain"));audio.dispose();
+  assert.equal(audio.setLoop("apu",true),false,"the APU follows the state only");audio.dispose();
+});
+test("inside and outside: the same machines, another sound",async()=>{
+  const {audio,voices,contexts}=setup();
+  const s=initialState();operate(s,"ExtPwrBtn");Object.assign(s.engines[0],{phase:"idle",n1:20.1,n2:70.2});
+  audio.sync(s);await audio.unlock();await settle();
+  assert.equal(voices("engine-inside.mp3").length,1);assert.equal(voices("engine-outside.mp3").length,0);assert.equal(voices("avionics.mp3").length,1);
+  audio.setPlace("outside");await settle();
+  assert.equal(voices("engine-inside.mp3").length,0);assert.equal(voices("engine-outside.mp3").length,1);assert.equal(voices("avionics.mp3").length,0);
+  audio.setPlace("outside");assert.equal(voices("engine-outside.mp3").length,1,"asking again changes nothing");
+  audio.setPlace("inside");await settle();assert.equal(voices("engine-inside.mp3").length,1);
+  // The engine runs down: the same voice falls in pitch, it is not started again.
+  const [voice]=voices("engine-inside.mp3"),ctx=contexts[0];
+  Object.assign(s.engines[0],{phase:"stopping",n2:40});ctx.currentTime+=.25;audio.sync(s);
+  assert.equal(voices("engine-inside.mp3")[0],voice);const [kind,rate]=voice.playbackRate.events.at(-1);assert.equal(kind,"ramp");assert.ok(rate<.75&&rate>.6);
+  Object.assign(s.engines[0],{phase:"off",n1:0,n2:0});audio.sync(s);assert.equal(voices("engine-inside.mp3").length,0);
+  audio.dispose();
 });
