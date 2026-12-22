@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {initialState,operate,advance} from "../src/sim.mjs";
 import {legend,stateText,nextStep,STEPS,clockText,taipeiHours,benchmarkVerdict} from "../src/guide.mjs";
+import {follow} from "./aircraft-kit.mjs";
 import {sanitize,DEFAULTS} from "../src/ui.mjs";
 test("legends follow the dark-cockpit rule",()=>{
   const s=initialState();
@@ -15,11 +16,13 @@ test("legends follow the dark-cockpit rule",()=>{
 test("guide walks through the whole demo and ends",()=>{
   const s=initialState();let guard=0,step;
   while((step=nextStep(s))){
-    assert.ok(++guard<=STEPS.length+1,"guide must not stall at "+step.id);
-    if(step.waiting){advance(s,9);assert.equal(nextStep(s).waiting,false);}
-    operate(s,step.id);
+    assert.ok(++guard<=STEPS.length+6, // the pump step takes six presses
+      "guide must not stall at "+(step.id||step.service));
+    for(let i=0;i<100&&nextStep(s).waiting;i++)advance(s,1);
+    assert.equal(nextStep(s).waiting,false);step=nextStep(s);
+    follow(s,step);
   }
-  assert.ok(s.apuBleed&&s.externalPower&&s.ir.every(Boolean));
+  assert.ok(s.engines.every(e=>e.phase==="idle")&&!s.externalPower&&!s.apuMaster&&s.ir.every(mode=>mode===1));
 });
 test("clock text and Taipei time",()=>{
   assert.equal(clockText(17.5),"17:30");assert.equal(clockText(24),"00:00");assert.equal(clockText(0),"00:00");

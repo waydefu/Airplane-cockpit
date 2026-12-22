@@ -45,7 +45,7 @@ loop(){
   ff -i "$SRC/$source" -af "aresample=$RATE,$filters,volume=${gain}dB" -ac 1 -ar $RATE -f f32le "$TMP/$name.f32"
   python3 -I "$TMP/fold.py" "$TMP/$name.f32" "$TMP/$name.loop.f32" "$start" "$fade" "$period" "$curve" "$PAD"
   ff -f f32le -ar $RATE -ac 1 -i "$TMP/$name.loop.f32" -c:a libmp3lame -b:a 56k -flags:a +bitexact -map_metadata -1 "$OUT/$name.mp3"
-  printf '%s\t%s\t%s\t%s\t%s\n' "$name.mp3" "$source" loop "$period" "resample $RATE Hz; $filters; ${fade}-sample $curve cross-fade; ${gain} dB; MP3 56 kbit/s mono" >> "$TMP/rows.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$name.mp3" "$source" loop "$period" "resample $RATE Hz; $filters; from sample $start; ${fade}-sample $curve cross-fade; ${gain} dB; MP3 56 kbit/s mono" >> "$TMP/rows.tsv"
 }
 # shot NAME SOURCE START_SECONDS LENGTH_SECONDS FADEOUT_SECONDS RATE GAIN_DB
 shot(){
@@ -63,6 +63,14 @@ shot(){
 loop avionics SASA/A320_cabin.wav        2205  3307 86400  tri   3     "highpass=f=45"
 loop aircond  SASA/A320_aircond.wav      4410  6615 75000  qsin  0     "highpass=f=70,highpass=f=70"
 loop apu      SASA/x320_apu.wav          4410  4410 60000  tri   -3    "highpass=f=45,lowpass=f=2600:p=1"
+
+# Engines: the archive has CFM56 recordings, not the LEAP-1A of the A320neo.
+loop engine-inside  SASA/CFM56B/cockpit/cfm-idle.wav  2205  8820 110250 qsin  -1  "highpass=f=30,lowpass=f=5000:p=1"
+loop engine-outside SASA/CFM56B/external/cfm-idle.wav 2205  6615 130095 qsin  -1  "highpass=f=30"
+loop starter        SASA/CFM56B/start/A320_cockpit_starter.wav 44100 11025 99225 qsin 14 "highpass=f=30,lowpass=f=3000:p=1"
+loop flaps          SASA/A320_flapmotor.wav           4410  6615 77175  qsin  -3  "highpass=f=45"
+# Four strokes of the power transfer unit, cut in the pauses between two strokes.
+loop ptu            Hydraulic/airbus_ptu.wav          25346 600  28652  tri   9   "highpass=f=60"
 
 #    name     source                     start  len   fade  rate  gain
 shot button   Cockpit/pushbutton.wav     0.039  0.090 0.030 44100 2
@@ -96,9 +104,13 @@ Corresponding source: the unmodified WAVs are in ../../assets/a320/flightgear-so
 under $ROOT/Sounds/, and scripts/build-audio.sh in this project's repository rebuilds
 every file here from that archive.
 
-Only samples used by the application are distributed here. Engine, PTU, flap and
-master-warning recordings are left out because those systems are not simulated.
-Wind, rain and distant apron noise is not recorded: src/audio.mjs synthesises it.
+The engine recordings (engine-inside, engine-outside, starter) are of a CFM56 engine, as in the
+upstream project. The application shows an A320neo with LEAP-1A engines, which sound different.
+Levels, and the change of pitch while an engine speeds up or slows down, are our own (illustrative).
+
+Only samples used by the application are distributed here. The master-warning recording is left out
+because that system is not simulated. Wind, rain, distant apron noise, the electric hydraulic pumps and
+the ground power unit are not recorded: src/audio-synth.mjs synthesises them.
 The project does not imply endorsement by Airbus or FlightGear.
 NOTICE
 } > "$OUT/NOTICE.txt"

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Decodes KTX2 pictures and gives them to the GPU one per frame, so that pictures arriving late never cause a jerk.
+// Decodes KTX2 pictures, alone or inside a GLB model, and gives them to the GPU one per frame, so that pictures arriving
+// late never cause a jerk. One decoder serves cockpit, scenery and everything outside.
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
+import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
 // The transcoder comes from the same pinned three.js version as everything else in the import map.
 const TRANSCODER=import.meta.resolve("three/addons/libs/basis/");
 const SILENT_S=30; // a decoder that has not finished any picture for this long never will
@@ -32,7 +35,15 @@ export function createTextures({renderer,workers}){
     });
   }
   return {
-    loader,parse,upload,
+    parse,upload,
+    /** Resolves when the decoder has arrived. Rejects if it cannot be had. */
+    ready:()=>loader.init(),
+    /** Reads a complete GLB file: {gltf, missing}. missing: null, or an error, since the loader leaves out pictures it cannot decode. */
+    async model(buffer,folder=""){
+      const gltf=await new GLTFLoader().setKTX2Loader(loader).setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer,folder);
+      const lost=(await gltf.parser.getDependencies("texture")).filter(t=>!t).length;
+      return {gltf,missing:lost?new Error(lost+" 張圖片無法解碼"):null};
+    },
     /** Puts a picture with more detail into textures that are already in use (several may share one picture). */
     async sharpen(textures,bytes){
       const fresh=await parse(bytes);

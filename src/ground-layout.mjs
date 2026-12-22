@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Where everything stands around the parked aircraft, and which areas are dangerous. Pure data and geometry, no three.js.
+// World metres: +x aft, +y up, +z left. The apron is y = -4. x = distance from the nose - 2.33.
+//
+// Positions of doors and service points: Airbus A320 Aircraft Characteristics (document in docs/REFERENCES.zh-TW.md).
+// Vehicle sizes, waiting places, roads and people's places are our own arrangement of its open-stand layout: 示意.
+import {STAND} from "./environment-logic.mjs";
+import {makePath, travelled, within} from "./ground-path-logic.mjs";
+
+export const APRON_Y = STAND.groundY;
+const RAD = Math.PI / 180;
+
+// ---- danger areas at ground idle, LEAP-1A: Airbus Aircraft Characteristics figure 6-3-1-991-013.
+// Engine positions come from the model, which agrees with the document within about .25 m.
+export const ENGINE = Object.freeze({inletX: 9.04, nozzleX: 13.51, z: 5.63, outerZ: 6.92});
+export const DANGER = Object.freeze({intakeRadius: 2.9, intakeAft: 1, exhaustLength: 38.7, exhaustAngle: 15});
+
+/** Is a point (with `margin` metres around it) in the danger area of engine 0 (left) or 1 (right)? */
+export function inDangerArea(engine, x, z, margin = 0) {
+  const side = engine ? -z : z; // engine 1 is mirrored
+  const dx = x - ENGINE.inletX;
+  if (dx <= DANGER.intakeAft + margin && Math.hypot(dx, side - ENGINE.z) <= DANGER.intakeRadius + margin) return true;
+  if (side < -margin || x < ENGINE.inletX - margin || x > ENGINE.nozzleX + DANGER.exhaustLength + margin) return false;
+  // Nobody between the engines, and nobody in the jet that widens behind the nozzle.
+  const outer = ENGINE.outerZ + Math.max(0, x - ENGINE.nozzleX) * Math.tan(DANGER.exhaustAngle * RAD);
+  return side <= (x < ENGINE.nozzleX ? ENGINE.outerZ : outer) + margin;
+}
+
+// ---- vehicles
+// model: its shape in ground.glb, made by scripts/ground/vehicles.mjs. size: length, width, height while driving;
+// raisedBy: metres it grows at the aircraft. The vehicle drives along `path`; its last `reach` metres bring it to the aircraft.
+// `trail` metres behind the leading unit of a train. Times are windows [from, to] of the phase progress:
+//   drive (to `reach` metres before the end), raise (platform or conveyor), dock (the last metres).
+// A train goes home by driving on; everything else drives back out the way it came, guided by its crew.
+const LOADER = [8.2, 1.9, 1.9],
+  CART = [2.9, 1.5, 1.9],
+  TRACTOR = [2.9, 1.4, 1.9];
+const loader = (service, path) => ({
+  service,
+  model: "loader",
+  size: LOADER,
+  raisedBy: 1,
+  path,
+  reach: 2.6,
+  arriving: {drive: [0, 0.55], raise: [0.55, 0.8]},
+  active: {dock: [0, 0.06]},
+  leaving: {dock: [0.3, 0.42], raise: [0.42, 0.55], drive: [0.5, 1]}
+});
+// A train drives one closed loop: from its waiting place to the stop beside the loader and on, back to where it began.
+const train = (service, into, out) => ({
+  service,
+  path: [...into, ...out],
+  stopAfter: into.length - 1,
+  reach: 0,
+  arriving: {drive: [0.3, 1]},
+  leaving: {drive: [0, 0.85]}
+});
+const FORWARD_TRAIN = train(
+  "loadForward",
+  [
+    [-20, -14.6, 0],
+    [-10, -14.6, 0],
+    [-3, -13.2, 14],
+    [2.2, -12.4, 0],
+    [6.4, -16.6, 270],
+    [6.4, -17.4, 270]
+  ],
+  [
+    [6.4, -23, 270],
+    [0.6, -28.8, 180],
+    [-19, -28.8, 180],
+    [-26, -21.8, 90],
+    [-19, -14.6, 0],
+    [-10, -14.6, 0]
+  ]
+);
+const AFT_TRAIN = train(
+  "loadAft",
+  [
+    [42, -21.6, 180],
+    [32, -21.6, 180],
+    [25.2, -21.4, 180],
+    [20.7, -16.9, 90],
+    [25.2, -12.5, 0],
+    [28.6, -12.5, 0]
+  ],
+  [
+    [41, -12.5, 0],
+    [45.5, -17, 270],
+    [41, -21.6, 180],
+    [32, -21.6, 180]
+  ]
+);
+
+export const VEHICLES = Object.freeze({
+  // name and text are shown when someone points at it
+  stairs: {
+    name: "登機梯",
+    text: "上段樓梯沿著斜面滑出，讓平台對齊機門門檻。靠向機門前側的護欄較短，因為機門往前開。",
+    service: "stairs",
+    model: "stairs",
+    size: [8.6, 2.3, 4.6],
+    reach: 1.6,
+    path: [
+      [-6.6, 21.4, 0],
+      [2.68, 13, -90],
+      [2.68, 6.32, -90]
+    ],
+    arriving: {drive: [0, 0.6], raise: [0.55, 0.82], dock: [0.84, 1]},
+    leaving: {dock: [0, 0.14], raise: [0.14, 0.35], drive: [0.3, 1]}
+  },
+  catering: {
+    name: "空廚車",
+    text: "剪式升降架把整個車廂抬到機門高度，前方的踏板再伸到門檻。",
+    service: "catering",
+    model: "catering",
+    size: [8.4, 2.5, 3.9],
+    raisedBy: 2.3,
+    reach: 1.6,
+    path: [
+      [-6.6, -25, 0],
+      [2.68, -16.4, 90],
+      [2.68, -6.45, 90]
+    ],
+    arriving: {drive: [0, 0.6], raise: [0.55, 0.82], dock: [0.84, 1]},
+    leaving: {dock: [0, 0.14], raise: [0.14, 0.35], drive: [0.3, 1]}
+  },
+  loaderForward: {
+    name: "輸送帶裝載機",
+    text: "輸送帶抬到貨艙門檻的高度，行李一件一件送進貨艙。",
+    ...loader("loadForward", [
+      [13.6, -29.4, 180],
+      [5.84, -20, 90],
+      [5.84, -5.2, 90]
+    ])
+  },
+  loaderAft: {
+    name: "輸送帶裝載機",
+    text: "輸送帶抬到貨艙門檻的高度，行李一件一件送進貨艙。",
+    ...loader("loadAft", [
+      [30, -16.6, 180],
+      [28.6, -16.6, 180],
+      [20.36, -9.4, 90],
+      [20.36, -5.2, 90]
+    ])
+  },
+  tractorForward: {name: "行李牽引車", text: "拖著行李車隊在停機坪上行駛。", ...FORWARD_TRAIN, model: "tractor", size: TRACTOR, trail: 0},
+  cartForward: {name: "行李車", text: "有遮雨簾的拖車，裝著要上機的行李。", ...FORWARD_TRAIN, model: "cart", size: CART, trail: 3.3},
+  tractorAft: {name: "行李牽引車", text: "拖著行李車隊在停機坪上行駛。", ...AFT_TRAIN, model: "tractor", size: TRACTOR, trail: 0},
+  cartAft1: {name: "行李車", text: "有遮雨簾的拖車，裝著要上機的行李。", ...AFT_TRAIN, model: "cart", size: CART, trail: 3.3},
+  cartAft2: {name: "行李車", text: "有遮雨簾的拖車，裝著要上機的行李。", ...AFT_TRAIN, model: "cart", size: CART, trail: 6.6},
+  fuelTruck: {
+    name: "加油車",
+    text: "裝載 Jet A-1 航空燃油，經由軟管接到右機翼下的加油口。",
+    service: "fuelling",
+    model: "fuelTruck",
+    size: [8.4, 2.5, 3.1],
+    reach: 0,
+    path: [
+      [23.6, -26.2, 135],
+      [11.4, -14, 135]
+    ],
+    arriving: {drive: [0, 1]},
+    leaving: {drive: [0.12, 1]}
+  },
+  // Always there and never moving.
+  gpu: {
+    name: "外部電源車",
+    text: "供應 115 V、400 Hz 交流電，讓飛機不必開 APU 也有電。",
+    model: "gpu",
+    size: [3.4, 1.7, 1.9],
+    path: [
+      [-5.6, -4.7, 200],
+      [-5.7, -4.72, 200]
+    ]
+  },
+  tug: {
+    name: "推機車",
+    text: "用拖桿接上前起落架，把飛機推離停機位。這裡沒有模擬後推。",
+    model: "tug",
+    size: [7.4, 2.8, 2.2],
+    path: [
+      [-13, -8.6, 25],
+      [-12.9, -8.55, 25]
+    ]
+  }
+});
+export const VEHICLE_IDS = Object.freeze(Object.keys(VEHICLES));
+
+const PATHS = new Map(VEHICLE_IDS.map(id => [id, makePath(VEHICLES[id].path)]));
+const LEAD_IN = 10; // metres of a train's loop before its waiting place, so that the last cart also stands on the path
+const STOPS = new Map(
+  VEHICLE_IDS.map(id => {
+    const {path, stopAfter, reach = 0} = VEHICLES[id];
+    return [id, stopAfter ? makePath(path.slice(0, stopAfter + 1)).total : PATHS.get(id).total - reach];
+  })
+);
+
+/** What one vehicle does now. Writes out = {x, z, heading, raise, docked, moving} and returns it; no allocation. */
+const spot = [0, 0, 0];
+const share = (stay, window) => (window ? travelled(within(stay.progress, window)) : 0);
+export function placeVehicle(id, stay, out) {
+  const vehicle = VEHICLES[id],
+    path = PATHS.get(id),
+    stop = STOPS.get(id);
+  const home = vehicle.stopAfter ? LEAD_IN : 0,
+    finish = vehicle.stopAfter ? path.total : home;
+  let distance = home,
+    raise = 0,
+    dock = 0,
+    moving = false;
+  const phase = stay ? stay.phase : "",
+    times = vehicle[phase];
+  if (phase === "arriving") {
+    const t = within(stay.progress, times.drive);
+    distance = home + (stop - home) * travelled(t);
+    raise = share(stay, times.raise);
+    dock = share(stay, times.dock);
+    moving = t > 0 && t < 1;
+  } else if (phase === "active" || (phase === "waiting" && stay.next !== "arriving")) {
+    distance = stop;
+    raise = 1;
+    // A loader drives up only when the cargo door is open, everything else has already done so on arrival.
+    dock = !vehicle.active ? 1 : !stay.docked ? 0 : phase === "active" ? share(stay, vehicle.active.dock) : 1;
+  } else if (phase === "leaving") {
+    const t = within(stay.progress, times.drive);
+    distance = stop + (finish - stop) * travelled(t);
+    raise = 1 - share(stay, times.raise);
+    dock = vehicle.active && !stay.docked ? 0 : 1 - share(stay, times.dock);
+    moving = t > 0 && t < 1;
+  }
+  path.at(distance + (vehicle.reach || 0) * dock - (vehicle.trail || 0), spot);
+  out.x = spot[0];
+  out.z = spot[1];
+  out.heading = spot[2];
+  out.raise = raise;
+  out.docked = dock;
+  out.moving = moving;
+  return out;
+}
+export const vehiclesOf = service => VEHICLE_IDS.filter(id => VEHICLES[id].service === service);
+
+// ---- things that never move
+/** Wheel chocks: in front of and behind each tyre pair. Wheel centres from the model. */
+export const CHOCKS = Object.freeze(
+  [
+    [2.7, 0, 0.4, 0.42],
+    [15.34, 3.87, 0.56, 1.3],
+    [15.34, -3.87, 0.56, 1.3]
+  ].flatMap(([x, z, r, width]) =>
+    [
+      [x - r, z, width, 1],
+      [x + r, z, width, -1]
+    ].map(([cx, cz, w, facing]) => Object.freeze({x: cx, z: cz, width: w, facing}))
+  )
+);
+/** Cones mark the outline that vehicles must keep clear of. */
+export const CONES = Object.freeze(
+  [
+    [-4.6, 0],
+    [9, 9.1],
+    [9, -9.1],
+    [18.9, 18.7],
+    [18.9, -18.7],
+    [36.4, 0],
+    [33.4, 7.4],
+    [33.4, -7.4]
+  ].map(Object.freeze)
+);
+/** Cones in a danger area: the crew takes them away before an engine may start. */
+export const CONES_TAKEN_AWAY = Object.freeze(CONES.filter(([x, z]) => inDangerArea(0, x, z) || inDangerArea(1, x, z)));
+
+// ---- outline of the aircraft for the collision test: boxes [x0, x1, y0, y1, z0, z1] in world metres, from the GPL model
+export const AIRCRAFT_BOXES = Object.freeze([
+  [-2.33, -0.4, -1.9, 0.5, -0.9, 0.9],
+  [-0.4, 1.2, -2.3, 1.4, -1.6, 1.6],
+  [1.2, 27, -2.0, 2, -1.98, 1.98],
+  [27, 35.3, -1.2, 2.2, -1.5, 1.5],
+  [1.9, 3.6, -4, -2, -0.5, 0.5],
+  ...[1, -1].flatMap(s => {
+    const box = (x0, x1, y0, y1, a, b) => [x0, x1, y0, y1, Math.min(s * a, s * b), Math.max(s * a, s * b)];
+    return [
+      box(9.0, 14.4, -3.5, -1, 4.3, 6.95),
+      box(14.7, 16, -4, -1.5, 3.1, 4.6), // engine, main gear
+      box(10.4, 17.4, -1.7, -0.5, 1.9, 4.2),
+      box(12.4, 17.6, -1.2, 0, 4.2, 8),
+      box(14.4, 18.8, -0.8, 0.3, 8, 12.2),
+      box(16.6, 20.6, -0.5, 0.7, 12.2, 16.4),
+      box(18.6, 21.6, -0.1, 2.6, 16.4, 17.95),
+      box(29.4, 34.2, 0.3, 1.8, 0, 6.3)
+    ];
+  })
+]);

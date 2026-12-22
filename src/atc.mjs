@@ -55,13 +55,20 @@ line("clearance-4","delivery",["DEMOAIR 320, readback correct. Contact Songshan 
 line("clearance-5","pilot",["Contact Songshan Ground for start up, DEMOAIR 320.","開車聯絡松山地面，DEMOAIR 320。"])
 ]},
 {id:"startup-hold",title:"請求開車（等待）",channel:"地面管制",weather:null,
-description:"請求開車，但因航情須等待。引擎尚未實作，因此情境停在等待，不會核准開車。",
+description:"請求開車，但因航情須等待，情境停在等待。",
 lines:[
 line("startup-hold-1","pilot",["Songshan Ground, DEMOAIR 320, on stand, information Alfa, QNH 1015, request start up.","松山地面，DEMOAIR 320，在停機位，已收到資訊 Alfa，QNH 1015，請求開車。"]),
 line("startup-hold-2","ground",
 ["DEMOAIR 320, Songshan Ground, stand by for start up.","DEMOAIR 320，松山地面，開車請等待。"],
 ["Expect 15 minutes delay due traffic.","因航情，預計延誤 15 分鐘。"]),
 line("startup-hold-3","pilot",["Standing by for start up, DEMOAIR 320.","等待開車許可，DEMOAIR 320。"])
+]},
+{id:"startup-approved",title:"請求開車（核准）",channel:"地面管制",weather:null,
+description:"請求開車並獲得核准。許可不會改變飛機狀態；啟動前仍要由地勤確認引擎周圍淨空。",
+lines:[
+line("startup-approved-1","pilot",["Songshan Ground, DEMOAIR 320, on stand, information Alfa, request start up.","松山地面，DEMOAIR 320，在停機位，已收到資訊 Alfa，請求開車。"]),
+line("startup-approved-2","ground",["DEMOAIR 320, Songshan Ground, start up approved, QNH 1015.","DEMOAIR 320，松山地面，核准開車，QNH 1015。"]),
+line("startup-approved-3","pilot",["Start up approved, QNH 1015, DEMOAIR 320.","核准開車，QNH 1015，DEMOAIR 320。"])
 ]},
 {id:"ground-info",title:"離場資訊",channel:"地面管制",weather:null,
 description:"向地面管制詢問離場資訊。飛機仍停在停機位，沒有滑行許可。",

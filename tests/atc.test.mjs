@@ -56,7 +56,8 @@ assert.ok(total<1e6,"total "+total);
 test("scripts fit a parked aircraft, state no frequency and are marked as a demonstration",()=>{
 for(const {en,zh} of cues){
 assert.ok(en&&zh);
-assert.doesNotMatch(en,/\btaxi|push ?back|take-?off|line up|airborne|landing|approved\b/i,en);
+assert.doesNotMatch(en,/\btaxi|push ?back|take-?off|line up|airborne|landing\b/i,en);
+assert.doesNotMatch(en.replace(/start up approved/i,""),/approved/i,"only the engine start is ever approved: "+en);
 assert.doesNotMatch(en,/\d+\.\d+|decimal|MHz/i,en);
 }
 for(const [role,{label}] of Object.entries(ROLES))if(role!=="system")assert.match(label,/^示範/);

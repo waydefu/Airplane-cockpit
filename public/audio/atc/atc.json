@@ -191,6 +191,30 @@
    ],
    "bytes": 22212,
    "sha256": "3571f6afd07b13a48a41a4951039d36b1414d4ae7387478094fa8318273912ba"
+  },
+  "startup-approved-1": {
+   "duration": 6.32,
+   "cues": [
+    0
+   ],
+   "bytes": 19404,
+   "sha256": "53243a194920fed499b168129f3e9da4616709793b4e5fbc1282a88ba8923720"
+  },
+  "startup-approved-2": {
+   "duration": 6.827,
+   "cues": [
+    0
+   ],
+   "bytes": 20916,
+   "sha256": "4c48b3851c91134ca3d0c769d77b29a95235b9726d9b4cb5454a3270516b2f56"
+  },
+  "startup-approved-3": {
+   "duration": 5.324,
+   "cues": [
+    0
+   ],
+   "bytes": 16380,
+   "sha256": "69919f1d61d8ea9cb300f5e326404fb01104fc23443c8752ab34f30bfaadb630"
   }
  }
 }

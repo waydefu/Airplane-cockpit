@@ -1,71 +1,87 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Pure UI logic: what each push-button legend shows, and the next step of the simplified ground demo.
-import {hasAc,LIGHT_KNOBS,DOME_POSITIONS,ANNUNCIATOR_POSITIONS} from "./sim.mjs";
-const OFF={text:"OFF",tone:"white"},ON={text:"ON",tone:"blue"},NONE={text:"",tone:"none"};
-// Airbus "dark cockpit": a normal, automatic state has no light.
-export function legend(s,id){
-  switch(id){
-    case "BatteryBtn1":return s.batteries[0]?NONE:OFF;
-    case "BatteryBtn2":return s.batteries[1]?NONE:OFF;
-    case "ExtPwrBtn":return s.externalPower?ON:s.externalConnected?{text:"AVAIL",tone:"green"}:NONE;
-    case "APUMasterBtn":return s.apuMaster?ON:NONE;
-    case "APUStartBtn":return s.apuAvailable?{text:"AVAIL",tone:"green"}:s.apuStarting?ON:NONE;
-    case "APUGenBtn":return s.apuGenerator?NONE:OFF;
-    case "APUBleedBtn":return s.apuBleed?ON:NONE;
-    case "IR1ModeKnb":case "IR2ModeKnb":case "IR3ModeKnb":return s.ir[Number(id[2])-1]?{text:"NAV",tone:"white"}:OFF;
-    case "BeaconLtSwtch":return s.beacon?ON:OFF;
-    case "SeatBeltSwtch":return s.seatbelts?ON:OFF;
-    case "ParkBrk":return s.parkingBrake?ON:OFF;
-    case "fd1":return s.fd[0]?{text:"FD",tone:"green"}:NONE;
-    case "fd2":return s.fd[1]?{text:"FD",tone:"green"}:NONE;
-    case "DomeLtSwtch":return {text:DOME_POSITIONS[s.dome],tone:"white"};
-    case "AnnunciatorLtSwtch":return {text:ANNUNCIATOR_POSITIONS[s.annunciator],tone:"white"};
-    default:return id in LIGHT_KNOBS?{text:Math.round(s.lights[LIGHT_KNOBS[id]]*100)+"%",tone:"white"}:NONE;
-  }
+// Pure UI logic: the next step of the simplified ground demo, clock texts and the frame-rate verdict.
+import {generatorOnline, hasAc} from "./electrical-logic.mjs";
+import {apuSpoolingDown, apuStartPercent} from "./apu-logic.mjs";
+import {START_ORDER, engineRunning, engineStarting, faultText, starterRefusal} from "./engine-logic.mjs";
+import {serviceStatus} from "./ground-panel-logic.mjs";
+import {controlById} from "./controls.mjs";
+import {PUMP_BUTTONS} from "./controls-fuel.mjs";
+import {pumpsOff} from "./fuel-logic.mjs";
+import {IR_NAV} from "./inertial-logic.mjs";
+import {START_CHECKS, openStartCheck} from "./start-checks-logic.mjs";
+// Button texts come from the control registry.
+export {legend, stateText} from "./controls.mjs";
+
+const bothRunning = s => engineRunning(s, 0) && engineRunning(s, 1);
+// Preparations count as done once both engines run, although the APU and ground power are then switched off again.
+const until = done => s => done(s) || bothRunning(s);
+
+/** What to do about ENG MASTER; explains why a start did not work. */
+function masterAdvice(s, i) {
+  const name = "ENG MASTER " + (i + 1), fault = s.engines[i].fault;
+  if (fault === "NO_AIR" || fault === "AIR_LOST") return faultText(fault) + "。確認 APU BLEED 與 X BLEED，再關閉 " + name;
+  if (fault) return faultText(fault) + "。請先關閉 " + name;
+  if (s.engineMasters[i]) return "先關閉 " + name + "，再重新打開";
+  return "打開 " + name + "，啟動 " + (i + 1) + " 號引擎，約需 1 分鐘";
 }
-// Plain-language state under each button; a dark legend alone would be ambiguous to newcomers.
-export function stateText(s,id){
-  const on=v=>v?"開啟":"關閉";
-  switch(id){
-    case "BatteryBtn1":return s.batteries[0]?"自動":"關閉";
-    case "BatteryBtn2":return s.batteries[1]?"自動":"關閉";
-    case "ExtPwrBtn":return s.externalPower?"供電中":s.externalConnected?"可接通":"未連接";
-    case "APUMasterBtn":return on(s.apuMaster);
-    case "APUStartBtn":return s.apuAvailable?"已就緒":s.apuStarting?"啟動 "+Math.floor(s.apuSeconds/8*100)+"%":"未啟動";
-    case "APUGenBtn":return s.apuGenerator?"自動":"關閉";
-    case "APUBleedBtn":return on(s.apuBleed);
-    case "IR1ModeKnb":case "IR2ModeKnb":case "IR3ModeKnb":return s.ir[Number(id[2])-1]?(hasAc(s)?"導航":"等待供電"):"關閉";
-    case "BeaconLtSwtch":return on(s.beacon);
-    case "SeatBeltSwtch":return on(s.seatbelts);
-    case "ParkBrk":return s.parkingBrake?"已設定":"已放開";
-    case "fd1":return on(s.fd[0]);
-    case "fd2":return on(s.fd[1]);
-    case "DomeLtSwtch":return "頂燈";
-    case "AnnunciatorLtSwtch":return "指示燈";
-    case "OHPMarkLtKnb":return "頂板背光";
-    case "integ_lt":return "主面板背光";
-    case "flood_lt_main":return "主面板泛光";
-    case "flood_lt_ped":return "操縱台泛光";
-    default:return "";
-  }
-}
-export const STEPS=Object.freeze([
-  {id:"BatteryBtn1",view:"power",text:"接通 1 號電池",done:s=>s.batteries[0]},
-  {id:"BatteryBtn2",view:"power",text:"接通 2 號電池",done:s=>s.batteries[1]},
-  {id:"ExtPwrBtn",view:"power",text:"接上地面電源，螢幕會亮起",done:s=>hasAc(s)},
-  {id:"IR1ModeKnb",view:"overhead",text:"把 1 號慣性系統轉到 NAV",done:s=>s.ir[0]},
-  {id:"IR2ModeKnb",view:"overhead",text:"把 2 號慣性系統轉到 NAV",done:s=>s.ir[1]},
-  {id:"IR3ModeKnb",view:"overhead",text:"把 3 號慣性系統轉到 NAV",done:s=>s.ir[2]},
-  {id:"APUMasterBtn",view:"apu",text:"打開 APU 主開關",done:s=>s.apuMaster},
-  {id:"APUStartBtn",view:"apu",text:"啟動 APU，約需 8 秒",done:s=>s.apuStarting||s.apuAvailable},
-  {id:"APUBleedBtn",view:"apu",text:"等 APU 就緒後，接通 APU 引氣",done:s=>s.apuBleed,wait:s=>!s.apuAvailable}
+/** On the way to idle. A dry crank turns too, but it never gets there. */
+const startUnderWay = (s, i) => s.engineMasters[i] && engineStarting(s, i) && (s.engines[i].fuelArmed || s.engines[i].phase === "lit");
+const startProgress = (s, i) => engineRunning(s, i) ? "" : (i + 1) + " 號引擎啟動中，N2 " + Math.floor(s.engines[i].n2) + "%，約 70% 穩定";
+const [FIRST, SECOND] = START_ORDER;
+const startEngine = (i, wait) => ({
+  id: ["Lcutoff", "Rcutoff"][i], position: s => s.engineMasters[i] ? 1 : 0, text: s => masterAdvice(s, i), // ON is in front
+  detour: s => s.engineMasters[i] ? null : s.crossBleed === 0 ? {id: "XbleedKnb", position: 1, text: "把 X BLEED 轉到 AUTO，讓空氣送到兩側"} : openStartCheck(s)?.fix,
+  done: until(s => startUnderWay(s, i) || engineRunning(s, i)),
+  wait: s => wait(s) || (s.engineMasters[i] ? "" : starterRefusal(s, i))
+});
+
+// id: a cockpit control; service: a ground service instead of a control.
+// done(state): this step needs no action. wait(state): "" or what the user has to wait for before this step makes sense.
+// position: the wanted position of a control with several; like the text it may depend on the state.
+// detour(state): another control to set first, because the user has changed something the step relies on.
+export const STEPS = Object.freeze([
+  {id: "BatteryBtn1", text: "接通 1 號電池", done: s => s.batteries[0]},
+  {id: "BatteryBtn2", text: "接通 2 號電池", done: s => s.batteries[1]},
+  {id: "ExtPwrBtn", text: "接上地面電源，螢幕會亮起", done: hasAc,
+    detour: s => !s.busTie ? {id: "BusTieBtn", text: "把 BUS TIE 恢復 AUTO，外部電源才送得進來"}
+      : !s.externalConnected && !s.ground.services.power ? {service: "power", text: "請地勤接上外部電源線"} : null,
+    wait: s => s.externalConnected || !s.ground.services.power ? "" : serviceStatus(s, "power").text},
+  {id: "IR1ModeKnb", position: IR_NAV, text: "把 1 號慣性系統轉到 NAV", done: s => s.ir[0] === IR_NAV},
+  {id: "IR2ModeKnb", position: IR_NAV, text: "把 2 號慣性系統轉到 NAV", done: s => s.ir[1] === IR_NAV},
+  {id: "IR3ModeKnb", position: IR_NAV, text: "把 3 號慣性系統轉到 NAV", done: s => s.ir[2] === IR_NAV},
+  {id: "APUMasterBtn", text: "打開 APU 主開關", done: until(s => s.apuMaster)},
+  {id: "APUStartBtn", text: "啟動 APU，約需 8 秒", done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuSpoolingDown(s) ? "APU 停轉中，停妥後才能再啟動" : ""},
+  {id: "APUBleedBtn", text: "接通 APU 引氣，提供啟動引擎的壓縮空氣", done: until(s => s.apuBleed), wait: s => s.apuAvailable ? "" : "APU 啟動中，" + apuStartPercent(s) + "%"},
+  {id: PUMP_BUTTONS[0], text: "打開六個燃油泵", done: until(s => !pumpsOff(s).length),
+    detour: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0]], text: "打開六個燃油泵，還有 " + pumpsOff(s).length + " 個"})},
+  {...START_CHECKS[0].fix, done: until(s => s.ground.startClearance),
+    wait: s => s.ground.services.clearance ? serviceStatus(s, "clearance").text : ""},
+  {...START_CHECKS[1].fix, done: s => s.beacon},
+  {id: "eng_mode", position: 2, text: "把 ENG MODE 轉到 IGN/START", done: until(s => s.engineMode === 1)},
+  startEngine(FIRST, () => ""),
+  startEngine(SECOND, s => startProgress(s, FIRST)),
+  {id: "eng_mode", position: 1, text: "兩具引擎都穩定了，把 ENG MODE 轉回 NORM", done: s => bothRunning(s) && s.engineMode === 0, wait: s => startProgress(s, 0) || startProgress(s, 1)},
+  {id: "APUBleedBtn", text: "關閉 APU 引氣，改由引擎供氣", done: s => !s.apuBleed},
+  {id: "ExtPwrBtn", text: "關閉外部電源，改由引擎發電機供電", done: s => !s.externalPower,
+    detour: s => generatorOnline(s, 0) || generatorOnline(s, 1) ? null : {id: "Gen1Btn", text: "打開 GEN 1，讓引擎發電機供電"}},
+  {id: "APUMasterBtn", text: "關閉 APU", done: s => !s.apuMaster},
+  {id: "FlapsLever", position: 1, text: "把襟翼手柄放到 1，再到機外看機翼", done: s => s.flapLever > 0}
 ]);
-export function nextStep(s){
-  const index=STEPS.findIndex(step=>!step.done(s));
-  if(index<0)return null;
-  const step=STEPS[index];
-  return {index,total:STEPS.length,id:step.id,view:step.view,text:step.text,waiting:!!step.wait?.(s)};
+
+/**
+ * The next thing to do, or null. `id` (with its inside `view` and perhaps a `position`) or `service` says what to press;
+ * while `waiting`, `text` says what is going on instead.
+ */
+export function nextStep(s) {
+  const index = STEPS.findIndex(step => !step.done(s));
+  if (index < 0) return null;
+  const step = STEPS[index], waitText = step.wait?.(s) || "", {id, service, text, position} = step.detour?.(s) || step;
+  return {
+    index, total: STEPS.length, id, service, position: typeof position === "function" ? position(s) : position, view: id && controlById(id).views[0],
+    text: waitText || (typeof text === "function" ? text(s) : text), waiting: waitText !== ""
+  };
 }
+
 export function clockText(hours){
   const minutes=((Math.round(hours*60)%1440)+1440)%1440;
   return String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");

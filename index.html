@@ -4,7 +4,7 @@
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
   <meta name="theme-color" content="#0b131c"/>
-  <meta name="description" content="A320neo 開源 3D 駕駛艙：在手機或電腦上操作電源、APU 與儀表，看松山機場的日夜與天氣。非航空訓練用途。"/>
+  <meta name="description" content="A320neo 開源 3D 駕駛艙：在手機或電腦上接通電源、啟動引擎、操作襟翼，從機外看地勤作業與松山機場的日夜與天氣。非航空訓練用途。"/>
   <title>A320neo 3D 駕駛艙</title>
   <link rel="preload" href="./public/fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin/>
   <link rel="stylesheet" href="./styles.css"/>
@@ -51,11 +51,13 @@
         <span class="lamp" id="lampPower"><b>電源</b><i id="powerReadout">OFF</i></span>
         <span class="lamp" id="lampApu"><b>APU</b><i id="apuReadout">OFF</i></span>
         <span class="lamp" id="lampIrs"><b>慣性</b><i id="irsReadout">OFF</i></span>
+        <span class="lamp" id="lampEngines"><b>引擎</b><i id="enginesReadout">OFF</i></span>
       </div>
       <output id="fpsReadout" class="fps" hidden></output>
       <button id="fullscreenButton" class="round" type="button" aria-label="全螢幕"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button id="hideButton" class="round" type="button" aria-label="隱藏介面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><path d="M4 20 20 4"/></svg></button>
     </div>
+    <button id="placeButton" class="place" type="button">看機外</button>
     <button id="showButton" class="show" type="button" hidden>顯示介面</button>
 
     <div id="netStatus" class="net" role="status" hidden><p><span id="netText"></span> <span id="netNumbers" aria-live="off"></span></p><button id="netButton" type="button" hidden>重試</button></div>
@@ -63,6 +65,7 @@
     <div id="subtitle" class="subtitle" hidden aria-live="polite"><b id="subtitleWho"></b><p id="subtitleZh"></p><p id="subtitleEn" lang="en"></p></div>
 
     <div class="notes">
+      <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
       <button id="coach" class="coach" type="button" hidden><span id="coachCount"></span><strong id="coachText"></strong><em>帶我去</em></button>
       <div id="targetInfo" class="toast" role="status" aria-live="polite"></div>
     </div>
@@ -70,75 +73,38 @@
     <div id="loadStatus" data-phase="idle" class="loading" role="status">
       <strong id="loadTitle">準備中</strong><div class="bar" aria-hidden="true"><i id="loadBar"></i></div><p id="loadMessage"></p>
       <p class="numbers" aria-live="off"><span id="loadNumbers"></span><b id="loadLeft"></b></p>
-      <p class="ahead">全部約 27 MB。網路慢時，座艙先用較小的圖片打開，清晰的圖片和機場隨後補上。</p>
+      <p class="ahead">全部約 28 MB。網路慢時，座艙先用較小的圖片打開，清晰的圖片和機場隨後補上。</p>
       <button id="systemsButton" class="quiet" type="button">先用系統面板</button>
       <button id="retryButton" class="solid" type="button" hidden>重新載入 3D 駕駛艙</button>
     </div>
 
     <section id="sidePanel" class="sheet" aria-label="控制面板" hidden>
-      <header class="sheet-head"><h2 id="sheetTitle">系統</h2><button id="sheetClose" class="round" type="button" aria-label="關閉面板"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></header>
+      <header class="sheet-head"><h2 id="sheetTitle">系統</h2>
+        <div id="placeSwitch" class="segment" role="group" aria-label="機內或機外" hidden><button type="button" data-place="inside">機內</button><button type="button" data-place="outside">機外</button></div>
+        <button id="sheetClose" class="round" type="button" aria-label="關閉面板"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></header>
 
       <div class="page" data-page="views">
-        <div class="map" role="group" aria-label="選擇視角">
-          <button type="button" data-view="overhead" style="grid-area:oh">頂部面板</button>
-          <button type="button" data-view="power" style="grid-area:pw">電力</button>
-          <button type="button" data-view="apu" style="grid-area:ap">APU</button>
-          <button type="button" data-view="fcu" style="grid-area:fc">自動飛行面板（FCU）</button>
-          <button type="button" data-view="main" style="grid-area:mn">主儀表</button>
-          <button type="button" data-view="mcdu" style="grid-area:mc">MCDU</button>
-          <button type="button" data-view="pedestal" style="grid-area:pd">中央操縱台</button>
-          <button type="button" data-view="captain" class="is-current" style="grid-area:cp">機長席</button>
-          <button type="button" data-view="overview" style="grid-area:ov">全景</button>
+        <!-- Buttons are built by src/ui.mjs from the view tables in src/views.mjs and src/views-outside.mjs. -->
+        <div class="map" id="viewMap" data-views-of="inside" role="group" aria-label="選擇機內視角"></div>
+        <div class="map-outside" id="outsideMap" data-views-of="outside" role="group" aria-label="選擇機外視角" hidden>
+          <svg viewBox="0 0 60 150" aria-hidden="true"><path d="M30 3c5 5 6 14 6 24v24l21 26v9l-21-10v36l11 11v7l-17-5-17 5v-7l11-11V76L3 86v-9l21-26V27c0-10 1-19 6-24Z"/></svg>
         </div>
       </div>
 
       <div class="page" data-page="systems" hidden>
-        <div class="tabs" role="tablist" aria-label="系統">
-          <button type="button" role="tab" data-tab="elec" aria-selected="true">電力</button>
-          <button type="button" role="tab" data-tab="apu" aria-selected="false">APU</button>
-          <button type="button" role="tab" data-tab="irs" aria-selected="false">慣性</button>
-          <button type="button" role="tab" data-tab="fcu" aria-selected="false">FCU</button>
-          <button type="button" role="tab" data-tab="light" aria-selected="false">燈光</button>
-          <button type="button" role="tab" data-tab="misc" aria-selected="false">其他</button>
-        </div>
-        <div class="plate" role="tabpanel" data-panel="elec">
-          <button type="button" class="korry" data-control="BatteryBtn1"><span>BAT 1</span><i></i><small id="bat1Readout"></small></button>
-          <button type="button" class="korry" data-control="BatteryBtn2"><span>BAT 2</span><i></i><small id="bat2Readout"></small></button>
-          <button type="button" class="korry" data-control="ExtPwrBtn"><span>EXT PWR</span><i></i><small id="extButtonReadout"></small></button>
-        </div>
-        <div class="plate" role="tabpanel" data-panel="apu" hidden>
-          <button type="button" class="korry" data-control="APUMasterBtn"><span>MASTER SW</span><i></i><small id="apuMasterReadout"></small></button>
-          <button type="button" class="korry" data-control="APUStartBtn"><span>START</span><i></i><small id="apuStartReadout"></small></button>
-          <button type="button" class="korry" data-control="APUGenBtn"><span>APU GEN</span><i></i><small id="apuGenReadout"></small></button>
-          <button type="button" class="korry" data-control="APUBleedBtn"><span>APU BLEED</span><i></i><small></small></button>
-        </div>
-        <div class="plate" role="tabpanel" data-panel="irs" hidden>
-          <button type="button" class="korry" data-control="IR1ModeKnb"><span>IR 1</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="IR2ModeKnb"><span>IR 2</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="IR3ModeKnb"><span>IR 3</span><i></i><small></small></button>
-        </div>
-        <div class="plate fcu" role="tabpanel" data-panel="fcu" hidden>
-          <div class="fcu-row"><span>SPD</span><button type="button" data-adjust="speed" data-delta="-1" aria-label="速度減少">−</button><output id="speedReadout">250</output><button type="button" data-adjust="speed" data-delta="1" aria-label="速度增加">+</button></div>
-          <div class="fcu-row"><span>HDG</span><button type="button" data-adjust="heading" data-delta="-1" aria-label="航向減少">−</button><output id="headingReadout">000</output><button type="button" data-adjust="heading" data-delta="1" aria-label="航向增加">+</button></div>
-          <div class="fcu-row"><span>ALT</span><button type="button" data-adjust="altitude" data-delta="-1000" aria-label="高度減少">−</button><output id="altitudeReadout">01000</output><button type="button" data-adjust="altitude" data-delta="1000" aria-label="高度增加">+</button></div>
-        </div>
-        <div class="plate" role="tabpanel" data-panel="light" hidden>
-          <button type="button" class="korry" data-control="DomeLtSwtch"><span>DOME</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="AnnunciatorLtSwtch"><span>ANN LT</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="OHPMarkLtKnb"><span>OVHD</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="integ_lt"><span>MAIN PNL</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="flood_lt_main"><span>FLOOD</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="flood_lt_ped"><span>PED FLOOD</span><i></i><small></small></button>
-        </div>
-        <div class="plate" role="tabpanel" data-panel="misc" hidden>
-          <button type="button" class="korry" data-control="BeaconLtSwtch"><span>BEACON</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="SeatBeltSwtch"><span>SEAT BELTS</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="ParkBrk"><span>PARK BRK</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="fd1"><span>FD 1</span><i></i><small></small></button>
-          <button type="button" class="korry" data-control="fd2"><span>FD 2</span><i></i><small></small></button>
-        </div>
+        <!-- Tabs and buttons are built by src/control-panel.mjs from the control registry. -->
+        <div class="tabs" id="systemTabs" role="tablist" aria-label="系統"></div>
+        <div id="systemPanels"></div>
         <p class="hint" id="panelHint"></p>
         <div class="row"><button id="coachToggle" class="quiet" type="button">顯示逐步引導</button><button id="resetButton" class="quiet" type="button">重設為冷艙</button></div>
+      </div>
+
+      <div class="page" data-page="ground" hidden>
+        <!-- Rows are built by src/ground-panel.mjs from the service table and the door table. -->
+        <div class="list" id="serviceList" role="group" aria-label="地勤服務"></div>
+        <h3>艙門</h3>
+        <div class="list" id="doorList" role="group" aria-label="艙門"></div>
+        <p class="hint">所需時間大幅縮短，車輛位置與人員動作為示意。飛機全程放著輪擋，不能推出或滑行。</p>
       </div>
 
       <div class="page" data-page="scene" hidden>
@@ -177,6 +143,7 @@
     <nav class="dock" aria-label="主要功能">
       <button type="button" data-sheet="views" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/><circle cx="12" cy="12" r="3.2"/></svg>視角</button>
       <button type="button" id="sideToggle" data-sheet="systems" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M5 12h14M9 8h6M9 16h6"/></svg>系統</button>
+      <button type="button" data-sheet="ground" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16V7h10v9M13 10h4l4 4v2M3 16h2M9.5 16H15M19.5 16H21"/><circle cx="7.2" cy="16.8" r="2"/><circle cx="17.2" cy="16.8" r="2"/></svg>地勤</button>
       <button type="button" data-sheet="scene" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3.6"/><path d="M12 2.5v1.8M4.5 10h1.8M17.7 10h1.8M6.7 4.7 8 6M17.3 4.7 16 6M3 18h18M7 21h10"/></svg>場景</button>
       <button type="button" data-sheet="radio" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.6-2 2.3-5 2.3"/></svg>塔台</button>
       <button type="button" data-sheet="settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>設定</button>
@@ -186,27 +153,29 @@
   <section id="manualModal" class="gate" role="dialog" aria-modal="true" aria-labelledby="manualTitle">
     <div class="gate-body">
       <h1 id="manualTitle" tabindex="-1">坐進 A320neo 機長席</h1>
-      <p class="lead">飛機停在松山機場，全機斷電。替它接上電源，讓座艙一塊一塊亮起來。</p>
+      <p class="lead">飛機停在松山機場，全機斷電。替它接上電源、請地勤淨空，再把兩具引擎啟動起來。</p>
       <dl class="moves">
         <div><dt>看四周</dt><dd class="touch">單指拖曳，雙指縮放</dd><dd class="mouse">按住滑鼠拖曳，滾輪縮放</dd></div>
         <div><dt>按開關</dt><dd class="touch">直接點座艙裡的按鈕，或用「系統」面板</dd><dd class="mouse">直接點座艙裡的按鈕，或用「系統」面板。旋鈕按住 Shift 點擊可反轉</dd></div>
-        <div><dt>換場景</dt><dd>切換視角、時間、天氣，也能聽塔台示範</dd></div>
+        <div><dt>走出去</dt><dd>按「看機外」繞著飛機看，點任何部位會說明它是什麼；「地勤」可以叫車、開艙門</dd></div>
+        <div><dt>換場景</dt><dd>切換時間與天氣，也能聽塔台示範</dd></div>
       </dl>
-      <p class="truth">這是地面展示，不能滑行或飛行，也不是航空訓練教材。引擎、自動駕駛與飛行管理系統尚未實作。</p>
+      <p class="truth">這是地面展示，不能滑行或飛行，也不是航空訓練教材。引擎可以啟動到慢車，數值為示意；加推力、自動駕駛與飛行管理系統尚未實作。</p>
     </div>
     <div class="gate-foot">
       <button id="enterButton" class="solid" type="button">進入駕駛艙</button>
-      <p>首次需下載約 <b id="downloadSize">27</b> MB，建議使用 Wi-Fi。進入後會播放聲音。</p>
+      <p>首次需下載約 <b id="downloadSize">28</b> MB，建議使用 Wi-Fi。進入後會播放聲音。第一次看機外再下載約 <b id="outsideSize">7</b> MB。</p>
     </div>
   </section>
 
   <section id="aboutModal" class="gate" hidden role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
     <div class="gate-body">
       <h1 id="aboutTitle">授權與來源</h1>
-      <p>駕駛艙模型、材質與座艙音效來自 <a href="https://github.com/legoboyvdlp/A320-family" target="_blank" rel="noopener noreferrer">FlightGear A320-family</a>，採 GPL-2.0 授權；轉換版本來自 <a href="https://github.com/radebit/flight-simulator" target="_blank" rel="noopener noreferrer">radebit/flight-simulator</a> 標示為 GPL-2.0 的資產。本站再經合併與壓縮，修改紀錄與原始資料可在下方取得。</p>
+      <p>駕駛艙與機外模型、材質與音效來自 <a href="https://github.com/legoboyvdlp/A320-family" target="_blank" rel="noopener noreferrer">FlightGear A320-family</a>，採 GPL-2.0 授權；轉換版本來自 <a href="https://github.com/radebit/flight-simulator" target="_blank" rel="noopener noreferrer">radebit/flight-simulator</a> 標示為 GPL-2.0 的資產。本站再經合併與壓縮，修改紀錄與原始資料可在下方取得。</p>
+      <p>機外塗裝、地勤人員與車輛由本專案自行製作，不代表任何航空公司。引擎錄音取自 CFM56，不是 neo 的 LEAP-1A。</p>
       <p>介面字型 B612 採 SIL OFL 1.1。地形、語音等其他素材的來源與授權見授權審查文件。</p>
       <p>本專案並非 Airbus、FlightGear 或 FlyByWire 官方產品，也不是經認證的飛行訓練設備。</p>
-      <div class="list"><a href="./docs/LICENSE-REVIEW.zh-TW.md" target="_blank" rel="noopener noreferrer">授權審查文件</a><a href="./LICENSE" target="_blank" rel="noopener noreferrer">GPL-2.0 授權全文</a><a href="./public/assets/a320/NOTICE.txt" target="_blank" rel="noopener noreferrer">模型署名與修改紀錄</a><a href="./public/assets/a320/flightgear-source.tar.gz">下載對應原始資料</a><a href="https://github.com/waydefu/Airplane-cockpit" target="_blank" rel="noopener noreferrer">專案原始碼</a></div>
+      <div class="list"><a href="./docs/LICENSE-REVIEW.zh-TW.md" target="_blank" rel="noopener noreferrer">授權審查文件</a><a href="./LICENSE" target="_blank" rel="noopener noreferrer">GPL-2.0 授權全文</a><a href="./public/assets/a320/NOTICE.txt" target="_blank" rel="noopener noreferrer">駕駛艙模型署名與修改紀錄</a><a href="./public/assets/aircraft/NOTICE.txt" target="_blank" rel="noopener noreferrer">機外模型署名與修改紀錄</a><a href="./public/assets/a320/flightgear-source.tar.gz">下載對應原始資料</a><a href="https://github.com/waydefu/Airplane-cockpit" target="_blank" rel="noopener noreferrer">專案原始碼</a></div>
     </div>
     <div class="gate-foot"><button id="closeAbout" class="solid" type="button">返回駕駛艙</button></div>
   </section>

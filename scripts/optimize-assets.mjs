@@ -22,7 +22,7 @@ import {createRequire} from "node:module";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {fileURLToPath,pathToFileURL} from "node:url";
-import {CONTROL_LABELS} from "../src/sim.mjs";
+import {CONTROLS,controlOfPart} from "../src/controls.mjs";
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const ASSETS=path.join(ROOT,"public/assets/a320");
@@ -73,13 +73,9 @@ const DISPLAYS=new Set(["pfd1.screen","pfd2.screen","ND.screen","ND_R.screen","u
 // FCU window lettering and dashes, master warning/caution, and glass.
 const FCU_WINDOW=/^(fcu_labels|(alt|fpa|hdg|hdg2|lvlch|mach|spd|trk|trk2|vs)\.ind(\.\d+)?|(lat|spd|vs)\.dash|(lat|spd|ver)\.fmgc)$/;
 const MASTER=/^master_(warning|caution)(_on)?$/;
-// "ap1_led", "eng_mode.mark", "BatteryBtn11F" belong to "ap1", "eng_mode", "BatteryBtn1".
-const controlIds=Object.keys(CONTROL_LABELS).sort((a,b)=>b.length-a.length);
-function controlOf(name){
-  if(Object.hasOwn(CONTROL_LABELS,name))return name;
-  for(const id of controlIds)if(name.startsWith(id)&&/^(\.mark|_led|-mode|[A-Za-z0-9]{1,3})$/.test(name.slice(id.length)))return id;
-  return null;
-}
+// Lamps and marks belong to their control, see controlOfPart(). "alt-sel-mode", the 100/1000 ft ring, is kept
+// apart from the static model as well although nothing turns it yet.
+const controlOf=name=>controlOfPart(name)||(name.endsWith("-mode")?controlOfPart(name.slice(0,-5)):null);
 // Upstream shows these only with options/enable-hud or options/eng=IAE, and
 // shows an overlapping part otherwise. The converted source draws both on top
 // of each other. This aircraft is a no-HUD, LEAP-1A (CFM) A320neo.
@@ -152,6 +148,12 @@ const images=await Promise.all(src.images.map(async image=>{
   for(let i=3;i<data.length;i+=4){const a=data[i];if(a<minAlpha)minAlpha=a;if(a>maxAlpha)maxAlpha=a;}
   return {name:image.name,data,width:info.width,height:info.height,minAlpha,maxAlpha,opaqueUse:false};
 }));
+{ // Upstream prints "R TK PUMPS" above both groups of fuel pumps. The left group gets the L of "L XFR", same picture and size.
+  const {data,width}=images.find(i=>i.name==="fd_glare.png"),size=[10,12],from=[909,2759],to=[652,2743],at=([x,y],i,j)=>((y+j)*width+x+i)*4;
+  const ink=([x,y])=>{let n=0;for(let j=0;j<size[1];j++)for(let i=0;i<size[0];i++)n+=data[at([x,y],i,j)+3];return n;};
+  if(data[at(to,1,5)+3]<200||data[at(from,1,5)+3]<200||ink(from)>=ink(to))throw new Error("fd_glare.png: the fuel pump label is not where it was");
+  for(let j=0;j<size[1];j++)for(let i=0;i<size[0];i++)data.copy(data,at(to,i,j),at(from,i,j),at(from,i,j)+4);
+}
 const CUTOFF=64;
 const textureOf=primitive=>{const t=src.materials[primitive.material].pbrMetallicRoughness.baseColorTexture;return t?images[src.textures[t.index].source]:null;};
 const regions=new Map();
@@ -278,6 +280,24 @@ function repairConcaveFans(g,index){
   for(const k of ["position","normal","uv"]){const a=new Float32Array(g[k].length+added[k].length);a.set(g[k]);a.set(added[k],g[k].length);g[k]=a;}
   return new Uint32Array(out);
 }
+// The foot of the centre window post stands 4 mm off the overhead lining. That slot is too narrow for the sun map, so its
+// back wall lit up as a bright slit. Its triangles take a black spot of the same picture instead, and a normal that points
+// straight down, where the sun never is.
+const SLOT={part:"pedestal_low_glare.001",low:[-.51,.803,-.08],high:[-.45,.82,.08],black:[2868/4096,480/4096],triangles:12};
+function darkenSlot(g,index){
+  const extra=[];let n=g.position.length/3,found=0;
+  for(let i=0;i<index.length;i+=3){
+    const p=[0,1,2].map(k=>g.position.subarray(index[i+k]*3,index[i+k]*3+3));
+    if(!p.every(v=>v.every((x,k)=>x>SLOT.low[k]&&x<SLOT.high[k])))continue;
+    const [a,b]=[1,2].map(k=>p[k].map((x,c)=>x-p[0][c])),f=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],l=Math.hypot(...f);
+    if(f[0]<l*.5||Math.abs(f[1])>l*.2)continue;
+    for(let k=0;k<3;k++){extra.push(index[i+k]);index[i+k]=n++;}
+    found++;
+  }
+  if(found!==SLOT.triangles)throw new Error("slot at the centre post: "+found+" triangles");
+  const more=(a,size,value)=>{const out=new Float32Array(a.length+extra.length*size);out.set(a);extra.forEach((v,i)=>out.set(value||a.subarray(v*size,v*size+size),a.length+i*size));return out;};
+  g.position=more(g.position,3);g.normal=more(g.normal,3,[0,-1,0]);g.uv=more(g.uv,2,SLOT.black);
+}
 let sourceTriangles=0,clearTriangles=0;
 for(const node of src.nodes){
   const name=node.extras.sourceName,role=classify(name);
@@ -288,6 +308,7 @@ for(const node of src.nodes){
     const fans=readAccessor(primitive.indices),index=role==="drop"?fans:repairConcaveFans(g,fans);
     sourceTriangles+=fans.length/3;
     if(role==="drop"){dropped.push(name);continue;}
+    if(name===SLOT.part)darkenSlot(g,index);
     let image=textureOf(primitive);const color=pbr.baseColorFactor;
     if(image&&regions.has(image.name)){
       const {map}=regions.get(image.name);
@@ -553,15 +574,20 @@ function upstreamSign(axisObject,direction){
   return Math.sign(axis[0]*direction[0]+axis[1]*direction[1]+axis[2]*direction[2]);
 }
 const axes={};
-for(const id of Object.keys(CONTROL_LABELS)){
+for(const {id} of CONTROLS){
   const part=manifest.parts.find(p=>p.name===id);
   if(!part)throw new Error("Control "+id+" is not in the model");
   const centre=part.min.map((v,i)=>(v+part.max[i])/2);
-  const turn=animations.find(a=>(a.type==="rotate"||a.type==="knob")&&a.objects.includes(id)&&a.axisObject);
+  const turn=animations.find(a=>(a.type==="rotate"||a.type==="knob")&&a.objects.includes(id)&&(a.axisObject||a.axis));
   const push=animations.find(a=>a.type==="translate"&&a.objects.includes(id)&&a.axis);
   let press;
-  if(push){const [x,y,z]=push.axis,l=Math.hypot(x,y,z);press=round([x/l,z/l,-y/l]);}
-  if(turn){
+  // Inline axes are written in FlightGear's frame: y to the right and z up.
+  const worldDirection=([x,y,z])=>{const l=Math.hypot(x,y,z);return round([x/l,z/l,-y/l]);};
+  if(push)press=worldDirection(push.axis);
+  if(turn&&!turn.axisObject){
+    // Knobs with an inline axis (wipers) turn about their own middle.
+    axes[id]={kind:"rotate",pivot:round(centre),direction:worldDirection(turn.axis),factorDeg:turn.factor,offsetDeg:turn.offsetDeg||0};
+  }else if(turn){
     const axis=manifest.axes[turn.axisObject];
     if(!axis)throw new Error("Missing axis "+turn.axisObject);
     const sign=upstreamSign(turn.axisObject,axis.direction);

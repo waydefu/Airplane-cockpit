@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-2.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import {advance,needsTick,operateDoor} from "../src/sim.mjs";
+import {NORMAL_PSI,yellowPumpRunning} from "../src/hydraulic-logic.mjs";
+import {onGroundPower,press,run,withApuBleed,withBothEngines,withEngine2} from "./aircraft-kit.mjs";
+
+const psi=s=>Object.values(s.hydraulics.psi).map(Math.round);
+test("cold aircraft has no pressure; two running engines pressurise all three systems",()=>{
+  assert.deepEqual(psi(onGroundPower()),[0,0,0]);
+  const s=withBothEngines();assert.deepEqual(psi(s),[NORMAL_PSI,NORMAL_PSI,NORMAL_PSI]);assert.equal(s.hydraulics.ptuRunning,false);
+});
+test("the PTU rests during the first start and lifts green once only one system has pressure",()=>{
+  const s=withEngine2();assert.equal(s.hydraulics.psi.yellow,NORMAL_PSI);
+  assert.equal(s.hydraulics.ptuRunning,false,"inhibited: parking brake set, one ENG MASTER on");
+  assert.equal(s.hydraulics.psi.green,0);
+  press(s,"ParkBrk");run(s,10);assert.ok(s.hydraulics.psi.green>2500);
+  press(s,"PTU2");run(s,30);assert.equal(s.hydraulics.psi.green,0);assert.equal(s.hydraulics.ptuRunning,false);
+});
+test("the PTU is settled, not flickering, once pressures are steady",()=>{
+  const s=onGroundPower();press(s,"YellowElecPump");run(s,30);
+  const pressures=psi(s);let changes=0,was=s.hydraulics.ptuRunning;
+  for(let i=0;i<60;i++){run(s,1);if(s.hydraulics.ptuRunning!==was){changes++;was=s.hydraulics.ptuRunning;}}
+  assert.equal(changes,0);assert.deepEqual(psi(s),pressures);
+});
+test("the yellow electric pump needs AC and also serves the cargo doors by itself",()=>{
+  const s=onGroundPower();press(s,"YellowElecPump");run(s,10);assert.equal(s.hydraulics.psi.yellow,NORMAL_PSI);
+  press(s,"ExtPwrBtn");run(s,30);assert.equal(s.hydraulics.psi.yellow,0);
+  const cargo=onGroundPower();operateDoor(cargo,"cargoFwd");assert.equal(yellowPumpRunning(cargo),true);
+  run(cargo,40);assert.equal(cargo.doors.cargoFwd,1);assert.equal(yellowPumpRunning(cargo),false);
+  assert.equal(cargo.hydraulics.ptuRunning,false,"no PTU noise while loading");
+});
+test("a pump that is switched off gives no pressure",()=>{
+  const s=withBothEngines();press(s,"GreenEngPump2","PTU2","BlueElecPump");run(s,30);
+  assert.deepEqual([s.hydraulics.psi.green,s.hydraulics.psi.blue],[0,0]);
+  assert.equal(withApuBleed().hydraulics.psi.blue,0,"blue pump waits for an engine");
+});
+test("the simulator keeps running while only a hydraulic pressure still changes",()=>{
+  const s=onGroundPower();run(s,5);press(s,"YellowElecPump");advance(s,.25);assert.ok(needsTick(s));
+  run(s,20);assert.equal(needsTick(s),false);press(s,"YellowElecPump");advance(s,.25);assert.ok(needsTick(s));
+});

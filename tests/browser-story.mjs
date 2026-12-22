@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Plays the whole demonstration in the page: from the cold aircraft along the guide to two running engines and
+// flaps 1, then the shutdown; and the mistakes people make. Only visible buttons are pressed.
+//   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,mistakes (default: both)
+import assert from "node:assert/strict";
+import {STEPS} from "../src/guide.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,text,stateOf,controlIn,skip} from "./browser-kit.mjs";
+
+const told=page=>text(page,"targetInfo");
+const rowOf=(page,id)=>page.locator(`[data-service="${id}"] em`);
+async function set(page,tab,id,position){
+  await system(page,tab);
+  await page.locator(controlIn(id,position)).click();
+  return told(page);
+}
+async function call(page,id){await sheet(page,"ground");await page.locator(`[data-service="${id}"]`).click();return told(page);}
+async function until(page,test,what,seconds=200){
+  for(let t=0;t<seconds;t+=5){if(await test())return;await skip(page,5);}
+  assert.fail(what+" did not happen within "+seconds+" s");
+}
+/** Presses the guide's button, then the one it highlights. Returns the number of steps taken. */
+async function followGuide(page){
+  let taken=0;
+  for(let waits=0;waits<60;){
+    if(await page.locator("#sidePanel").isVisible())await page.locator("#sheetClose").click();
+    if(!await page.locator("#coach").isVisible())return taken;
+    const words=await text(page,"coachText");
+    if(await page.locator("#coach").isDisabled()){waits++;await skip(page,6);continue;}
+    await page.locator("#coach").click();
+    const next=page.locator(".is-next");
+    assert.equal(await next.count(),1,words+": exactly one highlighted button");
+    await next.click();taken++;
+    assert.ok(!/尚未|不能|拒絕/.test(await told(page)),words+": "+await told(page));
+  }
+  assert.fail("the guide keeps waiting: "+await text(page,"coachText"));
+}
+const parts={
+  async guide(page){
+    const taken=await followGuide(page);
+    assert.equal(taken,STEPS.length+5); // one step asks for all six fuel pumps
+    assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
+    assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING/.test(t)),true);
+    await until(page,async()=>await stateOf(page,"FlapsLever")==="1","flaps in position",60);
+    // Doors stay shut while engines run.
+    await sheet(page,"ground");await page.locator('[data-door="cargoFwd"]').click();assert.match(await told(page),/引擎運轉中/);
+    // Shutdown: the last generator takes the power with it, but the crew has left the ground cable connected.
+    await set(page,"elec","ExtPwrBtn");
+    await set(page,"eng","Lcutoff");assert.match(await told(page),/切斷燃油/);await set(page,"eng","Rcutoff");
+    assert.equal(await text(page,"enginesReadout"),"停轉中");
+    await until(page,async()=>await text(page,"enginesReadout")==="OFF","engines at rest",120);
+    assert.equal(await text(page,"powerReadout"),"AC POWER");
+    console.log("  guide:",taken,"steps, engines started and stopped");
+  },
+  async mistakes(page){
+    await set(page,"elec","BatteryBtn1");await set(page,"elec","ExtPwrBtn");
+    // ENG MASTER without the mode selector, then without air.
+    assert.match(await set(page,"eng","Rcutoff"),/IGN\/START/);await skip(page,5);assert.equal(await text(page,"enginesReadout"),"OFF");
+    await set(page,"eng","Rcutoff");await set(page,"eng","eng_mode",2);await set(page,"eng","Rcutoff");await skip(page,15);
+    assert.equal(await stateOf(page,"Rcutoff"),"啟動失敗");
+    await set(page,"eng","Rcutoff");assert.equal(await stateOf(page,"Rcutoff"),"關閉");
+    // A vehicle in the danger area.
+    await call(page,"loadForward");await skip(page,3);
+    assert.match(await set(page,"eng","Rcutoff"),/未淨空.*前貨艙裝載機/);
+    await call(page,"clearance");await until(page,async()=>/已許可/.test(await rowOf(page,"clearance").textContent()),"clearance");
+    // Flaps without hydraulic pressure stay where they are; the electric pump moves them on.
+    assert.match(await set(page,"hyd","FlapsLever",1),/不會動/);
+    await skip(page,20);const flaps=()=>stateOf(page,"FlapsLever");
+    assert.equal(await flaps(),"1（未到位）");
+    // The APU is switched off in the middle of a start.
+    await set(page,"apu","APUMasterBtn");await set(page,"apu","APUStartBtn");await skip(page,10);await set(page,"apu","APUBleedBtn");await skip(page,3);
+    await set(page,"eng","Rcutoff");await skip(page,15);assert.match(await text(page,"enginesReadout"),/^N2 /);
+    await set(page,"apu","APUMasterBtn");await skip(page,10);await system(page,"eng");
+    assert.equal(await stateOf(page,"Rcutoff"),"啟動失敗");
+    await set(page,"eng","Rcutoff");await skip(page,60);
+    // From here the guide must still lead to the end.
+    await sheet(page,"systems");await page.locator("#coachToggle").click();
+    await followGuide(page);assert.equal(await text(page,"enginesReadout"),"2/2 慢車");
+    await system(page,"hyd");await until(page,async()=>await flaps()==="1","flaps in position",60);
+    console.log("  mistakes: explained, and recovered with the guide");
+  }
+};
+const wanted=process.env.SMOKE_PARTS?.split(",")||Object.keys(parts);
+try{
+  for(const layout of wantedLayouts())for(const name of wanted){
+    const begun=Date.now(),page=await enter(LAYOUTS[layout],{coach:name==="guide"});
+    await expectReady(page);await parts[name](page);await page.close();
+    console.log(layout,name,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
+  }
+  assert.deepEqual(errors,[],"browser page errors");
+}finally{await browser.close();}

@@ -4,7 +4,7 @@
  "revision": "fec1ecba767c8fffd145337b27012e89c01e3ade",
  "correspondingSource": "public/assets/a320/flightgear-source.tar.gz",
  "builtBy": "scripts/build-audio.sh",
- "totalBytes": 150231,
+ "totalBytes": 305511,
  "files": {
   "avionics.mp3": {
    "source": "Sounds/SASA/A320_cabin.wav",
@@ -12,7 +12,7 @@
    "sha256": "2bf9b1bb5163db9169a5e137cfce522a636754007400cb69ef30c1591c53131f",
    "bytes": 30215,
    "kind": "loop",
-   "edits": "resample 22050 Hz; highpass=f=45; 3307-sample tri cross-fade; 3 dB; MP3 56 kbit/s mono",
+   "edits": "resample 22050 Hz; highpass=f=45; from sample 2205; 3307-sample tri cross-fade; 3 dB; MP3 56 kbit/s mono",
    "loopStart": 0.149977,
    "loopEnd": 4.068345
   },
@@ -22,7 +22,7 @@
    "sha256": "2bc8953fb6c26a33f5eb089043d7a5b00e5169262a9adaf0406023cdaa48b41b",
    "bytes": 26558,
    "kind": "loop",
-   "edits": "resample 22050 Hz; highpass=f=70,highpass=f=70; 6615-sample qsin cross-fade; 0 dB; MP3 56 kbit/s mono",
+   "edits": "resample 22050 Hz; highpass=f=70,highpass=f=70; from sample 4410; 6615-sample qsin cross-fade; 0 dB; MP3 56 kbit/s mono",
    "loopStart": 0.149977,
    "loopEnd": 3.551338
   },
@@ -32,9 +32,59 @@
    "sha256": "49c8b346003823921c35d8646c99fd0274ca6b34a6ce75b0101de0b671a77540",
    "bytes": 21804,
    "kind": "loop",
-   "edits": "resample 22050 Hz; highpass=f=45,lowpass=f=2600:p=1; 4410-sample tri cross-fade; -3 dB; MP3 56 kbit/s mono",
+   "edits": "resample 22050 Hz; highpass=f=45,lowpass=f=2600:p=1; from sample 4410; 4410-sample tri cross-fade; -3 dB; MP3 56 kbit/s mono",
    "loopStart": 0.149977,
    "loopEnd": 2.871066
+  },
+  "engine-inside.mp3": {
+   "source": "Sounds/SASA/CFM56B/cockpit/cfm-idle.wav",
+   "sourceSha256": "0db5e1ac4634ce044adb1cd5129f5eed636db3d348182d563d180930d5ff7595",
+   "sha256": "399ec7d952e89923d061053c50d6630bcf4903d80b4fd21cf45079e58cb314b8",
+   "bytes": 37712,
+   "kind": "loop",
+   "edits": "resample 22050 Hz; highpass=f=30,lowpass=f=5000:p=1; from sample 2205; 8820-sample qsin cross-fade; -1 dB; MP3 56 kbit/s mono",
+   "loopStart": 0.149977,
+   "loopEnd": 5.149977
+  },
+  "engine-outside.mp3": {
+   "source": "Sounds/SASA/CFM56B/external/cfm-idle.wav",
+   "sourceSha256": "c095fa853fd76bf45a6aa1726faf978870d337abff68480c77a851a89f3e9427",
+   "sha256": "91075cdc3fb941e70575249326b09a4f27e158701be5af29cd89666563bd6a14",
+   "bytes": 44112,
+   "kind": "loop",
+   "edits": "resample 22050 Hz; highpass=f=30; from sample 2205; 6615-sample qsin cross-fade; -1 dB; MP3 56 kbit/s mono",
+   "loopStart": 0.149977,
+   "loopEnd": 6.049977
+  },
+  "starter.mp3": {
+   "source": "Sounds/SASA/CFM56B/start/A320_cockpit_starter.wav",
+   "sourceSha256": "62b103f321550cdd333d3b2ac9ac0be200e235fb363d62c596eec924fea74c03",
+   "sha256": "d90e3266f471c82d62769e05e32dfdc240fed23f25632d2afa20b396275d919d",
+   "bytes": 34238,
+   "kind": "loop",
+   "edits": "resample 22050 Hz; highpass=f=30,lowpass=f=3000:p=1; from sample 44100; 11025-sample qsin cross-fade; 14 dB; MP3 56 kbit/s mono",
+   "loopStart": 0.149977,
+   "loopEnd": 4.649977
+  },
+  "flaps.mp3": {
+   "source": "Sounds/SASA/A320_flapmotor.wav",
+   "sourceSha256": "2773a99fc053c9b3ca32717507d57c7c8b1e195850c51012b83690e2b585b7b9",
+   "sha256": "7f9a8dd66beeac14e94b6bc4c8e7a62d90018c84a46203bb6ee690d5e57746b5",
+   "bytes": 27289,
+   "kind": "loop",
+   "edits": "resample 22050 Hz; highpass=f=45; from sample 4410; 6615-sample qsin cross-fade; -3 dB; MP3 56 kbit/s mono",
+   "loopStart": 0.149977,
+   "loopEnd": 3.649977
+  },
+  "ptu.mp3": {
+   "source": "Sounds/Hydraulic/airbus_ptu.wav",
+   "sourceSha256": "6b20fde3f2666f2f8a810e6fa5140ebbbd8ae454752db0fdb922c5ebc9f00a6f",
+   "sha256": "ba6f7efb827a0639057463477fdfd74a3c51c23287ddd3eeec988aba90e458a1",
+   "bytes": 11929,
+   "kind": "loop",
+   "edits": "resample 22050 Hz; highpass=f=60; from sample 25346; 600-sample tri cross-fade; 9 dB; MP3 56 kbit/s mono",
+   "loopStart": 0.149977,
+   "loopEnd": 1.449388
   },
   "button.wav": {
    "source": "Sounds/Cockpit/pushbutton.wav",

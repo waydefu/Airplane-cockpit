@@ -120,8 +120,6 @@ function sunTransmittance(h,mu,haze,out){
   for(let c=0;c<3;c++)out[c]=vis*Math.exp(-(BR[c]*d[0]+haze*1.11*d[1]+OZ[c]*d[2]));
 }
 export const SKY_W=48,SKY_H=48;
-/** Table row (0..1) for an elevation angle; denser near the horizon. Mirrored in the GLSL. */
-export const skyV=el=>Math.sqrt(clamp(el/(Math.PI/2)));
 /**
  * Fill RGBA float radiance for (angle from the sun's azimuth 0..pi) x (elevation 0..pi/2).
  * Returns sun colour at the ground, sky irradiance and horizon averages in the same units.
@@ -201,6 +199,9 @@ export function panoRel(u){
   const x=u<=frontShare?u/frontShare*(right-left):right-left+(u-frontShare)/(1-frontShare)*rear;
   return left+x;
 }
+/** Clouds are laid out evenly all the way round: outside views look at the sky behind the aircraft just as often. */
+export const cloudRel=u=>PANO.left+u*360;
+export const cloudU=rel=>(rel-PANO.left)/360;
 /** Cloud dome rows: elevation (radians) for texture v, 0 at the zenith; most rows are near the horizon. */
 export const cloudElevation=v=>(1-v)**2.6*Math.PI/2-.012;
 export const cloudRow=el=>1-Math.pow(clamp((el+.012)/(Math.PI/2)),1/2.6);
@@ -223,6 +224,9 @@ export function sectorAngles(front,rear){
   for(let i=1;i<=rear;i++)out.push(right+(360-right+left)*i/rear);
   return out;
 }
+
+/** Square of the apron around the aircraft with its own sharper picture (apron.ktx2), world metres. */
+export const APRON_PATCH=Object.freeze({x:-15,z:-30,width:60,depth:60});
 
 /** ICAO style PAPI: how many of four lights look white from an approach angle in degrees. */
 export const papiWhite=angle=>[2.5,2.83,3.17,3.5].filter(a=>angle>a).length;

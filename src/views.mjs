@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import {readDirection,writeDirection,angleBetween} from "./look-logic.mjs";
-// Eye position p and look-at target t in the aircraft's own frame, vertical field of view f in degrees. The eye must be
-// inside the flight deck with room to turn the head all the way round: the interface never moves it from there.
-export const views={
-captain:{p:[.24,.62,.52],t:[-.55,.30,.35],f:76},
-main:{p:[.35,.38,.02],t:[-.53,.22,0],f:74},
-overhead:{p:[.82,.10,0],t:[.35,1.07,0],f:76},
-pedestal:{p:[.36,.51,.11],t:[-.14,-.10,0],f:64},
-mcdu:{p:[-.08,.30,.185],t:[-.36,-.071,.185],f:42},
-overview:{p:[.91,.64,.06],t:[-.3,.44,0],f:86},
-power:{p:[.24,.59,0],t:[.065,.99,0],f:52},
-apu:{p:[.08,.52,0],t:[-.12,.92,0],f:52},
-fcu:{p:[.02,.39,.02],t:[-.37,.48,.02],f:52}
-};
+// The views from the seats and close to the panels; those from outside are in views-outside.mjs. Eye position p and
+// look-at target t in the aircraft's own frame (metres, +x aft, +y up, +z to the captain's side), vertical field of view
+// f in degrees. The eye must be inside the flight deck with room to turn the head all the way round: the interface never
+// moves it from there. `title` is the button text and `area` its place in the picker (styles.css .map).
+export const views=Object.freeze({
+  overhead:{title:"頂部面板",area:"oh",p:[.82,.10,0],t:[.35,1.07,0],f:76},
+  power:{title:"電力",area:"pw",p:[.24,.59,0],t:[.065,.99,0],f:52},
+  apu:{title:"APU",area:"ap",p:[.08,.52,0],t:[-.12,.92,0],f:52},
+  fcu:{title:"自動飛行面板（FCU）",area:"fc",p:[.02,.39,.02],t:[-.37,.48,.02],f:52},
+  main:{title:"主儀表",area:"mn",p:[.35,.38,.02],t:[-.53,.22,0],f:74},
+  captain:{title:"機長席",area:"cp",p:[.24,.62,.52],t:[-.55,.30,.35],f:76},
+  mcdu:{title:"MCDU",area:"mc",p:[-.08,.30,.185],t:[-.36,-.071,.185],f:42},
+  pedestal:{title:"中央操縱台",area:"pd",p:[.36,.51,.11],t:[-.14,-.10,0],f:64},
+  firstOfficer:{title:"副駕駛席",area:"fo",p:[.24,.62,-.52],t:[-.55,.30,-.35],f:76},
+  aftPedestal:{title:"操縱台後段",area:"af",p:[.34,.42,0],t:[.09,-.12,0],f:58},
+  overview:{title:"全景",area:"ov",p:[.91,.64,.06],t:[-.3,.44,0],f:86}
+});
 // A pose is nine numbers: position xyz, look-at target xyz, vertical field of view, and how many CSS pixels the
 // picture is shifted left and up to stay centred in the part of the canvas the interface leaves free.
 export const POSE_SIZE=9;
-export function writePose(out,id){
-  const v=views[id]||views.captain;
+/** Takes the id of a view in the table above, or a view. */
+export function writePose(out,view){
+  const v=view.p?view:views[view]||views.captain;
   out[0]=v.p[0];out[1]=v.p[1];out[2]=v.p[2];out[3]=v.t[0];out[4]=v.t[1];out[5]=v.t[2];out[6]=v.f;
   return out;
 }

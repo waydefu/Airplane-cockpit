@@ -697,8 +697,9 @@ function buildAirport(near,far,air){
   put("bus",47,121,96);put("bus",51.5,121,96);put("fuel",56,102,-120);put("tug",40,112,20);put("dolly",36,110.5,20);put("dolly",32.2,109.1,20,false);put("dolly",28.6,107.6,20,false);
   put("belt",84,124,185);put("belt",84,128,184);put("stairs",92,124,180);put("stairs",92.5,129,181);put("pushback",106,121,-150);put("pushback",106,127,-152);for(let i=0;i<5;i++)put("dolly",116+i*3.9,126,2,i%2===0);for(let i=0;i<6;i++)put("dolly",116+i*3.9,130,1,i%3!==0);
   put("gpu",119,78.5,20);put("belt",133,99.5,-150);put("stairs",118,95.5,-72);put("person",122.5,83,40);put("person",136,99,0);put("pickup",98,74,-70);
-  pf("pushback",33,3.2,180);pf("gpu",17.5,-9.5,20);pf("person",24,7.4,180);pf("person",38,5.4,180);pf("person",19.5,-11.5,0);pf("stairs",3.5,-14.5,150);pf("tug",9,-20,160);pf("dolly",12.7,-21.4,160);pf("dolly",16.4,-22.8,160);pf("dolly",20.1,-24.2,160,false);
-  for(const [f,r] of [[8,-4],[8,4],[-6,-20],[-6,20],[0,-9],[27,-7],[27,11]])pf("cone",f,r,0);for(const [a,b] of [[-39,99],[-3,99],[-24,126],[-18,126],[111,79],[108,101],[128,75]])put("cone",a,b,0);
+  // At our own stand only what lies more than 25 m from the aircraft: src/ground.mjs draws the crew and the vehicles that serve it.
+  pf("pushback",33,3.2,180);pf("person",38,5.4,180);
+  for(const [a,b] of [[-39,99],[-3,99],[-24,126],[-18,126],[111,79],[108,101],[128,75]])put("cone",a,b,0);
   // --- floodlight masts
   for(const [a,b,h] of MASTS){const n=Math.hypot(a,b)<186?near:far;n.group=3;n.glow=3;n.at(a,b,0);n.cyl(0,0,0,h,.34,.16,sw(13),8,true,6);n.box(-1.9,1.9,-.35,.35,h-.4,h,{all:sw(2)});n.box(-1.9,1.9,-1.0,-.35,h-.5,h+.25,{side2:"lampHead",all:sw(2)},[0,0,0],1,1,true);n.box(-.7,.7,-.7,.7,0,1,{all:sw(5)});}
   // --- far objects (only in the panorama): tower, hangars, cargo sheds, fence, distant aircraft
@@ -826,7 +827,21 @@ const JOBS={
         const f=trace(SF,0,0,EYE,dx,dy,dz,9000,false),ft=f?hit.t:9000;if(trace(SN,0,0,EYE,dx,dy,dz,ft,false)||f){if(!(hit.t<ft))trace(SF,0,0,EYE,dx,dy,dz,9000,false);const hx=dx*hit.t,hy=dy*hit.t,hz=EYE+dz*hit.t,nx=hit.nx,ny=hit.ny,nz=hit.nz;shadeHit(hx,hy,hz);const r=o.r,q=o.g,b=o.b;let a0=o.er,a1=o.eg,a2=o.eb;if(hx*hx+hy*hy<4e5){lampLight(hx,hy,hz,nx,ny,nz,N3,false);a0+=r*N3[0]*.6;a1+=q*N3[1]*.6;a2+=b*N3[2]*.6;}c++;er+=a0;eg+=a1;eb+=a2;}}
       const k=(y*W+x)*4;out[k]=l2s(er/n);out[k+1]=l2s(eg/n);out[k+2]=l2s(eb/n);out[k+3]=Math.round(255*c/n);}
   },
-  clouds({W,H,out,kind},x0,x1){cloudColumns(W,H,out,kind,x0,x1);}
+  clouds({W,H,out,kind},x0,x1){cloudColumns(W,H,out,kind,x0,x1);},
+  /** The apron around the aircraft for the outside views: rgb surface, a = share of the sky seen past our own aircraft. */
+  apron({W,H,out,open},y0,y1){
+    const {x,z,width,depth}=L.APRON_PATCH,at=(px,py)=>fr(-(x+px*width/W),-(z+py*depth/H));
+    for(let y=y0;y<y1;y++)for(let i=0;i<W;i++){let r=0,gg=0,b=0;const n=6;
+      for(let k=0;k<n;k++){const [p,q]=at(i+(k+.5)/n,y+(k*.618034+.31)%1);groundAt(p,q);r+=g.r;gg+=g.g;b+=g.b;}
+      const k=(y*W+i)*4,u=clamp((i+.5)*open.W/W-.5,0,open.W-1.001),v=clamp((y+.5)*open.H/H-.5,0,open.H-1.001),c=u|0,d=v|0,f=u-c,h=v-d,o=d*open.W+c,s=open.data;
+      out[k]=l2s(r/n);out[k+1]=l2s(gg/n);out[k+2]=l2s(b/n);out[k+3]=Math.round(lerp(lerp(s[o],s[o+1],f),lerp(s[o+open.W],s[o+open.W+1],f),h));}
+  },
+  apronOpen({W,H,out,rays},y0,y1){
+    const {x,z,width,depth}=L.APRON_PATCH;
+    for(let y=y0;y<y1;y++)for(let i=0;i<W;i++){const [a,b]=fr(-(x+(i+.5)*width/W),-(z+(y+.5)*depth/H));let free=0;
+      for(let k=0;k<rays;k++){const s=Math.sqrt((k+.5)/rays),t=(k*.618034+hash(i,y,9))%1*2*Math.PI;if(!trace(SO,a,b,.01,s*Math.cos(t),s*Math.sin(t),Math.sqrt(1-s*s),60,true))free++;}
+      out[y*W+i]=Math.round(free/rays*255);}
+  }
 };
 /** Tree crowns on the hills: metres of extra height. */
 function crown(a,b){const c=cells(a*.085,b*.085,141);return 9*Math.sqrt(Math.max(0,1-c.d*c.d*1.7))*(.55+.6*c.h);}
@@ -862,31 +877,71 @@ function density(a,b,z,K){
   const D=DECK[K],h=(z-D.base)/(D.top-D.base);if(h<=0||h>=1)return 0;
   const big=fbm(a*D.scale,b*D.scale,4,K?181:171),group=vnoise(a*D.scale*.21,b*D.scale*.21,K?182:172);
   const c=big+(group-.5)*(K?.22:.40)-(1-D.cover);if(c<=0)return 0;
-  const tall=clamp(c*(K?2.6:3.6)),shape=smooth(0,K?.10:.06,h)*(1-smooth(tall*.72,tall+.06,h));if(shape<=0)return 0;
+  let tall=clamp(c*2.6);
+  if(!K){ // single clouds are domes with towers; a height that simply follows c makes each of them a cone with a peak
+    const q=clamp(c*9),tower=vnoise(a/900,b/900,173)*.65+vnoise(a/330,b/330,174)*.35;
+    tall=Math.sqrt(q*(2-q))*(.2+.35*tower+clamp(c*1.5));
+  }
+  const shape=smooth(0,K?.10:.06,h)*(1-smooth(tall*.72,tall+.06,h));if(shape<=0)return 0;
   const w=n3(a*.0115,b*.0115,z*.0135),f=n3(a*.043+9,b*.043,z*.05),t=n3(a*.15,b*.15+20,z*.16);
   const base=clamp(c*4.6)*shape,er=(1-w)*.80+(1-f)*.46+(1-t)*.20-.34,x=(base-er*(1-.35*base))/(1-.5*er);
   return x>0?Math.min(1,x*3.2)*D.dens:0;
 }
-function cloudColumns(W,H,out,K,x0,x1){
-  noise3();const D=DECK[K],STEPS=K?150:190,s=[0,0,0];
-  for(let x=x0;x<x1;x++)for(let y=0;y<H;y++){
-    const rel=L.panoRel((x+.5)/W),th=(rel+58)*RAD,el=L.cloudElevation((y+.5)/H),k=(y*W+x)*4,ce=Math.cos(el),dx=Math.cos(th)*ce,dy=Math.sin(th)*ce,dz=Math.sin(el);let r=0,gg=0,b=0,T=1;
-    if(el>.004){
-      // Distance to a spherical shell.
-      const Rr=6371000,q=Rr*dz,far=h=>-q+Math.sqrt(q*q+2*Rr*h+h*h),t0=far(D.base),t1=Math.min(far(D.top),t0+26000,95000);
-      if(t0<90000){const n=x>W*.87?STEPS>>1:STEPS,dt=(t1-t0)/n;
-        for(let i=0;i<n&&T>.015;i++){const t=t0+(i+.5+(hash(x&3,y&3,9)-.5)*.9)*dt,px=dx*t,py=dy*t,pz=dz*t+t*t*ce*ce/(2*Rr),d=density(px,py,pz,K);if(d<=0)continue;
-          const ex=Math.exp(-d*dt*.9),a=T*(1-ex);
-          for(let c=0;c<3;c++){const v=KEYS[c];let od=0;for(let j=0,l=45;j<6;j++,l*=1.75)od+=density(px+v[0]*l,py+v[1]*l,pz+v[2]*l,K)*l*.75;
-            const cosT=dx*v[0]+dy*v[1]+dz*v[2],ph=.78+.55*Math.max(0,cosT)**6;
-            s[c]=K?ph*(Math.exp(-od)*.62+Math.exp(-od*.20)*.40+Math.exp(-od*.05)*.16):ph*(Math.exp(-od)*.72+Math.exp(-od*.22)*.42)*(1-.45*Math.exp(-d*160));}
-          r+=a*s[0];gg+=a*s[1];b+=a*s[2];T*=ex;}
+/**
+ * One ray through a cloud layer: out = light of the three sun positions (not divided by the coverage) and what is left of
+ * the ray. Long steps through clear air; at a cloud it goes back one of them and on in steps of about a texel, or the
+ * outline would show the step length as a comb. start (0..1) shifts the steps, so neighbouring rays do not line up.
+ */
+const CLOUD_RAYS=4;
+function cloudRay(th,el,K,start,out){
+  const D=DECK[K],ce=Math.cos(el),dx=Math.cos(th)*ce,dy=Math.sin(th)*ce,dz=Math.sin(el);let T=1;out[0]=out[1]=out[2]=0;out[3]=1;
+  if(el<=.004)return;
+  const Rr=6371000,q=Rr*dz,far=h=>-q+Math.sqrt(q*q+2*Rr*h+h*h),t0=far(D.base),t1=Math.min(far(D.top),t0+26000,95000); // to a spherical shell
+  if(t0<90000){
+    const up=t=>dz*t+t*t*ce*ce/(2*Rr),long=t=>100+t*.004;let t=t0+start*30,empty=9;
+    while(t<t1&&T>.012){
+      const fine=clamp(t*.0024,24,120),px=dx*t,py=dy*t,pz=up(t),d=density(px,py,pz,K);
+      if(d<=0){if(++empty>4)t+=long(t);else t+=fine;continue;}
+      if(empty>4){empty=0;t=Math.max(t0,t-long(t)+fine*start);continue;} // back to the last clear place
+      empty=0;const a=T*(1-Math.exp(-d*fine));
+      // Light from the open sky above: the small folds show also where the sun does not reach.
+      let above=0;for(let j=0,l=40;j<4;j++,l*=2)above+=density(px,py,pz+l,K)*l;const sky=Math.exp(-above*.42);
+      for(let c=0;c<3;c++){
+        const v=KEYS[c];let od=0;for(let j=0,l=45;j<6;j++,l*=1.75)od+=density(px+v[0]*l,py+v[1]*l,pz+v[2]*l,K)*l*.75;
+        const cosT=dx*v[0]+dy*v[1]+dz*v[2],ph=.78+.55*Math.max(0,cosT)**6;
+        out[c]+=a*(K?ph*(Math.exp(-od)*.55+Math.exp(-od*.20)*.36+Math.exp(-od*.05)*.15)+sky*.10
+          :ph*(Math.exp(-od)*.62+Math.exp(-od*.22)*.34+Math.exp(-od*.05)*.12)*(1-.4*Math.exp(-d*160))+sky*.22);
       }
-      if(!K&&T>.02){ // thin high streaks
-        const t=-q+Math.sqrt(q*q+2*Rr*9500+9500*9500),px=dx*t,py=dy*t,w=fbm(px*.00011+py*.00004,py*.00034-px*.00008,5,191),m=smooth(.52,.86,w)*.42*(.5+.5*fbm(px*.0011,py*.0024,3,192))*smooth(.01,.10,el);
-        r+=T*m*.95;gg+=T*m*.95;b+=T*m*.95;T*=1-m;}
+      T*=Math.exp(-d*fine);t+=fine;
     }
-    const al=1-T,fade=smooth(.004,.03,el);out[k+3]=Math.round(255*al*fade);if(al>.002){out[k]=Math.round(255*clamp(r/al/1.35));out[k+1]=Math.round(255*clamp(gg/al/1.35));out[k+2]=Math.round(255*clamp(b/al/1.35));}
+  }
+  if(!K&&T>.02){ // thin high streaks
+    const t=-q+Math.sqrt(q*q+2*Rr*9500+9500*9500),px=dx*t,py=dy*t,w=fbm(px*.00011+py*.00004,py*.00034-px*.00008,5,191),m=smooth(.52,.86,w)*.42*(.5+.5*fbm(px*.0011,py*.0024,3,192))*smooth(.01,.10,el);
+    for(let c=0;c<3;c++)out[c]+=T*m*.95;T*=1-m;}
+  out[3]=T;
+}
+function cloudColumns(W,H,out,K,x0,x1){
+  noise3();const ray=[0,0,0,0],s=[0,0,0,0];
+  for(let x=x0;x<x1;x++)for(let y=0;y<H;y++){
+    s.fill(0);
+    for(let n=0;n<CLOUD_RAYS;n++){ // one ray in each quarter of the texel
+      const u=x+((n&1)+hash(x,y,n*3+301))/2,v=y+((n>>1)+hash(x,y,n*3+302))/2;
+      cloudRay((L.cloudRel(u/W)+58)*RAD,L.cloudElevation(v/H),K,hash(x,y,n*3+303),ray);for(let c=0;c<4;c++)s[c]+=ray[c]/CLOUD_RAYS;
+    }
+    const k=(y*W+x)*4,al=1-s[3],fade=smooth(.004,.03,L.cloudElevation((y+.5)/H));
+    out[k+3]=Math.round(255*al*fade);if(al>.002)for(let c=0;c<3;c++)out[k+c]=Math.round(255*clamp(s[c]/al/1.35));
+  }
+}
+/** High up a texel is several times taller than wide. Each row is softened sideways to the same measure, or streaks get teeth. */
+function evenRows(px,W,H){
+  const row=new Float32Array(W*4),step=(y,d)=>L.cloudElevation((y+.5-d/2)/H)-L.cloudElevation((y+.5+d/2)/H);
+  for(let y=0;y<H;y++){
+    const el=L.cloudElevation((y+.5)/H),wide=Math.min(41,step(y,1)/(2*Math.PI/W*Math.max(.02,Math.cos(el)))),reach=Math.ceil(wide/2-.5);if(wide<=1)continue;
+    for(let x=0;x<W;x++){const a=px[(y*W+x)*4+3];row[x*4+3]=a;for(let c=0;c<3;c++)row[x*4+c]=px[(y*W+x)*4+c]*a;}
+    for(let x=0;x<W;x++){
+      const s=[0,0,0,0];for(let i=-reach;i<=reach;i++){const k=Math.min(1,wide/2+.5-Math.abs(i)),j=((x+i+W)%W)*4;for(let c=0;c<4;c++)s[c]+=row[j+c]*k;}
+      for(let c=0;c<3;c++)px[(y*W+x)*4+c]=s[3]?Math.round(s[c]/s[3]):0;px[(y*W+x)*4+3]=Math.round(s[3]/wide);
+    }
   }
 }
 /** Spread colour into empty texels so filtering and block compression have no dark fringe. */
@@ -995,7 +1050,11 @@ if(!isMainThread){
   if(want("groundlight")){const W=4096/S,H=512/S,d=RAW(W*H*4),e=RAW(W*H);await run("groundLight",{W,H,out:d,sun:draft?1:4,sky:draft?8:20},H,2);await emit("ground-light",d,W,H,{srgb:false,uastc:true,rdo:1.4,alpha:true});
     const w=2048/S,h=512/S,x=RAW(w*h*4);await run("groundNight",{W:w,H:h,out:x},h,2);await emit("ground-night",x,w,h,{q:180});}
   if(want("mirror")){const W=2048/S,H=128/S,d=RAW(W*H*4);await run("mirror",{W,H,out:d},H,2);await emit("mirror",d,W,H,{q:170,alpha:true});}
-  if(want("clouds"))for(const kind of [0,1]){const W=4096/S,H=512/S,d=RAW(W*H*4);await run("clouds",{W,H,out:d,kind},W,16);dilate(d,W,H,d,14);await emit(kind?"clouds-broken":"clouds-fair",d,W,H,{srgb:false,uastc:true,rdo:2.2,alpha:true});}
+  if(want("apron")){
+    const W=2048/S,H=2048/S,open={W:256/S,H:256/S,data:RAW(W*H/64)},d=RAW(W*H*4);
+    await run("apronOpen",{W:open.W,H:open.H,out:open.data,rays:draft?24:144},open.H,8);await run("apron",{W,H,out:d,open},H,16);await emit("apron",d,W,H,{q:215,alpha:true});
+  }
+  if(want("clouds"))for(const kind of [0,1]){const W=4096/S,H=512/S,d=RAW(W*H*4);await run("clouds",{W,H,out:d,kind},W,16);evenRows(d,W,H);dilate(d,W,H,d,14);await emit(kind?"clouds-broken":"clouds-fair",d,W,H,{srgb:false,uastc:true,rdo:2.2,alpha:true});}
   if(want("atlas")){
     await emit("airport-color",ATLAS.day.data,ATLAS.day.w,ATLAS.day.h,{q:225,alpha:true});await emit("airport-night",ATLAS.night.data,ATLAS.night.w,ATLAS.night.h,{q:190});
     await emit("aircraft-color",PATLAS.day.data,PATLAS.day.w,PATLAS.day.h,{q:225,alpha:true});

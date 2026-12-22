@@ -5,8 +5,13 @@ export const STALL_MS=30000; // a request that delivers nothing for this long is
  *  failures: it has already cost half a minute. A file that never comes is given up after about 100 seconds. */
 export const IDLE_MS=8000,STALL_COUNTS=3;
 export const PAUSES_MS=Object.freeze([1000,2000,4000,8000,15000]); // before each new try; any received byte starts the row again
-/** Lower goes first. Everything shares one line, so that on a slow connection the order is real. */
-export const PRIORITY=Object.freeze({code:0,open:1,outside:2,sharp:3,rest:4});
+/**
+ * Lower goes first. Everything shares one line, so that on a slow connection the order is real. open: needed to open the
+ * cockpit; asked: the user has just asked for it and waits, such as the aircraft from outside; scenery: what can be seen
+ * through the windows; near: the apron around the aircraft, which only outside views show; sharp: the large pictures of
+ * the cockpit; rest: those of the scenery.
+ */
+export const PRIORITY=Object.freeze({code:0,open:1,asked:2,scenery:3,near:4,sharp:5,rest:6});
 /** A finished part survives a reload. Parts take a few seconds each, so little is lost, and fast connections get few requests. */
 export const PART_MIN=256*1024,PART_MAX=8*1024*1024,PART_SECONDS=2.5;
 /** Longer parts are stored in pieces of this size while they arrive. */

@@ -61,6 +61,9 @@ test("panorama packing is continuous and reversible",()=>{
   assert.ok((L.panoU(20)-L.panoU(19))>4*(L.panoU(170)-L.panoU(169)));
   const rings=L.groundRings(96);assert.equal(rings.length,97);assert.equal(rings[0],L.PANO.ground);for(let i=1;i<rings.length;i++)assert.ok(rings[i]<rings[i-1]);
   for(const v of [0,.3,.7,.95])near(L.cloudRow(L.cloudElevation(v)),v,1e-6);
+  // Clouds are looked at from outside in every direction: the same share of the picture everywhere, one seam, at the same place.
+  for(const rel of [-100,0,76,170,259.9]){near(L.cloudRel(L.cloudU(rel)),rel,1e-9);near(L.cloudU(rel+1)-L.cloudU(rel),1/360,1e-9);}
+  assert.equal(L.cloudU(L.panoRel(0)),0);near(L.cloudU(L.panoRel(1)),1,1e-9);
   const s=L.sectorAngles(128,32);near(s[0],L.PANO.left,1e-9);near(s[128],L.PANO.right,1e-9);near(s[160]-s[0],360,1e-9);
 });
 test("PAPI shows four reds from the ground and two whites on a 3 degree path",()=>{assert.equal(L.papiWhite(.3),0);assert.equal(L.papiWhite(3),2);assert.equal(L.papiWhite(5),4);});
@@ -71,7 +74,8 @@ test("built assets match their manifest and stay inside the budget",()=>{
   const m=JSON.parse(fs.readFileSync(new URL("manifest.json",root)));assert.equal(m.draft,false);let total=0;
   for(const [name,size] of Object.entries(m.files)){assert.equal(fs.statSync(new URL(name,root)).size,size,name);total+=size;}
   assert.deepEqual(m.sha256,Object.fromEntries(Object.keys(m.files).map(name=>[name,createHash("sha256").update(fs.readFileSync(new URL(name,root))).digest("hex")])),"the page refuses files that differ from these hashes");
-  assert.ok(total<=10*1024*1024,"download "+total);assert.ok(m.textureBytes<=45*1024*1024,"textures "+m.textureBytes);
+  assert.ok(total<=10*1024*1024,"download "+total);const outside=m.textures.apron.gpuBytes; // loaded with the first outside view only
+  assert.ok(m.textureBytes-outside<=45*1024*1024,"textures "+m.textureBytes);assert.ok(outside<=6*1024*1024);
   for(const [name,t] of Object.entries(m.textures)){assert.ok(m.files[name+".ktx2"],name);assert.ok(t.width<=8192&&t.height<=8192&&t.width%4===0&&t.height%4===0);}
   assert.equal(m.stand.trueHeadingDeg,L.STAND.trueHeadingDeg);assert.deepEqual(m.stand.runwayCentre,{...L.STAND.runwayCentre},"rebuild assets after moving the stand");
   assert.ok(fs.existsSync(new URL("NOTICE.txt",root)));

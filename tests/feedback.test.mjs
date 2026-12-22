@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {CONTROL_LABELS,initialState,operate,advance} from "../src/sim.mjs";
-import {CONTROL_MOTION,ENCODERS,FCU_PARTS,GLYPHS,HAPTICS,KNOWN_LAMPS,SEGMENTS,ownerOf,axisFor,rotationInto,approach,encoderTurn,
+import {ENCODER_BY_TARGET,controlById} from "../src/controls.mjs";
+import {CONTROL_MOTION,FCU_PARTS,GLYPHS,HAPTICS,KNOWN_LAMPS,SEGMENTS,ownerOf,axisFor,rotationInto,approach,encoderTurn,
   lampOn,fcuDigits,digitPositions,writeDigitUvs,isLampUv,splitLampTriangles,hapticFor,lampLevels} from "../src/feedback-logic.mjs";
 
 const metaUrl=new URL("../public/assets/a320/cockpit.opt.json",import.meta.url);
@@ -13,6 +14,7 @@ test("every control has a motion and every rotating one a real axis in the shipp
   assert.deepEqual(Object.keys(CONTROL_MOTION).sort(),Object.keys(CONTROL_LABELS).sort());
   const meta=JSON.parse(fs.readFileSync(metaUrl,"utf8"));
   for(const [id,m] of Object.entries(CONTROL_MOTION)){
+    if(controlById(id).awaitsModel)continue; // verify-assets.sh checks that the mark matches the shipped model
     const axis=axisFor(id,meta);assert.ok(axis,id);near(Math.hypot(...axis.direction),1);
     if(m.kind==="button")near(Math.hypot(...m.push),1,1e-4);
     else assert.equal(axis.fallback,false,id);
@@ -27,24 +29,25 @@ test("missing axis falls back to box centre and a unit panel normal",()=>{
 test("subparts resolve to their own control only",()=>{
   assert.equal(ownerOf("BatteryBtn11F"),"BatteryBtn1");assert.equal(ownerOf("BatteryBtn22O"),"BatteryBtn2");
   assert.equal(ownerOf("IR1ModeKnb.mark"),"IR1ModeKnb");assert.equal(ownerOf("fd1_led"),"fd1");
-  assert.equal(ownerOf("alt-sel-mode"),null);assert.equal(ownerOf("ACPack1Btn1F"),null);
+  assert.equal(ownerOf("alt-sel-mode"),null);assert.equal(ownerOf("ACPack1Btn1F"),"ACPack1Btn");assert.equal(ownerOf("RamAirBtn2O"),null);
 });
 test("rotation is right-handed and keeps length",()=>{
   const r=rotationInto(new Float32Array(9),[0,0,1],90);
   near(r[0],0);near(r[3],1);near(r[1],-1);near(r[8],1);
 });
-test("selector angles match the panel printing and never move for unimplemented engine controls",()=>{
+test("selector angles match the panel printing and never move for unimplemented controls",()=>{
   const s=initialState();
   assert.equal(CONTROL_MOTION.IR1ModeKnb.angle(s),-35);operate(s,"ExtPwrBtn");operate(s,"IR1ModeKnb");assert.equal(CONTROL_MOTION.IR1ModeKnb.angle(s),0);
   assert.equal(CONTROL_MOTION.ParkBrk.angle(s),-90);operate(s,"ParkBrk");near(CONTROL_MOTION.ParkBrk.angle(s),0);
   const off=CONTROL_MOTION.BeaconLtSwtch.angle(s);operate(s,"BeaconLtSwtch");assert.equal(CONTROL_MOTION.BeaconLtSwtch.angle(s),-off);
   assert.equal(CONTROL_MOTION.integ_lt.angle({lights:{panel:0}}),-125);assert.equal(CONTROL_MOTION.integ_lt.angle({lights:{panel:1}}),125);
-  for(const id of ["Lcutoff","Rcutoff","eng_mode"]){operate(s,id);assert.equal(CONTROL_MOTION[id].angle(s),0);assert.equal(CONTROL_MOTION[id].denied,true);}
+  assert.equal(CONTROL_MOTION.eng_mode.angle(s),0);operate(s,"eng_mode");assert.equal(CONTROL_MOTION.eng_mode.angle(s),53);
+  for(const id of ["thr_l_body","thr_r_body"]){operate(s,id);assert.equal(CONTROL_MOTION[id].angle(s),0);assert.equal(CONTROL_MOTION[id].denied,true);}
 });
 test("encoder turns follow the selected target, take the short way round north and are capped",()=>{
   assert.equal(encoderTurn("speed",250,251),11.25);assert.equal(encoderTurn("heading",359,0),11.25);assert.equal(encoderTurn("heading",0,359),-11.25);
   assert.equal(encoderTurn("altitude",1000,2000),11.25);assert.equal(encoderTurn("speed",100,399),180);
-  assert.deepEqual(Object.values(ENCODERS),["speed","heading","altitude"]);
+  assert.deepEqual(Object.keys(ENCODER_BY_TARGET),["speed","heading","altitude"]);
 });
 test("animation settles exactly and does not depend on frame rate",()=>{
   let a=0,b=0;for(let i=0;i<6;i++)a=approach(a,1,1/60,.05,1e-9);for(let i=0;i<12;i++)b=approach(b,1,1/120,.05,1e-9);near(a,b,1e-9);

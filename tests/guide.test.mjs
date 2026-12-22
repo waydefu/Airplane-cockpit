@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-2.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import {initialState,operate,operateDoor,requestService,selectPosition} from "../src/sim.mjs";
+import {controlById} from "../src/controls.mjs";
+import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
+import {serviceById} from "../src/ground-services.mjs";
+import {STEPS,nextStep} from "../src/guide.mjs";
+import {clearToStart,follow,onGroundPower,press,run,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
+
+/** The state in front of ENG MASTER 2, with everything before it done. */
+function readyToStart(){
+  const s=clearToStart(withApuBleed());press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS,"BeaconLtSwtch","eng_mode");
+  assert.equal(nextStep(s).id,"Rcutoff");return s;
+}
+test("every step names a ground service or a control, and a position where the control has several",()=>{
+  for(const step of STEPS){
+    if(step.service){assert.ok(serviceById(step.service));assert.equal(step.id,undefined);continue;}
+    const control=controlById(step.id);assert.ok(control,step.id);
+    assert.equal(!!control.positions,step.position!==undefined,step.id);
+    assert.equal(controlById(step.id).unavailable,undefined);
+  }
+});
+test("after a failed start the guide says why and how to go on",()=>{
+  const s=readyToStart();press(s,"APUBleedBtn");run(s,3);press(s,"Rcutoff");run(s,15);press(s,"APUBleedBtn");
+  const step=nextStep(s);assert.equal(step.id,"Rcutoff");assert.match(step.text,/沒有引氣.*關閉 ENG MASTER 2/);
+  press(s,step.id);assert.match(nextStep(s).text,/^打開 ENG MASTER 2/);
+});
+test("the guide leads around switches the user has changed",()=>{
+  const s=readyToStart();selectPosition(s,"XbleedKnb",0);
+  assert.deepEqual([nextStep(s).id,nextStep(s).position],["XbleedKnb",1]);
+  const cold=initialState();press(cold,"BatteryBtn1","BatteryBtn2","BusTieBtn");
+  assert.equal(nextStep(cold).id,"BusTieBtn");press(cold,"BusTieBtn");assert.equal(nextStep(cold).id,"ExtPwrBtn");
+  selectPosition(s,"XbleedKnb",1);press(s,"ParkBrk");assert.equal(nextStep(s).id,"ParkBrk");press(s,"ParkBrk");assert.equal(nextStep(s).id,"Rcutoff");
+  const s2=withBothEngines();press(s2,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS,"BeaconLtSwtch","ExtPwrBtn","Gen1Btn","Gen2Btn");
+  assert.equal(nextStep(s2).id,"Gen1Btn","never switch the only source off");
+});
+test("whoever comes to the stand ends the clearance, and the guide asks for it again",()=>{
+  const s=readyToStart();requestService(s,"loadForward");run(s,2);
+  const step=nextStep(s);assert.equal(step.service,"clearance");assert.equal(step.id,undefined);assert.equal(step.view,undefined);
+  follow(s,step);run(s,1);assert.equal(nextStep(s).waiting,true);assert.match(nextStep(s).text,/等待前貨艙/);
+  run(s,150);assert.equal(nextStep(s).id,"Rcutoff");
+});
+test("one step switches on all six fuel pumps, whichever are off",()=>{
+  const s=withApuBleed();press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","CFuelTank1Btn");const total=nextStep(s).total,index=nextStep(s).index;
+  for(let left=5;left>0;left--){const step=nextStep(s);assert.equal(step.index,index);assert.notEqual(step.id,"CFuelTank1Btn");assert.match(step.text,new RegExp("還有 "+left+" 個"));follow(s,step);}
+  assert.ok(s.fuel.pumps.every(Boolean));assert.equal(nextStep(s).service,"clearance");assert.equal(total,STEPS.length);
+});
+test("the beacon is switched on before an engine is started, not after",()=>{
+  const at=id=>STEPS.findIndex(step=>step.id===id||step.service===id);
+  assert.ok(at("clearance")<at("BeaconLtSwtch")&&at("BeaconLtSwtch")<at("Rcutoff"));
+  const s=clearToStart(withApuBleed());press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS);assert.equal(nextStep(s).id,"BeaconLtSwtch");
+});
+test("ENG MASTER names the first point that is still open",()=>{
+  const started=prepare=>{const s=withApuBleed();selectPosition(s,"eng_mode",2);prepare(s);return press(s,"Rcutoff")[0];};
+  assert.match(started(s=>{operateDoor(s,"L4");run(s,10);}),/注意：左後登機門還開著/);
+  assert.match(started(s=>{requestService(s,"stairs");run(s,10);}),/注意：登機梯還在飛機旁/);
+  assert.match(started(()=>{}),/注意：地勤尚未確認/);
+  assert.match(started(clearToStart),/注意：防撞燈還沒打開/);
+  assert.match(started(s=>{clearToStart(s);press(s,"BeaconLtSwtch","ParkBrk");}),/注意：停留煞車已放開/);
+  assert.doesNotMatch(started(s=>{clearToStart(s);press(s,"BeaconLtSwtch");}),/注意/);
+});
+test("without the ground power cable the guide asks the crew for it",()=>{
+  const s=initialState();press(s,"BatteryBtn1","BatteryBtn2");requestService(s,"power");run(s,12);
+  assert.equal(s.externalConnected,false);assert.equal(nextStep(s).service,"power");
+  follow(s,nextStep(s));assert.equal(nextStep(s).waiting,true);run(s,12);assert.equal(nextStep(s).id,"ExtPwrBtn");
+});
+test("it waits for the engine instead of asking twice",()=>{
+  const s=readyToStart();press(s,"Rcutoff");const step=nextStep(s);
+  assert.deepEqual([step.id,step.waiting],["Lcutoff",true]);assert.match(step.text,/2 號引擎啟動中/);run(s,60);assert.equal(nextStep(s).waiting,false);
+});
+test("the guide ends, and a cold aircraft begins at the first step",()=>{
+  assert.equal(nextStep(initialState()).index,0);assert.equal(nextStep(onGroundPower()).id,"IR1ModeKnb");
+  const s=withBothEngines();press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS,"BeaconLtSwtch");
+  assert.equal(nextStep(s).id,"FlapsLever");operate(s,"FlapsLever");assert.equal(nextStep(s),null);
+});

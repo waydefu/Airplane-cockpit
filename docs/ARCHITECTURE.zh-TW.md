@@ -1,0 +1,214 @@
+# 程式架構與維護指南
+
+這份文件給要修改本專案的人。它說明每個模組負責什麼、資料往哪裡流，以及新增常見項目要改哪些檔案。操作方式請看[操作說明書](MANUAL.zh-TW.md)，數值來源請看[參考資料](REFERENCES.zh-TW.md)。
+
+## 資料流
+
+資料只往一個方向走：
+
+```
+點擊 3D 控制器／面板按鈕
+        │  act(id, direction)                    src/app.mjs
+        ▼
+控制器登記表的 operate(state) ──► 系統規則        src/controls-*.mjs、src/*-logic.mjs
+        │  advance(state, seconds) 每 250 ms
+        ▼
+唯一的飛機狀態 state                              src/sim.mjs
+        ├──► 顯示器  displays-logic → displays
+        ├──► 燈號與按鍵動畫  feedback-logic → feedback
+        ├──► 聲音  audio
+        ├──► 手機面板與引導  control-panel、ground-panel、guide
+        └──► 機外畫面  outside → environment-outside、aircraft、ground
+```
+
+機外畫面有自己的模型與場景，第一次選機外視角時才下載。`viewer.mjs` 只認識 `viewer-outside.mjs`，後者用 `app.mjs` 交給它的 `importOutside()` 取得 `outside.mjs`；機內與機外不會同時繪製。
+
+### 下載
+
+所有程式與素材都走同一條路，不另外寫第二套：
+
+- `download.mjs` 只有一個佇列。次序在 `download-logic.mjs` 的 `PRIORITY`：程式、開啟座艙所需、使用者剛要求的（機外視角、塔台示範）、窗外場景與音效、機外才看得到的停機坪近景、清晰圖片、其餘。它負責重試、續傳、雜湊與瀏覽器儲存。
+- `code.mjs` 的 `PARTS` 列出每一批程式檔。匯入前先下載完，失敗才有機會重試。只有機外才用到的模組放在 `outside`，不會拖慢座艙。`tests/code.test.mjs` 會核對清單。
+- 圖片先小後大由 `small-pictures.mjs` 與 `textures.mjs` 處理。機外的飛機與地勤整份下載，因為使用者正在等。
+- 每一部分以 `progress.start()`、`done()`、`fail(…, 重試函式)` 回報。左上角的狀態列與「診斷」清單都由 `loading.mjs` 依此顯示；新增一部分時，在 `progress-logic.mjs` 的 `LABELS` 加名稱即可。重試函式收到 `true` 表示網路恢復後的自動重試：只能補下載，不能換視角。
+- 使用者想看的機外視角只記在 `app.mjs` 的 `wish`。下載中斷、3D 畫面重建、GPU 中斷或換新網頁之後，都從那裡接著做；選座艙視角或確定失敗才會清除。
+- 大小與雜湊寫在各素材的 JSON 清單，不寫進程式。內容與清單不符時，清單會略過瀏覽器快取重讀一次；網站在下載途中更新，靠這一步就能恢復。
+
+三條規則：
+
+1. 只有 `operate()`、`selectPosition()`、`adjustFcu()`、`requestService()`、`operateDoor()`、`advance()` 可以改變狀態，而且都經過 `app.mjs` 的 `change()`。
+2. 畫面、聲音和燈號只讀取狀態，不保存自己的一份。
+3. 選定的目標（例如 FCU 高度）和實際狀態分開存放，畫面不得把前者畫成後者。
+
+`*-logic.mjs`、`controls*.mjs`、`sim.mjs` 不使用 three.js 和 DOM，所以能直接用 Node 測試。依賴方向是「規則 → 控制器表 → 登記表 → 模擬器與介面」，不可反向，否則會形成循環引用。
+
+## 模組
+
+| 模組 | 用途 |
+| --- | --- |
+| `app.mjs` | 啟動與串接；`change()` 是狀態變更的唯一入口 |
+| `sim.mjs` | 初始狀態、`operate`、`advance`、狀態摘要 |
+| `electrical-logic.mjs`、`apu-logic.mjs`、`bleed-logic.mjs`、`engine-logic.mjs` | 電力、APU、引氣、引擎的規則 |
+| `hydraulic-logic.mjs`、`flight-controls-logic.mjs`、`fuel-logic.mjs`、`doors-logic.mjs` | 液壓、襟翼與擾流板、燃油、艙門的規則 |
+| `inertial-logic.mjs` | 三組 ADIRS 旋鈕的位置，以及各位置提供哪些資料 |
+| `lighting-logic.mjs`、`exterior-lights-logic.mjs`、`fcu-logic.mjs` | 座艙燈光、外部燈光與雨刷、FCU 目標值的規則 |
+| `rates-logic.mjs` | 隨時間變化的共用算式 |
+| `controls.mjs` | 控制器登記表與查詢函式 |
+| `controls-power.mjs`、`controls-engine.mjs`、`controls-hydraulic.mjs`、`controls-fuel.mjs` | 電力與引氣、引擎、液壓、燃油控制器的資料 |
+| `controls-flight.mjs`、`controls-lights.mjs`、`controls-exterior-lights.mjs`、`controls-ecam.mjs` | FCU 與手柄、座艙燈光、外部燈光、ECAM 按鍵的資料 |
+| `controls-kit.mjs` | 控制器資料共用的動作與燈號寫法 |
+| `control-panel.mjs`、`panel-shapes-logic.mjs` | 依登記表產生手機的「系統」面板；每種控制器的外形、位置名稱的擺放 |
+| `ui.mjs`、`guide.mjs` | 介面元件；燈號文字與逐步引導的步驟表 |
+| `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
+| `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
+| `viewer.mjs`、`performance.mjs` | 渲染生命週期；畫質分級、幀率與幀率測試 |
+| `viewer-camera.mjs`、`viewer-light.mjs`、`viewer-surfaces.mjs`、`viewer-outside.mjs` | 機內與機外鏡頭、換視角的過程；座艙燈光；座艙材質的載入；機外視角的載入與切換 |
+| `look-logic.mjs`、`look.mjs` | 座艙內轉頭與縮放的計算；把滑鼠與手勢接上去 |
+| `interaction.mjs` | 判斷點到哪個部件 |
+| `feedback-logic.mjs`、`feedback.mjs` | 控制器角度與燈號的計算；套用到 3D 模型 |
+| `displays-logic.mjs`、`displays.mjs` | 每個顯示器的內容與重畫條件，PFD、ND、MCDU；畫布與貼圖 |
+| `displays-ewd-logic.mjs`、`displays-sd-logic.mjs` | 引擎與警告顯示；系統顯示的選頁與外框 |
+| `displays-sd-power-logic.mjs`、`displays-sd-engine-logic.mjs`、`displays-sd-aircraft-logic.mjs` | 系統顯示的各頁 |
+| `displays-pen-logic.mjs` | 顯示畫面共用的顏色、筆畫字、儀表、活門與泵 |
+| `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
+| `environment-logic.mjs`、`environment.mjs`、`environment-shaders.mjs` | 太陽、天氣等計算；窗外場景；它的著色器 |
+| `outside.mjs`、`outside-logic.mjs` | 機外場景的組合；機外鏡頭可到達的範圍 |
+| `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
+| `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
+| `code.mjs` | 每一批程式檔的清單；先下載、可重試，再匯入 |
+| `cockpit-model.mjs`、`small-pictures.mjs` | 座艙模型的下載次序；先取小圖、之後換清晰圖的切法 |
+| `ktx2-logic.mjs`、`textures.mjs` | 圖片檔的結構；解碼、上傳與換成清晰圖片，也負責讀入 GLB |
+| `progress-logic.mjs`、`loading.mjs` | 每一部分的進度、失敗原因與文字；載入畫面、狀態列與診斷清單 |
+| `aircraft-parts.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；固定部件的名稱與說明；燈具表 |
+| `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
+| `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
+| `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
+| `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
+| `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
+| `audio.mjs`、`audio-samples.mjs`、`audio-synth.mjs` | 播放音效；錄音表與音量規則；合成音 |
+| `atc.mjs` | 塔台示範 |
+
+## 新增一個控制器
+
+1. 在 `public/assets/a320/cockpit-manifest.json` 找到模型部件名稱，它就是 `id`。
+2. 控制器需要新的狀態時，先在 `sim.mjs` 的 `initialState()` 加欄位並註明單位。
+3. 在合適的 `controls-*.mjs` 加一筆資料：
+
+   | 欄位 | 說明 |
+   | --- | --- |
+   | `id`、`label` | 模型部件名稱；顯示名稱（不可重複） |
+   | `help` | 一句繁體中文說明，以句號結尾 |
+   | `views` | 看得到它的視角，最適合的放第一個 |
+   | `operate(state, direction)` | 呼叫系統規則，回傳給使用者看的句子 |
+   | `sound` | `audio.mjs` 的 `SAMPLES` 名稱 |
+   | `motion` | 按鍵用 `controls-kit.mjs` 的 `overheadButton()` 或 `glareshieldButton()`，選擇目標值的旋鈕用 `encoder()`，推不動的手柄用 `immovable()`；有段位的控制器由下面的 `multiPosition()` 產生 |
+   | `group`、`panelLabel` | 手機面板的分頁和短名稱；省略 `group` 就只能在 3D 操作 |
+   | `place` | `[列, 欄]`，控制器在分頁底板上的格子，共三欄。登記表的順序和駕駛艙的左右次序不同時才需要；同一分頁要嘛全部寫，要嘛全部不寫 |
+   | `legend(state)`、`stateText(state)` | 按鍵的燈號（只有按鍵有燈）；白話狀態 |
+   | `lamps` | `{燈號部件: state => 是否亮起}` |
+   | `active(state)`、`releasedBySystem(state)` | 按鍵是否按入；是否由系統自動彈出 |
+   | `positions`、`position(state)`、`select(state, index)` | 有固定段位的控制器，包括只有開和關的。用 `multiPosition()` 或 `twoPosition()` 產生，並寫明 `kind`（種類）與 `stops`（每個位置在 3D 模型中的角度） |
+   | `target`、`step`、`stepper` | 只用於選擇目標值的旋鈕 |
+   | `parts` | 名稱不是「`id` 加短字尾」、但屬於它的部件 |
+   | `unavailable` | 功能尚未實作；`help` 和訊息都必須寫明「尚未實作」 |
+   | `awaitsModel` | 模型尚未重建，見下方說明 |
+
+4. 規則寫在對應的 `*-logic.mjs`，不要寫在表裡。
+5. 重建模型，讓這個部件可以活動：`node scripts/rebuild-models.mjs cockpit hashes`（見「重建素材」）。重建之前先標 `awaitsModel: true`；重建後 `verify-assets.sh` 會要求移除它。
+6. 執行測試。`tests/controls.test.mjs` 會檢查每一筆資料，`tests/browser-controls.mjs` 會在瀏覽器裡真的點它。**不需要**修改 `index.html`、`feedback.mjs`、`audio.mjs` 或測試清單。
+
+### 種類決定外形
+
+手機面板畫成什麼，只看登記表的 `motion.kind`；不要在 `control-panel.mjs` 或 `styles.css` 為單一控制器寫例外。
+
+| `kind` | 真機上是什麼 | 面板畫成 |
+| --- | --- | --- |
+| `button` | 按鍵 | 方形按鍵與燈號；沒亮就是黑的。`overheadButton({cover: true})` 表示真機有護蓋 |
+| `knob` | 有固定位置的旋鈕 | 圓旋鈕，指標轉到 3D 模型的角度，位置名稱在周圍 |
+| `handle` | 轉動的拉柄（停機煞車） | 同上，換成拉柄的外形 |
+| `dimmer` | 亮度旋鈕，有兩個止點 | 旋鈕、百分比、− 與 + |
+| `encoder` | 可以一直轉、只選擇目標值的旋鈕 | 數字窗、旋鈕、− 與 + |
+| `switch` | 兩段或三段的撥動開關 | 小撥桿，名稱在每個位置旁 |
+| `lever` | 沿著槽移動的手柄 | 直槽與手柄，名稱在每個位置旁 |
+
+- 位置的次序是固定的：旋鈕與拉柄依**順時針**列出，撥動開關與手柄由**前到後**列出。頂板的後方在上，操縱台的前方在上，面板才會和真機同方向。
+- 點名稱直接到那個位置；點旋鈕或撥桿本身是下一個位置，到底就往回。
+- 每個可點的元件都帶 `data-control`，名稱另有 `data-position`。要選到控制器本身，用 `[data-control="…"]:not([data-position])`，瀏覽器測試用 `browser-kit.mjs` 的 `controlIn()`。
+- `tests/panel-shapes.test.mjs` 拿登記表和出貨的 3D 模型核對種類、方向與次序；新的 `kind` 必須同時有外形、觸覺回饋與說明。
+
+`cockpit.opt.json` 裡轉軸的順序就是登記表的順序，調整順序也需要重建模型。
+
+## 新增一個視角
+
+**機內**：在 `src/views.mjs` 加一筆：位置 `p`、注視點 `t`（公尺；+x 向機尾、+y 向上、+z 向機長側）、垂直視角 `f`、按鈕文字 `title`，以及選單位置 `area`。然後把 `area` 加進 `styles.css` 的 `.map`。按鈕會自動產生。
+
+**機外**：在 `src/views-outside.mjs` 加一筆，另外要寫鏡頭離注視點的最近與最遠距離，以及窄螢幕上必須看得到的半徑 `radius`；`tall` 是直向螢幕專用的位置。`area` 加進 `styles.css` 的 `.map-outside`。`tests/outside.test.mjs` 會檢查鏡頭不會進入機身或地面。
+
+## 新增機外活動部件或名稱
+
+- 會動的部件：在 `src/aircraft-parts.mjs` 加一筆（上游物件名稱、轉軸、讀取狀態的函式、`name`、`text`），再重建機外模型。動作要跟隨**實際**狀態（例如 `state.flaps`），不可跟隨手柄。
+- 不動的部件：在 `src/aircraft-names.mjs` 寫名稱與一句說明，不必重建。
+
+## 新增一項地勤服務
+
+1. 在 `src/ground-services.mjs` 加一筆：`label`、`help`、各階段秒數 `seconds`、訊息 `texts`、會擋住哪具引擎 `blocks`，以及需要的條件。面板按鈕會自動產生。
+2. 在 `src/ground-layout.mjs` 寫車輛停放點、行進路線與使用的外形 `model`。服務會用到艙門時，在服務表寫 `door`：艙門就由服務負責，作業中不能從面板關上。`tests/ground.test.mjs` 會檢查車輛不碰到飛機、不停在危險區。
+3. 需要人員時，加到 `src/ground-crew-logic.mjs`；需要新的車型時，加到 `scripts/ground/vehicles.mjs`（會升到艙門的在 `vehicles-at-doors.mjs`，共用零件在 `vehicle-kit.mjs`，姿勢在 `poses.mjs`）並重建地勤素材。
+
+任何車輛到場或艙門打開，都會取消開車許可。這條規則在 `ground-logic.mjs`，新服務不必自己處理。
+
+## 新增一種聲音
+
+在 `src/audio-samples.mjs` 登記。錄音放進 `SAMPLES`，並在 `scripts/build-audio.sh` 加上來源與剪輯方式；合成音放進 `SYNTHESISED`，波形寫在 `audio-synth.mjs`。何時多大聲寫在 `ambientLevels()` 或 `audioEvents()`，可用 Node 測試。`audio.mjs` 只負責播放，通常不必改。
+
+## 新增一個系統顯示頁
+
+在合適的 `displays-sd-*-logic.mjs` 寫一個 `{fields, paint}`，並登記在 `displays-sd-logic.mjs` 的 `PAGES`。`fields` 是 `[名稱, 讀取函式]` 的清單：`paint` 只能使用這裡列出的值，這些值改變時才會重畫，因此不會漏畫。讀取函式每一幀都會執行，不可以建立物件或字串。要有按鍵時，再到 `controls-ecam.mjs` 加一筆。
+
+## 新增一個系統
+
+1. 建立 `src/<系統>-logic.mjs`：
+   - 使用者動作寫成函式，修改狀態並回傳句子。
+   - 隨時間變化的部分寫成 `advance…(state, seconds)`。
+   - 失去電源等供應時的後果也寫在這裡，不要讓狀態停在半途。
+2. 在 `sim.mjs` 的 `initialState()` 加欄位並註明單位，在 `step()` 呼叫它，並在 `needsTick()` 說明何時還在變化。
+3. 每個常數都要註明公開來源；沒有來源就標「示意」。
+4. 測試正常流程，也測試中途斷電、順序錯誤和長時間間隔。把「不可能出現的狀態」加進 `tests/sequences.test.mjs`：它會隨機操作所有控制器、艙門與地勤，並確認逐步引導總能走到兩具引擎運轉。`SEQUENCES=300 node --test tests/sequences.test.mjs` 可跑更久。
+
+## 重建素材
+
+工具版本寫在各腳本開頭。共用的環境變數有三個：`A320_TOOLS`（含 `node_modules` 的目錄）、`KTX_BIN`（`ktx` 執行檔）、`A320_CACHE`（可保留的暫存目錄，讓長時間的計算可以接續）。
+
+`node scripts/rebuild-models.mjs` 會依正確順序執行座艙與機外模型的全部腳本，並更新 `scripts/verify-assets.sh` 的雜湊。加上 `cockpit`、`outside` 或 `hashes` 就只做那一部分。提交前一定要先看差異和截圖。單獨的腳本如下：
+
+| 素材 | 指令 | 何時需要 |
+| --- | --- | --- |
+| `cockpit.opt.glb`、`cockpit.opt.json` | `node scripts/optimize-assets.mjs` | 新增控制器或改變登記表順序 |
+| `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做 |
+| `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
+| `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；首次約 6 分鐘，中斷後可接續 |
+| `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
+| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景 |
+| `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效 |
+| `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞 |
+
+`cockpit.surface` 記錄了它所屬模型的雜湊。兩者不符時，網頁會退回沒有烘焙陰影的外觀並在主控台警告，不會套用錯誤的資料。
+
+文件截圖用 `node scripts/take-screenshots.mjs` 重拍，需要先啟動網站，環境與瀏覽器測試相同。
+
+## 測試
+
+```bash
+for file in src/*.mjs; do node --check "$file"; done
+node --test tests/*.test.mjs
+bash scripts/verify-assets.sh
+# 以下需要 Playwright，並在 127.0.0.1:8000 提供網站
+node tests/browser-smoke.mjs
+SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每一個控制器
+SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
+SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
+```
+
+- `SMOKE_LAYOUT` 是 `desktop` 或 `phone`；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。
+- 瀏覽器測試在 CI 使用軟體繪圖，只能證明功能正確，**不能**代表手機幀率。
+- `tests/browser-kit.mjs` 會收集頁面錯誤、被拒絕的著色器、WebGL 錯誤與「載入失敗」的警告；任何一項都讓測試失敗。故意中斷下載的測試，要自己說明預期的那一筆。

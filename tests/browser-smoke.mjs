@@ -3,35 +3,10 @@
 // SMOKE_PARTS=fallback,desktop,scenery,mobile,landscape,network runs a subset; default is all of them, one after another.
 // network:slow and so on run one case of tests/browser-network.mjs.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,system,view,modelPoint} from "./browser-kit.mjs";
 import {networkParts} from "./browser-network.mjs";
-const browser=await chromium.launch({
-  channel:process.env.SMOKE_CHANNEL??"chrome",headless:true,
-  args:["--use-gl=angle","--use-angle=swiftshader","--enable-webgl"]
-});
-const errors=[];
-const url=process.env.SMOKE_URL || "http://127.0.0.1:8000/";
 const wantedParts=process.env.SMOKE_PARTS?.split(",");
-const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
-const text=(page,id)=>page.locator("#"+id).textContent();
-const press=(page,selector)=>page.locator(selector).click();
 const MODEL="**/public/assets/a320/cockpit*.glb";
-async function open(options){
-  const page=await browser.newPage({deviceScaleFactor:1,...options});
-  const label=options.viewport.width+"x"+options.viewport.height;
-  page.on("pageerror",error=>errors.push(label+": "+error.message));
-  // Rejected shaders and optional parts that failed show up only here; the page itself carries on without them.
-  page.on("console",m=>{if(/THREE\.WebGLProgram|\[materials\]|\[viewer\] surfaces/.test(m.text()))errors.push(label+": "+m.text().slice(0,300));});
-  page.on("response",r=>{if(r.status()>=400&&!r.url().endsWith("favicon.ico"))errors.push(label+": "+r.status()+" "+r.url());});
-  return page;
-}
-async function expectReady(page){
-  await page.waitForFunction(()=>["ready","error"].includes(document.querySelector("#loadStatus")?.dataset.phase),null,{timeout:120000});
-  const p=await phase(page),message=await text(page,"loadMessage");
-  console.log("GLB viewer:",p,message);
-  assert.equal(p,"ready",message);
-  assert.ok((await page.locator("#world").evaluate(el=>el.width))>0,"3D canvas buffer missing");
-}
 // Share of nearly black pixels in the lower half of the picture, where the instrument panels are.
 async function blackShare(page){
   const shot=(await page.screenshot()).toString("base64");
@@ -41,32 +16,6 @@ async function blackShare(page){
     const d=g.getImageData(0,c.height/2,c.width,c.height/2).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]+d[i+1]+d[i+2]<30)n++;
     return n/(d.length/4);
   },shot);
-}
-async function sheet(page,name){
-  const button=page.locator(`[data-sheet="${name}"]`);
-  if(await button.getAttribute("aria-expanded")!=="true")await button.click();
-}
-async function system(page,tab){await sheet(page,"systems");await press(page,`[data-tab="${tab}"]`);}
-async function view(page,id){
-  await sheet(page,"views");await press(page,`[data-view="${id}"]`);
-  assert.equal(await page.locator("#sidePanel").isVisible(),false,"choosing a view must reveal the cockpit");
-}
-// Projects a control with the same camera the page uses, including the shift for the space the dock covers.
-async function modelPoint(page,view,id){
-  return await page.evaluate(async ({view,id})=>{
-    const THREE=await import("three");
-    const {views}=await import(new URL("./src/views.mjs",document.baseURI).href);
-    const manifest=await (await fetch("./public/assets/a320/cockpit-manifest.json")).json();
-    const entry=manifest.parts.find(p=>p.name===id);
-    if(!entry)throw Error("missing control "+id);
-    const v=views[view],rect=document.querySelector("#world").getBoundingClientRect();
-    const dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width;
-    const camera=new THREE.PerspectiveCamera(v.f,rect.width/rect.height,.015,150);
-    camera.position.set(...v.p);camera.lookAt(...v.t);camera.updateMatrixWorld(true);
-    const center=new THREE.Vector3(...entry.min.map((x,i)=>(x+entry.max[i])/2)).project(camera);
-    const x=rect.left+(center.x+1)*rect.width/2-(side?dock.width/2:0),y=rect.top+(1-center.y)*rect.height/2-(side?0:dock.height/2);
-    return {x,y,hit:document.elementFromPoint(x,y)?.id};
-  },{view,id});
 }
 async function cockpitClick(page,view,id,touch=false){
   const p=await modelPoint(page,view,id);
@@ -108,6 +57,21 @@ async function expectReachable(page){
   });
   assert.deepEqual(bad,[],"touch targets");
 }
+/** The longest texts of the status, with the frame rate shown: every button above the cockpit stays whole and apart from the others. */
+async function expectRoomAbove(page,sizes){
+  const before=page.viewportSize();
+  await page.evaluate(()=>{for(const [id,text] of Object.entries({power:"AC POWER",apu:"STOPPING 100%",irs:"3/3 NAV",engines:"2/2 慢車"}))document.querySelector("#"+id+"Readout").textContent=text;
+    const fps=document.querySelector("#fpsReadout");fps.hidden=false;fps.textContent="60 FPS";});
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height});await page.waitForTimeout(300);
+    const boxes=await page.evaluate(()=>[".status","#fpsReadout","#fullscreenButton","#hideButton","#placeButton"].map(s=>{const {left,right,top,bottom}=document.querySelector(s).getBoundingClientRect();return {s,left,right,top,bottom};}));
+    const dock=await page.locator(".dock").boundingBox(),edge=dock.x>0?dock.x:width,label=" at "+width+"x"+height;
+    for(const b of boxes)assert.ok(b.left>=0&&b.right<=edge,b.s+" is cut off"+label+": "+Math.round(b.left)+" to "+Math.round(b.right));
+    for(const a of boxes)for(const b of boxes)assert.ok(a.s>=b.s||a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,a.s+" covers "+b.s+label);
+    assert.ok(await page.evaluate(()=>[...document.querySelectorAll(".lamp")].every(l=>l.scrollWidth<=l.clientWidth+1)),"a readout runs out of its lamp"+label);
+  }
+  await page.setViewportSize(before);await page.evaluate(()=>{document.querySelector("#fpsReadout").hidden=true;});
+}
 const parts={
   // CDN failure must not prevent manual dismissal or fallback controls.
   async fallback(){
@@ -141,7 +105,7 @@ const parts={
     assert.equal(await phase(page),"loading","interaction must not overwrite in-flight model status");
     release();
     await expectReady(page);
-    assert.equal(await text(page,"bat1Readout"),"自動");
+    assert.equal(await stateOf(page,"BatteryBtn1"),"自動");
     await system(page,"elec");await press(page,'[data-control="ExtPwrBtn"]');
     assert.equal(await text(page,"powerReadout"),"AC POWER");
     await press(page,'[data-tab="fcu"]');
@@ -165,8 +129,8 @@ const parts={
     assert.equal(await text(page,"coachText"),"接通 1 號電池");
     // Real mesh/raycast path, not just duplicate HTML buttons.
     await view(page,"power");
-    await cockpitClick(page,"power","BatteryBtn1");assert.equal(await text(page,"bat1Readout"),"自動");
-    await cockpitClick(page,"power","BatteryBtn2");assert.equal(await text(page,"bat2Readout"),"自動");
+    await cockpitClick(page,"power","BatteryBtn1");assert.equal(await stateOf(page,"BatteryBtn1"),"自動");
+    await cockpitClick(page,"power","BatteryBtn2");assert.equal(await stateOf(page,"BatteryBtn2"),"自動");
     await cockpitClick(page,"power","ExtPwrBtn");assert.equal(await text(page,"powerReadout"),"AC POWER");
     // Clicking straight after a view change must use the new camera, not the last drawn one.
     await view(page,"fcu");await cockpitClick(page,"fcu","hdg_sel");
@@ -212,7 +176,7 @@ const parts={
     await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});
     await press(page,"#enterButton");await expectReady(page);await page.waitForTimeout(600);
     const black=await blackShare(page);console.log("black share without scenery",black.toFixed(2));assert.ok(black<.5,"the flight deck is dark: "+black);
-    await page.close();
+    await page.close();assert.match(errors.pop(),/environment/,"the page must report the missing scenery");
   },
   // A genuine mobile viewport with touch, not simply resizing the desktop page.
   async mobile(){
@@ -238,11 +202,12 @@ const parts={
     assert.equal(await text(page,"headingReadout"),"001");
     await expectNoHoles(page);
     await view(page,"power");await cockpitClick(page,"power","BatteryBtn2",true);
-    assert.equal(await text(page,"bat2Readout"),"自動","mobile 3D BAT2 tap");
+    assert.equal(await stateOf(page,"BatteryBtn2"),"自動","mobile 3D BAT2 tap");
     await view(page,"fcu");await cockpitClick(page,"fcu","hdg_sel",true);
     assert.equal(await text(page,"headingReadout"),"002","mobile 3D FCU tap");
     await view(page,"captain");await page.waitForTimeout(600);
     await page.screenshot({path:"a320-mobile-portrait.png"});
+    await expectRoomAbove(page,[[360,740],[393,851],[412,915]]);
     await page.close();
   },
   async landscape(){
@@ -257,6 +222,7 @@ const parts={
     assert.ok(panel.x>=830*.45,"side panel must leave the left half to the cockpit");
     await expectNoHoles(page);
     await page.screenshot({path:"a320-mobile-landscape.png"});
+    await expectRoomAbove(page,[[640,360],[830,360],[915,412]]);
     await page.close();
   },
   ...networkParts(browser)

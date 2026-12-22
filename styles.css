@@ -22,16 +22,23 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .deck{position:fixed;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none}
 #world{display:block;width:100%;height:100%;touch-action:none}
 
-.topline{position:absolute;top:calc(8px + var(--safe-t));left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r) + var(--rail));display:flex;align-items:center;gap:8px;pointer-events:none}
+.topline{position:absolute;top:calc(8px + var(--safe-t));left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r) + var(--rail));display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;pointer-events:none}
 .topline>*{pointer-events:auto}
 .status{display:flex;background:var(--night);border-radius:8px;padding:0 4px;margin-right:auto;pointer-events:none}
-.lamp{display:grid;padding:5px 9px;line-height:1.25}
+.lamp{display:grid;padding:5px 7px;line-height:1.25}
 .lamp b{font-weight:400;font-size:12px;color:var(--soft)}
 .lamp i{font-style:normal;font-weight:700;font-size:13px;color:var(--soft);white-space:nowrap}
 .lamp.is-live i{color:var(--green)}
 .lamp.is-busy i{color:var(--amber)}
 .fps{background:var(--night);border-radius:8px;padding:9px 10px;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none}
 .round{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--night)}
+/* Upright, the longest readouts need the whole width: the buttons go below them, beside the one for the place. */
+@media(max-width:480px){
+  .status{flex:1 0 100%;justify-content:space-between}
+  .lamp{padding:5px}
+  .lamp i{font-size:12px}
+}
+.place{position:absolute;left:calc(10px + var(--safe-l));top:calc(60px + var(--safe-t));min-height:44px;border:0;border-radius:8px;background:var(--night);color:var(--amber);font-size:14px;font-weight:700;padding:0 14px}
 .show{position:absolute;right:calc(12px + var(--safe-r));top:calc(12px + var(--safe-t));min-height:44px;border:0;border-radius:8px;background:var(--night);padding:0 16px;font-size:14px}
 
 .dock{position:absolute;left:0;right:0;bottom:0;height:calc(var(--dock) + var(--safe-b));padding:0 calc(4px + var(--safe-r)) var(--safe-b) calc(4px + var(--safe-l));display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--dock-bg);z-index:3}
@@ -45,21 +52,28 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .sheet-head{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:var(--sheet);z-index:1;margin:0 -6px 4px 0;padding-top:6px}
 .sheet-head h2{font-size:18px;font-weight:700}
 .sheet-head .round{background:none}
+/* Two or three exclusive choices in the head of a sheet. */
+.segment{display:flex;margin:0 auto 0 16px}
+.segment button{min-height:44px;min-width:64px;border:0;border-bottom:3px solid var(--line);background:none;color:var(--soft);font-size:14px}
+.segment .is-current{color:var(--engraved);border-color:var(--amber);font-weight:700}
 .sheet h3{font-size:14px;font-weight:700;margin:18px 0 8px}
 .hint{font-size:13px;color:var(--soft);margin-top:12px;overflow-wrap:anywhere}
 
 /* The view picker is laid out like the flight deck itself: overhead on top, pedestal below. */
-.map{display:grid;gap:6px;grid-template-columns:1fr 1fr 1.25fr 1fr;grid-template-areas:"oh oh pw ap" "fc fc fc fc" "mn mn mn mn" "cp mc pd ov"}
-.map button{white-space:nowrap;min-height:48px;border:0;border-radius:6px;background:var(--plate-deep);font-size:14px;padding:4px;line-height:1.3}
-.map button.is-current{background:var(--engraved);color:var(--night);font-weight:700}
+.map{display:grid;gap:6px;grid-template-columns:1fr 1fr 1.25fr 1fr;grid-template-areas:"oh oh pw ap" "fc fc fc fc" "mn mn mn mn" "cp mc pd fo" "ov ov af af"}
+/* The outside views around the aircraft as seen from above, nose up. Taipei's terminal is on its right. */
+.map-outside{display:grid;gap:6px;grid-template-columns:1fr 84px 1fr;grid-template-areas:"fr fr fr" "fl pl tm" "en pl tm" "wg pl tm" "tl tl tl"}
+.map-outside svg{grid-area:pl;width:84px;height:0;min-height:100%;stroke:var(--soft);stroke-width:1.2}
+.map button,.map-outside button{white-space:nowrap;min-height:48px;border:0;border-radius:6px;background:var(--plate-deep);font-size:14px;padding:4px;line-height:1.3}
+.map button.is-current,.map-outside button.is-current{background:var(--engraved);color:var(--night);font-weight:700}
 
-.tabs{display:flex;gap:2px;margin-bottom:10px}
-.tabs button{flex:1;min-height:44px;border:0;border-bottom:3px solid var(--line);background:none;color:var(--soft);font-size:14px;padding:0 2px;white-space:nowrap}
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;margin-bottom:10px}
+.tabs button{min-height:44px;min-width:0;border:0;border-bottom:3px solid var(--line);background:none;color:var(--soft);font-size:13px;padding:0;white-space:nowrap}
 .tabs [aria-selected=true]{color:var(--engraved);border-color:var(--amber);font-weight:700}
 
 /* Panel plate and push-buttons: same visual language as the 3D overhead panel. */
 .plate{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 8px;background:var(--plate);border-radius:6px;padding:14px 10px 12px}
-.korry{display:grid;justify-items:center;gap:6px;border:0;background:none;padding:0;min-width:0}
+.korry{display:grid;align-content:start;justify-items:center;gap:6px;border:0;background:none;padding:0;min-width:0}
 .korry span{font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
 .korry i{width:min(64px,100%);aspect-ratio:1.12;border-radius:5px;background:#0a0d11;border:3px solid #20272f;display:grid;align-items:end;justify-items:center;padding-bottom:5px;font-style:normal;font-weight:700;font-size:13px;line-height:1;transition:transform .07s}
 .korry:active i{transform:translateY(2px) scale(.97)}
@@ -67,11 +81,43 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .korry [data-tone=white]{color:#fff}.korry [data-tone=blue]{color:var(--blue)}.korry [data-tone=green]{color:var(--green)}.korry [data-tone=amber]{color:var(--amber)}
 .korry.is-next i{border-color:var(--amber);animation:next 1.6s ease-in-out infinite}
 @keyframes next{50%{opacity:.55}}
-.fcu{grid-template-columns:1fr;gap:8px}
-.fcu-row{display:grid;grid-template-columns:44px 56px 1fr 56px;gap:8px;align-items:center;font-weight:700;font-size:14px}
-.fcu-row button{height:48px;border:0;border-radius:6px;background:var(--night);font-size:22px;touch-action:none}
-.fcu-row button:active{background:var(--plate-deep)}
-.fcu-row output{background:#0a0d11;color:var(--amber);border-radius:4px;text-align:center;font-size:24px;line-height:48px;font-variant-numeric:tabular-nums}
+/* A cover over the button that is not simulated: the ends of its frame. */
+.korry.has-cover i{box-shadow:-5px 0 0 -1px #161c23,5px 0 0 -1px #161c23}
+/* Knobs, switches and levers. The drawing shows where the control stands, the names around it set a position. This is
+   painted hardware: nothing here lights up. --above and --below: space around the middle of a knob, from the script. */
+.plate.mixed{grid-template-columns:repeat(3,1fr);align-items:start} /* no taller than what is drawn: empty plate is not a button */
+.control{position:relative;min-width:0;padding-bottom:22px;font-size:12px;text-align:center}
+.control .title{display:block;height:20px;font-weight:700;line-height:1.2;white-space:nowrap}
+.control button{border:0;background:none;padding:0;min-width:44px;min-height:44px}
+.control small{position:absolute;left:0;right:0;bottom:0;font-size:12px;line-height:1.5;color:#d5dfe7;white-space:nowrap}
+.control i{display:block}.control svg{display:block;margin:auto;overflow:visible;stroke-width:0}
+.control .turns,.control .stem{transition:transform .14s ease-out}
+.control .body.is-next,.name.is-next span{outline:3px solid var(--amber);outline-offset:3px}
+.base{fill:#1b222a}.collar{fill:#56626d}.stem{fill:#87929c}.grip{fill:#98a4ae}.grip.dark{fill:#10161c;stroke:#8a96a0;stroke-width:1.2}
+.grip.ribbed{fill:none;stroke:#76828d;stroke-width:5;stroke-dasharray:3 1.6}
+.groove{fill:none;stroke:#1b222a;stroke-width:4.6}.mark{fill:none;stroke:#fff;stroke-width:2}.mark-fill{fill:#eef3f6}
+.scale{fill:none;stroke:#dfe6eb;stroke-width:1.5}
+.control .name{font-size:12px;font-weight:700;line-height:1.15;color:#d5dfe7}
+.name span{display:inline-block;border-radius:4px;padding:3px}
+.name[aria-pressed=true] span{background:var(--engraved);color:var(--night)}
+.dial{height:calc(var(--above) + var(--below) + 42px)}
+.dial .body{display:block;width:60px;height:60px;margin:calc(var(--above) - 30px) auto 0}
+.dial .name{position:absolute;top:calc(var(--above) - 2px + var(--y));width:calc(50% + 4px);height:44px}
+.dial .name span{transform:translateY(var(--text))}
+.name[data-column=left]{left:-4px;padding-right:5px}.name[data-column=right]{right:-4px;padding-left:5px}.name[data-column=over]{left:calc(25% - 2px)}
+/* A knob that turns to the right only: everything but the first name is beside it. */
+.dial.one-way .body{margin-left:-4px}
+.dial .name[data-column=top]{left:2px;width:48px}.dial .name[data-column=beside]{left:50px;width:auto;padding-left:6px;text-align:left}
+.track .face{display:flex;justify-content:center;margin:0 -4px}
+.track .names{display:grid;grid-auto-rows:44px;min-width:56px}.track .name{text-align:left}
+.dimmer .steps,.encoder .steps{display:flex;justify-content:center;gap:2px}
+.dimmer .body,.encoder .body{display:block;width:60px;height:60px;margin:auto}
+.control .step{flex:1;max-width:52px;font-size:22px;line-height:1;border-radius:6px;background:var(--night);touch-action:manipulation}
+.control .step:active{background:var(--plate-deep)}.step[aria-disabled=true]{color:#6d8092}
+.level{display:block;margin:-10px 0 4px;font-size:13px;line-height:1.3;font-variant-numeric:tabular-nums}
+.encoder output{display:block;background:#0a0d11;color:var(--amber);border-radius:4px;font-size:21px;font-weight:700;line-height:38px;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.encoder output[data-dark=true]{color:transparent}
+.encoder .steps{margin-top:8px}.encoder .step{touch-action:none}
 
 .row{display:flex;gap:8px;margin-top:12px}
 .quiet{flex:1;min-height:44px;border:1px solid var(--line);border-radius:8px;background:none;font-size:14px}
@@ -90,6 +136,10 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .list span{min-width:0}.list em{display:block;font-style:normal;font-size:13px;line-height:1.45;color:var(--soft);margin-top:2px}
 .list small{color:var(--soft);font-size:13px;flex:none}
 .list .is-playing{color:var(--amber)}
+.list em[data-tone=green]{color:var(--green)}.list em[data-tone=amber]{color:var(--amber)}
+.list [aria-disabled=true]{cursor:default}
+.list .is-next{outline:3px solid var(--amber);outline-offset:-3px;padding-inline:8px}
+.list button:not([aria-disabled=true])[data-service] small,.list button:not([aria-disabled=true])[data-door] small{color:var(--amber);font-size:14px}
 .parts{display:grid;gap:4px;font-size:13px}
 .parts div{display:grid;grid-template-columns:8.5em 1fr;gap:8px}.parts dt{color:var(--soft)}.parts dd{overflow-wrap:anywhere}
 .parts [data-state=failed]{color:var(--amber)}
@@ -97,15 +147,18 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .notes{position:absolute;left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r));bottom:calc(var(--dock) + var(--safe-b) + 10px);display:grid;gap:8px;justify-items:center;pointer-events:none;z-index:1}
 .toast{background:var(--night);border-radius:8px;padding:8px 14px;font-size:14px;max-width:min(100%,460px);opacity:0;transition:opacity .2s}
 .toast.is-on{opacity:1}
+.card{pointer-events:auto;display:grid;gap:4px;width:min(100%,460px);background:var(--night);border-radius:8px;padding:10px 14px;font-size:14px}
+.card strong{font-size:16px}.card .quiet{margin-top:6px}
 .coach{pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:48px;max-width:100%;border:0;border-radius:8px;background:var(--night);padding:6px 14px;font-size:14px;text-align:left}
 .coach span{color:var(--soft);white-space:nowrap}.coach strong{font-weight:700}.coach em{font-style:normal;color:var(--amber);white-space:nowrap}
+.coach:disabled{cursor:default}.coach:disabled em{display:none}.coach:disabled strong{font-weight:400}
 .deck.sheet-open .notes{bottom:calc(var(--dock) + var(--safe-b) + min(46dvh,400px) + 10px)}
-.subtitle{position:absolute;top:var(--below-net,calc(62px + var(--safe-t)));left:50%;transform:translateX(-50%);width:min(calc(100% - 20px - var(--rail)),520px);background:var(--night);border-radius:8px;padding:10px 14px;pointer-events:none}
+.subtitle{position:absolute;top:var(--below-net,calc(112px + var(--safe-t)));left:50%;transform:translateX(-50%);width:min(calc(100% - 20px - var(--rail)),520px);background:var(--night);border-radius:8px;padding:10px 14px;pointer-events:none}
 .subtitle b{font-size:13px;color:var(--green)}.subtitle b[data-who=pilot]{color:var(--blue)}.subtitle b[data-who=system],.subtitle b[data-who=atis]{color:var(--soft)}
 .subtitle p{font-size:15px}.subtitle p[lang=en]{font-size:13px;color:var(--soft)}
 
-/* What is still arriving. Below the status lamps, where neither controls nor the coach are. */
-.net{position:absolute;top:calc(62px + var(--safe-t));left:calc(10px + var(--safe-l));max-width:min(calc(100% - 20px - var(--rail)),400px);display:flex;align-items:center;gap:10px;background:var(--night);border-radius:8px;padding:0 0 0 12px;pointer-events:none}
+/* What is still arriving. Below the button to the outside, where neither controls nor the coach are. */
+.net{position:absolute;top:calc(112px + var(--safe-t));left:calc(10px + var(--safe-l));max-width:min(calc(100% - 20px - var(--rail)),400px);display:flex;align-items:center;gap:10px;background:var(--night);border-radius:8px;padding:0 0 0 12px;pointer-events:none}
 .net p{font-size:13px;line-height:1.4;color:var(--soft);padding:6px 12px 6px 0;font-variant-numeric:tabular-nums}
 .net button{flex:none;min-width:64px;min-height:44px;border:0;border-radius:8px;background:var(--plate-deep);color:var(--amber);font-size:14px;font-weight:700;pointer-events:auto}
 
@@ -137,12 +190,12 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .gate-foot{padding:14px calc(22px + var(--safe-r)) calc(14px + var(--safe-b)) calc(22px + var(--safe-l));width:min(100%,680px);margin:0 auto;display:grid;gap:4px}
 .gate-foot p{font-size:13px;color:var(--soft);margin-top:4px;text-align:center}
 .noscript{position:fixed;inset:0 0 auto;padding:14px;background:#7a2d24;z-index:20}.noscript.waiting{background:var(--sheet-bg)}.noscript .quiet{margin-left:12px;padding:0 20px;background:var(--night)}
-.deck.is-clean .topline,.deck.is-clean .dock,.deck.is-clean .sheet,.deck.is-clean .notes,.deck.is-clean .net{display:none}
+.deck.is-clean .topline,.deck.is-clean .place,.deck.is-clean .dock,.deck.is-clean .sheet,.deck.is-clean .notes,.deck.is-clean .net{display:none}
 
 @media(hover:hover) and (pointer:fine){
   .moves .touch{display:none}.moves .mouse{display:block}
   .dock button:hover,.tabs button:hover{color:var(--engraved)}
-  .map button:not(.is-current):hover,.choices button:not(.is-current):hover,.round:hover,.show:hover{background:var(--plate)}
+  .map button:not(.is-current):hover,.map-outside button:not(.is-current):hover,.choices button:not(.is-current):hover,.round:hover,.show:hover{background:var(--plate)}
   .quiet:hover,.list>button:hover,.list>a:hover{color:var(--amber)}
 }
 /* Landscape phones and desktop: the dock becomes a rail under the right thumb, the sheet a column beside it. */
@@ -154,7 +207,6 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .sheet.is-opening{animation-name:slide}
   .sheet-head .round svg{transform:rotate(-90deg)}
   .plate{grid-template-columns:repeat(3,1fr)}
-  .plate.fcu{grid-template-columns:1fr}
   .notes{right:calc(var(--rail) + var(--safe-r) + 10px);bottom:calc(10px + var(--safe-b))}
   .deck.sheet-open .notes,.deck.sheet-open .topline{right:calc(var(--rail) + var(--safe-r) + var(--sheet-w) + 10px)}
   .deck.sheet-open .notes{bottom:calc(10px + var(--safe-b))}

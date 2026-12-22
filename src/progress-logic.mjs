@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What has arrived, what is missing and why, and the sentences that say so. No DOM: tested in Node.
 export const LABELS=Object.freeze({code:"3D 程式",model:"座艙外形與面板",surfaces:"座艙材質與陰影",controls:"按鈕動畫與燈號",
-  horizon:"遠山與市區",airport:"機場與停放的飛機",ground:"地面",clouds:"雲",sharp:"清晰的座艙圖片","outside-sharp":"清晰的窗外圖片",sound:"聲音"});
+  horizon:"遠山與市區",airport:"機場與停放的飛機",ground:"地面",clouds:"雲",sharp:"清晰的座艙圖片","outside-sharp":"清晰的窗外圖片",outside:"機外的飛機",crew:"地勤人員與車輛",apron:"停機坪近景",sound:"聲音"});
 const OPENING=["code","model","surfaces"]; // needed before the cockpit opens
+const ASKED=["outside","crew"]; // fetched when an outside view is first opened, ahead of everything else
+const SCENERY=["horizon","airport","ground"],PICTURES=[...SCENERY,"clouds","sharp","outside-sharp"]; // these arrive by themselves after the start
 export const mb=bytes=>(bytes/1e6).toFixed(1);
 export const speedText=speed=>speed===null?"":speed>=950e3?"每秒 "+mb(speed)+" MB":"每秒 "+Math.round(speed/1e4)*10+" KB";
 export function timeText(seconds){
@@ -27,6 +29,8 @@ export function createProgress(){
     done(id,note=""){const total=value(parts.get(id)?.total)||0;set(id,{state:"ready",total,received:total,note});},
     /** retry: called by the button; without it only the reason is shown. */
     fail(id,error,retry){set(id,{state:"failed",reason:reason(error),retry,total:0,received:0});},
+    /** What was under way or done is gone again, for example with a lost graphics context: nothing to say about it. */
+    forget(id){if(parts.delete(id))changed();},
     /** Can only be used after the 3D view has been built again. why: completes the sentence after the name of the part. */
     offer(id,why="已下載"){set(id,{state:"waiting",why,total:0,received:0});},
     /** Trouble that is no download: shown under diagnostics. */
@@ -40,7 +44,13 @@ export function createProgress(){
     get problems(){return [...problems];},
     // {total, received} in bytes, or null until all sizes are known: a total that jumps would be no help.
     opening:()=>sum([...parts.values()].filter(p=>p.id!=="code"&&OPENING.includes(p.id))),
-    all:()=>sum([...parts.values()].filter(p=>p.id!=="code"))
+    all:()=>sum([...parts.values()].filter(p=>p.id!=="code"&&p.id!=="sound")),
+    /** The sizes that the small status counts: what the user has just asked for, else everything, or a part that is fetched alone. */
+    awaited(){
+      const loading=has("loading"),asked=loading.filter(p=>ASKED.includes(p.id));
+      if(asked.some(p=>p.id==="outside"))return sum(asked);
+      return loading.some(p=>PICTURES.includes(p.id))?this.all():sum(loading);
+    }
   };
 }
 /** What the loading screen says is on its way, and what follows. */
@@ -58,9 +68,13 @@ export function statusText(progress,{trouble=null,seconds=null}={}){
   if(failed.length){text="沒有載入成功："+names(failed);action=failed.some(p=>p.retry)?"retry":null;}
   else if(offered.length){text=names(offered)+offered[0].why+"，重新載入 3D 畫面即可套用";action="apply";}
   if(loading.length){
-    const sizes=progress.all(),outside=loading.some(p=>["horizon","airport","ground"].includes(p.id));
+    const sizes=progress.awaited(),is=ids=>loading.some(p=>ids.includes(p.id)),asked=loading.filter(p=>ASKED.includes(p.id)),outside=is(["outside"]);
+    const arrived=outside&&(!sizes||sizes.received>=sizes.total); // or not begun: its program comes first
+    // The aircraft goes ahead of everything. Its crew does not hold up the view, so what else is missing is said as well.
+    const what=outside?names(asked):!is(PICTURES)?names(loading):text?"其餘":[names(asked),is(SCENERY)?"機場與清晰圖片":"清晰圖片"].filter(Boolean).join("、");
     rest=trouble?{text:trouble+"。會自動繼續",numbers:""}
-      :{text:text?"其餘下載中":outside?"機場與清晰圖片下載中":"清晰圖片下載中",
+      :arrived?{text:"正在準備"+names(asked),numbers:""}
+      :{text:what+"下載中",
         numbers:sizes?mb(sizes.received)+"／"+mb(sizes.total)+" MB"+(seconds!==null?"，"+timeText(seconds):""):""};
   }
   if(!text&&!rest)return null;

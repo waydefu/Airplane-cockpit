@@ -3,12 +3,13 @@
 // 效能作法：同材質的活動部件在載入時併成一個 mesh（每材質 1 次繪製），
 // 動作只改寫該部件的頂點；熄滅的燈不佔繪製；背光與泛光在頂點著色器計算，不增加燈光或貼圖。
 import * as THREE from "three";
-import {CONTROL_MOTION,ENCODERS,NUDGE_DEG,PRESS_HOLD,FCU_PARTS,KNOWN_LAMPS,GLYPHS,SEGMENTS,DIGIT_WINDOWS,
+import {controlById} from "./controls.mjs";
+import {CONTROL_MOTION,NUDGE_DEG,PRESS_HOLD,FCU_PARTS,KNOWN_LAMPS,GLYPHS,SEGMENTS,DIGIT_WINDOWS,
   ownerOf,axisFor,rotationInto,approach,encoderTurn,lampOn,lampTest,fcuDigits,digitPositions,writeDigitUvs,
   isLampUv,isUnlitLabelUv,splitLampTriangles,hapticFor,lampLevels} from "./feedback-logic.mjs";
 
 const DISPLAY=/\.screen\d?$|_screen$|^dcduScreen/;
-const PRESS_TAU=.02,TURN_TAU={knob:.05,switch:.03,encoder:.045,lever:.1,guarded:.03};
+const PRESS_TAU=.02,TURN_TAU={knob:.05,dimmer:.05,switch:.03,encoder:.045,lever:.1,handle:.1},NUDGE_TAU=.03;
 const nameOf=o=>{for(let p=o;p;p=p.parent)if(p.userData?.sourceName)return p.userData.sourceName;return o.name||"";};
 const isStatic=o=>{for(let p=o;p;p=p.parent)if(p.userData?.static||/^static:/.test(p.userData?.sourceName||p.name||""))return true;return false;};
 const annunciatorGroup=o=>{for(let p=o;p;p=p.parent)if(p.userData?.group==="annunciators")return true;return false;};
@@ -278,16 +279,13 @@ export function createFeedback({model,meta,getState}){
   function press(id,dir=1){
     if(disposed)return false;
     const m=motions.get(id);if(!m)return false;
-    if(m.spec.kind==="guarded"){m.offset=(dir<0?-1:1)*(id==="Rcutoff"?-1:1)*NUDGE_DEG;pulse(m);} // Rcutoff.axis 的頂點順序與左側相反
+    if(m.spec.nudge){m.offset=(dir<0?-1:1)*m.spec.nudge*NUDGE_DEG;pulse(m);}
     else if(m.spec.kind==="button"||m.spec.kind==="encoder")pulse(m);
     else m.pressedAt=clock();
     vibrate(id);
     return true;
   }
   const known={speed:null,heading:null,altitude:null,buttons:new Map()};
-  const BUTTON_STATE={BatteryBtn1:s=>s.batteries[0],BatteryBtn2:s=>s.batteries[1],ExtPwrBtn:s=>s.externalPower,APUMasterBtn:s=>s.apuMaster,APUStartBtn:s=>s.apuStarting,APUGenBtn:s=>s.apuGenerator,APUBleedBtn:s=>s.apuBleed,fd1:s=>s.fd[0],fd2:s=>s.fd[1]};
-  // 由系統而非按鍵造成的變化（斷電、APU 停車、啟動完成）不應讓按鍵自己動。
-  const passive=(id,value,s)=>!value&&(id==="APUStartBtn"||(id==="APUBleedBtn"&&!s.apuAvailable)||(id.startsWith("fd")&&!s.externalPower&&!s.apuAvailable));
   function applyLevels(state){
     lampLevels(state,options,levels);
     setUniform("uCkPanel",levels.panel*1.15);setUniform("uCkOverhead",levels.overhead*1.15);
@@ -299,17 +297,18 @@ export function createFeedback({model,meta,getState}){
   function sync(state,initial=false){
     if(disposed||!state)return false;
     for(const m of motions.values()){
-      const field=ENCODERS[m.id];
+      const control=controlById(m.id),field=control.target;
       if(field){
         if(known[field]!==null&&known[field]!==state[field]&&!initial){m.target+=encoderTurn(field,known[field],state[field]);activate(m);}
         known[field]=state[field];
-      }else if(m.spec.angle&&m.spec.kind!=="guarded"){
+      }else if(m.spec.angle&&!m.spec.nudge){
         const target=m.spec.angle(state);
         if(target!==m.target){m.target=target;if(initial)m.angle=target;activate(m);}
-      }else if(BUTTON_STATE[m.id]){
+      }else if(control.active){
         // HTML 控制面板操作沒有經過 press()：狀態變了也讓實體按鍵動一下。
-        const value=BUTTON_STATE[m.id](state),before=known.buttons.get(m.id);
-        if(!initial&&before!==undefined&&before!==value&&clock()-m.pressedAt>400&&!passive(m.id,value,state))pulse(m);
+        // 由系統造成的變化（斷電、APU 停車、啟動完成）除外：沒有人按它，不應自己動。
+        const value=control.active(state),before=known.buttons.get(m.id),bySystem=!value&&control.releasedBySystem?.(state);
+        if(!initial&&before!==undefined&&before!==value&&clock()-m.pressedAt>400&&!bySystem)pulse(m);
         known.buttons.set(m.id,value);
       }
     }
@@ -340,7 +339,7 @@ export function createFeedback({model,meta,getState}){
     // 分頁切回時 dt 可能很大；夾住即可，趨近函式本身不受幀率影響。
     const step=Math.min(Math.max(dt||0,0),.1);
     for(let i=active.length-1;i>=0;i--){
-      const m=active[i],tau=TURN_TAU[m.spec.kind]||.04;
+      const m=active[i],tau=m.spec.nudge?NUDGE_TAU:TURN_TAU[m.spec.kind]||.04;
       m.hold=Math.max(0,m.hold-step);
       m.depth=approach(m.depth,m.hold>0?1:0,step,PRESS_TAU,.004);
       const goal=m.target+(m.hold>0?m.offset:0);

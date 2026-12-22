@@ -24,6 +24,21 @@ test("the small status names what is coming, what failed, and what can be done",
   p.done("surfaces");assert.equal(statusText(p),null);
   p.fail("controls",new Error("x"));assert.equal(statusText(p).action,null);p.clear();assert.deepEqual(p.list,[]);
 });
+test("the aircraft goes first, its crew and the apron do not hide that the airport is still on its way",()=>{
+  const p=createProgress();p.start("airport",{total:4e6,received:1e6});p.start("outside",{total:4e6,received:1e6});p.start("crew",{total:1e6,received:0});p.start("apron",{total:1e6,received:0});
+  assert.deepEqual(statusText(p),{text:"機外的飛機、地勤人員與車輛下載中",numbers:"1.0／5.0 MB",action:null});
+  p.done("outside");assert.deepEqual(statusText(p),{text:"地勤人員與車輛、機場與清晰圖片下載中",numbers:"5.0／10.0 MB",action:null});
+  p.done("crew");assert.equal(statusText(p).text,"機場與清晰圖片下載中");
+  p.done("airport");assert.deepEqual(statusText(p),{text:"停機坪近景下載中",numbers:"0.0／1.0 MB",action:null},"alone it counts alone");
+});
+test("sound that is fetched again has no size and does not take the numbers of the others away",()=>{
+  const p=createProgress();p.start("sound");assert.deepEqual(statusText(p),{text:"聲音下載中",numbers:"",action:null});
+  p.start("sharp",{total:4e6,received:1e6});assert.deepEqual(statusText(p),{text:"清晰圖片下載中",numbers:"1.0／4.0 MB",action:null});
+});
+test("a part that is gone with the graphics context is not said to be on its way",()=>{
+  const p=createProgress();let changes=0;p.start("crew",{total:1e6});p.onChange=()=>changes++;p.forget("crew");p.forget("crew");
+  assert.equal(statusText(p),null);assert.deepEqual(p.list,[]);assert.equal(changes,1);
+});
 test("the diagnostics count program files as files, and never show a bare English message",()=>{
   const p=createProgress();p.start("code",{total:37,received:12});assert.equal(partText(p.get("code")),"下載中 12／37 個檔案");
   p.fail("ground",new TypeError("x is null"));assert.equal(partText(p.get("ground")),"失敗：程式無法處理（x is null）");

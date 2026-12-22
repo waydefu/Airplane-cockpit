@@ -24,7 +24,7 @@ export function createLoading({progress,downloads,onApply}){
   function renderStatus(){
     let status=null;
     if(phase==="ready"){
-      const sizes=progress.all();
+      const sizes=progress.awaited();
       status=statusText(progress,{trouble:downloads.trouble,seconds:sizes?estimate.update(sizes.total-sizes.received,downloads.speed(),performance.now()).seconds:null});
     }
     qs("netStatus").hidden=!status;
@@ -63,9 +63,10 @@ export function createLoading({progress,downloads,onApply}){
     if(box.offsetHeight)style.setProperty("--below-net",box.offsetTop+box.offsetHeight+8+"px");else style.removeProperty("--below-net");
   }).observe(box);
   progress.onChange=render;
-  const retry=()=>{for(const part of progress.failed)void part.retry?.();render();};
-  qs("netButton").addEventListener("click",()=>action==="apply"?onApply():retry());
-  globalThis.addEventListener("online",retry);
+  // automatic: nobody pressed the button, so nothing may happen but the download itself.
+  const retry=automatic=>{for(const part of progress.failed)void part.retry?.(automatic);render();};
+  qs("netButton").addEventListener("click",()=>action==="apply"?onApply():retry(false));
+  globalThis.addEventListener("online",()=>retry(true));
   return {
     render,
     /** Loading is a durable state: idle, loading, ready or error. Ordinary messages must never overwrite it. */

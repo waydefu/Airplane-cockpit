@@ -16,7 +16,7 @@ export function makeDisplay(kind,{side="capt",size=DISPLAY_SIZE[kind]||512,aniso
 export function drawDisplay(display,state,now=performance.now()){
   let hold=false;
   if(display.kind==="ECAM"){
-    // Like the aircraft, keep the APU page for some seconds after AVAIL, then return to ELEC.
+    // Like the aircraft, keep the APU page for some seconds after AVAIL, then let the automatic page go on.
     if(state.apuStarting){display.apuSeen=true;display.holdUntil=0;}
     else if(!state.apuAvailable){display.apuSeen=false;display.holdUntil=0;}
     else if(display.apuSeen){display.apuSeen=false;display.holdUntil=now+APU_PAGE_HOLD_MS;}

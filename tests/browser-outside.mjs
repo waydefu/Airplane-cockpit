@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The views from outside: loading on first use, downloads that fail, every view, the name of what is tapped, a door,
+// a ground service, a lost and restored GPU, and the way back in. Prints the draw counts against the budget in docs/ARCHITECTURE.zh-TW.md.
+//   SMOKE_LAYOUT=desktop|phone (default: both)
+import assert from "node:assert/strict";
+import {outsideViews} from "../src/views-outside.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,text,skip,outsidePoint} from "./browser-kit.mjs";
+
+const MAX_DRAWS=130,MAX_TRIANGLES=450000;
+const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb";
+// View, name on the card, and where to tap: metres in the frame of the aircraft. The door comes last, its card is used on.
+const NAMED=[
+  ["outEngine",/引擎/,[[9.7,-2.3,5.6]]],
+  ["outFront",/指揮員/,[[-11.4,-2.7,1.7],[-11.4,-3.2,1.7]]],
+  ["outFrontLeft",/左前.*門/,[[2.7,.6,1.95]]]
+];
+const isOutside=page=>page.waitForFunction(()=>document.querySelector("#placeButton").textContent==="回座艙",null,{timeout:90000});
+async function outsideView(page,id){
+  await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator(`[data-view="${id}"]`).click();
+}
+async function counts(page){
+  await sheet(page,"settings");await page.waitForTimeout(900);
+  const [draws,triangles]=(await text(page,"diagnostics")).match(/\d+/g).map(Number);
+  await page.locator("#sheetClose").click();return {draws,triangles};
+}
+const countDraws=page=>page.addInitScript(()=>{
+  globalThis.drawCalls=0;const p=WebGL2RenderingContext.prototype;
+  for(const name of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]){const real=p[name];p[name]=function(...a){globalThis.drawCalls++;return real.apply(this,a);};}
+});
+/** With reduced motion and nothing going on, not a single picture may be drawn. */
+async function expectStill(page,where){
+  await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(4000);
+  const before=await page.evaluate(()=>drawCalls);await page.waitForTimeout(2000);
+  assert.equal(await page.evaluate(()=>drawCalls)-before,0,"draws while nothing moves, "+where);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+}
+const tap=async(page,touch,x,y)=>touch?page.touchscreen.tap(x,y):page.mouse.click(x,y);
+/** Taps along a line until a card names something that matches. */
+async function find(page,touch,pattern,places){
+  const seen=[];
+  for(const [x,y] of places){
+    await tap(page,touch,x,y);await page.waitForTimeout(150);
+    if(!await page.locator("#partCard").isVisible())continue;
+    const name=await text(page,"partName");assert.ok(name.length>1&&(await text(page,"partText")).length>5,name);
+    seen.push(name);if(pattern.test(name))return name;
+  }
+  assert.fail("nothing named "+pattern+", only "+[...new Set(seen)]);
+}
+try{
+  for(const layout of wantedLayouts()){
+    const options=LAYOUTS[layout],touch=!!options.hasTouch,{width,height}=options.viewport,begun=Date.now();
+    const page=await enter(options,{routes:countDraws});await expectReady(page);
+    // Nothing of the outside may be downloaded before it is asked for.
+    const requests=[];page.on("request",r=>requests.push(r.url()));
+    // A download that keeps failing leaves the user in the cockpit, says so and can be tried again. It is given up
+    // after half a minute of attempts, see download.mjs. The crew's file fails once and is fetched again unasked.
+    await page.route(AIRCRAFT,route=>route.abort());
+    let refusals=1;await page.route(CREW,route=>refusals-->0?route.abort():route.continue());
+    await outsideView(page,"outFrontLeft");
+    await page.locator("#netButton").waitFor({state:"visible",timeout:60000});
+    assert.match(await text(page,"netText"),/沒有載入成功：機外的飛機/);assert.equal(await text(page,"placeButton"),"看機外");
+    await sheet(page,"settings");const list=page.locator("#partsList");if(!await list.isVisible())await page.locator("details:has(#partsList) summary").click();
+    await page.waitForFunction(()=>/機外的飛機失敗：/.test(document.querySelector("#partsList").textContent));
+    await page.locator("#sheetClose").click();
+    await page.unroute(AIRCRAFT);
+    await page.locator("#netButton").click();await isOutside(page);assert.ok(refusals<0,"the crew was not fetched again");
+    await page.waitForFunction(()=>document.querySelector("#netStatus").hidden,null,{timeout:60000});
+    assert.ok(requests.some(u=>u.endsWith("aircraft.glb"))&&requests.some(u=>u.endsWith("ground.glb")));
+    // Every view: within budget and at the aircraft.
+    for(const id of Object.keys(outsideViews)){
+      await outsideView(page,id);await page.waitForTimeout(700);
+      assert.equal(await page.locator(`[data-view="${id}"]`).getAttribute("aria-pressed"),"true");
+      const {draws,triangles}=await counts(page);console.log(" ",layout,id,draws,"draws",triangles,"triangles");
+      assert.ok(draws>5&&draws<=MAX_DRAWS&&triangles>50000&&triangles<=MAX_TRIANGLES,id);
+    }
+    await expectStill(page,"outside");
+    // Names, and a door that is opened from the card.
+    for(const [id,pattern,points] of NAMED){
+      await outsideView(page,id);await page.waitForTimeout(700);const around=[];
+      for(const point of points){const [x,y]=await outsidePoint(page,id,point);for(const [dx,dy] of [[0,0],[-6,0],[6,0],[0,-8],[0,8]])around.push([x+dx,y+dy]);}
+      console.log(" ",layout,"tapped",await find(page,touch,pattern,around));
+    }
+    assert.equal(await text(page,"partAction"),"開啟");await page.locator("#partAction").click();
+    assert.match(await text(page,"partText"),/開啟中/);await skip(page,8);assert.match(await text(page,"partText"),/已開啟/);
+    // A service while watching.
+    await sheet(page,"ground");await page.locator('[data-service="catering"]').click();await skip(page,60);
+    assert.match(await page.locator('[data-service="catering"] em').textContent(),/空廚車|補給/);
+    // The GPU is lost and comes back while outside: the view returns by itself, and so does everything outside.
+    await page.locator("#sheetClose").click();
+    await page.evaluate(()=>{globalThis.lost=document.querySelector("#world").getContext("webgl2").getExtension("WEBGL_lose_context");lost.loseContext();});
+    await page.waitForTimeout(500);await page.evaluate(()=>lost.restoreContext());await page.waitForTimeout(500);
+    await expectReady(page);await isOutside(page);await outsideView(page,"outTail");await page.waitForTimeout(3000);
+    const again=await counts(page);assert.ok(again.triangles>150000,"something is missing after the restart: "+again.triangles);
+    await sheet(page,"ground");
+    // Straight back in, with the cockpit working.
+    await page.locator("#sheetClose").click();await page.locator("#placeButton").click();
+    assert.equal(await text(page,"placeButton"),"看機外");
+    await sheet(page,"systems");await page.locator('[data-control="ExtPwrBtn"]').click();assert.equal(await text(page,"powerReadout"),"AC POWER");
+    const inside=await counts(page);console.log(" ",layout,"captain",inside.draws,"draws",inside.triangles,"triangles");
+    await expectStill(page,"inside");
+    await page.screenshot({path:"a320-outside-"+layout+".png"});await page.close();
+    console.log(layout,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
+  }
+  // The refused aircraft is reported by the page itself, once in each layout.
+  assert.deepEqual(errors.filter(e=>!/機外視角無法使用/.test(e)),[],"browser page errors");
+  assert.equal(errors.length,wantedLayouts().length);
+}finally{await browser.close();}
