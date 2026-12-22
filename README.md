@@ -33,7 +33,8 @@
 | ui.mjs、guide.mjs | 介面元件、設定儲存；燈號文字與逐步引導 |
 | sim.mjs | 飛機系統狀態，唯一的狀態來源 |
 | viewer.mjs、performance.mjs | 渲染生命週期；畫質分級、60 幀上限、動態解析度、幀率測試 |
-| views.mjs、interaction.mjs | 鏡頭；3D 控制器點選 |
+| views.mjs、look.mjs、look-logic.mjs | 固定視角；從座位上轉頭與縮放 |
+| interaction.mjs | 3D 控制器點選 |
 | displays.mjs、displays-logic.mjs | 航電畫面 |
 | feedback.mjs、feedback-logic.mjs | 按鍵動畫、燈號、背光、震動 |
 | materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |

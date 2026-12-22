@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
+import {readDirection,writeDirection,angleBetween} from "./look-logic.mjs";
+// Eye position p and look-at target t in the aircraft's own frame, vertical field of view f in degrees. The eye must be
+// inside the flight deck with room to turn the head all the way round: the interface never moves it from there.
 export const views={
 captain:{p:[.24,.62,.52],t:[-.55,.30,.35],f:76},
 main:{p:[.35,.38,.02],t:[-.53,.22,0],f:74},
@@ -22,7 +25,7 @@ export const TRANSITION_MS=280;
 // Interruptible camera move. start() copies the current pose, so a new view can begin mid-flight without a jump.
 // step() and finish() always write the exact target pose at the end; nothing is allocated after creation.
 export function createTransition(){
-  const from=new Float64Array(POSE_SIZE),to=new Float64Array(POSE_SIZE);let begun=0,duration=0,active=false;
+  const from=new Float64Array(POSE_SIZE),to=new Float64Array(POSE_SIZE),a={},b={};let begun=0,duration=0,active=false;
   return {
     get active(){return active;},
     start(current,target,ms=TRANSITION_MS){from.set(current);to.set(target);duration=ms;begun=-1;active=true;},
@@ -33,6 +36,9 @@ export function createTransition(){
       if(k>=1){out.set(to);active=false;return true;}
       const s=Math.max(0,k),e=s*s*(3-2*s);
       for(let i=0;i<POSE_SIZE;i++)out[i]=from[i]+(to[i]-from[i])*e;
+      // Turn the head instead of sliding the target, which could pass through the eye when looking back.
+      readDirection(from,a);readDirection(to,b);
+      writeDirection(out,a.yaw+angleBetween(a.yaw,b.yaw)*e,a.pitch+(b.pitch-a.pitch)*e,a.distance+(b.distance-a.distance)*e);
       return true;
     },
     finish(out){if(!active)return false;out.set(to);active=false;return true;},

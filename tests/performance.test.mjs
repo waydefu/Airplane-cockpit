@@ -95,7 +95,7 @@ test("view transition ends exactly on the preset and can be redirected or finish
   assert.ok(t.step(1000,pose));assert.ok(t.step(1140,pose));
   assert.ok(pose[1]>views.overhead.p[1]&&pose[1]<views.captain.p[1]);
   const middle=Float64Array.from(pose),fcu=writePose(new Float64Array(POSE_SIZE),"fcu");
-  t.start(pose,fcu,280);t.step(1150,pose);assert.deepEqual(pose,middle,"redirecting must not jump");
+  t.start(pose,fcu,280);t.step(1150,pose);pose.forEach((v,i)=>assert.ok(Math.abs(v-middle[i])<1e-12,"redirecting must not jump"));
   assert.ok(t.finish(pose));assert.deepEqual(pose,fcu);assert.equal(t.active,false);
   assert.equal(t.step(1160,pose),false);
   t.start(pose,want,0);t.step(1200,pose);assert.deepEqual(pose,want);
