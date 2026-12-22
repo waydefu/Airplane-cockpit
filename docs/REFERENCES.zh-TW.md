@@ -261,6 +261,20 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 
 滑油量、滑油壓力與溫度的顯示值、啟動時的 EGT 峰值、停轉時間沒有找到來源，程式內標為「示意」。車輛與人員的動線、外形與作業時間也是示意。
 
+## 8. 手機上的操作手勢
+
+只參考做法，沒有使用這些產品的圖文或程式，也沒有實際執行這些 App。
+
+| 做法 | 依據 | 可信度 |
+| --- | --- | --- |
+| 旋鈕先點選、再轉動 | Aerofly FS 官方教學：[C172 觸控操作](https://www.aerofly.com/aircraft-tutorials/c172_cockpit/) | 【單一】 |
+| 手柄也要先選取，拖曳一律看四周 | 使用者抱怨看四周時誤觸：[Aerofly 論壇](https://www.aerofly.com/community/forum/index.php?thread%2F29111-why-is-there-an-option-to-manually-disable-cockpit-interaction%2F=)、[Infinite Flight 論壇](https://community.infiniteflight.com/t/high-possibility-of-crashing-the-new-a321neo/1305151) | 個別使用者的說法 |
+| 放開才動作，移開就取消 | [WCAG 2.2 指標取消](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html) | 標準文件 |
+| 太擠的按鈕先拉近 | [Apple 手勢指引](https://developer.apple.com/tutorials/data/design/human-interface-guidelines/gestures.md)、[Shift 研究](https://projects.csail.mit.edu/hci-reading/papers/chi2007-vogel.pdf) | 【確認】 |
+| 觸控目標大小 | [Google 建議 48 dp](https://support.google.com/accessibility/android/answer/7101858)、[WCAG 2.2 最低 24 px](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) | 標準文件 |
+
+100 ms 名牌、每格 14 與 28 px、鄰居 32 px 內先拉近、拉近後 56 px 等數值是本專案的設計判斷，沒有真機資料。
+
 ## 尚未查證
 
 - EXT PWR 的 ON 燈顏色、地平線顏色、ELEC 頁 EXT PWR 標題顏色：來源衝突。

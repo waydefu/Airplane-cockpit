@@ -65,6 +65,7 @@
     <div id="subtitle" class="subtitle" hidden aria-live="polite"><b id="subtitleWho"></b><p id="subtitleZh"></p><p id="subtitleEn" lang="en"></p></div>
 
     <div class="notes">
+      <div id="gripSlot" class="grip-slot"></div><!-- Filled by src/grip-panel.mjs. -->
       <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
       <button id="coach" class="coach" type="button" hidden><span id="coachCount"></span><strong id="coachText"></strong><em>帶我去</em></button>
       <div id="targetInfo" class="toast" role="status" aria-live="polite"></div>
@@ -156,7 +157,7 @@
       <p class="lead">飛機停在松山機場，全機斷電。替它接上電源、請地勤淨空，再把兩具引擎啟動起來。</p>
       <dl class="moves">
         <div><dt>看四周</dt><dd class="touch">單指拖曳，雙指縮放</dd><dd class="mouse">按住滑鼠拖曳，滾輪縮放</dd></div>
-        <div><dt>按開關</dt><dd class="touch">直接點座艙裡的按鈕，或用「系統」面板</dd><dd class="mouse">直接點座艙裡的按鈕，或用「系統」面板。旋鈕按住 Shift 點擊可反轉</dd></div>
+        <div><dt>按開關</dt><dd class="touch">點一下按鈕就會動。旋鈕與手柄先點一下，再滑動或按 − ＋；也可用「系統」面板</dd><dd class="mouse">點一下按鈕就會動。旋鈕與手柄先點一下，再拖曳、滾滾輪或按 − ＋；也可用「系統」面板</dd></div>
         <div><dt>走出去</dt><dd>按「看機外」繞著飛機看，點任何部位會說明它是什麼；「地勤」可以叫車、開艙門</dd></div>
         <div><dt>換場景</dt><dd>切換時間與天氣，也能聽塔台示範</dd></div>
       </dl>

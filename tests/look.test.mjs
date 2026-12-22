@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {LOOK_LIMITS,readDirection,turnPose,zoomPose,radiansPerPixel,angleBetween} from "../src/look-logic.mjs";
 import {views,writePose,createTransition,POSE_SIZE} from "../src/views.mjs";
-import {createLook} from "../src/look.mjs";
+import {setup as setupPointer} from "./pointer-kit.mjs";
+const setup=(still,grab)=>setupPointer({still,grab});
 const poseOf=id=>writePose(new Float64Array(POSE_SIZE),id);
 const near=(a,b,limit=1e-9)=>assert.ok(Math.abs(a-b)<limit,a+" vs "+b);
 let seed=7;const random=()=>(seed=(seed*16807)%2147483647)/2147483647;
@@ -40,26 +41,14 @@ test("a view change from looking backwards turns the head and never collapses",(
   assert.deepEqual([...pose],[...poseOf("captain")]);
 });
 
-function fakeCanvas(){
-  const handlers={};
-  return {clientHeight:800,getBoundingClientRect:()=>({left:0,top:0,width:400,height:800}),setPointerCapture(){},
-    addEventListener:(type,f)=>{handlers[type]=f;},removeEventListener:type=>{delete handlers[type];},handlers,
-    fire(type,id,x,y,timeStamp=0,more={}){handlers[type]({pointerId:id,clientX:x,clientY:y,timeStamp,preventDefault(){},...more});}};
-}
-function setup(still=false,grab=false){
-  const element=fakeCanvas(),pose=poseOf("captain");let changes=0;
-  const look=createLook({element,pose,onStart(){},onChange(){changes++;},isStill:()=>still,grab});
-  return {element,pose,look,changes:()=>changes};
-}
 const right=pose=>{const [x,,z]=[pose[3]-pose[0],0,pose[5]-pose[2]];return -Math.atan2(z,-x);};
 test("one finger points where to look; the setting drags the picture along instead",()=>{
   const {element,pose,look}=setup(),start=[...pose],yaw=right(pose),pitch=readDirection(pose).pitch;
-  element.fire("pointerdown",1,200,400);element.fire("pointermove",1,260,430,16);
+  element.fire("pointerdown",1,200,400);element.fire("pointermove",1,212,406,8);element.fire("pointermove",1,260,430,16);
   assert.ok(right(pose)>yaw,"drag right, look right");assert.ok(readDirection(pose).pitch<pitch,"drag down, look down");
   look.grab=true;element.fire("pointermove",1,200,400,32);element.fire("pointermove",1,140,370,48);
   assert.ok(right(pose)>yaw,"grabbed: drag left, look right");assert.ok(readDirection(pose).pitch<pitch,"grabbed: drag up, look down");
-  look.grab=false;element.fire("pointermove",1,200,400,64); // back to the first finger position
-  element.fire("pointerup",1,200,400,400);assert.deepEqual([...pose.slice(0,3)],start.slice(0,3));
+  element.fire("pointerup",1,140,370,400);assert.deepEqual([...pose.slice(0,3)],start.slice(0,3));
 });
 test("two fingers moving together turn the head only when the picture is dragged along",()=>{
   for(const grab of [false,true]){
@@ -73,7 +62,7 @@ test("two fingers moving together turn the head only when the picture is dragged
 test("a flick glides on and ends; reduced motion and a rested finger do not glide",()=>{
   for(const [still,pause,glides] of [[false,5,true],[true,5,false],[false,300,false]]){
     const {element,pose,look,changes}=setup(still);
-    element.fire("pointerdown",1,200,400,0);element.fire("pointermove",1,220,400,16);element.fire("pointermove",1,240,400,32);element.fire("pointerup",1,240,400,32+pause);
+    element.fire("pointerdown",1,200,400,0);element.fire("pointermove",1,212,400,8);element.fire("pointermove",1,220,400,16);element.fire("pointermove",1,240,400,32);element.fire("pointerup",1,240,400,32+pause);
     const before=changes();look.update(1/60);assert.equal(changes()>before,glides);
     for(let i=0;i<600;i++)look.update(1/60);
     const end=changes();look.update(1/60);assert.equal(changes(),end,"must come to rest so that no frames are drawn");
@@ -87,10 +76,16 @@ test("pinching zooms, lifting one finger does not jump",()=>{
   element.fire("pointerup",1,150,400,20);const held=[...pose];element.fire("pointermove",2,350,400,30);
   pose.forEach((v,i)=>near(v,held[i]));
 });
-test("wheel zooms both ways, disabled look ignores everything, dispose removes the handlers",()=>{
-  const {element,pose,look}=setup();
+test("the wheel zooms both ways, a picture in use by the frame-rate test ignores everything",()=>{
+  const {element,pose,world}=setup();
   element.fire("wheel",0,200,400,0,{deltaY:-300,deltaMode:0});const closer=pose[6];assert.ok(closer<views.captain.f);
   element.fire("wheel",0,200,400,0,{deltaY:600,deltaMode:0});assert.ok(pose[6]>closer);
-  look.enabled=false;const held=[...pose];element.fire("pointerdown",1,0,0);element.fire("pointermove",1,90,90,16);element.fire("wheel",0,0,0,0,{deltaY:-300,deltaMode:0});
-  assert.deepEqual([...pose],held);look.dispose();assert.deepEqual(Object.keys(element.handlers),[]);
+  world.usable=false;const held=[...pose];element.fire("pointerdown",1,0,0);element.fire("pointermove",1,90,90,16);element.fire("pointermove",1,190,90,32);element.fire("wheel",0,0,0,0,{deltaY:-300,deltaMode:0});
+  assert.deepEqual([...pose],held);
+});
+test("the first ten pixels do not move the picture, and it starts without a jump",()=>{
+  const {element,pose,changes}=setup(),held=[...pose];
+  element.fire("pointerdown",1,200,400,0);element.fire("pointermove",1,209,400,10);element.fire("pointermove",1,211,400,20);
+  assert.deepEqual([...pose],held);assert.equal(changes(),0);
+  element.fire("pointermove",1,212,400,30);assert.ok(Math.abs(right(pose)-right(held))<radiansPerPixel(pose[6],800)*1.2);
 });

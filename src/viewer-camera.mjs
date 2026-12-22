@@ -4,18 +4,21 @@
 // Both are in the aircraft's own frame: if the aircraft ever moves, the world is moved around it, not the cameras.
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {createLook} from "./look.mjs";
+import {MOVING_PX} from "./gesture-logic.mjs";
 import {writePose,createTransition,POSE_SIZE,TRANSITION_MS} from "./views.mjs";
 import {writeOutsidePose} from "./views-outside.mjs";
 
 /**
  * near and far: the camera of the flight deck and the one of the outside world. They share one projection apart from
- * their depth limits. mayMove(): false makes changes of view instant. onChange() asks for a new picture.
+ * their depth limits. mayMove(): false makes changes of view instant. onChange() asks for a new picture. onCloser(on):
+ * the picture has come closer to a control, or is back at its usual distance; back() leads back.
  */
-export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange}){
+export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,onCloser}){
   const pose=new Float64Array(POSE_SIZE),wanted=new Float64Array(POSE_SIZE),transition=createTransition();
   const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   let width=1,height=1,outsideView=null,held=false; // outsideView: id, or null while inside; held: the user may not move it
-  const look=createLook({element:canvas,pose,onStart:finish,onChange:apply,isStill:()=>reducedMotion.matches,grab});
+  let farther=null; // the pose before the picture came closer by itself
+  const look=createLook({pose,size:()=>({width,height}),onChange:moved,isStill:()=>reducedMotion.matches,grab});
   const orbit=new OrbitControls(far,canvas);
   orbit.enabled=false;orbit.dampingFactor=.08;orbit.screenSpacePanning=true;
   orbit.addEventListener("change",onChange);
@@ -49,20 +52,34 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange}
     transition.start(pose,wanted,jump?0:TRANSITION_MS);
     if(jump)finish();else onChange();
   }
-  function choose(){look.enabled=!held&&!outsideView;orbit.enabled=!held&&!!outsideView;}
+  function choose(){orbit.enabled=!held&&!!outsideView;}
+  function usualDistance(){if(farther){farther=null;onCloser(false);}}
+  /** The user has moved the picture. Zoomed out again by hand, there is nothing left to go back from. */
+  function moved(){if(farther&&pose[6]>=farther[6])usualDistance();apply();}
+  /** Turns the head and zooms; the eye stays. */
+  function turnTo(target){look.stop();wanted.set(target.subarray(0,7));moveTo(false);}
   return {
     get outside(){return outsideView!==null;},
-    target:orbit.target,
-    finish,
+    target:orbit.target,look,
+    /** Read only: the pose now, see views.mjs. */
+    pose,
+    /** The picture turns by itself, too fast to press what is shown. */
+    get moving(){return transition.active||look.speed>MOVING_PX;},
+    /** A press or the wheel: what moves by itself stands still. */
+    halt(){finish();look.stop();},
+    turnTo,
+    /** The same, coming closer: back() returns to the present pose. */
+    comeCloser(target){if(!farther){farther=Float64Array.from(pose);onCloser(true);}turnTo(target);},
+    back(){const to=farther;usualDistance();if(to)turnTo(to);},
     /** Goes to an inside view. Coming from outside, the picture is cut: a flight would go through the skin. */
     showInside(id,{instant=false}={}){
       if(!transition.active)stop();
-      const cut=outsideView!==null;outsideView=null;choose();
+      const cut=outsideView!==null;outsideView=null;usualDistance();choose();
       writePose(wanted,id);moveTo(instant||cut);
     },
     showOutside(id){
       if(!transition.active)stop();
-      outsideView=id;choose();
+      outsideView=id;usualDistance();choose();
       const {min,max}=writeOutsidePose(wanted,id,(width-2*wanted[7])/height);
       orbit.minDistance=min;orbit.maxDistance=max;moveTo(true);
     },
@@ -92,6 +109,6 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange}
     },
     /** true: dragging moves the flight deck along; false: dragging points where to look. */
     setGrab(on){look.grab=on;},
-    dispose(){look.dispose();orbit.dispose();}
+    dispose(){orbit.dispose();}
   };
 }

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {TIERS,detectTier,pixelRatio,createFrameLimiter,createGovernor,createBenchmark,createBenchmarkRun} from "../src/performance.mjs";
 import {views,writePose,createTransition,POSE_SIZE} from "../src/views.mjs";
 import {outsideViews} from "../src/views-outside.mjs";
-import {choosePick,getName,PICK_SIZE,PICK_RADIUS,STATIC_PART,createPicker,createTapDetector} from "../src/interaction.mjs";
+import {choosePick,getName,PICK_SIZE,PICK_RADIUS,STATIC_PART,createPicker} from "../src/interaction.mjs";
 import {controlOfPart} from "../src/controls.mjs";
 const run=(governor,frames,ms)=>{const out=[];for(let i=0;i<frames;i++){const s=governor.sample(typeof ms==="function"?ms(i):ms);if(s!==null)out.push(s);}return out;};
 
@@ -156,18 +156,4 @@ test("the frame-rate test keeps its distance, inside from the seat and outside f
     assert.ok(turned>.2);assert.equal(run.move(3000,pose),false);
     const r=run.result();assert.equal(r.jsMs,2);assert.equal(r.minScale,.8);assert.equal(r.seconds,2);
   }
-});
-test("a short press at one place is a tap; a drag, a long press and a second finger are not",()=>{
-  const listeners={},taps=[];
-  const element={addEventListener:(n,f)=>{listeners[n]=f;},removeEventListener:n=>{delete listeners[n];},getBoundingClientRect:()=>({left:10,top:20,width:300,height:200})};
-  const detector=createTapDetector(element,{onDown:place=>place.x<0?null:"token",onTap:(place,token,shift)=>taps.push([place.x,place.y,token,shift])});
-  const send=(name,id,x,y,timeStamp,more)=>listeners[name]({pointerId:id,clientX:x,clientY:y,timeStamp,button:0,pointerType:"touch",shiftKey:false,...more});
-  send("pointerdown",1,110,120,0);send("pointerup",1,112,121,90,{shiftKey:true});assert.deepEqual(taps,[[102,101,"token",true]]);
-  send("pointerdown",1,110,120,1000);send("pointerup",1,190,120,1090);
-  send("pointerdown",1,110,120,2000);send("pointerup",1,110,120,5000);
-  send("pointerdown",1,110,120,6000);send("pointerdown",2,150,120,6010);send("pointerup",2,150,120,6050);send("pointerup",1,110,120,6060);
-  send("pointerdown",1,5,120,7000);send("pointerup",1,5,120,7050);
-  send("pointerdown",1,110,120,8000);send("pointercancel",1,110,120,8010);
-  assert.equal(taps.length,1);
-  detector.dispose();assert.deepEqual(Object.keys(listeners),[]);
 });

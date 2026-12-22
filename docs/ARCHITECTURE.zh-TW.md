@@ -62,9 +62,9 @@
 | `viewer.mjs`、`performance.mjs` | 渲染生命週期；畫質分級、幀率與幀率測試 |
 | `viewer-camera.mjs`、`viewer-light.mjs`、`viewer-surfaces.mjs`、`viewer-outside.mjs` | 機內與機外鏡頭、換視角的過程；座艙燈光；座艙材質的載入；機外視角的載入與切換 |
 | `look-logic.mjs`、`look.mjs` | 座艙內轉頭與縮放的計算；轉頭、縮放與滑行 |
-| `gesture-logic.mjs` | 每根手指的用途（按、滑、看四周、縮放） |
+| `pointer.mjs`、`gesture-logic.mjs` | 3D 畫面上唯一的手指與滑鼠監聽；每根手指的用途（按、滑、看四周、縮放） |
 | `aim-logic.mjs`、`grip-logic.mjs` | 控制器在畫面上的位置、太擠時怎麼拉近；選取後滑動多少算一格 |
-| `grip-panel.mjs` | 選取後的操作列、「退回」鍵與名牌 |
+| `grip-panel.mjs`、`markers.mjs` | 選取後的操作列、「退回」鍵與名牌；3D 裡的藍圈 |
 | `interaction.mjs` | 判斷點到哪個部件 |
 | `feedback-logic.mjs`、`feedback.mjs` | 控制器角度與燈號的計算；套用到 3D 模型 |
 | `displays-logic.mjs`、`displays.mjs` | 每個顯示器的內容與重畫條件，PFD、ND、MCDU；畫布與貼圖 |
@@ -119,6 +119,16 @@
 6. 執行測試。`tests/controls.test.mjs` 會檢查每一筆資料，`tests/browser-controls.mjs` 會在瀏覽器裡真的點它。**不需要**修改 `index.html`、`feedback.mjs`、`audio.mjs` 或測試清單。
 
 `cockpit.opt.json` 裡轉軸的順序就是登記表的順序，調整順序也需要重建模型。
+
+## 手指在 3D 畫面上做什麼
+
+規則只有三條，由 `gesture-logic.mjs` 保證，新功能不要另外監聽畫布：
+
+1. 按鈕與兩段開關放開時才動作；移動超過 10 px 就改成看四周。
+2. 有 `grip` 的控制器先選取，再從藍圈內滑動。
+3. 其他拖曳一律是看四周，按多久再拖都一樣。畫面還在動時按下的手指不會操作任何東西。
+
+時間與距離的常數寫在 `gesture-logic.mjs`、`grip-logic.mjs`、`aim-logic.mjs`、`grip-panel.mjs` 和 `markers.mjs` 開頭。它們是設計判斷，還沒有真機資料，試用後在那裡調整。藍圈平常不繪製，顯示時多一次繪製。
 
 ## 新增一個視角
 

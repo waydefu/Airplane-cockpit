@@ -119,6 +119,7 @@ export function splitLampTriangles(index,uvAt,test=isLampUv){
 }
 
 /** 震動樣式（毫秒）。 */
+export const HAPTIC_SELECT=16,HAPTIC_GAP=40; // a control was selected; the least time between two, else a fast slide blurs into one
 export const HAPTICS=Object.freeze({button:12,switch:16,knob:8,encoder:6,lever:24,denied:[8,40,8]});
 export function hapticFor(id){const m=controlById(id)?.motion;return !m?null:m.denied?HAPTICS.denied:HAPTICS[m.kind];}
 

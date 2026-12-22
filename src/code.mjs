@@ -10,7 +10,7 @@ const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"
  */
 export const PARTS=Object.freeze({
   cockpit:modules(`viewer viewer-camera viewer-light viewer-outside viewer-surfaces cockpit-model small-pictures textures ktx2-logic look
-    interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
+    pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
     environment environment-outside environment-shaders`),
   outside:modules(`outside outside-material outside-shadow aircraft aircraft-lamps aircraft-lights aircraft-logic aircraft-names
