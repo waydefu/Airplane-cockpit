@@ -38,11 +38,11 @@ export function levelAt(plan,t){
   return plan.at(-1)[1];
 }
 /** What the background does from `now` if somebody speaks until `end`; `plan` is what it was about to do. end=now: speech was stopped. */
-export function duckPlan(plan,now,end){
+export function duckPlan(plan,now,end,low=DUCK.level){
   const start=levelAt(plan,now);
   if(end<=now)return start===1?[]:[[now,start],[now+DUCK.hold,start],[now+DUCK.hold+DUCK.up,1]];
   const down=now+DUCK.down,until=Math.max(down,end)+DUCK.hold;
-  return [[now,start],[down,DUCK.level],[until,DUCK.level],[until+DUCK.up,1]];
+  return [[now,start],[down,low],[until,low],[until+DUCK.up,1]];
 }
 
 // ---- through the airframe ----
@@ -73,26 +73,42 @@ export const SOURCES=Object.freeze({
   jet1:jet(5.63),jet2:jet(-5.63),
   apu:{at:[34.9,1.9,0],ref:22,level:3.4,rolloff:.5,faces:1,back:[-3,6000]}, // stands out from the wind even in the first view, 72 m away on an upright phone
   gpu:{at:[-5.6,-3,-4.7],ref:14,level:1.4,hull:true},
+  // Of the moving aircraft: only heard outside from there, inside they are felt through the structure.
+  nose:{at:[2.7,-3.6,0],ref:28,level:1.6},gear:{at:[15.34,-3.5,0],ref:28,level:1.6},wing:{at:[18.5,-1.5,0],ref:28,level:1.6},
   apron:{hull:true}
 });
 const NEAR=5,ROLLOFF=.7,ASIDE=.8,BEHIND=-3; // metres; less than 1/distance, because machines are large and phones small; pan; dB behind the back
 /** Where the first outside view stands, until the camera tells: position and the point it looks at. */
 export const FIRST_EAR=Object.freeze([-14,-1.2,13,6,-1.2,0]);
+const SOUND=340,left={pitch:1}; // m/s
+/**
+ * An ear that stands still while the aircraft passes hears it where it was when the sound left it, and higher or lower.
+ * moving: velocity of the aircraft past the ear, m/s in its own axes (flying forwards: [-v, 0, 0]). Returns the place in the
+ * axes of the aircraft now; info.pitch: factor for the pitch, info.late: seconds the sound took.
+ */
+export function seenBySound(at,ear,moving,info={}){
+  const d=[0,1,2].map(i=>ear[i]-at[i]),speed=Math.min(.9*SOUND,Math.hypot(...moving)),dv=d[0]*moving[0]+d[1]*moving[1]+d[2]*moving[2];
+  const rest=SOUND*SOUND-speed*speed,late=(dv+Math.sqrt(dv*dv+rest*(d[0]**2+d[1]**2+d[2]**2)))/rest,way=Math.max(.01,SOUND*late);
+  const towards=[0,1,2].reduce((sum,i)=>sum+(d[i]+moving[i]*late)*moving[i],0)/way;
+  info.late=late;info.pitch=1/(1-towards/SOUND);
+  return at.map((v,i)=>v-moving[i]*late);
+}
 /** The way from a source to an ear outside: [x, y, z, and the point it looks at]. */
-function throughAir({at,ref,level=1,rolloff=ROLLOFF,faces=0,back=[0,CLEAR]},ear){
-  if(!at)return {gain:level,cutoff:CLEAR,pan:0};
+function throughAir({at,ref,level=1,rolloff=ROLLOFF,faces=0,back=[0,CLEAR]},ear,moving){
+  if(!at)return {gain:level,cutoff:CLEAR,pan:0,pitch:1};
+  if(moving)at=seenBySound(at,ear,moving,left);
   const x=at[0]-ear[0],y=at[1]-ear[1],z=at[2]-ear[2],distance=Math.max(.01,Math.hypot(x,y,z)),level2=Math.max(.01,Math.hypot(x,z));
   const lookX=ear[3]-ear[0],lookZ=ear[5]-ear[2],look=Math.max(.01,Math.hypot(lookX,lookZ));
   const ahead=(x*lookX+z*lookZ)/(level2*look),right=(z*lookX-x*lookZ)/(level2*look);
   const shade=faces?(1+faces*x/distance)/2:0; // 0 in front of the opening, 1 on the other side
   return {
     gain:level*(ref/Math.max(NEAR,distance))**rolloff*decibels(shade*back[0]+Math.max(0,-ahead)*BEHIND),
-    cutoff:CLEAR*(back[1]/CLEAR)**shade,pan:ASIDE*right
+    cutoff:CLEAR*(back[1]/CLEAR)**shade,pan:ASIDE*right,pitch:moving?left.pitch:1
   };
 }
-/** The way of a source {gain, cutoff, pan}. ear: null inside; opening: see openness(). */
-export function wayTo(name,ear,opening=0){
+/** The way of a source {gain, cutoff, pan; pitch outside}. ear: null inside; opening: see openness(); moving: see seenBySound(). */
+export function wayTo(name,ear,opening=0,moving=null){
   const source=SOURCES[name];
-  if(ear)return throughAir(source,ear);
+  if(ear)return throughAir(source,ear,moving);
   return source.hull?hull(opening):{gain:1,cutoff:CLEAR,pan:source.pan||0};
 }

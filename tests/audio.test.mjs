@@ -10,9 +10,11 @@ import {CLICKS,LOOPS,SAMPLES,apuLater,apuRate,apuSpeed,apuSpeedSettles,ambientLe
 import {ITEMS,PUT_BACK,apuStartLayers,engineLayers} from "../src/audio-items.mjs";
 import {BEDS} from "../src/audio-beds.mjs";
 import {SYNTHESISED,foldLoop,fillNoise} from "../src/audio-synth.mjs";
+import {FLIGHT_LOOPS} from "../src/audio-flight.mjs";
+import {FLIGHT_SOUNDS} from "../src/flight-tones-logic.mjs";
 import {CEILING,SOURCES,makeUp} from "../src/mix-logic.mjs";
 import {random} from "../src/audio-texture.mjs";
-import {giveApu,startedApu,withApuBleed} from "./aircraft-kit.mjs";
+import {giveApu,startedApu,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
 
 const dir=new URL("../public/audio/a320/",import.meta.url);
 const sources=JSON.parse(readFileSync(new URL("sources.json",dir)));
@@ -130,9 +132,10 @@ test("the second archive holds the unmodified source of what the first one lacks
 const oneShot=n=>SAMPLES[n]?!SAMPLES[n].loopEnd&&!SAMPLES[n].strokes:!!BEDS[n]?.shot;
 /** Everything that is played exists, and every control says what it sounds like. */
 function complete({samples,loops,clicks},what){
-  const exists=n=>assert.ok(samples[n]||BEDS[n]||SYNTHESISED[n],what+": "+n);
+  const exists=n=>assert.ok(samples[n]||BEDS[n]||SYNTHESISED[n]||FLIGHT_SOUNDS[n],what+": "+n);
   for(const [name,loop] of Object.entries(loops)){
-    exists(loop.sample);assert.ok(loop.gain>0&&loop.gain<1&&(!loop.from||loop.from in SOURCES),what+": "+name);
+    exists(loop.sample);assert.ok(loop.gain>0&&(loop.gain<1||loop.flight)&&(!loop.from||loop.from in SOURCES),what+": "+name);
+    if(loop.flight)continue; // of the moving aircraft: flight-sounds.test.mjs
     if(!loop.hear){assert.ok(name in ambientLevels("clear"),name);continue;}
     assert.ok(Math.max(...loop.place)>0,name);const {level,rate}=loop.hear(initialState());assert.ok(level>=0&&level<=1&&rate>0,name);
   }
@@ -415,6 +418,27 @@ test("the background steps back for speech and returns; presses go past it",asyn
   ctx.currentTime=20;audio.setVolume("chatter",0);const count=loop.gain.events.length;audio.speech(3,"chatter");
   assert.equal(loop.gain.events.length,count,"a voice that is turned off lowers nothing");
   audio.dispose();assert.doesNotThrow(()=>audio.speech(1));
+});
+test("the moving aircraft: its sounds are made when it moves, joints are laid on the clock, speech lowers a loud background more",async()=>{
+  const {audio,contexts,fetched}=setup(),s=withBothEngines();audio.sync(s);await audio.unlock();await settle();
+  const ctx=contexts[0],files=fetched.length;
+  assert.equal(audio.costs.has("tread"),false,"nothing for the way before it begins");
+  Object.assign(s.motion,{phase:"taxi",groundSpeed:8,airspeed:8,way:100,u:-1,v:300});audio.move(s);
+  while(!audio.costs.get("splash")?.bytes)await new Promise(r=>setTimeout(r,20));
+  assert.equal(fetched.length,files,"none of them is downloaded");
+  for(let i=0;i<120;i++){ctx.currentTime+=1/60;s.motion.way+=8/60;audio.move(s);}
+  const hits=nodes.filter(n=>n.live&&n.started?.[0]>1/60&&n.started.length===1);assert.ok(hits.length>=4&&hits.length<=9,"joints of two seconds: "+hits.length);
+  assert.ok(hits.every(n=>n.started[0]<=ctx.currentTime+.35),"at most a moment ahead");
+  const quiet=audio.bed;for(const e of s.engines)Object.assign(e,{n1:76,n2:102});Object.assign(s.motion,{phase:"roll",groundSpeed:70,airspeed:70,u:900,v:0});ctx.currentTime+=1;audio.move(s);
+  assert.ok(audio.bed>quiet+3);
+  const loop=nodes.find(n=>n.kind==="gain"&&n.outputs[0]===audio.bus("cockpit"));
+  audio.speech(3);const lowest=Math.min(...loop.gain.events.map(e=>e[1]));assert.ok(lowest<.4&&lowest>=.1,"lowered to "+lowest);
+  audio.setHurry(4);audio.setCalm(true);audio.setWind({speed:20,mean:14,gust:1});audio.jumped();audio.setPlace("cabin");audio.move(s);
+  audio.setPlace("outside",[0,-2,40,10,0,0]);audio.move(s);
+  const rates=()=>nodes.filter(n=>n.live&&n.loop&&n.started&&n.stopped===undefined).map(n=>n.playbackRate.events.at(-1)?.[1]),plain=rates(),ear=[-150,-2,40,10,0,0];
+  audio.setEar(ear,[-70,0,0]);ctx.currentTime+=1;audio.move(s);assert.ok(rates().some((r,i)=>r>1.15*plain[i]),"higher while it comes");
+  audio.setEar(ear);ctx.currentTime+=1;audio.move(s);assert.ok(rates().every((r,i)=>!plain[i]||Math.abs(r/plain[i]-1)<.02),"and right again");assert.equal(audio.failures.size,0);
+  audio.dispose();assert.doesNotThrow(()=>audio.move(s));
 });
 test("everything passes the limiter, whose own gain is taken away again",async()=>{
   const {audio}=setup();await audio.unlock();

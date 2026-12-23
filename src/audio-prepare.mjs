@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Gets a sound ready to be played: fetches and decodes a recording, makes the long loop out of the short one, or renders a
-// synthesised bed. One after another, each in small pieces with pauses, so that nothing stutters while the cockpit opens.
+// Gets a sound ready to be played: fetches and decodes a recording, makes the long loop out of the short one, or renders or
+// calculates a synthesised sound. One after another, each in small pieces with pauses, so that nothing stutters while the cockpit opens.
 import {SAMPLES} from "./audio-samples.mjs";
 import {longLoopSteps,strokeSteps} from "./audio-texture.mjs";
 import {BEDS,renderBed} from "./audio-beds.mjs";
 import {SYNTHESISED,renderSynth} from "./audio-synth.mjs";
+import {FLIGHT_SOUNDS,RATE as FLIGHT_RATE,flightSoundSteps} from "./flight-tones-logic.mjs";
 
 const LOOP_RATE=22050; // Hz: that of the files; decoded at the rate of the device they would take twice the memory
 const SLICE=4,REST=30; // milliseconds of work in one go; pause before each sound
@@ -39,12 +40,17 @@ export function createPreparer({getContext,Offline,fetchFile,isOver}){
   }
   async function shape(name,buffer,{loopStart=0,loopEnd=0,long,steady,slots,strokes:seconds}){
     if(!long&&!seconds)return {buffer,loopStart,loopEnd};
-    const rate=buffer.sampleRate,data=buffer.getChannelData(0),clock=meter(name);
-    const steps=seconds?strokeSteps(data,rate,slots,seconds):longLoopSteps(data,Math.round(loopStart*rate),Math.round(loopEnd*rate),Math.round(long*rate),rate,{seed:seedOf(name),steady:steady!==false});
+    const rate=buffer.sampleRate,data=buffer.getChannelData(0);
+    if(seconds)return spread(name,strokeSteps(data,rate,slots,seconds),rate);
+    return spread(name,longLoopSteps(data,Math.round(loopStart*rate),Math.round(loopEnd*rate),Math.round(long*rate),rate,{seed:seedOf(name),steady:steady!==false}),rate);
+  }
+  /** Runs a generator that makes samples, a few milliseconds at a time. It returns the samples, or {data, loopStart, loopEnd}. */
+  async function spread(name,steps,rate){
+    const clock=meter(name);
     for(;;){
       const {done,value}=steps.next();
       if(done){
-        const made=seconds?value:{data:value,loopStart:0,loopEnd:value.length/rate},out={...made,buffer:wrap(made.data,rate)};
+        const made=value.data?value:{data:value,loopStart:0,loopEnd:value.length/rate},out={...made,buffer:wrap(made.data,rate)};
         clock.stop();return out;
       }
       if(clock.spent<SLICE)continue;
@@ -68,7 +74,7 @@ export function createPreparer({getContext,Offline,fetchFile,isOver}){
   return {
     /** Resolves to {buffer, loopStart, loopEnd}. */
     async prepare(name){
-      const sample=await(name in SAMPLES?fetchRecording(name):inTurn(()=>render(name))),{length,numberOfChannels=1}=sample.buffer;
+      const sample=await(name in SAMPLES?fetchRecording(name):inTurn(()=>name in FLIGHT_SOUNDS?spread(name,flightSoundSteps(name),FLIGHT_RATE):render(name))),{length,numberOfChannels=1}=sample.buffer;
       const cost=costs.get(name)||{ms:0,longest:0};
       costs.set(name,Object.assign(cost,{bytes:length*numberOfChannels*4}));return sample;
     },

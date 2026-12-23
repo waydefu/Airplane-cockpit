@@ -7,6 +7,8 @@
 import {hasAc,hasDc} from "./electrical-logic.mjs";
 import {apuSpeedSettles,stepApu} from "./apu-cycle-logic.mjs";
 import {ITEMS,PUT_BACK} from "./audio-items.mjs";
+import {FLIGHT_LOOPS} from "./audio-flight.mjs";
+import {EARS} from "./flight-sounds-logic.mjs";
 import {controlById} from "./controls.mjs";
 
 /** What was never changed. */
@@ -26,21 +28,28 @@ export function tablesWith(putBack){
 }
 const tables=tablesWith(PUT_BACK);
 export const SAMPLES=Object.freeze(tables.samples);
-/** Every looping sound. Those without hear() follow the weather, see ambientLevels(). */
-export const LOOPS=Object.freeze(tables.loops);
+/** Every looping sound. Those with `flight` belong to the moving aircraft, see audio-flight.mjs; the others without hear() follow the weather, see ambientLevels(). */
+export const LOOPS=Object.freeze({...tables.loops,...FLIGHT_LOOPS});
 export const CLICKS=Object.freeze(tables.clicks);
 
-const PLACES=Object.freeze({inside:0,outside:1});
-export const placeNumber=place=>PLACES[place]??0;
+export const placeNumber=place=>EARS[place]??0;
+/**
+ * The third place, a seat in the cabin over the wing: loudness of the machines there, where it is not that of the flight deck. The fans of
+ * the avionics are far ahead; pumps, transfer unit and the drive of the flaps lie below the floor. 示意, the total fitted to 64 dB(A) in two A321.
+ */
+const CABIN=Object.freeze({avionics:.25,aircond:1.5,airflow:1.25,yellowPump:.9,bluePump:.8,ptu:1.25,flaps:1,gpu:.6});
+export const loudnessAt=(name,{place},where)=>where===EARS.cabin?place[0]&&(CABIN[name]??place[0]):place[where];
+/** How loud a press is heard: outside they were always softer; a passenger hears the chime, not the switches. */
+export const clickAt=(kind,where)=>where===EARS.cabin?kind==="chime"?1:.12:where?.6:1;
 const WEATHER=Object.freeze({
   clear:{wind:.5,gust:.35,apron:1,rain:0},
   cloudy:{wind:.8,gust:.7,apron:.9,rain:0},
   rain:{wind:1,gust:.8,apron:.5,rain:1},
   fog:{wind:.25,gust:.1,apron:.6,rain:0}
 });
-// [inside, outside] before the way through the airframe. More inside: the wind strikes the skin itself, and a cold flight deck
+// [inside, outside, cabin] before the way through the airframe. More inside: the wind strikes the skin itself, and a cold flight deck
 // should not seem broken on a phone. The drops strike the windshield; outside they are far away.
-const AMBIENT_PLACE=Object.freeze({wind:[2.1,1.2],gust:[2.3,1.3],apron:[3.2,1.8],rain:[1,.6]});
+const AMBIENT_PLACE=Object.freeze({wind:[2.1,1.2,1.8],gust:[2.3,1.3,2],apron:[3.2,1.8,3.2],rain:[1,.6,.6]});
 /** Levels of the weather beds for weather, local time and place; Songshan's apron is quiet at night. */
 export function ambientLevels(weather,hours=12,place=0){
   const w=WEATHER[weather]||WEATHER.clear,h=((Number(hours)||0)%24+24)%24,levels={};

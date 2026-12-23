@@ -139,6 +139,7 @@
 | `audio.mjs`、`audio-samples.mjs`、`audio-items.mjs` | 播放音效；哪個控制器、哪個狀態用哪種聲音；每一種聲音現在與之前的做法，全在一張表 |
 | `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、講話時讓開、機身悶音、距離與方向；依規則接出 Web Audio 節點 |
 | `audio-prepare.mjs`、`audio-texture.mjs` | 逐一、分段準備聲音並記下耗時；把短錄音重新排列成長迴圈 |
+| `flight-sounds-logic.mjs`、`flight-tones-logic.mjs`、`audio-flight.mjs` | 飛機移動時的聲音：每一層多大聲、多高、從哪裡來，什麼時候有接縫、起落架與觸地的單次聲；計算出來的波形（不必下載）；把狀態交給前兩者並記住上次聽到哪裡 |
 | `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、氣流、電源車、雨、APU；風與遠處機坪 |
 | `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
 | `atc.mjs` | 塔台示範的腳本 |
@@ -279,6 +280,15 @@
 **改回某一種聲音**：每一筆都有 `now` 與 `before`。把它的代號加進同一檔的 `PUT_BACK`，執行 `bash scripts/build-audio.sh`，錄音也會照以前的方式剪。
 
 **限幅**：從 −2 dBFS 開始作用，也就是語音檔的最高點，所以單獨一段語音不會被壓小；再高的部分由後面的圓滑上限接住。瀏覽器的壓縮器會自己加上增益（−2 dB 時約 1.1 dB），`makeUp()` 算出這個值再扣掉，所以平常的聲音不會變大。
+
+## 飛機移動時的聲音
+
+- 規則全在 `flight-sounds-logic.mjs`，只讀飛機的實際狀態（`readFlight()`），不讀選定值。每一層先算出那個位置真實的 dB(A)，加起來壓縮成喇叭能放的響度，再依真實比例分給各層。慢車以下什麼都不加，所以停著時的聲音和以前完全一樣。
+- 三個聽的位置：座艙 `inside`、機外 `outside`、機翼上方的客艙 `cabin`。客艙視角還沒有做，`setPlace("cabin")` 已經可以用。
+- 單次的聲音依滾過的公尺數，或數值越過某一點來觸發，不看時鐘；先排進聲音自己的時間軸，所以每秒 30、60、144 格聽起來一樣。時間加速時只會少播，不會多播。
+- 網頁要做的事：移動時每一格呼叫 `audio.move(state)`；時間倍率改變時 `setHurry(倍率)`；陣風 `setWind({speed, mean, gust})`；練習模式 `setCalm(true)`；重設、暫停後或載入存檔後 `jumped()`；攝影機站在地上看飛機經過時，`setEar(at, 飛機的速度)` 會算出聲音晚到與音高變化。**目前只有 `sync()` 接上了網頁**，其他等移動接上時一起接。
+- 降落還沒有做。規則已經會處理，做降落的人要提供 `readFlight()` 說明裡列出的欄位；測試用的是 `tests/landing-course.mjs` 寫好的過程，不是飛行計算。
+- 新增一層：在 `LAYERS` 加一筆；新增單次聲：在 `HITS` 加一筆。波形寫在 `flight-tones-logic.mjs` 的 `FLIGHT_SOUNDS`。
 
 ## 新增一個系統顯示頁
 

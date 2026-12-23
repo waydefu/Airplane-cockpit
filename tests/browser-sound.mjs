@@ -10,10 +10,10 @@ const cdp=await page.context().newCDPSession(page);
 async function inPage(f,value){
   return page.evaluate(async([body,value])=>{
     const from=f=>import(new URL(f,document.baseURI).href);
-    const [bench,{createAudio},samples,mix,sim]=await Promise.all(["tests/sound-bench.mjs","src/audio.mjs","src/audio-samples.mjs","src/mix-logic.mjs","src/sim.mjs"].map(from));
+    const [bench,{createAudio},samples,mix,sim,flight,kit]=await Promise.all(["tests/sound-bench.mjs","src/audio.mjs","src/audio-samples.mjs","src/mix-logic.mjs","src/sim.mjs","src/audio-flight.mjs","tests/aircraft-kit.mjs"].map(from));
     const baseUrl=new URL("public/audio/",document.baseURI).href,db=v=>20*Math.log10(v);
     const rms=(data,a,b)=>{let s=0;for(let i=a;i<b;i++)s+=data[i]**2;return Math.sqrt(s/(b-a));};
-    return (0,eval)("("+body+")")({bench,createAudio,samples,mix,sim,baseUrl,db,rms},value);
+    return (0,eval)("("+body+")")({bench,createAudio,samples,mix,sim,flight,kit,baseUrl,db,rms},value);
   },[f.toString(),value]);
 }
 try{
@@ -23,11 +23,11 @@ try{
   // ---- preparing: no stutter while the cockpit opens ----
   // Six times slower than this machine, about a simple phone. Measured by the program itself and by the browser's list of long tasks.
   await cdp.send("Emulation.setCPUThrottlingRate",{rate:6});
-  const prepared=await inPage(async({bench,createAudio,samples,baseUrl,sim})=>{
-    const names=[...new Set([...Object.keys(samples.SAMPLES),...Object.values(samples.LOOPS).map(l=>l.sample)])],tasks=[];
+  const prepared=await inPage(async({bench,createAudio,samples,baseUrl,sim,flight})=>{
+    const names=[...new Set([...Object.keys(samples.SAMPLES),...flight.FLIGHT_SAMPLES,...Object.values(samples.LOOPS).map(l=>l.sample)])],tasks=[];
     const watch=new PerformanceObserver(list=>tasks.push(...list.getEntries().map(e=>e.duration)));watch.observe({type:"longtask"});
     let took=0;
-    const {costs,failures}=await bench.record({createAudio,baseUrl,seconds:.1,begin:a=>a.sync(sim.initialState()),ready:async a=>{
+    const {costs,failures}=await bench.record({createAudio,baseUrl,seconds:.1,begin:a=>{const s=sim.initialState();s.motion.phase="taxi";a.sync(s);},ready:async a=>{ // it has left the stand
       const start=performance.now();for(const name of Object.keys(samples.LOOPS))a.setLoop(name,true);
       await bench.allReady(a,names);took=performance.now()-start;
     }});
@@ -39,14 +39,15 @@ try{
   const long=costs.filter(([,c])=>c.ms>5).sort((a,b)=>b[1].ms-a[1].ms).map(([n,c])=>n+" "+c.ms.toFixed(0)+"/"+c.longest.toFixed(0));
   console.log("prepared, six times slowed: "+sum("ms").toFixed(0)+" ms of work, longest piece "+Math.max(...costs.map(([,c])=>c.longest)).toFixed(0)+" ms, "+(sum("bytes")/1e6).toFixed(1)+" MB decoded; ms in all/longest: "+long.join(", ")
     +"; long tasks of the page: "+(prepared.tasks.map(t=>Math.round(t)).join(" ")||"none"));
-  // 8 recordings of 11-22 s at 22,050 Hz are 13 MB, 12 synthesised loops at 24,000 Hz are 11 MB. Nobody needs all of them at once.
-  assert.ok(sum("bytes")<26e6,"decoded sounds take too much memory");
+  // 8 recordings of 11-22 s at 22,050 Hz are 13 MB, 12 synthesised loops at 24,000 Hz are 11 MB, the sounds of the moving aircraft 9 MB, which
+  // are only made when it moves. Nobody needs all of them at once.
+  assert.ok(sum("bytes")<36e6,"decoded sounds take too much memory");
   assert.ok(Math.max(...costs.map(([,c])=>c.longest))<200,"preparing a sound stops the page");
 
   // ---- the loudest moment: every system, both engines, an alarm, two voices and presses all at once ----
   for(const where of ["inside","at the engine"]){
-    const [loud,without]=await inPage(async({bench,createAudio,samples,sim,baseUrl},where)=>{
-      const state=sim.initialState();state.doors.L1=1;Object.assign(state,{apuN:100,apuRunning:true});
+    const [loud,without]=await inPage(async({bench,createAudio,samples,sim,kit,baseUrl},where)=>{
+      const state=sim.initialState();state.doors.L1=1;kit.giveApu(state,kit.startedApu(80));
       const ear=[8.5,-1.5,-7.5,9,-2,-5],kinds=Object.keys(samples.CLICKS);
       const tone=(ctx,bus,hz)=>{const o=ctx.createOscillator();o.type="square";o.frequency.value=hz;o.connect(bus);o.start();}; // full scale, as loud as a file can be
       const run=direct=>bench.record({createAudio,baseUrl,seconds:6,every:.1,direct,
@@ -62,6 +63,21 @@ try{
     console.log("loudest moment "+where+": "+db(loud.peak).toFixed(2)+" dBFS, without the limiter "+db(without.peak).toFixed(2));
     assert.deepEqual(loud.failures,[]);assert.ok(without.peak>1.5,"this is not loud enough to try the limiter");assert.ok(loud.peak<.96,where+": "+loud.peak);
   }
+
+  // ---- the same for a take-off: the engines at full thrust next to the ear, and a voice during the roll on the flight deck ----
+  const roll=await inPage(async({bench,createAudio,sim,flight,baseUrl,db,rms})=>{
+    const run=(n1,v,ear,speak)=>{
+      const s=sim.initialState();s.externalConnected=false;Object.assign(s.motion,{phase:"roll",groundSpeed:v,airspeed:v,u:300,v:0});
+      for(const e of s.engines)Object.assign(e,{phase:"idle",n1,n2:70.2+(n1-20.1)*.57,ff:.1});
+      return bench.record({createAudio,baseUrl,seconds:6,every:.1,begin:a=>{if(ear)a.setPlace("outside",ear);a.sync(s);},ready:a=>bench.allReady(a,n1>21||v?flight.FLIGHT_SAMPLES:[]),
+        step:(t,a)=>{s.motion.u+=v*.1;a.move(s);if(speak&&Math.abs(t-2)<.01)a.speech(3);}});
+    };
+    const level=r=>Math.max(...r.channels.map(d=>db(rms(d,144000,216000))));
+    const idle=await run(20.1,0),quick=await run(76,70),spoken=await run(76,70,null,true),near=await run(76,70,[8.5,-1.5,-7.5,9,-2,-5]);
+    return {rise:level(quick)-level(idle),speech:level(spoken)-level(quick),deck:quick.peak,engine:near.peak,failures:[idle,quick,spoken,near].flatMap(r=>r.failures)};
+  });
+  console.log("take-off roll: "+roll.rise.toFixed(1)+" dB above idle on the flight deck, peak "+db(roll.deck).toFixed(1)+" dBFS, speech lowers it by "+(-roll.speech).toFixed(1)+" dB; peak at the engine "+db(roll.engine).toFixed(2)+" dBFS");
+  assert.deepEqual(roll.failures,[]);assert.ok(roll.rise>2&&roll.rise<9);assert.ok(roll.speech<-7);assert.ok(db(roll.deck)<-3);assert.ok(roll.engine<.96);
 
   // ---- ordinary sound passes unchanged ----
   const same=await inPage(async({bench,createAudio,sim,baseUrl})=>{
@@ -127,7 +143,7 @@ try{
   assert.ok(places.outFront[1]>places.outFront[0]+1,"seen from the front, engine 1 is on the right");
   assert.ok(new Set(views.map(([,v])=>v.map(x=>Math.round(x)).join())).size>=5,"the views sound alike");
   // Seen first, on an upright phone and in clear weather. Above 300 Hz: that is about what the speaker of a phone plays.
-  const first=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
+  const first=await inPage(async({bench,createAudio,sim,kit,baseUrl,db,rms})=>{
     const {writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),ear=[];writeOutsidePose(ear,"outFrontLeft",.46);
     const above=data=>{const k=Math.exp(-2*Math.PI*300/48000);let from=data;for(let n=0;n<4;n++){const to=new Float32Array(data.length);for(let i=1;i<data.length;i++)to[i]=k*(to[i-1]+from[i]-from[i-1]);from=to;}return from;};
     const run=async(change,inside)=>{
@@ -135,7 +151,7 @@ try{
       const {channels}=await bench.record({createAudio,baseUrl,seconds:4,begin:a=>{if(change)a.setVolume("ambient",0);if(!inside)a.setPlace("outside",ear.slice(0,6));a.setWeather("clear");a.sync(s);}});
       return Math.max(...channels.map(d=>db(rms(above(d),96000,192000))));
     };
-    return {weather:await run(),apu:await run(s=>Object.assign(s,{apuMaster:true,apuAvailable:true,apuN:100})),
+    return {weather:await run(),apu:await run(s=>kit.giveApu(s,kit.startedApu(80))),
       engines:await run(s=>{for(const e of s.engines)Object.assign(e,{phase:"idle",n1:20.1,n2:70.2,running:true});}),cold:await run(null,true)};
   });
   console.log("first outside view, upright phone, above 300 Hz: "+Object.entries(first).map(([n,v])=>n+" "+v.toFixed(1)).join(", ")+" dBFS (cold: weather inside)");

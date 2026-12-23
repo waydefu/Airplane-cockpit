@@ -13,21 +13,23 @@ export const PUT_BACK=Object.freeze([]);
 
 const clamp=v=>Math.min(1,Math.max(0,v)),OFF=Object.freeze({level:0,rate:1});
 const on=(test,rate=1)=>({level:test?1:0,rate});
+const FAN_RISES=.4; // power of N1 by which the tone of the fan grows above idle, 示意
 /**
  * One engine as layers that follow their own shaft. N1 and N2 in percent.
  * core: broadband noise of a CFM56 recording. shaft: tones of the core shaft, follow N2. fan: blade passing tones, follow N1.
  * The shaft is a little louder on the starter than at idle: then there is little else to hear.
  * startAir: the starter's air. burner: the light-off.
+ * Above idle the pitch goes on with the shafts and the fan gets louder; the roar of the thrust is in flight-sounds-logic.mjs.
  */
 export function engineLayers({n1,n2,phase,starterTurning}){
-  const fast=clamp(n2/IDLE_N2),slow=clamp(n1/IDLE_N1),burning=phase==="lit"||phase==="idle";
+  const fast=clamp(n2/IDLE_N2),slow=clamp(n1/IDLE_N1),fast2=Math.max(fast,n2/IDLE_N2),slow2=Math.max(slow,n1/IDLE_N1),burning=phase==="lit"||phase==="idle";
   if(n2<1.5)return {core:OFF,shaft:OFF,fan:OFF,startAir:starterTurning?{level:.35,rate:.7}:OFF,burner:OFF};
   // Rises from light-off, is strongest a little later and has gone at idle.
   const since=clamp((n2-LIGHT_OFF_N2)/(IDLE_N2-LIGHT_OFF_N2));
   return {
-    core:{level:fast**1.6*(burning?1:.6),rate:.3+.7*fast},
-    shaft:{level:fast**.35*(2.4-1.4*fast),rate:Math.max(.05,fast)},
-    fan:{level:slow**1.5,rate:Math.max(.05,slow)},
+    core:{level:fast**1.6*(burning?1:.6),rate:.3+.7*fast2},
+    shaft:{level:fast**.35*(2.4-1.4*fast),rate:Math.max(.05,fast2)},
+    fan:{level:slow**1.5*Math.max(1,slow2)**FAN_RISES,rate:Math.max(.05,slow2)},
     startAir:starterTurning?{level:.45+.55*clamp(n2/30),rate:.75+.5*clamp(n2/50)}:OFF,
     burner:phase==="lit"?{level:(.45+.55*Math.min(1,since*8))*(1-since)**1.3,rate:.85+.5*since}:OFF
   };
