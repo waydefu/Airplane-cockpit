@@ -175,7 +175,8 @@ const parts = {
     assert.ok(await page.evaluate(() => document.getElementById("simulator").classList.contains("is-reading")), "the tablet in view again: the interface makes room");
     const after = await saved();
     for (const part of ["tablet", "ir", "crossBleed", "lights", "annunciator", "batteries", "externalPower"]) assert.deepEqual(after.state[part], before.state[part], part);
-    assert.ok(after.state.standby.isisSeconds >= before.state.standby.isisSeconds, "it goes on, not from the beginning"); assert.match(await text(page, "irsReadout"), /ATT/);
+    assert.ok(after.state.standby.isisSeconds >= before.state.standby.isisSeconds, "it goes on, not from the beginning");
+    await skip(page, 30); assert.match(await text(page, "irsReadout"), /ATT/, "the attitude is there half a minute after the knob was turned");
     await tap(await glass(70, 164)); assert.equal((await saved()).state.tablet.part, 0, "the glass shows the page that was left");
     await page.close();
   }

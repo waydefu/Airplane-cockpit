@@ -101,6 +101,13 @@
     <div class="notes">
       <div id="gripSlot" class="grip-slot"></div><!-- Filled by src/grip-panel.mjs. -->
       <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
+      <!-- Written by src/time-control.mjs; styles.css puts it on top of the strip of the guide. -->
+      <div id="timeBox" class="time" role="group" aria-label="時間快慢" hidden>
+        <div id="timeWords"><strong id="timeWhat"></strong><small id="timeHint"></small></div>
+        <button id="timeWait" type="button">等到完成</button>
+        <button id="timeButton" type="button" aria-expanded="false">×1</button>
+        <div id="timeSpeeds" class="choices" role="group" aria-label="選擇快慢" hidden><button type="button" data-factor="1">×1</button><button type="button" data-factor="2">×2</button><button type="button" data-factor="4">×4</button><button type="button" data-factor="8">×8</button><button type="button" data-factor="16">×16</button></div>
+      </div>
       <div id="targetInfo" class="toast" role="status" aria-live="polite"></div>
       <!-- Written by src/coach.mjs. -->
       <div id="coach" class="coach" role="region" aria-label="逐步引導" hidden>

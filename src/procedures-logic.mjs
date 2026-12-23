@@ -20,6 +20,15 @@ const doorsMove = s => doorsChanging(s) || cargoPumpNeeded(s) && hasAc(s);
 const working = (s, service, stay) => !!stay && !settled(service, stay) && (stay.phase !== "waiting" || !heldBy(s, service, stay) || doorsMove(s) ||
   SERVICES.some(({id}) => ["arriving", "leaving"].includes(s.ground.services[id]?.phase)));
 
+/**
+ * Why a service has stopped on its way and needs the user, for example a cargo door without electricity, or "". Such a one is
+ * not in the list below; whoever waited for it has to hear this, because it is not done.
+ */
+export function heldUp(s, id) {
+  const service = SERVICES.find(one => one.id === id), stay = service && s.ground.services[id];
+  return stay?.phase === "waiting" && !working(s, service, stay) ? heldBy(s, service, stay) : "";
+}
+
 /** The starter turns the engine without fuel and ignition. */
 export const dryCranking = (s, i) => s.engines[i].phase === "motoring" && !s.engines[i].fuelArmed;
 

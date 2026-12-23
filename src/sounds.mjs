@@ -9,9 +9,9 @@ import {qs,toast,saveSettings} from "./ui.mjs";
 
 /**
  * getPlace(): "inside" or "outside". getFacts(): see chatter.mjs. isFresh(): what the browser kept of the program is no
- * use. progress: see progress-logic.mjs, and subtitle.mjs for subtitle.
+ * use. load: like importCode(), for the tests. progress: see progress-logic.mjs, and subtitle.mjs for subtitle.
  */
-export function createSounds({settings,progress,subtitle,getState,getPlace,getFacts,isFresh}){
+export function createSounds({settings,progress,subtitle,getState,getPlace,getFacts,isFresh,load=importCode}){
   let audio=null,atc=null,chatter=null,soundBusy=false,soundTrouble=null,chatterBusy=false;
   /** Sound and the radio demo. The retry button calls it again for what could not be fetched. */
   async function start(){
@@ -20,7 +20,7 @@ export function createSounds({settings,progress,subtitle,getState,getPlace,getFa
     let note="";
     if(audio)await audio.retry();
     else try{
-      const {createAudio}=await importCode("sound",{fresh:isFresh()});
+      const {createAudio}=await load("sound",{fresh:isFresh()});
       audio=createAudio({baseUrl:new URL("./public/audio/",document.baseURI).href,
         fetchBytes:(url,options)=>downloads.fetchBytes(url,{...options,priority:PRIORITY.scenery}),onFailures:()=>tellSound()});
       for(const [bus,volume] of Object.entries(settings.volume))audio.setVolume(bus,volume);
@@ -33,7 +33,7 @@ export function createSounds({settings,progress,subtitle,getState,getPlace,getFa
     }
     // Subtitles work without sound, so the radio demo does not depend on the step above; sound may also arrive later.
     if(!atc)try{
-      const {createAtc}=await importCode("radio",{fresh:isFresh()});
+      const {createAtc}=await load("radio",{fresh:isFresh()});
       atc=createAtc({audio:{get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock(),speech:(...line)=>audio?.speech(...line)},
         fetch:async(url,{signal})=>new Response(await downloads.fetchBytes(url,{signal,priority:PRIORITY.asked})),
         onSubtitle:subtitle.show,onWaiting:subtitle.wait,onEnd:()=>{subtitle.hide();listRadio();}});
@@ -54,7 +54,7 @@ export function createSounds({settings,progress,subtitle,getState,getPlace,getFa
   async function startChatter(){
     if(chatter||chatterBusy)return;chatterBusy=true;
     try{
-      const {createChatter}=await importCode("chatter",{fresh:isFresh()});
+      const {createChatter}=await load("chatter",{fresh:isFresh()});
       chatter=createChatter({holder:qs("chatterPanel"),settings,save:()=>saveSettings(settings),player:atc.player,getAudio:()=>audio,notify:toast,
         getFacts});
       progress.done("chatter");chatterBusy=false;
@@ -81,10 +81,14 @@ export function createSounds({settings,progress,subtitle,getState,getPlace,getFa
     /** The sounds of the aircraft, see audio.mjs; null until they are there, or without them. */
     get audio(){return audio;},
     stopSpeech(){atc?.stop();},
+    /** Somebody speaks, or an answer is awaited. Voices always take real time. */
+    get speaking(){return !!atc?.playing;},
+    /** Time has passed on the page, `speed` times as fast as real. */
+    passed(state,speed){audio?.setSpeed?.(speed);audio?.sync(state);},
     setWeather(id){audio?.setWeather?.(id);listRadio();},
-    /** Some seconds have passed. isQuiet: the cockpit and everything else has arrived. */
-    tick(seconds,isQuiet){
-      if(chatter)chatter.tick(seconds);
+    /** Some real seconds have passed. isQuiet: the cockpit and everything else has arrived. inHurry: time runs fast, so nobody begins to speak by himself. */
+    tick(seconds,isQuiet,inHurry=false){
+      if(chatter){if(!inHurry||atc.playing)chatter.tick(seconds);}
       else if(atc&&!chatterBusy&&isQuiet)void startChatter();
     }
   };

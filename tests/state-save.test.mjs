@@ -11,7 +11,7 @@ import {adjustFcu, advance, initialState, needsTick, operate, operateDoor, opera
 import {nextStep} from "../src/guide.mjs";
 import {runningProcedures} from "../src/procedures-logic.mjs";
 import {KNOWN_PARTS, VERSION, isCold, isRecent, openSave, packSave, restoreState, whatText, whenText} from "../src/state-save-logic.mjs";
-import {startDeparture} from "../src/departure-logic.mjs";
+import {setWeather, startDeparture} from "../src/departure-logic.mjs";
 import {follow, withApuBleed} from "./aircraft-kit.mjs";
 import {moving, readyWithApu, wait} from "./motion-kit.mjs";
 
@@ -279,4 +279,10 @@ test("a departure is saved without loss at every moment and stands after the vis
     const again = moving(state); wait(again, 60); assert.notEqual(again.s.departure.stage, "takeoff", "never by itself");
   }
   assert.equal(s.departure.stage, "over"); assert.ok(stages.size >= 10, [...stages].join()); assert.ok(most > 100);
+});
+test("the weather is a setting of the page, not a part of the flight",()=>{
+  const s=initialState();setWeather(s.departure,"rain");
+  assert.equal(isCold(s),true,"rain alone is nothing to go on with");
+  const saved=JSON.parse(JSON.stringify(packSave({state:s},1)));assert.equal("conditions" in saved.state.departure,false);
+  assert.deepEqual(restoreState(saved.state).dropped,[]);
 });
