@@ -92,13 +92,43 @@ async function drawing(){
     const look=()=>{T.step(0);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
     for(const [name,along,height,bearing,down] of [["stand",1362,9,2,0],["runway",300,5,20,0],["300 ft",2300,91,30,8],["1000 ft",3000,305,80,16],["below",3900,120,92,12]]){
       T.look(along,height,bearing,down);await T.until(()=>T.env.ground.settled,"the ground, "+name);
-      const drawn=part.visible,shown=look();part.visible=false;const without=look();part.visible=drawn;let changed=0;
+      const shown=look(),drawn=part.visible;part.visible=false;const without=look();part.visible=drawn;let changed=0;
       for(let i=0;i<shown.length;i+=4)if(Math.abs(shown[i]-without[i])+Math.abs(shown[i+1]-without[i+1])+Math.abs(shown[i+2]-without[i+2])>12)changed++;
       result.push([name,drawn,changed]);
     }
     return result;
   });
   console.log(motorway);for(const [name,drawn,changed] of motorway)assert.ok(drawn&&changed>150,`the motorway is not to be seen, ${name}: ${changed} points`);
+  // What the scenery leaves out because this camera cannot see it is missing nowhere: the same picture as with everything drawn.
+  const left=await page.evaluate(()=>{
+    const gl=T.renderer.getContext(),named=name=>T.env.scene.getObjectByName("env:"+name),result=[];
+    const parts=["airport","airport-2","airport4","plane","plane-2","movers","ground","ground-2","sea"].map(name=>named(name));
+    const take=()=>{T.renderer.info.reset();T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    T.renderer.info.autoReset=false;
+    const compare=(low,spoil)=>{
+      const some=take(),triangles=T.renderer.info.render.triangles,before=parts.map(o=>[o.visible,o.geometry.drawRange.start,o.geometry.drawRange.count]);
+      if(spoil)named("airport").visible=named("airport-2").visible=false;
+      const short=spoil?take():some;
+      parts.forEach(o=>{o.visible=!/-2$/.test(o.name)&&(low||o.name!=="env:ground");o.geometry.setDrawRange(0,Infinity);});named("airport4").visible=false; // the first one of each now draws all; high up the real ground replaces the apron
+      const all=take(),whole=T.renderer.info.render.triangles;
+      parts.forEach((o,i)=>{o.visible=before[i][0];o.geometry.setDrawRange(before[i][1],before[i][2]);});
+      let other=0;for(let i=0;i<all.length;i+=4)if(Math.abs(short[i]-all[i])+Math.abs(short[i+1]-all[i+1])+Math.abs(short[i+2]-all[i+2])>24)other++;
+      return [other,triangles,whole];
+    };
+    for(const weather of ["clear","rain"]){
+      T.env.setWeather(weather);
+      for(let i=0;i<40;i++){
+        const [along,height]=i<20?[1362,1+i%4*4]:[1362-40*(i-30)*(i%3),i%2?6+i:80+5*i];
+        T.look(along,height,i*47,i%5*9-9);T.step(.1);result.push([weather,i,...compare(height<50,false)]);
+      }
+    }
+    T.env.setWeather("clear");T.look(1362,8,182,0);T.step(.1);
+    return {result,spoilt:compare(true,true)[0]};
+  });
+  const saved=1-left.result.reduce((sum,r)=>sum+r[3],0)/left.result.reduce((sum,r)=>sum+r[4],0);
+  console.log("left out",Math.round(saved*100)+" %, other points at most",Math.max(...left.result.map(r=>r[2])),"without the airport",left.spoilt);
+  assert.ok(left.spoilt>500&&saved>.1,"the test does not see what is missing");
+  for(const [weather,i,other] of left.result)assert.ok(other<=20,`${other} points are missing or different, view ${i}, ${weather}`);
   // The graphics context is lost and comes back: the ground as well, from memory.
   const before=asked,again=await page.evaluate(async()=>{
     const gl=T.renderer.getContext(),early=gl.getError(),look=()=>{T.step(0);T.bare();const a=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};

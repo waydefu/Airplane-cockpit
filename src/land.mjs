@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Draws the real ground and the sea: at most three meshes, each once for all tiles that use it, and one for the sea; twice
-// as many for the half second in which finer tiles replace coarser ones. Which tiles: land-tiles-logic.mjs. Their files:
+// Draws the real ground and the sea: one draw for all tiles, a second one for the half second in which finer tiles replace
+// coarser ones, and one for the sea where it can be seen. Which tiles: land-tiles-logic.mjs. Their files:
 // land-store.mjs. Their light: land-shaders.mjs. It knows no airport and no state of the simulator, only a place and an eye.
 import * as THREE from "three";
 import {openLand,chooseFormat} from "./land-store.mjs";
 import {chooseTiles,tileSquare,tileDistance} from "./land-tiles-logic.mjs";
 import {CELLS,PIXELS} from "./land-pack-logic.mjs";
 import {MESH,GRIDS} from "./land-surface-logic.mjs";
-import {LAND_TIERS,LAYERS,FADE_S,tileMesh,seaMesh} from "./land-mesh-logic.mjs";
+import {LAND_TIERS,LAYERS,FADE_S,PATCH,PATCHES,chooseGrids,patchesInView,tileMesh,seaMesh,seaSquares,seaInSight} from "./land-mesh-logic.mjs";
 import {PERIOD,SIZE} from "./land-detail-logic.mjs";
 import {LAND_VS,LAND_FS,SEA_VS,SEA_FS,ROUND} from "./land-shaders.mjs";
 
 const LOOK_S=.25; // seconds between two looks at the choice of tiles
-const MESH_ERROR=.0011; // radians by which a mesh may miss the ground: about a pixel of a phone
 const AHEAD=[20,40,60]; // seconds of flight that are prepared
 const FASTEST=400; // metres a second
 const MIPS=Math.log2(CELLS)+1;
@@ -30,23 +29,20 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
     uField:v4(0,0,-1e6,-1e6),uFieldAxis:v2(1,0),uRunway:value(new THREE.Vector3()),uPlace:v2(),uHeights:value(null),uColor:value(null),uSurface:value(null),
     uRelief:value(null),uLamps:value(null),uGain:value(1),uFadeNow:value(1),uSeaPattern:v2(),uWaveMove:v2(.006,.0045)};
   const owned=new Set(),keep=x=>{owned.add(x);return x;};
-  let store=null,abort=null,catalogue=null,spot=null,budget=LAND_TIERS[tier]||LAND_TIERS.medium,arrays=null,layers=0,free=[],disposed=false;
+  let store=null,abort=null,catalogue=null,atSea=[],spot=null,budget=LAND_TIERS[tier]||LAND_TIERS.medium,arrays=null,layers=0,free=[],disposed=false;
   const gpu=new Map(); // key → {layer, errors, middle, half}: tiles on the graphics card
   let shown=[],leaving=[],coming=[],split=null,wanted=[],fade=1,sinceLook=0,mustLook=true,lookedFrom=[NaN,0,0],mustList=true,detailOn=false;
   const eye=new THREE.Vector3(),anchor=[0,0],velocity=[0,0,0],lastEye=[NaN,0,0],seenFrom=new THREE.Matrix4(),lastSeen=new THREE.Matrix4();
 
-  // ---- meshes: one per grid, and the same once more for tiles that come and go
+  // ---- meshes: a patch of the ground for all tiles that stay, and the same once more for tiles that come and go
   const material=o=>keep(new THREE.ShaderMaterial({vertexShader:LAND_VS,fragmentShader:LAND_FS,uniforms,...o}));
   const solid=material({}),fading=material({defines:{FADE:1}});
-  const batches=GRIDS.map((n,which)=>{
-    const {at,index,triangles}=tileMesh(n),position=new THREE.Float32BufferAttribute(at,3),faces=new THREE.Uint16BufferAttribute(index,1);
-    return {triangles,sets:[solid,fading].map((m,turn)=>{
-      const g=keep(new THREE.InstancedBufferGeometry()),tiles=new THREE.InstancedBufferAttribute(new Float32Array(4*300),4),fades=new THREE.InstancedBufferAttribute(new Float32Array(300),1);
-      for(const a of [tiles,fades])a.setUsage(THREE.DynamicDrawUsage);
-      g.setAttribute("position",position);g.setIndex(faces);g.setAttribute("aTile",tiles);g.setAttribute("aFade",fades);g.instanceCount=0;
-      const mesh=new THREE.Mesh(g,m);mesh.name="env:land-"+n+(turn?"-change":"");mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=1.5;mesh.visible=false;scene.add(mesh);
-      return {mesh,tiles,fades,which};
-    })};
+  const patch=tileMesh(PATCH),position=new THREE.Float32BufferAttribute(patch.at,3),faces=new THREE.Uint16BufferAttribute(patch.index,1);
+  const sets=[solid,fading].map((m,turn)=>{
+    const g=keep(new THREE.InstancedBufferGeometry()),[tiles,patches]=[0,1].map(()=>new THREE.InstancedBufferAttribute(new Float32Array(4*PATCHES),4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("position",position);g.setIndex(faces);g.setAttribute("aTile",tiles);g.setAttribute("aPatch",patches);g.instanceCount=0;
+    const mesh=new THREE.Mesh(g,m);mesh.name="env:land"+(turn?"-change":"");mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=1.5;mesh.visible=false;scene.add(mesh);
+    return {mesh,tiles,patches};
   });
   const shape=seaMesh(),seaShape=keep(new THREE.BufferGeometry());seaShape.setAttribute("position",new THREE.Float32BufferAttribute(shape.at,3));seaShape.setIndex(shape.index);
   const sea=new THREE.Mesh(seaShape,keep(new THREE.ShaderMaterial({vertexShader:SEA_VS,fragmentShader:SEA_FS,uniforms})));
@@ -145,28 +141,28 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
       const t=gpu.get(key);if(!t)return;
       const distance=tileDistance(catalogue,key,place),half=t.size/2,e=t.west+half-here[0],s=here[1]-t.north+half,x=e*ex-s*ez,z=e*ez+s*ex,far=x*x+z*z;
       const low=t.low-t.size*.02-10-far/1.49e7,middle=(low+t.high)/2-here[2],tall=(t.high-low)/2,reach=half*(Math.abs(ex)+Math.abs(ez));
-      if(inView(x,middle,z,reach,tall))found.push({t,distance,direction});
+      if(!inView(x,middle,z,reach,tall))return;
+      // Which patches of each grid can be seen: numbers 0 to n × n - 1, those near the eye first.
+      const patches=GRIDS.map(n=>patchesInView(n/PATCH,t.size,e,s,(pe,ps,part)=>inView(pe*ex-ps*ez,middle,pe*ez+ps*ex,reach*part,tall)));
+      found.push({t,distance,direction,patches});
     };
     for(const key of shown)look(key,comes.has(key)?1:0);
     if(fade<1)for(const key of leaving)look(key,-1);
     found.sort((a,b)=>a.distance-b.distance);
-    let allowed=MESH_ERROR,total=0;
-    for(let round=0;round<24;round++,allowed*=1.35){
-      total=0;
-      for(const q of found){q.grid=GRIDS.findIndex((_,i)=>q.t.errors[i]<=allowed*Math.max(q.distance,q.t.size*.05));if(q.grid<0)q.grid=GRIDS.length-1;total+=batches[q.grid].triangles;}
-      if(total<=budget.triangles)break;
+    const total=chooseGrids(found,budget.triangles);
+    for(const {mesh} of sets)mesh.geometry.instanceCount=0;
+    for(const {t,direction,grid,patches:seen} of found){
+      const {mesh,tiles,patches}=sets[direction?1:0],across=GRIDS[grid]/PATCH,e=t.west-anchor[0],s=anchor[1]-t.north;
+      for(const k of seen[grid]){
+        const i=mesh.geometry.instanceCount;if(i>=PATCHES)break;
+        tiles.setXYZW(i,e*ex-s*ez,e*ez+s*ex,t.size,t.layer);patches.setXYZW(i,k%across,Math.floor(k/across),1/across,direction);mesh.geometry.instanceCount=i+1;
+      }
     }
-    for(const b of batches)for(const set of b.sets)set.mesh.geometry.instanceCount=0;
-    for(const {t,direction,grid} of found){
-      const {mesh,tiles,fades}=batches[grid].sets[direction?1:0],i=mesh.geometry.instanceCount;if(i>=fades.count)continue;
-      const e=t.west-anchor[0],s=anchor[1]-t.north;
-      tiles.setXYZW(i,e*ex-s*ez,e*ez+s*ex,t.size,t.layer);fades.setX(i,direction);mesh.geometry.instanceCount=i+1;
-    }
-    for(const b of batches)for(const {mesh,tiles,fades} of b.sets){
+    for(const {mesh,tiles,patches} of sets){
       const n=mesh.geometry.instanceCount;mesh.visible=n>0;
-      if(n)for(const a of [tiles,fades]){a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true;}
+      if(n)for(const a of [tiles,patches]){a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true;}
     }
-    sea.visible=shown.length>0;lastSeen.copy(seenFrom);counts.tiles=found.length;counts.triangles=total;
+    sea.visible=shown.length>0&&seaInSight(atSea,place);lastSeen.copy(seenFrom);counts.tiles=found.length;counts.triangles=total;
   }
   const counts={tiles:0,triangles:0};
   function speed(here,dt){
@@ -179,7 +175,7 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
   /** The eye is no longer where the tiles were chosen for, however it got there. */
   const away=here=>here.some((x,i)=>x!==lookedFrom[i]);
   // The graphics card has forgotten everything; three.js brings back what it made itself. The tiles are unpacked again.
-  function forget(){gpu.clear();shown=[];coming=[];leaving=[];split=null;fade=1;mustLook=mustList=true;for(const b of batches)for(const set of b.sets)set.mesh.visible=false;sea.visible=false;}
+  function forget(){gpu.clear();shown=[];coming=[];leaving=[];split=null;fade=1;mustLook=mustList=true;for(const {mesh} of sets)mesh.visible=false;sea.visible=false;}
   const restored=()=>{if(arrays){forget();makeArrays();}};
   canvas.addEventListener("webglcontextrestored",restored);
 
@@ -190,7 +186,7 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
       const turn=abort=new AbortController(),current=()=>!disposed&&turn===abort;signal?.addEventListener("abort",()=>turn.abort(),{once:true});
       let mine;try{mine=await open({format:chooseFormat(name=>!!gl.getExtension(name)),signal:turn.signal,onChange:()=>{mustLook=true;onChange();}});}catch(error){if(!current())return;throw error;}
       if(!current()){mine.close();return;}
-      store=mine;catalogue=mine.catalogue;spot=place(mine.index);
+      store=mine;catalogue=mine.catalogue;atSea=seaSquares(catalogue);spot=place(mine.index);
       const [ex,ez]=spot.east;uniforms.uEast.value.set(ex,ez);uniforms.uSouth.value.set(-ez,ex);uniforms.uGroundY.value=-spot.height;uniforms.uGain.value=1/mine.index.colourGain;
       moveAnchor(spot.x,spot.y);if(!arrays)makeArrays();
       if(!detailOn){let detail;try{detail=await mine.detail();}catch(error){if(!current())return;throw error;}if(!current())return;makeDetail(detail);}
@@ -228,7 +224,7 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
     dispose(){
       if(disposed)return;disposed=true;abort?.abort();store?.close();canvas.removeEventListener("webglcontextrestored",restored);
       if(arrays)dropArrays();for(const x of owned)x.dispose();
-      for(const b of batches)for(const set of b.sets)scene.remove(set.mesh);scene.remove(sea);
+      for(const {mesh} of sets)scene.remove(mesh);scene.remove(sea);
     }
   };
 }

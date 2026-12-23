@@ -119,8 +119,9 @@ test("nobody may build in the river, between the dikes, on streets or on the mot
 });
 test("the motorway is one piece that every view draws, and the picture of the city leaves room for it", () => {
   const page = read("src/environment.mjs"), baker = read("scripts/build-terrain.mjs");
-  assert.match(page, /for\(const p of json\.meshes\[n\]\.parts\)add\(part\(g,p\),m,0,n\+p\.group\)/);
-  assert.doesNotMatch(page, /airport4|group===4/);                          // nothing switches it off
+  assert.match(page, /;runs\(ag,am,0,"airport4",\{\.\.\.all\("airport",g=>g===4\),cell:250\}\);/);
+  // Nothing switches it off but the view: tests/draw-runs.test.mjs proves that no triangle in sight is left out.
+  assert.equal(page.match(/airport4|g===4/g).length, 2);
   assert.match(baker, /if\(objects&&trace\(SN,[^\n]*M\.AROUND\)continue;/);
   assert.doesNotMatch(baker, /VIADUCT:|const RIVER/);                       // the sketches of the first scene
   assert.ok(faces.length > 3000 && faces.length < 4500, `${faces.length} triangles`);
