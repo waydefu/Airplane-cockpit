@@ -3,9 +3,25 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-  <meta name="theme-color" content="#0b131c"/>
+  <meta name="theme-color" content="#10161c"/>
   <meta name="description" content="A320neo 開源 3D 駕駛艙：在手機或電腦上接通電源、啟動引擎、操作襟翼，從機外看地勤作業與松山機場的日夜與天氣。非航空訓練用途。"/>
   <title>A320neo 3D 駕駛艙</title>
+  <link rel="manifest" href="./public/manifest.webmanifest"/>
+  <link rel="icon" href="./public/icons/icon.svg" type="image/svg+xml"/>
+  <link rel="apple-touch-icon" href="./public/icons/apple-touch-icon.png"/>
+  <!-- For previews of a shared link: read by other sites only, the page itself does not load the picture. -->
+  <meta property="og:type" content="website"/>
+  <meta property="og:url" content="https://waydefu.github.io/Airplane-cockpit/"/>
+  <meta property="og:site_name" content="A320neo 3D 駕駛艙"/>
+  <meta property="og:locale" content="zh_TW"/>
+  <meta property="og:title" content="坐進 A320neo 機長席"/>
+  <meta property="og:description" content="在手機或電腦上接通電源、啟動引擎，再走到機外看地勤作業。開源的地面展示，非航空訓練用途。"/>
+  <meta property="og:image" content="https://waydefu.github.io/Airplane-cockpit/public/share/preview.jpg"/>
+  <meta property="og:image:type" content="image/jpeg"/>
+  <meta property="og:image:width" content="1200"/>
+  <meta property="og:image:height" content="630"/>
+  <meta property="og:image:alt" content="A320neo 駕駛艙的 3D 畫面：儀表板與亮起的顯示器，窗外是機場"/>
+  <meta name="twitter:card" content="summary_large_image"/>
   <link rel="preload" href="./public/fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin/>
   <link rel="stylesheet" href="./styles.css"/>
   <script type="importmap">
@@ -43,6 +59,22 @@
   <script type="module" src="./src/app.mjs"></script>
 </head>
 <body>
+  <!-- One family of icons (24 px, line 1.7), and the light on the drawn hardware (styles.css, control-panel.mjs). -->
+  <svg style="position:absolute;width:0;height:0" aria-hidden="true">
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-views" viewBox="0 0 24 24"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/><circle cx="12" cy="12" r="3.2"/></symbol>
+    <symbol id="i-systems" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2"/><circle cx="9" cy="11" r="2.8"/><path d="M9 11V8.2M15.7 8v7.5M14 10.6h3.4M7.3 16.5h3.4"/></symbol>
+    <symbol id="i-scene" viewBox="0 0 24 24"><circle cx="12" cy="10" r="3.6"/><path d="M12 2.5v1.8M4.5 10h1.8M17.7 10h1.8M6.7 4.7 8 6M17.3 4.7 16 6M3 18h18M7 21h10"/></symbol>
+    <symbol id="i-plane" viewBox="0 0 24 24"><path d="M12 2.8c1 .8 1.4 2 1.4 3.6v3.2l7.1 5v2l-7.1-2.2v4.1l2.4 1.8v1.4L12 20.8l-3.8.9v-1.4l2.4-1.8v-4.1l-7.1 2.2v-2l7.1-5V6.4c0-1.6.4-2.8 1.4-3.6Z"/></symbol>
+    <defs>
+      <linearGradient id="rod"><stop stop-color="#55626d"/><stop offset=".2" stop-color="#d3dbe0"/><stop offset=".55" stop-color="#a3afb8"/><stop offset="1" stop-color="#4a5660"/></linearGradient>
+      <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#dde4e8"/><stop offset=".3" stop-color="#a7b2bb"/><stop offset="1" stop-color="#5a6771"/></linearGradient>
+      <linearGradient id="well" x2="0" y2="1"><stop stop-color="#0b0f13"/><stop offset="1" stop-color="#2b353e"/></linearGradient>
+      <linearGradient id="shade" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".32"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-opacity=".4"/></linearGradient>
+      <radialGradient id="ball" cy=".3" r=".75"><stop stop-color="#fff"/><stop offset=".45" stop-color="#b4bfc7"/><stop offset="1" stop-color="#4d5963"/></radialGradient>
+      <radialGradient id="cast"><stop offset=".6" stop-opacity=".55"/><stop offset="1" stop-opacity="0"/></radialGradient>
+    </defs>
+  </svg>
   <main id="simulator" class="deck">
     <canvas id="world" aria-label="可互動的 A320neo 3D 駕駛艙"></canvas>
 
@@ -57,17 +89,32 @@
       <button id="fullscreenButton" class="round" type="button" aria-label="全螢幕"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button id="hideButton" class="round" type="button" aria-label="隱藏介面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><path d="M4 20 20 4"/></svg></button>
     </div>
-    <button id="placeButton" class="place" type="button">看機外</button>
+    <button id="placeButton" class="place" type="button"><svg aria-hidden="true"><use href="#i-plane"/></svg><span id="placeText">看機外</span></button>
     <button id="showButton" class="show" type="button" hidden>顯示介面</button>
 
-    <div id="netStatus" class="net" role="status" hidden><p><span id="netText"></span> <span id="netNumbers" aria-live="off"></span></p><button id="netButton" type="button" hidden>重試</button></div>
-
-    <div id="subtitle" class="subtitle" hidden><div aria-live="polite"><small id="subtitleTag"></small><b id="subtitleWho"></b><i id="subtitleWeak"></i><p id="subtitleZh"></p><p id="subtitleEn" lang="en"></p><p id="subtitleWait"></p></div><button id="subtitleStop" type="button">停止</button></div>
+    <!-- What is still arriving, and below it who speaks. -->
+    <div class="above">
+      <div id="netStatus" class="net" role="status" hidden><p><span id="netText"></span> <span id="netNumbers" aria-live="off"></span></p><button id="netButton" type="button" hidden>重試</button></div>
+      <div id="subtitle" class="subtitle" hidden><div aria-live="polite"><small id="subtitleTag"></small><b id="subtitleWho"></b><i id="subtitleWeak"></i><p id="subtitleZh"></p><p id="subtitleEn" lang="en"></p><p id="subtitleWait"></p></div><button id="subtitleStop" type="button">停止</button></div>
+    </div>
 
     <div class="notes">
+      <div id="gripSlot" class="grip-slot"></div><!-- Filled by src/grip-panel.mjs. -->
       <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
-      <button id="coach" class="coach" type="button" hidden><span id="coachCount"></span><strong id="coachText"></strong><em>帶我去</em></button>
       <div id="targetInfo" class="toast" role="status" aria-live="polite"></div>
+      <!-- Written by src/coach.mjs. -->
+      <div id="coach" class="coach" role="region" aria-label="逐步引導" hidden>
+        <button id="coachCount" type="button"></button>
+        <button id="coachFold" type="button" aria-label="收起引導"><svg aria-hidden="true"><use href="#i-down"/></svg></button>
+        <div id="coachWords" aria-live="polite">
+          <strong id="coachText"></strong>
+          <p id="coachWhere"><span id="coachVerb"></span> <b id="coachLabel"></b> <span id="coachGoal"></span><i id="coachPlace"></i></p>
+          <p id="coachWhy"></p>
+          <p id="coachSaid" aria-hidden="true"></p>
+          <div id="coachBar" class="bar" aria-hidden="true" hidden><i></i></div>
+        </div>
+        <button id="coachGo" type="button">帶我去</button>
+      </div>
     </div>
 
     <div id="loadStatus" data-phase="idle" class="loading" role="status">
@@ -81,7 +128,8 @@
     <section id="sidePanel" class="sheet" aria-label="控制面板" hidden>
       <header class="sheet-head"><h2 id="sheetTitle">系統</h2>
         <div id="placeSwitch" class="segment" role="group" aria-label="機內或機外" hidden><button type="button" data-place="inside">機內</button><button type="button" data-place="outside">機外</button></div>
-        <button id="sheetClose" class="round" type="button" aria-label="關閉面板"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></header>
+        <div id="partSwitch" class="segment" role="group" aria-label="這一頁的部分" hidden></div>
+        <button id="sheetClose" class="round" type="button" aria-label="關閉面板"><svg aria-hidden="true"><use href="#i-down"/></svg></button></header>
 
       <div class="page" data-page="views">
         <!-- Buttons are built by src/ui.mjs from the view tables in src/views.mjs and src/views-outside.mjs. -->
@@ -92,18 +140,22 @@
       </div>
 
       <div class="page" data-page="systems" hidden>
-        <!-- Tabs and buttons are built by src/control-panel.mjs from the control registry. -->
-        <div class="tabs" id="systemTabs" role="tablist" aria-label="系統"></div>
-        <div id="systemPanels"></div>
-        <p class="hint" id="panelHint"></p>
-        <div class="row"><button id="coachToggle" class="quiet" type="button">顯示逐步引導</button><button id="resetButton" class="quiet" type="button">重設為冷艙</button></div>
+        <!-- Tabs and buttons are built by src/control-panel.mjs from the control registry; the guide is the last tab. -->
+        <div class="tabs-bar"><div class="tabs" id="systemTabs" role="tablist" aria-label="系統"><button id="guideTab" type="button" role="tab" data-tab="guide">引導</button></div>
+          <button id="leafNext" type="button" aria-label="這個分頁的下一頁" hidden></button></div>
+        <div id="systemPanels">
+          <div role="tabpanel" data-panel="guide" hidden>
+            <div class="row"><button id="coachToggle" class="quiet" type="button">顯示逐步引導</button><button id="resetButton" class="quiet" type="button">重設為冷艙</button></div>
+            <ol id="stepList" class="steps-list" aria-label="全部步驟"></ol>
+          </div>
+          <p class="hint" id="panelHint" data-panel="elec"></p>
+        </div>
       </div>
 
       <div class="page" data-page="ground" hidden>
         <!-- Rows are built by src/ground-panel.mjs from the service table and the door table. -->
-        <div class="list" id="serviceList" role="group" aria-label="地勤服務"></div>
-        <h3>艙門</h3>
-        <div class="list" id="doorList" role="group" aria-label="艙門"></div>
+        <div data-part="services" data-title="車輛人員"><div class="list" id="serviceList" role="group" aria-label="地勤服務"></div></div>
+        <div data-part="doors" data-title="艙門"><div class="list" id="doorList" role="group" aria-label="艙門"></div></div>
         <p class="hint">所需時間大幅縮短，車輛位置與人員動作為示意。飛機全程放著輪擋，不能推出或滑行。</p>
       </div>
 
@@ -116,39 +168,42 @@
       </div>
 
       <div class="page" data-page="radio" hidden>
-        <h3>隨機對話與機組廣播</h3>
-        <div id="chatterPanel" class="chatter"><p class="hint">座艙與場景下載完後可用。</p></div>
-        <h3>塔台示範</h3>
-        <div id="atcList" class="list"><p class="hint">載入 3D 駕駛艙後即可播放。</p></div>
-        <p class="hint">預錄腳本與合成語音，非真實塔台通話。呼號、許可、應答機碼與氣象數值皆為虛構，不可用於航行。</p>
+        <div data-part="chatter" data-title="隨機播放"><h3>隨機對話與機組廣播</h3>
+          <div id="chatterPanel" class="chatter"><p class="hint">座艙與場景下載完後可用。</p></div></div>
+        <div data-part="atc" data-title="塔台示範"><div id="atcList" class="list"><p class="hint">載入 3D 駕駛艙後即可播放。</p></div>
+          <p class="hint">預錄腳本與合成語音，非真實塔台通話。呼號、許可、應答機碼與氣象數值皆為虛構，不可用於航行。</p></div>
       </div>
 
       <div class="page" data-page="settings" hidden>
-        <h3>畫質</h3>
+        <div data-part="picture" data-title="畫質">
         <div class="choices" role="group" aria-label="畫質"><button type="button" data-tier="auto">自動</button><button type="button" data-tier="low">流暢</button><button type="button" data-tier="medium">均衡</button><button type="button" data-tier="high">精緻</button></div>
+        <label id="awakeRow" class="switch"><span>座艙中螢幕不自動關閉</span><input id="awakeToggle" type="checkbox"/></label>
         <label class="switch"><span>顯示幀率</span><input id="fpsToggle" type="checkbox"/></label>
-        <div class="bench"><button id="benchButton" class="solid" type="button">測試幀率（20 秒）</button><p id="benchResult" role="status"></p></div>
-        <h3>聲音</h3>
-        <label class="slider"><span>總音量</span><input data-volume="master" type="range" min="0" max="1" step="0.05"/></label>
-        <label class="slider"><span>座艙</span><input data-volume="cockpit" type="range" min="0" max="1" step="0.05"/></label>
-        <label class="slider"><span>機場與天氣</span><input data-volume="ambient" type="range" min="0" max="1" step="0.05"/></label>
-        <label class="slider"><span>塔台</span><input data-volume="atc" type="range" min="0" max="1" step="0.05"/></label>
-        <label class="slider"><span>隨機對話與廣播</span><input data-volume="chatter" type="range" min="0" max="1" step="0.05"/></label>
+        <div class="bench"><button id="benchButton" class="quiet" type="button">測試幀率（20 秒）</button><p id="benchResult" role="status"></p></div></div>
+        <div data-part="sound" data-title="聲音">
+        <label class="slider level-row"><span>總音量</span><input data-volume="master" type="range" min="0" max="1" step="0.05"/></label>
+        <label class="slider level-row"><span>座艙</span><input data-volume="cockpit" type="range" min="0" max="1" step="0.05"/></label>
+        <label class="slider level-row"><span>機場與天氣</span><input data-volume="ambient" type="range" min="0" max="1" step="0.05"/></label>
+        <label class="slider level-row"><span>塔台</span><input data-volume="atc" type="range" min="0" max="1" step="0.05"/></label>
+        <label class="slider level-row"><span>隨機對話與廣播</span><input data-volume="chatter" type="range" min="0" max="1" step="0.05"/></label>
+        </div>
+        <div data-part="touch" data-title="操作">
         <label class="switch"><span>拖曳時畫面跟著手指走</span><input id="lookGrabToggle" type="checkbox"/></label>
-        <label class="switch"><span>按鍵震動</span><input id="hapticToggle" type="checkbox"/></label>
-        <h3>關於</h3>
+        <label class="switch"><span>按鍵震動</span><input id="hapticToggle" type="checkbox"/></label></div>
+        <div data-part="about" data-title="關於">
         <div class="list"><button id="manualButton" type="button">操作指南</button><a href="./docs/MANUAL.zh-TW.md" target="_blank" rel="noopener noreferrer">完整說明書</a><button id="aboutButton" type="button">授權與來源</button></div>
         <h3>診斷</h3>
         <dl id="partsList" class="parts"></dl>
-        <p id="diagnostics" class="hint">尚未載入模型</p>
+        <p id="diagnostics" class="hint">尚未載入模型</p></div>
       </div>
+      <div id="moreBelow" class="more-below" aria-hidden="true" hidden><svg><use href="#i-down"/></svg>往下還有</div>
     </section>
 
     <nav class="dock" aria-label="主要功能">
-      <button type="button" data-sheet="views" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/><circle cx="12" cy="12" r="3.2"/></svg>視角</button>
-      <button type="button" id="sideToggle" data-sheet="systems" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M5 12h14M9 8h6M9 16h6"/></svg>系統</button>
+      <button type="button" data-sheet="views" aria-expanded="false"><svg aria-hidden="true"><use href="#i-views"/></svg>視角</button>
+      <button type="button" id="sideToggle" data-sheet="systems" aria-expanded="false"><svg aria-hidden="true"><use href="#i-systems"/></svg>系統</button>
       <button type="button" data-sheet="ground" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16V7h10v9M13 10h4l4 4v2M3 16h2M9.5 16H15M19.5 16H21"/><circle cx="7.2" cy="16.8" r="2"/><circle cx="17.2" cy="16.8" r="2"/></svg>地勤</button>
-      <button type="button" data-sheet="scene" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3.6"/><path d="M12 2.5v1.8M4.5 10h1.8M17.7 10h1.8M6.7 4.7 8 6M17.3 4.7 16 6M3 18h18M7 21h10"/></svg>場景</button>
+      <button type="button" data-sheet="scene" aria-expanded="false"><svg aria-hidden="true"><use href="#i-scene"/></svg>場景</button>
       <button type="button" data-sheet="radio" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.6-2 2.3-5 2.3"/></svg>塔台</button>
       <button type="button" data-sheet="settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>設定</button>
     </nav>
@@ -156,17 +211,22 @@
 
   <section id="manualModal" class="gate" role="dialog" aria-modal="true" aria-labelledby="manualTitle">
     <div class="gate-body">
+      <!-- A picture of the overhead panel as the aircraft is found: battery power off, ground power available. -->
+      <div class="gate-hero" aria-hidden="true"><div class="plate"><span class="korry"><span>BAT 1</span><i data-tone="white"><b><em>OFF</em></b></i></span><span class="korry"><span>BAT 2</span><i data-tone="white"><b><em>OFF</em></b></i></span><span class="korry"><span>EXT PWR</span><i data-tone="green"><b><em>AVAIL</em></b></i></span><span class="korry"><span>GEN 1</span><i><b><em></em></b></i></span></div></div>
       <h1 id="manualTitle" tabindex="-1">坐進 A320neo 機長席</h1>
       <p class="lead">飛機停在松山機場，全機斷電。替它接上電源、請地勤淨空，再把兩具引擎啟動起來。</p>
       <dl class="moves">
-        <div><dt>看四周</dt><dd class="touch">單指拖曳，雙指縮放</dd><dd class="mouse">按住滑鼠拖曳，滾輪縮放</dd></div>
-        <div><dt>按開關</dt><dd class="touch">直接點座艙裡的按鈕，或用「系統」面板</dd><dd class="mouse">直接點座艙裡的按鈕，或用「系統」面板。旋鈕按住 Shift 點擊可反轉</dd></div>
-        <div><dt>走出去</dt><dd>按「看機外」繞著飛機看，點任何部位會說明它是什麼；「地勤」可以叫車、開艙門</dd></div>
-        <div><dt>換場景</dt><dd>切換時間與天氣，也能聽塔台示範</dd></div>
+        <div><svg aria-hidden="true"><use href="#i-views"/></svg><dt>看四周</dt><dd class="touch">單指拖曳，雙指縮放</dd><dd class="mouse">按住滑鼠拖曳，滾輪縮放</dd></div>
+        <div><svg aria-hidden="true"><use href="#i-systems"/></svg><dt>按開關</dt><dd class="touch">點一下按鈕就會動。旋鈕與手柄先點一下，再滑動或按 − ＋；也可用「系統」面板</dd><dd class="mouse">點一下按鈕就會動。旋鈕與手柄先點一下，再拖曳、滾滾輪或按 − ＋；也可用「系統」面板</dd></div>
+        <div><svg aria-hidden="true"><use href="#i-plane"/></svg><dt>走出去</dt><dd>按「看機外」繞著飛機看，點任何部位會說明它是什麼；「地勤」可以叫車、開艙門</dd></div>
+        <div><svg aria-hidden="true"><use href="#i-scene"/></svg><dt>換場景</dt><dd>切換時間與天氣，也能聽塔台示範</dd></div>
       </dl>
       <p class="truth">這是地面展示，不能滑行或飛行，也不是航空訓練教材。引擎可以啟動到慢車，數值為示意；加推力、自動駕駛與飛行管理系統尚未實作。</p>
     </div>
     <div class="gate-foot">
+      <!-- Filled by src/start-screen.mjs when there is a flight to go on with. -->
+      <div id="resumeOffer" class="resume" hidden><strong id="resumeWhen"></strong><p id="resumeWhat"></p></div>
+      <button id="resumeButton" class="solid" type="button" hidden>接著上次</button>
       <button id="enterButton" class="solid" type="button">進入駕駛艙</button>
       <p>首次需下載約 <b id="downloadSize">20</b> MB，建議使用 Wi-Fi。進入後會播放聲音。第一次看機外再下載約 <b id="outsideSize">5</b> MB。</p>
     </div>
@@ -179,7 +239,7 @@
       <p>機外塗裝、地勤人員與車輛由本專案自行製作，不代表任何航空公司。引擎錄音取自 CFM56，不是 neo 的 LEAP-1A。</p>
       <p>介面字型 B612 採 SIL OFL 1.1。地形、語音等其他素材的來源與授權見授權審查文件。</p>
       <p>本專案並非 Airbus、FlightGear 或 FlyByWire 官方產品，也不是經認證的飛行訓練設備。</p>
-      <div class="list"><a href="./docs/LICENSE-REVIEW.zh-TW.md" target="_blank" rel="noopener noreferrer">授權審查文件</a><a href="./LICENSE" target="_blank" rel="noopener noreferrer">GPL-2.0 授權全文</a><a href="./public/assets/a320/NOTICE.txt" target="_blank" rel="noopener noreferrer">駕駛艙模型署名與修改紀錄</a><a href="./public/assets/aircraft/NOTICE.txt" target="_blank" rel="noopener noreferrer">機外模型署名與修改紀錄</a><a href="./public/audio/chatter/NOTICE.txt" target="_blank" rel="noopener noreferrer">真實通話的出處與語音署名</a><a href="./public/assets/a320/flightgear-source.tar.gz">下載對應原始資料</a><a href="https://github.com/waydefu/Airplane-cockpit" target="_blank" rel="noopener noreferrer">專案原始碼</a></div>
+      <div class="list"><a href="./docs/LICENSE-REVIEW.zh-TW.md" target="_blank" rel="noopener noreferrer">授權審查文件</a><a href="./LICENSE" target="_blank" rel="noopener noreferrer">GPL-2.0 授權全文</a><a href="./public/assets/a320/NOTICE.txt" target="_blank" rel="noopener noreferrer">駕駛艙模型署名與修改紀錄</a><a href="./public/assets/aircraft/NOTICE.txt" target="_blank" rel="noopener noreferrer">機外模型署名與修改紀錄</a><a href="./public/audio/chatter/NOTICE.txt" target="_blank" rel="noopener noreferrer">真實通話的出處與語音署名</a><a href="./public/assets/a320/flightgear-source.tar.gz">下載對應原始資料</a><a href="./public/assets/a320/flightgear-audio-source.tar.gz">下載補充音效的原始資料</a><a href="https://github.com/waydefu/Airplane-cockpit" target="_blank" rel="noopener noreferrer">專案原始碼</a></div>
     </div>
     <div class="gate-foot"><button id="closeAbout" class="solid" type="button">返回駕駛艙</button></div>
   </section>

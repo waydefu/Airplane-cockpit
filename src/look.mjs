@@ -1,84 +1,56 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Mouse, touch and wheel for looking around inside the flight deck. The rules are in look-logic.mjs.
-import {turnPose,zoomPose,radiansPerPixel} from "./look-logic.mjs";
-const WHEEL_ZOOM=.0012,LINE_PIXELS=16;
+// Looking around inside the flight deck: turning the head, zooming and gliding on after a flick. The rules are in
+// look-logic.mjs; which finger does it is decided in gesture-logic.mjs and told by pointer.mjs.
+import {dragPose,turnPose,zoomPose,radiansPerPixel,readDirection,levelShare,angleBetween} from "./look-logic.mjs";
+const WHEEL_ZOOM=.0012;
 const GLIDE_DECAY=7,GLIDE_STOP=.02,GLIDE_WINDOW=80; // per second, radians per second, milliseconds
 /**
- * pose: the array of views.mjs, changed in place. onStart() runs before a movement begins, onChange() after each step.
- * isStill(): true when the picture must not glide on after a drag (reduced motion).
+ * pose: the array of views.mjs, changed in place. size(): {width,height} of the picture in CSS pixels. onChange() runs
+ * after each step. isStill(): true when the picture must not glide on after a drag (reduced motion).
  * grab: false = one finger points where to look (drag right, look right); true = the scene is dragged along instead.
  */
-export function createLook({element,pose,onStart,onChange,isStill,grab=false}){
-  const pointers=new Map(); // id -> {x,y}
-  let enabled=true,yawSpeed=0,pitchSpeed=0,lastMove=0,spread=0;
+export function createLook({pose,size,onChange,isStill,grab=false}){
+  let dragging=false,yawSpeed=0,pitchSpeed=0,lastMove=0;
+  const before={},after={}; // reused, so that dragging allocates nothing
   const stop=()=>{yawSpeed=pitchSpeed=0;};
   // Distance of a point from the middle of the picture, which the interface may have shifted (pose 7 and 8).
-  const fromCentre=(clientX,clientY)=>{
-    const box=element.getBoundingClientRect();
-    return [clientX-box.left-box.width/2+pose[7],clientY-box.top-box.height/2+pose[8]];
-  };
-  const middle=()=>{
-    let x=0,y=0;for(const p of pointers.values()){x+=p.x;y+=p.y;}
-    return [x/pointers.size,y/pointers.size];
-  };
-  const fingerSpread=()=>{
-    const [a,b]=pointers.values();
-    return b?Math.hypot(a.x-b.x,a.y-b.y):0;
-  };
-  function down(e){
-    if(!enabled)return;
-    stop();
-    if(!pointers.size)onStart();
-    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});spread=fingerSpread();
-    try{element.setPointerCapture(e.pointerId);}catch{} // the pointer may be gone already
-  }
-  function move(e){
-    const p=pointers.get(e.pointerId);
-    if(!p||!enabled)return;
-    const [oldX,oldY]=middle();p.x=e.clientX;p.y=e.clientY;const [x,y]=middle();
-    // Two fingers only zoom when one finger points: a turn against the fingers would pull the zoomed part away from them.
-    const way=grab?-1:pointers.size>1?0:1;
-    const scale=way*radiansPerPixel(pose[6],element.clientHeight),yaw=(x-oldX)*scale,pitch=-(y-oldY)*scale;
-    turnPose(pose,yaw,pitch);
-    const now=fingerSpread();
-    if(now>0&&spread>0){zoomPose(pose,now/spread,...fromCentre(x,y),element.clientHeight);stop();}
-    else{
-      const seconds=Math.max(.004,(e.timeStamp-lastMove)/1000),share=seconds<.1?.5:1;
-      yawSpeed+=(yaw/seconds-yawSpeed)*share;pitchSpeed+=(pitch/seconds-pitchSpeed)*share;
-    }
-    spread=now;lastMove=e.timeStamp;onChange();
-  }
-  function up(e){
-    if(!pointers.delete(e.pointerId))return;
-    spread=fingerSpread();
-    if(pointers.size||isStill()||e.timeStamp-lastMove>GLIDE_WINDOW)stop();
-  }
-  function wheel(e){
-    e.preventDefault();
-    if(!enabled)return;
-    stop();onStart();
-    const pixels=e.deltaY*(e.deltaMode===1?LINE_PIXELS:e.deltaMode===2?element.clientHeight:1);
-    // Touchpads report a pinch as small wheel steps with Ctrl held.
-    zoomPose(pose,Math.exp(-pixels*WHEEL_ZOOM*(e.ctrlKey?8:1)),...fromCentre(e.clientX,e.clientY),element.clientHeight);
-    onChange();
-  }
-  const noMenu=e=>e.preventDefault();
-  const listeners=[["pointerdown",down],["pointermove",move],["pointerup",up],["pointercancel",up],["lostpointercapture",up],
-    ["wheel",wheel,{passive:false}],["contextmenu",noMenu]];
-  for(const [type,handler,options] of listeners)element.addEventListener(type,handler,options);
+  const zoomAt=(factor,x,y)=>{const {width,height}=size();zoomPose(pose,factor,x-width/2+pose[7],y-height/2+pose[8],height);};
   return {
     stop,
-    get enabled(){return enabled;},
-    set enabled(on){enabled=on;if(!on){stop();pointers.clear();}},
+    /** The picture glides this fast, in CSS pixels a second. */
+    get speed(){
+      if(!yawSpeed&&!pitchSpeed)return 0;
+      return Math.hypot(yawSpeed*levelShare(readDirection(pose,before).pitch),pitchSpeed)/radiansPerPixel(pose[6],size().height);
+    },
     set grab(on){grab=!!on;stop();},
+    /** A finger starts to look around; time in milliseconds, as for the next two. */
+    begin(time){stop();dragging=true;lastMove=time;},
+    /** It moved by so many CSS pixels. */
+    drag(dx,dy,time){
+      const way=grab?-1:1;
+      readDirection(pose,before);dragPose(pose,way*dx,way*dy,size().height);readDirection(pose,after);
+      const seconds=Math.max(.004,(time-lastMove)/1000),share=seconds<.1?.5:1;
+      yawSpeed+=(angleBetween(before.yaw,after.yaw)/seconds-yawSpeed)*share; // as far as the head really turned
+      pitchSpeed+=((after.pitch-before.pitch)/seconds-pitchSpeed)*share;
+      lastMove=time;onChange();
+    },
+    /** The finger is gone. mayGlide: it was lifted, not lost. */
+    end(time,mayGlide){dragging=false;if(!mayGlide||isStill()||time-lastMove>GLIDE_WINDOW)stop();},
+    /** Two fingers: their middle moved by dx, dy to x, y and they spread by the factor. */
+    pinch(dx,dy,factor,x,y){
+      // They only zoom when one finger points: a turn against the fingers would pull the zoomed part away from them.
+      if(grab)dragPose(pose,-dx,-dy,size().height);
+      zoomAt(factor,x,y);stop();onChange();
+    },
+    /** Mouse wheel over (x, y), in pixels. */
+    wheel(pixels,x,y){stop();zoomAt(Math.exp(-pixels*WHEEL_ZOOM),x,y);onChange();},
     /** Lets the picture glide on after a flick. Call once per frame with seconds. */
     update(dt){
-      if(pointers.size||(!yawSpeed&&!pitchSpeed))return;
+      if(dragging||(!yawSpeed&&!pitchSpeed))return;
       turnPose(pose,yawSpeed*dt,pitchSpeed*dt);
       const keep=Math.exp(-GLIDE_DECAY*dt);yawSpeed*=keep;pitchSpeed*=keep;
       if(Math.hypot(yawSpeed,pitchSpeed)<GLIDE_STOP)stop();
       onChange();
-    },
-    dispose(){for(const [type,handler,options] of listeners)element.removeEventListener(type,handler,options);pointers.clear();}
+    }
   };
 }

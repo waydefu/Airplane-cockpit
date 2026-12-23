@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The strip of the guide, readable whatever else is open: the step, what to press and where, why, and what is being
+// waited for. Folded it is a small chip. The texts come from guide.mjs and coach-logic.mjs.
+import {END,achieved,doneText,isHere,phrases,whereTexts} from "./coach-logic.mjs";
+import {qs} from "./ui.mjs";
+const DONE_MS=1100; // how long the tick stays before the next step is shown
+const put=(id,text)=>{const el=qs(id);if(el.textContent!==text)el.textContent=text;};
+/** The same, but a line breaks between two phrases rather than inside a word. */
+function putPhrases(id,text){
+  const el=qs(id);if(el.textContent===text)return;
+  el.replaceChildren(...phrases(text).map(words=>{const span=document.createElement("span");span.textContent=words;return span;}));
+}
+
+/**
+ * onGo(): shows where the present step is done. onList(): the list of all steps. onFold(folded): to be remembered.
+ * onNext(): the next step is on show. onEnd(look): put away after the last step; look: the user wants to see the wing.
+ */
+export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
+  const box=qs("coach"),deck=qs("simulator");
+  let step=null,panel={page:null},done=null,ending=false,timer=0;
+  function render(){
+    const shown=done||step||(ending?END:null),ended=shown===END,asks=!!step&&!step.waiting&&!done; // asks: there is something to press
+    box.hidden=!shown;
+    if(!shown)return;
+    const waits=!!step?.waiting&&!done; // is-told: the answer to the last action says what the strip says anyway
+    for(const [name,on] of Object.entries({"is-done":!!done||ended,"is-here":asks&&isHere(step,panel),"is-waiting":waits,"is-folded":folded&&!ended,
+      "is-told":qs("coachSaid").textContent===shown.text}))box.classList.toggle(name,on);
+    put("coachCount",shown.index+1+"/"+shown.total);
+    qs("coachCount").setAttribute("aria-label",`第 ${shown.index+1} 步，共 ${shown.total} 步，`+(folded&&!ended?"展開引導":"查看全部步驟"));
+    qs("coachFold").setAttribute("aria-label",ended?"結束引導":"收起引導");
+    putPhrases("coachText",done?doneText(done):shown.text);
+    // A percentage that changes several times a second is not read aloud.
+    qs("coachWords").setAttribute("aria-live",waits?"off":"polite");
+    qs("coachWhere").hidden=!asks;
+    if(asks){const {verb,goal,place}=whereTexts(step,panel);put("coachVerb",verb);put("coachLabel",step.label);put("coachGoal",goal);put("coachPlace",place);}
+    put("coachWhy",done?"":waits?"接著："+step.label+(step.goal&&" 到 "+step.goal):shown.why);
+    qs("coachBar").hidden=!waits||step.share===null;
+    qs("coachBar").firstElementChild.style.transform="scaleX("+Math.min(1,Math.max(0,step?.share||0)).toFixed(3)+")";
+    put("coachGo",ended?"看機翼":"帶我去");qs("coachGo").disabled=!asks&&!ended;
+  }
+  const fold=on=>{folded=on;onFold(on);render();(on?qs("coachCount"):qs("coachFold")).focus({preventScroll:true});};
+  const isEnd=()=>ending&&!done&&!step,go=()=>isEnd()?onEnd(true):onGo();
+  qs("coachGo").addEventListener("click",go);
+  qs("coachWords").addEventListener("click",()=>{if(!qs("coachGo").disabled)go();});
+  qs("coachCount").addEventListener("click",()=>box.classList.contains("is-folded")?fold(false):onList());
+  qs("coachFold").addEventListener("click",()=>isEnd()?onEnd(false):fold(true));
+  // What lies above the strip, the loading notes for example, keeps clear of it.
+  new ResizeObserver(()=>deck.style.setProperty("--coach",box.offsetHeight?box.offsetHeight+10+"px":"0px")).observe(box);
+  return {
+    /** Where the strip covers the page, or null. */
+    box:()=>box.offsetHeight?box.getBoundingClientRect():null,
+    /**
+     * next: from nextStep(), or null after the last one; then `end` says whether that is still to be told. now: {page,
+     * tab, part} of the open panel. pressed: what the user has just touched.
+     */
+    update(next,now,pressed,end){
+      panel=now;ending=end;
+      if(achieved(step,next,pressed)){
+        done=step;clearTimeout(timer);timer=setTimeout(()=>{done=null;render();onNext();},DONE_MS);
+      }
+      step=next;render();
+    },
+    /** The guide was switched off or starts again: nothing to confirm. */
+    clear(){clearTimeout(timer);step=done=null;ending=false;render();}
+  };
+}

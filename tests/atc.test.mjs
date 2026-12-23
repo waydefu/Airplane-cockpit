@@ -77,6 +77,14 @@ assert.equal(atc.playing,null);
 assert.equal(log.unlocks,0);
 }
 });
+test("the mixer is told of every spoken line, and of a stop",async()=>{
+const {atc,audio,log,advance}=bench(),told=[];audio.speech=seconds=>told.push(seconds);
+atc.start("radio-check");await advance();
+assert.equal(told.at(-1),0);const lines=told.filter(s=>s>0);assert.equal(lines.length,3);
+["radio-check-1","radio-check-2","radio-check-3"].forEach((id,i)=>assert.ok(Math.abs(lines[i]-manifest.clips[id].duration)<.1,id));
+told.length=0;atc.start("radio-check");await advance(1);assert.equal(told.length,1);atc.stop();assert.equal(told.at(-1),0);
+audio.speech=()=>{throw new Error("x");};atc.start("radio-check");await advance(1);assert.doesNotThrow(()=>atc.stop());assert.equal(log.ends.length,3);
+});
 test("only the current and the next clip are fetched",async()=>{
 const {atc,log,advance}=bench();
 atc.start("clearance");await advance(.01);

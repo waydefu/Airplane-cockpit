@@ -71,6 +71,7 @@ jobs:
           SMOKE_SHARD: ${{ matrix.shard }}
         run: node tests/browser-controls.mjs
   # From the cold aircraft to two running engines and back, with the usual mistakes; and the views from outside.
+  # browser-keep: the page closed and opened again, the "back" button and the screen lock.
   story:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -78,7 +79,16 @@ jobs:
       fail-fast: false
       matrix:
         layout: [desktop, phone]
-        test: [browser-story, browser-outside, browser-chatter, browser-screens]
+        test: [browser-story, browser-outside, browser-chatter, browser-screens, browser-keep, browser-lean]
+        include:
+          # Across, every control in 26 pictures alone takes eleven minutes: in halves, and the rest beside them.
+          - {layout: landscape, test: browser-hands, parts: taps, shard: 1/2}
+          - {layout: landscape, test: browser-hands, parts: taps, shard: 2/2}
+          - {layout: landscape, test: browser-hands, parts: "around,ring,crowded,bar,hidden,still"}
+          - {layout: phone, test: browser-hands}
+          - {layout: desktop, test: browser-hands}
+          - {layout: phone, test: browser-touch} # has its own phones, upright and on their side
+          - {layout: desktop, test: browser-sound} # numbers only, the same in every layout
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -94,4 +104,8 @@ jobs:
       - name: Play the test in the browser
         env:
           SMOKE_LAYOUT: ${{ matrix.layout }}
-        run: node tests/${{ matrix.test }}.mjs
+          SMOKE_SHARD: ${{ matrix.shard || '1/1' }}
+          PARTS: ${{ matrix.parts }}
+        run: |
+          if [ -n "$PARTS" ]; then export SMOKE_PARTS="$PARTS"; fi # without it: all parts
+          node tests/${{ matrix.test }}.mjs

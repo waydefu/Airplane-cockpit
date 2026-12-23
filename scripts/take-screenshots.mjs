@@ -3,6 +3,7 @@
 // Remakes docs/images from the running website: start the static server first, then
 //   SMOKE_URL=http://127.0.0.1:8000/ node scripts/take-screenshots.mjs [desktop|night|tablet|phone ...]
 // Needs Playwright like the browser tests. Software rendering is enough for pictures, it says nothing about speed.
+// `share` remakes the preview of shared links in public/share.
 import {fileURLToPath} from "node:url";
 import {browser,LAYOUTS,enter,expectReady,sheet,system,skip,controlIn} from "../tests/browser-kit.mjs";
 
@@ -33,7 +34,16 @@ async function startEngines(page){
   await press(page,"eng","eng_mode",2);await press(page,"eng","Rcutoff");await skip(page,80);
   await press(page,"eng","Lcutoff");await skip(page,80);await press(page,"eng","eng_mode",1);
 }
+/** The picture that other sites show for a link to the page; index.html names it. */
+async function share(){
+  const page=await enter({viewport:{width:1200,height:630},deviceScaleFactor:1.6,reducedMotion:"reduce"},{tier:"high"});await expectReady(page);
+  await power(page);await sheet(page,"scene");await page.locator('[data-time="18.6"]').click();
+  await go(page,"captain");await close(page);
+  await page.addStyleTag({content:".deck>:not(canvas){visibility:hidden}"});
+  await page.waitForTimeout(6000);await page.screenshot({path:fileURLToPath(new URL("../public/share/preview.jpg",import.meta.url)),type:"jpeg",quality:78,scale:"css"});await page.close();
+}
 const sets={
+  share,
   async desktop(){
     const page=await enter(sharp("desktop"),{tier:"high"});await expectReady(page);
     await shoot(page,"captain-cold");await power(page);

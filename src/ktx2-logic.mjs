@@ -47,6 +47,12 @@ export function cutLevels(bytes,drop,end){
   }
   return out;
 }
+/** A complete picture file without the mipmaps whose longer side has more than `side` pixels. */
+export function cutTo(bytes,side){
+  const levels=readLevels(bytes,bytes.length),v=view(bytes),full=Math.max(v.getUint32(WIDTH,true),v.getUint32(HEIGHT,true));
+  let drop=0;while(drop<levels.length-1&&full>>drop>side)drop++;
+  return cutLevels(bytes,drop,levels[drop].offset+levels[drop].size);
+}
 
 // ---- the pictures inside a GLB
 const GLB=0x46546c67,JSON_CHUNK=0x4e4f534a,BIN_CHUNK=0x004e4942;
@@ -74,6 +80,11 @@ export function glbLayout(bytes){
   const packed=views[json.extensions?.[PACKED]?.bufferView];
   return images.some(i=>i.from<bin+geometryEnd)?null:{json,bin,geometryEnd:bin+geometryEnd,images,
     packed:packed&&{from:bin+packed.byteOffset,length:packed.byteLength}};
+}
+/** Where each picture lies in a GLB file with KTX2 pictures anywhere: [{from, length}] by image index. */
+export function glbPictures(bytes){
+  const end=glbJsonEnd(bytes),json=JSON.parse(new TextDecoder().decode(bytes.subarray(20,end)));
+  return (json.images||[]).map(({bufferView})=>{const {byteOffset=0,byteLength}=json.bufferViews[bufferView];return {from:end+8+byteOffset,length:byteLength};});
 }
 /** Puts unpacked geometry (see model-pack-logic.mjs) and picture files (by image index) together to an ordinary GLB file. */
 export function composeGlb({json,length,write},pictures){

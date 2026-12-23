@@ -3,7 +3,10 @@ import * as THREE from "three";
 import {writePose} from "./views.mjs";
 import {isOutside} from "./views-outside.mjs";
 import {createViewerCamera} from "./viewer-camera.mjs";
-import {displayKind,getName,createPicker,createTapDetector,PICK_RADIUS} from "./interaction.mjs";
+import {displayKind,getName,createPicker} from "./interaction.mjs";
+import {createPointer} from "./pointer.mjs";
+import {createMarkers} from "./markers.mjs";
+import {createPlaces} from "./aim-logic.mjs";
 import {createDisplaySet} from "./displays.mjs";
 import {createScreens} from "./viewer-screens.mjs";
 import {createEnvironment} from "./environment.mjs";
@@ -15,25 +18,34 @@ import {TIERS,detectTier,pixelRatio,createFrameLimiter,createGovernor,createBenc
 import {readList} from "./download.mjs";
 import {createCockpitLight} from "./viewer-light.mjs";
 import {createOutsideStage} from "./viewer-outside.mjs";
+import {createBackdrop} from "./viewer-backdrop.mjs";
+import {createOutlook} from "./outlook-logic.mjs";
+import {dropUploaded,isReleased,setAnisotropy,shapesOnGpu} from "./gpu-only.mjs";
+import {picturesOf} from "./picture-levels.mjs";
 const OPAQUE_LAYER=0,GLASS_LAYER=1;
 const REPORT_MS=500;
+const WELCOME_MS=2500; // how long the first picture shows what can be operated
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+const BACKGROUND=0x091820;
 /**
  * getView(): the inside view to start with. onPlace("inside" | "outside", view) reports a cut between the two, and every
  * outside view that has been reached. progress: see progress-logic.mjs; every download reports there, and a part that
  * failed says why and how to try again. importOutside(): fetches and imports outside.mjs, see code.mjs. onPart(part |
  * null): an outside part was tapped, {name, text, door?}. onScreen(what): a tablet was touched, see viewer-screens.mjs.
- * askView(id): the user wants that outside view once more, after a failure. onRestored(): the graphics context is back,
- * and the view is inside. settings (all optional): {tier, time, weather, haptic, lookGrab, lighting:{panel,flood},
- * transitions:false}
+ * onGrip: {select, turn, tag, closer, moved, resized}, what the finger does to a selected control: see pointer.mjs, and
+ * onCloser and onMoved of viewer-camera.mjs; resized() when the picture has another width. askView(id): the user wants that outside view once
+ * more, after a failure. onRestored(gone): the graphics context is back, and the view is inside. gone: what was on the GPU
+ * has no copy in the page (gpu-only.mjs) or loading was cut short, so that only a new viewer helps. settings (all optional):
+ * {tier, time, weather, haptic, lookGrab, lighting:{panel,flood}, transitions:false, marksSeen: true to start without
+ * showing what can be operated}
  */
-export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,onScreen,askView,onRestored,settings={}}){
+export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,onScreen,onGrip,askView,onRestored,settings={}}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   const gl=renderer.getContext();
   renderer.autoClear=false;renderer.info.autoReset=false;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
-  renderer.setClearColor(0x091820);
+  renderer.setClearColor(BACKGROUND);
   const mobile=navigator.userAgentData?.mobile??/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
   const gpuInfo=gl.getExtension("WEBGL_debug_renderer_info");
   const gpuString=String(gl.getParameter(gpuInfo?gpuInfo.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||"");
@@ -42,12 +54,12 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
 
   const scene=new THREE.Scene();
   scene.matrixWorldAutoUpdate=false; // updated once per frame below instead of once per pass
-  const light=createCockpitLight({scene,layers:[OPAQUE_LAYER,GLASS_LAYER]});
+  const light=createCockpitLight({scene,layers:[OPAQUE_LAYER,GLASS_LAYER]}),backdrop=createBackdrop(scene);
   const camera=new THREE.PerspectiveCamera(76,1,.015,12);
   const outsideCamera=new THREE.PerspectiveCamera(76,1,1,60000);
 
   let model=null,glass=false,ready=false,disposed=false,raf=0,contextLost=false,dirty=true,sizeChanged=true;
-  let environment=null,feedback=null,surfaces=null,picker=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
+  let environment=null,feedback=null,surfaces=null,picker=null,markers=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
   let time=settings.time,weather=settings.weather,haptics=settings.haptic,lighting=settings.lighting;
   let displays=null,screens=null,viewTurn=0;
   const abort=new AbortController(),resources=new Set();
@@ -56,16 +68,20 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   // --- camera -------------------------------------------------------------------------------------------------
   const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const cameras=createViewerCamera({canvas,near:camera,far:outsideCamera,grab:!!settings.lookGrab,
-    mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate});
+    mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate,onCloser:onGrip.closer,onMoved:onGrip.moved});
   function goInside(){
     if(!stage.active)return;
-    stage.setActive(false);updateDisplays();dirty=true;onPlace?.("inside");
+    stage.setActive(false);textures.levels.go("inside");updateDisplays();dirty=true;onPlace?.("inside");
   }
-  /** Inside views change at once. For an outside view a promise tells whether it was reached: the first one has to load. */
-  function setView(id,{instant=false}={}){
+  /**
+   * Inside views change at once; closer: see showInside() of viewer-camera.mjs. For an outside view a promise tells
+   * whether it was reached: the first one has to load.
+   */
+  function setView(id,{instant=false,closer=null}={}){
     const turn=++viewTurn;
+    pointer.leave();
     if(isOutside(id))return showOutside(id,turn);
-    goInside();cameras.showInside(id,{instant});
+    goInside();cameras.showInside(id,{instant,closer});
     return true;
   }
   /** turn: tells whether the user has chosen another view while this one was loading, or before it was tried again. */
@@ -76,25 +92,36 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const again=automatic=>automatic||turn!==viewTurn?stage.prepare(environment,again).catch(()=>{}):askView(id);
     await stage.prepare(environment,again);
     if(turn!==viewTurn||disposed||contextLost)return false;
-    cameras.showOutside(id);stage.setActive(true);dirty=true;onPlace?.("outside",id);
+    pointer.leave();cameras.showOutside(id);stage.setActive(true);textures.levels.go("outside");dirty=true;onPlace?.("outside",id);
     return true;
   }
   const stage=createOutsideStage({renderer,camera:outsideCamera,compile,importOutside,getState,progress,
     getOptions:()=>({tier,ambientMotion:!reducedMotion.matches,pictures:textures})});
   const motionChanged=()=>{stage.setAmbientMotion(!reducedMotion.matches);call(environment,"setAmbientMotion",!reducedMotion.matches);};
   reducedMotion.addEventListener("change",motionChanged);
+  const pointer=createPointer({canvas,cameras,getState,isUsable:()=>ready&&!contextLost&&!benchmark,isOutside:()=>stage.active,
+    tapOutside:(x,y)=>onPart?.(stage.pick(x/width*2-1,1-y/height*2)),on:{act,notify,part:touchPart,...onGrip}});
   setView("captain",{instant:true});
+
+  // What of the outside can be in the picture. From the cockpit it is left out when no window is.
+  const outlook=createOutlook(),toPicture=new THREE.Matrix4();
+  function lookOut(){
+    const slope=Math.tan(outsideCamera.fov*Math.PI/360),across=slope*outsideCamera.aspect;
+    outsideCamera.updateMatrixWorld();toPicture.multiplyMatrices(outsideCamera.projectionMatrix,outsideCamera.matrixWorldInverse);
+    return outlook.look(toPicture.elements,outsideCamera.position,canvas.height/2/slope*(1+across*across),!stage.active); // most at the edge
+  }
 
   // --- drawing buffer -----------------------------------------------------------------------------------------
   const limiter=createFrameLimiter();
   let governor=createGovernor({tier});
   // Only ever called right before a frame is drawn in the same task, so a resized (cleared) buffer is never shown.
   function applySize(){
-    sizeChanged=false;dirty=true;
+    sizeChanged=false;dirty=true;const before=width;
     width=canvas.clientWidth||innerWidth;height=canvas.clientHeight||innerHeight;
     renderer.setPixelRatio(pixelRatio({tier,devicePixelRatio:window.devicePixelRatio,width,height,scale}));
     renderer.setSize(width,height,false);
     cameras.resize(width,height);
+    if(ready&&width!==before)onGrip.resized?.(); // on a turned phone the bar lies elsewhere
   }
   const resize=()=>{sizeChanged=true;};
   const observer=new ResizeObserver(resize);observer.observe(canvas);
@@ -108,38 +135,31 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
 
   // --- pointer ------------------------------------------------------------------------------------------------
-  const taps=createTapDetector(canvas,{
-    // The press already asks the GPU what is there; by the time of the release the answer is ready.
-    onDown({x,y,width,height},pointerType){
-      if(!picker||contextLost||benchmark)return null;
-      cameras.finish();
-      if(!stage.active)picker.begin(camera,x,y,width,height,PICK_RADIUS[pointerType]||PICK_RADIUS.mouse);
-      return stage.active?"outside":"inside";
-    },
-    onTap({x,y,width,height},pressedIn,shiftKey){
-      if(!picker||contextLost||pressedIn!==(stage.active?"outside":"inside"))return;
-      if(stage.active){onPart?.(stage.pick(x/width*2-1,1-y/height*2));return;}
-      const hit=picker.end();
-      if(!hit)return;
-      if(hit.control)act(hit.control,shiftKey?-1:1); // act() reports back through press() and updateDisplays()
-      else touchPart(hit.name,x,y);
-    }
-  });
+  /** Everything a finger needs once the model is there. The rings are part of the last pass, over the window glass. */
+  function startPointer(meta){
+    const places=createPlaces(meta),view={pose:cameras.pose,size:{width,height},ratio:1};
+    markers=createMarkers({scene,layer:GLASS_LAYER,places,getState,onChange:invalidate,isStill:()=>reducedMotion.matches,
+      getView:()=>{view.size.width=width;view.size.height=height;view.ratio=renderer.getPixelRatio();return view;}});
+    pointer.start({places,markers,picker:{begin:(x,y,radius)=>picker.begin(camera,x,y,width,height,radius),end:()=>picker.end()},
+      feel:{hold:(id,on)=>{call(feedback,"hold",id,on);dirty=true;},selected:()=>call(feedback,"selected")}});
+  }
 
   // --- lifecycle ----------------------------------------------------------------------------------------------
   const lost=e=>{
-    e.preventDefault();contextLost=true;picker?.contextLost();
+    e.preventDefault();contextLost=true;pointer.leave();picker?.contextLost();
     loadState("error","GPU 渲染中斷，請等待恢復或重新載入");
     if(stage.active)setView(getView(),{instant:true});
     stage.reset();
   };
   const restored=()=>{
+    if(isReleased()||!ready){onRestored?.(true);return;} // nothing is drawn here any more
     contextLost=false;sizeChanged=true;restartClock();
-    if(ready){updateDisplays();loadState("ready","A320 駕駛艙已恢復");onRestored?.();}
+    updateDisplays();loadState("ready","A320 駕駛艙已恢復");onRestored?.(false);
   };
   canvas.addEventListener("webglcontextlost",lost);
   canvas.addEventListener("webglcontextrestored",restored);
-  document.addEventListener("visibilitychange",restartClock);
+  const shown=()=>{restartClock();if(ready)updateDisplays();};
+  document.addEventListener("visibilitychange",shown);
 
   // A part that throws must not take the cockpit with it. What went wrong is listed under diagnostics.
   const complained=new Set();
@@ -147,9 +167,9 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     if(complained.has(what))return;
     complained.add(what);progress.problem(what,error);console.warn("[viewer] "+what+": "+(error?.message||error));
   }
-  function call(target,method,a,b){
+  function call(target,method,a,b,c){
     if(!target||typeof target[method]!=="function")return undefined;
-    try{return target[method](a,b);}catch(error){complain(method,error);return undefined;}
+    try{return target[method](a,b,c);}catch(error){complain(method,error);return undefined;}
   }
 
   // --- interior light -----------------------------------------------------------------------------------------
@@ -157,7 +177,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const l=call(environment,"getInteriorLight");
     if(!l)return;
     light.apply(l);
-    if(night!==!!l.isNight){night=!!l.isNight;call(feedback,"setNight",night);}
+    if(night!==!!l.isNight){night=!!l.isNight;backdrop.setNight(night);call(feedback,"setNight",night);}
     lightSurfaces(l);
   }
   function lightSurfaces(l=call(environment,"getInteriorLight")){
@@ -178,8 +198,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   function draw(){
     renderer.info.reset();
     for(const p of Object.values(stats.passes))p.calls=p.triangles=0;
-    renderer.clear();
-    if(stage.active)pass("outside",stage.scene,outsideCamera,0,1);else drawInside();
+    lookOut();renderer.setClearColor(outlook.open?BACKGROUND:backdrop.colour);renderer.clear();
+    if(stage.active){pass("outside",stage.scene,outsideCamera,0,1);call(environment,"drawn");}else drawInside();
     gl.depthRange(0,1);
     const info=renderer.info;
     stats.drawCalls=info.render.calls;stats.triangles=info.render.triangles;
@@ -192,12 +212,12 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     // covers is rejected before shading, 3. window glass and other blended parts on top.
     camera.layers.set(OPAQUE_LAYER);
     pass("cockpit",scene,camera,0,.1);
-    if(environment?.scene){
+    if(environment?.scene&&outlook.open){
       if(environment.scene.background)environment.scene.background=null; // would erase the cockpit
-      try{pass("environment",environment.scene,outsideCamera,.1,1);}
+      try{pass("environment",environment.scene,outsideCamera,.1,1);environment.drawn();}
       catch(error){complain("environment render",error);environment=null;}
     }
-    if(glass){camera.layers.set(GLASS_LAYER);pass("glass",scene,camera,0,.1);}
+    if(glass||markers?.visible){camera.layers.set(GLASS_LAYER);pass("glass",scene,camera,0,.1);}
   }
   function report(now){
     // null while nothing is moving: no frames are drawn then, which is not the same as 0 fps.
@@ -213,12 +233,14 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const began=performance.now();
     const dt=previousFrame?Math.min(.1,(now-previousFrame)/1000):0;previousFrame=now;
     if(sizeChanged)applySize();
-    if(benchmark){if(!benchmark.move(now))benchmark.finish();}else cameras.update(now,dt);
-    if(call(environment,"update",dt,outsideCamera)){dirty=true;applyInteriorLight();}
-    if(stage.active){if(stage.update(dt,cameras.target))dirty=true;}
+    if(benchmark){dirty=true;if(!benchmark.move(now))benchmark.finish();}else cameras.update(now,dt); // the test never pauses
+    lookOut();
+    if(call(environment,"update",dt,outsideCamera,outlook)){dirty=true;applyInteriorLight();}
+    if(stage.active){if(stage.update(dt,cameras.target,outlook))dirty=true;}
     else{
       if(now-lastDisplays>=REPORT_MS){lastDisplays=now;paintDisplays();} // some pages change with time
       if(call(feedback,"update",dt))dirty=true;
+      markers.update(now);
       if(call(surfaces,"update"))dirty=true; // now and then redraws its sun map, so it must run outside draw()
     }
     if(!dirty){
@@ -258,16 +280,23 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     try{if(displays.update(state))dirty=true;}catch(error){complain("displays",error);}
     if(call(screens,"update",state))dirty=true;
   }
-  /** A tap on something that is no control, at x, y in CSS pixels: a small window tells its reading, a tablet is operated. */
+  /**
+   * A tap on something that is no control, at x, y in CSS pixels. True: a tablet has taken it, and nothing else may
+   * follow. Otherwise what there is to say about the part, for example the reading of a small window, or "".
+   */
   function touchPart(name,x,y){
     const touched=screens?.tap(camera,x/width*2-1,1-y/height*2,name,displayState());
-    if(touched&&!touched.say)onScreen?.(touched);else notify(touched?.say||name+" · 此部件僅供檢視（尚未接入控制功能）");
+    if(!touched||touched.say)return touched?.say||"";
+    if(!touched.missed)onScreen?.(touched);
+    return true;
   }
   /** Call after every change of the state. Asks for a new picture only if something visible changed. */
   function updateDisplays(){
+    if(document.hidden&&ready)return; // done when the page is looked at again
     if(stage.active){stage.setState();return;} // the flight deck is brought up to date when the user comes back in
     paintDisplays();
     if(call(feedback,"sync",getState())){lightSurfaces();dirty=true;}
+    markers?.refresh();
   }
   function tuneTextures(){
     const wanted=Math.min(renderer.capabilities.getMaxAnisotropy(),TIERS[tier].anisotropy);
@@ -275,7 +304,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       for(const m of [].concat(o.material||[]))for(const v of Object.values(m)){
         if(!v?.isTexture)continue;
         resources.add(v);
-        if(v.anisotropy!==wanted&&!v.isCanvasTexture){v.anisotropy=wanted;if(v.version>0)v.needsUpdate=true;}
+        if(!v.isCanvasTexture)setAnisotropy(renderer,v,wanted);
       }
     });
     dirty=true;
@@ -295,13 +324,12 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     dirty=true;
   }
   /** The large pictures of the cockpit, after a start with small ones. */
-  async function sharpenCockpit(sharpen,texturesOf){
-    const once={sharpen:async(list,bytes)=>{await textures.sharpen(list,bytes);dirty=true;}};
-    try{if(!await sharpen(once,texturesOf)&&!disposed)progress.offer("sharp");}
+  async function sharpenCockpit(sharpen,texturesOf,onSharp){
+    try{if(await sharpen(textures,texturesOf))onSharp();else if(!disposed)progress.offer("sharp");}
     catch(error){
       if(disposed)return;
       if(error.damaged)progress.offer("sharp","有新版本");
-      else progress.fail("sharp",error,()=>sharpenCockpit(sharpen,texturesOf));
+      else progress.fail("sharp",error,()=>sharpenCockpit(sharpen,texturesOf,onSharp));
     }
   }
   function startFeedback(meta){
@@ -337,13 +365,16 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
   async function load(){
     const base=new URL("./public/assets/a320/",document.baseURI),signal=abort.signal;
-    textures=createTextures({renderer,workers:TIERS[tier].decodeWorkers});
+    const sharp=place=>place==="inside"?"sharp":"outside-sharp";
+    textures=createTextures({renderer,workers:TIERS[tier].decodeWorkers,onChange:invalidate,
+      onFail:(place,error,again)=>progress.fail(sharp(place),error,again),onDone:place=>progress.done(sharp(place))});
     startEnvironment();
     // Fails here if the decoder is unreachable: the model loader would only warn and show an untextured cockpit.
     const [meta]=await Promise.all([readList(new URL("cockpit.opt.json",base),signal),textures.ready()]);
     if(!Number.isSafeInteger(meta.bytes)||!Array.isArray(meta.parts)||!meta.parts.length)throw new Error("控制器清單無效");
     const surfacesLoading=loadSurfaces({renderer,getTier:()=>tier,base,modelHash:meta.sha256,signal,progress}).then(made=>{surfaces=made;});
-    const {model:gltf,sharpen}=await loadCockpitModel(new URL("cockpit.opt.glb",base),meta,{signal,progress,build:(buffer,checked)=>buildModel(buffer,base,checked)});
+    const file={url:new URL("cockpit.opt.glb",base),bytes:meta.bytes,sha256:meta.sha256,what:"座艙模型"};
+    const {model:gltf,sharpen}=await loadCockpitModel(file.url,meta,{signal,progress,build:(buffer,checked)=>buildModel(buffer,base,checked)});
     if(disposed)return;
     model=gltf.scene;
     displays=createDisplaySet({anisotropy:TIERS[tier].anisotropy});
@@ -360,9 +391,10 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     await surfacesLoading;if(disposed)return;
     call(surfaces,"apply",model,{maxAnisotropy:renderer.capabilities.getMaxAnisotropy()});
     startFeedback(meta);
+    startPointer(meta);
     sortLayers();scene.add(model);scene.updateMatrixWorld(true);
-    tuneTextures();updateDisplays();lightSurfaces();
-    setView(getView(),{instant:true});applySize();
+    shapesOnGpu(model);tuneTextures();updateDisplays();lightSurfaces();
+    applySize();setView(getView(),{instant:true}); // in this order: a tablet is framed for the proportions of the picture
     // Spread texture uploads and shader compilation over many short tasks instead of one long freeze.
     let since=performance.now();
     for(const texture of resources){
@@ -370,6 +402,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       renderer.initTexture(texture);
       if(performance.now()-since>12){await pause();since=performance.now();if(disposed)return;}
     }
+    const pictures=[...resources].filter(r=>r.isTexture);dropUploaded(pictures);
     camera.layers.enable(GLASS_LAYER);
     await compile(scene,camera);
     // A driver that rejects one of the surface shaders would leave the flight deck invisible: step back to simpler ones.
@@ -377,13 +410,14 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     if(environment?.scene)await compile(environment.scene,outsideCamera);
     if(disposed||contextLost)return;
     picker.prepare(camera,width,height);
-    call(surfaces,"update");draw();ready=true;restartClock();
+    call(surfaces,"update");draw();ready=true;restartClock();if(!settings.marksSeen)markers.showAll(WELCOME_MS);
     canvas.dataset.surfaces=surfaces?.info.shading||"none"; // for the browser smoke test
-    const now=performance.now();report(now);
+    report(0); // and again with the first picture of the frame loop
     loadState("ready","A320 駕駛艙載入完成 · 可點擊控制器，或開啟控制面板操作");
     // The rest arrives afterwards and never blocks the cockpit.
     void environment?.load(signal);
-    if(sharpen)void sharpenCockpit(sharpen,imageTextures(gltf));
+    const entries=picturesOf(gltf,pictures),onSharp=()=>textures.levels.add("inside",file,entries);
+    if(sharpen)void sharpenCockpit(sharpen,imageTextures(gltf),onSharp);else onSharp();
   }
 
   // --- benchmark ----------------------------------------------------------------------------------------------
@@ -392,6 +426,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   function runBenchmark(seconds=20){
     if(!ready)return Promise.reject(new Error("模型尚未載入，無法測試"));
     if(benchmark)return Promise.reject(new Error("效能測試進行中"));
+    pointer.leave();
     const camera=cameras.borrow(),place=stage.active?"outside":"inside",home=Float64Array.from(camera.pose);
     if(place==="inside")writePose(home,"captain");
     return new Promise((resolve,reject)=>{
@@ -414,10 +449,10 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     disposed=true;cancelAnimationFrame(raf);abort.abort();benchmark?.cancel();
     observer.disconnect();
     window.removeEventListener("resize",resize);
-    document.removeEventListener("visibilitychange",restartClock);
+    document.removeEventListener("visibilitychange",shown);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    cameras.dispose();taps.dispose();textures?.dispose();picker?.dispose();
+    cameras.dispose();pointer.dispose();markers?.dispose();textures?.dispose();picker?.dispose();
     reducedMotion.removeEventListener("change",motionChanged);stage.dispose();
     call(feedback,"dispose");call(surfaces,"dispose");displays?.dispose();screens?.dispose();call(environment,"dispose");
     scene.traverse(o=>{
@@ -429,7 +464,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       r.dispose();
     });
     // A retry builds a new renderer on the same canvas and context, which must start from default state.
-    if(!contextLost)renderer.resetState();
+    if(!gl.isContextLost())renderer.resetState();
     renderer.dispose();
   }
   return {
@@ -438,6 +473,16 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     setWeather(value){weather=value;call(environment,"setWeather",value);applyInteriorLight();updateDisplays();dirty=true;},
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
+    /** Read only: the pose the picture has or is going to. */
+    get goal(){return cameras.goal;},
+    /** True while the user has the picture in hand, see pointer.mjs. */
+    get inHand(){return pointer.inHand;},
+    /** The control selected for turning, or null; see onGrip. */
+    select:pointer.select,keepClear:pointer.keepClear,bringIn:pointer.bringIn,
+    /** From a close view back to where the user was. */
+    goBack(){pointer.leave();cameras.back();},
+    /** Outside: where the camera stands and the point it looks at, [x, y, z, x, y, z]; inside null. For the sound. */
+    get eye(){const p=outsideCamera.position,t=cameras.target;return stage.active?[p.x,p.y,p.z,t.x,t.y,t.z]:null;},
     setHaptics(on){haptics=on;call(feedback,"setHaptics",on);},
     /** true: dragging moves the picture along; false: dragging points where to look. */
     setLookGrab:cameras.setGrab,

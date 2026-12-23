@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The ring around the control that the guide points to in the 3D cockpit. It is an element of the page, so the 3D
+// picture is not drawn for it. It is always put where the picture shows the control now, or will when it stops moving:
+// whoever moves the picture tells it, see onMoved in viewer-camera.mjs. When the user looks elsewhere, it goes.
+import {CONTROLS,controlById} from "./controls.mjs";
+import {readList} from "./download.mjs";
+import {clearShift,cornersOf,gapBetween,isClear,isRoomy,ringAround,roomyView} from "./guide-mark-logic.mjs";
+import {POSE_SIZE,TRANSITION_MS,views,writePose} from "./views.mjs";
+const GO_ON_MS=1100; // the tick of a step is seen before the picture goes on to the next control
+const WAIT_MS=300;   // and while the user has the picture in hand, this is how often it is asked again
+// The interface above the free part of the picture, and below it.
+const ABOVE=".topline > *, #placeButton, #netStatus, #subtitle",BELOW="#coach, .grip-back, .toast.is-on";
+
+/**
+ * getPose(): the pose the 3D picture has or is going to, or nothing without one. getSelected(): the control that is being
+ * turned; it has a ring of its own in the 3D picture. isBusy(): the picture may not move by itself now, because a control
+ * is selected or a finger is down. onAway(step): the user follows the ring, and the control of this step needs another
+ * picture of the same view.
+ */
+export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy,onAway}){
+  const ring=document.createElement("div"),scratch=new Float64Array(POSE_SIZE);
+  ring.className="guide-mark";ring.hidden=true;ring.setAttribute("aria-hidden","true");canvas.after(ring);
+  // step: what the ring is around or, while it is waited for, will be. given: what frame() was told last, and led: what
+  // it answered.
+  let loading=null,meta=null,step=null,height=0,given={right:0,bottom:0},led=null,drawing=0,going=0;
+  const load=()=>loading||=readList(new URL("../public/assets/a320/cockpit.opt.json",import.meta.url))
+    .then(list=>{meta={parts:new Map(list.parts.map(p=>[p.name,p])),axes:list.axes};}).catch(error=>{loading=null;throw error;});
+  const placeOf=(e,box)=>{const {left,top,right,bottom}=e.getBoundingClientRect();return {left:left-box.left,top:top-box.top,right:right-box.left,bottom:bottom-box.top};};
+  /** The places of what is on show and takes room, on the canvas. */
+  const shown=(selector,box)=>[...deck.querySelectorAll(selector)].filter(e=>e.offsetHeight&&getComputedStyle(e).clipPath==="none").map(e=>placeOf(e,box));
+  /** What is free of the interface: between what stands above and the strip of the guide, left of the panel or the dock. */
+  function freePart(){
+    const box=canvas.getBoundingClientRect(),dock=placeOf(deck.querySelector(".dock"),box),side=dock.bottom-dock.top>dock.right-dock.left;
+    const panel=shown("#sidePanel",box)[0],edge=panel||dock;
+    return {left:0,right:side?edge.left:box.width,top:Math.max(0,...shown(ABOVE,box).map(p=>p.bottom)),
+      bottom:Math.min(side?box.height:edge.top,...shown(BELOW,box).map(p=>p.top))};
+  }
+  /** The insets that bring the control of a pose into the free part. */
+  function lead(at){const shift=clearShift(at,freePart(),{x:given.right/2,y:given.bottom/2});return {right:2*shift.x,bottom:2*shift.y};}
+  const cornersFor=id=>cornersOf(meta.parts.get(id),meta.axes[id]||meta.axes[id+".axis"],controlById(id).motion.angle?.(getState()));
+  /** How a pose shows a control, before the picture is shifted: the ring, with the distance to the next control as `gap`. */
+  function seen(id,pose){
+    const size={width:canvas.clientWidth,height:canvas.clientHeight};
+    const at=other=>ringAround(pose,cornersFor(other),size),own=at(id);if(!own)return null;
+    const gap=gapBetween(own,CONTROLS.filter(c=>c.id!==id&&meta.parts.has(c.id)).map(c=>at(c.id)));
+    return {...ringAround(pose,cornersFor(id),size,gap),gap};
+  }
+  /** The same on the canvas, as the picture is or will be. */
+  function now(id){
+    const pose=getPose(),at=pose&&seen(id,pose);
+    return at?{...at,x:at.x-pose[7],y:at.y-pose[8]}:null;
+  }
+  const NO_SHIFT={x:0,y:0};
+  /** Is the middle of the ring in the free part, and all of it clear of the bar of a selected control? */
+  function inSight(at){
+    const {left,top,right,bottom}=freePart(),[bar]=shown(".grip-bar",canvas.getBoundingClientRect());
+    if(at.x<left||at.x>right||at.y<top||at.y>bottom)return false;
+    return !bar||at.x+at.width/2<=bar.left||at.x-at.width/2>=bar.right||at.y+at.height/2<=bar.top||at.y-at.height/2>=bar.bottom;
+  }
+  function draw(){
+    const at=step&&!step.waiting&&step.id!==getSelected()&&now(step.id);
+    ring.hidden=!at||!inSight(at);if(ring.hidden)return;
+    Object.assign(ring.style,{width:at.width+"px",height:at.height+"px",transform:"translate("+(at.x-at.width/2)+"px,"+(at.y-at.height/2)+"px)"});
+  }
+  /** The picture goes somewhere else by itself, or what covers it has changed. On the way the ring would be wrong. */
+  function settle(){ring.hidden=true;clearTimeout(drawing);if(step)drawing=setTimeout(draw,TRANSITION_MS+60);}
+  function goOn(after){
+    clearTimeout(going);
+    going=setTimeout(()=>{if(!step||step.waiting)return;if(isBusy())goOn(WAIT_MS);else onAway(step);},after);
+  }
+  function hide(){clearTimeout(drawing);clearTimeout(going);step=led=null;ring.hidden=true;}
+  return {
+    hide,settle,freePart,
+    /**
+     * From where the control of a step can be told from its neighbours: a pose {p, t, f} closer to it than its view, or
+     * null if the view shows it well enough.
+     */
+    async closer({id,view}){
+      try{await load();}catch(error){console.warn("找不到控制器的位置",error);return null;}
+      if(!meta.parts.has(id))return null;
+      const corners=cornersFor(id),middle=corners[0].map((_,k)=>corners.reduce((sum,c)=>sum+c[k],0)/corners.length);
+      const near=roomyView(views[view],middle,at=>seen(id,writePose(scratch,at)).gap);
+      return near===views[view]?null:near;
+    },
+    /** Puts the ring around the control of a step in the picture that is being shown now. Call frame() afterwards. */
+    show(next){if(meta?.parts.has(next.id)){step=next;height=canvas.clientHeight;settle();}},
+    /** The middle of the ring on the page, or of where it will be. */
+    spot(){const at=step&&now(step.id),box=canvas.getBoundingClientRect();return at?{x:at.x+box.left,y:at.y+box.top}:{x:0,y:0};},
+    /**
+     * insets: what the interface covers, see ui.mjs. Returns them so that the control is in the free part. While the user
+     * has the picture in hand it stays as it is, unless the interface has changed.
+     */
+    frame(insets){
+      const isSame=insets.right===given.right&&insets.bottom===given.bottom;given=insets;
+      if(!step)return insets;
+      settle();
+      if(height!==canvas.clientHeight){height=canvas.clientHeight;if(!step.waiting)goOn(TRANSITION_MS+60);} // on a turned phone everything has another size
+      if(isBusy())return isSame&&led||(led=null,insets);
+      const pose=getPose(),at=pose&&seen(step.id,pose);if(!at)return insets;
+      return led=lead(at);
+    },
+    /** Something above the free part has come or gone. Is the control covered now, and would frame() move it? */
+    isDisplaced(){
+      const pose=step&&getPose(),at=pose&&seen(step.id,pose);if(!at||isClear(at,{x:pose[7],y:pose[8]},freePart()))return false;
+      const to=lead(at);return Math.abs(to.right/2-pose[7])>1||Math.abs(to.bottom/2-pose[8])>1;
+    },
+    /**
+     * The guide has gone on. A control that this picture shows as well gets the ring at once, also after something has
+     * been waited for; to another one of the same view the picture goes by itself, as soon as the user has let go of it.
+     * For another view the user asks.
+     */
+    follow(next){
+      if(!step||next&&next.id===step.id&&next.position===step.position&&next.waiting===step.waiting)return;
+      if(!next?.id||next.view!==step.view){hide();return;}
+      step=next;clearTimeout(going);settle();
+      if(next.waiting)return;
+      const at=now(next.id);
+      if(at&&isRoomy(at.gap)&&isClear(at,NO_SHIFT,freePart()))draw();else goOn(GO_ON_MS);
+    }
+  };
+}

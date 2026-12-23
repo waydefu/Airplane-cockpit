@@ -53,8 +53,8 @@ export function createOutsideStage({renderer,camera,compile,importOutside,getSta
     },
     setState(){outside.setState(getState());},
     /** Keeps the camera and the point it turns around within reach and lets the scene go on. True if a new picture is needed. */
-    update(dt,target){
-      const {x,y,z}=camera.position,aside=clampTarget(target,camera.position),changed=outside.update(dt,camera);
+    update(dt,target,outlook){
+      const {x,y,z}=camera.position,aside=clampTarget(target,camera.position),changed=outside.update(dt,camera,outlook);
       if(aside||camera.position.x!==x||camera.position.y!==y||camera.position.z!==z){
         // It was moved out of the aircraft or up from the apron: look at the same point from there.
         camera.lookAt(target);camera.updateMatrixWorld();return true;

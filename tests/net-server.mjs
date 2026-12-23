@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import {fileURLToPath} from "node:url";
-const TYPES={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript",".css":"text/css",".json":"application/json",".md":"text/markdown",".mp3":"audio/mpeg",".wav":"audio/wav",".woff2":"font/woff2",".gz":"application/gzip",".wasm":"application/wasm"};
+const TYPES={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript",".css":"text/css",".json":"application/json",".md":"text/markdown",".webmanifest":"application/manifest+json",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".mp3":"audio/mpeg",".wav":"audio/wav",".woff2":"font/woff2",".gz":"application/gzip",".wasm":"application/wasm"};
 const ROOT=fileURLToPath(new URL("..",import.meta.url));
 
 /**

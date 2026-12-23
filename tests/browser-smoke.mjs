@@ -3,7 +3,7 @@
 // SMOKE_PARTS=fallback,desktop,scenery,mobile,landscape,network runs a subset; default is all of them, one after another.
 // network:slow and so on run one case of tests/browser-network.mjs.
 import assert from "node:assert/strict";
-import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,system,view,modelPoint} from "./browser-kit.mjs";
+import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,part,system,view,modelPoint} from "./browser-kit.mjs";
 import {networkParts} from "./browser-network.mjs";
 const wantedParts=process.env.SMOKE_PARTS?.split(",");
 const MODEL="**/public/assets/a320/cockpit*.glb";
@@ -23,6 +23,11 @@ async function cockpitClick(page,view,id,touch=false){
   if(touch)await page.touchscreen.tap(p.x,p.y);
   else await page.mouse.click(p.x,p.y);
   console.log("3D pick",id,p,await text(page,"targetInfo"));
+}
+/** A knob is only selected by the click; the bar turns it. */
+async function turnInCockpit(page,view,id,by,touch=false){
+  await cockpitClick(page,view,id,touch);await page.locator(".grip-bar").waitFor({state:"visible",timeout:5000});
+  await press(page,`.grip-keys button:text-is("${by}")`);
 }
 // Opaque layers above the canvas once made Chromium leave the wrong part of it undrawn. A red page makes that visible.
 async function expectNoHoles(page){
@@ -122,47 +127,53 @@ const parts={
     assert.ok(Number(held)>=253,"press and hold should repeat, got "+held);
     assert.ok(Number(await text(page,"speedReadout"))-Number(held)<=2);
     // Guide and dialogs.
-    await sheet(page,"settings");await press(page,"#manualButton");
+    await part(page,"settings","about");await press(page,"#manualButton");
     assert.equal(await page.locator("#manualModal").isVisible(),true);
     await press(page,"#enterButton");assert.equal(await phase(page),"ready");
-    await sheet(page,"systems");await press(page,"#resetButton");await press(page,"#sheetClose");
+    await system(page,"guide");await press(page,"#resetButton");await press(page,"#sheetClose");
     assert.equal(await text(page,"coachText"),"接通 1 號電池");
     // Real mesh/raycast path, not just duplicate HTML buttons.
     await view(page,"power");
     await cockpitClick(page,"power","BatteryBtn1");assert.equal(await stateOf(page,"BatteryBtn1"),"自動");
     await cockpitClick(page,"power","BatteryBtn2");assert.equal(await stateOf(page,"BatteryBtn2"),"自動");
     await cockpitClick(page,"power","ExtPwrBtn");assert.equal(await text(page,"powerReadout"),"AC POWER");
-    // Clicking straight after a view change must use the new camera, not the last drawn one.
-    await view(page,"fcu");await cockpitClick(page,"fcu","hdg_sel");
+    await view(page,"fcu");await turnInCockpit(page,"fcu","hdg_sel","＋1");
     assert.equal(await text(page,"headingReadout"),"001");
-    // Same race without any wait: change the view and click before another frame is drawn.
+    // Changing the view and clicking before another frame is drawn, where a control lies in the new or in the old
+    // picture, operates and selects nothing: it only stops the picture.
     await view(page,"power");const knob=await modelPoint(page,"fcu","hdg_sel");
     await page.evaluate(({x,y})=>{
       document.querySelector('[data-view="fcu"]').click();
       const c=document.querySelector("#world"),o={pointerId:1,pointerType:"mouse",button:0,clientX:x,clientY:y,bubbles:true};
       c.dispatchEvent(new PointerEvent("pointerdown",o));c.dispatchEvent(new PointerEvent("pointerup",o));
     },knob);
-    assert.equal(await text(page,"headingReadout"),"002","click cast from the previous view");
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator(".grip-bar").isVisible(),false,"a click into a moving picture must not select anything");
+    assert.equal(await text(page,"headingReadout"),"001");assert.equal(await stateOf(page,"BatteryBtn2"),"自動");assert.equal(await text(page,"powerReadout"),"AC POWER");
     // Dragging turns the head at a fixed eye. It points where to look, so the knob moves the other way; with the
     // setting the picture follows the pointer. The knob must be found in exactly that place.
-    for(const [way,before,after] of [[-1,"002","003"],[1,"003","004"]]){
-      if(way>0){await sheet(page,"settings");await page.locator("#lookGrabToggle").check();}
-      await view(page,"fcu");await page.waitForTimeout(500);
+    for(const [way,before,after] of [[-1,"001","002"],[1,"002","003"]]){
+      if(way>0){await part(page,"settings","touch");await page.locator("#lookGrabToggle").check();}
+      await view(page,"fcu");
       const start=await modelPoint(page,"fcu","hdg_sel"),dx=130,dy=-90;
-      await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(start.x+dx,start.y+dy,{steps:4});
+      await page.mouse.move(start.x,start.y);await page.mouse.down();
+      await page.mouse.move(start.x+8,start.y); // the head begins to turn here
+      await page.mouse.move(start.x+8+dx,start.y+dy,{steps:4});
       await page.waitForTimeout(200);await page.mouse.up();
-      assert.equal(await text(page,"headingReadout"),before,"a drag must not operate a control");
+      assert.equal(await text(page,"headingReadout"),before,"a drag must not operate a control");assert.equal(await page.locator(".grip-bar").isVisible(),false,"a drag must not select one");
       await page.mouse.click(start.x+way*dx,start.y+way*dy);
+      await page.locator(".grip-bar").waitFor({state:"visible",timeout:5000}).catch(()=>assert.fail(way>0?"the picture must follow the pointer":"dragging right must look right"));
+      await press(page,'.grip-keys button:text-is("＋1")');
       assert.equal(await text(page,"headingReadout"),after,way>0?"the picture must follow the pointer":"dragging right must look right");
     }
     // Radio demo: labelled as a demonstration, only shows weather broadcasts that match the scene, and can be stopped.
-    await sheet(page,"radio");
+    await part(page,"radio","atc");
     assert.equal(await page.locator("#atcList button",{hasText:"ATIS"}).count(),1);
     const radio=page.locator("#atcList button",{hasText:"無線電測試"});
     await radio.click();await page.locator("#subtitle").waitFor({state:"visible",timeout:15000});
     assert.match(await text(page,"subtitleWho"),/示範/);
     await radio.click();assert.equal(await page.locator("#subtitle").isVisible(),false);
-    await view(page,"captain");await page.waitForTimeout(600);
+    await view(page,"captain");
     await page.screenshot({path:"a320-browser-smoke.png"});
     assert.ok(["full","plain"].includes(await page.locator("#world").getAttribute("data-surfaces")),"baked surfaces are in use");
     const black=await blackShare(page);console.log("black share",black.toFixed(2));assert.ok(black<.5,"the flight deck is dark by day: "+black);
@@ -203,9 +214,9 @@ const parts={
     await expectNoHoles(page);
     await view(page,"power");await cockpitClick(page,"power","BatteryBtn2",true);
     assert.equal(await stateOf(page,"BatteryBtn2"),"自動","mobile 3D BAT2 tap");
-    await view(page,"fcu");await cockpitClick(page,"fcu","hdg_sel",true);
+    await view(page,"fcu");await turnInCockpit(page,"fcu","hdg_sel","＋1",true);
     assert.equal(await text(page,"headingReadout"),"002","mobile 3D FCU tap");
-    await view(page,"captain");await page.waitForTimeout(600);
+    await view(page,"captain");
     await page.screenshot({path:"a320-mobile-portrait.png"});
     await expectRoomAbove(page,[[360,740],[393,851],[412,915]]);
     await page.close();

@@ -26,7 +26,7 @@ const inertial = index => ({
     id: "IR" + (index + 1) + "ModeKnb", positions: IR_POSITIONS, position: s => s.ir[index],
     select: (s, position) => selectInertial(s, index, position), kind: "knob", stops: [-35, 0, 35]
   }),
-  label: "ADIRS " + (index + 1), group: "irs", panelLabel: "IR " + (index + 1), views: ["overhead"],
+  label: "IR " + (index + 1), group: "irs", views: ["overhead"], // as engraved beside the knob
   place: [1, [1, 3, 2][index]], // on the aircraft IR 3 sits between 1 and 2
   help: "選擇第 " + (index + 1) + " 組慣性系統的模式：NAV 提供全部資料，ATT 沒有航向與位置；本模擬沒有對準程序。",
   sound: "switch",

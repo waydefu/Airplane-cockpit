@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// What a phone does to the page: it is closed and opened again, the "back" button, and the screen that goes dark.
+//   SMOKE_LAYOUT=desktop|phone (default: phone)   SMOKE_PARTS=save,back,screen,cockpit,hands (default: all)
+//   SMOKE_PICTURES=folder: also saves the start screen in every size
+// All but "cockpit" and "hands" run without the 3D view, whose model never arrives: nothing here depends on it, and it is quicker.
+import assert from "node:assert/strict";
+import {TABLET, TABLETS} from "../src/tablet-logic.mjs";
+import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, expectReady, modelPoint, open, press, sheet, skip, stateOf, system, text, url, view} from "./browser-kit.mjs";
+
+const layout = LAYOUTS[process.env.SMOKE_LAYOUT || "phone"], pictures = process.env.SMOKE_PICTURES;
+const visible = (page, id) => page.locator("#" + id).isVisible(), eventually = (page, run, arg) => page.waitForFunction(run, arg, {timeout: 8000, polling: 50});
+/** A page with a history of its own, a clock that skip() moves, and a screen lock that is only written down. */
+async function visit({model = false} = {}) {
+  const page = await open(layout);
+  page.asked = [];
+  page.on("request", r => page.asked.push(r.url()));
+  await page.addInitScript(() => {
+    if (location.protocol === "about:") return;
+    let ahead = 0; const real = performance.now.bind(performance);
+    performance.now = () => real() + ahead; globalThis.skipSeconds = s => { ahead += s * 1000; };
+    globalThis.held = 0; globalThis.locks = 0;
+    const request = async () => {
+      const lock = Object.assign(new EventTarget(), {released: false, async release() { if (!lock.released) { lock.released = true; globalThis.held--; lock.dispatchEvent(new Event("release")); } }});
+      globalThis.held++; globalThis.locks++; return lock;
+    };
+    Object.defineProperty(navigator, "wakeLock", {value: {request}, configurable: true});
+    if (!localStorage.getItem("a320-settings-v1")) localStorage.setItem("a320-settings-v1", JSON.stringify({tier: "low", coach: true}));
+  });
+  if (!model) await page.route(/\.glb$/, () => {});
+  await page.goto("about:blank");
+  await page.goto(url, {waitUntil: "domcontentloaded"});
+  return page;
+}
+const ready = page => page.waitForFunction(() => document.querySelector("#panelHint").textContent);
+const cold = async page => { await ready(page); await press(page, "#enterButton"); };
+async function reload(page) { await page.reload({waitUntil: "domcontentloaded"}); await ready(page); }
+async function set(page, tab, id, position) { await system(page, tab); await press(page, controlIn(id, position)); }
+const close = async page => { if (await visible(page, "sidePanel")) await press(page, "#sheetClose"); };
+
+/** The start screen on phones of many sizes, upright and lying, with the bars of the browser: no text lies on another, and all of it can be read. */
+const SIZES = [[393, 851], [393, 727], [412, 732], [360, 740], [390, 664], [375, 667], [360, 640], [360, 612], [375, 553], [320, 568], [851, 393], [915, 412], [851, 337], [844, 340], [800, 360], [740, 320], [667, 375], [568, 320], [1280, 800], [1366, 650], [1920, 1080]];
+async function everythingFits(page, offer) {
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({width, height});
+    const seen = await page.evaluate(() => {
+      const gate = document.getElementById("manualModal"), body = gate.querySelector(".gate-body"), foot = gate.querySelector(".gate-foot");
+      const at = el => el.getBoundingClientRect(), notice = body.querySelector(".truth");
+      body.scrollTop = 0; const first = at(body.firstElementChild).top, inSight = at(notice).bottom <= at(body).bottom - parseFloat(getComputedStyle(body).paddingBottom) + 1; // above the fade
+      body.scrollTop = 1e5; const last = at(notice).bottom - at(body).bottom; body.scrollTop = 0;
+      const shown = [...foot.children].filter(el => at(el).height).map(at);
+      return {first, inSight, last, gap: at(foot).top - at(body).bottom, foot: at(foot).bottom - innerHeight, wide: document.documentElement.scrollWidth - innerWidth,
+        overlaps: shown.some((a, i) => shown.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))};
+    });
+    const where = width + "x" + height + (offer ? " with the offer " : " ") + JSON.stringify(seen);
+    assert.ok(seen.first >= 0 && seen.last <= 1 && seen.gap >= -1 && seen.foot <= 1 && seen.wide <= 0 && !seen.overlaps, where);
+    if (offer) assert.ok(seen.inSight, "what this page is not has to be in sight: " + where);
+    if (pictures) await page.screenshot({path: `${pictures}/start-${offer ? "offer" : "first"}-${width}x${height}.png`});
+  }
+  await page.setViewportSize(layout.viewport);
+}
+
+const parts = {
+  async save() {
+    const page = await visit(); await ready(page);
+    assert.equal(await visible(page, "resumeButton"), false); assert.equal(await text(page, "enterButton"), "進入駕駛艙");
+    await everythingFits(page, false); await cold(page);
+    await set(page, "elec", "BatteryBtn1"); await set(page, "elec", "BatteryBtn2"); await set(page, "elec", "ExtPwrBtn");
+    await sheet(page, "ground"); await press(page, '[data-service="fuelling"]');
+    await set(page, "apu", "APUMasterBtn"); await set(page, "apu", "APUStartBtn"); await skip(page, 3);
+    const before = await text(page, "apuReadout"); assert.match(before, /^START [2-6]\d%$/);
+    await reload(page);
+    assert.match(await text(page, "resumeWhen"), /^上次離開：剛才$/);
+    assert.match(await text(page, "resumeWhat"), /^外部電源供電、APU 啟動中、地勤「加油」進行中、引導第 \d+／\d+ 步。$/);
+    assert.equal(await text(page, "enterButton"), "從冷艙開始");
+    for (const id of ["resumeButton", "enterButton"]) { const box = await page.locator("#" + id).boundingBox(); assert.ok(box.height >= 44, id); assert.ok(box.y + box.height <= layout.viewport.height, id); }
+    await everythingFits(page, true);
+    // A wrong tap loses nothing; then the flight goes on, but not before the cockpit is there or something is touched.
+    await cold(page); assert.equal(await text(page, "powerReadout"), "OFF"); await reload(page);
+    await press(page, "#resumeButton"); await skip(page, 30);
+    const resumed = Number(/\d+/.exec(await text(page, "apuReadout"))[0]); assert.ok(resumed >= Number(/\d+/.exec(before)[0]) && resumed < 100, resumed + " after " + before);
+    assert.equal(await text(page, "powerReadout"), "AC POWER"); await system(page, "elec"); assert.equal(await stateOf(page, "BatteryBtn1"), "自動");
+    await set(page, "light", "DomeLtSwtch", 1); await skip(page, 12); assert.equal(await text(page, "apuReadout"), "AVAIL");
+    // In the middle of an engine start.
+    await set(page, "apu", "APUBleedBtn"); await sheet(page, "ground"); await press(page, '[data-service="clearance"]'); await skip(page, 100);
+    await set(page, "eng", "eng_mode", 2); await set(page, "eng", "Rcutoff"); await skip(page, 30);
+    assert.match(await text(page, "enginesReadout"), /^N2 [3-5]\d%$/, await text(page, "targetInfo")); await reload(page);
+    assert.match(await text(page, "resumeWhat"), /2 號引擎啟動中/); await press(page, "#resumeButton");
+    assert.match(await text(page, "enginesReadout"), /^N2 [3-6]\d%$/); await set(page, "light", "DomeLtSwtch", 0); await skip(page, 60);
+    assert.equal(await text(page, "enginesReadout"), "1/2 慢車");
+    // Reset takes the saved flight away, rubbish in the storage is as good as nothing.
+    await system(page, "elec"); if (!await visible(page, "resetButton")) await press(page, '[data-tab="guide"]');
+    await press(page, "#resetButton"); await reload(page); assert.equal(await visible(page, "resumeButton"), false);
+    for (const rubbish of ["{", "null", '{"v":1,"at":1,"state":{"engines":"no"}}', '{"v":99,"at":1e12,"state":{}}']) {
+      await page.evaluate(value => localStorage.setItem("a320-save", value), rubbish); await reload(page);
+      assert.equal(await visible(page, "resumeButton"), false, rubbish);
+    }
+    assert.ok(!page.asked.some(address => address.includes("share/")), "the preview picture belongs to other sites");
+    await page.close();
+  },
+  async back() {
+    const page = await visit(), here = page.url(), closed = id => eventually(page, id => document.getElementById(id).hidden, id);
+    await cold(page); await page.waitForTimeout(400);
+    const entries = () => page.evaluate(() => history.length), first = await entries();
+    await sheet(page, "systems"); await page.waitForTimeout(400); await page.goBack(); await closed("sidePanel"); assert.equal(page.url(), here);
+    for (let i = 0; i < 6; i++) { await sheet(page, "settings"); await page.waitForTimeout(300); await press(page, "#sheetClose"); await page.waitForTimeout(300); }
+    assert.ok(await entries() <= first + 1, "entries are left behind");
+    // A dialog over the panel: one step each.
+    await sheet(page, "settings"); if (!await visible(page, "aboutButton")) await press(page, '[data-show-part="about"]');
+    await press(page, "#aboutButton"); await page.waitForTimeout(400);
+    await page.goBack(); await closed("aboutModal"); assert.ok(await visible(page, "sidePanel")); await page.goBack(); await closed("sidePanel");
+    // Nothing is open: ask first. Whoever goes on is asked again.
+    const hint = () => eventually(page, () => /再返回一次/.test(document.getElementById("targetInfo").textContent));
+    await set(page, "elec", "BatteryBtn1"); await close(page); await page.waitForTimeout(400); await page.goBack(); await hint(); assert.match(await text(page, "targetInfo"), /進度已存/); assert.equal(page.url(), here);
+    await set(page, "elec", "BatteryBtn2"); await close(page); await page.waitForTimeout(400); await page.goBack(); await hint(); await page.goBack(); await page.waitForURL("about:blank");
+    // Back again, and a reload in the middle of an open panel: the start screen has nothing to ask.
+    await page.goto(url); await cold(page); await sheet(page, "systems"); await page.waitForTimeout(400); await reload(page); await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => history.state?.a320Layer ?? 0), 0); await page.goBack(); await page.waitForURL("about:blank");
+    await page.close();
+  },
+  async screen() {
+    const page = await visit(), held = () => page.evaluate(() => globalThis.held), until = n => eventually(page, n => globalThis.held === n, n);
+    await ready(page); await page.waitForTimeout(500); assert.equal(await held(), 0, "not on the start screen");
+    await cold(page); await until(1); await skip(page, 605); await until(0);
+    await sheet(page, "settings"); await until(1); assert.equal(await page.evaluate(() => globalThis.locks), 2);
+    if (!await visible(page, "awakeToggle")) await press(page, '[data-show-part="picture"]');
+    await press(page, "#awakeToggle"); await until(0); await reload(page); await cold(page); await page.waitForTimeout(500); assert.equal(await held(), 0, "the setting is kept");
+    await page.close();
+  },
+  // With the 3D view: the lamps of the cockpit and the aircraft go on together.
+  async cockpit() {
+    const page = await visit({model: true}); await cold(page); await expectReady(page);
+    await set(page, "elec", "BatteryBtn1"); await set(page, "elec", "ExtPwrBtn"); await sheet(page, "ground"); await press(page, '[data-service="stairs"]');
+    await sheet(page, "views"); await press(page, '[data-view="overhead"]'); await reload(page); await press(page, "#resumeButton"); await expectReady(page);
+    assert.equal(await page.locator('[data-view="overhead"]').getAttribute("aria-pressed"), "true"); assert.equal(await text(page, "powerReadout"), "AC POWER");
+    await skip(page, 40); await sheet(page, "ground"); assert.match(await page.locator('[data-service="stairs"]').textContent(), /請登機梯離開/);
+    // Back brings the hidden interface.
+    await press(page, "#sheetClose"); await press(page, "#hideButton"); await page.waitForTimeout(400); await page.goBack();
+    await eventually(page, () => document.getElementById("showButton").hidden); assert.ok(await page.locator(".dock").isVisible());
+    await page.close();
+  },
+  // A control selected in the 3D cockpit, and what is done to the tablets there: closed one by one, and there again later.
+  async hands() {
+    const page = await visit({model: true}), here = page.url(), touch = layout.hasTouch, SETTLE = 800, last = async () => { await page.goBack(); await page.waitForTimeout(SETTLE); assert.equal(page.url(), here); };
+    const tap = async ({x, y}) => { await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); await page.waitForTimeout(SETTLE); await arrived(page); };
+    const shown = () => page.evaluate(() => [".grip-bar", ".grip-back", "#sidePanel"].filter(s => !document.querySelector(s).hidden).join(" "));
+    await cold(page); await expectReady(page); await set(page, "elec", "BatteryBtn1"); await set(page, "elec", "ExtPwrBtn"); await close(page);
+    // Buttons this close to each other make the picture come closer to a finger first; a mouse is precise enough.
+    await view(page, "overhead"); const button = await modelPoint(page, "overhead", "Eng1BleedBtn"), nearer = touch ? ".grip-back" : "", both = (".grip-bar " + nearer).trim();
+    const knob = !touch ? await modelPoint(page, "overhead", "XbleedKnb") : await page.evaluate(async ({x, y}) => { // where it lies once the picture is closer to the button
+      const load = name => import(new URL("./src/" + name, document.baseURI).href), {createPlaces, project} = await load("aim-logic.mjs"), {writePose, POSE_SIZE} = await load("views.mjs"), {initialState} = await load("sim.mjs");
+      const places = createPlaces(await (await fetch("./public/assets/a320/cockpit.opt.json")).json()), size = {width: innerWidth, height: innerHeight}, pose = writePose(new Float64Array(POSE_SIZE), "overhead", innerWidth / innerHeight), dock = document.querySelector(".dock").getBoundingClientRect();
+      if (dock.height > dock.width) pose[7] = Math.round(innerWidth - dock.left) / 2; else pose[8] = Math.round(innerHeight - dock.top) / 2;
+      return project(places.closer("Eng1BleedBtn", initialState(), pose, size, x, y), places.centre("XbleedKnb", initialState()), size);
+    }, button);
+    const select = async () => { await view(page, "overhead"); if (touch) { await tap(button); assert.equal(await shown(), nearer); } await tap(knob); assert.equal(await shown(), both); };
+    await select(); await page.locator(".grip-keys button:visible").nth(2).click(); assert.equal(await stateOf(page, "XbleedKnb"), "OPEN"); await page.waitForTimeout(SETTLE);
+    await last(); assert.equal(await shown(), nearer, "the bar first"); if (touch) { await last(); assert.equal(await shown(), "", "then the usual distance"); }
+    assert.equal(await stateOf(page, "XbleedKnb"), "OPEN", "back undoes nothing");
+    // A panel puts the bar away by itself. Over the close view, back closes the panel, then it leads to the usual distance.
+    await select(); await sheet(page, "systems"); await page.waitForTimeout(SETTLE); assert.equal(await shown(), (nearer + " #sidePanel").trim());
+    await last(); assert.equal(await shown(), nearer); if (touch) { await last(); assert.equal(await shown(), ""); }
+    await last(); assert.match(await text(page, "targetInfo"), /再返回一次/);
+    // The bar outlives the hidden interface, and lies on top of it.
+    await select(); await press(page, "#hideButton"); await page.waitForTimeout(SETTLE); assert.equal(await shown(), both);
+    await last(); if (touch) await last(); assert.equal(await shown(), ""); assert.ok(await visible(page, "showButton")); await last(); assert.ok(!await visible(page, "showButton"));
+    // Inertial selector, dimmer, annunciator, tablet: other than in the cold aircraft, also after a reload in front of the tablet.
+    await set(page, "irs", "IR1ModeKnb", 2); await set(page, "light", "AnnunciatorLtSwtch", 0); await page.locator('[data-turn="integ_lt"]').last().click(); await close(page);
+    await view(page, "tablet"); const [a, b, , d] = TABLETS[0].corners, glass = (px, py) => deckPoint(page, "tablet", a.map((x, i) => x + (b[i] - x) * px / TABLET[0] + (d[i] - x) * py / TABLET[1]));
+    await tap(await glass(512, 380)); await tap(await glass(324, 55)); await tap(await glass(954, 164));
+    const saved = async () => (await page.evaluate(() => { dispatchEvent(new Event("pagehide")); return JSON.parse(localStorage.getItem("a320-save")); })), before = await saved();
+    assert.deepEqual(before.state.tablet, {on: true, page: "ground", part: 1}); assert.deepEqual(before.state.ir, [2, 0, 0]); assert.equal(before.state.crossBleed, 2); assert.equal(before.state.lights.panel, .8); assert.equal(before.state.annunciator, 0);
+    assert.ok(before.state.standby.isisSeconds > 1); assert.equal(before.seat, "tablet");
+    await reload(page); assert.equal(await page.evaluate(() => document.getElementById("simulator").classList.contains("is-reading")), false);
+    await press(page, "#resumeButton"); await expectReady(page); await page.waitForTimeout(SETTLE);
+    assert.ok(await page.evaluate(() => document.getElementById("simulator").classList.contains("is-reading")), "the tablet in view again: the interface makes room");
+    const after = await saved();
+    for (const part of ["tablet", "ir", "crossBleed", "lights", "annunciator", "batteries", "externalPower"]) assert.deepEqual(after.state[part], before.state[part], part);
+    assert.ok(after.state.standby.isisSeconds >= before.state.standby.isisSeconds, "it goes on, not from the beginning"); assert.match(await text(page, "irsReadout"), /ATT/);
+    await tap(await glass(70, 164)); assert.equal((await saved()).state.tablet.part, 0, "the glass shows the page that was left");
+    await page.close();
+  }
+};
+try {
+  for (const name of process.env.SMOKE_PARTS?.split(",") || Object.keys(parts)) {
+    const begun = Date.now(); await parts[name](); console.log(name, "passed in", ((Date.now() - begun) / 1000).toFixed(1) + " s");
+  }
+  assert.deepEqual(errors, [], "browser page errors");
+} finally { await browser.close(); }

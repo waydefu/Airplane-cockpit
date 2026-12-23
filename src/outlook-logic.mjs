@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// What can be seen of the world outside: whether a window of the flight deck is in the picture at all, and whether a
+// place outside can show through one. Pure rules, tested in Node. Both only ever err by saying yes.
+
+/** Corners of the six panes in the aircraft's own frame, as in the cockpit model: windscreen, sliding window, rear window */
+const CAPTAIN=[
+  [[-.49,.86,.02],[-.93,.42,.02],[-.90,.39,.16],[-.47,.43,.87],[-.43,.46,.90],[-.04,.90,.79],[-.05,.91,.76]],
+  [[-.01,.90,.83],[-.38,.47,.94],[-.36,.42,.99],[.13,.32,1.32],[.31,.32,1.39],[.33,.35,1.38],[.33,.87,1.03],[.30,.90,.99]],
+  [[.41,.90,1.04],[.38,.87,1.05],[.38,.35,1.40],[.41,.32,1.43],[.92,.32,1.61],[.95,.34,1.60],[.96,.39,1.58],[.96,.76,1.34],[.82,.90,1.20]]
+];
+/** A small glass cover behind the captain (Plane.053) has nothing behind it in the model. */
+const COVER=[[1.24,.955,.566],[1.24,1.097,.566],[1.24,1.097,.652],[1.24,.955,.652]];
+export const WINDOWS=Object.freeze([...CAPTAIN,...CAPTAIN.map(pane=>pane.map(([x,y,z])=>[x,y,-z])),COVER]);
+/** Metres around each pane that count as part of it: frames have openings a little larger than the glass. */
+export const MARGIN=.08;
+const EDGE=.005; // the same for something small outside: at the very edge a late picture of it does no harm
+
+/**
+ * One reusable object that answers for the camera last given to look(). open: the outside can be in the picture.
+ * reaches(box): it is not too low for all windows. sees(x, y, z, radius, half): something of that size there can be. eye: where it is seen from. pixels: how many of the picture a radian takes.
+ */
+export function createOutlook(){
+  const planes=new Float64Array(20),last=new Float64Array(16).fill(NaN),shown=[],eye=[0,0,0];
+  let behindGlass=null,lowest=-Math.PI/2; // the lowest elevation that can be seen through a window
+  const away=(i,x,y,z)=>planes[i]*x+planes[i+1]*y+planes[i+2]*z+planes[i+3]; // metres inside the edge of the picture
+  /** m: elements of the projection matrix times the view matrix, column by column. Four edges, then the plane of the eye. */
+  function setPlanes(m){
+    for(let i=0;i<5;i++){
+      const row=i>>1,sign=i===4?0:i&1?-1:1,o=i*4;
+      for(let c=0;c<4;c++)planes[o+c]=m[c*4+3]+sign*m[c*4+row];
+      const length=Math.hypot(planes[o],planes[o+1],planes[o+2]);for(let c=0;c<4;c++)planes[o+c]/=length;
+    }
+  }
+  /** Cuts off what lies beyond each plane in turn: the corners of what is in the picture, if anything. */
+  function inPicture(pane){
+    let rest=pane;
+    for(let i=0;i<20&&rest.length;i+=4){
+      const from=rest;rest=[];
+      from.forEach((p,k)=>{
+        const q=from[(k+1)%from.length],dp=away(i,...p)+MARGIN,dq=away(i,...q)+MARGIN;
+        if(dp>=0)rest.push(p);
+        if(dp>=0!==dq>=0){const t=dp/(dp-dq);rest.push(p.map((v,c)=>v+(q[c]-v)*t));}
+      });
+    }
+    return rest;
+  }
+  /** Between two corners above the horizon nothing is lower than the lower one of them; else assume the worst. */
+  function lookLow(corners){
+    for(const [x,y,z] of corners){
+      const across=Math.hypot(x-eye[0],z-eye[2]),up=y-eye[1]-MARGIN;
+      lowest=Math.min(lowest,up<=0?-Math.PI/2:Math.atan2(up,across+MARGIN));
+    }
+  }
+  /**
+   * The planes through the eye and each edge of what is in the picture of a pane, four numbers each: a normal that points
+   * inwards, and how far beyond it something is still in view, as a sine: the margin, and corners on the wrong side of an edge.
+   */
+  function edges(corners){
+    const out=[];
+    corners.forEach((p,i)=>{
+      const q=corners[(i+1)%corners.length],[ax,ay,az]=p.map((v,c)=>v-eye[c]),[bx,by,bz]=q.map((v,c)=>v-eye[c]);
+      let x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;const l=Math.hypot(x,y,z);if(l<1e-6)return;
+      const sides=corners.map(([u,v,w])=>((u-eye[0])*x+(v-eye[1])*y+(w-eye[2])*z)/l/(Math.hypot(u-eye[0],v-eye[1],w-eye[2])||1)),low=Math.min(...sides),high=Math.max(...sides),sign=high>-low?1:-1;
+      out.push(x*sign/l,y*sign/l,z*sign/l,Math.max(0,Math.min(high,-low))+EDGE/Math.max(MARGIN,Math.min(Math.hypot(ax,ay,az),Math.hypot(bx,by,bz))));
+    });
+    return out;
+  }
+  const size=(x,y,z,radius,half)=>radius*Math.hypot(x,z)+half*Math.abs(y); // of an upright cylinder along a direction
+  function through(pane,dx,dy,dz,far,radius,half){
+    for(let i=0;i<pane.length;i+=4)if(pane[i]*dx+pane[i+1]*dy+pane[i+2]*dz<-size(pane[i],pane[i+1],pane[i+2],radius,half)-pane[i+3]*far)return false;
+    return true;
+  }
+  const outlook={
+    open:true,pixels:1,eye,
+    /** position: {x, y, z} of the eye. inside: seen from the flight deck, else nothing is in the way. */
+    look(m,position,pixels,inside){
+      if(inside===behindGlass&&pixels===outlook.pixels&&last.every((v,i)=>v===m[i]))return outlook.open; // nothing moved
+      last.set(m);shown.length=0;setPlanes(m);eye[0]=position.x;eye[1]=position.y;eye[2]=position.z;
+      behindGlass=inside;outlook.pixels=pixels;lowest=inside?Math.PI/2:-Math.PI/2;outlook.open=!inside;
+      if(inside)for(const pane of WINDOWS){const corners=inPicture(pane);if(corners.length){outlook.open=true;shown.push(edges(corners));lookLow(corners);}}
+      return outlook.open;
+    },
+    /** Does something within this box {min, max} reach high enough? Looking up at the overhead panel, a parked aircraft does not. */
+    reaches({min,max}){
+      if(lowest<=0)return true;
+      const up=max.y-eye[1];if(up<=0)return false;
+      const x=Math.max(min.x-eye[0],0,eye[0]-max.x),z=Math.max(min.z-eye[2],0,eye[2]-max.z);
+      return Math.atan2(up,Math.hypot(x,z))>=lowest;
+    },
+    sees(x,y,z,radius=0,half=radius){
+      if(!outlook.open)return false;
+      for(let i=0;i<20;i+=4)if(away(i,x,y,z)<-size(planes[i],planes[i+1],planes[i+2],radius,half))return false;
+      if(!behindGlass)return true;
+      const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],far=Math.hypot(dx,dy,dz);
+      if(far<=Math.hypot(radius,half))return true;
+      for(const pane of shown)if(through(pane,dx,dy,dz,far,radius,half))return true;
+      return false;
+    }
+  };
+  return outlook;
+}

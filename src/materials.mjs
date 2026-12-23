@@ -7,8 +7,9 @@ import {ROOM_SIZE,DETAIL_SIZE,DETAIL_LAYERS,readSidecar,sliceRoom,detailLayer,de
   computeLight,SUN_MAP,sunMatrix,SUN_VERTEX,SUN_FRAGMENT,VERTEX_PARS,VERTEX_MAIN,FRAGMENT_PARS,FRAGMENT_ALBEDO,FRAGMENT_MAIN,
   SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
 import {sunLid} from "./sun-lid-logic.mjs";
-import {openFile,readList,fetchBytes,DownloadError,PRIORITY} from "./download.mjs";
+import {openFile,readList,fetchKept,DownloadError,PRIORITY} from "./download.mjs";
 import {gunzip} from "./model-pack-logic.mjs";
+import {pixelsOnGpu,setAnisotropy} from "./gpu-only.mjs";
 
 // What the light model reads; environment.getInteriorLight() calls some of them ambient* and isNight.
 const FIELDS=["sunDirection","sunColor","sunIntensity","skyColor","groundColor","skyIntensity","night","panel","flood","dome","displays"];
@@ -133,7 +134,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     const levels=made.map((d,l)=>({data:d,width:DETAIL_SIZE>>l,height:DETAIL_SIZE>>l}));
     const t=new THREE.CompressedArrayTexture(levels,DETAIL_SIZE,DETAIL_SIZE,DETAIL_LAYERS,THREE.RGBAFormat,THREE.UnsignedByteType);
     t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps=false;t.anisotropy=anisotropy;t.name="surface:detail";t.needsUpdate=true;return t;
+    t.generateMipmaps=false;t.anisotropy=anisotropy;t.name="surface:detail";t.needsUpdate=true;pixelsOnGpu(t);return t;
   }
   /** "low" never reads the detail texture, so it is not made there before another tier is chosen. */
   async function needDetail(){
@@ -146,7 +147,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
   function refresh(){for(const m of upgraded)m.needsUpdate=true;pending=true;}
   function tuneAnisotropy(){
     const wanted=Math.min(maxAnisotropy,level==="high"?4:2);if(wanted===anisotropy)return;
-    anisotropy=wanted;if(detail){detail.anisotropy=wanted;detail.needsUpdate=true;}
+    anisotropy=wanted;if(detail)setAnisotropy(renderer,detail,wanted);
   }
   /**
    * Downloads and unpacks the surface data. Rejects with the reason when that finally fails;
@@ -159,7 +160,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
       const [json,info,hash]=await Promise.all([readList(at("cockpit.surface.json"),signal),readList(at("surface-detail.json"),signal),modelHash||readList(at("cockpit.opt.json"),signal).then(m=>m.sha256)]);
       if(json.modelHash!==hash||info.modelHash!==hash)throw new DownloadError("座艙材質資料屬於另一版模型",{damaged:true});
       const file=openFile(at("cockpit.surface.bin.gz"),{bytes:json.bytes,sha256:json.sha256,what:"座艙材質"});onFile?.(file);
-      const [bin,packed]=await Promise.all([file.whole(options),fetchBytes(at("surface-detail.bin.gz"),{...options,sha256:info.sha256})]);
+      const [bin,packed]=await Promise.all([file.whole(options),fetchKept(at("surface-detail.bin.gz"),{...options,sha256:info.sha256})]);
       const meshes=readSidecar(json,await gunzip(bin),hash);
       if(!meshes)throw new Error("座艙材質資料無法使用");
       const cube=makeRoom(await gunzip(packed),info.cabin);

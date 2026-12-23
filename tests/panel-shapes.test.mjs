@@ -64,7 +64,7 @@ test("switches and levers list their positions from front to back",()=>{
 });
 test("the three ADIRS selectors stand as in the cockpit: 1, 3, 2 from left to right",()=>{
   const shown=controlsOfGroup("irs"),z=shown.map(c=>axisFor(c.id,meta).pivot[2]);
-  assert.deepEqual(shown.map(c=>c.panelLabel),["IR 1","IR 3","IR 2"]);
+  assert.deepEqual(shown.map(c=>c.panelLabel||c.label),["IR 1","IR 3","IR 2"]);
   assert.deepEqual(z,[...z].sort((a,b)=>b-a),"+z is the captain's side");
   shown.forEach(c=>{
     const s=initialState();operate(s,"ExtPwrBtn");selectPosition(s,c.id,2);

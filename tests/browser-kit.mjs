@@ -1,25 +1,31 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Shared by the browser tests: starting Chromium, waiting for the cockpit, opening panels and projecting controls.
+// SMOKE_FRAME_MS=250 lets every picture take at least that long, as on a busy machine: a test must not depend on fast ones.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import {TRANSITION_MS} from "../src/views.mjs";
 export const browser=await chromium.launch({
   channel:process.env.SMOKE_CHANNEL??"chrome",headless:true,
   args:["--use-gl=angle","--use-angle=swiftshader","--enable-webgl"]
 });
 export const errors=[];
+const FRAME_MS=Number(process.env.SMOKE_FRAME_MS||0);
 export const url=process.env.SMOKE_URL || "http://127.0.0.1:8000/";
 export const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 export const text=(page,id)=>page.locator("#"+id).textContent();
 /** In the panel: one position name of a control, or without a position the control itself. */
 export const controlIn=(id,position)=>`[data-control="${id}"]`+(position===undefined?":not([data-position])":`[data-position="${position}"]`);
 export const stateOf=(page,id)=>page.locator(controlIn(id)+" small").textContent();
+/** What the bar of the selected control says, see src/grip-panel.mjs. */
+export const gripNote=page=>page.locator(".grip-bar p").textContent();
 export const press=(page,selector)=>page.locator(selector).click();
 export const LAYOUTS={
   desktop:{viewport:{width:1280,height:800}},
-  phone:{viewport:{width:393,height:851},isMobile:true,hasTouch:true}
+  phone:{viewport:{width:393,height:851},isMobile:true,hasTouch:true},
+  landscape:{viewport:{width:915,height:412},isMobile:true,hasTouch:true}
 };
-/** The layouts a test runs in: SMOKE_LAYOUT=desktop|phone, or both. */
-export const wantedLayouts=()=>process.env.SMOKE_LAYOUT?[process.env.SMOKE_LAYOUT]:Object.keys(LAYOUTS);
+/** The layouts a test runs in: SMOKE_LAYOUT=desktop|phone|landscape, or `usual`. */
+export const wantedLayouts=(usual=["desktop","phone"])=>process.env.SMOKE_LAYOUT?[process.env.SMOKE_LAYOUT]:usual;
 /** Opens the page and enters the cockpit, at the cheapest quality level unless told otherwise. */
 export async function enter(options,{coach=false,tier="low",routes}={}){
   const page=await open(options);
@@ -37,6 +43,10 @@ export async function skip(page,seconds){
 }
 export async function open(options){
   const page=await browser.newPage({deviceScaleFactor:1,...options});
+  if(FRAME_MS)await page.addInitScript(ms=>{
+    const real=requestAnimationFrame.bind(globalThis);let last=0;
+    globalThis.requestAnimationFrame=run=>real(function next(now){if(now!==last&&now-last<ms){real(next);return;}last=now;run(now);});
+  },FRAME_MS);
   const label=options.viewport.width+"x"+options.viewport.height;
   page.on("pageerror",error=>errors.push(label+": "+error.message));
   // Rejected shaders and optional parts that failed show up only here; the page itself carries on without them.
@@ -56,9 +66,58 @@ export async function sheet(page,name){
   if(await button.getAttribute("aria-expanded")!=="true")await button.click();
 }
 export async function system(page,tab){await sheet(page,"systems");await press(page,`[data-tab="${tab}"]`);}
+/**
+ * The picture is where it was going, and a press operates again instead of stopping it. The page moves things by the time
+ * of its own pictures, beginning with the next one, and some of them a tenth of a second a picture at most: on a slow
+ * machine that takes longer than any fixed time. ms: how long the movement lasts with fast pictures.
+ */
+export const arrived=(page,ms=TRANSITION_MS+100)=>page.evaluate(ms=>new Promise(done=>{
+  let count=0,last=0,gone=0;
+  requestAnimationFrame(function look(now){
+    if(++count>3)gone+=Math.min(100,now-last); // the page may leave out every other picture
+    last=now;if(count>5&&gone>ms)done();else requestAnimationFrame(look);
+  });
+}),ms);
 export async function view(page,id){
   await sheet(page,"views");await press(page,`[data-view="${id}"]`);
   assert.equal(await page.locator("#sidePanel").isVisible(),false,"choosing a view must reveal the cockpit");
+  await arrived(page);
+}
+/** Where a point of the flight deck lies on the page right after an inside view has been chosen. */
+export const deckPoint=(page,id,point)=>page.evaluate(async({id,point})=>{
+  const THREE=await import("three"),{writePose}=await import(new URL("./src/views.mjs",document.baseURI).href);
+  const rect=document.querySelector("#world").getBoundingClientRect(),dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width;
+  const pose=writePose([],id,rect.width/rect.height),camera=new THREE.PerspectiveCamera(pose[6],rect.width/rect.height,.015,150);
+  camera.position.set(...pose.slice(0,3));camera.lookAt(...pose.slice(3,6));camera.updateMatrixWorld(true);
+  const at=new THREE.Vector3(...point).project(camera);
+  const x=rect.left+(at.x+1)*rect.width/2-(side?dock.width/2:0),y=rect.top+(1-at.y)*rect.height/2-(side?0:dock.height/2);
+  return {x,y,hit:document.elementFromPoint(x,y)?.id};
+},{id,point});
+/** One part of a page that has several, chosen by the switch in the head of the panel. */
+export async function part(page,name,which){await sheet(page,name);await press(page,`[data-show-part="${which}"]`);}
+/** Touches as a phone sends them: the browser itself decides what scrolls, what is enlarged and what is a tap. */
+export async function fingers(page){
+  const cdp=await page.context().newCDPSession(page),STEP_MS=16;
+  const send=(type,...points)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))});
+  let last=[0,0];
+  const touch={
+    async down(at){last=at;await send("touchStart",at);},
+    async move(to,steps=10){
+      const from=last;
+      for(let i=1;i<=steps;i++){last=from.map((v,k)=>v+(to[k]-v)*i/steps);await send("touchMove",last);await page.waitForTimeout(STEP_MS);}
+    },
+    up:()=>send("touchEnd"),
+    /** hold: the finger rests before it is lifted, so that the page does not glide on. */
+    async drag(from,to,{hold=0}={}){await touch.down(from);await touch.move(to);await page.waitForTimeout(hold);await touch.up();await page.waitForTimeout(60);},
+    /** Two fingers side by side, their distance going from `near` to `far` pixels. */
+    async pinch([x,y],near,far){
+      const at=d=>[[x-d/2,y],[x+d/2,y]];
+      await send("touchStart",...at(near));
+      for(let i=1;i<=12;i++){await send("touchMove",...at(near+(far-near)*i/12));await page.waitForTimeout(STEP_MS);}
+      await send("touchEnd");await page.waitForTimeout(300);
+    }
+  };
+  return touch;
 }
 /** Where a point of the aircraft lies on the page right after an outside view has been chosen. */
 export const outsidePoint=(page,view,point)=>page.evaluate(async ({view,point})=>{
@@ -89,4 +148,69 @@ export async function modelPoint(page,view,id,angle=0){
     const x=rect.left+(center.x+1)*rect.width/2-(side?dock.width/2:0),y=rect.top+(1-center.y)*rect.height/2-(side?0:dock.height/2);
     return {x,y,hit:document.elementFromPoint(x,y)?.id};
   },{view,id,angle});
+}
+/**
+ * Where the selected control is, after a tap on it in its view: the head has turned if the bar would cover it.
+ * selectedIn: the state at that tap, if the control has moved since. from: the pose before, if the view was not chosen
+ * afresh but the page has got another size. Returns the pose, and the middle of its ring on the page and {right, down}: how far a finger goes for one step more.
+ */
+export const gripPoint=(page,view,id,state,selectedIn=state,from=null)=>page.evaluate(async ({view,id,state,selectedIn,from})=>{
+  const load=name=>import(new URL("./src/"+name,document.baseURI).href);
+  const {createPlaces}=await load("aim-logic.mjs"),{slideAxis}=await load("grip-logic.mjs"),{controlById}=await load("controls.mjs"),{views,writePose,POSE_SIZE}=await load("views.mjs");
+  const places=createPlaces(await (await fetch("./public/assets/a320/cockpit.opt.json")).json()),size={width:innerWidth,height:innerHeight};
+  const dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width,pose=writePose(new Float64Array(POSE_SIZE),view,innerWidth/innerHeight);
+  if(from)pose.set(from.slice(0,7));
+  if(side)pose[7]=Math.round(innerWidth-dock.left)/2;else pose[8]=Math.round(innerHeight-dock.top)/2;
+  const [bar,strip]=[".grip-bar","#coach"].map(s=>document.querySelector(s).getBoundingClientRect()),now=places.clear(id,selectedIn,strip.height?[bar,strip]:bar,pose,size)||pose;
+  const ring=places.ring(id,state,now,size),axis=slideAxis(controlById(id).grip,places.travel(id,state,now,size),1,0);
+  const clear=ring.x+ring.radius<=bar.left||ring.x-ring.radius>=bar.right||ring.y+ring.radius<=bar.top||ring.y-ring.radius>=bar.bottom;
+  return {x:ring.x,y:ring.y,radius:ring.radius,clear,pose:[...now],step:{right:axis.x*axis.pixels,down:axis.y*axis.pixels},hit:document.elementFromPoint(ring.x,ring.y)?.id};
+},{view,id,state,selectedIn,from});
+/** Every control that works and can be reached in a view right after it was chosen: {id, x, y, crowded}, on the page. */
+export const reachable=(page,view,state)=>page.evaluate(async ({view,state})=>{
+  const load=name=>import(new URL("./src/"+name,document.baseURI).href);
+  const {createPlaces,project}=await load("aim-logic.mjs"),{views,writePose,POSE_SIZE}=await load("views.mjs");
+  const places=globalThis.testPlaces??=createPlaces(await (await fetch("./public/assets/a320/cockpit.opt.json")).json());
+  const dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width,pose=writePose(new Float64Array(POSE_SIZE),view,innerWidth/innerHeight);
+  if(side)pose[7]=Math.round(innerWidth-dock.left)/2;else pose[8]=Math.round(innerHeight-dock.top)/2;
+  const size={width:innerWidth,height:innerHeight};
+  return places.operable.map(id=>({id,...project(pose,places.centre(id,state),size)})).filter(({x,y,depth})=>depth>0&&document.elementFromPoint(x,y)?.id==="world")
+    .map(({id,x,y})=>({id,x,y,crowded:!!places.closer(id,state,pose,size,x,y)}));
+},{view,state});
+/** Drags a finger or the mouse through the points, resting for `rest` milliseconds before it moves. */
+export async function drag(page,touch,points,rest=0){
+  const [first,...others]=points;
+  if(!touch){
+    await page.mouse.move(first.x,first.y);await page.mouse.down();if(rest)await page.waitForTimeout(rest);
+    for(const p of others)await page.mouse.move(p.x,p.y);
+    await page.mouse.up();return;
+  }
+  const session=await page.context().newCDPSession(page),send=(type,p)=>session.send("Input.dispatchTouchEvent",{type,touchPoints:p?[{x:p.x,y:p.y,id:1}]:[]});
+  await send("touchStart",first);if(rest)await page.waitForTimeout(rest);
+  for(const p of others)await send("touchMove",p);
+  await send("touchEnd");await session.detach();
+}
+/**
+ * Two taps or clicks at one place, faster than the page answers the first: as from a finger in a hurry. The browser stamps
+ * them when they come, so they stay two quick ones however long the page is busy with the first.
+ */
+export async function tapTwice(page,touch,{x,y}){
+  const session=await page.context().newCDPSession(page),down=[{x,y,id:1}];
+  if(touch)await Promise.all([down,[],down,[]].map(touchPoints=>session.send("Input.dispatchTouchEvent",{type:touchPoints.length?"touchStart":"touchEnd",touchPoints})));
+  else{
+    await page.mouse.move(x,y);
+    await Promise.all([1,1,2,2].map((clickCount,i)=>session.send("Input.dispatchMouseEvent",{type:i%2?"mouseReleased":"mousePressed",x,y,button:"left",clickCount})));
+  }
+  await session.detach();
+}
+/** Two fingers spread (or close) around a point by the factor, one beside the other. */
+export async function pinch(page,{x,y},factor,from=40){
+  const session=await page.context().newCDPSession(page),send=(type,apart)=>session.send("Input.dispatchTouchEvent",{type,touchPoints:apart?[{x:x-apart,y,id:1},{x:x+apart,y,id:2}]:[]});
+  await send("touchStart",from);for(let i=1;i<=8;i++)await send("touchMove",from*factor**(i/8));
+  await send("touchEnd");await session.detach();
+}
+/** Slides the selected control by some steps, from the middle of its ring. */
+export function slide(page,touch,{x,y,step},steps){
+  const length=Math.hypot(step.right,step.down),ahead=(px,way)=>({x:x+step.right/length*px*way,y:y+step.down/length*px*way}),way=Math.sign(steps);
+  return drag(page,touch,[{x,y},ahead(12,way),ahead(12+length*Math.abs(steps),way)]);
 }

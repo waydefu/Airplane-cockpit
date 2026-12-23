@@ -4,7 +4,7 @@
 //   SMOKE_LAYOUT=desktop|phone (default: both)
 import assert from "node:assert/strict";
 import {outsideViews} from "../src/views-outside.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,text,skip,outsidePoint} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,part,text,skip,outsidePoint,fingers} from "./browser-kit.mjs";
 
 const MAX_DRAWS=130,MAX_TRIANGLES=450000;
 const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb";
@@ -19,7 +19,7 @@ async function outsideView(page,id){
   await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator(`[data-view="${id}"]`).click();
 }
 async function counts(page){
-  await sheet(page,"settings");await page.waitForTimeout(900);
+  await part(page,"settings","about");await page.waitForTimeout(900);
   await page.waitForFunction(()=>/\d/.test(document.querySelector("#diagnostics").textContent),null,{timeout:30000}); // a busy computer writes them later
   const [draws,triangles]=(await text(page,"diagnostics")).match(/\d+/g).map(Number);
   await page.locator("#sheetClose").click();return {draws,triangles};
@@ -33,6 +33,28 @@ async function expectStill(page,where){
   await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(4000);
   const before=await page.evaluate(()=>drawCalls);await page.waitForTimeout(2000);
   assert.equal(await page.evaluate(()=>drawCalls)-before,0,"draws while nothing moves, "+where);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+}
+/** How much two screenshots differ, 0 to 255 on average. */
+const difference=(page,a,b)=>page.evaluate(async shots=>{
+  const [a,b]=await Promise.all(shots.map(async shot=>{
+    const image=await createImageBitmap(await (await fetch("data:image/png;base64,"+shot)).blob()),c=new OffscreenCanvas(image.width,image.height).getContext("2d");
+    c.drawImage(image,0,0);return c.getImageData(0,0,image.width,image.height).data;
+  }));
+  return a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length;
+},[a,b].map(shot=>shot.toString("base64")));
+/** Who has walked around the aircraft is at the same place after the phone was turned and turned back; chosen again, the view starts afresh. */
+async function expectOwnPlace(page,{width,height}){
+  await page.emulateMedia({reducedMotion:"reduce"});const touch=await fingers(page);
+  const shoot=async()=>{await page.waitForTimeout(1500);return page.screenshot({clip:{x:0,y:height*.25,width,height:height*.4}});}; // nothing of the interface is there
+  const turn=async(width,height)=>{await page.setViewportSize({width,height});await page.waitForTimeout(900);};
+  await outsideView(page,"outFrontLeft");const usual=await shoot();
+  await turn(height,width);await turn(width,height);const same=await difference(page,usual,await shoot());
+  await touch.drag([width*.3,height*.5],[width*.7,height*.45]);await touch.pinch([width*.5,height*.5],60,130);const own=await shoot(),moved=await difference(page,usual,own);
+  await turn(height,width);await turn(width,height);const back=await difference(page,own,await shoot());
+  console.log("  turned: usual picture off by",same.toFixed(1)+", walked",moved.toFixed(1)+", then off by",back.toFixed(1));
+  assert.ok(moved>12&&same<moved/4,"the usual picture has changed");assert.ok(back<moved/4,"the place the user had walked to is lost");
+  await outsideView(page,"outFrontLeft");const again=await difference(page,usual,await shoot());assert.ok(again<moved/4,"chosen again: "+again);
   await page.emulateMedia({reducedMotion:"no-preference"});
 }
 const tap=async(page,touch,x,y)=>touch?page.touchscreen.tap(x,y):page.mouse.click(x,y);
@@ -60,7 +82,7 @@ try{
     await outsideView(page,"outFrontLeft");
     await page.locator("#netButton").waitFor({state:"visible",timeout:60000});
     assert.match(await text(page,"netText"),/沒有載入成功：機外的飛機/);assert.equal(await text(page,"placeButton"),"看機外");
-    await sheet(page,"settings");const list=page.locator("#partsList");if(!await list.isVisible())await page.locator("details:has(#partsList) summary").click();
+    await part(page,"settings","about");
     await page.waitForFunction(()=>/機外的飛機失敗：/.test(document.querySelector("#partsList").textContent));
     await page.locator("#sheetClose").click();
     await page.unroute(AIRCRAFT);
@@ -83,6 +105,7 @@ try{
     }
     assert.equal(await text(page,"partAction"),"開啟");await page.locator("#partAction").click();
     assert.match(await text(page,"partText"),/開啟中/);await skip(page,8);assert.match(await text(page,"partText"),/已開啟/);
+    if(touch)await expectOwnPlace(page,options.viewport);
     // A service while watching.
     await sheet(page,"ground");await page.locator('[data-service="catering"]').click();await skip(page,60);
     assert.match(await page.locator('[data-service="catering"] em').textContent(),/空廚車|補給/);
@@ -91,7 +114,7 @@ try{
     await page.evaluate(()=>{globalThis.lost=document.querySelector("#world").getContext("webgl2").getExtension("WEBGL_lose_context");lost.loseContext();});
     await page.waitForTimeout(500);await page.evaluate(()=>lost.restoreContext());await page.waitForTimeout(500);
     await expectReady(page);await isOutside(page);await outsideView(page,"outTail");await page.waitForTimeout(3000);
-    const again=await counts(page);assert.ok(again.triangles>150000,"something is missing after the restart: "+again.triangles);
+    const again=await counts(page);console.log(" ",layout,"after the restart",again.draws,"draws",again.triangles,"triangles");assert.ok(again.triangles>150000,"something is missing after the restart: "+again.triangles);
     await sheet(page,"ground");
     // Straight back in, with the cockpit working.
     await page.locator("#sheetClose").click();await page.locator("#placeButton").click();

@@ -20,7 +20,10 @@ const absolute=url=>new URL(url,globalThis.document?.baseURI).href;
 export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_MS,store=createStore()}={}){
   let arrived=-Infinity; // when the last bytes came, whatever they belong to
   const meter=createMeter(),files=new Map(),troubles=new Set();
-  let doubtLists=false; // a file was not the one its list describes: the site may have been updated since the list was kept
+  // The small lists, kept as text: a 3D view that is built again needs no connection for them. doubts counts how often a
+  // file was not the one its list describes: the site may have been updated, so from then on no older list will do.
+  const lists=new Map();let doubts=0;
+  const distrust=()=>{doubts++;lists.clear();};
 
   // ---- the line: strict order, few large requests at a time, many small ones
   const waiting=[];let active=0,underWay=0;
@@ -55,7 +58,7 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
     try{
       const response=await fetch(url,{signal:local.signal,headers,cache});
       alive();
-      if(response.status===416)doubtLists=true; // the file there is shorter than ours
+      if(response.status===416)distrust(); // the file there is shorter than ours
       if(!response.ok)throw new DownloadError("伺服器回應 "+response.status+"（"+fileName(url)+"）",{final:isFinalStatus(response.status),damaged:response.status===416});
       if(open(response)===false)return;
       const reader=response.body.getReader();
@@ -100,6 +103,7 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
   }
 
   // ---- files of known size
+  const storedAs=href=>new URL(href).pathname.split("/").slice(-2).join("/");
   /**
    * An audited file that can be fetched in any order: need() for a range, whole() for all of it, checked. The same file
    * object is returned until release(), so a failed or cancelled download goes on where it stopped.
@@ -108,9 +112,9 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
   function openFile(url,{bytes,sha256,what=""}){
     const href=absolute(url),key=href+"#"+(sha256||bytes);
     if(files.has(key))return files.get(key);
-    const name=new URL(href).pathname.split("/").slice(-2).join("/"),listeners=new Set();
+    const name=storedAs(href),listeners=new Set();
     let data=null,held=[],segments=[],restored=null,stream=null,plain=false,fresh=false,checked=false,copy=0,saving=null;
-    const damaged=text=>{doubtLists=true;return new DownloadError(what+text+"（"+fileName(href)+"）",{damaged:true});};
+    const damaged=text=>{distrust();return new DownloadError(what+text+"（"+fileName(href)+"）",{damaged:true});};
     const has=(from,to)=>!gaps(held,from,to).length;
     function take(chunk,at){
       if(at+chunk.length>bytes)throw damaged("大小與已審核版本不符");
@@ -244,18 +248,31 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
     if(cache==="reload")throw new DownloadError("內容與已審核版本不符（"+fileName(href)+"）",{damaged:true});
     return fetchBytes(url,{signal,cache:"reload",size,priority,sha256});
   }
+  /** The same for a file that a 3D view needs again when it is built once more: it is kept in the browser store as well. */
+  async function fetchKept(url,options){
+    const {sha256}=options,name=storedAs(absolute(url)),held=(await store.parts(name,sha256)).find(part=>!part.from);
+    if(held&&await matches(held.bytes,sha256))return held.bytes;
+    const bytes=await fetchBytes(url,options);void store.put(name,sha256,0,bytes); // nobody waits for the disk
+    return bytes;
+  }
   /** Small JSON lists that name the audited files. Read past the cache once a file has turned out to be another version. */
   async function readList(url,signal){
-    const read=async cache=>JSON.parse(new TextDecoder().decode(await fetchBytes(url,{signal,cache,priority:PRIORITY.open})));
-    try{return await read(doubtLists?"reload":"default");}
+    const href=absolute(url),before=doubts;
+    if(lists.has(href))return JSON.parse(lists.get(href));
+    const read=async cache=>{
+      const text=new TextDecoder().decode(await fetchBytes(href,{signal,cache,priority:PRIORITY.open})),list=JSON.parse(text);
+      if(before===doubts)lists.set(href,text);
+      return list;
+    };
+    try{return await read(before?"reload":"default");}
     catch(error){if(!(error instanceof SyntaxError))throw error;}
     try{return await read("reload");}
-    catch(error){if(error instanceof SyntaxError)throw new DownloadError("檔案清單無法讀取（"+fileName(absolute(url))+"）",{damaged:true});throw error;}
+    catch(error){if(error instanceof SyntaxError)throw new DownloadError("檔案清單無法讀取（"+fileName(href)+"）",{damaged:true});throw error;}
   }
   return {
-    openFile,download,readList,fetchBytes,store,
+    openFile,download,readList,fetchBytes,fetchKept,store,
     /** For whoever notices that lists or files belong to different versions of the site. */
-    distrustLists(){doubtLists=true;},
+    distrustLists:distrust,
     /** Bytes per second, or null while unknown. */
     speed:()=>meter.speed(now()),
     /** Why some download is waiting to be tried again, or null. Not worth a word while others go on. */
@@ -263,4 +280,4 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
   };
 }
 export const downloads=createDownloads();
-export const {openFile,download,readList,fetchBytes}=downloads;
+export const {openFile,download,readList,fetchBytes,fetchKept}=downloads;

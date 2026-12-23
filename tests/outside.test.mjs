@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {clampOutside,clampTarget,fitPose,HULL,GROUND_LEVEL} from "../src/outside-logic.mjs";
-import {outsideViews} from "../src/views-outside.mjs";
+import {outsideViews,writeOutsidePose} from "../src/views-outside.mjs";
 import {views} from "../src/views.mjs";
 import {VEHICLES,placeVehicle} from "../src/ground-layout.mjs";
 
@@ -41,6 +41,17 @@ test("every outside view starts in the open, within its own orbit limits, on wid
       assert.ok(d>=view.orbit.min-.01&&d<=view.orbit.max+.01,id+" at "+aspect+": "+d);
       assert.ok(!insideHull(p),id);
     }
+  }
+});
+test("on a turned phone a place the user has walked to stays; only the field of view follows the shape",()=>{
+  const own=[30,2,-18,15,0,1],near=(a,b)=>a.slice(0,7).every((v,i)=>Math.abs(v-b[i])<1e-9);
+  for(const id of Object.keys(outsideViews)){
+    const usual=shape=>{const out=new Float64Array(9);writeOutsidePose(out,id,shape);return out;},out=new Float64Array(9);out.set(own);
+    for(const shape of [851/393,393/851]){
+      assert.deepEqual(writeOutsidePose(out,id,shape,{own:true}),outsideViews[id].orbit);
+      assert.deepEqual([...out.slice(0,6)],own);assert.equal(out[6],usual(shape)[6],"the lens of the usual picture");
+    }
+    writeOutsidePose(out,id,1);assert.ok(near(out,usual(1)),"chosen again, the view starts afresh");
   }
 });
 test("a narrow screen keeps the subject in the picture",()=>{

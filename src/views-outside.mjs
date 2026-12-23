@@ -18,9 +18,13 @@ export const outsideViews=Object.freeze({
   outTerminal:outside("tm","航廈側",[2,3,-27],[14,-.5,0],50,[10,58],{tall:[[-10,5,-26],[16.5,-.5,0]]})
 });
 export const isOutside=id=>id in outsideViews;
-/** Pose (see views.mjs) of an outside view on a picture of this shape (width/height). Returns the limits of its orbit. */
-export function writeOutsidePose(out,id,aspect){
-  const view=outsideViews[id];
+/**
+ * Pose (see views.mjs) of an outside view on a picture of this shape (width/height). Returns the limits of its orbit.
+ * own: the user has walked to the place in `out` and stays there; only the field of view follows the shape.
+ */
+export function writeOutsidePose(out,id,aspect,{own=false}={}){
+  const view=outsideViews[id],place=out.slice(0,6);
   writePose(out,view);fitPose(view,aspect,out);
+  if(own)place.forEach((v,i)=>{out[i]=v;});
   return view.orbit;
 }
