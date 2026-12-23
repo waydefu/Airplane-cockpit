@@ -4,6 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {adjustFcu,advance,hasDc,initialState,needsTick,operate,operateDoor,requestService,selectPosition} from "../src/sim.mjs";
+import {apuPossible} from "../src/apu-cycle-logic.mjs";
+import {APU_START_SECONDS} from "../src/apu-logic.mjs";
 import {CONTROLS} from "../src/controls.mjs";
 import {DOOR_IDS} from "../src/doors-logic.mjs";
 import {engineRunning,engineStarting,engineTurning} from "../src/engine-logic.mjs";
@@ -64,7 +66,10 @@ function assertPossible(s){
   for(const id of DOOR_IDS)inside(s.doors[id],0,1,id);
   if(s.externalPower)assert.ok(s.externalConnected,"EXT PWR without a cable");
   if(s.apuAvailable||s.apuStarting)assert.ok(s.apuMaster&&hasDc(s),"APU without MASTER or DC");
-  if(s.apuAvailable)assert.equal(s.apuN,100);
+  if(s.apuAvailable)inside(s.apuN,99,100,"APU at AVAIL");
+  const {phase}=s.apu;assert.ok(apuPossible(JSON.parse(JSON.stringify(s.apu))),JSON.stringify(s.apu));
+  assert.deepEqual([s.apuMaster,s.apuBleed,s.apuN,s.apuAvailable,s.apuStarting],[s.apu.master,s.apu.bleed,s.apu.n,phase==="available",phase==="waiting"||phase==="starting"],"the older fields say the same");
+  assert.equal(s.apu.powered,hasDc(s));inside(s.apuSeconds,0,APU_START_SECONDS+1e-6,"seconds of the start");
   assert.equal(typeof s.last,"string");assert.ok(s.last.length>1&&!/undefined|NaN|null|\[object/.test(s.last),s.last);
   for(const c of CONTROLS)if(c.positions)assert.ok(c.positions[c.position(s)],c.id+" position");
 }

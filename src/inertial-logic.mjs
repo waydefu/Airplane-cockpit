@@ -5,6 +5,7 @@
 import {hasDc} from "./electrical-logic.mjs";
 import {INERTIAL_KNOB, airDataValid, attitudeValid, headingValid, inertialBusy, inertialLeft, inertialPhase, inertialPossible,
   navigationValid, newInertial, stepInertial, turnInertialKnob} from "./inertial-cycle-logic.mjs";
+import {countdown} from "./timing-logic.mjs";
 
 export const IR_POSITIONS = Object.freeze(["OFF", "NAV", "ATT"]);
 export const IR_NAV = 1;
@@ -32,11 +33,6 @@ export const irShown = (s, index) => PHASES.indexOf(irPhase(s, index)) * 16 +
 
 /** Seconds until the last unit that is under way is ready, 0 when none is. */
 export const irSecondsLeft = s => Math.max(...s.inertial.map(inertialLeft));
-/** 251.2 → "4:12" */
-export function countdown(seconds) {
-  const left = Math.ceil(seconds - 1e-6);
-  return Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
-}
 
 /** After any change: every unit has the knob and the power that the aircraft gives it, so no interruption is missed. */
 export function settleInertial(s) {

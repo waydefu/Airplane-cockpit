@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The moving aircraft for several tests: the state with its two new parts, and time that passes as in the application.
+// The moving aircraft for several tests: time that passes as in the application.
 import {advance,operate,selectPosition} from "../src/sim.mjs";
 import {newClock,skip} from "../src/clock-logic.mjs";
-import {advanceDeparture,initialDeparture,startDeparture,timeStops} from "../src/departure-logic.mjs";
+import {advanceDeparture,startDeparture,timeStops} from "../src/departure-logic.mjs";
 import {selectFlaps} from "../src/flight-controls-logic.mjs";
-import {advanceMotion,beginTakeoff,initialMotion,placeOnRunway} from "../src/motion-logic.mjs";
+import {advanceMotion,beginTakeoff,placeOnRunway} from "../src/motion-logic.mjs";
 import {MASS_WITHOUT_FUEL,aircraftMass,takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
 import {align,run,withBothEngines} from "./aircraft-kit.mjs";
 
 /** `told` collects the ids of the calls and the sentences of new stages. */
 export function moving(s=withBothEngines()){
-  Object.assign(s,{motion:initialMotion(),departure:initialDeparture()});
   return {s,clock:newClock(),told:[]};
 }
 export const stepsOf=(flight,each=()=>{})=>({

@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What the movement does to the parts that are seen outside: writes state.airframe from state.motion. Pure rules.
-// It is the only writer. Fields, units and signs are those of the outside aircraft (parkedAirframe()): lists of three are
+// It is the only writer. Fields, units and signs are those of the outside aircraft: lists of three are
 // nose, left and right gear; wheelSpeed m/s, backwards negative; angles in degrees, to the right and trailing edge up
 // positive. Spoilers, slats and flaps belong to flight-controls-logic.mjs. Never saved: it follows from the motion.
 import {KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {moveTowards} from "./rates-logic.mjs";
+
+/** The parts of an aircraft that stands on its wheels. */
+export const parkedAirframe = () => ({
+  gear: [1, 1, 1], compression: [1, 1, 1], wheelSpeed: [0, 0, 0], noseWheel: 0, stabiliser: 0, elevator: [0, 0], aileron: [0, 0], rudder: 0, reverser: [0, 0]
+});
 
 const DEG = 180 / Math.PI;
 const EXTEND_HEIGHT = .4, EXTEND_PITCH = .02; // m and rad over which a strut comes out fully, 示意

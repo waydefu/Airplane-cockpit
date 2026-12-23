@@ -39,9 +39,10 @@ test("APU starter transitions to AVAIL and supplies AC when generator selected",
   operate(s,"APUMasterBtn");
   operate(s,"APUStartBtn");
   assert.equal(s.apuStarting,true);
-  assert.equal(advance(s,7),false);
-  assert.equal(s.apuAvailable,false);
-  assert.equal(advance(s,1),true);
+  assert.equal(advance(s,20),false);assert.equal(s.apuN,0,"the flap opens first");assert.equal(readouts(s).apu,"START 30%");
+  assert.equal(advance(s,45.75),false);assert.equal(readouts(s).apu,"START 99%");
+  assert.equal(s.apuAvailable,false);assert.equal(hasAc(s),false);
+  assert.equal(advance(s,.25),true);assert.match(s.last,/APU AVAIL.*示意/);
   assert.equal(s.apuAvailable,true);
   assert.equal(hasAc(s),true);
   operate(s,"APUGenBtn");
@@ -52,7 +53,8 @@ test("turning master off cancels startup and bleed",()=>{
   operate(s,"BatteryBtn2");
   operate(s,"APUMasterBtn");
   operate(s,"APUStartBtn");
-  advance(s,8);
+  assert.match(operate(s,"APUBleedBtn"),/尚未就緒/);
+  advance(s,66);
   operate(s,"APUBleedBtn");
   assert.equal(s.apuBleed,true);
   operate(s,"APUMasterBtn");
@@ -150,7 +152,7 @@ test("ADIRS in ATT gives attitude only and is never counted as navigating",()=>{
 });
 
 test("loss of DC aborts pending APU startup",()=>{
- const s=initialState();operate(s,"BatteryBtn1");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");advance(s,4);operate(s,"BatteryBtn1");assert.equal(s.apuStarting,false);assert.equal(s.apuSeconds,0);operate(s,"BatteryBtn1");advance(s,8);assert.equal(s.apuAvailable,false);
+ const s=initialState();operate(s,"BatteryBtn1");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");advance(s,4);operate(s,"BatteryBtn1");assert.equal(s.apuStarting,false);assert.equal(s.apuSeconds,0);operate(s,"BatteryBtn1");advance(s,100);assert.equal(s.apuAvailable,false);assert.equal(s.apuMaster,true,"the button stays, START has to be pressed again");
 });
 test("loss of AC clears FD and stops navigation, but leaves the selectors where they are",()=>{
  const s=initialState();assert.match(operate(s,"fd1"),/供電/);operate(s,"ExtPwrBtn");operate(s,"fd1");operate(s,"IR1ModeKnb");operate(s,"ExtPwrBtn");assert.deepEqual(s.fd,[false,false]);assert.deepEqual(s.ir,[1,0,0]);assert.equal(readouts(s).ir,"OFF");
@@ -159,14 +161,16 @@ test("FCU rejects nonfinite or fractional inputs and wraps arbitrary integer hea
  const s=initialState();operate(s,"ExtPwrBtn");for(const x of [NaN,Infinity,0.5,"5"])assert.match(adjustFcu(s,"heading",x),/無效/);adjustFcu(s,"heading",-7201);assert.equal(s.heading,359);
 });
 test("APU spools down after shutdown and cannot restart until it has slowed",()=>{
- const s=initialState();operate(s,"ExtPwrBtn");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");advance(s,8);assert.equal(s.apuN,100);
+ const s=initialState();operate(s,"ExtPwrBtn");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");advance(s,67);assert.equal(s.apuN,100);
  operate(s,"APUMasterBtn");assert.equal(apuSpoolingDown(s),true);assert.match(readouts(s).apu,/^STOPPING 100%/);
  operate(s,"APUMasterBtn");assert.match(operate(s,"APUStartBtn"),/停轉/);assert.equal(s.apuStarting,false);
- assert.equal(advance(s,15),false);assert.equal(advance(s,2),true);assert.equal(s.apuN,0);assert.equal(readouts(s).apu,"MASTER ON");
+ advance(s,22.5);assert.match(operate(s,"APUStartBtn"),/停轉（7%/);assert.equal(s.apuStarting,false);
+ const early=structuredClone(s);advance(early,.5);assert.match(operate(early,"APUStartBtn"),/^APU START：約 0:46 後可用（示意）/,"below 7 %, with the flap still open");
+ assert.equal(advance(s,27.25),false);assert.equal(advance(s,.25),true);assert.match(s.last,/已停轉/);assert.equal(s.apuN,0);assert.equal(readouts(s).apu,"MASTER ON");
  operate(s,"APUStartBtn");assert.equal(s.apuStarting,true);
 });
 test("running APU shuts down when all DC is lost",()=>{
- const s=initialState();operate(s,"BatteryBtn1");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");advance(s,8);
+ const s=initialState();operate(s,"BatteryBtn1");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");advance(s,66);
  operate(s,"BatteryBtn1");assert.equal(s.apuAvailable,true,"generator still supplies DC");
  assert.match(operate(s,"APUGenBtn"),/失去 DC/);assert.equal(s.apuAvailable,false);assert.equal(hasDc(s),false);
 });
