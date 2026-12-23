@@ -3,6 +3,7 @@
 // The scene keeps its origin where the flight deck stood when it was made; the aircraft gets a pose in it instead.
 // Scene and ship have the same axes when unturned: +x aft, +y up, +z left, metres.
 import {OUR_STAND, trueBearing} from "./airport-logic.mjs";
+import {DEPART} from "./depart-switch-logic.mjs";
 import {RAD, STAND} from "./environment-logic.mjs";
 
 /** The runway as the scene lays it out: 92 degrees true, while airport-logic.mjs has 92.22. */
@@ -16,9 +17,9 @@ const COS = Math.cos(TURN), SIN = Math.sin(TURN);
  * Degrees by which the windows show the parked aircraft too far to the left: 32.2. The scene still looks along
  * STAND.trueHeadingDeg, while the rules have the aircraft on stand 88. Until the pictures are rebuilt around that stand,
  * the instruments of the parked aircraft take this off, so that they say the same as the windows. This is the only place
- * that knows about it: it has to be 0 where the scene is drawn from the pose of the aircraft, and goes with the new pictures.
+ * that knows about it: it is 0 where the scene is drawn from the pose of the aircraft, and goes with the new pictures.
  */
-export const PARKED_TURN = trueBearing(OUR_STAND.heading) - STAND.trueHeadingDeg;
+export const PARKED_TURN = DEPART ? 0 : trueBearing(OUR_STAND.heading) - STAND.trueHeadingDeg;
 
 /** A point on the ground at u, v, written into out as [x, z] of the scene. */
 export function toScene(u, v, out) {

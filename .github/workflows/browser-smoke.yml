@@ -87,6 +87,7 @@ jobs:
           - {layout: phone, test: browser-time}
           - {layout: phone, test: browser-touch} # has its own phones, upright and on their side
           - {layout: desktop, test: browser-sound} # numbers only, the same in every layout
+          - {layout: phone, test: browser-depart} # the developer switch ?depart
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

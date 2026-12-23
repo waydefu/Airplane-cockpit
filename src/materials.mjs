@@ -82,8 +82,8 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
     uniforms.uSfSunView.value.copy(sun.view.value);uniforms.uSfSunDir.value.fromArray(light.direction);
     sun.renders++;sun.ready=true;writeLight();
   }
-  function followSun(now){
-    if(!sun.model||sun.failed||off||now-sun.drawn<SUN_GAP_MS)return;
+  function followSun(now,gap){
+    if(!sun.model||sun.failed||off||now-sun.drawn<gap)return;
     const d=light.direction,o=uniforms.uSfSunDir.value,bright=light.sun[0]+light.sun[1]+light.sun[2]>.01;
     if(!bright||sun.ready&&d[0]*o.x+d[1]*o.y+d[2]*o.z>SUN_STEP)return;
     sun.drawn=now;
@@ -271,8 +271,8 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     },
     /** For comparisons: null, "cockpit", "neutral", "agx" or "aces". */
     setTone(next){if(tone===next)return;tone=next;refresh();},
-    /** Call before drawing. Redraws the sun map when the sun has moved. True if a repaint is due. */
-    update(now=performance.now()){followSun(now);const p=pending&&upgraded.size>0;pending=false;return p;},
+    /** Call before drawing. Redraws the sun map when the sun has moved, at most once in `gap` ms. True if a repaint is due. */
+    update(now=performance.now(),gap=SUN_GAP_MS){followSun(now,gap);const p=pending&&upgraded.size>0;pending=false;return p;},
     /** For tests: how a place finds itself in the sun map. */
     get sunView(){return {matrix:uniforms.uSfSunView.value,direction:uniforms.uSfSunDir.value,texture:sun.texture,ready:sun.ready};},
     get info(){return {...applied,tier:level,tone,shading:off?"three":simple()?"plain":"full",samples:off?0:simple()?2:4,sunMaps:sun.renders,sun:sun.ready,

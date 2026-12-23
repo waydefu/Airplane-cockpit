@@ -5,13 +5,13 @@ import {fetchBytes} from "./download.mjs";
 
 const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"));
 /**
- * What each part needs beyond the page itself; the outside views also build on the cockpit, chatter on radio. The first
- * one is imported.
+ * What each part needs beyond the page itself; the outside views and depart, for developers, also build on the cockpit,
+ * chatter on radio. The first one is imported.
  * tests/code.test.mjs compares these lists with the source.
  */
 export const PARTS=Object.freeze({
   cockpit:modules(`viewer viewer-camera viewer-light viewer-outside viewer-surfaces viewer-backdrop cockpit-model small-pictures textures ktx2-logic model-pack-logic look
-    gpu-only picture-levels picture-levels-logic outlook-logic ambient-logic
+    gpu-only picture-levels picture-levels-logic outlook-logic ambient-logic viewer-pose pose-logic sun-turn-logic
     pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
     sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
@@ -23,10 +23,11 @@ export const PARTS=Object.freeze({
     ground-pick ground-shown-logic ground-vehicles`),
   sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic"),
   radio:modules("atc speech-player speech-logic"),
-  chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin")
+  chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),
+  depart:modules("depart depart-script-logic pavement pavement-logic pavement-place-logic")
 });
 const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./atc.mjs"),
-  chatter:()=>import("./chatter.mjs")};
+  chatter:()=>import("./chatter.mjs"),depart:()=>import("./depart.mjs")};
 // three.js and what its loaders import, in the version pinned by the import map of index.html. The map also points
 // three.core.js, which the small build of three.js asks for by that name, to its small build.
 export const LIBRARY=["loaders/GLTFLoader.js","loaders/KTX2Loader.js","libs/meshopt_decoder.module.js","utils/BufferGeometryUtils.js","utils/SkeletonUtils.js",

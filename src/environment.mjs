@@ -14,8 +14,12 @@ import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_
 const {RAD,PANO,STAND,clamp,smooth}=L;
 const EYE=STAND.eyeHeight,GROUND=STAND.groundY,FRONT=128,REAR=32,RINGS=96;
 
-/** textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen. */
-export function createEnvironment({renderer,tier="phone",textures:pictures,progress,onGroup=()=>{}}={}){
+/**
+ * textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen.
+ * ship: see viewer-pose.mjs, where the aircraft may move, else null. It then stands on
+ * the real pavement and not on the baked one; paving: pavement.mjs, which only comes with the switch.
+ */
+export function createEnvironment({renderer,tier="phone",textures:pictures,progress,ship=null,paving=null,onGroup=()=>{}}={}){
   const scene=new THREE.Scene();scene.matrixAutoUpdate=false;
   const skyData=new Float32Array(L.SKY_W*L.SKY_H*4),skyHalf=new Uint16Array(skyData.length);
   const skyTex=new THREE.DataTexture(skyHalf,L.SKY_W,L.SKY_H,THREE.RGBAFormat,THREE.HalfFloatType);skyTex.minFilter=skyTex.magFilter=THREE.LinearFilter;
@@ -24,7 +28,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const v3=()=>({value:new THREE.Vector3()}),v1=(x=0)=>({value:x});
   const shared={uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uGlow:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uSkyGain:v1(1),uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex}};
   const extra={uLevelSun:v1(1),uTime:v1(),uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1(),uOutside:v1()};
-  const make=(vs,fs,uniforms={},o={})=>new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:{...shared,...uniforms},...o});
+  const make=(vs,fs,uniforms={},o={})=>new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:{...shared,...uniforms},...o,...ship&&{defines:{...o.defines,DEPART:1}}});
   const owned=new Set(),keep=x=>{owned.add(x);return x;},textures=new Set([skyTex,...Object.values(stub)]);
   const place=(o,order,name)=>{o.name="env:"+name;o.renderOrder=order;o.matrixAutoUpdate=false;scene.add(o);return o;};
   const add=(geometry,material,order,name)=>place(new THREE.Mesh(keep(geometry),keep(material)),order,name);
@@ -33,9 +37,11 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
 
   // ---- ground: a polar grid whose texture is laid out as seen from the stand, but which lies on the true plane.
   const angles=L.sectorAngles(FRONT,REAR),rings=L.groundRings(RINGS),sectorU=s=>s<=FRONT?s/FRONT*PANO.frontShare:PANO.frontShare+(s-FRONT)/REAR*(1-PANO.frontShare);
+  // Where the pavement is drawn, only the middle of the picture is left: the ring at the edge lies between two of the others.
+  const inner=ship?paving.BAKED_GROUND.radius:0,edge=ship?rings.findIndex(r=>r<=inner):0,row=edge?edge-(inner-rings[edge])/(rings[edge-1]-rings[edge]):0;
   function polar(from,to){
     const n=to-from+1,p=[],t=[],idx=[];
-    for(let j=0;j<=RINGS+1;j++)for(let i=0;i<n;i++){const a=angles[from+i]*RAD,r=j>RINGS?0:rings[j],k=j*n+i;p.push(-Math.cos(a)*r,GROUND,-Math.sin(a)*r);t.push(sectorU(from+i),Math.min(1,j/RINGS)); // the last ring closes the centre
+    for(let j=0;j<=RINGS+1;j++)for(let i=0;i<n;i++){const a=angles[from+i]*RAD,r=j>RINGS?0:j<edge?inner:rings[j],k=j*n+i;p.push(-Math.cos(a)*r,GROUND,-Math.sin(a)*r);t.push(sectorU(from+i),Math.min(1,Math.max(row,j)/RINGS)); // the last ring closes the centre
       if(i<n-1&&j<=RINGS)idx.push(k,k+1,k+n+1,k,k+n+1,k+n);}
     return buffer(p,t,idx);
   }
@@ -43,6 +49,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const groundDry=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide})),groundWet=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide,defines:{WET:1}}));
   let groundOut=null,apron=null,apronBusy=false; // the same two materials for the outside views, made on first use
   const half=FRONT/2,ground=[add(polar(0,half),groundDry,1,"ground-left"),add(polar(half,FRONT),groundDry,1,"ground-right"),add(polar(FRONT,FRONT+REAR),groundDry,1,"ground-rear")];
+  if(ship&&!paving.bakedGroundFits())for(const part of ground)part.visible=false;
 
   // ---- sky dome with cloud rows matching the baked layout
   const moonDir=new THREE.Vector3(...L.directionFromBearing(L.MOON.bearing,L.MOON.elevation)),moonX=moonDir.clone().cross(new THREE.Vector3(0,1,0)).normalize(),moonY=moonX.clone().cross(moonDir);
@@ -139,9 +146,10 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       splash=place(new THREE.Points(g,keep(make(SPLASH_VS,SPLASH_FS,{uTime:extra.uTime,uPix:extra.uPix},{transparent:true,depthWrite:false}))),5,"splash");splash.frustumCulled=false;
     }
     if(rain)rain.visible=splash.visible=w.rain>0;
-    if(w.rain&&paneData&&!panes){panes=add(buffer(paneData.position,paneData.uv),make(PANE_VS,PANE_FS,{uDrops:{value:dropTexture()},uTime:extra.uTime},{transparent:true,depthWrite:false,side:THREE.DoubleSide}),7,"windscreen-drops");panes.frustumCulled=false;}
+    if(w.rain&&paneData&&!panes){panes=add(buffer(paneData.position,paneData.uv),make(PANE_VS,PANE_FS,{uDrops:{value:dropTexture()},uTime:extra.uTime,...ship&&{uShipView:{value:ship.view},uShipTurn:{value:ship.turn},uShipEye:{value:ship.eye}}},{transparent:true,depthWrite:false,side:THREE.DoubleSide}),7,"windscreen-drops");panes.frustumCulled=false;}
     if(panes)panes.visible=w.rain>0&&!outsideUniforms;
   }
+  const pavement=ship&&paving.createPavement({make,add,pattern,random,levelSun:extra.uLevelSun,ship});
   function dropTexture(){
     const S=512,d=new Uint8Array(S*S*4),r=random(4321);for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=128;
     for(let i=0;i<620;i++){const cx=r()*S|0,cy=r()*S|0,rad=1.6+r()**4*11,id=r()*255,sq=.85+r()*.4,m=Math.ceil(rad*1.4);
@@ -229,14 +237,17 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const keys={value:new THREE.Matrix3()},k=L.KEY_HOURS.map(h=>L.sunPosition(h).direction);keys.value.set(...k[0],...k[1],...k[2]);
     const mat=(m,o={})=>make(NEAR_VS,NEAR_FS,{uColor:{value:m[0]},uGlowMap:{value:m[1]},uLevelSun:extra.uLevelSun,uKeys:keys},o);
     for(const [n,m] of [["airport",mat(maps.airport)],["plane",mat(maps.aircraft)]]){const g=geometry(n);for(const p of json.meshes[n].parts)add(part(g,p),m,0,n+p.group);}
-    // Slow traffic on the service road behind the gates and beside the taxilane, clear of the parked aircraft.
+    // Slow traffic on the service road behind the gates and beside the taxilane, clear of the parked aircraft. These roads cross
+    // the way of an aircraft that moves, so there is none then.
     const mg=geometry("movers"),mm=mat(maps.airport,{defines:{MOVER:1}}),parts=Object.fromEntries(json.meshes.movers.parts.map(p=>[p.name,p]));
     const route=points=>L.makeRoute(points.map(([a,b])=>{const [e,n]=L.runwayToEnu(a,b),w=L.enuToWorld(e,n,0);return [w[0],w[2]];}));
     const road=route([[-300,66],[60,66],[66,62],[68,57],[230,57],[238,52],[232,47],[60,47],[20,55],[4,69.8],[-300,69.8]]),north=route([[-420,-78],[420,-78],[430,-84],[420,-88],[-420,-88],[-430,-84]]);
-    for(const [name,path,speed,distance] of [["train",road,5.2,40],["pickup",north,8.5,560],["bus",road,7,470],["fuel",north,6,120]]){if(!parts[name])continue;const m=add(part(mg,parts[name]),mm,0,"mover-"+name),{center,radius}=m.geometry.boundingSphere;m.matrixAutoUpdate=true;movers.push({m,path,speed,distance,x:0,z:0,turn:0,radius:radius+center.length()});}
-    moveTraffic(0);ambient.setMovers(movers);ambient.setLamps(flashingLamps(view("lights.position"),view("lights.info")));
-    const g=keep(new THREE.BufferGeometry());attribute(g,"position",view("lights.position"),3);attribute(g,"color",view("lights.color"),4,true);attribute(g,"info",view("lights.info"),3);
-    const lamps=mirrored=>{const m=place(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
+    if(!ship)for(const [name,path,speed,distance] of [["train",road,5.2,40],["pickup",north,8.5,560],["bus",road,7,470],["fuel",north,6,120]]){if(!parts[name])continue;const m=add(part(mg,parts[name]),mm,0,"mover-"+name),{center,radius}=m.geometry.boundingSphere;m.matrixAutoUpdate=true;movers.push({m,path,speed,distance,x:0,z:0,turn:0,radius:radius+center.length()});}
+    moveTraffic(0);ambient.setMovers(movers);
+    const baked={position:view("lights.position"),color:view("lights.color"),info:view("lights.info")},{position,color,info}=ship?paving.joinLamps(baked,pavement.lamps):baked;
+    ambient.setLamps(flashingLamps(position,info));
+    const g=keep(new THREE.BufferGeometry());attribute(g,"position",position,3);attribute(g,"color",color,4,true);attribute(g,"info",info,3);
+    const lamps=mirrored=>{const m=place(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,...ship&&{defines:{DEPART:1}}}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
     wetPoints=lamps(true);points=lamps(false);paneData={position:view("panes.position").slice(),uv:view("panes.uv").slice()}; // copies: a view would keep the whole file
     for(const part of scene.children)if(!earlier.has(part)){if(part.geometry.boundingBox&&!part.matrixAutoUpdate)low.push(part);shapesOnGpu(part);}
   }
@@ -283,6 +294,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     update(dt,camera,outlook=null){
       const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;if(moving){moveTraffic(step);skyU.uCloudDrift.value=L.cloudDrift(drifted+=step);}
       extra.uPix.value=Math.max(.7,renderer.domElement.height/900)*clamp(60/(camera?.fov||60),.75,1.6);
+      if(ship){pavement.update(camera.position.y-GROUND,renderer.domElement.width,renderer.domElement.height,extra.uOn.value);if(splash)splash.visible=extra.uRain.value>0&&camera.position.y-GROUND<30;}
       present.time=extra.uTime.value;present.on=extra.uOn.value;present.drift=skyU.uCloudDrift.value;
       // Rain animates every frame; otherwise the parked scene needs at most 30 updates a second, and often none.
       const need=pending||extra.uRain.value>0&&(!outlook||outlook.open)||moving&&idle>=.0325&&ambient.differs(present,outlook);

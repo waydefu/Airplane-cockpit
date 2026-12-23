@@ -33,6 +33,12 @@ float meetsAircraft(vec3 p,vec3 r){
   return max(h,t<0.?0.:smoothstep(-.3,.3,min(min(q.x-28.6-.88*(q.y-2.),35.2-q.x),min(q.y-1.5,7.9-q.y))));
 }`;
 
+/** The column of the surroundings that lies in this direction, as panoU() in environment-logic.mjs. */
+export const MIRROR_COLUMN=/*glsl*/`
+float mirrorColumn(vec2 d){
+  float r=mod(degrees(atan(-d.y,-d.x))-(${f(L.PANO.left)}),360.),w=${f(L.PANO.right-L.PANO.left)};
+  return r<=w?r/w*${f(L.PANO.frontShare)}:${f(L.PANO.frontShare)}+(r-w)/(360.-w)*${f(1-L.PANO.frontShare)};
+}`;
 /** GLSL for the ground shader when OUTSIDE is defined: parameters, surface and light, wet reflection. */
 export const OUTSIDE_PARS=/*glsl*/`
 #ifdef OUTSIDE
@@ -44,10 +50,7 @@ float sunReaches(vec3 p){
   for(int i=0;i<9;i++)r+=texture(shadowMap,q+vec3(float(i%3-1),float(i/3-1),0.)*vec3(s,1.));
   return r/9.;
 }
-float mirrorColumn(vec2 d){ // the column of the surroundings that lies in this direction, as panoU() in environment-logic
-  float r=mod(degrees(atan(-d.y,-d.x))-(${f(L.PANO.left)}),360.),w=${f(L.PANO.right-L.PANO.left)};
-  return r<=w?r/w*${f(L.PANO.frontShare)}:${f(L.PANO.frontShare)}+(r-w)/(360.-w)*${f(1-L.PANO.frontShare)};
-}
+${MIRROR_COLUMN}
 /** Brightness of the concrete next to its average: grain in three sizes and the joints between the slabs. */
 float concrete(vec2 xz){
   vec2 p=-vec2(${f(Math.cos(TURN))}*xz.x-(${f(Math.sin(TURN))})*xz.y,${f(Math.sin(TURN))}*xz.x+${f(Math.cos(TURN))}*xz.y);
@@ -78,7 +81,7 @@ export function outsideGroundUniforms(shared){
   return {...pick(shared),uOpenSun:{value:new THREE.Vector3(...L.KEY_HOURS.map(h=>L.sunPosition(h).direction[1]))}};
 }
 /** Brightness noise that repeats without a seam, 0 to 255, 128 on average. */
-function grain(size,random){
+export function grain(size,random){
   const field=new Float32Array(size*size);
   for(const [cells,share] of [[16,.30],[64,.30],[size,.40]]){
     const v=Float32Array.from({length:cells*cells},random),at=(x,y)=>v[(y%cells)*cells+x%cells];

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The pavement that our aircraft rolls on: runway 10/28, taxiways W, CC and N1, apron 3 and the concrete in front of the
-// terminal, with paint, lamps and a sloping edge. Pure geometry in the runway frame of airport-logic.mjs, metres. Not
-// connected to the page yet.
+// terminal, with paint, lamps and a sloping edge. Pure geometry in the runway frame of airport-logic.mjs, metres.
+// pavement.mjs draws it, so far only behind the switch of depart-switch-logic.mjs.
 //
 // Areas may lie over each other: they are all level, and their colour must follow from the place alone (the runway is
 // |v| <= 30). Only edges that no other area covers get a slope, a painted line and lamps.
@@ -280,6 +280,16 @@ function spread({points, closed}, {apart, turn, least}, out) {
 }
 
 /**
+ * No side of a face is longer when it is drawn, and no piece of a line longer than twice that. Seen from the ground, a corner far
+ * away and one beside the eye do not say well enough how deep the points between them lie: paint would come and go.
+ */
+export const LONGEST = 160;
+const inPieces = (points, closed) => points.flatMap((p, i) => {
+  const q = points[(i + 1) % points.length], n = i + 1 < points.length || closed ? Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / (2 * LONGEST)) : 1;
+  return Array.from({length: Math.max(1, n)}, (_, k) => k ? [p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n] : p);
+});
+
+/**
  * Everything for the picture. Positions are [u, height, v], three.js style with y up; every face looks up.
  * surface  the pavement, level at 0, and the slope around it, whose outer edge has the height -SLOPE.drop
  * paint    to be drawn over it, positions only [u, v]. line: way to the outside of the line (u, v, 127 = 1), half width with the sign of the side in
@@ -306,8 +316,9 @@ export function pavementMesh(layout) {
     }
   }
 
-  const draw = ([path, half, look, closed = false]) => {
-    const ways = sideways(path, closed), first = paint.position.length / 2, n = path.length;
+  const draw = ([points, half, look, closed = false]) => {
+    const path = inPieces(points, closed), ways = sideways(path, closed);
+    const first = paint.position.length / 2, n = path.length;
     path.forEach((p, i) => {
       for (const side of [-1, 1]) {
         const [u, v] = move(p, ways[i], half * side), way = unit(ways[i]);

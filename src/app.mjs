@@ -31,7 +31,9 @@ import {runningProcedures} from "./procedures-logic.mjs";
 import {bindBenchmark} from "./bench-panel.mjs";
 import {createAwake} from "./awake.mjs";
 import {createLayers,elementLayer} from "./layers.mjs";
+import {DEPART} from "./depart-switch-logic.mjs";
 const settings=loadSettings();
+let depart=null; // developer switch: the aircraft that moves, see depart.mjs. Its flights are not kept
 let state=initialState(),viewer=null,started=false,busy=false,guiding=false; // guiding: a step of the guide is waiting for the user
 let cockpitGone=false; // the GPU lost it while it was being built
 // Without a 3D view nobody else hears that it can be built again.
@@ -103,7 +105,7 @@ function refreshPart(){
 }
 function showPart(next){part=next;refresh();}
 // What a later visit goes on with. Until the cockpit is open, or the user does something, a resumed aircraft stands still.
-const flight=()=>({state,guideDone,endSeen,seat,outside:wish}),keeper=createKeeper({read:flight}),VIEW_NAMES={inside:Object.keys(views),outside:Object.keys(outsideViews)};
+const flight=()=>({state,guideDone,endSeen,seat,outside:wish}),keeper=createKeeper({read:flight,...DEPART&&{storage:null}}),VIEW_NAMES={inside:Object.keys(views),outside:Object.keys(outsideViews)};
 /** Another aircraft, or the first one. */
 function newState(next){state=next;timeControl.jumped();setDepartureWeather(state.departure,settings.weather);}
 function goOnWith(saved){newState(saved.state);({guideDone,endSeen}=saved);seat=saved.seat||seat;wish=saved.outside;markChoice("view",seat);makeRoom();timeControl.hold(true);keeper.changed();}
@@ -276,8 +278,10 @@ async function openCockpit(){
   const {createViewer}=await importCode("cockpit",{fresh:freshCode,onProgress:(received,total)=>progress.start("code",{total,received})});
   progress.done("code");
   if(graphics.lost)throw new Error("GPU 渲染中斷");
+  if(DEPART&&!depart)depart=(await importCode("depart",{fresh:freshCode})).createDepart({time:timeControl,getState:()=>state,replaceState:next=>change(()=>newState(next)),
+    getWeather:()=>settings.weather,notify:toast,holder:qs("simulator")});
   viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside,getView:()=>seat,settings,
-    onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:contextBack});
+    onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:contextBack,runner:timeControl.moving,pavement:depart?.pavement});
   frame();viewer.setHaptics?.(settings.haptic);
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();

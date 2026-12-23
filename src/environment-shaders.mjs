@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Shaders of the scenery outside: ground, horizon, near objects, sky, lights and rain. environment.mjs makes the
-// materials from them; OUTSIDE marks what only the ground of the outside views has (environment-outside.mjs).
+// materials from them; OUTSIDE marks what only the ground of the outside views has (environment-outside.mjs), DEPART what an
+// aircraft that moves needs: without it the eye of the flight deck is always near the origin.
 import * as L from "./environment-logic.mjs";
-import {AIRCRAFT_MIRROR,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outside.mjs";
+import {AIRCRAFT_MIRROR,MIRROR_COLUMN,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outside.mjs";
 
-const {RAD,STAND}=L,GROUND=STAND.groundY;
+const {RAD,STAND}=L,GROUND=STAND.groundY,EYE=GROUND+STAND.eyeHeight;
 const f=(x,d=5)=>x.toFixed(d);
 
 
-const COMMON=/*glsl*/`
+export const COMMON=/*glsl*/`
 precision highp float;
 uniform vec3 uKey,uSun,uAmb,uSunDir,uBeta,uOverCol,uGlow;uniform vec2 uSunAz;uniform float uSkyGain,uOver,uLamp,uWet;uniform sampler2D uSky;
 vec3 skyAt(vec3 d){
@@ -19,7 +20,7 @@ vec3 skyAt(vec3 d){
   return s+uGlow*(.10+exp(-e*7.));
 }
 vec3 fogged(vec3 c,vec3 fogCol,float dist){vec3 t=exp(-uBeta*dist);return c*t+fogCol*(1.-t);}`;
-const FINISH=/*glsl*/`
+export const FINISH=/*glsl*/`
 #include <tonemapping_fragment>
 #include <colorspace_fragment>`;
 
@@ -28,6 +29,9 @@ varying vec2 vUv;varying vec3 vPos,vFog;
 void main(){vUv=uv;vPos=position;vec3 d=position-cameraPosition;vFog=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
 export const GROUND_FS=/*glsl*/`${COMMON}
 varying vec2 vUv;varying vec3 vPos,vFog;uniform sampler2D uColor,uLight,uNight,uMirror;uniform float uLevelSun;${OUTSIDE_PARS}
+#ifdef DEPART
+${MIRROR_COLUMN}
+#endif
 void main(){
   vec4 a=texture2D(uColor,vUv),l=texture2D(uLight,vUv);vec3 n=texture2D(uNight,vUv).rgb;${OUTSIDE_SURFACE}
   vec3 d=vPos-cameraPosition;float dist=length(d);
@@ -39,7 +43,7 @@ void main(){
   // A blurred, slightly broken reflection of the baked surroundings: wet concrete, not a mirror.
   vec2 q=vPos.xz*.9;float rip=sin(q.x*1.7+sin(q.y*2.3))*sin(q.y*1.9+sin(q.x*1.3));
   float column=vUv.x;
-  #ifdef OUTSIDE
+  #if defined(OUTSIDE)||defined(DEPART)
   column=mirrorColumn(d.xz);
   #endif
   vec2 m=vec2(column+rip*.0011*(1.2-pud),up*${f(1/(16*RAD))}+rip*.012);
@@ -60,7 +64,13 @@ void main(){
 
 export const PANO_VS=/*glsl*/`${COMMON}
 varying vec2 vUv;varying vec3 vFog;
-void main(){vUv=uv;vFog=skyAt(normalize(vec3(position.x,length(position.xz)*.035,position.z)));gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
+void main(){vUv=uv;vFog=skyAt(normalize(vec3(position.x,length(position.xz)*.035,position.z)));
+  #ifdef DEPART // as far away as the sky, whatever way the aircraft goes
+  gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(position-vec3(0.,${f(EYE)},0.)),1.);gl_Position.z=gl_Position.w*.99999;
+  #else
+  gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+  #endif
+}`;
 export const PANO_FS=/*glsl*/`${COMMON}
 varying vec2 vUv;varying vec3 vFog;uniform sampler2D uColor,uLight,uNight;
 void main(){
@@ -140,6 +150,9 @@ void main(){
   else if(k>5.5)on=uOn*smoothstep(.10,.0,abs(fract(uTime*.125+info.z)-.5))*2.6;
   float halo=k>4.5&&k<5.5?1.:0.;vSoft=halo;
   float px=info.x*uPix*(1.05+150./(d+60.))*(1.+uHaze*(1.2+halo));
+  #ifdef DEPART // along runway and taxiways they show the way: from among them they are more than specks
+  if(position.y<${f(GROUND+1.5)}){px*=1.9;on*=1.6;}
+  #endif
   vColor=color*(on*exp(-d*uHaze*.0011)*clamp(1250./(d+260.),.22,1.7));gl_PointSize=clamp(px,1.6,64.)*(uMirrored>.5?1.5:1.);if(on<.01||hidden>.5)gl_Position=vec4(2.,2.,2.,1.);
 }`;
 export const POINT_FS=/*glsl*/`precision mediump float;varying vec3 vColor;varying float vSoft;uniform highp float uMirrored;
@@ -162,12 +175,24 @@ attribute vec2 seed;varying float vT;uniform float uTime,uPix;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){float t=uTime*2.3+seed.x*9.,k=floor(t);vT=fract(t);vec2 r=vec2(h(seed+k),h(seed.yx+k*1.7));
   float d=11.+46.*r.x*r.x,a=(r.y-.62)*2.5;vec3 p=vec3(-cos(a)*d,${f(GROUND+.03)},-sin(a)*d);
+  #ifdef DEPART // on the ground around the eye, wherever that is; a ring stays where it is
+  p.xz=cameraPosition.xz+mod(r*917.-cameraPosition.xz,70.)-35.;
+  #endif
   vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=uPix*(70.+190.*vT)/max(-v.z,1.);}`;
 export const SPLASH_FS=/*glsl*/`${COMMON}
 varying float vT;void main(){vec2 p=gl_PointCoord*2.-1.;p.y*=3.4;float r=length(p),ring=(1.-smoothstep(0.,.22,abs(r-.75)))*(1.-vT);if(ring<.02)discard;gl_FragColor=vec4(uOverCol*uOver*1.3+uLamp*.10,1.);${FINISH} gl_FragColor.a=ring*.55;}`;
 // Rain on the glass. Drawn with the outside view but pinned to its near plane, so cockpit parts always cover it.
 export const PANE_VS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vDir;void main(){vUv=uv;vDir=position-cameraPosition;vec4 p=projectionMatrix*viewMatrix*vec4(position,1.);p.z=-p.w*.9995;gl_Position=p;}`;
+varying vec2 vUv;varying vec3 vDir;
+#ifdef DEPART // the glass belongs to the aircraft: seen in its frame, which is also exact far from the origin
+uniform mat4 uShipView;uniform mat3 uShipTurn;uniform vec3 uShipEye;
+#define FROM_EYE uShipTurn*(position-uShipEye)
+#define GLASS_VIEW uShipView
+#else
+#define FROM_EYE position-cameraPosition
+#define GLASS_VIEW viewMatrix
+#endif
+void main(){vUv=uv;vDir=FROM_EYE;vec4 p=projectionMatrix*GLASS_VIEW*vec4(position,1.);p.z=-p.w*.9995;gl_Position=p;}`;
 export const PANE_FS=/*glsl*/`${COMMON}
 varying vec2 vUv;varying vec3 vDir;uniform sampler2D uDrops;uniform float uTime;
 void main(){

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What can be seen of the world outside: whether a window of the flight deck is in the picture at all, and whether a
 // place outside can show through one. Pure rules, tested in Node. Both only ever err by saying yes.
+// The windows belong to the aircraft, the questions are asked in the scene. Where the aircraft moves in the scene, both are
+// brought into its frame first.
 
 /** Corners of the six panes in the aircraft's own frame, as in the cockpit model: windscreen, sliding window, rear window */
 const CAPTAIN=[
@@ -17,11 +19,27 @@ const EDGE=.005; // the same for something small outside: at the very edge a lat
 
 /**
  * One reusable object that answers for the camera last given to look(). open: the outside can be in the picture.
- * reaches(box): it is not too low for all windows. sees(x, y, z, radius, half): something of that size there can be. eye: where it is seen from. pixels: how many of the picture a radian takes.
+ * reaches(box): it is not too low for all windows. sees(x, y, z, radius, half): something of that size there can be. eye: where it is seen from, in the scene. pixels: how many of the picture a radian takes.
  */
 export function createOutlook(){
-  const planes=new Float64Array(20),last=new Float64Array(16).fill(NaN),shown=[],eye=[0,0,0];
-  let behindGlass=null,lowest=-Math.PI/2; // the lowest elevation that can be seen through a window
+  const planes=new Float64Array(20),last=new Float64Array(16).fill(NaN),shown=[],eye=[0,0,0],seenFrom=[0,0,0];
+  const turn=new Float64Array(16),spot=[0,0,0],shipBox={min:[0,0,0],max:[0,0,0]}; // the scene as the aircraft sees it
+  let behindGlass=null,moved=false,tilted=false,lowest=-Math.PI/2; // the lowest elevation that can be seen through a window
+  function intoShip(x,y,z){for(let i=0;i<3;i++)spot[i]=turn[i]*x+turn[i+4]*y+turn[i+8]*z+turn[i+12];}
+  /** m: from the scene to the aircraft, 16 numbers column by column, or null where they are the same. */
+  function setTurn(m){moved=!!m;tilted=moved&&Math.hypot(m[4],m[6])>1e-9;if(moved)turn.set(m);}
+  /** The box around the eight corners of a box of the scene. */
+  function boxInShip(min,max){
+    shipBox.min.fill(Infinity);shipBox.max.fill(-Infinity);
+    for(let k=0;k<8;k++){
+      intoShip(k&1?max.x:min.x,k&2?max.y:min.y,k&4?max.z:min.z);
+      for(let i=0;i<3;i++){shipBox.min[i]=Math.min(shipBox.min[i],spot[i]);shipBox.max[i]=Math.max(shipBox.max[i],spot[i]);}
+    }
+  }
+  function boxReaches(minX,minZ,maxX,maxY,maxZ){
+    const up=maxY-eye[1];if(up<=0)return false;
+    return Math.atan2(up,Math.hypot(Math.max(minX-eye[0],0,eye[0]-maxX),Math.max(minZ-eye[2],0,eye[2]-maxZ)))>=lowest;
+  }
   const away=(i,x,y,z)=>planes[i]*x+planes[i+1]*y+planes[i+2]*z+planes[i+3]; // metres inside the edge of the picture
   /** m: elements of the projection matrix times the view matrix, column by column. Four edges, then the plane of the eye. */
   function setPlanes(m){
@@ -71,10 +89,16 @@ export function createOutlook(){
     return true;
   }
   const outlook={
-    open:true,pixels:1,eye,
-    /** position: {x, y, z} of the eye. inside: seen from the flight deck, else nothing is in the way. */
-    look(m,position,pixels,inside){
-      if(inside===behindGlass&&pixels===outlook.pixels&&last.every((v,i)=>v===m[i]))return outlook.open; // nothing moved
+    open:true,pixels:1,eye:seenFrom,
+    /**
+     * position: {x, y, z} of the eye. inside: seen from the flight deck, else nothing is in the way. m and position are in the
+     * frame of the aircraft; toShip: the matrix from the scene to that frame, or null where they are the same.
+     */
+    look(m,position,pixels,inside,toShip=null){
+      setTurn(toShip);
+      if(moved){const x=position.x-turn[12],y=position.y-turn[13],z=position.z-turn[14];for(let i=0;i<3;i++)seenFrom[i]=turn[i*4]*x+turn[i*4+1]*y+turn[i*4+2]*z;}
+      else{seenFrom[0]=position.x;seenFrom[1]=position.y;seenFrom[2]=position.z;}
+      if(inside===behindGlass&&pixels===outlook.pixels&&last.every((v,i)=>v===m[i]))return outlook.open; // nothing moved in the aircraft
       last.set(m);shown.length=0;setPlanes(m);eye[0]=position.x;eye[1]=position.y;eye[2]=position.z;
       behindGlass=inside;outlook.pixels=pixels;lowest=inside?Math.PI/2:-Math.PI/2;outlook.open=!inside;
       if(inside)for(const pane of WINDOWS){const corners=inPicture(pane);if(corners.length){outlook.open=true;shown.push(edges(corners));lookLow(corners);}}
@@ -83,12 +107,12 @@ export function createOutlook(){
     /** Does something within this box {min, max} reach high enough? Looking up at the overhead panel, a parked aircraft does not. */
     reaches({min,max}){
       if(lowest<=0)return true;
-      const up=max.y-eye[1];if(up<=0)return false;
-      const x=Math.max(min.x-eye[0],0,eye[0]-max.x),z=Math.max(min.z-eye[2],0,eye[2]-max.z);
-      return Math.atan2(up,Math.hypot(x,z))>=lowest;
+      if(!moved)return boxReaches(min.x,min.z,max.x,max.y,max.z);
+      boxInShip(min,max);return boxReaches(shipBox.min[0],shipBox.min[2],shipBox.max[0],shipBox.max[1],shipBox.max[2]);
     },
     sees(x,y,z,radius=0,half=radius){
       if(!outlook.open)return false;
+      if(moved){intoShip(x,y,z);[x,y,z]=spot;if(tilted)radius=half=Math.hypot(radius,half);} // a leaning cylinder counts as a ball
       for(let i=0;i<20;i+=4)if(away(i,x,y,z)<-size(planes[i],planes[i+1],planes[i+2],radius,half))return false;
       if(!behindGlass)return true;
       const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],far=Math.hypot(dx,dy,dz);
