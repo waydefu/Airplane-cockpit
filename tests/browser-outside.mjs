@@ -20,6 +20,7 @@ async function outsideView(page,id){
 }
 async function counts(page){
   await sheet(page,"settings");await page.waitForTimeout(900);
+  await page.waitForFunction(()=>/\d/.test(document.querySelector("#diagnostics").textContent),null,{timeout:30000}); // a busy computer writes them later
   const [draws,triangles]=(await text(page,"diagnostics")).match(/\d+/g).map(Number);
   await page.locator("#sheetClose").click();return {draws,triangles};
 }
