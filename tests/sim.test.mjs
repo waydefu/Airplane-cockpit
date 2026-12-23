@@ -86,7 +86,7 @@ test("ADIRS selectors are mechanical, but navigation needs power",()=>{
 test("NAV aligns for 5:31 and says how long it still takes",()=>{
   assert.equal(alignSeconds(LATITUDE),alignSeconds(runwayCentre.lat));assert.equal(alignSeconds(LATITUDE),ALIGNED);
   const s=onGroundPower();run(s,95);assert.equal(needsTick(s),false);
-  assert.equal(operate(s,"IR1ModeKnb"),"ADIRS 1 → NAV：校準 5:31（示意），可以先做別的");assert.equal(needsTick(s),true);
+  assert.equal(operate(s,"IR1ModeKnb"),"IR 1 → NAV：校準 5:31（示意），可以先做別的");assert.equal(needsTick(s),true);
   const has=()=>[irAir(s,0),irAttitude(s,0),irHeading(s,0),irNavigates(s,0)].map(Number).join("");
   let from=0;
   for(const [until,delivers,text] of [[0,"0000","校準 5:31"],[2.75,"0000","校準 5:29"],[3,"1000","校準 5:28"],[29.75,"1000","校準 5:02"],[30,"1100","校準 5:01"],[79,"1100","校準 4:12"],[299.75,"1100","校準 0:32"],[300,"1110","校準 0:31"],[330.75,"1110","校準 0:01"]]){
