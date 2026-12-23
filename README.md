@@ -20,3 +20,5 @@
 `takeoff/film2/` 是錄影片的程式，路徑要先改。`tools/flock-stand-in.py` 是當時的排隊程式，以後用 main 的 `scripts/dev/browser-turn.py`。
 
 `tools/browser-pool/`：本機一次跑四個瀏覽器測試，用法在 `pool.sh` 開頭；環境準備照 HANDOVER 的「本機跑瀏覽器測試」。
+
+雨與座艙重複使用的測試頁原始碼：`effects/water/src`（雨的著色器在 `src/water/`、`src/weather/`）、`reuse/src`（做法在 `keeper.mjs`、`ways.mjs`），打包程式在各自的 `tools/build.mjs`。雨的測試頁還要 `effects/water/src/city/data.mjs`（城市資料），只放在私人雲端硬碟的「K 雨與座艙重複使用的原始碼」。

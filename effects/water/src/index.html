@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A320 窗外測試 3</title>
+<!-- SPDX-License-Identifier: GPL-2.0-only. Self-contained: loads nothing, sends nothing. -->
+<style>
+:root{color-scheme:dark;--night:#0b131c;--panel:#152230;--line:#3a5064;--text:#eef3f6;--soft:#b3c3d0;--amber:#ffb143;--green:#6fe39b;--red:#ff9a8d;font:17px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px)}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%;margin:0;background:var(--night);color:var(--text);overflow:hidden;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;object-fit:contain}
+button,input{font:inherit;color:inherit}button{background:#20303f;border:1px solid var(--line);border-radius:10px;min-height:48px;min-width:48px;padding:6px 14px;touch-action:manipulation;cursor:pointer}
+button[aria-pressed=true]{background:#4a3410;border-color:var(--amber)}:focus-visible{outline:3px solid #62c8ff;outline-offset:2px}
+.go{background:var(--amber);border-color:var(--amber);color:#1c1200;font-weight:700}
+small,.soft{color:var(--soft);font-size:15px}h1{font-size:25px;line-height:1.35;margin:0 0 10px;text-wrap:balance}h2{font-size:18px;margin:22px 0 6px}p{margin:0 0 12px}
+/* full pages: start, result, trouble */
+.page{position:fixed;inset:0;z-index:6;overflow:auto;background:var(--night)}.page>div{max-width:760px;min-height:100%;margin:auto;padding:calc(18px + var(--t)) calc(18px + var(--r)) calc(28px + var(--b)) calc(18px + var(--l))}
+#home>div{display:flex;flex-direction:column;justify-content:center}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0 14px}.two button{min-height:104px;font-size:23px;font-weight:700;text-align:left;padding:14px 16px;line-height:1.3}.two small{display:block;font-weight:400;font-size:15px;margin-top:4px}.go small{color:#4b3200}
+@media (max-width:520px){.two{grid-template-columns:1fr}.two button{min-height:92px}}
+/* looking */
+#head{position:fixed;z-index:3;top:calc(8px + var(--t));left:calc(8px + var(--l));right:calc(8px + var(--r));display:flex;gap:8px;align-items:center;pointer-events:none}#head>*{pointer-events:auto}#head button{background:#152230e6}#line{margin-right:auto;background:#0b131cd9;border-radius:8px;padding:4px 10px;font-size:14px;line-height:1.35;pointer-events:none;white-space:pre-wrap;font-variant-numeric:tabular-nums}
+#deck{position:fixed;z-index:3;left:0;right:0;bottom:0;padding:8px calc(10px + var(--r)) calc(8px + var(--b)) calc(10px + var(--l));background:#0b131cde;border-top:1px solid var(--line);display:grid;gap:4px 14px}
+.scene{display:grid;grid-template-columns:52px 1fr 52px;gap:8px;align-items:center;text-align:center}.scene b{display:block;line-height:1.3}.scene small{display:block;line-height:1.3;min-height:2.6em}.scene button{font-size:20px;padding:0}
+.slide{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center}.slide label{min-width:5.6em;font-variant-numeric:tabular-nums}.slide b{font-weight:700}input[type=range]{width:100%;height:46px;margin:0;accent-color:var(--amber)}
+.row{display:flex;flex-wrap:wrap;gap:7px}.row>button{flex:1 1 auto}#deck .row{flex-wrap:nowrap}#deck .row>button{flex:1 1 0;padding:6px 4px}
+@media (orientation:landscape){#deck{grid-template-columns:1fr 1fr}.scene small{min-height:0}.scene{grid-template-columns:52px 1fr 52px}}
+#more{position:fixed;z-index:4;background:var(--panel);overflow:auto;overscroll-behavior:contain;left:0;right:0;bottom:0;max-height:62%;border-top:1px solid var(--line);border-radius:14px 14px 0 0;padding:10px calc(16px + var(--r)) calc(20px + var(--b)) calc(16px + var(--l))}
+@media (orientation:landscape){#more{left:auto;top:0;max-height:none;width:min(400px,60%);border-radius:0;border-left:1px solid var(--line);padding-left:16px;padding-top:calc(10px + var(--t))}}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:-10px;background:var(--panel);z-index:1}.head h2{margin:0}
+#wait{position:fixed;z-index:5;left:50%;top:42%;transform:translate(-50%,-50%);background:#0b131cf0;border:1px solid var(--line);border-radius:12px;padding:12px 20px;text-align:center;max-width:88vw}
+#cut{position:fixed;z-index:2;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#ffb143cc;pointer-events:none}#cut b{position:absolute;top:calc(68px + var(--t));background:#0b131cd9;border-radius:8px;padding:2px 10px;font-size:15px;white-space:nowrap}#cut b:first-child{right:10px}#cut b:last-child{left:10px}
+/* measuring */
+#busy{position:fixed;z-index:5;left:50%;bottom:calc(14px + var(--b));transform:translateX(-50%);width:min(560px,calc(100% - 20px - var(--l) - var(--r)));background:#152230f2;border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:grid;grid-template-columns:1fr auto;gap:2px 14px;align-items:center}
+#busy small{font-variant-numeric:tabular-nums}#busy button{grid-column:2;grid-row:1/3}#bar{grid-column:1/3;height:8px;border-radius:4px;background:#0b131c;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--amber)}
+/* result */
+#headline{border-left:5px solid var(--green);padding:4px 0 4px 14px;font-size:21px;font-weight:700;line-height:1.5}#headline.bad{border-color:var(--red)}
+#lines{margin:0 0 14px;padding-left:1.2em}#lines li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:4px 0 6px;font-size:16px}caption{text-align:left;font-weight:700;padding:8px 0 2px}th{font-weight:400;color:var(--soft);text-align:center;padding:4px 2px}th[scope=row]{text-align:left;color:var(--text)}td{text-align:center;border:1px solid var(--line);height:40px;min-width:44px;background:#101b27}td.y{background:#17402a;color:var(--green)}td.yy{background:#1e6a3f;color:#fff}td.n{background:#4a1f1c;color:var(--red)}
+textarea{width:100%;height:20.5em;background:#0b131c;color:var(--text);border:1px solid var(--line);border-radius:10px;font:13px/1.5 ui-monospace,"Noto Sans Mono CJK TC",monospace;padding:10px}
+.big{display:block;width:100%;min-height:62px;font-size:20px;margin:10px 0}details{margin:10px 0}summary{min-height:48px;display:flex;align-items:center;cursor:pointer}summary:before{content:"▸";margin-right:8px}details[open]>summary:before{content:"▾"}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:var(--soft)}#credits{white-space:pre-line}
+p.bad{border-left:5px solid var(--red);padding-left:14px;font-weight:700}
+</style></head><body>
+<canvas id="view" tabindex="0" aria-label="從駕駛艙看出去的畫面。拖曳可以轉頭，兩指可以放大。"></canvas>
+
+<section class="page" id="home"><div>
+<h1>A320 窗外測試 3</h1>
+<p>上次測出來窗外太重。這一版把畫法改省了，看起來應該差不多，只有雲會軟一點。請手機量一量省了多少，再親眼比一比新舊兩種。</p>
+<p class="bad" id="old" hidden>這支瀏覽器太舊，這一頁的程式跑不起來，所以按鈕沒有反應。請更新 Chrome，或改用新版的 Chrome 開啟。</p>
+<div class="two"><button class="go" id="goLook">看看<small>轉頭看風景，切換原本和新版；點一下畫面收起按鈕</small></button><button id="goTest">自動測試<small>約 4 分鐘，按一次就好</small></button></div>
+<p class="soft">這是試做的頁面，不是遊戲。整個檔案都在你的手機上，不會連網，也不會上傳任何東西。</p>
+<div id="earlier" hidden><h2>上次的測試沒有跑完</h2><p class="soft">手機可能把頁面關掉了，多半是記憶體不夠。這是關掉前留下來的紀錄，也很有用。</p><textarea id="earlierText" readonly aria-label="上次的紀錄"></textarea><button id="earlierCopy">複製紀錄</button></div>
+</div></section>
+
+<div id="look" hidden>
+<div id="head"><button id="back">首頁</button><div id="line" role="status"></div><button id="open">更多</button></div>
+<div id="deck">
+<div class="scene"><button id="before" aria-label="上一幕">◀</button><div aria-live="polite"><b id="sceneTitle"></b><small id="sceneNote"></small></div><button id="next" aria-label="下一幕">▶</button></div>
+<div class="row" id="way" role="group" aria-label="原本或新版"></div>
+<div class="slide"><label for="hours">時間 <b id="hoursText"></b></label><input id="hours" type="range" min="0" max="24" step=".05"></div>
+<div class="slide"><label for="weather">天氣 <b id="weatherText"></b></label><input id="weather" type="range" min="0" max="4" step="1"></div>
+</div>
+<div id="cut" hidden aria-hidden="true"><b>原本</b><b>新版</b></div>
+<section id="more" hidden aria-label="更多設定">
+<div class="head"><h2>更多</h2><button id="close">關閉</button></div>
+<h2>看哪一部分</h2><div class="row" id="only"></div>
+<h2>數量</h2><div class="row" id="amount"></div><small>越高越密，也越吃力。換的時候要重新準備幾秒。</small>
+<h2>位置</h2><div class="row" id="places"></div>
+<h2>看哪裡</h2><div class="row" id="views"></div>
+<h2>時間走多快</h2><div class="row" id="rates"></div>
+<h2>清晰度</h2><div class="row" id="sharp"></div>
+<h2>雲</h2><div class="row" id="clouds"></div>
+<h2>其他</h2><div class="row"><button id="calm" aria-pressed="false">減少閃光</button><button id="full" aria-pressed="false">全螢幕</button></div>
+<div id="samples"></div>
+<h2>哪些是真的</h2><ul class="soft" id="real" style="padding-left:1.2em;margin:0"></ul>
+<details><summary>資料來源與授權</summary><p class="soft" id="credits"></p>
+<p class="soft">窗框形狀取自 FlightGear A320-family（GPL 第 2 版，Copyright © 2025 Josh Davidson, Jonathan Redpath, merspieler, Matthew Maring, Thorsten Herrmann, Semir Gebran 與其他原作者），修改日期 2026-12-22。本頁程式採 GPL 第 2 版，不提供任何擔保。這不是認證的航空訓練工具。</p>
+<details><summary>GPL 第 2 版全文（英文）</summary><pre>@@LICENSE@@</pre></details></details>
+</section></div>
+
+<div id="wait" role="status" hidden></div>
+<div id="busy" hidden><strong id="now" role="status">準備中</strong><button id="stop">停止</button><small id="clock"></small><div id="bar" aria-hidden="true"><i></i></div></div>
+
+<section class="page" id="result" hidden><div>
+<h1>測試結果</h1><p id="headline"></p><ul id="lines"></ul><div id="tables"></div>
+<small id="legend">✓✓ 同一個畫面畫兩次仍有 60 幀　✓ 守住 60 幀　✕ 守不住或沒有畫完整　· 沒有測　分不出：差別比手機自己的起伏還小</small>
+<button class="go big" id="copy">複製結果</button><p class="soft" id="copied" role="status">按一下，再貼到對話裡。拍下面這一塊也可以。</p>
+<textarea id="text" readonly aria-label="測試結果的文字"></textarea>
+<h2>這個結果不能代表什麼</h2>
+<p class="soft">畫面裡的座艙是<b>替身</b>：三角形、繪製次數和貼圖容量都跟現在的場景差不多（約 31 萬、39 次、140 MB），但不是真的座艙。真的座艙、螢幕、儀表和聲音要花多少，還要另外加上去，所以目標訂在 9 和 12 毫秒，比 60 幀需要的 16.7 毫秒少很多。</p>
+<p class="soft">瀏覽器讀不到溫度。幾分鐘也看不出長時間遊玩會不會發燙變慢。</p>
+<div class="two" style="margin-top:14px"><button id="again">再測一次</button><button id="toLook">去看看</button></div>
+</div></section>
+
+<section class="page" id="trouble" hidden><div><h1>畫面停住了</h1><p id="why"></p><button class="go big" id="reload">重新載入</button></div></section>
+<script type="module" src="app.mjs"></script>
+<script>window.onload=function(){if(!window.outside)document.getElementById("old").hidden=false;};</script>
+</body></html>
