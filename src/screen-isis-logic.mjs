@@ -4,7 +4,7 @@
 // Speed, height and attitude are those of the movement, as on the main displays.
 import {hasDc} from "./electrical-logic.mjs";
 import {flightData} from "./flight-data-logic.mjs";
-import {COLORS as C, textWidth} from "./displays-pen-logic.mjs";
+import {COLORS as C, textWidth, LINES} from "./displays-pen-logic.mjs";
 import {ISIS_INIT_SECONDS, isisReady, isisSecondsLeft} from "./standby-logic.mjs";
 
 const LOWEST_KT = 30; // a parked aircraft reads the lowest value of the scale
@@ -41,8 +41,8 @@ function horizon(p, cx, cy, m) {
     }
   });
   poly([cx, top + 2, cx - 7, top + 14, cx + 7, top + 14], C.yellow);
-  for (const side of [-1, 1]) poly([cx + side * 52, cy - 3, cx + side * 26, cy - 3, cx + side * 26, cy + 12, cx + side * 32, cy + 12, cx + side * 32, cy + 3, cx + side * 52, cy + 3], C.well, C.yellow, 2);
-  box(cx - 3, cy - 3, 6, 6, C.yellow, 2, C.well);
+  for (const side of [-1, 1]) poly([cx + side * 52, cy - 3, cx + side * 26, cy - 3, cx + side * 26, cy + 12, cx + side * 32, cy + 12, cx + side * 32, cy + 3, cx + side * 52, cy + 3], C.well, C.yellow, LINES.reference);
+  box(cx - 3, cy - 3, 6, 6, C.yellow, LINES.reference, C.well);
 }
 function speed(p, cy, knots) {
   const {line, text, poly} = p, k = 1.75;
