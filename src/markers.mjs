@@ -3,7 +3,7 @@
 // One THREE.Points for all of them: a single draw call while something is shown, none otherwise.
 import * as THREE from "three";
 import {radiansPerPixel} from "./look-logic.mjs";
-const RING=0x62c8ff,LINE=1.75;                 // blue as on the lamps; the ring of the guide is lighter and part of the page; CSS pixels
+const RING=0x9fd2ea,LINE=1.5;                  // the pale blue of the guide, whose corners are part of the page; CSS pixels
 const LIFT=.012;                               // metres towards the eye, like picking: a part must not hide its own ring
 const HINT_MARGIN=8,HINT_LEAST=16;             // CSS pixels: wider than the part, and the least width
 const FADE_MS=160;
@@ -23,7 +23,7 @@ void main(){
   float away=(.5-length(gl_PointCoord-.5))*vSize,edge=line*.5; // from the outer edge inwards, in pixels
   float ring=smoothstep(edge,edge+1.,away)*smoothstep(edge+line+1.,edge+line,away);
   float shade=smoothstep(0.,1.,away)*smoothstep(line*2.+1.,line*2.,away); // dark rims, for bright panels
-  float a=max(ring,shade*.45)*mix(hint*.9,1.,vChosen);
+  float a=max(ring,shade*.5)*mix(hint*.65,1.,vChosen);
   if(a<.01)discard;
   gl_FragColor=vec4(mix(vec3(1.),blue,vChosen)*ring,a);
 }`;

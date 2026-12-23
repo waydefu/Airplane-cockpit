@@ -2,7 +2,7 @@
 // Register of the tablet's pages, and the picture as a whole: what it shows, whether that has changed, painting, touching.
 // To add a page: a module with {id, on, title, parts: [names], note, rows(s, part)} and one entry here. on: false takes a
 // page away; without any page, TABLETS_ON in tablet-rules-logic.mjs has to be false as well. At most ROWS rows fit on a part; see tablet-kit-logic.mjs for the fields of a row.
-import {createPen} from "./displays-pen-logic.mjs";
+import {isDark} from "./guide.mjs";
 import {CHECKLIST_PAGE} from "./tablet-checklist-logic.mjs";
 import {GROUND_PAGE} from "./tablet-ground-logic.mjs";
 import {DEPARTURE_PAGE} from "./tablet-departure-logic.mjs";
@@ -27,6 +27,7 @@ function rowsOf(page, s, part, onBroken) {
     return [{label: "這一頁無法顯示", value: "其他分頁照常", tone: "amber"}];
   }
 }
+const nightAt = time => time !== "" && isDark(Number(time.slice(0, 2)) + Number(time.slice(3)) / 60);
 /** Everything the tablet shows, as plain data. pages: for tests, the pages there are. onBroken(what, error): a page failed. */
 export function tabletView(s, pages = PAGES, onBroken = () => {}) {
   const time = s.scene?.localText || "";
@@ -34,16 +35,15 @@ export function tabletView(s, pages = PAGES, onBroken = () => {}) {
   const page = pages.find(p => p.id === s.tablet.page) || pages[0], part = page.parts[s.tablet.part] ? s.tablet.part : 0;
   const count = page.parts.length > 1 ? "（" + (part + 1) + "／" + page.parts.length + "）" : "";
   return {
-    on: true, time, tabs: pages.map(({id, title}) => ({id, title, current: id === page.id})),
+    on: true, time, dark: nightAt(time), tabs: pages.map(({id, title}) => ({id, title, current: id === page.id})),
     title: page.parts[part] + count, note: page.note, part, titles: page.parts, rows: rowsOf(page, s, part, onBroken)
   };
 }
-/** Paints a view on a canvas of `width` pixels. trace: see createPen(). */
+/** Paints a view on a canvas of `width` pixels. trace: a list that gets every text with its colour. */
 export function paintTabletView(c, view, width, trace) {
   const k = width / TABLET[0];
-  c.setTransform(k, 0, 0, k, 0, 0); c.lineCap = "round"; c.lineJoin = "round";
-  const pen = createPen(c, trace);
-  if (view.on) paintTablet(pen, view); else paintAsleep(pen, view.time);
+  c.setTransform(k, 0, 0, k, 0, 0);
+  if (view.on) paintTablet(c, view, trace); else paintAsleep(c, view.time, trace);
 }
 /** u, v: 0 to 1 from the top left corner of the glass. See touchAt(). */
 export const touchTabletView = (view, u, v) => view.on ? touchAt(view, u * TABLET[0], v * TABLET[1]) : {wake: true};

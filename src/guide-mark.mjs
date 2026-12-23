@@ -23,6 +23,7 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
   // step: what the ring is around or, while it is waited for, will be. given: what frame() was told last, and led: what
   // it answered.
   let loading=null,meta=null,step=null,height=0,given={right:0,bottom:0},led=null,drawing=0,going=0;
+  let arrived=""; // the step whose ring has come in: it moves once to lead the eye, and from then on only stands there
   const load=()=>loading||=readList(new URL("../public/assets/a320/cockpit.opt.json",import.meta.url))
     .then(list=>{meta={parts:new Map(list.parts.map(p=>[p.name,p])),axes:list.axes};}).catch(error=>{loading=null;throw error;});
   const placeOf=(e,box)=>{const {left,top,right,bottom}=e.getBoundingClientRect();return {left:left-box.left,top:top-box.top,right:right-box.left,bottom:bottom-box.top};};
@@ -58,10 +59,12 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
   function draw(){
     const at=step&&!step.waiting&&step.id!==getSelected()&&now(step.id);
     ring.hidden=!at||!inSight(at);if(ring.hidden)return;
-    Object.assign(ring.style,{width:at.width+"px",height:at.height+"px",transform:"translate("+(at.x-at.width/2)+"px,"+(at.y-at.height/2)+"px)"});
+    const which=step.id+" "+step.position;if(which!==arrived){arrived=which;ring.classList.add("is-arriving");}
+    const width=Math.round(at.width),height=Math.round(at.height); // whole pixels: thin lines stay sharp
+    Object.assign(ring.style,{width:width+"px",height:height+"px",transform:"translate("+Math.round(at.x-width/2)+"px,"+Math.round(at.y-height/2)+"px)"});
   }
   /** The picture goes somewhere else by itself, or what covers it has changed. On the way the ring would be wrong. */
-  function settle(){ring.hidden=true;clearTimeout(drawing);if(step)drawing=setTimeout(draw,TRANSITION_MS+60);}
+  function settle(){ring.hidden=true;ring.classList.remove("is-arriving");clearTimeout(drawing);if(step)drawing=setTimeout(draw,TRANSITION_MS+60);}
   function goOn(after){
     clearTimeout(going);
     going=setTimeout(()=>{if(!step||step.waiting)return;if(isBusy())goOn(WAIT_MS);else onAway(step);},after);
@@ -81,7 +84,7 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
       return near===views[view]?null:near;
     },
     /** Puts the ring around the control of a step in the picture that is being shown now. Call frame() afterwards. */
-    show(next){if(meta?.parts.has(next.id)){step=next;height=canvas.clientHeight;settle();}},
+    show(next){if(meta?.parts.has(next.id)){step=next;arrived="";height=canvas.clientHeight;settle();}},
     /** The middle of the ring on the page, or of where it will be. */
     spot(){const at=step&&now(step.id),box=canvas.getBoundingClientRect();return at?{x:at.x+box.left,y:at.y+box.top}:{x:0,y:0};},
     /**
