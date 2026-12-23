@@ -35,7 +35,11 @@ export function networkParts(browser){
     if(await page.locator("[data-sheet=settings]").getAttribute("aria-expanded")!=="true")await page.locator("[data-sheet=settings]").tap();
     // The page writes the list anew by its own timer, and only while it is on show: emptied, it tells when that has happened.
     await page.evaluate(()=>{const list=document.querySelector("#partsList");list.textContent="";delete list.dataset.shown;});
-    await page.locator("[data-show-part=about]").tap();await page.waitForFunction(()=>document.querySelector("#partsList div"),null,{timeout:20000});
+    await page.locator("[data-show-part=about]").tap();
+    await page.waitForFunction(()=>document.querySelector("#partsList div"),null,{timeout:20000,polling:100}).catch(async error=>{ // say what is on show instead
+      throw new Error("no diagnostics: "+JSON.stringify(await page.evaluate(()=>({part:document.querySelector("#partSwitch .is-current")?.textContent,sheet:document.querySelector("[data-sheet][aria-expanded=true]")?.dataset.sheet,
+        shown:!!document.querySelector("#partsList").offsetParent,phase:document.querySelector("#loadStatus").dataset.phase,status:document.querySelector("#netText").textContent}))),{cause:error});
+    });
     const list=await page.locator("#partsList div").evaluateAll(rows=>Object.fromEntries(rows.map(r=>[r.firstChild.textContent,r.lastChild.textContent])));
     await page.locator("#sheetClose").tap();return list;
   }
