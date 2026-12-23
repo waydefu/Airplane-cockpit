@@ -7,10 +7,10 @@ import {BRIDGES, BRIDGE_STANDS, OBSTACLES, OUR_STAND, POINTS, ROADS, STANDS, TAX
 import {NOSE_OVERHANG, OUTER_WHEEL, OUTLINE, SPAN, WHEELBASE, noseWheelOf, parkedAt, pointOf} from "../src/aircraft-size-logic.mjs";
 import {ROADS_BESIDE} from "../scripts/airport-plan.mjs";
 import {facesOf, solids} from "./solid-kit.mjs";
-import {PANO, groundRings, panoU} from "../src/environment-logic.mjs";
+import {PANO, groundRings, panoU, sceneToRunway} from "../src/environment-logic.mjs";
 import {buildRoute, poseAt} from "../src/tow-route-logic.mjs";
 
-const U = 1362.5, V = 300;                 // origin of the baker frame in the runway frame
+const [U, V] = sceneToRunway([0, 0]);       // origin of the baker frame in the runway frame: the flight deck on stand 88
 const EYE_AHEAD = 15.34;                   // metres from the main wheels to the flight-deck origin
 // Stands in for the model of the parked aircraft: its outline, once at the ground and once above it.
 const flat = [2, 8].flatMap(z => OUTLINE.map(([ahead, right]) => [EYE_AHEAD - ahead - 16.474, z - 4.39, -right]));
@@ -33,9 +33,12 @@ function room(outline, [x, y]) {
   return inside ? 0 : least;
 }
 
-test("the airport has no more triangles than the first one, hardly more corners, and three draws", () => {
-  assert.ok(near.i.length / 3 <= 18588 && near.v.length <= 34000, `${near.i.length / 3} triangles, ${near.v.length} vertices`);
-  assert.deepEqual([...new Set(near.groups)].sort(), [1, 2, 3]);
+test("the airport with the motorway beside it has at most a fifth more than the first one, and four draws", () => {
+  // The airport itself keeps to the 18588 triangles of the first one; what is new, group 4, has to do with the rest.
+  const own = near.groups.filter(group => group !== 4).length;
+  assert.ok(own <= 18588, `${own} triangles without the motorway`);
+  assert.ok(near.i.length / 3 <= 1.2 * 18588 && near.v.length <= 1.2 * 34000, `${near.i.length / 3} triangles, ${near.v.length} vertices`);
+  assert.deepEqual([...new Set(near.groups)].sort(), [1, 2, 3, 4]);
 });
 test("nothing baked stands within 7 m of our aircraft on the whole way to the runway", () => {
   const route = buildRoute(), pose = {}, points = [...standing(near), ...standing(far)];
@@ -63,7 +66,7 @@ const colourAt = (u, v) => {
   groundAt(u - U, v - V);
   return {...g};
 };
-const isGrass = c => c.b < .5 * c.g && c.r < 1.5 * c.g && c.g < .2;
+const isGrass = c => c.b < .68 * c.g && c.r < 1.2 * c.g && c.g < .2;
 const isYellow = c => c.r > .2 && c.b < .5 * c.r;
 const light = c => (c.r + c.g + c.b) / 3;
 
@@ -417,5 +420,5 @@ test("the ground pictures are laid out around our parked flight deck, turned lik
   const deck = pointOf(pose, EYE_AHEAD);
   assert.ok(Math.hypot(GROUND_AROUND.along + U - deck[0], GROUND_AROUND.right + V - deck[1]) < 1e-6);
   assert.deepEqual([GROUND_AROUND.stand, GROUND_AROUND.u, GROUND_AROUND.v], ["88", OUR_STAND.u, OUR_STAND.v]);
-  assert.ok(Math.abs(GROUND_AROUND.turnDeg - 32) < 1e-9);          // the scene was made for a heading of 150 degrees, this is 182
+  assert.ok(Math.abs(GROUND_AROUND.turnDeg) < 1e-6 && Math.hypot(GROUND_AROUND.along, GROUND_AROUND.right) < 1e-6);          // the scene is laid out around this very stand
 });

@@ -4,33 +4,50 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import fs from "node:fs";
 import * as L from "../src/environment-logic.mjs";
+import {STANDS,fromRunwayFrame} from "../src/airport-logic.mjs";
+import {parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
 const near=(a,b,tol,msg)=>assert.ok(Math.abs(a-b)<=tol,`${msg||""} ${a} vs ${b}`);
 const bearing=(e,n)=>(Math.atan2(e,n)/L.RAD+360)%360;
 const root=new URL("../public/assets/rcss/",import.meta.url);
 
 test("stand and runway follow the published RCSS data",()=>{
-  assert.equal(L.STAND.icao,"RCSS");assert.equal(L.STAND.elevationFt,18);assert.equal(L.STAND.runwayBearing,92);
+  assert.equal(L.STAND.icao,"RCSS");assert.equal(L.STAND.elevationFt,18);assert.equal(L.STAND.id,"88");near(L.STAND.runwayBearing,92.22,1e-9);
   assert.equal(L.STAND.runwayLength,2605);assert.equal(L.STAND.runwayWidth,60);
   // Midpoint of the published thresholds, seen from the stand and converted back.
   const mid=[(121+32/60+22.64/3600+121+33/60+55.53/3600)/2,(25+4/60+12.18/3600+25+4/60+8.89/3600)/2];
   const [a,b]=L.enuToRunway(...L.lonLatToEnu(...mid));near(a,-L.STAND.along,3);near(b,-L.STAND.right,3);
-  const t10=L.enuToRunway(...L.lonLatToEnu(121+32/60+22.64/3600,25+4/60+12.18/3600));near(t10[0],-L.STAND.along-1302.5,8);
+  const t10=L.enuToRunway(...L.lonLatToEnu(121+32/60+22.64/3600,25+4/60+12.18/3600));near(t10[0],-L.STAND.along-1302.5,1);near(t10[1],-L.STAND.right,1);
+  // The published place of stand 88 is where its nose wheel stands, 5 m behind the flight deck.
+  const [ahead,right]=L.enuToRunway(...L.lonLatToEnu(121+33/60+12.0/3600,25+4/60+1.6/3600));near(ahead,0,30,"stand");near(right,0,30,"stand");
+});
+test("one conversion between the runway frame and the axes of a scene, with its turn",()=>{
+  // The scene as it was until 2026: laid out along 92 degrees, where the runway runs along 92.22. By hand: threshold 28 lies 1302.5 m
+  // from the middle, turned by .22 degrees 1302.49 m along and 5.00 m to the right, less the place of the stand.
+  const before={runwayBearing:92,runwayLength:2605,along:60,right:300},[a,b]=L.runwayToScene([2605,0],before);
+  near(a,1302.49-60,.02);near(b,5.001-300,.02);near(L.runwayToScene([0,0],before)[1],-5.001-300,.02);
+  for(const stand of [before,L.STAND])for(const p of [[-3000,-790],[1302,-383],[5000,340]]){const q=L.sceneToRunway(L.runwayToScene(p,stand),stand);near(q[0],p[0],1e-6);near(q[1],p[1],1e-6);}
+  // Our scene lies along the runway itself, around the flight deck of the aircraft on stand 88.
+  const deck=pointOf(parkedAt(STANDS["88"]),15.34);L.runwayToScene(deck).forEach(x=>near(x,0,1e-6));
+  const [p,q]=[[100,-300],[2500,-300]].map(x=>L.runwayToScene(x));near(q[0]-p[0],2400,1e-9);near(q[1],p[1],1e-9);
+  // The same place by way of latitude and longitude, as the real ground has it.
+  // The published places of the thresholds give the same bearing to a hundredth of a degree, half a metre out here; the turn would be 11.
+  for(const at of [[0,0],[2605,0],[1295,-383],[4200,0]]){const [lat,lon]=fromRunwayFrame(at),[x,y]=L.enuToRunway(...L.lonLatToEnu(lon,lat)),want=L.runwayToScene(at);near(x,want[0],.6);near(y,want[1],.6);}
 });
 test("instruments get the magnetic heading, the scene stays true",()=>{
-  assert.equal(L.STAND.trueHeadingDeg,150);assert.equal(L.magneticHeading(150),155);assert.equal(L.magneticHeading(357),2);assert.equal(L.magneticHeading(-3),2);
+  near(L.STAND.trueHeadingDeg,182.22,1e-9);near(L.magneticHeading(L.STAND.trueHeadingDeg),187.22,1e-9);assert.equal(L.magneticHeading(150),155);assert.equal(L.magneticHeading(357),2);assert.equal(L.magneticHeading(-3),2);
   const source=fs.readFileSync(new URL("../src/environment.mjs",import.meta.url),"utf8");
   assert.match(source,/info:Object\.freeze\(\{headingDeg:L\.magneticHeading\(STAND\.trueHeadingDeg\),trueHeadingDeg:STAND\.trueHeadingDeg/);
 });
-test("Taipei 101 stands at its true bearing and distance, inside the captain's windscreen",()=>{
+test("Taipei 101 stands at its true bearing and distance, left of the nose, inside the captain's windows",()=>{
   const [e,n]=L.lonLatToEnu(121.5649,25.0336),b=bearing(e,n),d=Math.hypot(e,n);
-  near(b,162.5,1);near(d,3850,80);const rel=b-L.STAND.trueHeadingDeg;assert.ok(rel>5&&rel<20);
+  near(b,162.5,1);near(d,3886,60);const rel=b-L.STAND.trueHeadingDeg;near(rel,-19.7,1);assert.ok(rel>L.PANO.left&&rel<L.PANO.right);
 });
 test("frames convert both ways and match the cockpit axes",()=>{
   for(const p of [[120,-40,3],[-900,2200,40]]){const w=L.enuToWorld(...p),q=L.worldToEnu(...w);q.forEach((x,i)=>near(x,p[i],1e-6));}
   for(const p of [[10,20],[-400,7]]){const q=L.enuToRunway(...L.runwayToEnu(...p));near(q[0],p[0],1e-9);near(q[1],p[1],1e-9);}
-  const ahead=L.directionFromBearing(150,0);near(ahead[0],-1,1e-9);near(ahead[2],0,1e-9);
-  const left=L.directionFromBearing(60,0);near(left[2],1,1e-9);
-  const [x,,z]=L.enuToWorld(Math.sin(150*L.RAD),Math.cos(150*L.RAD),0);near(x,-1,1e-9);near(z,0,1e-9);
+  const nose=182.22,ahead=L.directionFromBearing(nose,0);near(ahead[0],-1,1e-9);near(ahead[2],0,1e-9);
+  const left=L.directionFromBearing(nose-90,0);near(left[2],1,1e-9);
+  const [x,,z]=L.enuToWorld(Math.sin(nose*L.RAD),Math.cos(nose*L.RAD),0);near(x,-1,1e-9);near(z,0,1e-9);
 });
 test("the sun rises in the east, culminates near noon and sets in the west",()=>{
   const am=L.sunPosition(6),noon=L.sunPosition(12),pm=L.sunPosition(18.2);
@@ -63,7 +80,8 @@ test("panorama packing is continuous and reversible",()=>{
   for(const v of [0,.3,.7,.95])near(L.cloudRow(L.cloudElevation(v)),v,1e-6);
   // Clouds are looked at from outside in every direction: the same share of the picture everywhere, one seam, at the same place.
   for(const rel of [-100,0,76,170,259.9]){near(L.cloudRel(L.cloudU(rel)),rel,1e-9);near(L.cloudU(rel+1)-L.cloudU(rel),1/360,1e-9);}
-  assert.equal(L.cloudU(L.panoRel(0)),0);near(L.cloudU(L.panoRel(1)),1,1e-9);
+  // The picture of the clouds begins at a true bearing: it stays the same sky when the scene is laid out around another stand.
+  near(L.cloudU(50-L.STAND.trueHeadingDeg),0,1e-9);near(L.cloudU(L.panoRel(1))-L.cloudU(L.panoRel(0)),1,1e-9);
   const s=L.sectorAngles(128,32);near(s[0],L.PANO.left,1e-9);near(s[128],L.PANO.right,1e-9);near(s[160]-s[0],360,1e-9);
 });
 test("the sky shows every part of the cloud picture once, where it was baked for",()=>{
@@ -104,4 +122,7 @@ test("the pictures come out the same no matter which worker makes which part",()
   assert.deepEqual(row(one,"city",128),row(two,"city",128));
   assert.equal(new Set([["city",0],["city",64],["city",128],["pano",0],["pano",64]].map(([job,from])=>row(one,job,from).join())).size,5);
   assert.match(text,/parentPort\.on\("message",\(\{job,args,a,b\}\)=>\{seedFor\(job,a\);JOBS\[job\]\(args,a,b\);/);assert.doesNotMatch(text,/Math\.random/);
+  // What a worker is given, it has to be allowed to keep: a constant there stopped every build at its first worker.
+  const names=/\(\{([\w,]+)\}=workerData\.ctx\)/.exec(text)[1].split(",");assert.ok(names.length>5);
+  for(const name of names)assert.match(text,new RegExp("^let [^;]*\\b"+name+"\\b","m"),name+" cannot be set");
 });

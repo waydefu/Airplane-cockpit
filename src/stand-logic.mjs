@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Where the world of the parked aircraft lies on the real ground: its origin is the flight deck at the stand. Pure rules.
-import {STAND,STAND_LON,STAND_LAT,enuToLonLat,enuToWorld,runwayToEnu} from "./environment-logic.mjs";
+import {STAND,STAND_LON,STAND_LAT,enuToLonLat,enuToWorld,runwayToEnu,runwayToScene} from "./environment-logic.mjs";
 import {createProjection,placeAirport} from "./region-logic.mjs";
 import {airportHeight} from "./ground-height-logic.mjs";
 
@@ -16,6 +16,6 @@ export function placeStand(index){
   const [x,y]=projection.forward(STAND_LON,STAND_LAT),[x1,y1]=projection.forward(...enuToLonLat(1000,0)),long=Math.hypot(x1-x,y1-y),e=(x1-x)/long,n=(y1-y)/long;
   // North of the grid is not quite true north: turn the two directions of the world by the difference.
   const [ex,,ez]=enuToWorld(1,0,0),[nx,,nz]=enuToWorld(0,1,0),apron=airportHeight({...airport,length:runway.length},runway.fromRegion(x,y)[0]);
-  const [fx,,fz]=enuToWorld(...runwayToEnu(FIELD.along-STAND.along,FIELD.right-STAND.right),0),[ax,,az]=enuToWorld(...runwayToEnu(1,0),0);
+  const [fx,,fz]=enuToWorld(...runwayToEnu(...runwayToScene([STAND.runwayLength/2+FIELD.along,FIELD.right])),0),[ax,,az]=enuToWorld(...runwayToEnu(1,0),0);
   return {x,y,east:[e*ex-n*nx,e*ez-n*nz],height:apron-STAND.groundY,apron,field:{x:fx,z:fz,axis:[ax,az],half:FIELD.half,runway:[-FIELD.right,runway.length/2,STAND.runwayWidth/2]}};
 }

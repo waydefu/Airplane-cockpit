@@ -6,6 +6,7 @@ import {clampOutside,clampTarget,fitPose,HULL,GROUND_LEVEL} from "../src/outside
 import {outsideViews} from "../src/views-outside.mjs";
 import {views} from "../src/views.mjs";
 import {VEHICLES,placeVehicle} from "../src/ground-layout.mjs";
+import {CREW} from "../src/ground-crew-logic.mjs";
 
 /** Where a pose shows a point: function to [x, y], -1 to 1 inside the picture. Same matrices as three.js' camera. */
 function project([ex,ey,ez,tx,ty,tz,fov],aspect){
@@ -57,6 +58,13 @@ test("a phone held upright shows the whole aircraft from the front and from the 
     const seen=project(p,width/height);
     for(const [name,point] of Object.entries(outermost)){const [x,y]=seen(point);assert.ok(Math.abs(x)<1&&Math.abs(y)<1,`${id} ${width}x${height}: ${name} at ${x.toFixed(2)},${y.toFixed(2)}`);}
     assert.ok(Math.abs(seen(outermost.leftTip)[0]-seen(outermost.rightTip)[0])>.8||Math.abs(seen(outermost.nose)[0]-seen(outermost.tail)[0])>.8,id+" is needlessly far away");
+  }
+});
+test("from the front the marshaller is in the picture on every screen, and so are both engines",()=>{
+  const [x,z]=CREW.find(c=>c.id==="marshaller").path[0];
+  for(const [width,height] of [[393,851],[360,640],[430,932],[851,393],[1280,800]]){
+    const seen=project(fitPose(outsideViews.outFront,width/height,[]),width/height);
+    for(const point of [[x,GROUND_LEVEL+.1,z],[x,GROUND_LEVEL+1.8,z],[x,-2.7,z+.45],[9.7,-2.3,5.6],[9.7,-2.3,-5.6]]){const [a,b]=seen(point);assert.ok(Math.abs(a)<.97&&Math.abs(b)<1,`${width}x${height}: ${point} at ${a.toFixed(2)},${b.toFixed(2)}`);}
   }
 });
 test("the camera goes around vehicles, whichever is at the stand",()=>{

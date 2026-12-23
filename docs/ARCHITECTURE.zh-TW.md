@@ -55,6 +55,8 @@
 - 繪製次數：地面依三種網格各 1 次，海面 1 次；淡入的半秒內地面最多加倍。
 - 機場自己的圖只在離地 60 公尺以下顯示，那張圖是為地面高度的眼睛做的。再高就由地面的著色器畫出 10/28 跑道與標線：位置、長寬是公布值，標線是示意；滑行道、機坪與跑道號碼還沒有。
 - 市區的樓房仍是 `city-*.ktx2` 預先算好的示意圖，只有在停機位附近正確，離開 90–420 公尺之間淡出。之後只有平面的街區圖樣，低空（約 1,000 ft 以下）看起來仍然太平。
+- 國道 1 號、兩側高架橋、大直橋、民權大橋、地下道引道與國道旁的矮房屋是網格，不是圖：它們是 `airport.bin.gz` 裡的第 4 組，多一次繪製，從停機位、跑道與空中都看得到，不隨距離淡出。市區圖在它們後面留空；全景圖裡另有一份。地面高度在主線下方削低到 4.6 公尺（`scripts/surroundings.mjs` 的 `highestLand()`），因為 DTM 裡也有路堤。
+- 場景的原點是 88 號停機位的駕駛艙，兩軸與跑道平行。跑道座標只用 `environment-logic.mjs` 的 `runwayToScene()`、`sceneToRunway()` 換算；要換停機位，改 `STAND` 之後整組素材（雲除外）都要重做。
 - 瀏覽器儲存用不含雜湊的檔名，新版會取代舊版。
 
 | 畫質 | 切換倍數 | 三角形上限 |
@@ -305,7 +307,7 @@
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
-| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景、市區示意圖或雲；`--only city` 只做市區。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源 |
+| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景、市區示意圖或雲；`--only city` 只做市區。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做 |
 | `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效 |
 | `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞 |

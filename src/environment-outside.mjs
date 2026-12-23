@@ -10,7 +10,7 @@ const f=x=>x.toFixed(4),{x:PX,z:PZ,width:PW,depth:PD}=L.APRON_PATCH;
 const CENTRE=[15,0],OPEN_FROM=52,OPEN_TO=66,EDGE=4;
 // Concrete slabs as scripts/build-terrain.mjs paints them, in metres along and beside the runway. Beyond the sharp
 // picture their joints and grain are drawn by the shader, because the ground picture is made for the cockpit's eye point.
-const SLAB=6.1,CONCRETE=[-85,138],TURN=(L.STAND.trueHeadingDeg-L.STAND.runwayBearing)*L.RAD;
+const SLAB=L.APRON_SLAB,CONCRETE=[215,438].map(v=>v-L.STAND.right),TURN=(L.STAND.trueHeadingDeg-L.STAND.runwayBearing)*L.RAD;
 /** What dims the floodlit ground picture's colour to its brightness: its dark tones are compressed into coloured blocks. */
 const NIGHT_TINT=[1.07,.97,.80];
 
@@ -98,11 +98,11 @@ export function createApron({blank,pattern,random}){
   return {uniforms,show(picture){uniforms.uApron.value=picture;uniforms.uApronOn.value=1;}};
 }
 
-// Towards the two nearest floodlight masts (MASTS in scripts/build-terrain.mjs, 138 m and 161 m away, 26 m high).
-const LAMP_DIRECTIONS=[[-.91,.18,-.37],[-.44,.16,-.88]];
+// Towards the two nearest floodlight masts (MASTS in scripts/build-terrain.mjs, 105 m and 110 m away, 26 m high).
+const LAMP_DIRECTIONS=[[-.96,.22,-.17],[-.88,.21,.42]];
 // How bright a surface is that faces the floodlights: 示意, chosen so that the apron gets what ground-night.ktx2 holds
 // for it near our stand, .16/.145/.12 times 1.6 in the shader.
-const FLOOD=[1.1,.99,.81],FLOOD_ON_APRON=.233,APRON_COLOUR=[.27,.265,.25];
+const FLOOD=[1.1,.99,.81],FLOOD_ON_APRON=.233,APRON_COLOUR=[.217,.203,.176];
 /** Fills one reused object: arrays of three numbers and plain numbers. `sky` is the table of computeSky(). */
 export function createOutsideLight(){
   const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};

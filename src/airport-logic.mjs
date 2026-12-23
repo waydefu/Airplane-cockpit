@@ -24,6 +24,7 @@ const [NORTH, EAST] = (() => {
   const a = 6378137, e2 = .00669438, w = 1 - e2 * Math.sin(THRESHOLD_10[0] * RAD) ** 2;
   return [a * (1 - e2) / w ** 1.5 * RAD, a / Math.sqrt(w) * Math.cos(THRESHOLD_10[0] * RAD) * RAD];
 })();
+export const METRES_PER_DEGREE = Object.freeze({north: NORTH, east: EAST});
 const eastNorth = ([lat, lon]) => [(lon - THRESHOLD_10[1]) * EAST, (lat - THRESHOLD_10[0]) * NORTH];
 const [ALONG_EAST, ALONG_NORTH] = (() => {
   const [e, n] = eastNorth(THRESHOLD_28), length = Math.hypot(e, n);
@@ -33,6 +34,10 @@ const [ALONG_EAST, ALONG_NORTH] = (() => {
 export function toRunwayFrame(text) {
   const [e, n] = eastNorth(parsePosition(text));
   return {u: e * ALONG_EAST + n * ALONG_NORTH, v: e * ALONG_NORTH - n * ALONG_EAST};
+}
+/** The other way: a place in the runway frame to [latitude, longitude] in degrees. */
+export function fromRunwayFrame([u, v]) {
+  return [THRESHOLD_10[0] + (u * ALONG_NORTH - v * ALONG_EAST) / NORTH, THRESHOLD_10[1] + (u * ALONG_EAST + v * ALONG_NORTH) / EAST];
 }
 const published = (id, at, more) => Object.freeze({id, ...toRunwayFrame(at), at, source: "eAIP", ...more});
 const measured = (id, u, v, more) => Object.freeze({id, u, v, source: "chart", ...more});

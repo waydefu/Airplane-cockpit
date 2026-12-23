@@ -107,6 +107,9 @@ function readHeights(source,projection,{west,north,step,w,h}){
   return out;
 }
 
+/** How far a place lies outside the level box of an airport: 0 within it, 1 where the blend on that side has ended. */
+export const outside=({u:[u0,u1],v:[v0,v1],blend},u,v)=>Math.hypot(Math.max((u0-u)/blend.u[0],0,(u-u1)/blend.u[1]),Math.max((v0-v)/blend.v[0],0,(v-v1)/blend.v[1]));
+
 /**
  * Heights above the sea at the corners of the cells. The sea is exactly 0 and land at least 0.5 m, so that the coast
  * is where the mask has it. sources: the chosen one and, if it does not reach everywhere, one that does; they are joined
@@ -130,8 +133,10 @@ export function buildHeights([source,rest],projection,airports,{kind,water},west
     const wet=clamp(sample(water,x-step/2,y+step/2)*2-.5);z+=(Math.min(z,ground-.5)-z)*wet*plain;
     z=Math.max(.5,z);
     for(const a of airports){
-      const [u,v]=a.place.fromRegion(x,y),f=a.flat,away=Math.hypot(Math.max(f.u[0]-u,0,u-f.u[1]),Math.max(f.v[0]-v,0,v-f.v[1]));
-      if(away<f.blend){const level=a.elevations[0]+(a.elevations[1]-a.elevations[0])*clamp(u/a.place.length);z=level+(z-level)*smooth(0,f.blend,away);}
+      const [u,v]=a.place.fromRegion(x,y),f=a.flat,away=outside(f,u,v);
+      if(away<1){const level=a.elevations[0]+(a.elevations[1]-a.elevations[0])*clamp(u/a.place.length);z=level+(z-level)*smooth(0,1,away);}
+      // What a mesh shows there, the embankment of a motorway, must not stick out of the ground a second time.
+      if(a.highest)z=Math.max(.5,Math.min(z,a.highest(u,v)));
     }
     // The four cells around a corner: only where all are sea does the ground lie at sea level.
     const cells=[[0,0],[-1,0],[0,-1],[-1,-1]].map(([i,j])=>kind.data[clamp(r+j,0,h-1)*w+clamp(c+i,0,w-1)]);

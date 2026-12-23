@@ -23,7 +23,8 @@
 | public/audio/chatter/ 無線電台詞 | **不屬於本專案的 GPL 範圍**：新聞報導引述的真實通話短句，逐段列出出處，本專案不主張權利。中文翻譯、說明與機組廣播為自撰，GPL-2.0-only。 |
 | public/assets/rcss/ 山形（pano-*，真實地面失敗時才用） | SRTM、GMTED2010、ETOPO1，公有領域，經 Terrain Tiles on AWS 取得。 |
 | public/assets/rcss/ 停放飛機 | FlightGear A320-family，GPL-2.0；航空公司名稱與標誌已移除。 |
-| public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、衛星影像或照片；機場配置只取用公開圖面的位置數值，未複製圖面。 |
+| public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、商用地圖或照片，也沒有收錄任何衛星影像；機場配置只取用公開圖面的位置數值，未複製圖面。 |
+| public/assets/rcss/ 與 scripts/surroundings.mjs 的機場周圍（國道、街道、橋梁、地下道、河岸、公園、房屋一般高度、顏色） | 由下表資料讀出位置與數值，簡化後重新繪製。政府資料採政府資料開放授權條款－第1版：每一項都要照附件「顯名聲明」的格式署名，未署名視為自始未取得授權；署名全文寫在該目錄 NOTICE.txt、網頁「授權與來源」與 docs/REFERENCES.zh-TW.md，都不能刪。第四條第二項：與 CC BY 4.0 相容。其餘兩項為 CC BY 4.0。條款與各資料頁於 2026-12-23 重新打開核對。沒有使用任何軍事設施的資料。這不是法律意見。 |
 | public/scenery/taiwan/ 高程，臺北市、新北市、基隆市 | 內政部 2026 年版 20 公尺 DTM（https://data.gov.tw/dataset/178729 ），採政府資料開放授權條款－第1版。條款第三條第二項：衍生物也要照附件「顯名聲明」的格式署名，未署名視為自始未取得授權；署名寫在該目錄 NOTICE.txt、index.json 與網頁的「授權與來源」，三處都不能刪。第四條第二項：與 CC BY 4.0 相容，依 CC BY 4.0 利用即符合本條款；與 GPL-2.0 並存的依據因此和下一列的 CC BY 4.0 相同。條款於 2026-12-23 重新打開核對。原始檔由專案所有人從政府網站下載，沒有放進儲存庫。這不是法律意見。 |
 | public/scenery/taiwan/ 高程，其他地區 | SRTM（空白處含 GMTED2010、ETOPO1），公有領域，經 Terrain Tiles on AWS 取得。實際使用的來源以該目錄 NOTICE.txt 與 index.json 為準。 |
 | public/scenery/taiwan/ 顏色、土地類別、海陸與河道 | ESA WorldCover 2020、2021 的 Sentinel-2 年度合成圖與 2021 v200 土地類別，CC BY 4.0，須署名並註明修改。自由軟體基金會列 CC BY 4.0 與 GPL 相容（2026-12-22 首次查閱；同日第二次與 12-23 都無法開啟，公開前再確認一次）。 |
@@ -31,6 +32,26 @@
 | public/fonts/ B612 | SIL OFL 1.1，授權全文見 public/fonts/OFL.txt。 |
 | Basis Universal 貼圖解碼器 | Apache-2.0，執行時由固定版本 CDN 載入，本專案不散布；見下方風險。 |
 | 真機照片、手冊、微軟模擬器畫面 | 只作事實與外觀觀察，未複製文字、圖片、貼圖、模型或程式。 |
+
+### 機場周圍資料的署名
+
+`tests/surroundings.test.mjs` 會檢查這些文字也在 NOTICE.txt、網頁與 docs/REFERENCES.zh-TW.md。
+
+| 用途 | 資料頁 | 必要的署名 |
+| --- | --- | --- |
+| 國道 1 號主線與兩側高架橋的位置 | https://data.gov.tw/dataset/73232 | 內政部國土測繪中心 2026 國道及省道（含快速公路以上等級）道路中線 1151110 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 國道 1 號主線的路面高度，並核對位置 | https://data.gov.tw/dataset/95016 | 交通部高速公路局 2024 國道百公尺里程樁 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 由里程樁高度換算路面高度 | https://data.gov.tw/dataset/178729 | 內政部 2026 2026年版全臺灣20公尺網格數值地形模型DTM資料 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 街道的位置與寬度 | https://data.gov.tw/dataset/156810 | 臺北市政府工務局新建工程處 2025 臺北市寬度超過8公尺道路GIS圖資 2025-09 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 橋梁的位置、長度與寬度 | https://data.gov.tw/dataset/145817 | 臺北市政府工務局新建工程處 2026 臺北市橋梁資訊 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 復興北路地下道 | https://data.gov.tw/dataset/128938 | 臺北市政府工務局新建工程處 2026 臺北市隧道資訊 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 復興北路地下道 | https://data.gov.tw/dataset/128939 | 臺北市政府工務局新建工程處 2026 臺北市地下道資訊 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 堤防以內的範圍 | https://data.gov.tw/dataset/121642 | 臺北市政府工務局水利工程處 2026 臺北市河川區域線 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 河濱公園的範圍 | https://data.gov.tw/dataset/143902 | 臺北市政府工務局水利工程處 2026 臺北市河濱公園 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 堤防以內的範圍 | https://data.gov.tw/dataset/121985 | 臺北市政府工務局水利工程處 2026 臺北市堤防起迄點位資料集 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 新市區較高樓房的樓層數，抽樣 | https://data.gov.tw/dataset/151936 | 臺北市建築管理工程處 2026 臺北市建築執照套繪圖 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license |
+| 河岸線，以及鋪面、草地與河水的顏色 | https://esa-worldcover.org/en/data-access | © ESA WorldCover project 2020, 2021 / Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium. CC BY 4.0 |
+| 各區房屋的一般高度 | https://registry.opendata.aws/ghs-built-h/ | GHS-BUILT-H R2023A © European Union, European Commission, Joint Research Centre. CC BY 4.0 |
 
 ## 固定來源
 

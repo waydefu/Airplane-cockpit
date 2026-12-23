@@ -85,6 +85,20 @@ async function drawing(){
   });
   console.log(change);assert.deepEqual(change.bare,[],"the ground vanished with another picture quality");
   for(const [settled,shown,due] of change.shown){assert.equal(settled,false,"done before it looked");assert.ok(Math.abs(shown-due)<=6,`${shown} tiles in the picture instead of ${due}`);}
+  // The motorway stays in the picture wherever the aircraft goes: from the taxiway, from the runway and after take-off.
+  const motorway=await page.evaluate(async()=>{
+    await T.until(()=>T.env.scene.getObjectByName("env:airport4"),"the motorway");
+    const part=T.env.scene.getObjectByName("env:airport4"),gl=T.renderer.getContext(),result=[];
+    const look=()=>{T.step(0);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    for(const [name,along,height,bearing,down] of [["stand",1362,9,2,0],["runway",300,5,20,0],["300 ft",2300,91,30,8],["1000 ft",3000,305,80,16],["below",3900,120,92,12]]){
+      T.look(along,height,bearing,down);await T.until(()=>T.env.ground.settled,"the ground, "+name);
+      const drawn=part.visible,shown=look();part.visible=false;const without=look();part.visible=drawn;let changed=0;
+      for(let i=0;i<shown.length;i+=4)if(Math.abs(shown[i]-without[i])+Math.abs(shown[i+1]-without[i+1])+Math.abs(shown[i+2]-without[i+2])>12)changed++;
+      result.push([name,drawn,changed]);
+    }
+    return result;
+  });
+  console.log(motorway);for(const [name,drawn,changed] of motorway)assert.ok(drawn&&changed>150,`the motorway is not to be seen, ${name}: ${changed} points`);
   // The graphics context is lost and comes back: the ground as well, from memory.
   const before=asked,again=await page.evaluate(async()=>{
     const gl=T.renderer.getContext(),early=gl.getError(),look=()=>{T.step(0);T.bare();const a=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};

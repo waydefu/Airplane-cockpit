@@ -7,15 +7,17 @@ import {FENCES, GROUNDS, HELICOPTER_STANDS, OTHER_STANDS} from "../scripts/airpo
 import {POINTS, ROADS, TERMINAL} from "../src/airport-logic.mjs";
 import {OUTLINE, parkedAt, pointOf} from "../src/aircraft-size-logic.mjs";
 import {buildRoute, poseAt} from "../src/tow-route-logic.mjs";
+import {QUARTERS, inFloodLand, toMotorway, toStreet, toWater} from "../scripts/surroundings.mjs";
+import {sceneToRunway} from "../src/environment-logic.mjs";
 
-const U = 1362.5, V = 300, EYE_AHEAD = 15.34;            // origin of the baker frame; the flight deck ahead of the main wheels
+const [U, V] = sceneToRunway([0, 0]), EYE_AHEAD = 15.34;            // origin of the baker frame; the flight deck ahead of the main wheels
 const none = {pos: [], nrm: [], uv: [], idx: []}, near = new Mesh(), far = new Mesh();
 buildAirport(near, far, [none, none]);
 const faces = [near, far].flatMap(mesh => Array.from({length: mesh.i.length / 3}, (_, t) => [0, 1, 2].map(k => { const p = mesh.v[mesh.i[t * 3 + k]]; return [p[0] + U, p[1] + V, p[2], p[6], p[7]]; })));
 const corners = faces.flat(), foot = corners.filter(p => p[2] < .05);
 const colourAt = (u, v) => { groundAt(u - U, v - V); return {...g}; };
 const light = c => (c.r + c.g + c.b) / 3;
-const isGrass = c => c.b < .5 * c.g && c.r < 1.5 * c.g && c.g < .2, isYellow = c => c.r > .2 && c.b < .5 * c.r, isWhite = c => light(c) > .36 && c.b > .8 * c.r;
+const isGrass = c => c.b < .68 * c.g && c.r < 1.2 * c.g && c.g < .2, isYellow = c => c.r > .2 && c.b < .5 * c.r, isWhite = c => light(c) > .36 && c.b > .8 * c.r;
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const nearest = (points, p) => points.reduce((least, q) => Math.min(least, apart(q, p)), Infinity);
 const toLine = ([x, y], line) => Math.min(...line.slice(1).map(([x1, y1], i) => {
@@ -140,8 +142,10 @@ test("a fence runs where the plan and the chart draw it, 9 ft high and 8 ft roun
   }
 });
 test("the town begins right behind the fence, and nowhere before it", () => {
-  for (const [u, v] of [[700, 480], [900, 560], [1000, 600], [1270, 750], [1200, 690], [1450, 800], [1100, 700], [400, 250], [1600, -200], [1200, -260], [2800, 60]]) assert.equal(forCity(u - U, v - V), false, `${u}, ${v}`);
-  for (const [u, v] of [[650, 520], [400, 340], [900, 660], [1000, 730], [1050, 780], [1280, 900], [1100, 840], [1200, -290], [600, -180], [2930, 0]]) assert.equal(forCity(u - U, v - V), true, `${u}, ${v}`);
+  for (const [u, v] of [[712, 462], [900, 560], [1000, 600], [1270, 750], [1200, 690], [1450, 800], [1100, 700], [400, 250], [1600, -200], [1200, -260], [2800, 60]]) assert.equal(forCity(u - U, v - V), false, `${u}, ${v}`);
+  for (const [u, v] of [[640, 535], [400, 340], [900, 660], [1000, 730], [1050, 780], [1280, 930], [1100, 840], [1200, -340], [600, -180], [2760, 450]]) assert.equal(forCity(u - U, v - V), true, `${u}, ${v}`);
+  // Nor in the river, a park beside it, on a street or on the motorway.
+  for (const [u, v] of [[1302, -670], [1302, -500], [3240, 0], [2300, -290], [1295, -383], [1302, -297], [1200, -290], [2750, -164], [4200, 0]]) assert.equal(forCity(u - U, v - V), false, `${u}, ${v}`);
   // What the builder of the town really puts there: no house, shed or tree within the airport, on W or on an apron.
   const made = {box: [], blob: []};
   const count = buildCity({box: (a, b, hx, hy, z0, z1, rot) => made.box.push([a + U, b + V, hx, hy, rot, z1]), blob: (a, b, z, r) => made.blob.push([a + U, b + V, r]), tri() {}}, () => 2);
@@ -151,12 +155,28 @@ test("the town begins right behind the fence, and nowhere before it", () => {
     assert.ok(!inside(p, GROUNDS), `a house at ${p}`);
   }
   for (const [u, v] of made.blob) assert.ok(!inside([u, v], GROUNDS), `a tree at ${u}, ${v}`);
-  for (const [from, to] of [[[-100, 160], [600, 520]], [[1000, 740], [1200, 900]], [[600, -260], [1000, -160]]])
-    assert.ok(made.box.filter(([u, v]) => u > from[0] && u < to[0] && v > from[1] && v < to[1]).length > 20, `no town between ${from} and ${to}`);
+  const {houses: beside} = near.around;       // north of the runway and up to the motorway they stand in the mesh, to be seen from everywhere
+  for (const [from, to, least] of [[[-100, 160], [600, 520], 20], [[700, 640], [1000, 880], 20], [[-300, -260], [1000, -160], 15], [[0, -365], [1700, -310], 25]])
+    assert.ok([...made.box, ...beside.map(house => house.corners[0])].filter(([u, v]) => u > from[0] && u < to[0] && v > from[1] && v < to[1]).length > least, `no town between ${from} and ${to}`);
+  assert.ok(beside.every(house => house.height > 2.5 && house.height < 13 && house.corners.every(p => !inside(p, GROUNDS))));
+  // Neither in the picture nor in the mesh does a house stand in water, in a park, between the dikes, on a street or on the motorway.
+  // What is thinner than 2 m is the trunk of a tree or a tank on a roof.
+  const houses2 = [...made.box.filter(([u, v, hx]) => hx > 1.2 && u > -2600 && u < 5200 && v > -1450 && v < 2000).map(([u, v]) => [u, v]), ...beside.flatMap(house => house.corners)];
+  assert.ok(houses2.length > 20000);
+  for (const [u, v] of houses2) {
+    assert.ok(!inFloodLand(u, v) && toWater(u, v) > 5, `a house in the land of the river, ${u}, ${v}`);
+    assert.ok(toStreet(u, v) > 0 && toMotorway(u, v) > 0, `a house on a road, ${u}, ${v}`);
+  }
+  // As high as the quarters are: the middle of all houses within a third of the figure from the data.
+  for (const [name, u0, u1, v0, v1, usual] of QUARTERS.slice(2)) {
+    const high = made.box.filter(([u, v, hx, , , z]) => hx > 3 && u > u0 && u < u1 && v > v0 && v < v1).map(p => p[5]).sort((a, b) => a - b), middle = high[high.length >> 1];
+    assert.ok(middle > usual * .67 && middle < usual * 1.45, `${name}: ${middle} m, not ${usual} m`);
+  }
+  // 民族東路 runs along the fence there, 23 m wide, so in places they are up to 62 m away.
   // The first row stands in the mesh: seen from W at 480, 255 there are houses all along, behind the fence and none before it.
-  const houses = corners.filter(p => p[2] > 10 && !inside(p, GROUNDS)), line = FENCES.find(row => row.id === "south-west").line;
+  const houses = corners.filter(p => p[2] > 10 && p[1] > 0 && p[0] < 1200 && !inside(p, GROUNDS)), line = FENCES.find(row => row.id === "south-west").line;
   assert.ok(houses.length > 800);
-  for (const p of houses) assert.ok(toLine(p, line) > 6 && toLine(p, line) < 45, `${p.slice(0, 3)}`);
+  for (const p of houses) assert.ok(toLine(p, line) > 6 && toLine(p, line) < 62, `${p.slice(0, 3)}`);
   for (let u = 0; u < 560; u += 25) assert.ok(houses.some(p => Math.abs(p[0] - u) < 25), `no house at ${u}`);
 });
 /** Corners from the chart (moved like the terminal) and the plan. */

@@ -9,11 +9,11 @@ import {OUTLINE, parkedAt, pointOf} from "../src/aircraft-size-logic.mjs";
 import {CREW, placePerson} from "../src/ground-crew-logic.mjs";
 import {VEHICLES as SERVING, VEHICLE_IDS, placeVehicle} from "../src/ground-layout.mjs";
 import {buildRoute, poseAt} from "../src/tow-route-logic.mjs";
-import {runwayPose} from "../src/environment-logic.mjs";
+import {runwayPose, sceneToRunway} from "../src/environment-logic.mjs";
 import {MASTS, Mesh, buildAirport, buildMovers} from "../scripts/build-terrain.mjs";
 import {between, facesOf, solids} from "./solid-kit.mjs";
 
-const U = 1362.5, V = 300;
+const [U, V] = sceneToRunway([0, 0]);
 const none = {pos: [], nrm: [], uv: [], idx: []}, near = new Mesh(), far = new Mesh();
 buildAirport(near, far, [none, none]);
 const standing = solids([near, far].flatMap(mesh => facesOf(mesh, U, V)), .2, 3.1);
@@ -113,10 +113,10 @@ test("the models that drive are as large as the rules take them to be", () => {
   }
 });
 test("the page draws them where they are, and turned the way they drive", () => {
-  // By hand: the scene looks along 150 degrees from u 1362.5, v 300; the runway runs along 92 degrees; x aft, z to the left of who looks.
-  const cos = Math.cos(58 * Math.PI / 180), sin = Math.sin(58 * Math.PI / 180), out = [0, 0, 0];
+  // By hand: the nose at stand 88 points square to the runway, away from it; x aft, z to the left of who looks. Runway 10 runs to its left.
+  const out = [0, 0, 0];
   const close = (a, b, text) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-6, `${text}: ${a} is not ${b}`));
-  for (const [u, v, x, z] of [[1362.5, 300, 0, 0], [1462.5, 300, -100 * cos, 100 * sin], [1362.5, 400, -100 * sin, -100 * cos]]) close(runwayPose([u, v, 0], out).slice(0, 2), [x, z], `${u}, ${v}`);
+  for (const [u, v, x, z] of [[U, V, 0, 0], [U + 100, V, 0, 100], [U, V + 100, -100, 0]]) close(runwayPose([u, v, 0], out).slice(0, 2), [x, z], `${u}, ${v}`);
   // The models face -x; turned by the angle about y that three uses, the front points to (-cos, sin). It has to point to where the way goes on.
   const traffic = createTraffic(), place = [0, 0, 0], ahead = [0, 0, 0];
   for (let s = 0; s < traffic.total; s += 20) {

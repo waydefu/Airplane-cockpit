@@ -26,6 +26,7 @@ import {createCache} from "./land/cog.mjs";
 import {HEIGHTS,COVER,COLOUR,openCover,openColour} from "./land/sources.mjs";
 import {raster,nearest,filter,smooth,clamp,findSea,readCover,buildHeights,buildColour,findSeen,soften,levelWater,COLOUR_GAIN} from "./land/fields.mjs";
 import {writePack,createPictureEncoder} from "./land/pack.mjs";
+import {CREDITS,highestLand} from "./surroundings.mjs";
 
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const option=(name,otherwise)=>{const i=process.argv.indexOf("--"+name);return i<0?otherwise:process.argv[i+1];};
@@ -39,7 +40,7 @@ const GROUND=50;
 const say=text=>console.log((process.uptime()|0)+" s  "+text);
 
 const projection=createProjection(REGION.projection);
-const airports=Object.entries(REGION.airports).map(([icao,a])=>({icao,...a,place:placeAirport(projection,a.thresholds),elevations:a.elevationsFt.map(f=>f*.3048)}));
+const airports=Object.entries(REGION.airports).map(([icao,a])=>({icao,...a,place:placeAirport(projection,a.thresholds),elevations:a.elevationsFt.map(f=>f*.3048),highest:icao==="RCSS"?highestLand:null}));
 const views=Object.values(REGION.views).map(v=>{const {place}=airports.find(a=>a.icao===v.airport);return v.path.map(([u,v,z])=>[...place.toRegion(u,v),z]);});
 const lakes=REGION.lakes.map(({box:[west,south,east,north],level,reach})=>{const a=projection.forward(west,south),b=projection.forward(east,north);return {west:a[0],south:a[1],east:b[0],north:b[1],level,reach};});
 /** Every view as places at most 250 m apart. */
@@ -156,6 +157,9 @@ ${paragraph("3. 地表顏色 Colours of the ground",index.sources.colour)}
 4. 機場 Airport
    Threshold positions and elevations: Taiwan eAIP, RCSS AD 2.12, https://ais.caa.gov.tw/eaip/ (facts only). The outline of
    the level area around the runway is our own choice, and so is the straight slope between the two thresholds.
+   Below National Freeway 1 the ground is cut by rule to at most 4.6 m, because the scenery shows its embankment as a mesh.
+   Where the motorway runs comes from:
+${CREDITS.filter(c=>[73232,95016].includes(c.id)).map(c=>"   "+c.attribution).join("\n")}
 
 5. 不是真實的部分 Not real
    ${elsewhere?"Where the heights are SRTM, roofs":"Roofs"}, trees and radar noise are taken off the plain by rule, not by

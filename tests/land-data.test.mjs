@@ -11,6 +11,7 @@ import {createGroundHeight} from "../src/ground-height-logic.mjs";
 import {LAND_TIERS,LAYERS} from "../src/land-mesh-logic.mjs";
 import {SEA_COLOUR} from "../src/land-surface-logic.mjs";
 import {HEIGHTS} from "../scripts/land/sources.mjs";
+import {MOTORWAY,toWater,valueAt} from "../scripts/surroundings.mjs";
 
 const folder=new URL(process.env.LAND_FOLDER?"file://"+process.env.LAND_FOLDER+"/":"../public/scenery/taiwan/",import.meta.url),read=name=>fs.readFileSync(new URL(name,folder));
 const text=read("index.json").toString(),index=JSON.parse(text),catalogue=createCatalogue(index),{grid}=index;
@@ -119,6 +120,14 @@ test("the airport is as high as published",()=>{
   // The tiles below it are level as well: what the page draws there must not stick out of its own runway.
   for(let u=0;u<=2600;u+=100)for(const v of [-150,0,300,600]){const [x,y]=place.toRegion(u,v),key=tileAt(grid,4,x,y),q=tileSquare(grid,key),t=tiles.get(key);
     near(t.heights[(Math.round((q.north-y)/q.size*CELLS)+1)*ROW+Math.round((x-q.west)/q.size*CELLS)+1],4.1,.45,"tile at "+u+", "+v);}
+});
+test("the level ground of the airport neither lifts the river nor flattens what lies beside it, and the motorway stands free",()=>{
+  // Straight on from the runway the river comes first and then the motorway, as on the satellite pictures.
+  for(const [u,v] of [[3240,0],[1302,-670],[600,-700],[2300,-370]]){const [x,y]=place.toRegion(u,v);assert.ok(at(x,y).height<1.6,`the river at ${u}, ${v} lies ${at(x,y).height.toFixed(1)} m high`);
+    assert.ok(toWater(u,v)<-20,"no river there in the lines");}
+  // The embankment is a mesh. Were it in the ground as well, it would stick out of the road, 8.8 to 12 m high there.
+  for(let u=-400;u<=4000;u+=50)for(const off of [-30,-14,0,14,30]){const v=valueAt(MOTORWAY.main.line,u)+off,[x,y]=place.toRegion(u,v),h=at(x,y).height;
+    assert.ok(h<MOTORWAY.main.height(u)-1.5,`ground of ${h.toFixed(1)} m at the motorway, ${u}, ${v.toFixed(0)}`);}
 });
 test("mountains, rivers and coasts are where maps have them",()=>{
   // Heights and positions as commonly published; 30 m radar data on an 80 m grid rounds the tops.
