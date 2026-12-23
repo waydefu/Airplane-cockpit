@@ -31,7 +31,9 @@ export function networkParts(browser){
   /** Opens the diagnostics and returns them as {name: state}. */
   async function diagnostics(page){
     if(await page.locator("[data-sheet=settings]").getAttribute("aria-expanded")!=="true")await page.locator("[data-sheet=settings]").tap();
-    await page.locator("[data-show-part=about]").tap();await page.waitForTimeout(700);
+    // The page writes the list anew by its own timer, and only while it is on show: emptied, it tells when that has happened.
+    await page.evaluate(()=>{const list=document.querySelector("#partsList");list.textContent="";delete list.dataset.shown;});
+    await page.locator("[data-show-part=about]").tap();await page.waitForFunction(()=>document.querySelector("#partsList div"),null,{timeout:20000});
     const list=await page.locator("#partsList div").evaluateAll(rows=>Object.fromEntries(rows.map(r=>[r.firstChild.textContent,r.lastChild.textContent])));
     await page.locator("#sheetClose").tap();return list;
   }
