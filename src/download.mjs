@@ -26,11 +26,13 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
   const distrust=()=>{doubts++;lists.clear();};
 
   // ---- the line: strict order, few large requests at a time, many small ones
-  const waiting=[];let active=0,underWay=0;
+  // While something the user has asked for is arriving, nothing less important begins beside it: it would take its share of
+  // the connection. A request that falls silent no longer counts, so nobody waits for a dead one.
+  const waiting=[];let active=0,underWay=0,asked=0;
   function advance(){
-    while(waiting.length&&(!active||active<MAX_REQUESTS&&underWay+waiting[0].size<=room(meter.speed(now())))){
-      const job=waiting.shift();let counted=true;active++;underWay+=job.size;
-      job.start(()=>{if(!counted)return;counted=false;active--;underWay-=job.size;advance();});
+    while(waiting.length&&(!active||active<MAX_REQUESTS&&underWay+waiting[0].size<=room(meter.speed(now()))&&(!asked||waiting[0].priority<=PRIORITY.asked))){
+      const job=waiting.shift(),mine=job.priority===PRIORITY.asked?1:0;let counted=true;active++;underWay+=job.size;asked+=mine;
+      job.start(()=>{if(!counted)return;counted=false;active--;underWay-=job.size;asked-=mine;advance();});
     }
   }
   /** Resolves to a function that must be called when the request is over, or no longer worth waiting for. */

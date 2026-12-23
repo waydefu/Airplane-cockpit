@@ -245,8 +245,8 @@ export function networkParts(browser){
       assert.match(await text(page,"netText"),/(清晰圖片|停機坪近景)下載中$/);await limit(page,1.5e6);await settled(page);
       const first=re=>server.log.findIndex(e=>re.test(e.path));for(const name of [/city-color/,/airport\.bin/,/ground-color/])assert.ok(first(name)>=0&&first(name)<first(/apron\.ktx2/),name+" before the apron");
       await limit(page,0);await expectComplete(page,OUTSIDE_PARTS);
-      const total=loaded(server);await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
-      assert.ok(loaded(server)-total<100e3,"the second visit downloads "+(loaded(server)-total));
+      const total=loaded(server),visits=server.log.length;await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
+      assert.ok(loaded(server)-total<100e3,"the second visit downloads "+(loaded(server)-total)+": "+server.log.slice(visits).filter(e=>ASSET.test(e.path)).map(e=>e.path+" from "+e.from).join());
     }),
     // Whatever is wrong with the files of the outside views, the cockpit stays and one button, or nothing at all, repairs it.
     "network:outside-faults":async()=>{

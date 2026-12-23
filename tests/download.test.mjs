@@ -186,6 +186,17 @@ test("a store that refuses is no obstacle",()=>withServer({},async(server,url)=>
   const refusing={keys:async()=>[],delete:async()=>true,open:async()=>{throw Object.assign(new Error("full"),{name:"QuotaExceededError"});}},store=createStore(refusing);
   same(await createDownloads({store}).download(url,{bytes:size,sha256}));assert.equal(store.problem,"空間不足");
 }));
+test("nothing less important begins beside what the user has asked for",()=>withServer({},async(server,url)=>{
+  server.fault=({path:p,from,count})=>p==="a/file.bin"&&from===1000&&!count?{slow:[20000,20]}:null;
+  const d=createDownloads({store:none(),...quick}),file=d.openFile(url,{bytes:size,sha256}),order=[],need=(from,to,priority)=>file.need(from,to,{priority}).then(()=>order.push(from));
+  const asked=need(1000,201000,2),scenery=need(300000,301000,4),code=d.fetchBytes(new URL("a/list.json",server.url)).then(()=>order.push("list"));
+  await Promise.all([asked,scenery,code]);assert.deepEqual(order,["list",1000,300000]);
+}));
+test("a silent request for what was asked does not hold up the others",()=>withServer({},async(server,url)=>{
+  server.fault=({from,count})=>from===1000&&!count?"stall":null;
+  const d=createDownloads({store:none(),...quick,stallMs:600,idleMs:60}),file=d.openFile(url,{bytes:size,sha256}),order=[],need=(from,to,priority)=>file.need(from,to,{priority}).then(()=>order.push(from));
+  await Promise.all([need(1000,2000,2),need(300000,301000,4)]);assert.deepEqual(order,[300000,1000]);
+}));
 test("the line keeps its order: what is needed first comes first",()=>withServer({},async(server,url)=>{
   const d=createDownloads({store:none()}),file=d.openFile(url,{bytes:size,sha256}),wait=[];
   for(const [from,priority] of [[0,4],[100000,4],[200000,4],[300000,4],[400000,4],[500000,4],[600000,1]])wait.push(file.need(from,from+100000,{priority}));
