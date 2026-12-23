@@ -28,18 +28,23 @@ export function applyOutsideLight(uniforms,light){
   uniforms.night.value=light.night;uniforms.wet.value=light.wet;
 }
 
-// Where a vertex stands in the world; the shadow pass of moving parts uses the same lines.
+// Where a vertex stands in the world; the shadow pass of moving parts uses the same lines. BEND sees `place` and
+// `placeNormal`: the vertex and its normal in the frame of the whole object, with every part where it belongs.
 const PLACE=/*glsl*/`
   vec3 transformed=position,objectNormal=normal;
   BEGIN
-  mat4 toWorld=modelMatrix;
+  mat4 toObject=mat4(1.);
   #ifdef USE_BATCHING
-    toWorld=toWorld*getBatchingMatrix(getIndirectIndex(gl_DrawID));
+    toObject=toObject*getBatchingMatrix(getIndirectIndex(gl_DrawID));
   #endif
   #ifdef USE_INSTANCING
-    toWorld=toWorld*instanceMatrix;
+    toObject=toObject*instanceMatrix;
   #endif
-  vec4 world=toWorld*vec4(transformed,1.);`;
+  vec3 place=(toObject*vec4(transformed,1.)).xyz,placeNormal=mat3(toObject)*objectNormal,castPlace=place;
+  BEND
+  vec4 world=modelMatrix*vec4(place,1.);`;
+/** The lines of one use of the shaders above, with what `vertex` and `bend` of the material bring along. */
+const withHooks=(text,vertex,bend)=>text.replace("PARS",()=>(vertex?.pars||"")+(bend?.pars||"")).replace("BEGIN",()=>vertex?.begin||"").replace("BEND",()=>bend?.place||"");
 const VERTEX=/*glsl*/`
 #include <common>
 #include <batching_pars_vertex>
@@ -64,7 +69,7 @@ void main(){
   #else
   #include <color_vertex>
   #endif
-  vUv=uv;vWorld=world.xyz;vNormal=normalize(mat3(toWorld)*objectNormal);
+  vUv=uv;vWorld=world.xyz;vNormal=normalize(mat3(modelMatrix)*placeNormal);
   #ifdef SURFACE
   vSurface=vec3(surface.xy,surface.w);vLamp=int(surface.z*255.+.5);
   #endif
@@ -72,7 +77,8 @@ void main(){
   vShut=0.;if(surface.w<1.){vShut=gearShut[vLamp];vLamp=0;}
   #endif
   // Moved outwards by a little over one texel, which removes stripes on surfaces the light only grazes.
-  vShadow=(shadowMatrix*vec4(world.xyz+vNormal*(shadowTexel*1.6),1.)).xyz;
+  // castPlace is where the vertex was when the map was drawn: what has bent a little since then does not shade itself.
+  vShadow=(shadowMatrix*vec4((modelMatrix*vec4(castPlace,1.)).xyz+vNormal*(shadowTexel*1.6),1.)).xyz;
   gl_Position=projectionMatrix*viewMatrix*world;
 }`;
 const FRAGMENT=/*glsl*/`
@@ -199,9 +205,12 @@ void main(){
  * InstancedMesh and BatchedMesh are recognised by three.js, nothing has to be set for them.
  * vertex: {uniforms, pars, begin}: GLSL put before main() and right after `transformed` and `objectNormal` are read,
  *   for example to blend poses. Give the shadow material the same object.
+ * bend: {uniforms, pars, place}: the same for what moves the finished vertex, `place` and `placeNormal`, in the frame of the
+ *   whole object, after every part has taken its place there, and `castPlace`, its place in the present shadow map. The
+ *   shadow material gets one that moves `place` alone.
  */
 export function createOutsideMaterial({map=null,occlusion=false,surface=false,gearShut=null,lamps=null,spots=null,roughness=.6,metalness=0,tint=0xffffff,
-  glass=false,doubleSided=false,vertexColors=false,vertex=null}={},uniforms){
+  glass=false,doubleSided=false,vertexColors=false,vertex=null,bend=null}={},uniforms){
   const defines={},own={roughness:number(roughness),metalness:number(metalness),tint:{value:new THREE.Color(tint)}};
   if(map){defines.MAP=1;own.map={value:map};}
   if(occlusion==="alpha")defines.OCCLUSION_ALPHA=1;
@@ -214,17 +223,17 @@ export function createOutsideMaterial({map=null,occlusion=false,surface=false,ge
   if(doubleSided)defines.DOUBLE_SIDED=1;
   if(glass!==false)defines.GLASS=Number(glass).toFixed(3);
   const material=new THREE.ShaderMaterial({
-    defines,uniforms:{...uniforms,...own,...vertex?.uniforms},vertexColors,
-    vertexShader:VERTEX.replace("PARS",vertex?.pars||"").replace("BEGIN",vertex?.begin||""),fragmentShader:FRAGMENT,
+    defines,uniforms:{...uniforms,...own,...vertex?.uniforms,...bend?.uniforms},vertexColors,
+    vertexShader:withHooks(VERTEX,vertex,bend),fragmentShader:FRAGMENT,
     side:doubleSided?THREE.DoubleSide:THREE.FrontSide,transparent:glass!==false,depthWrite:glass===false
   });
   return material;
 }
 /** Depth only, for the shadow map. Pass the same `vertex` as the visible material. */
-export function createShadowMaterial({vertex=null}={}){
+export function createShadowMaterial({vertex=null,bend=null}={}){
   return new THREE.ShaderMaterial({
-    uniforms:{...vertex?.uniforms},colorWrite:false,side:THREE.DoubleSide,
-    vertexShader:`#include <common>\n#include <batching_pars_vertex>\n${vertex?.pars||""}\nvoid main(){${PLACE.replace("BEGIN",vertex?.begin||"")}\ngl_Position=projectionMatrix*viewMatrix*world;}`,
+    uniforms:{...vertex?.uniforms,...bend?.uniforms},colorWrite:false,side:THREE.DoubleSide,
+    vertexShader:withHooks(`#include <common>\n#include <batching_pars_vertex>\nPARS\nvoid main(){${PLACE}\ngl_Position=projectionMatrix*viewMatrix*world;}`,vertex,bend),
     fragmentShader:"void main(){gl_FragColor=vec4(1.);}"
   });
 }

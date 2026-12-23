@@ -11,6 +11,7 @@ import {exteriorLighting} from "./exterior-lights-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {ORIGIN} from "./aircraft-parts.mjs";
 import {fit} from "./aircraft-fit.mjs";
+import {BEND_GLSL} from "./airframe-bend-logic.mjs";
 import {airframeOf} from "./aircraft-moves-logic.mjs";
 import {GROUND_LEVEL} from "./outside-logic.mjs";
 
@@ -49,10 +50,11 @@ const SPOTS=[
 
 const GLARE_VS=/*glsl*/`
 attribute vec4 shine;attribute vec3 direction;uniform float levels[${LAMPS.length}],height;uniform vec3 haze;
-varying vec3 vColor;
+uniform vec2 tips;uniform vec4 engines;varying vec3 vColor;${BEND_GLSL}
 void main(){
-  vec4 world=modelMatrix*vec4(position,1.);vec3 toEye=cameraPosition-world.xyz;float dist=length(toEye);toEye/=dist;
-  float beam=dot(direction,direction)<.1?1.:smoothstep(-.12,.9,dot(normalize(direction),toEye));
+  vec3 place=position,way=direction;bendAircraft(place,way,tips,engines); // the lamps move with the wing that carries them
+  vec4 world=modelMatrix*vec4(place,1.);vec3 toEye=cameraPosition-world.xyz;float dist=length(toEye);toEye/=dist;
+  float beam=dot(direction,direction)<.1?1.:smoothstep(-.12,.9,dot(normalize(way),toEye));
   float level=levels[int(shine.x+.5)]*shine.z*beam*beam;vColor=color*level*exp(-dist*haze.g);
   world.xyz+=toEye*.12;gl_Position=projectionMatrix*viewMatrix*world;
   gl_PointSize=max(3.,shine.y*height*projectionMatrix[1][1]*.5/dist)*(level>.002?1.:0.);
@@ -72,13 +74,13 @@ const POOL_FS=/*glsl*/`
 varying vec2 vUv;varying vec3 vColor;uniform float strength;
 void main(){float r=dot(vUv,vUv);if(r>1.)discard;gl_FragColor=vec4(vColor*strength*pow(1.-r,2.),1.);}`;
 
-/** `uniforms` are the shared ones of the outside views. calm: lamps do not flash. */
-export function createAircraftLights({uniforms,calm=false}){
+/** `uniforms` are the shared ones of the outside views; bend: {tips, engines} of aircraft.mjs. calm: lamps do not flash. */
+export function createAircraftLights({uniforms,bend,calm=false}){
   const levels=new Float32Array(LAMPS.length),lighting={},cabin={cabin:false,cockpit:false,calm,noseGear:true};
   const lamps=LAMPS.map(()=>new THREE.Vector3());
   const spots={from:[],to:[],color:[],on:{value:false}};
   for(const s of SPOTS){spots.from.push(new THREE.Vector3(...s.from));spots.to.push(new THREE.Vector3(...s.to));spots.color.push(new THREE.Vector3());}
-  const own={levels:{value:levels},height:{value:800},strength:{value:1},haze:uniforms.haze};
+  const own={levels:{value:levels},height:{value:800},strength:{value:1},haze:uniforms.haze,...bend};
   const attribute=(g,name,data,size)=>g.setAttribute(name,new THREE.Float32BufferAttribute(data,size));
 
   const dots=new THREE.BufferGeometry();

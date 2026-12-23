@@ -8,7 +8,7 @@ import {OUR_STAND, trueBearing} from "./airport-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {RATED_THRUST, advancePower, engineThrust, n1For} from "./engine-power-logic.mjs";
 import {selectFlaps, selectSpeedBrake, spoilersOut} from "./flight-controls-logic.mjs";
-import {BRAKING, ROLLING, advanceFlight} from "./flight-logic.mjs";
+import {BRAKING, ROLLING, advanceFlight, liftOf} from "./flight-logic.mjs";
 import {approach, moveTowards} from "./rates-logic.mjs";
 import {TAKEOFF_PHASES, callsBetween, fly, heard, nextPhase} from "./takeoff-program-logic.mjs";
 import {aircraftMass} from "./takeoff-speeds-logic.mjs";
@@ -106,6 +106,11 @@ function taxiStep(s, seconds) {
 }
 
 const enginesRunning = s => [0, 1].filter(i => engineRunning(s, i)).length;
+/** N, of both wings together: from the first metre of the taxi to the end of the climb. */
+export function wingLift(s) {
+  const weather = s.motion.plan?.weather || REPORTED;
+  return liftOf(s.motion, {slats: s.slats, flaps: s.flaps, spoilers: spoilersOut(s), air: airAt(weather, s.motion.height)});
+}
 /** What flight-logic.mjs needs to know of the aircraft now. */
 const bodyOf = (s, air) => ({
   enginesRunning: enginesRunning(s),

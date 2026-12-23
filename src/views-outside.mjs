@@ -4,16 +4,20 @@
 // `orbit` limits how near and far the camera may go. `radius` is the size of the circle around the target that must stay
 // in the picture; a view without it shows the whole aircraft. `tall` replaces p and t on a phone held upright, where only
 // a direction between nose and wing keeps the aircraft narrow enough (see fitPose in outside-logic.mjs).
+// `ear`: the place that audio.mjs hears it from; a passenger at a window hears the cabin.
 // `area` is the place in the picker, which is laid out like the aircraft from above (styles.css .map-outside).
 import {writePose} from "./views.mjs";
 import {fitPose} from "./outside-logic.mjs";
-const outside=(area,title,p,t,f,[min,max],{radius,tall}={})=>
-  Object.freeze({title,area,place:"outside",p,t,f,orbit:Object.freeze({min,max}),radius,tall:tall&&Object.freeze({p:tall[0],t:tall[1]})});
+const outside=(area,title,p,t,f,[min,max],{radius,tall,ear="outside"}={})=>
+  Object.freeze({title,area,place:"outside",ear,p,t,f,orbit:Object.freeze({min,max}),radius,tall:tall&&Object.freeze({p:tall[0],t:tall[1]})});
 export const outsideViews=Object.freeze({
   outFrontLeft:outside("fl","左前方",[-14,-1.2,13],[6,-1.2,0],50,[8,58],{tall:[[-9,1.5,26],[16.5,-.5,0]]}),
   outFront:outside("fr","正前方",[-19,-1.6,0],[8,-.6,0],48,[10,58],{radius:8}),
   outEngine:outside("en","引擎近看",[4.5,-2.2,11.5],[11,-2.3,5.6],45,[4,14],{radius:2}),
   outWing:outside("wg","機翼與襟翼",[27.5,3.2,15.5],[16.5,-1.1,7.5],50,[6,30],{radius:5}),
+  // Behind the wing with its tip in the picture, and as from a window behind the wing: here one sees it bend.
+  outWingTip:outside("wt","機翼後方",[31,2.6,21],[16.5,-.6,9.5],45,[8,34],{radius:7.5}),
+  outCabin:outside("cw","客艙看機翼",[21.6,.95,-2.75],[17.6,.1,-9.5],52,[6,14],{radius:2.5,ear:"cabin",tall:[[21.6,.95,-2.75],[18.3,.3,-10.5]]}),
   outTail:outside("tl","機尾",[48,-1,11],[27,1.9,0],50,[10,45],{radius:7}),
   outTerminal:outside("tm","航廈側",[2,3,-27],[14,-.5,0],50,[10,58],{tall:[[-10,5,-26],[16.5,-.5,0]]})
 });

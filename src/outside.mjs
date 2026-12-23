@@ -106,12 +106,12 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       if(clampOutside(place,ground?.boxes)){camera.position.fromArray(place);camera.updateMatrixWorld();changed=true;}
       renderer.getDrawingBufferSize(size);
       for(const p of parts()){
-        if(p.update(dt,size.y))changed=true;
+        if(p.update(dt,size.y,environment.weather))changed=true;
         // Aircraft and crew each ask for one new shadow when they stop, so a walking loader does not hold up the flaps.
         if(p.moving)underway.add(p);else if(underway.delete(p))shadowStale=true;
       }
       shadowAge+=dt;if(underway.size&&shadowAge>=SHADOW_SECONDS)shadowStale=true;
-      if(shadowStale&&aircraft){shadow.draw(scene);shadowStale=false;shadowAge=0;changed=true;}
+      if(shadowStale&&aircraft){aircraft.pinShadow();shadow.draw(scene);shadowStale=false;shadowAge=0;changed=true;}
       return changed;
     },
     setTier(id){tier=id;shadow.setTier(id);shadowStale=true;for(const p of parts())p.setTier(id);},

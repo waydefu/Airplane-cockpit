@@ -9,7 +9,10 @@ import {FLAP_DEGREES,SLAT_DEGREES,SPOILERS} from "./flight-controls-logic.mjs";
 /**
  * state.airframe of an aircraft on its wheels. Lists of three are nose, left and right gear, lists of two left and right.
  *   gear         0 up with the doors closed, 1 down with the doors closed; gearStage() says what happens in between
- *   compression  of the struts: 0 fully extended in the air, 1 as deep as the parked aircraft presses them
+ *   compression  of the struts: 0 fully extended in the air, 1 as deep as the parked aircraft presses them; the nose strut
+ *                goes deeper while braking, at most to DEEPEST
+ *   nod          metres by which the nose strut is deeper than parked, from speeding up and braking alone; the picture reads
+ *                compression, this one belongs to airframe-logic.mjs
  *   wheelSpeed   m/s of the tread; the picture adds up the turns itself. Backwards is negative
  *   noseWheel    degrees, to the right is positive
  *   stabiliser   degrees, nose up is positive (the leading edge goes down)
@@ -19,8 +22,9 @@ import {FLAP_DEGREES,SLAT_DEGREES,SPOILERS} from "./flight-controls-logic.mjs";
  * Slats, flaps and spoilers were there before and stay in state.slats, state.flaps and state.spoilers.
  */
 export const parkedAirframe=()=>({
-  gear:[1,1,1],compression:[1,1,1],wheelSpeed:[0,0,0],noseWheel:0,stabiliser:0,elevator:[0,0],aileron:[0,0],rudder:0,reverser:[0,0]
+  gear:[1,1,1],compression:[1,1,1],nod:0,wheelSpeed:[0,0,0],noseWheel:0,stabiliser:0,elevator:[0,0],aileron:[0,0],rudder:0,reverser:[0,0]
 });
+export const DEEPEST=1.35; // of the travel of the nose strut, 示意: 9 cm more than parked
 const PARKED=Object.freeze(parkedAirframe());
 export const airframeOf=state=>state.airframe||PARKED;
 

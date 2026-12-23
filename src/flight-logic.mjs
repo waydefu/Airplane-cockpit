@@ -49,6 +49,11 @@ export function balance(m, body) {
   const incidence = (weight / pressure - liftLevel(body)) / LIFT_PER_RADIAN;
   return {incidence, climb: Math.asin((body.thrust - airForces(m, body, incidence, 0).drag) / weight)};
 }
+/** The lift that the wings carry now, N, for those who show how far they bend. In the air as in advanceInAir() below. */
+export function liftOf(m, body) {
+  if (!(m.airspeed > 0)) return 0;
+  return m.height > 0 ? airForces(m, body, m.pitch - flightPath(m), 0).lift : airForces(m, body, m.pitch, body.spoilers).lift;
+}
 export const flightPath = m => m.airspeed > 0 ? Math.asin(m.verticalSpeed / m.airspeed) : 0;
 
 function advanceOnGround(m, body, controls, seconds) {

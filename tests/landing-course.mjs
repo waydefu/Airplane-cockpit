@@ -5,6 +5,7 @@
 import {advanceFlightControls,selectFlaps} from "../src/flight-controls-logic.mjs";
 import {KNOT} from "../src/air-logic.mjs";
 import {moveTowards} from "../src/rates-logic.mjs";
+import {STRUT_TRAVEL} from "../src/airframe-logic.mjs";
 import {withBothEngines} from "./aircraft-kit.mjs";
 
 export const STEP=.02;
@@ -38,14 +39,15 @@ export function landingCourse({sink=1,wet=false}={}){
       m.v=moveTowards(m.v,200,8*STEP);m.way=(m.way||0)+m.groundSpeed*STEP;m.brakes=moveTowards(m.brakes,still>50?.35:0,STEP);slow=still>50?.5:0;
       if(v0===0){course.stage="stand";course.stopped=t;s.engineMasters=[false,false];for(const e of s.engines)Object.assign(e,{phase:"stopping",ff:0});}
     }else for(const e of s.engines){e.n1*=Math.exp(-STEP/9.5);e.n2*=Math.exp(-STEP/9.5);if(e.n2<.5)Object.assign(e,{phase:"off",n1:0,n2:0});}
-    if(course.touched===null){
+    if(course.touched===null||m.height>0){
       m.groundSpeed=m.airspeed-4*KNOT;m.height+=m.verticalSpeed*STEP;
-      if(m.height<=0){m.height=0;m.verticalSpeed=0;course.touched=t;course.stage="rollout";}
+      if(m.height<=0){m.height=0;m.verticalSpeed=0;course.stage="rollout";}
+      if(m.height<STRUT_TRAVEL[1])course.touched??=t; // the tyres touch before the struts have given way
     }else{m.verticalSpeed=0;m.groundSpeed=Math.max(0,v0-slow*STEP);m.airspeed=m.groundSpeed+4*KNOT;}
     m.accel=(m.groundSpeed-v0)/STEP;m.u+=course.stage==="taxi"?0:m.groundSpeed*STEP;
     const nose=m.height>0?0:Math.max(0,1-m.pitch/EDGE);
     for(let i=0;i<3;i++){
-      a.gear[i]=m.gear;const down=i?m.height>0?0:1:nose;
+      a.gear[i]=m.gear;const down=i?Math.max(0,1-m.height/STRUT_TRAVEL[1]):nose;
       a.compression[i]=moveTowards(a.compression[i],down,8*STEP);
       a.wheelSpeed[i]=moveTowards(a.wheelSpeed[i],down?m.groundSpeed:0,down?400*STEP:10*STEP);
     }

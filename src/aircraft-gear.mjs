@@ -7,7 +7,7 @@
 // (aircraft-linkage-logic.mjs). The model is built as the aircraft stands on its wheels; all poses count from there.
 import {fit} from "./aircraft-fit.mjs";
 import {actuator,add,knee,pinFor,sub,turnedAbout,unit} from "./aircraft-linkage-logic.mjs";
-import {airframeOf,gearStage,within} from "./aircraft-moves-logic.mjs";
+import {DEEPEST,airframeOf,gearStage,within} from "./aircraft-moves-logic.mjs";
 import {STAND} from "./environment-logic.mjs";
 
 /** The upstream XML gives metres aft, right and up of its own origin; the world has +x aft, +y up, +z left. */
@@ -49,8 +49,8 @@ export function take(out,{angle,axis,shift}){
   out.angle=angle;out.ax=axis[0];out.ay=axis[1];out.az=axis[2];if(shift){out.x=shift[0];out.y=shift[1];out.z=shift[2];}
 }
 const stage={},legAt=(s,i)=>gearStage(airframeOf(s).gear[i],stage).leg,doorAt=(s,i)=>gearStage(airframeOf(s).gear[i],stage).door;
-/** How far the strut has come out, 0 to 1. */
-const outAt=(s,i)=>1-within("compression",airframeOf(s).compression[i]);
+/** How far the strut has come out, 0 to 1; negative while braking presses the nose strut deeper than the parked aircraft does. */
+const outAt=(s,i)=>1-Math.min(i?1:DEEPEST,Math.max(0,airframeOf(s).compression[i]));
 
 /** Tube, wheels and links of one strut. on: the part that carries them, i: number of the gear. */
 function strutParts({name,side,shift,links},{on,i,axle,leg}){

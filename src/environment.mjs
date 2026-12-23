@@ -315,6 +315,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   return {
     scene,load,
     setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;relight();},
+    /** One of WEATHERS. */
+    get weather(){return weather;},
     setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;relight();},
     setTier(id){tier=id;land?.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture&&t.anisotropy!==a){t.anisotropy=a;t.needsUpdate=true;}pending=true;},
     /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling. */

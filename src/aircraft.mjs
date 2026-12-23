@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The aircraft as seen from outside. All parts that share a picture are one draw call (THREE.BatchedMesh); each part
 // keeps its own matrix. aircraft-parts.mjs says what moves and where to, aircraft-logic.mjs when,
-// scripts/build-aircraft.mjs makes the model.
+// scripts/build-aircraft.mjs makes the model. After every part has its place the wings bend with all that hangs on them, in
+// the graphics card and by one function (airframe-bend-logic.mjs); airframe-motion-logic.mjs says how far.
 import * as THREE from "three";
 import {createMotion} from "./aircraft-logic.mjs";
 import {createPlaces} from "./aircraft-parts.mjs";
 import {createAircraftLights,GLASS_TINT} from "./aircraft-lights.mjs";
 import {nameOfFixed} from "./aircraft-names.mjs";
+import {BEND_GLSL} from "./airframe-bend-logic.mjs";
+import {cloudsOf,createAirframeMotion,flightOf} from "./airframe-motion-logic.mjs";
+import {STAND,weatherParams} from "./environment-logic.mjs";
 import {createOutsideMaterial,createShadowMaterial} from "./outside-material.mjs";
 import {download,readList,PRIORITY} from "./download.mjs";
+import {createWheelClouds} from "./wheel-clouds.mjs";
+import {createWind} from "./wind-logic.mjs";
 
 const FOLDER=new URL("../public/assets/aircraft/",import.meta.url);
 const ANISOTROPY={low:2,medium:4,high:8};
+const WORTH_A_PICTURE=.003,SHADOW_OFF=.06; // m: less is not drawn anew; the shadow map may be this much behind the wing tip
 /** Attribute names in our material, by their names in the file. */
 const ATTRIBUTES={position:"position",normal:"normal",uv:"uv",_surface:"surface"};
 
@@ -30,11 +37,16 @@ function plainGeometry(source){
 export function createAircraft({renderer,tier="medium",uniforms,pictures}){
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const object=new THREE.Group();object.name="aircraft";
-  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),shadow=createShadowMaterial();
-  object.add(lights.object);
+  const flex=createAirframeMotion({calm}),{tips,engines}=flex.shown,wind=createWind(),flight={},air={};
+  const bent={tips:{value:tips},engines:{value:engines}},cast={value:[0,0]}; // castTips: as in the present shadow map
+  const bend={uniforms:{...bent,castTips:cast},pars:"uniform vec2 tips,castTips;uniform vec4 engines;"+BEND_GLSL,
+    place:"vec3 castNormal=placeNormal;bendAircraft(castPlace,castNormal,castTips,vec4(0.));bendAircraft(place,placeNormal,tips,engines);"};
+  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,bend:bent,calm}),clouds=createWheelClouds({uniforms});
+  const shadow=createShadowMaterial({bend:{uniforms:{castTips:cast},pars:"uniform vec2 castTips;"+BEND_GLSL,place:"bendAircraft(place,placeNormal,castTips,vec4(0.));"}});
+  object.add(lights.object,clouds.object);
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
   const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3();
-  let ready=false,disposed=false,bytes=0,scale=1;
+  let ready=false,disposed=false,bytes=0,scale=1,state=null;const drawn=[0,0,0,0,0,0];
 
   function build(gltf,meta){
     const byMaterial=new Map();gltf.scene.updateMatrixWorld(true);
@@ -47,7 +59,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
     });
     for(const [key,{map,list}] of [...byMaterial].sort((a,b)=>a[0]<b[0]?-1:1)){
       const glass=key==="glass",material=createOutsideMaterial({
-        map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass?null:lights.spots,tint:new THREE.Color().setScalar(glass?GLASS_TINT:1)
+        map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass?null:lights.spots,bend,tint:new THREE.Color().setScalar(glass?GLASS_TINT:1)
       },uniforms);
       if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);textures.push(map);}
       const geometries=list.map(x=>plainGeometry(x.mesh.geometry)),count=f=>geometries.reduce((s,g)=>s+f(g),0);
@@ -63,6 +75,16 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       batch.computeBoundingSphere();batch.boundingSphere.radius+=3; // room for open doors and flaps
       batches.push(batch);object.add(batch);
     }
+  }
+  /** Bends and shakes what the state and the weather ask for. True if it is worth a new picture. */
+  function flexUp(weather){
+    const now=performance.now()/1000,wet=weatherParams(weather).wet;
+    wind.setWeather(weather,now);
+    flex.update(flightOf(state,flight),now,wind.at(now,air),{wet:wet>.2});
+    let changed=clouds.update(out=>cloudsOf(flight,flex.shown,now,air,wet,out),STAND.groundY-flight.height);
+    for(let i=0;i<6;i++){const v=i<2?tips[i]:engines[i-2];if(Math.abs(v-drawn[i])>=(i<2?WORTH_A_PICTURE:WORTH_A_PICTURE/3))changed=true;}
+    if(changed)for(let i=0;i<6;i++)drawn[i]=i<2?tips[i]:engines[i-2];
+    return changed;
   }
   function place(){
     places.update(motion.poses);gearShut.fromArray(motion.shut);
@@ -85,7 +107,11 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
     get bytes(){return bytes;},
     get ready(){return ready;},
     /** True while something moves that changes the shadow, see aircraft-logic.mjs; it is drawn anew once that stops. */
-    get moving(){return motion.moving;},
+    get moving(){return motion.moving||Math.abs(tips[0]-cast.value[0])>SHADOW_OFF||Math.abs(tips[1]-cast.value[1])>SHADOW_OFF;},
+    /** Call right before the shadow map is drawn: it shows the wings as they are now, and keeps them so until the next one. */
+    pinShadow(){cast.value[0]=tips[0];cast.value[1]=tips[1];},
+    /** What airframe-motion-logic.mjs says now: for tests, and for the haze, which has to leave the moved engines. */
+    get flex(){return flex.shown;},
     async load({signal,onProgress}={}){
       const meta=await readList(new URL("aircraft.json",FOLDER),signal);bytes=meta.bytes;
       const data=await download(new URL("aircraft.glb",FOLDER),{bytes:meta.bytes,sha256:meta.sha256,what:"機外模型",priority:PRIORITY.asked,signal,onProgress});
@@ -96,11 +122,11 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       }
       build(gltf,meta);place();ready=true;
     },
-    setState(state){motion.setState(state);lights.setState(state);},
-    /** dt in seconds, height of the picture in pixels. True if a new picture is needed. */
-    update(dt,height){
-      const moved=motion.update(dt);if(moved&&ready)place();
-      return lights.update(dt,height)||moved;
+    setState(next){state=next;motion.setState(next);lights.setState(next);},
+    /** dt in seconds, height of the picture in pixels, weather: one of WEATHERS. True if a new picture is needed. */
+    update(dt,height,weather){
+      const moved=motion.update(dt),bends=state!==null&&flexUp(weather);if(moved&&ready)place();
+      return lights.update(dt,height)||moved||bends;
     },
     relight(){lights.relight();},
     setTier(id){tier=id;for(const t of textures){t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]);t.needsUpdate=true;}},
@@ -116,7 +142,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       disposed=true;ready=false;
       for(const b of batches){b.dispose();b.material.dispose();object.remove(b);}
       for(const t of textures)t.dispose();
-      lights.dispose();shadow.dispose();batches.length=textures.length=0;instances.clear();
+      lights.dispose();clouds.dispose();shadow.dispose();batches.length=textures.length=0;instances.clear();
     }
   };
 }

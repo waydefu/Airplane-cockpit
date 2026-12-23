@@ -14,6 +14,7 @@ import {KNOT} from "../src/air-logic.mjs";
 import {advance,initialState} from "../src/sim.mjs";
 import {rolling} from "./motion-kit.mjs";
 import {withBothEngines} from "./aircraft-kit.mjs";
+import {STRUT_TRAVEL} from "../src/airframe-logic.mjs";
 import {STEP,landingCourse} from "./landing-course.mjs";
 
 const db=v=>20*Math.log10(v);
@@ -91,7 +92,7 @@ function hear(ride,{fps=60,hurry=1,seconds=60,ear=0}={}){
   for(let k=0;on&&clock<seconds;k++){
     for(const to=k/fps*hurry;due<=to&&on;due+=STEP)on=ride.step()!==false;
     clock=k/fps;
-    if(flight.read(ride.s,{weather:"clear",ear,at:place,open:0,hurry})){let sum=0;for(const v of Object.values(flight.mix.levels))sum+=v*v;mixes.push({t:clock,bed:flight.bed,levels:{...flight.mix.levels},down:ride.s.motion.height===0});}
+    if(flight.read(ride.s,{weather:"clear",ear,at:place,open:0,hurry})){let sum=0;for(const v of Object.values(flight.mix.levels))sum+=v*v;mixes.push({t:clock,bed:flight.bed,levels:{...flight.mix.levels},down:ride.s.motion.height<STRUT_TRAVEL[1]});}
   }
   return {heard,mixes,name};
 }

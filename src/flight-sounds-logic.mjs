@@ -11,6 +11,7 @@
 // the fifth power of the speed (Corcos, Liepmann, NACA TM 1420, abstract), the tone of the nose gear (AIAA 2024-3398), joints of at
 // most 6.1 m (FAA AC 150/5320-6G). The rest, above all how the total is shared between the layers, is fitted to that and 示意.
 import {REPORTED,airAt,indicated,KNOT} from "./air-logic.mjs";
+import {STRUT_TRAVEL} from "./airframe-logic.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
 import {thrustShare} from "./engine-power-logic.mjs";
 import {IDLE_N1,IDLE_N2} from "./engine-logic.mjs";
@@ -33,7 +34,7 @@ export function readFlight(s,weather="clear",out={}){
   const m=s.motion||{},parts=s.airframe||{},still=[0,0,0];
   out.n1=[0,1].map(i=>s.engines[i].ff>0||s.engines[i].phase==="idle"?s.engines[i].n1:0); // only a burning engine has a jet
   out.reverser=[...parts.reverser||[0,0]];
-  out.height=m.height||0;out.down=out.height===0;
+  out.height=m.height||0;out.down=out.height<STRUT_TRAVEL[1]; // the tyres stay on the ground until the struts are out, and touch it before they give way
   out.ias=indicated(m.airspeed||0,airAt(m.plan?.weather||REPORTED,out.height))/KNOT;
   out.ground=Math.abs(m.groundSpeed||0);out.sink=Math.max(0,-(m.verticalSpeed||0));
   out.noseSink=out.down?Math.max(0,-(m.pitchRate||0))*WHEELBASE:out.sink;

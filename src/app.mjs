@@ -118,11 +118,12 @@ async function setView(id){
     if(!codeBroken&&error.name!=="AbortError")wish=null; // else the new 3D view or the new page goes there
   }
 }
+const earOf=place=>place==="outside"?outsideViews[outsideView].ear:place;
 /** view: the outside view that has been reached. */
 function placeChanged(next,view){
   if(view){outsideView=view;markChoice("view",view);}
-  if(next===place)return;
-  place=next;makeRoom();audio?.setPlace(next,viewer?.eye);showViewsOf(next);showPart(null);
+  audio?.setPlace(earOf(next),viewer?.eye);if(next===place)return;
+  place=next;makeRoom();showViewsOf(next);showPart(null);
   setText(qs("placeButton"),next==="outside"?"回座艙":"看機外");
 }
 function setTime(hours,{save=true}={}){
@@ -144,7 +145,7 @@ async function startAudio(){
       fetchBytes:(url,options)=>downloads.fetchBytes(url,{...options,priority:PRIORITY.scenery}),onFailures:()=>tellSound()});
     for(const [bus,volume] of Object.entries(settings.volume))audio.setVolume(bus,volume);
     await audio.unlock();
-    audio.setWeather?.(settings.weather);audio.setTime?.(settings.time);audio.setPlace(place);audio.sync(state,initialState());
+    audio.setWeather?.(settings.weather);audio.setTime?.(settings.time);audio.setPlace(earOf(place));audio.sync(state,initialState());
   }catch(error){
     audio=null;console.warn("音效無法使用",error);
     if(error instanceof DownloadError)soundTrouble=error;

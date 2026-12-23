@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {FOOT,KNOT} from "../src/air-logic.mjs";
-import {parkedAirframe,writeAirframe} from "../src/airframe-logic.mjs";
+import {groundPitch,parkedAirframe,writeAirframe} from "../src/airframe-logic.mjs";
 import {flightData,flightModes} from "../src/flight-data-logic.mjs";
 import {initialMotion,stopTakeoff} from "../src/motion-logic.mjs";
 import {initialState} from "../src/sim.mjs";
@@ -27,13 +27,15 @@ test("a parked aircraft keeps its parked parts",()=>{
 test("pushed back the wheels turn backwards and the nose wheel is in degrees",()=>{
   const a=written(state({phase:"pushback",groundSpeed:1.2,noseWheel:.4,accel:-.2}));
   assert.deepEqual(a.wheelSpeed,[-1.2,-1.2,-1.2]);near(a.noseWheel,.4/DEGREE,1e-9,"nose wheel");
-  assert.deepEqual(a.compression,[1,1,1]);
-  assert.deepEqual(written(state({phase:"pushback",groundSpeed:1,accel:.3})).compression,[1,1,1],"braking while pushed");
+  near(a.nod,.0053,1e-9,"pushed off backwards the nose dips by half a centimetre");near(a.compression[0],1.0212,1e-9,"its strut");assert.deepEqual(a.compression.slice(1),[1,1]);
+  near(written(state({phase:"pushback",groundSpeed:1,accel:.3})).nod,-.00795,1e-9,"braking while pushed");
 });
 test("speeding up lightens the nose strut, gently",()=>{
   const s=state({phase:"roll",groundSpeed:30,airspeed:30,accel:2,plan:takeoffPlan(64000)}),a=parkedParts();
-  written(s,.02,a);near(a.compression[0],.95,1e-9,"first step");
-  written(s,1,a);assert.deepEqual(a.compression,[.85,1,1]);
+  written(s,.02,a);near(a.compression[0],.9885,1e-4,"first step");
+  written(s,9,a);assert.deepEqual(a.compression,[.85,1,1]);near(groundPitch(a)/DEGREE,.17,.001,"the nose is up by what the strut is out");
+  s.motion.accel=-3.05;written(s,9,a);near(groundPitch(a)/DEGREE,-.366,.001,"steady braking");near(a.compression[0],1.323,.001,"deeper than parked");
+  s.motion.accel=-9;written(s,9,a);assert.ok(a.compression[0]<=1.35);
   s.motion.noseWheel=.1;s.motion.groundSpeed=41;assert.equal(written(s).noseWheel,0,"fast");
 });
 test("in the rotation the nose strut comes out, after lift-off all of them, and the wheels run down",()=>{
@@ -41,12 +43,20 @@ test("in the rotation the nose strut comes out, after lift-off all of them, and 
   written(s,Infinity,a);
   assert.deepEqual(a.compression,[0,1,1]);assert.deepEqual(a.wheelSpeed,[0,75,75]);near(a.elevator[0],12,1e-9,"elevator");
   assert.equal(a.elevator[0],a.elevator[1]);
-  Object.assign(s.motion,{phase:"climb",height:.2});written(s,1,a);assert.deepEqual(a.compression,[0,.5,.5]);
+  Object.assign(s.motion,{phase:"climb",height:.145});written(s,1,a);assert.deepEqual(a.compression,[0,.5,.5]);
   s.motion.height=2;written(s,2.5,a);assert.deepEqual(a.compression,[0,0,0]);near(a.wheelSpeed[1],37.5,.1,"half way down");
   written(s,2.6,a);assert.deepEqual(a.wheelSpeed,[0,0,0]);assert.equal(a.noseWheel,0);
   s.motion.gear=.3;assert.deepEqual(written(s).gear,[.3,.3,.3]);
   s.motion.pitchRate=20*DEGREE;assert.equal(written(s).elevator[0],30);
   s.motion.pitchRate=-20*DEGREE;assert.equal(written(s).elevator[0],-17);
+});
+test("both ailerons hang a little with the flaps out, once there is pressure to hold them",()=>{
+  const s=state({});s.flaps=10;s.aileronDroop=0;assert.deepEqual(written(s).aileron,[-5,-5]);s.flaps=40;assert.deepEqual(written(s).aileron,[-5,-5]);
+  s.flaps=5;assert.deepEqual(written(s).aileron,[-2.5,-2.5]);s.aileronDroop=1;assert.ok(written(s).aileron.every(x=>x===0),"without pressure they sag by themselves");
+});
+test("a tyre that touches the runway needs a moment to turn",()=>{
+  const s=state(flying({height:2,groundSpeed:70})),a=parkedParts();written(s,60,a);assert.deepEqual(a.wheelSpeed,[0,0,0]);
+  s.motion.height=.1;written(s,.1,a);near(a.wheelSpeed[1],40,1e-9,"after a tenth");written(s,.1,a);assert.equal(a.wheelSpeed[1],70);
 });
 test("the rudder holds against a lost engine above 80 kt, and nothing unsimulated moves",()=>{
   const lost=(engines,more)=>written(state(flying(more),engines)).rudder;
