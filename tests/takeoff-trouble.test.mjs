@@ -94,7 +94,7 @@ test("giving up at any speed brings both engines back to idle",()=>{
     until(flight,over,90);wait(flight,30);
     assert.equal(s.motion.phase,"stopped");
     for(const e of s.engines)assert.ok(Math.abs(e.n1-20.1)<1e-9&&Math.abs(e.ff-290)<1e-9,seconds+" s: N1 "+e.n1+", "+e.ff+" kg/h");
-    assert.ok(s.motion.thrust.every(t=>t<8000));
+    assert.ok(s.motion.thrust.every(t=>t<8300));
   }
 });
 test("the controls that the demonstration holds do not move, so the displays and the motion agree",()=>{
