@@ -5,10 +5,11 @@ import {createHash} from "node:crypto";
 import {createRunner} from "../src/runner.mjs";
 import {chooseFactor,parkedLimits,waitFor} from "../src/time-logic.mjs";
 import {advance,initialState} from "../src/sim.mjs";
-import {advanceDeparture,startDeparture,timeStops} from "../src/departure-logic.mjs";
+import {startDeparture} from "../src/departure-logic.mjs";
+import {isMoving,needsFrames,timeStops} from "../src/departure-time-logic.mjs";
 import {advanceMotion} from "../src/motion-logic.mjs";
 import {onGroundPower,press} from "./aircraft-kit.mjs";
-import {readyToLeave,rolling} from "./motion-kit.mjs";
+import {readyToLeave,rolling,systemStep} from "./motion-kit.mjs";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 
 const TICK_MS=250;
@@ -27,11 +28,11 @@ const near=(a,b,slack=.011)=>assert.ok(Math.abs(a-b)<=slack,a+" instead of "+b);
 function fly(flight,{factor=1,gaps=[1000/60],each=()=>{}}={}){
   const {s}=flight;let over=false;
   const runner=createRunner({
-    getState:()=>s,needsFrames:x=>!["parked","stopped","ended"].includes(x.motion.phase),isMoving:x=>x.motion.groundSpeed>0,
-    onSteps:({calls,texts})=>flight.told.push(...calls,...texts),
+    getState:()=>s,needsFrames,isMoving,
+    onSteps:({calls})=>flight.told.push(...calls),
     steps:{
       motion:advanceMotion,pose:({motion:{u,v}},out)=>Object.assign(out,{u,v}),
-      system(x,seconds){advance(x,seconds);const text=advanceDeparture(x,seconds);if(timeStops(x)||x.motion.phase==="ended"){over=true;runner.pause("ended");}return text;}
+      system(x,seconds){systemStep(flight,seconds);if(timeStops(x)){over=true;runner.pause("ended");}return "";}
     }});
   runner.frame(0);
   for(let i=0,now=0,timer=0;i<2e6;i++){
@@ -54,7 +55,7 @@ test("the same take-off ends in the same state at every speed, mixed speeds and 
 test("the way from the stand to the end of the push-back is the same at real and at fast time, from the timer to the pictures",()=>{
   const ends=[1,16].map(factor=>{
     const flight=readyToLeave();press(flight.s,...PUMP_BUTTONS);startDeparture(flight.s);let pictures=0;
-    fly(flight,{factor,each:s=>{pictures++;return s.departure.stage!=="reversing";}});
+    fly(flight,{factor,each:s=>{pictures++;return s.departure.stage!=="pushed";}});
     return [JSON.stringify(flight.s.motion),flight.told.join(),pictures];
   });
   assert.equal(ends[0][0],ends[1][0]);assert.equal(ends[0][1],ends[1][1]);
@@ -135,11 +136,11 @@ test("an aircraft that waits with pictures changes its speed of time at once, no
   }
 });
 test("the push-back begins at its own limit, however fast the time was before",()=>{
-  const flight=readyToLeave(),{s}=flight,fast=["clearing","coupling","reversing"];press(s,...PUMP_BUTTONS);startDeparture(s);
+  const flight=readyToLeave(),{s}=flight,fast=["clearing","coupling","pushed"];press(s,...PUMP_BUTTONS);startDeparture(s);
   const stage=()=>s.departure.stage,runner=createRunner({
     getState:()=>s,running:()=>fast.includes(stage())?[{id:stage()}]:[],limits:()=>[{most:fast.includes(stage())?16:1,why:"starting"}],
-    needsFrames:()=>["coupling","pushback"].includes(stage()),isMoving:x=>x.motion.groundSpeed>0,
-    steps:{motion:advanceMotion,system(x,seconds){advance(x,seconds);return advanceDeparture(x,seconds);}}});
+    needsFrames:()=>["coupling","pushback"].includes(stage()),isMoving,
+    steps:{motion:advanceMotion,system:(x,seconds)=>systemStep(flight,seconds)}});
   runner.tick(0);chooseFactor(runner.time,16);let now=0;
   for(let i=0;stage()!=="pushback"&&i<20000;i++){now+=1000/60;if(i%15===0)runner.tick(now);runner.frame(now);}
   assert.equal(stage(),"pushback");assert.ok(now<60000,"it was fast before");

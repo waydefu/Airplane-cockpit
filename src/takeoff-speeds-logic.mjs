@@ -38,6 +38,8 @@ const CLIMB = .75;                             // 示意
 /** Above this weight and on a wet runway the take-off uses full thrust, so that a stop just below V1 still ends on the runway. */
 export const FULL_THRUST_ABOVE = 72000;        // kg, 示意
 
+export const END_HEIGHT = 3000 * FOOT;         // above the runway: here the demonstration ends without a cloud
+
 /**
  * Everything the take-off demonstration sets out with; plain data that is kept in the state. ceiling: metres, null for none
  * (Infinity would not survive saving). The weather is always the reported one: the speeds, the thrust and the runway were
@@ -48,7 +50,7 @@ export function takeoffPlan(mass, flaps = 1, {wet = false, ceiling = null} = {})
     ...takeoffSpeeds(mass, flaps, wet), flaps, flapsText: FLAP_POSITIONS[flaps] + (flaps === 1 ? "+F" : ""),
     thrust: wet || mass > FULL_THRUST_ABOVE ? 1 : REDUCED, climbThrust: CLIMB,
     accelerateAt: 1500 * FOOT,                 // where the thrust is reduced and the flaps come in
-    endAt: Math.min(3000 * FOOT, ceiling ?? Infinity),     // the demonstration ends here, or in the cloud
+    endAt: Math.min(END_HEIGHT, ceiling ?? Infinity),      // the demonstration ends here, or in the cloud
     wet, weather: {...REPORTED}
   };
 }

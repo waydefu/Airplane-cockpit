@@ -117,7 +117,7 @@ test("through a whole take-off no mode is named before the motion does it",()=>{
   s.fd=[true,true];
   until(flight,x=>x.motion.phase==="ended",240,()=>{
     const m=s.motion;
-    if(m.height>0)m.liftOff??=m.seconds; // what motion-logic.mjs still has to note
+    assert.equal(m.liftOff!==null,m.height>0||m.phase==="ended","noted at lift-off");
     writeAirframe(parts,s,.02);
     const d=flightData(s),line=columns(d.modes).join("|");
     if(seen.at(-1)?.line!==line)seen.push({line,ft:d.ralt,after:m.seconds-m.liftOff});

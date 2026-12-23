@@ -4,14 +4,12 @@ import assert from "node:assert/strict";
 import {ALERTS,alertsOf,newAlerts} from "../src/alerts-logic.mjs";
 import {FUEL_CONTROLS,PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {hasAc} from "../src/electrical-logic.mjs";
-import {startDeparture,startTakeoff,rejectTakeoff,returnToStand,toggleTow} from "../src/departure-logic.mjs";
+import {haltTaxi,rejectTakeoff,resumeTaxi,returnToStand,startDeparture,startTakeoff} from "../src/departure-logic.mjs";
 import {initialState,operate} from "../src/sim.mjs";
 import {nextStep} from "../src/guide.mjs";
 import {follow,onGroundPower,press,run,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
-import {atStage,lineUp,readyToLeave,rolling,stepsOf,until} from "./motion-kit.mjs";
-import {skip} from "../src/clock-logic.mjs";
+import {atStage,lineUp,readyToLeave,readyWithApu,rolling,until,wait as pass} from "./motion-kit.mjs";
 
-const pass=(flight,seconds,each)=>skip(flight.clock,seconds,stepsOf(flight,each));
 /** Every id that was there at some moment. */
 const collect=()=>{const seen=new Set();return {seen,look:s=>alertsOf(s).forEach(id=>seen.add(id))};};
 
@@ -35,10 +33,8 @@ test("a cold aircraft and the normal way from the stand into the climb raise non
   const {seen,look}=collect(),guided=initialState();let steps=0;
   for(let step;(step=nextStep(guided))&&steps<400;steps++){if(!step.waiting)follow(guided,step);look(guided);for(let i=0;i<4;i++){run(guided,.25);look(guided);}}
   assert.ok(steps>20&&steps<400);assert.equal(guided.engines[0].phase,"idle");
-  const flight=readyToLeave();
-  // The shortcut to this state leaves the pumps off, which is an alert of its own.
-  press(flight.s,...PUMP_BUTTONS);look(flight.s);
-  startDeparture(flight.s);until(flight,atStage("lineUp"),1800,look);startTakeoff(flight.s);until(flight,atStage("over"),400,look);
+  const flight=readyWithApu();look(flight.s);
+  startDeparture(flight.s);until(flight,atStage("over"),1500,look);
   assert.deepEqual([...seen],[]);
 });
 test("a start without air is a fault until the master is off",()=>{
@@ -67,15 +63,15 @@ test("no alternating current although an engine runs",()=>{
   press(s,"Gen2Btn");assert.ok(!hasAc(s));assert.deepEqual(alertsOf(s),["acLost"]);
 });
 test("an engine that stops on the way, and an aircraft that halts",()=>{
-  const flight=readyToLeave(),{s}=flight;press(s,...PUMP_BUTTONS);startDeparture(s);until(flight,atStage("towing"),900);pass(flight,20);
-  toggleTow(s);pass(flight,1);assert.deepEqual(alertsOf(s),["halted"]);toggleTow(s);pass(flight,5);assert.deepEqual(alertsOf(s),[]);
-  operate(s,"Lcutoff");assert.deepEqual(alertsOf(s),["engine1Stopped"]);
+  const flight=readyToLeave(),{s}=flight;press(s,...PUMP_BUTTONS);startDeparture(s);until(flight,atStage("taxi"),900);pass(flight,20);
+  haltTaxi(s);pass(flight,1);assert.deepEqual(alertsOf(s),["halted"]);resumeTaxi(s);pass(flight,5);assert.deepEqual(alertsOf(s),[]);
+  operate(s,"Lcutoff");assert.deepEqual(alertsOf(s),["engine1Stopped"]);pass(flight,1);assert.deepEqual(alertsOf(s),["engine1Stopped","halted"]);
   returnToStand(s);assert.deepEqual(alertsOf(s),[],"it may run down on the stand");
   const roll=rolling(64000);press(roll.s,...PUMP_BUTTONS);pass(roll,10);assert.deepEqual(alertsOf(roll.s),[]);
   operate(roll.s,"Rcutoff");pass(roll,200);assert.equal(roll.s.motion.phase,"stopped");assert.deepEqual(alertsOf(roll.s),["rejected"]);
 });
 test("a rejected take-off",()=>{
-  const flight=lineUp(),{s}=flight;press(s,...PUMP_BUTTONS);startTakeoff(s);until(flight,atStage("takeoff"),60);pass(flight,10);
+  const flight=lineUp(),{s}=flight;press(s,...PUMP_BUTTONS);startTakeoff(s);assert.equal(s.departure.stage,"takeoff");pass(flight,10);
   assert.deepEqual(alertsOf(s),[]);rejectTakeoff(s);assert.deepEqual(alertsOf(s),["rejected"]);
   until(flight,atStage("over"),90);assert.deepEqual(alertsOf(s),["rejected"]);returnToStand(s);assert.deepEqual(alertsOf(s),[]);
 });
