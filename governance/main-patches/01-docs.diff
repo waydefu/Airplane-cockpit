@@ -1,0 +1,28 @@
+diff --git a/README.md b/README.md
+index dcd4fcc..09c28d9 100644
+--- a/README.md
++++ b/README.md
+@@ -66,3 +66,5 @@
+ ## 授權
+ 
+ 專案程式與模型資產為 GPL-2.0-only／GPL-2.0，完整對應來源隨網站提供。其他素材見[授權與來源審查](docs/LICENSE-REVIEW.zh-TW.md)，事實依據見[參考資料](docs/REFERENCES.zh-TW.md)，程式架構與維護方式見[架構指南](docs/ARCHITECTURE.zh-TW.md)，後續規劃見[交付門檻](docs/ROADMAP.zh-TW.md)。
++
++錯誤與建議請開 [issue](https://github.com/waydefu/Airplane-cockpit/issues/new/choose)；安全漏洞請照 [SECURITY.md](SECURITY.md) 私下回報。
+diff --git a/docs/HANDOVER.zh-TW.md b/docs/HANDOVER.zh-TW.md
+index f490788..e041e72 100644
+--- a/docs/HANDOVER.zh-TW.md
++++ b/docs/HANDOVER.zh-TW.md
+@@ -79,7 +79,6 @@
+ - 牽引與起飛的手機效能沒有量過；三角形上限（座艙加場景 42 萬）是估計。
+ - 真實啟動時間沒有原廠公開文件佐證，希望請 A320 機師、教員或維修人員看過。
+ - 慣導旋鈕在 3D 模型只轉 35 度，公開照片約 50 到 60 度。
+-- AGENTS.md 的模組清單已過時，建議改為以 ARCHITECTURE 的模組表為準（要使用者同意）。
+ - 舊的 Google 文件說明書內容已過時，以 [MANUAL](MANUAL.zh-TW.md) 為準。
+ 
+ ## 等使用者
+@@ -87,5 +86,3 @@
+ - 10 分鐘以上的長時間幀率測試（工具還沒做，#20）。20 秒的測試已完成，機內與機外都穩定 60 幀，見工作紀錄。
+ - 用手機跑一次縮小圖片的測試頁（#22）。
+ - 手機螢幕解析度是 WQHD+ 還是 FHD+（影響 Ultra）。
+-- 下載內政部 20 公尺高程檔（#18）。
+-- 是否另開一個專案放地形檔（#18）。

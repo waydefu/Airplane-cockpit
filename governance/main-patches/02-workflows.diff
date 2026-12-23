@@ -1,0 +1,170 @@
+diff --git a/.github/workflows/browser-smoke.yml b/.github/workflows/browser-smoke.yml
+index cb938d3..275a34b 100644
+--- a/.github/workflows/browser-smoke.yml
++++ b/.github/workflows/browser-smoke.yml
+@@ -16,8 +16,8 @@ jobs:
+           - name: network
+             parts: network
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: '22'
+       - name: Confirm model and source are present
+@@ -35,7 +35,7 @@ jobs:
+         env:
+           SMOKE_PARTS: ${{ matrix.parts }}
+         run: node tests/browser-smoke.mjs
+-      - uses: actions/upload-artifact@v4
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+         if: always()
+         with:
+           name: a320-browser-screenshot-${{ matrix.name }}
+@@ -54,8 +54,8 @@ jobs:
+         layout: [desktop, phone]
+         shard: ['1/4', '2/4', '3/4', '4/4']
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: '22'
+       - name: Install browser automation
+@@ -80,8 +80,8 @@ jobs:
+         layout: [desktop, phone]
+         test: [browser-story, browser-outside, browser-chatter, browser-screens]
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+         with:
+           node-version: '22'
+       - name: Install browser automation
+@@ -95,3 +95,18 @@ jobs:
+         env:
+           SMOKE_LAYOUT: ${{ matrix.layout }}
+         run: node tests/${{ matrix.test }}.mjs
++  # The one name that the rules of main ask for: the matrix names above change with the tests, this one does not.
++  browser-gate:
++    if: always()
++    needs: [browser, controls, story]
++    runs-on: ubuntu-latest
++    timeout-minutes: 5
++    permissions: {}
++    steps:
++      - name: Every part must have succeeded
++        env:
++          RESULTS: ${{ join(needs.*.result, ' ') }}
++        run: |
++          echo "$RESULTS"
++          test -n "$RESULTS"
++          for result in $RESULTS; do test "$result" = success; done
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 9595255..7e1985a 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -9,7 +9,7 @@ jobs:
+   validate:
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+       - name: Check JavaScript syntax and ground-system behavior
+         run: |
+           for file in src/*.mjs; do node --check "$file"; done
+diff --git a/.github/workflows/import-a320-assets.yml b/.github/workflows/import-a320-assets.yml
+deleted file mode 100644
+index c500a93..0000000
+--- a/.github/workflows/import-a320-assets.yml
++++ /dev/null
+@@ -1,58 +0,0 @@
+-name: Import and verify GPL-2.0 A320 cockpit model
+-on:
+-  push:
+-    branches:
+-      - feature/a320-open-source-cockpit-zh-manual
+-    paths:
+-      - .github/workflows/import-a320-assets.yml
+-  workflow_dispatch:
+-permissions:
+-  contents: write
+-jobs:
+-  import-model:
+-    if: github.repository == 'waydefu/Airplane-cockpit' && github.ref == 'refs/heads/feature/a320-open-source-cockpit-zh-manual'
+-    runs-on: ubuntu-latest
+-    timeout-minutes: 20
+-    steps:
+-      - uses: actions/checkout@v4
+-        with:
+-          persist-credentials: true
+-      - name: Fetch and validate pinned GPL-2.0 model and source
+-        shell: bash
+-        run: |
+-          set -euo pipefail
+-          BASE="https://raw.githubusercontent.com/radebit/flight-simulator/b2afd173081aea5db00031baa1003aa7c46a789a/public/models/a320"
+-          DEST="public/assets/a320"
+-          mkdir -p "$DEST"
+-          fetch_checked() {
+-            local name="$1" expected="$2" actual
+-            curl --fail --location --retry 4 --connect-timeout 25 \
+-              "$BASE/$name" --output "$DEST/$name"
+-            actual="$(git hash-object "$DEST/$name")"
+-            if [[ "$actual" != "$expected" ]]; then
+-              echo "::error::Digest mismatch for $name; expected $expected, got $actual"
+-              exit 1
+-            fi
+-            echo "verified $name $actual"
+-          }
+-          fetch_checked "cockpit.glb" "b9f584c21f00fba72e31aeb08a2a521fd44c14a7"
+-          fetch_checked "cockpit-manifest.json" "e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3"
+-          fetch_checked "flightgear-source.tar.gz" "d327b3b21c7d6ccbe7f50bf3fcf292f1d897260a"
+-          fetch_checked "LICENSE.txt" "23cb790338e191e29205d6f4123882c0583ef8eb"
+-          fetch_checked "NOTICE.txt" "65aadd6656f1c8ccd5c9e8b47035c768db5ce9ad"
+-          tar -tzf "$DEST/flightgear-source.tar.gz" >/dev/null
+-          test -s "$DEST/cockpit.glb"
+-          test -s "$DEST/flightgear-source.tar.gz"
+-      - name: Commit verified assets only to the feature branch
+-        shell: bash
+-        run: |
+-          set -euo pipefail
+-          git config user.name "github-actions[bot]"
+-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+-          git add public/assets/a320
+-          if git diff --cached --quiet; then
+-            echo "Assets already at the pinned revision."
+-            exit 0
+-          fi
+-          git commit -m "assets: import verified GPL-2.0 A320 cockpit with complete source"
+-          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index 1b715cc..12c3cfa 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -17,7 +17,7 @@ jobs:
+     environment:
+       name: github-pages
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+       - name: Validate application
+         run: |
+           for file in src/*.mjs; do node --check "$file"; done
+@@ -33,11 +33,11 @@ jobs:
+           cp index.html styles.css LICENSE _site/
+           cp -r src docs public _site/
+           test -s _site/public/assets/a320/flightgear-source.tar.gz
+-      - uses: actions/configure-pages@v5
+-      - uses: actions/upload-pages-artifact@v3
++      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
++      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+         with:
+           path: _site
+           name: github-pages-${{ github.run_attempt }} # a second attempt must not find the upload of the first one
+-      - uses: actions/deploy-pages@v4
++      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+         with:
+           artifact_name: github-pages-${{ github.run_attempt }}
