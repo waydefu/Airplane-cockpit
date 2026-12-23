@@ -107,6 +107,7 @@
 | `motion-logic.mjs`、`departure-logic.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表（網頁尚未使用） |
 | `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組（網頁尚未使用） |
 | `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話（網頁尚未使用） |
+| `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱（網頁尚未使用） |
 
 ## 新增一個控制器
 
