@@ -11,69 +11,78 @@
  "draft": false,
  "stand": {
   "icao": "RCSS",
-  "trueHeadingDeg": 150,
+  "id": "88",
+  "trueHeadingDeg": 182.22,
   "magneticVariationWest": 5,
   "elevationFt": 18,
-  "runwayBearing": 92,
+  "runwayBearing": 92.22,
   "runwayLength": 2605,
   "runwayWidth": 60,
   "runwayCentre": {
-   "lat": 25.06959,
-   "lon": 121.55252
+   "lat": 25.0695931,
+   "lon": 121.5525222
   },
-  "along": 60,
-  "right": 300,
+  "along": 90.37259794810507,
+  "right": 278.33688915222564,
   "groundY": -4,
   "eyeHeight": 4.6
+ },
+ "groundAround": {
+  "stand": "88",
+  "u": 1392.872597948105,
+  "v": 275.63688915222565,
+  "along": 0,
+  "right": 0,
+  "turnDeg": 0
  },
  "textures": {
   "pano-color": {
    "width": 8192,
    "height": 384,
    "format": "ETC1S",
-   "bytes": 312391,
+   "bytes": 291992,
    "gpuBytes": 4194832
   },
   "pano-light": {
    "width": 8192,
    "height": 384,
    "format": "UASTC",
-   "bytes": 1323775,
+   "bytes": 1197436,
    "gpuBytes": 4194832
   },
   "pano-night": {
    "width": 8192,
    "height": 384,
    "format": "ETC1S",
-   "bytes": 286275,
+   "bytes": 227463,
    "gpuBytes": 4194832
   },
   "ground-color": {
    "width": 8192,
    "height": 1024,
    "format": "ETC1S",
-   "bytes": 1936835,
+   "bytes": 1560278,
    "gpuBytes": 11184912
   },
   "ground-light": {
    "width": 4096,
    "height": 512,
    "format": "UASTC",
-   "bytes": 1234364,
+   "bytes": 740520,
    "gpuBytes": 2796304
   },
   "ground-night": {
    "width": 2048,
    "height": 512,
    "format": "ETC1S",
-   "bytes": 68545,
+   "bytes": 63639,
    "gpuBytes": 699080
   },
   "mirror": {
    "width": 2048,
    "height": 128,
    "format": "ETC1S",
-   "bytes": 37913,
+   "bytes": 29594,
    "gpuBytes": 349712
   },
   "clouds-fair": {
@@ -94,14 +103,14 @@
    "width": 2048,
    "height": 1152,
    "format": "ETC1S",
-   "bytes": 317999,
+   "bytes": 322258,
    "gpuBytes": 3145872
   },
   "airport-night": {
    "width": 2048,
    "height": 1152,
    "format": "ETC1S",
-   "bytes": 69381,
+   "bytes": 73877,
    "gpuBytes": 1572936
   },
   "aircraft-color": {
@@ -122,71 +131,71 @@
    "width": 2048,
    "height": 2048,
    "format": "ETC1S",
-   "bytes": 973013,
+   "bytes": 738853,
    "gpuBytes": 5592432
   },
   "city-color": {
    "width": 8192,
    "height": 384,
    "format": "ETC1S",
-   "bytes": 261440,
+   "bytes": 213852,
    "gpuBytes": 4194832
   },
   "city-light": {
    "width": 8192,
    "height": 384,
    "format": "ETC1S",
-   "bytes": 322830,
+   "bytes": 233663,
    "gpuBytes": 4194832
   },
   "city-night": {
    "width": 8192,
    "height": 384,
    "format": "ETC1S",
-   "bytes": 248885,
+   "bytes": 181178,
    "gpuBytes": 4194832
   }
  },
  "files": {
   "aircraft-color.ktx2": 469157,
   "aircraft-night.ktx2": 7599,
-  "airport-color.ktx2": 317999,
-  "airport-night.ktx2": 69381,
-  "airport.bin.gz": 1160331,
-  "apron.ktx2": 973013,
-  "city-color.ktx2": 261440,
-  "city-light.ktx2": 322830,
-  "city-night.ktx2": 248885,
+  "airport-color.ktx2": 322258,
+  "airport-night.ktx2": 73877,
+  "airport.bin.gz": 1091053,
+  "apron.ktx2": 738853,
+  "city-color.ktx2": 213852,
+  "city-light.ktx2": 233663,
+  "city-night.ktx2": 181178,
   "clouds-broken.ktx2": 1075601,
   "clouds-fair.ktx2": 1005192,
-  "ground-color.ktx2": 1936835,
-  "ground-light.ktx2": 1234364,
-  "ground-night.ktx2": 68545,
-  "mirror.ktx2": 37913,
-  "pano-color.ktx2": 312391,
-  "pano-light.ktx2": 1323775,
-  "pano-night.ktx2": 286275
+  "ground-color.ktx2": 1560278,
+  "ground-light.ktx2": 740520,
+  "ground-night.ktx2": 63639,
+  "mirror.ktx2": 29594,
+  "pano-color.ktx2": 291992,
+  "pano-light.ktx2": 1197436,
+  "pano-night.ktx2": 227463
  },
  "sha256": {
   "aircraft-color.ktx2": "835cd0167c8c1deb1506b2fa34990aa91f2104414924a1d6db493228903d2f16",
   "aircraft-night.ktx2": "b1d9b3ecd7f2274dafdfe4f42873c4584832841551a7565715b0e11548e70563",
-  "airport-color.ktx2": "e6d987de88416af6e717b49e66dfc330430397e6262c8113e230029e5e12ca67",
-  "airport-night.ktx2": "b49c8b7e346bc8d93b080237b45b504aba3e63415bce17948664c878723728fa",
-  "airport.bin.gz": "cb17933137d14eb26ae5a8703efb928c8879e099502c1ac0db8bfe490a0872a5",
-  "apron.ktx2": "c5079ec81ebe563939a672dc3b84d2c2683815cd2f97a60b1e241a80b4f3e22a",
-  "city-color.ktx2": "2f8ba97fc8abf1a9db4702a19764566424480e388b3c8c7892d3ee4b2b8d6b56",
-  "city-light.ktx2": "7cdaed9e3a8cea500f731fdfe4a0008b1cb40d1f567bf7e19fea7b7c4b93fae6",
-  "city-night.ktx2": "99634d8eadd04fd79b751c60bd5515a49606685d10e6749e77db99f18c14ac9d",
+  "airport-color.ktx2": "4c91671ce01cfd43fd7a3d3c8b3b12a3501d51bdb1f40ffbb187c28e847561f1",
+  "airport-night.ktx2": "d2d09e888583641f869d102c432052dc526a60bf53396491e865dec66111b705",
+  "airport.bin.gz": "b5c9855758211b07c48a68a3d0152064b9fd3bfb6a366e0e1e9a21bdcc045bf2",
+  "apron.ktx2": "afaaa732f56fff840c6dc15f75be00eedad664f84d6ac026cc2608ea23ea4882",
+  "city-color.ktx2": "ba7e134ad0b31b361100b19810c4afb95cccaa409dc5090a6d6d3f58a4949947",
+  "city-light.ktx2": "ab42930061d41834f7862da0ac4f7b250755002f19657a4261fff0b787d9acbb",
+  "city-night.ktx2": "4a56731d43aee2e4173fbfb3d3b934ad7afa3da74760b5ae92cf23742fded5b0",
   "clouds-broken.ktx2": "3fb50096ca5e933ce6b11f4ee5adef5db341f567978a29362750d5ca0907c0f7",
   "clouds-fair.ktx2": "d470cd4139e5faec52c07aaacc39f94f028bf9e02d3be1f89474dad336dab2f6",
-  "ground-color.ktx2": "cbdbdad3031b0f145eccbcbb54b0377f5b2c11630c8c95c3ac5087dd10051451",
-  "ground-light.ktx2": "94f74471db911d55e611a1651ff6faa1854b003bcfe990ae13769c68be517908",
-  "ground-night.ktx2": "d39e4506fe8f88fc9962693429d035bb9db79b2b4334fb5aed4ca6c4fdf6846b",
-  "mirror.ktx2": "6b4efe8ec1bacb518c4569f1dc9958ee4e9ae1ae7f6aaa0c61ca92a2ef02227e",
-  "pano-color.ktx2": "2cceb425a77414971d58b064c5af64479b846cf69b73148d2fe7b7544915d4d3",
-  "pano-light.ktx2": "1c841e63aa425fb996f7d5421a66677a70c3a369198e98c113927597eddf75f7",
-  "pano-night.ktx2": "a2f38c827238ef8b20b9ec19394064e55d7a038a595bd19c71dbda655472c579"
+  "ground-color.ktx2": "a6e1d5c64c70e3ae66df01aaf762e58c9ffc58de39d178d4fac630c5a555f39f",
+  "ground-light.ktx2": "3d45e0b5072c55ebd09285b89c7ea983b0b0f9cf7afdbcece52bb6f2fce6aa57",
+  "ground-night.ktx2": "542b6479f823b4e12b23abcae45943de1f72710997af6b64c2c38dc42e1dfa71",
+  "mirror.ktx2": "9f31f7d82a322bde85b269fde081fd5fdcfe4676ba29246c0dac7296733b2875",
+  "pano-color.ktx2": "26d9fd9557a2ad9a9660c3b23157f97d79f559400463715ca1c1d4038f124f6c",
+  "pano-light.ktx2": "e2292eca28680775e0f1dbae087fade22ef4fed025dc4144b520ffe626098484",
+  "pano-night.ktx2": "94a4c28f319256dcaa25f00415604e44efe81c1a79d995e9cc4ccdb4e45c75fa"
  },
- "downloadBytes": 11111526,
+ "downloadBytes": 9523205,
  "textureBytes": 63967248
 }

@@ -39,6 +39,10 @@ not a survey, not an aeronautical chart, not for navigation or training credit.
 4. 機場 Airport
    Threshold positions and elevations: Taiwan eAIP, RCSS AD 2.12, https://ais.caa.gov.tw/eaip/ (facts only). The outline of
    the level area around the runway is our own choice, and so is the straight slope between the two thresholds.
+   Below National Freeway 1 the ground is cut by rule to at most 4.6 m, because the scenery shows its embankment as a mesh.
+   Where the motorway runs comes from:
+   內政部國土測繪中心 2026 國道及省道（含快速公路以上等級）道路中線 1151110 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   交通部高速公路局 2024 國道百公尺里程樁 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
 
 5. 不是真實的部分 Not real
    Where the heights are SRTM, roofs, trees and radar noise are taken off the plain by rule, not by

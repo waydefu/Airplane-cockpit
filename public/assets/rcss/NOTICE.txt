@@ -25,20 +25,75 @@ not a survey, not an aeronautical chart, not for navigation or training credit.
    Complete corresponding source: public/assets/a320/flightgear-source.tar.gz and scripts/build-terrain.mjs.
    Licence text: public/assets/a320/LICENSE.txt
 
-3. Everything else
+3. Surroundings: motorway and viaducts, streets, bridges, underpass, river, dikes, parks, heights of houses, colours
+   Lines and figures in scripts/surroundings.mjs, read from the data below and simplified (motorway to about 5 m, streets,
+   river and flood line to about 10 m). They are in airport.bin.gz, ground-*, city-*, pano-*, mirror and apron.
+   Changes: selected, projected to the runway, simplified to few points, widths and heights partly estimated, drawn anew.
+   No picture of any of these sources is included.
+
+   政府資料開放授權條款－第1版 (Open Government Data License, version 1.0), https://data.gov.tw/license :
+   - 國道 1 號主線與兩側高架橋的位置
+     https://data.gov.tw/dataset/73232
+     內政部國土測繪中心 2026 國道及省道（含快速公路以上等級）道路中線 1151110 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 國道 1 號主線的路面高度，並核對位置
+     https://data.gov.tw/dataset/95016
+     交通部高速公路局 2024 國道百公尺里程樁 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 由里程樁高度換算路面高度
+     https://data.gov.tw/dataset/178729
+     內政部 2026 2026年版全臺灣20公尺網格數值地形模型DTM資料 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 街道的位置與寬度
+     https://data.gov.tw/dataset/156810
+     臺北市政府工務局新建工程處 2025 臺北市寬度超過8公尺道路GIS圖資 2025-09 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 橋梁的位置、長度與寬度
+     https://data.gov.tw/dataset/145817
+     臺北市政府工務局新建工程處 2026 臺北市橋梁資訊 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 復興北路地下道
+     https://data.gov.tw/dataset/128938
+     臺北市政府工務局新建工程處 2026 臺北市隧道資訊 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 復興北路地下道
+     https://data.gov.tw/dataset/128939
+     臺北市政府工務局新建工程處 2026 臺北市地下道資訊 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 堤防以內的範圍
+     https://data.gov.tw/dataset/121642
+     臺北市政府工務局水利工程處 2026 臺北市河川區域線 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 河濱公園的範圍
+     https://data.gov.tw/dataset/143902
+     臺北市政府工務局水利工程處 2026 臺北市河濱公園 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 堤防以內的範圍
+     https://data.gov.tw/dataset/121985
+     臺北市政府工務局水利工程處 2026 臺北市堤防起迄點位資料集 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   - 新市區較高樓房的樓層數，抽樣
+     https://data.gov.tw/dataset/151936
+     臺北市建築管理工程處 2026 臺北市建築執照套繪圖 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+
+   Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/ :
+   - 河岸線，以及鋪面、草地與河水的顏色
+     https://esa-worldcover.org/en/data-access
+     © ESA WorldCover project 2020, 2021 / Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium. CC BY 4.0
+   - 各區房屋的一般高度
+     https://registry.opendata.aws/ghs-built-h/
+     GHS-BUILT-H R2023A © European Union, European Commission, Joint Research Centre. CC BY 4.0
+
+4. Everything else
    city-*.ktx2 hold the city, trees and parked aircraft around the field as seen from the stand, without ground or hills.
-   Pavement, markings, lights, terminal, tower, hangars, vehicles, trees, river, roads, city, Taipei 101,
-   clouds and night lighting are original procedural work of this project, GPL-2.0-only.
+   Pavement, markings, lights, terminal, tower, hangars, vehicles, trees, houses, Taipei 101, clouds and night
+   lighting are original procedural work of this project, GPL-2.0-only. The scripts that make them are
+   scripts/build-terrain.mjs, scripts/airport-plan.mjs, scripts/surroundings.mjs and scripts/surroundings-mesh.mjs.
    Lettering was rasterised with WenQuanYi Zen Hei (GPL-2.0 with font embedding exception) and
    Liberation Sans (SIL OFL 1.1). No font file is included.
-   No OpenStreetMap data, no satellite or aerial imagery, no photographs and no copied charts were used.
+   No OpenStreetMap data, no commercial map, no photographs and no copied charts were used.
 
-4. Facts used (facts only)
-   Runway 10/28, 2605 x 60 m, true bearing 092, threshold coordinates, 18 ft elevation, magnetic variation
-   5 W and the lighting systems: Taiwan eAIP, RCSS AD 2, https://ais.caa.gov.tw/eaip/
+5. Facts used (facts only)
+   Runway 10/28, 2605 x 60 m, true bearing 092.22, threshold coordinates, 18 ft elevation, magnetic variation
+   5 W and the lighting systems, stands, taxiway points and arrester bed: Taiwan eAIP, RCSS AD 2,
+   https://ais.caa.gov.tw/eaip/
+   Buildings, fence and taxiway lines: measured on the aerodrome chart. Service roads and forecourt: measured on the
+   airport's layout plan of October 2016. Positions only; no part of either drawing is included.
    Taipei 101, 508 m, 25.0336 N 121.5649 E: https://www.skyscrapercenter.com/building/taipei-101/117
 
-5. Not real
-   The stand (labelled 21), stand numbers, taxiway layout, building shapes and positions, vehicles, parked
-   aircraft, shop signs, window lights, moon position and weather are representative. Sun position is computed for a
-   fixed date near 21 July.
+6. Not real
+   Heights and looks of all buildings, vehicles and the way they drive, parked aircraft, grass between the
+   taxiways, masts, the south-eastern part of the fence, lanes and single houses of the city, the size of the concrete
+   slabs, heights of viaducts, flyovers and bridges, where the motorway stands on piers, shop signs, window lights,
+   moon position and weather are representative. The bridge 大直橋 is drawn without its pylon.
+   Sun position is computed for a fixed date near 21 July.
