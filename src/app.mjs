@@ -16,6 +16,12 @@ import {createLoading} from "./loading.mjs";
 import {downloads,DownloadError,PRIORITY} from "./download.mjs";
 import {importCode} from "./code.mjs";
 import {createSubtitle} from "./subtitle.mjs";
+import {createKeeper} from "./state-save.mjs";
+import {openSave,packSave} from "./state-save-logic.mjs";
+import {offerResume,endOffer} from "./start-screen.mjs";
+import {runningProcedures} from "./procedures-logic.mjs";
+import {createAwake} from "./awake.mjs";
+import {createLayers,elementLayer} from "./layers.mjs";
 const settings=loadSettings();
 let state=initialState(),viewer=null,audio=null,atc=null,chatter=null,started=false,busy=false,soundBusy=false,soundTrouble=null,chatterBusy=false,guiding=false; // guiding: a step of the guide is waiting for the user
 let codeBroken=false,freshCode=false; // an import failed for good, only a new page helps; what the browser kept of the program is no use
@@ -61,9 +67,15 @@ function refreshPart(){
   qs("partAction").hidden=!door;if(door)setText(qs("partAction"),door.action);
 }
 function showPart(next){part=next;refresh();}
+// What a later visit goes on with. Until the cockpit is open, or the user does something, a resumed aircraft stands still.
+const flight=()=>({state,guideDone,seat,outside:wish}),keeper=createKeeper({read:flight}),VIEW_NAMES={inside:Object.keys(views),outside:Object.keys(outsideViews)};
+let waiting=false;
+function goOnWith(saved){state=saved.state;guideDone=saved.guideDone;seat=saved.seat||seat;wish=saved.outside;markChoice("view",seat);makeRoom();waiting=true;keeper.changed();}
 // Every state change goes through here so sound, 3D feedback and the panel never disagree.
-function change(run){
+function change(run,byItself=false){
+  if(!byItself)waiting=false;
   const before=structuredClone(state),message=run();
+  keeper.changed(byItself);
   audio?.sync(state,before);refresh();
   return message;
 }
@@ -206,7 +218,7 @@ async function begin(){
     loading.state("error",(error.needsNewPage?"3D ":"")+error.message+(error.damaged?"。網站可能剛更新，請按下方按鈕取得新版本。":"。請確認網路後重試，已收到的部分不必重新下載。")+"沒有 3D 畫面時，「系統」面板仍可操作。");
     refresh();break;
   }
-  busy=false;
+  busy=waiting=false;
   goOn();
 }
 /** To the outside view that something came in the way of. */
@@ -232,10 +244,10 @@ async function importOutside(){
 /** After a failed import only a new page helps. It goes on by itself with the same aircraft, view, time and weather. */
 function retry(){
   if(!codeBroken){void begin();return;}
-  keepForReload({state,seat,outside:wish,time:settings.time,weather:settings.weather});location.reload();
+  keepForReload(packSave(flight(),Date.now()));location.reload();
 }
 function start(){
-  started=true;qs("manualModal").hidden=true;qs("simulator").inert=false;
+  started=true;endOffer();qs("manualModal").hidden=true;qs("simulator").inert=false;
   qs("enterButton").textContent="返回駕駛艙";
   void begin();void startAudio();
 }
@@ -296,6 +308,10 @@ qs("lookGrabToggle").checked=settings.lookGrab;
 qs("lookGrabToggle").addEventListener("change",e=>{settings.lookGrab=e.target.checked;viewer?.setLookGrab?.(settings.lookGrab);saveSettings(settings);});
 qs("hapticToggle").checked=settings.haptic;
 qs("hapticToggle").addEventListener("change",e=>{settings.haptic=e.target.checked;viewer?.setHaptics?.(settings.haptic);saveSettings(settings);});
+qs("resetButton").addEventListener("click",()=>keeper.clear()); // after the listener that resets
+const awake=createAwake({isOn:()=>settings.awake,inCockpit:()=>started,isBusy:()=>runningProcedures(state).length>0});
+qs("awakeRow").hidden=!awake.supported;qs("awakeToggle").checked=settings.awake;
+qs("awakeToggle").addEventListener("change",e=>{settings.awake=e.target.checked;saveSettings(settings);});
 qs("benchButton").addEventListener("click",()=>void benchmark());
 const clean=on=>{qs("simulator").classList.toggle("is-clean",on);qs("showButton").hidden=!on;if(on)sheet.close();};
 qs("hideButton").addEventListener("click",()=>clean(true));
@@ -310,24 +326,33 @@ document.addEventListener("keydown",e=>{
   if(!qs("aboutModal").hidden)qs("closeAbout").click();
   else if(sheet.current)sheet.close();else viewer?.select(null);
 });
+// "Back" on a phone closes the topmost of these; only then does it leave the page.
+const layers=createLayers({inCockpit:()=>started,onHint(){keeper.write();toast("再返回一次就會離開網頁"+(keeper.kept?"，進度已存在這個瀏覽器":""));},layers:[
+  elementLayer(qs("aboutModal"),qs("closeAbout")),elementLayer(qs("manualModal"),qs("enterButton"),()=>started),
+  elementLayer(document.querySelector(".grip-bar"),document.querySelector(".grip-close")), // the selected control
+  elementLayer(document.querySelector(".grip-back"),document.querySelector(".grip-back")), // the picture came closer to a control
+  elementLayer(qs("sidePanel"),qs("sheetClose")),
+  elementLayer(qs("showButton"),qs("showButton")), // the hidden interface
+  {isOpen:()=>!qs("partCard").hidden,close:()=>showPart(null)}]});
 let lastTick=performance.now();
 setInterval(()=>{
   const now=performance.now(),elapsed=(now-lastTick)/1000;lastTick=now;
   let finished=false;
-  if(needsTick(state))change(()=>{finished=advance(state,elapsed);});
+  awake.tick();layers.sync();
+  if(!waiting&&needsTick(state))change(()=>{finished=advance(state,elapsed);},true);
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(finished)toast(state.last);
   if(chatter)chatter.tick(elapsed);
   else if(atc&&!chatterBusy&&!busy&&viewer&&!progress.loading.length)void startChatter();
 },250);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)atc?.stop();});
-const kept=takeKept();
-if(kept){
-  state={...state,...kept.state};seat=kept.seat;wish=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
-  freshCode=true;
-}
+const back=openSave(takeKept(),VIEW_NAMES);
+if(back){goOnWith(back);freshCode=true;}
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);makeRoom();
-if(kept)start();
-else{qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});}
+if(back)start();
+else{
+  offerResume(keeper.last(VIEW_NAMES),{coach:settings.coach,onResume(saved){goOnWith(saved);start();refresh();}});
+  qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});
+}
 refresh();
 window.pageStarted(); // see index.html

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!-- Own drawing: an artificial horizon in a bank. GPL-2.0-only. -->
+<rect width="512" height="512" rx="112" fill="#0b131c"/>
+<clipPath id="c"><circle cx="256" cy="256" r="172"/></clipPath>
+<g clip-path="url(#c)"><g transform="rotate(-14 256 256)"><path fill="#2f8fd0" d="M0 0h512v270H0z"/><path fill="#8a5a2b" d="M0 270h512v242H0z"/><path fill="none" stroke="#eef3f6" stroke-width="11" d="M0 270h512M212 206h88M226 150h60"/></g></g>
+<circle cx="256" cy="256" r="172" fill="none" stroke="#a9bac8" stroke-width="16"/>
+<path fill="none" stroke="#0b131c" stroke-width="40" stroke-linejoin="round" stroke-linecap="round" d="M128 268h76v34M384 268h-76v34"/>
+<path fill="none" stroke="#ffb143" stroke-width="24" stroke-linejoin="round" stroke-linecap="round" d="M128 268h76v34M384 268h-76v34"/>
+<circle cx="256" cy="268" r="17" fill="#ffb143" stroke="#0b131c" stroke-width="8"/>
+</svg>

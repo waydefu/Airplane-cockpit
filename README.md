@@ -53,6 +53,7 @@
 | code.mjs | 匯入座艙、機外、聲音的程式前，先把檔案取齊 |
 | cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs、model-pack-logic.mjs | 先用小圖打開座艙，再換上清晰圖片；圖片解碼；模型外形的還原 |
 | loading.mjs、progress-logic.mjs | 載入畫面、下載狀態、診斷清單 |
+| state-save*.mjs、start-screen.mjs、awake*.mjs、layers*.mjs | 保留飛機狀態與「接著上次」；座艙中螢幕不關；手機返回鍵 |
 
 完整的模組表與「如何新增控制器、視角、系統、地勤服務」見[架構指南](docs/ARCHITECTURE.zh-TW.md)。`scripts/` 內是離線產生素材的程式，網站本身不需要執行它們。
 

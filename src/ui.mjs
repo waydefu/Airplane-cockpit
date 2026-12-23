@@ -21,6 +21,7 @@ export function sanitize(raw){
     time:clamp(r.time,0,23.99,DEFAULTS.time),
     weather:["clear","cloudy","rain","fog"].includes(r.weather)?r.weather:DEFAULTS.weather,
     chatter:["all","radio","cabin","off"].includes(r.chatter)?r.chatter:DEFAULTS.chatter,
+    awake:r.awake!==false,
     volume:Object.fromEntries(Object.entries(DEFAULTS.volume).map(([k,d])=>[k,clamp(v[k],0,1,d)]))
   };
 }

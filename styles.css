@@ -207,8 +207,9 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .bar{width:min(280px,70vw);height:6px;border-radius:3px;background:var(--plate-deep);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--amber);transform-origin:left;transform:scaleX(0);transition:transform .2s}
 
-.gate{position:fixed;inset:0;z-index:10;display:grid;grid-template-rows:1fr auto;background:var(--night) center/cover}
-.gate-body{overflow-y:auto;padding:calc(28px + var(--safe-t)) calc(22px + var(--safe-r)) 20px calc(22px + var(--safe-l));width:min(100%,680px);margin:auto}
+.gate{position:fixed;inset:0;z-index:10;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--night) center/cover}
+/* In the middle when there is room, otherwise it scrolls and fades out above the foot. --end: the empty space at its end. */
+.gate-body{--end:20px;overflow-y:auto;max-height:100%;padding:calc(28px + var(--safe-t)) calc(22px + var(--safe-r)) var(--end) calc(22px + var(--safe-l));width:min(100%,680px);margin:auto;mask-image:linear-gradient(#000 calc(100% - var(--end)),transparent)}
 .gate h1{font-size:clamp(28px,8vw,46px);line-height:1.2;font-weight:700;text-wrap:balance}
 .gate p{margin-top:14px}
 .gate .lead{font-size:17px;max-width:30em}
@@ -220,6 +221,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .gate .list{margin-top:18px}
 .gate-foot{padding:14px calc(22px + var(--safe-r)) calc(14px + var(--safe-b)) calc(22px + var(--safe-l));width:min(100%,680px);margin:0 auto;display:grid;gap:4px}
 .gate-foot p{font-size:13px;color:var(--soft);margin-top:4px;text-align:center}
+/* The offer to go on with the last flight: the likelier of the two buttons is the filled one and comes first. */
+.gate-foot.has-offer{gap:10px}.gate-foot .resume{font-size:14px;line-height:1.5}.gate-foot .resume p{margin:0;text-align:left;font-size:14px}
+.gate-foot.has-offer .quiet{order:1;min-height:48px;font-size:15px}.gate-foot.has-offer>p{order:2;margin:0}
+/* Whoever comes back knows how to look around, and finds it again under 操作指南. What this page is stays in sight. */
+@media(max-height:380px),(max-aspect-ratio:1/1) and (max-height:760px){.gate:has(.has-offer) .moves{display:none}.gate:has(.has-offer) .truth{margin-top:12px}}
 .noscript{position:fixed;inset:0 0 auto;padding:14px;background:#7a2d24;z-index:20}.noscript.waiting{background:var(--sheet-bg)}.noscript .quiet{margin-left:12px;padding:0 20px;background:var(--night)}
 .deck.is-clean .topline,.deck.is-clean .place,.deck.is-clean .dock,.deck.is-clean .sheet,.deck.is-clean .coach,.deck.is-clean .card,.deck.is-clean .net{display:none}
 
@@ -260,9 +266,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .is-reading .topline{align-items:flex-start}.is-reading .status{flex-direction:column}
   .is-reading .lamp{padding:3px 7px}.is-reading .place{top:calc(168px + var(--safe-t))}
   .loading{gap:8px;padding:12px 24px}
-  .gate-body{padding-top:calc(16px + var(--safe-t));padding-bottom:8px;width:min(100%,820px)}
+  .gate-body{--end:8px;padding-top:calc(16px + var(--safe-t));width:min(100%,820px)}
   .gate h1{font-size:26px}.gate .lead{font-size:15px;margin-top:6px}.moves{margin-top:12px;gap:6px;font-size:14px}.gate .truth{margin-top:10px;font-size:13px}
   .gate-foot{grid-template-columns:auto 1fr;align-items:center;gap:18px;width:min(100%,820px);padding-top:8px;padding-bottom:calc(8px + var(--safe-b))}
   .gate-foot p{margin:0;text-align:left}
+  .gate-foot.has-offer{grid-template-columns:1fr auto auto;gap:6px 12px}.gate-foot .resume{line-height:1.35}
+  .gate-foot.has-offer button{white-space:nowrap}.gate-foot.has-offer .solid{order:1}.gate-foot.has-offer .quiet{padding:0 18px}.gate-foot.has-offer>p{grid-column:1/-1}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

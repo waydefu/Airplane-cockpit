@@ -42,6 +42,40 @@
 
 `*-logic.mjs`、`controls*.mjs`、`sim.mjs` 不使用 three.js 和 DOM，所以能直接用 Node 測試。依賴方向是「規則 → 控制器表 → 登記表 → 模擬器與介面」，不可反向，否則會形成循環引用。
 
+### 保留飛機狀態
+
+`state-save.mjs` 把 `state`、引導是否完成、座位與機外視角寫進 `localStorage` 的 `a320-save`。時間、天氣與「要不要引導」本來就在設定裡，不重複存。
+
+- **何時寫**：使用者動了東西之後 2 秒；只有飛機自己在變時每 15 秒；網頁進背景或離開時立刻。不隨畫格寫。
+- **何時不蓋掉舊的**：這一次還沒動過任何東西之前。所以在開場按錯「從冷艙開始」不會弄丟上次的進度。狀態等於冷艙時不留存檔；「重設為冷艙」會立刻刪除。
+- **讀回來一律當作不可信**：`state-save-logic.mjs` 的 `RULES` 寫明每一項可以是什麼值。不合的那一項單獨丟掉，退回冷艙的值；彼此有關的一組（APU、每具引擎、每項地勤）互相矛盾時整組丟掉；版本不合或沒有狀態時整份丟掉。最後再跑一次 `settle()`，讓供電等規則修正後果。
+- **新增狀態欄位**：在 `RULES` 加一行，否則 `tests/state-save.test.mjs` 會失敗。舊存檔缺這一項時用初始值，不必改版本。只有舊的值變成別的意思時才提高 `VERSION`。
+- 載入失敗後自動換新網頁（`keepForReload`）用同一種格式與檢查。
+
+原則是**沒有人在的時候，飛機停在原地**：時間不往前跑，也不會自己做完。繼續之後，要等座艙打開或使用者動了東西才開始走，才不會在載入畫面後面偷偷做完。
+
+| 進行中的程序 | 回來時 |
+| --- | --- |
+| APU 啟動、停轉 | 從離開時的百分比繼續 |
+| 引擎啟動、停轉 | 從離開時的 N1、N2、EGT 與閥位繼續。供氣、供電、燃油照常檢查，條件不在就照規則中止。手柄與引擎狀態矛盾的存檔，該具引擎回到關閉 |
+| 慣性系統 | 目前沒有對準過程，只還原旋鈕，有交流電就可用。以後加入對準時，要存已經過的時間並從那裡繼續；存檔沒有這一項時從頭對準，不得當成已完成 |
+| 地勤車輛與人員 | 從離開時的階段與進度繼續，加進去的油保留。「在等什麼」的文字重新計算 |
+| 艙門、襟翼、液壓、引氣 | 從離開時的位置與壓力繼續 |
+| 許可啟動 | 保留；有艙門打開時照規則取消 |
+| 備用儀表 | 從已經過的秒數繼續；沒有直流電時照規則從頭來。它不算「進行中的程序」，不會讓螢幕一直亮著 |
+| 平板 | 開關、頁面與第幾部分都保留；頁面後來被拿掉時顯示第一頁 |
+| 時鐘 | 照設定裡的時間走，不另外存 |
+| 塔台、隨機對話 | 不保留 |
+
+網頁只是在背景、沒有被系統關掉時不同：回來後最多補算 120 秒（`sim.mjs` 的 `MAX_CATCH_UP_SECONDS`），那是原有的行為。同時開兩個分頁時，後寫的算數；但自上次寫入後沒有新變化的分頁，離開時不會蓋掉另一個分頁寫的。
+
+### 手機的螢幕與返回鍵
+
+- `awake.mjs` 用 Screen Wake Lock 讓螢幕亮著：已進座艙、網頁看得見，而且 10 分鐘內有觸碰，或 `procedures-logic.mjs` 說有程序在跑。引擎慢車、不供油的冷轉（不會自己停）、車輛只是在等條件，都不算程序。被瀏覽器拒絕時 30 秒後才再問；不支援時設定裡不出現這個開關。
+- `layers.mjs` 讓返回鍵關掉最上面那一層。瀏覽紀錄裡座艙占一筆，每個打開的層再各占一筆；關掉時退回去，不留多餘的。沒有層打開時，第一次返回只提示，再一次才離開。新增一個會蓋住畫面的元件時，在 `app.mjs` 的 `createLayers()` 依上下順序加一行。目前的次序是：關於、說明頁、操作列、「退回」、面板、隱藏的介面、部位卡。
+- 每一層都是使用者碰了才打開，所以紀錄都在有觸碰時加入。Chrome 會略過沒有觸碰就加入的紀錄，不能改成在返回的當下補一筆。
+- 用瀏覽紀錄而不用 `CloseWatcher`，因為 Safari 與 Firefox 沒有後者，同一件事不做兩套。
+
 ## 模組
 
 | 模組 | 用途 |
@@ -88,6 +122,10 @@
 | `outside.mjs`、`outside-logic.mjs` | 機外場景的組合；機外鏡頭可到達的範圍 |
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
+| `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場的「接著上次」 |
+| `procedures-logic.mjs` | 有哪些程序正在進行，會自己結束的才算 |
+| `awake-logic.mjs`、`awake.mjs` | 何時讓螢幕亮著；向瀏覽器要求與歸還 |
+| `layers-logic.mjs`、`layers.mjs` | 返回鍵與瀏覽紀錄的計算；接到瀏覽器與各層 |
 | `code.mjs` | 每一批程式檔的清單；先下載、可重試，再匯入 |
 | `cockpit-model.mjs`、`small-pictures.mjs` | 座艙模型的下載次序；先取小圖、之後換清晰圖的切法 |
 | `ktx2-logic.mjs`、`model-pack-logic.mjs`、`textures.mjs` | 圖片檔與模型檔的結構；把壓縮的外形還原成一般 GLB；解碼、上傳與換成清晰圖片，也負責讀入 GLB |
@@ -275,7 +313,9 @@
 
 `cockpit.surface` 記錄了它所屬模型的雜湊。兩者不符時，網頁會退回沒有烘焙陰影的外觀並在主控台警告，不會套用錯誤的資料。
 
-文件截圖用 `node scripts/take-screenshots.mjs` 重拍，需要先啟動網站，環境與瀏覽器測試相同。
+文件截圖用 `node scripts/take-screenshots.mjs` 重拍，需要先啟動網站，環境與瀏覽器測試相同。加上 `share` 會重拍分享連結時的預覽圖 `public/share/preview.jpg`（1200×630，上限 150 KB，網頁本身不載入）。
+
+主畫面圖示的原圖是自繪的 `public/icons/icon.svg`；改過之後執行 `node scripts/build-icons.mjs` 重新產生各尺寸。`public/manifest.webmanifest` 讓手機可以把網站加到主畫面。目前沒有離線功能。
 
 ## 測試
 
@@ -288,6 +328,7 @@ node tests/browser-smoke.mjs
 SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每一個控制器
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
+SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、返回鍵、螢幕亮著
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
 SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四周不誤觸、太擠先拉近、操作列、靜止時不重畫

@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// What is kept of a flight between two visits, and what of it is believed when it comes back. Pure rules.
+//
+// A save is {v, at, state, guide: {done}, seat, outside}. `at` is the time of day it was written (ms since 1970).
+// Whatever comes out of the browser's storage is untrusted: it may be broken, old, or changed by hand. RULES says for
+// every part of the aircraft state what is a possible value. A part that is not is dropped alone and stays as in the cold
+// aircraft; a save without a usable state is dropped as a whole.
+//
+// A part that is new in initialState() needs a rule here, which tests/state-save.test.mjs demands. An older save simply
+// has no such part. Raise VERSION only when an old value would now mean something else: older saves are then dropped.
+//
+// The aircraft stands still while nobody is there, so everything goes on exactly where it was; see ARCHITECTURE.
+import {settle, initialState} from "./sim.mjs";
+import {busSources, hasDc} from "./electrical-logic.mjs";
+import {APU_START_SECONDS} from "./apu-logic.mjs";
+import {CROSS_BLEED_POSITIONS, SUPPLY_PSI} from "./bleed-logic.mjs";
+import {CONTROLS} from "./controls.mjs";
+import {DOOR_IDS} from "./doors-logic.mjs";
+import {IDLE_N1, IDLE_N2, engineRunning, newEngine} from "./engine-logic.mjs";
+import {LANDING_POSITIONS, NAV_LOGO_POSITIONS, NOSE_POSITIONS, STROBE_POSITIONS, WIPER_POSITIONS} from "./exterior-lights-logic.mjs";
+import {FLAP_DEGREES, FLAP_POSITIONS, SLAT_DEGREES, SPOILERS} from "./flight-controls-logic.mjs";
+import {PUMP_TANK, TANK_CAPACITY_KG} from "./fuel-logic.mjs";
+import {SERVICES} from "./ground-services.mjs";
+import {NORMAL_PSI} from "./hydraulic-logic.mjs";
+import {IR_POSITIONS} from "./inertial-logic.mjs";
+import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
+import {ISIS_INIT_SECONDS} from "./standby-logic.mjs";
+import {dryCranking, runningProcedures} from "./procedures-logic.mjs";
+
+export const VERSION = 1;
+const RECENT_MS = 24 * 3600 * 1000; // after a day going on is still offered, but no longer the first choice
+
+// ---- possible values ----
+const bool = v => typeof v === "boolean";
+const range = (min, max) => v => Number.isFinite(v) && v >= min && v <= max;
+const whole = (min, max) => v => Number.isInteger(v) && v >= min && v <= max;
+const oneOf = list => v => list.includes(v);
+const positionOf = list => whole(0, list.length - 1);
+const share = range(0, 1), percent = range(0, 100), seconds = range(0, 1e9);
+const twice = rule => [rule, rule];
+const each = (ids, rule) => Object.fromEntries(ids.map(id => [id, rule]));
+
+const SD_PAGES = ["", ...CONTROLS.filter(c => c.group === "ecam").map(c => c.panelLabel)];
+const PHASES = ["off", "motoring", "lit", "idle", "stopping"], FAULTS = ["", "NO_AIR", "AIR_LOST", "NO_POWER", "NO_FUEL"];
+const ENGINE = {
+  phase: oneOf(PHASES), n1: percent, n2: percent, egt: range(-60, 1200), ff: range(0, 5000), oilPsi: range(0, 200), oilTemp: range(-60, 200),
+  startValve: bool, starterTurning: bool, fuelArmed: bool, igniter: oneOf(["", "A", "B", "AB"]), fault: oneOf(FAULTS), starts: whole(0, 1e6), seconds
+};
+/** Parts of the state that mean something each on its own. The groups below belong together and are taken or dropped so. */
+const RULES = {
+  batteries: twice(bool), externalPower: bool, generators: twice(bool), busTie: bool,
+  apuGenerator: bool, engineMode: whole(-1, 1), engineBleeds: twice(bool), packs: twice(bool),
+  crossBleed: positionOf(CROSS_BLEED_POSITIONS), bleedPsi: twice(range(0, SUPPLY_PSI)),
+  hydraulics: {
+    psi: each(["green", "yellow", "blue"], range(0, NORMAL_PSI)), enginePumps: each(["green", "yellow"], bool),
+    bluePump: bool, yellowElecPump: bool, ptu: bool, ptuRunning: bool, ptuHold: range(0, 600)
+  },
+  flapLever: positionOf(FLAP_POSITIONS), slats: range(0, SLAT_DEGREES.at(-1)), flaps: range(0, FLAP_DEGREES.at(-1)),
+  speedBrakeLever: share, spoilers: SPOILERS.map(panel => range(0, panel.speedBrake)), aileronDroop: share, elevatorDroop: share,
+  fuel: {
+    kg: TANK_CAPACITY_KG.map(limit => range(0, limit)), pumps: PUMP_TANK.map(() => bool),
+    crossfeed: bool, centreManual: bool, used: twice(range(0, 1e6))
+  },
+  doors: each(DOOR_IDS, share), doorTargets: each(DOOR_IDS, oneOf([0, 1])),
+  ir: [0, 1, 2].map(() => positionOf(IR_POSITIONS)),
+  beacon: bool, seatbelts: bool, parkingBrake: bool, fd: twice(bool),
+  exteriorLights: {
+    navLogo: positionOf(NAV_LOGO_POSITIONS), strobe: positionOf(STROBE_POSITIONS), wing: bool,
+    landing: twice(positionOf(LANDING_POSITIONS)), nose: positionOf(NOSE_POSITIONS), turnoff: bool
+  },
+  wipers: twice(positionOf(WIPER_POSITIONS)), dome: positionOf(DOME_POSITIONS), annunciator: positionOf(ANNUNCIATOR_POSITIONS),
+  lights: each(["panel", "overhead", "flood", "pedestalFlood"], share),
+  speed: whole(100, 399), heading: whole(0, 359), altitude: whole(100, 49000), sdPage: oneOf(SD_PAGES),
+  standby: {isisSeconds: range(0, ISIS_INIT_SECONDS)},
+  // Which pages there are is known to tablet-logic.mjs, which loads with the cockpit; it shows its first page for another name or part.
+  tablet: {on: bool, page: v => typeof v === "string" && /^[a-z]{0,20}$/.test(v), part: whole(0, 99)}
+};
+/** Not kept: which way the next tap goes, and the last sentence. */
+const NOT_KEPT = ["sweep", "last"];
+
+const record = v => v !== null && typeof v === "object" ? v : {};
+/** `raw` where the rule allows it, otherwise `base`. Adds the paths of what was dropped to `dropped`; a part that is not there yet, in an older save, is no loss. */
+function take(rule, raw, base, path, dropped) {
+  if (typeof rule !== "function") {
+    const source = record(raw), out = Array.isArray(rule) ? [] : {};
+    for (const key of Object.keys(rule)) out[key] = take(rule[key], source[key], base[key], path + "." + key, dropped);
+    return out;
+  }
+  if (rule(raw)) return raw;
+  if (raw !== undefined) dropped.push(path);
+  return base;
+}
+const fits = (rule, raw) => typeof rule === "function" ? rule(raw) : Object.keys(rule).every(key => fits(rule[key], record(raw)[key]));
+
+// ---- groups ----
+const APU = {apuMaster: bool, apuStarting: bool, apuAvailable: bool, apuSeconds: range(0, APU_START_SECONDS), apuN: percent, apuBleed: bool};
+function takeApu(s, raw, dropped) {
+  const works = raw.apuStarting || raw.apuAvailable, possible = fits(APU, raw) && !(raw.apuStarting && raw.apuAvailable) &&
+    (!works || raw.apuMaster) && (!raw.apuBleed || raw.apuAvailable) && (!raw.apuAvailable || raw.apuN === 100);
+  if (!possible) dropped.push(".apu");
+  else for (const key of Object.keys(APU)) s[key] = raw[key];
+}
+
+/** The levers and what the engine does have to agree: nothing burns with ENG MASTER off. */
+function enginePossible(e, master, manual) {
+  if (e.fault && !master) return false;
+  // ENG MASTER switched on during a dry crank, with ENG MODE not at IGN/START, adds no fuel: the crank goes on.
+  if (e.phase === "motoring") return e.fuelArmed ? master : manual;
+  if (e.phase === "lit") return master && e.fuelArmed;
+  if (e.phase === "idle") return master && e.n1 >= IDLE_N1 && e.n2 >= IDLE_N2 && !e.startValve;
+  return !e.startValve && (e.phase === "stopping" || e.n1 === 0 && e.n2 === 0);
+}
+function takeEngine(s, raw, i, dropped) {
+  const e = record(raw.engines)[i], master = record(raw.engineMasters)[i], manual = record(raw.manualStarts)[i];
+  const possible = fits(ENGINE, e) && bool(master) && bool(manual) && enginePossible(e, master, manual);
+  s.engines[i] = possible ? take(ENGINE, e, newEngine(), "", []) : newEngine();
+  s.engineMasters[i] = possible && master;
+  s.manualStarts[i] = possible && manual;
+  if (!possible) dropped.push(".engines." + i);
+}
+
+const STAYS = ["", "arriving", "active", "leaving"];
+const VISIT = {phase: oneOf([...STAYS.slice(1), "waiting"]), progress: share, next: oneOf(STAYS), cancel: bool, docked: bool};
+/** The vehicles and crews at the stand. What one waits for is worked out again, so its text is not taken over. */
+function takeGround(s, raw, dropped) {
+  const ground = record(raw.ground), visits = ground.services;
+  if (visits === null || typeof visits !== "object") { dropped.push(".ground"); return; }
+  s.ground = {services: {}, startClearance: false};
+  for (const {id} of SERVICES) {
+    if (!Object.hasOwn(visits, id)) continue;
+    const stay = visits[id], possible = fits(VISIT, stay) && (stay.phase === "waiting") === (stay.next !== "");
+    if (possible) s.ground.services[id] = {...take(VISIT, stay, {}, "", []), wait: ""};
+    else dropped.push(".ground." + id);
+  }
+  if (bool(ground.startClearance)) s.ground.startClearance = ground.startClearance;
+  else dropped.push(".ground.startClearance");
+  s.externalConnected = s.ground.services.power?.phase === "active"; // the cable lies as long as its crew says so
+}
+const GROUPED = [...Object.keys(APU), "engines", "engineMasters", "manualStarts", "ground", "externalConnected"];
+/** Every part of the state that this module knows about; the test compares this with initialState(). */
+export const KNOWN_PARTS = Object.freeze([...Object.keys(RULES), ...GROUPED, ...NOT_KEPT]);
+
+// ---- writing and reading ----
+/** What goes into the storage. */
+export function packSave({state, guideDone, seat, outside}, at) {
+  const kept = Object.fromEntries(Object.entries(state).filter(([key]) => !NOT_KEPT.includes(key)));
+  return {v: VERSION, at, state: kept, guide: {done: guideDone}, seat, outside};
+}
+
+/** {state, dropped: paths of the parts that could not be believed}, or null when there is no state at all. */
+export function restoreState(raw) {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const s = initialState(), dropped = [];
+  Object.assign(s, take(RULES, raw, s, "", dropped));
+  takeApu(s, raw, dropped);
+  for (const i of [0, 1]) takeEngine(s, raw, i, dropped);
+  takeGround(s, raw, dropped);
+  settle(s); // what one dropped part means for the others, for example an APU without any power
+  s.last = initialState().last;
+  return {state: s, dropped};
+}
+
+/**
+ * Reads a save. views: {inside, outside} with the names of the views there are.
+ * Returns {at, state, dropped, guideDone, seat, outside}, or null when it cannot be used.
+ */
+export function openSave(raw, views) {
+  if (raw === null || typeof raw !== "object" || raw.v !== VERSION || !Number.isFinite(raw.at) || raw.at <= 0) return null;
+  const restored = restoreState(raw.state);
+  if (!restored) return null;
+  return {
+    ...restored, at: raw.at, guideDone: record(raw.guide).done === true,
+    seat: views.inside.includes(raw.seat) ? raw.seat : null, outside: views.outside.includes(raw.outside) ? raw.outside : null
+  };
+}
+
+/** The same text for the same values: a restored state has the keys of its parts in another order. */
+const inOrder = (key, value) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value;
+/** Nothing has been done to this aircraft: there is nothing to go on with. */
+export function isCold(state) {
+  const parts = s => JSON.stringify(packSave({state: s}, 0).state, inOrder);
+  return parts(state) === parts(initialState());
+}
+
+// ---- words for the start screen ----
+const two = n => String(n).padStart(2, "0");
+const dayOf = date => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+/** When it was, in the time zone of the visitor. A clock that was set back must not lead to a visit in the future. */
+export function whenText(at, now) {
+  const minutes = Math.floor((now - at) / 60000);
+  if (minutes < 0) return "先前";
+  if (minutes < 1) return "剛才";
+  const then = new Date(at), days = Math.round((dayOf(new Date(now)) - dayOf(then)) / 86400000);
+  const day = days === 0 ? "今天" : days === 1 ? "昨天" : (then.getFullYear() === new Date(now).getFullYear() ? "" : then.getFullYear() + " 年 ") + (then.getMonth() + 1) + " 月 " + then.getDate() + " 日";
+  const ago = minutes < 60 ? minutes + " 分鐘前" : minutes < 1440 ? Math.floor(minutes / 60) + " 小時前" : Math.floor(minutes / 1440) + " 天前";
+  return day + " " + two(then.getHours()) + ":" + two(then.getMinutes()) + "（" + ago + "）";
+}
+export const isRecent = (at, now) => now - at < RECENT_MS && now >= at;
+
+const SOURCE_TEXT = {GEN: "引擎發電機供電", EXT: "外部電源供電", APU: "APU 供電"};
+/** What state it is in, in a few words. step: the present step of the guide or null. */
+export function whatText(s, step) {
+  const {ac1, ac2} = busSources(s), source = (ac1 || ac2).slice(0, 3), idle = [0, 1].filter(i => engineRunning(s, i)).length;
+  const words = [SOURCE_TEXT[source] || (hasDc(s) ? "只有電池供電" : "沒有供電")];
+  if (idle) words.push(idle + " 具引擎慢車");
+  for (const i of [0, 1]) if (dryCranking(s, i)) words.push(i + 1 + " 號引擎由起動機帶動、不點火");
+  const running = runningProcedures(s);
+  words.push(...running.slice(0, 2));
+  if (running.length > 2) words.push("另有 " + (running.length - 2) + " 項進行中");
+  if (step) words.push("引導第 " + (step.index + 1) + "／" + step.total + " 步");
+  return words.join("、");
+}

@@ -6,6 +6,22 @@
   <meta name="theme-color" content="#0b131c"/>
   <meta name="description" content="A320neo 開源 3D 駕駛艙：在手機或電腦上接通電源、啟動引擎、操作襟翼，從機外看地勤作業與松山機場的日夜與天氣。非航空訓練用途。"/>
   <title>A320neo 3D 駕駛艙</title>
+  <link rel="manifest" href="./public/manifest.webmanifest"/>
+  <link rel="icon" href="./public/icons/icon.svg" type="image/svg+xml"/>
+  <link rel="apple-touch-icon" href="./public/icons/apple-touch-icon.png"/>
+  <!-- For previews of a shared link: read by other sites only, the page itself does not load the picture. -->
+  <meta property="og:type" content="website"/>
+  <meta property="og:url" content="https://waydefu.github.io/Airplane-cockpit/"/>
+  <meta property="og:site_name" content="A320neo 3D 駕駛艙"/>
+  <meta property="og:locale" content="zh_TW"/>
+  <meta property="og:title" content="坐進 A320neo 機長席"/>
+  <meta property="og:description" content="在手機或電腦上接通電源、啟動引擎，再走到機外看地勤作業。開源的地面展示，非航空訓練用途。"/>
+  <meta property="og:image" content="https://waydefu.github.io/Airplane-cockpit/public/share/preview.jpg"/>
+  <meta property="og:image:type" content="image/jpeg"/>
+  <meta property="og:image:width" content="1200"/>
+  <meta property="og:image:height" content="630"/>
+  <meta property="og:image:alt" content="A320neo 駕駛艙的 3D 畫面：儀表板與亮起的顯示器，窗外是機場"/>
+  <meta name="twitter:card" content="summary_large_image"/>
   <link rel="preload" href="./public/fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin/>
   <link rel="stylesheet" href="./styles.css"/>
   <script type="importmap">
@@ -127,6 +143,7 @@
       <div class="page" data-page="settings" hidden>
         <h3>畫質</h3>
         <div class="choices" role="group" aria-label="畫質"><button type="button" data-tier="auto">自動</button><button type="button" data-tier="low">流暢</button><button type="button" data-tier="medium">均衡</button><button type="button" data-tier="high">精緻</button></div>
+        <label id="awakeRow" class="switch"><span>座艙中螢幕不自動關閉</span><input id="awakeToggle" type="checkbox"/></label>
         <label class="switch"><span>顯示幀率</span><input id="fpsToggle" type="checkbox"/></label>
         <div class="bench"><button id="benchButton" class="solid" type="button">測試幀率（20 秒）</button><p id="benchResult" role="status"></p></div>
         <h3>聲音</h3>
@@ -168,6 +185,9 @@
       <p class="truth">這是地面展示，不能滑行或飛行，也不是航空訓練教材。引擎可以啟動到慢車，數值為示意；加推力、自動駕駛與飛行管理系統尚未實作。</p>
     </div>
     <div class="gate-foot">
+      <!-- Filled by src/start-screen.mjs when there is a flight to go on with. -->
+      <div id="resumeOffer" class="resume" hidden><strong id="resumeWhen"></strong><p id="resumeWhat"></p></div>
+      <button id="resumeButton" class="solid" type="button" hidden>接著上次</button>
       <button id="enterButton" class="solid" type="button">進入駕駛艙</button>
       <p>首次需下載約 <b id="downloadSize">20</b> MB，建議使用 Wi-Fi。進入後會播放聲音。第一次看機外再下載約 <b id="outsideSize">5</b> MB。</p>
     </div>

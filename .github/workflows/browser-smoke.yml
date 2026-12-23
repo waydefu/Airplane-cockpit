@@ -71,6 +71,7 @@ jobs:
           SMOKE_SHARD: ${{ matrix.shard }}
         run: node tests/browser-controls.mjs
   # From the cold aircraft to two running engines and back, with the usual mistakes; and the views from outside.
+  # browser-keep: the page closed and opened again, the "back" button and the screen lock.
   story:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -78,7 +79,7 @@ jobs:
       fail-fast: false
       matrix:
         layout: [desktop, phone]
-        test: [browser-story, browser-outside, browser-chatter, browser-screens]
+        test: [browser-story, browser-outside, browser-chatter, browser-screens, browser-keep]
         include:
           - {layout: landscape, test: browser-hands}
           - {layout: phone, test: browser-hands}

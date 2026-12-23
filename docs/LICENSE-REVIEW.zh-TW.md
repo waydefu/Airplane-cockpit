@@ -25,6 +25,8 @@
 | public/assets/rcss/ 停放飛機 | FlightGear A320-family，GPL-2.0；航空公司名稱與標誌已移除。 |
 | public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、衛星影像或照片。 |
 | public/fonts/ B612 | SIL OFL 1.1，授權全文見 public/fonts/OFL.txt。 |
+| public/icons/ | 本專案自繪的人工地平儀圖形，GPL-2.0-only。不含任何廠商或航空公司標誌。 |
+| public/share/preview.jpg | 本網站自己的 3D 畫面截圖，內容來自上列 GPL-2.0 模型，GPL-2.0；以 scripts/take-screenshots.mjs 重拍。 |
 | Basis Universal 貼圖解碼器 | Apache-2.0，執行時由固定版本 CDN 載入，本專案不散布；見下方風險。 |
 | 真機照片、手冊、微軟模擬器畫面 | 只作事實與外觀觀察，未複製文字、圖片、貼圖、模型或程式。 |
 

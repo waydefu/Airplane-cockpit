@@ -371,7 +371,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     startPointer(meta);
     sortLayers();scene.add(model);scene.updateMatrixWorld(true);
     tuneTextures();updateDisplays();lightSurfaces();
-    setView(getView(),{instant:true});applySize();
+    applySize();setView(getView(),{instant:true}); // in this order: a tablet is framed for the proportions of the picture
     // Spread texture uploads and shader compilation over many short tasks instead of one long freeze.
     let since=performance.now();
     for(const texture of resources){

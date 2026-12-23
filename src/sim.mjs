@@ -77,7 +77,7 @@ const SEPARATOR = " · ";
 const join = (first, second) => first && second ? first + SEPARATOR + second : first || second;
 
 /** Consequences of a change that do not take time. Returns what the user must also be told, or "". */
-function settle(s) {
+export function settle(s) {
   const told = join(settleElectrical(s), settleApu(s));
   settleFcu(s);
   settleStandby(s);

@@ -63,6 +63,16 @@ export async function view(page,id){
   await sheet(page,"views");await press(page,`[data-view="${id}"]`);
   assert.equal(await page.locator("#sidePanel").isVisible(),false,"choosing a view must reveal the cockpit");
 }
+/** Where a point of the flight deck lies on the page right after an inside view has been chosen. */
+export const deckPoint=(page,id,point)=>page.evaluate(async({id,point})=>{
+  const THREE=await import("three"),{writePose}=await import(new URL("./src/views.mjs",document.baseURI).href);
+  const rect=document.querySelector("#world").getBoundingClientRect(),dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width;
+  const pose=writePose([],id,rect.width/rect.height),camera=new THREE.PerspectiveCamera(pose[6],rect.width/rect.height,.015,150);
+  camera.position.set(...pose.slice(0,3));camera.lookAt(...pose.slice(3,6));camera.updateMatrixWorld(true);
+  const at=new THREE.Vector3(...point).project(camera);
+  const x=rect.left+(at.x+1)*rect.width/2-(side?dock.width/2:0),y=rect.top+(1-at.y)*rect.height/2-(side?0:dock.height/2);
+  return {x,y,hit:document.elementFromPoint(x,y)?.id};
+},{id,point});
 /** Where a point of the aircraft lies on the page right after an outside view has been chosen. */
 export const outsidePoint=(page,view,point)=>page.evaluate(async ({view,point})=>{
   const load=name=>import(new URL("./src/"+name,document.baseURI).href),THREE=await import("three");
