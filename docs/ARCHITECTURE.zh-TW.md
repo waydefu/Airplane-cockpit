@@ -193,6 +193,7 @@
 | `glass-logic.mjs`、`glass.mjs`、`viewer-screens.mjs` | 薄面的幾何、圖片排列與點擊位置；合成一次繪製的薄面；把小窗與平板放進座艙 |
 | `panel-names-logic.mjs` | 主要顯示器與沒有功能的按鍵，點到時說什麼 |
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
+| `glass-light-logic.mjs` | 顯示器、小窗、平板與燈號的玻璃和光：反光、斜看變暗、邊緣陰影、夜間調暗 |
 | `sun-lid-logic.mjs` | 只給日光計算看的遮板，補上模型沒有封起來的地方 |
 | `rain.mjs` | 雨：眼睛四周的雨絲、地上的水花、擋風玻璃的水珠；第一次下雨才做 |
 | `glass-drops-logic.mjs` | 擋風玻璃上的水有多大（公釐）：雨滴攤開後的寬度、多寬會滑下、靜止水珠的圖；細水痕的尺寸 |

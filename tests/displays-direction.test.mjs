@@ -37,8 +37,8 @@ test("the horizon of PFD and standby instrument sinks when the nose rises, and l
   }
 });
 test("the needle of the vertical speed points up in a climb, and farther up the faster it is",()=>{
-  // The only green stroke of this width on the PFD.
-  const tip=feet=>draw("PFD",moving({verticalSpeed:feet*.3048/60,height:300})).find(d=>d.color===C.green&&d.width===3.5).points[0][1];
+  // The only needle on the PFD.
+  const tip=feet=>draw("PFD",moving({verticalSpeed:feet*.3048/60,height:300})).find(d=>d.color===C.needle).points[0][1];
   const [down,level,up,fast]=[-1000,0,1000,2000].map(tip);assert.ok(fast<up&&up<level&&level<down,[down,level,up,fast].join());
 });
 test("on the scales more is above, and the target is on its own side",()=>{

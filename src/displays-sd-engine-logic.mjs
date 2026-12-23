@@ -4,7 +4,7 @@ import {engineTurning, fadecPowered} from "./engine-logic.mjs";
 import {WORKING_PSI, bluePumpRunning, yellowPumpRunning} from "./hydraulic-logic.mjs";
 import {pumpRunning, totalFuel} from "./fuel-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
-import {COLORS as C, perEngine, pump, valve} from "./displays-pen-logic.mjs";
+import {COLORS as C, LINES, perEngine, pump, valve} from "./displays-pen-logic.mjs";
 
 const X = Object.freeze({1: 150, 2: 362}), MIDDLE = 256;
 const step = (value, size) => Math.round(value / size) * size;
@@ -24,19 +24,19 @@ function paintEngine(p, m) {
   row(226, "TEMP", "°C", [m.oilTemp1, m.oilTemp2]);
   row(270, "VIB N1", "", [null, null], 14);
   row(292, "VIB N2", "", [null, null], 14);
-  line(C.grey, 2, 60, 314, 452, 314);
+  line(C.frame, LINES.frame, 60, 314, 452, 314);
   // Start valve, igniters and the air pressure in front of the starter.
   text("IGN", MIDDLE, 332, 13, C.white, .5);
   for (const i of [1, 2]) {
     const open = m["startValve" + i], psi = m["psi" + i];
     if (m["igniter" + i]) text(m["igniter" + i], X[i], 332, 17, C.green, .5);
-    line(open ? C.green : C.grey, line3, X[i], 344, X[i], 350);
+    line(open ? C.green : C.frame, line3, X[i], 344, X[i], 350);
     valve(p, X[i], 362, open);
-    line(psi >= 4 ? C.green : C.grey, line3, X[i], 374, X[i], 388);
+    line(psi >= 4 ? C.green : C.frame, line3, X[i], 374, X[i], 388);
     text(psi, X[i] - 4, 402, 16, psi >= 20 ? C.green : C.amber, 1);
     text("PSI", X[i] + 6, 402, 11, C.cyan);
   }
-  box(MIDDLE - 58, 350, 116, 24, C.grey, 2);
+  box(MIDDLE - 58, 350, 116, 24, C.frame, LINES.frame);
   text(m.mode === 1 ? "IGN/START" : m.mode === -1 ? "CRANK" : "NORM", MIDDLE, 362, 12.5, C.white, .5);
   zh("XX 未模擬 · 滑油數值為示意", MIDDLE, 424, 13, C.dim, "center");
 }
@@ -64,8 +64,8 @@ function paintHydraulic(p, m) {
     text(psi, at, 110, 20, tone, .5);
     line(tone, line3, at, 124, at, enginePumpY - 13);
     // Reservoir: its level is not simulated.
-    line(C.white, line3, at, enginePumpY + 13, at, 352);
-    box(at - 10, 352, 20, 56, C.white, 2.2);
+    line(C.scale, line3, at, enginePumpY + 13, at, 352);
+    box(at - 10, 352, 20, 56, C.scale, LINES.scale);
     text("XX", at + 18, 382, 13, C.amber);
   }
   text("PSI", 176, 110, 12, C.cyan, .5);
@@ -124,15 +124,15 @@ function paintFuel(p, m) {
   line(C.green, line3, 66, manifoldY, 230, manifoldY);
   line(C.green, line3, 282, manifoldY, 446, manifoldY);
   valve(p, MIDDLE, manifoldY, m.crossfeed, C.green, "horizontal");
-  line(m.crossfeed ? C.green : C.grey, line3, 230, manifoldY, 244, manifoldY);
-  line(m.crossfeed ? C.green : C.grey, line3, 268, manifoldY, 282, manifoldY);
+  line(m.crossfeed ? C.green : C.frame, line3, 230, manifoldY, 244, manifoldY);
+  line(m.crossfeed ? C.green : C.frame, line3, 268, manifoldY, 282, manifoldY);
   text("X FEED", MIDDLE, 136, 10.5, C.white, .5);
   PUMP_X.forEach((x, i) => {
-    line(m["pump" + i] === "run" ? C.green : C.grey, line3, x, manifoldY, x, tankTop - 26);
+    line(m["pump" + i] === "run" ? C.green : C.frame, line3, x, manifoldY, x, tankTop - 26);
     pump(p, x, tankTop - 14, m["pump" + i]);
   });
   for (const [name, x, width] of TANK_BOXES) {
-    box(x, tankTop, width, 120, C.white, 2.4);
+    box(x, tankTop, width, 120, C.scale, LINES.scale);
     text(m[name], x + width / 2, 296, 18, m[name] || name === "centre" ? C.green : C.amber, .5);
     text("KG", x + width / 2, 322, 11, C.cyan, .5);
   }
