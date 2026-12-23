@@ -103,18 +103,18 @@ const LAMP_DIRECTIONS=[[-.96,.22,-.17],[-.88,.21,.42]];
 // How bright a surface is that faces the floodlights: 示意, chosen so that the apron gets what ground-night.ktx2 holds
 // for it near our stand, .16/.145/.12 times 1.6 in the shader.
 const FLOOD=[1.1,.99,.81],FLOOD_ON_APRON=.233,APRON_COLOUR=[.217,.203,.176];
-/** Fills one reused object: arrays of three numbers and plain numbers. `sky` is the table of computeSky(). */
+/** Fills one reused object: arrays of three numbers and plain numbers. `sky` is the table that skyAt() reads. */
 export function createOutsideLight(){
   const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
   const row=Math.round(Math.sqrt(.035/(Math.PI/2))*(L.SKY_H-1));
   return (shared,sky,levelSun,weather)=>{
-    const {uSun,uAmb,uSunDir,uBeta,uOverCol,uGlow,uSkyGain,uOver,uLamp,uWet}=shared;
+    const {uSun,uAmb,uSunDir,uBeta,uLamp,uWet}=shared;
     uSunDir.value.toArray(light.sunDirection);uSun.value.toArray(light.sunColor);uAmb.value.toArray(light.skyColor);uBeta.value.toArray(light.haze);
-    const over=uOverCol.value.toArray(),glow=uGlow.value.toArray(),level=Math.max(0,light.sunDirection[1])*levelSun;
+    const level=Math.max(0,light.sunDirection[1])*levelSun;
     light.night=uLamp.value;light.wet=uWet.value;light.rain=weather.rain;light.overcast=weather.overcast;
     for(let c=0;c<3;c++){
       let horizon=0;for(let i=0;i<L.SKY_W;i++)horizon+=sky[(row*L.SKY_W+i)*4+c]/L.SKY_W;
-      light.fogColor[c]=horizon*uSkyGain.value*(1-uOver.value)+over[c]*.81*uOver.value+glow[c]*.88;
+      light.fogColor[c]=horizon;
       light.groundColor[c]=APRON_COLOUR[c]*(1-.5*light.wet)*(light.sunColor[c]*level+light.skyColor[c]+FLOOD[c]*FLOOD_ON_APRON*light.night);
     }
     return light;

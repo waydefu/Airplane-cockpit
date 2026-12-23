@@ -2,21 +2,22 @@
 // Shaders of the real ground and the sea around it: land.mjs makes the materials from them. Light, air and sky are those of
 // all other scenery (SCENERY_PARS in environment-shaders.mjs).
 import {SCENERY_PARS,FINISH} from "./environment-shaders.mjs";
+import {FAR_DEPTH} from "./sky-shaders.mjs";
 import {SIGHT_RADIUS} from "./region-logic.mjs";
 import {MESH,STEP,LOWEST,SHADE,SKY_LEAST,SEA_COLOUR} from "./land-surface-logic.mjs";
 import {PERIOD} from "./land-detail-logic.mjs";
 
 const f=x=>x.toFixed(6);
 /** Positions are metres from the eye, so that nothing trembles far away from the airport: only the camera's direction is used. */
-const PLACE=/*glsl*/`
+const PLACE=/*glsl*/`${FAR_DEPTH}
 vec4 seen(vec3 fromEye){
   vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*fromEye,1.);
-  p.z=min(p.z,p.w*.99998); // the farthest hills lie beyond the depth range
+  farDepth(p); // the farthest hills lie beyond the depth range
   return p;
 }
-/** Colour of the air before the ground: that of the horizon behind it. Looking down, the sun is not behind the air any more. */
+/** Colour of the air before the ground: that of the horizon behind it. Looking down, or from high up, the sun is not behind the air any more. */
 vec3 airOver(vec3 fromEye){
-  float along=length(fromEye.xz),k=smoothstep(.02,.40,-fromEye.y/max(along,1.));vec2 way=fromEye.xz/max(along,1.);
+  float along=length(fromEye.xz),k=max(smoothstep(.02,.40,-fromEye.y/max(along,1.)),.85*smoothstep(1000.,6000.,-fromEye.y));vec2 way=fromEye.xz/max(along,1.);
   vec3 c=skyAt(normalize(vec3(way.x,.035,way.y)));
   return k>0.?mix(c,skyAt(normalize(vec3(-uSunAz.y,.035,uSunAz.x))),k):c;
 }

@@ -106,11 +106,24 @@ export const isNight=hours=>sunPosition(hours).elevation<-3;
 
 export const WEATHERS=Object.freeze({
   clear:Object.freeze({cloud:0,overcast:0,sun:1,ambient:1,visibility:42000,wet:0,rain:0}),
-  cloudy:Object.freeze({cloud:1,overcast:.18,sun:.42,ambient:.95,visibility:24000,wet:0,rain:0}),
+  few:Object.freeze({cloud:0,overcast:0,sun:.95,ambient:1,visibility:42000,wet:0,rain:0}),
+  scattered:Object.freeze({cloud:1,overcast:0,sun:.88,ambient:1,visibility:40000,wet:0,rain:0}),
+  broken:Object.freeze({cloud:1,overcast:.04,sun:.74,ambient:1,visibility:36000,wet:0,rain:0}),
+  cloudy:Object.freeze({cloud:1,overcast:.75,sun:.05,ambient:.9,visibility:18000,wet:0,rain:0}),
   rain:Object.freeze({cloud:1,overcast:.86,sun:.03,ambient:.8,visibility:5200,wet:1,rain:1}),
   fog:Object.freeze({cloud:1,overcast:1,sun:.02,ambient:.9,visibility:620,wet:.45,rain:0})
 });
 export const weatherParams=id=>WEATHERS[id]||WEATHERS.clear;
+/** The weather in the climb: out of the fog it is cloudy, over the clouds it is clear. Both numbers from 0 to 1; the ground stays wet. */
+export function weatherAt(id,[fog,layer]=[0,0]){
+  let w=weatherParams(id);if(!fog&&!layer)return w;
+  const towards=(to,t)=>({...w,overcast:lerp(w.overcast,to.overcast,t),sun:lerp(w.sun,to.sun,t),ambient:lerp(w.ambient,to.ambient,t),rain:lerp(w.rain,to.rain,t),
+    visibility:w.visibility*Math.max(1,to.visibility/w.visibility)**t});
+  if(id==="fog")w=towards(WEATHERS.cloudy,fog);
+  return towards(WEATHERS.clear,layer);
+}
+/** `colour` as bright as `like`; share: how much of its hue is taken. */
+export function hueOf(colour,like,share){const l=luma(like),k=l/Math.max(luma(colour),1e-6);return like.map((x,c)=>x+(colour[c]*k-x)*share);}
 
 // ---- Sky: single scattering through an exponential atmosphere plus an isotropic multiple-scattering term. ----
 const RE=6360e3,RA=6440e3,HR=8000,HM=1300;
@@ -191,7 +204,7 @@ export function computeSky(hours,data,{haze=7e-6}={}){
 export const luma=c=>c[0]*.2126+c[1]*.7152+c[2]*.0722;
 /** Eye/camera adaptation: bright enough at dusk, still dark at night. */
 export function exposureFor(hours,weather="clear"){
-  const e=sunPosition(hours).elevation,w=weatherParams(weather);
+  const e=sunPosition(hours).elevation,w=typeof weather==="string"?weatherParams(weather):weather;
   const base=e>0?lerp(.235,.128,smooth(0,38,e)):lerp(.60,.235,smooth(-7,0,e));
   return base*lerp(1,1.45,w.overcast*smooth(-4,6,e));
 }
@@ -200,7 +213,7 @@ export const MOON=Object.freeze({bearing:158,elevation:13.5,phase:.82});
 
 /** Lights for the flight deck, in viewer units (a daylight sun near 3). */
 export function interiorLight(hours,weather="clear"){
-  const s=sunPosition(hours),w=weatherParams(weather),day=smooth(-6,9,s.elevation),lit=smooth(-.6,7,s.elevation);
+  const s=sunPosition(hours),w=typeof weather==="string"?weatherParams(weather):weather,day=smooth(-6,9,s.elevation),lit=smooth(-.6,7,s.elevation);
   const warm=1-smooth(2,28,s.elevation),night=isNight(hours);
   const sunColor=night?[.62,.72,1]:[1,lerp(.95,.60,warm),lerp(.88,.30,warm)];
   const ambientColor=[lerp(.17,lerp(.72,.86,warm),day),lerp(.21,lerp(.84,.76,warm),day),lerp(.34,lerp(1,.80,warm),day)];
@@ -225,35 +238,6 @@ export function panoRel(u){
   const {left,right,frontShare}=PANO,rear=360-(right-left);
   const x=u<=frontShare?u/frontShare*(right-left):right-left+(u-frontShare)/(1-frontShare)*rear;
   return left+x;
-}
-/**
- * Clouds are laid out evenly all the way round: outside views look at the sky behind the aircraft just as often. The picture
- * begins at a true bearing, because its light belongs to the sun and not to the nose of an aircraft.
- */
-const CLOUDS_FROM=50;
-export const cloudRel=u=>CLOUDS_FROM-STAND.trueHeadingDeg+u*360;
-export const cloudU=rel=>(rel+STAND.trueHeadingDeg-CLOUDS_FROM)/360;
-/** Cloud dome rows: elevation (radians) for texture v, 0 at the zenith; most rows are near the horizon. */
-export const cloudElevation=v=>(1-v)**2.6*Math.PI/2-.012;
-export const cloudRow=el=>1-Math.pow(clamp((el+.012)/(Math.PI/2)),1/2.6);
-/** Dome of the sky, {position, uv, index}: `turns` are panorama u from 0 to 1, whose last column stands on the first but shows the other end of the picture. */
-export function skyDome(turns,rows){
-  const position=[],uv=[],index=[],n=turns.length;
-  for(let j=0;j<=rows;j++)for(let i=0;i<n;i++){
-    const v=j/rows,el=j===rows?-.35:cloudElevation(v),u=turns[i],a=panoRel(u>=1?0:u)*RAD,c=Math.cos(el),k=j*n+i;
-    position.push(-Math.cos(a)*c,Math.sin(el),-Math.sin(a)*c);uv.push(cloudU(panoRel(u)),Math.min(v,.998));
-    if(i<n-1&&j<rows)index.push(k,k+n,k+1,k+1,k+n,k+n+1);
-  }
-  return {position,uv,index};
-}
-/**
- * How far the clouds have drifted after `seconds`, as a share of a full turn. A tenth of a degree a second is a fresh wind some
- * kilometres away. Their light is baked for where they stand, so they turn back, slowly, before it would look wrong.
- */
-export const CLOUD_DRIFT=Object.freeze({speed:.1,reach:60,ease:20});
-export function cloudDrift(seconds){
-  const {speed,reach,ease}=CLOUD_DRIFT,x=((seconds*speed+reach)%(4*reach)+4*reach)%(4*reach)-reach,away=x>reach?2*reach-x:x,over=Math.abs(away)-(reach-ease);
-  return Math.sign(away)*(over>0?reach-ease+over-over*over/(2*ease):Math.abs(away))/360;
 }
 /** Ground rings (metres from the stand), evenly spread over the texture rows as seen from eye height. */
 export function groundRings(count,{inner=2.2,outer=PANO.ground,height=STAND.eyeHeight}={}){

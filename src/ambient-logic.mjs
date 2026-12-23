@@ -32,12 +32,13 @@ export function createAmbient(){
     setLamps(list){lamps=list;},
     setMovers(list){movers=list;shown=list.map(()=>({x:NaN,z:NaN,turn:NaN}));},
     /**
-     * outlook: see outlook-logic.mjs, or null when everything may be in view. drift: of the clouds, as a share of a turn.
+     * outlook: see outlook-logic.mjs, or null when everything may be in view. drift: of the clouds overhead, as a share of a turn;
+     * the lower they stand in the sky, the slower they seem.
      */
     differs({time,on,drift,y},outlook){
       if(outlook&&!outlook.open)return false;
       const pixels=outlook?.pixels||1000,eye=outlook?.eye,far=p=>eye?Math.hypot(p.x-eye[0],p.z-eye[2]):1;
-      if(!(Math.abs(drift-cloudsAt)*TURN*pixels<LEAST_PIXELS))return true;
+      if(!(Math.abs(drift-cloudsAt)*TURN*pixels*(outlook?.up??1)<LEAST_PIXELS))return true;
       for(const lamp of lamps)
         if(Math.abs(glow(lamp.kind,lamp.phase,time,on)-lamp.drawn)>LEAST_GLOW&&(!outlook||outlook.sees(lamp.x,lamp.y,lamp.z,3+HALO*far(lamp))))return true;
       for(let i=0;i<movers.length;i++){
