@@ -344,8 +344,8 @@ document.addEventListener("keydown",e=>{
 const layers=createLayers({inCockpit:()=>started,onHint(){keeper.write();toast("再返回一次就會離開網頁"+(keeper.kept?"，進度已存在這個瀏覽器":""));},layers:[
   elementLayer(qs("aboutModal"),qs("closeAbout")),elementLayer(qs("manualModal"),qs("enterButton"),()=>started),
   elementLayer(document.querySelector(".grip-bar"),document.querySelector(".grip-close")), // the selected control
-  elementLayer(document.querySelector(".grip-back"),document.querySelector(".grip-back")), // the picture came closer to a control
   elementLayer(qs("sidePanel"),qs("sheetClose")),
+  elementLayer(document.querySelector(".grip-back"),document.querySelector(".grip-back")), // the picture came closer to a control
   elementLayer(qs("showButton"),qs("showButton")), // the hidden interface
   {isOpen:()=>!qs("partCard").hidden,close:()=>showPart(null)}]});
 let lastTick=performance.now();

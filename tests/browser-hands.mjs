@@ -2,7 +2,7 @@
 // Hands in the 3D cockpit: looking around never operates anything, crowded buttons come closer first, the bar of the
 // selected control stays out of the way, and nothing is drawn while nothing moves. What each control does is tested in
 // browser-controls.mjs, the rules in gesture, grip, aim and pointer.test.mjs.
-//   SMOKE_LAYOUT=landscape|phone|desktop (default: the first two)   SMOKE_PARTS=around,crowded,bar,still,taps,ring
+//   SMOKE_LAYOUT=landscape|phone|desktop (default: the first two)   SMOKE_PARTS=around,crowded,bar,hidden,still,taps,ring
 //   SMOKE_SHARD=1/3 runs a third of `taps`, which takes some minutes
 import assert from "node:assert/strict";
 import {CONTROLS,controlById} from "../src/controls.mjs";
@@ -233,6 +233,22 @@ const parts={
     },{...sky,type:touch?"touch":"mouse"});
     await page.waitForTimeout(SETTLE_MS);await tapAt(page,touch,{x,y});await bar(page).waitFor({state:"visible",timeout:5000});
     assert.equal(await page.locator(".grip-bar strong").textContent(),"FCU HDG");
+  },
+  /** With the interface hidden the picture stays where it was, also when the phone is turned meanwhile. */
+  async hidden(page,touch){
+    const {width,height}=page.viewportSize(),click=selector=>page.evaluate(s=>document.querySelector(s).click(),selector);
+    const expectPlace=async when=>{
+      await page.waitForTimeout(SETTLE_MS);await tapAt(page,touch,await modelPoint(page,"fcu","hdg_sel"));
+      await bar(page).waitFor({state:"visible",timeout:5000}).catch(()=>assert.fail("the picture has moved: "+when));
+      assert.equal(await page.locator(".grip-bar strong").textContent(),"FCU HDG",when);
+      await page.locator(".grip-close").click();await click('[data-view="fcu"]'); // the head may have turned to it
+    };
+    await goTo(page,"fcu");await expectPlace("before");
+    await sheet(page,"systems");await page.locator("#hideButton").click();assert.equal(await page.locator(".dock").isVisible(),false);
+    await expectPlace("hidden with a panel open");
+    await page.setViewportSize({width:height,height:width});await expectPlace("turned");
+    await page.setViewportSize({width,height});await expectPlace("turned back");
+    await page.locator("#showButton").click();assert.ok(await page.locator(".dock").isVisible());await expectPlace("shown again");
   },
   async still(page,touch){
     await goTo(page,"power");await settled(page);await expectStill(page,"at rest");

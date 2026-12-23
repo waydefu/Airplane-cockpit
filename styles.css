@@ -227,7 +227,9 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 /* Whoever comes back knows how to look around, and finds it again under 操作指南. What this page is stays in sight. */
 @media(max-height:380px),(max-aspect-ratio:1/1) and (max-height:760px){.gate:has(.has-offer) .moves{display:none}.gate:has(.has-offer) .truth{margin-top:12px}}
 .noscript{position:fixed;inset:0 0 auto;padding:14px;background:#7a2d24;z-index:20}.noscript.waiting{background:var(--sheet-bg)}.noscript .quiet{margin-left:12px;padding:0 20px;background:var(--night)}
-.deck.is-clean .topline,.deck.is-clean .place,.deck.is-clean .dock,.deck.is-clean .sheet,.deck.is-clean .coach,.deck.is-clean .card,.deck.is-clean .net{display:none}
+/* The dock keeps its place: ui.mjs measures it to know where the free part of the picture is, also on a phone that is turned meanwhile. */
+.deck.is-clean .dock{visibility:hidden}
+.deck.is-clean .topline,.deck.is-clean .place,.deck.is-clean .sheet,.deck.is-clean .coach,.deck.is-clean .card,.deck.is-clean .net{display:none}
 
 @media(hover:hover) and (pointer:fine){
   .moves .touch{display:none}.moves .mouse{display:block}

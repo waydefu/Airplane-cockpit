@@ -157,9 +157,9 @@ const parts = {
     await select(); await page.locator(".grip-keys button:visible").nth(2).click(); assert.equal(await stateOf(page, "XbleedKnb"), "OPEN"); await page.waitForTimeout(SETTLE);
     await last(); assert.equal(await shown(), nearer, "the bar first"); if (touch) { await last(); assert.equal(await shown(), "", "then the usual distance"); }
     assert.equal(await stateOf(page, "XbleedKnb"), "OPEN", "back undoes nothing");
-    // A panel puts the bar away by itself. Over the close view, back leads to the usual distance, then the panel goes.
+    // A panel puts the bar away by itself. Over the close view, back closes the panel, then it leads to the usual distance.
     await select(); await sheet(page, "systems"); await page.waitForTimeout(SETTLE); assert.equal(await shown(), (nearer + " #sidePanel").trim());
-    if (touch) { await last(); assert.equal(await shown(), "#sidePanel"); } await last(); assert.equal(await shown(), "");
+    await last(); assert.equal(await shown(), nearer); if (touch) { await last(); assert.equal(await shown(), ""); }
     await last(); assert.match(await text(page, "targetInfo"), /再返回一次/);
     // The bar outlives the hidden interface, and lies on top of it.
     await select(); await press(page, "#hideButton"); await page.waitForTimeout(SETTLE); assert.equal(await shown(), both);
