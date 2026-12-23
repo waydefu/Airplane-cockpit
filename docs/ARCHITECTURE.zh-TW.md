@@ -109,7 +109,7 @@
 | `grip-panel.mjs`、`markers.mjs` | 選取後的操作列、「退回」鍵與名牌；3D 裡的藍圈與可操作標示 |
 | `interaction.mjs` | 判斷點到哪個部件 |
 | `feedback-logic.mjs`、`feedback.mjs` | 控制器角度與燈號的計算；套用到 3D 模型 |
-| `displays-logic.mjs`、`displays.mjs` | 每個顯示器的內容與重畫條件，PFD、ND、MCDU；畫布與貼圖 |
+| `displays-logic.mjs`、`displays.mjs` | 每個顯示器的內容與重畫條件，PFD（含示範模式欄）、ND、MCDU，飛機移動時輪到哪一個重畫；畫布與貼圖 |
 | `displays-ewd-logic.mjs`、`displays-sd-logic.mjs` | 引擎與警告顯示；系統顯示的選頁與外框 |
 | `displays-sd-power-logic.mjs`、`displays-sd-engine-logic.mjs`、`displays-sd-aircraft-logic.mjs` | 系統顯示的各頁 |
 | `displays-pen-logic.mjs` | 顯示畫面共用的顏色、筆畫字、儀表、活門與泵 |
@@ -117,7 +117,7 @@
 | `screen-isis-logic.mjs`、`screen-clock-logic.mjs`、`screen-battery-logic.mjs`、`screen-unbuilt-logic.mjs` | 備用儀表；時鐘；電池電壓；尚未實作而只寫明「未實作」的窗 |
 | `standby-logic.mjs` | 備用儀表初始化的規則 |
 | `tablet-logic.mjs`、`tablet-kit-logic.mjs`、`tablet-rules-logic.mjs` | 平板的分頁登記表；版面與可點的範圍；開關與換頁的規則 |
-| `tablet-checklist-logic.mjs`、`tablet-ground-logic.mjs`、`tablet-about-logic.mjs` | 平板的檢查單、地勤、關於三頁 |
+| `tablet-checklist-logic.mjs`、`tablet-ground-logic.mjs`、`tablet-departure-logic.mjs`、`tablet-about-logic.mjs` | 平板的檢查單、地勤、離場、關於四頁 |
 | `glass-logic.mjs`、`glass.mjs`、`viewer-screens.mjs` | 薄面的幾何、圖片排列與點擊位置；合成一次繪製的薄面；把小窗與平板放進座艙 |
 | `panel-names-logic.mjs` | 主要顯示器與沒有功能的按鍵，點到時說什麼 |
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
@@ -156,7 +156,7 @@
 | `motion-logic.mjs`、`departure-logic.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表（網頁尚未使用） |
 | `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組（網頁尚未使用） |
 | `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話（網頁尚未使用） |
-| `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱（網頁尚未使用） |
+| `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱（顯示器只用最後一個，其餘網頁尚未使用） |
 
 ## 新增一個控制器
 
@@ -280,6 +280,15 @@
 3. 需要人員時，加到 `src/ground-crew-logic.mjs`；需要新的車型時，加到 `scripts/ground/vehicles.mjs`（會升到艙門的在 `vehicles-at-doors.mjs`，共用零件在 `vehicle-kit.mjs`，姿勢在 `poses.mjs`）並重建地勤素材。
 
 任何車輛到場或艙門打開，都會取消開車許可。這條規則在 `ground-logic.mjs`，新服務不必自己處理。
+
+## 飛機移動時的顯示器
+
+- PFD、ND、備用儀表只讀 `flightData(state)`，不讀 `state.motion`，也不讀場景的方位與標高；FCU 的選定值只畫成青色目標。停在 88 號停機位的航向應是 187°，但窗外的圖片重建之前，座艙仍朝 155°；所以停著時 `flightData()` 會減去 `scene-frame-logic.mjs` 的 `PARKED_TURN`（約 32°），螢幕與窗外才一致。這個常數只有這一處：窗外改依飛機姿態繪製時要是 0，圖片依 88 號停機位重建時一起拿掉。
+- V 速度與推力等級來自 `shownPlan(state)`：滑行起飛前是 `plannedTakeoff()` 的計畫，之後是正在執行的 `motion.plan`。SRS 期間速度目標是洋紅色的 V2；爬升時沒有速度目標，並寫明示範不採用 FCU 的速度，因為程式不照它飛。
+- 畫面的方向（地平線、升降率、刻度、風向箭頭、舵面）由 `tests/displays-direction.test.mjs` 依實際畫出的位置檢查。
+- 模式欄只寫 `flightModes()` 給的字，並一定附上「示範模式，不是認證的自動飛行系統」。
+- 靜止時，改變的畫面全部立刻重畫。移動時由 `repaint(rows, state, now)` 決定，一格最多上傳一張：PFD 每秒最多 15 次、ND 10 次、E/WD 與小窗 5 次、其他 2 次；跟不上時大家一起變慢，不會有人輪不到。
+- 移動時要每一格呼叫 `displays.update(state, now, screens.rows)`，小窗與平板才會一起排隊；`viewer.mjs` 目前還是每 0.5 秒分開呼叫一次。
 
 ## 新增一種聲音
 

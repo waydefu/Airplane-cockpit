@@ -6,6 +6,9 @@ import {FOOT,KNOT} from "../src/air-logic.mjs";
 import {parkedAirframe,writeAirframe} from "../src/airframe-logic.mjs";
 import {flightData,flightModes} from "../src/flight-data-logic.mjs";
 import {initialMotion,stopTakeoff} from "../src/motion-logic.mjs";
+import {STAND,magneticHeading} from "../src/environment-logic.mjs";
+import {poseOf} from "../src/pose-logic.mjs";
+import {PARKED_TURN,sceneYaw} from "../src/scene-frame-logic.mjs";
 import {initialState} from "../src/sim.mjs";
 import {takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
 import {rolling,until} from "./motion-kit.mjs";
@@ -68,9 +71,18 @@ test("the rudder is pushed over within half a second and does not jump",()=>{
   assert.equal(written(state(flying({airspeed:85*KNOT}),[false,true])).rudder,10,"just above 80 kt");
 });
 
+// When the pictures around stand 88 are there, PARKED_TURN goes and both are 187.22.
+test("the parked aircraft has one heading, on the instruments and through the windows",()=>{
+  const m=initialMotion(),shown=flightData(state({})).headingMag;
+  near(shown,155,1e-9,"parked");near(shown,magneticHeading(STAND.trueHeadingDeg),1e-9,"the scene, which is drawn without a pose");
+  near(PARKED_TURN,-sceneYaw(poseOf(m).heading)/DEGREE,.3,"what the pose will turn it by");
+  // Once it has left the stand it is drawn where it is, so the instruments say where that is.
+  near(flightData(state({...m,phase:"pushback"})).headingMag,187.22,.01,"stand 88");
+});
+
 test("the figures are those of the motion, in the units of the instruments",()=>{
   const parked=flightData(state({}));
-  near(parked.headingMag,187.22,.01,"stand 88");near(parked.alt,13,1e-9,"elevation");
+near(parked.alt,13,1e-9,"elevation");
   assert.deepEqual([parked.ias,parked.gs,parked.ralt,parked.vs,parked.onGround,parked.plan],[0,0,0,0,true,null]);
   near(parked.wind.kt,4,1e-9,"wind");near(parked.wind.from,97.22,.01,"along the runway");
   const s=state(flying({heading:2*Math.PI,verticalSpeed:10,pitch:.2,roll:-.1,accel:KNOT,height:1000*FOOT})),d=flightData(s);

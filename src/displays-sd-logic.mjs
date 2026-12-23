@@ -2,6 +2,7 @@
 // System display (lower ECAM screen): which page is shown, the common frame, and the table of pages.
 // To add a page: write {fields, paint} in one of the displays-sd-*-logic modules and register it in PAGES.
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
+import {TAKEOFF_PHASES} from "./takeoff-program-logic.mjs";
 import {COLORS as C, readFields, textWidth} from "./displays-pen-logic.mjs";
 import {APU_PAGE, BLEED_PAGE, ELEC_PAGE} from "./displays-sd-power-logic.mjs";
 import {ENGINE_PAGE, FUEL_PAGE, HYDRAULIC_PAGE} from "./displays-sd-engine-logic.mjs";
@@ -15,8 +16,12 @@ export const SD_PAGES = Object.freeze(Object.keys(PAGES));
 
 const eitherEngine = (s, test) => test(s, 0) || test(s, 1);
 
+/** From the roll until the demonstration ends the engines are what counts; an aircraft that gives up looks at its brakes. */
+const inTakeoff = ({phase}) => TAKEOFF_PHASES.includes(phase) && phase !== "stopping" && phase !== "stopped";
+
 /** The page the system would choose. The APU page comes with MASTER; `holdApu` keeps it for a while after AVAIL. */
 function automaticPage(s, holdApu) {
+  if (inTakeoff(s.motion)) return "ENG";
   if (s.engineMode !== 0 || eitherEngine(s, engineStarting)) return "ENG";
   if (s.apuAvailable ? holdApu : s.apuMaster) return "APU";
   return eitherEngine(s, engineRunning) ? "WHEEL" : "DOOR";
