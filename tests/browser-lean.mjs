@@ -39,8 +39,6 @@ const kept=page=>page.evaluate(()=>gpu.marked.filter(t=>gpu.textures.get(t)>1024
 /** Large pictures that were not there then. */
 const fresh=page=>page.evaluate(()=>[...gpu.textures].filter(([t,side])=>side>1024&&!gpu.marked.includes(t)).length);
 const drawn=async(page,ms)=>{const before=await page.evaluate(()=>gpu.draws);await page.waitForTimeout(ms);return await page.evaluate(()=>gpu.draws)-before;};
-/** Waits until what moves has come to its end: a button goes a tenth of a second on with each picture at most, so with slow pictures it takes longer. */
-const rests=async page=>{for(let i=0;i<10&&await drawn(page,400);i++);};
 const settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden,null,{timeout:60000});
 async function until(page,what,count,run){
   for(let i=0;i<60;i++){if(run(await count(page)))return;await page.waitForTimeout(500);}
@@ -68,7 +66,8 @@ try{
 
   // A selected knob: its ring, each step and putting it away are drawn, and nothing in between.
   await page.locator("#sheetClose").click();await view(page,"pedestal");await page.waitForTimeout(2500);assert.equal(await drawn(page,2000),0,"drawing at the pedestal");
-  const expectDrawn=async(what,run)=>{const from=await count(page);await run();await page.waitForTimeout(900);assert.ok(await count(page)>from,what+" was not drawn");await rests(page);assert.equal(await drawn(page,1500),0,"drawing on and on after: "+what);};
+  // A button takes half a second of the page's own time, see arrived().
+  const expectDrawn=async(what,run)=>{const from=await count(page);await run();await page.waitForTimeout(900);assert.ok(await count(page)>from,what+" was not drawn");await arrived(page,800);assert.equal(await drawn(page,1500),0,"drawing on and on after: "+what);};
   await expectDrawn("the ring",async()=>{await tap(page,await modelPoint(page,"pedestal","eng_mode"));await bar(page).waitFor({state:"visible",timeout:5000});});
   await expectDrawn("a step",async()=>{await slide(page,touch,await gripPoint(page,"pedestal","eng_mode",initialState()),1);});assert.match(await stateOf(page,"eng_mode"),/IGN/);
   await expectDrawn("putting the knob away",()=>page.locator(".grip-close").click());
