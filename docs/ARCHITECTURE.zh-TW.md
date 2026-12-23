@@ -91,6 +91,14 @@
 - 離地飛行：雲底以下改用可以重複的雲塊（每塊 25.6 公里），進雲時眼前變白，出雲後從上方看同一片雲。前方那層低處的小雲只適合從地面看，爬升時會淡出。起飛示範爬升時會走到這裡。
 - 只畫一個方塊。需要月亮、淡入或雲塊時，才換成對應的著色器；沒有用到的功能不花時間。
 
+### 熱浪
+
+- 不畫任何霧或煙。主畫面開始之前，`haze.mjs` 先把熱空氣後面那一小塊景物用同一批材質另外畫成一張小圖（含深度），再於主畫面裡把它彎著貼回去。主畫面的繪製不會中斷，也不複製主畫面。
+- `haze-logic.mjs` 只讀實際狀態：APU 轉速與是否燃燒、進氣門畫出來的開度、引擎 N1、EGT、燃油流量、風、地面速度。`state.wind` 是 `{from: 真方位, knots}`，沒有時採塔台示範的 090/04。
+- 小圖的點數上限在 `SHARES`：中等畫質是主畫面的 18%，超過就畫得較粗；低畫質不畫。減少動態、看座艙或彎折不到約三分之一點時也不畫。
+- 小圖會把後方的飛機、地勤、機場與地面再送一次，重畫的那一張最多約多 35 萬個三角形，所以含小圖的畫面以 75 萬為上限（其餘仍為 45 萬）。省下來的方法：鏡頭不動時小圖每秒只重畫約 10 次，熱浪每秒動 30 次；鏡頭轉得快（每秒約 40 度以上）時熱浪淡出，不畫小圖。滑行時不沿用舊的小圖。
+- 彎折角度刻意放大（`MAGNIFIED`），否則在手機上看不出來。
+
 ### 真實地面
 
 - 開關只有一個：`environment.mjs` 的 `REAL_GROUND`。設為 `false` 就完全回到舊的全景圖。
@@ -205,6 +213,7 @@
 | `progress-logic.mjs`、`loading.mjs` | 每一部分的進度、失敗原因與文字；載入畫面、狀態列與診斷清單 |
 | `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；把上游模型移到公布的尺寸；固定部件的名稱與說明；燈具表 |
 | `aircraft-moves-logic.mjs`、`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs` | 每個動作的行程、來源與輸入 `state.airframe`；起落架與艙門；撐桿、連桿與致動器的幾何 |
+| `haze-logic.mjs`、`haze.mjs` | APU 與引擎後方的熱空氣：溫度、長度、被風吹的方向、彎折多少；繪製熱浪 |
 | `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
 | `cockpit-glass-logic.mjs`、`cockpit-glass.mjs` | 從機外看的駕駛艙玻璃：六片的輪廓、後面簡化座艙的尺寸、艙內哪些燈亮著；畫在玻璃上的著色器 |
 | `environment-mirror.mjs` | 光亮的東西映出的四周：這個時刻的天空、雲、天際線與燈火，讀場景已有的圖片 |
@@ -599,6 +608,7 @@ SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型
 SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四周不誤觸、太擠先拉近、操作列、靜止時不重畫
 node tests/browser-sound.mjs                                            # 音量、破音、準備時間；接著上次、隱藏網頁與顯示卡重設之後的聲音
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
+node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
 SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch
 ```

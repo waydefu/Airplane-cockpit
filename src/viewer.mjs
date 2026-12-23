@@ -196,7 +196,9 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   function draw(){
     renderer.info.reset();
     for(const p of Object.values(stats.passes))p.calls=p.triangles=0;
-    craft.look(!stage.active);renderer.setClearColor(outlook.open?BACKGROUND:backdrop.colour);renderer.clear();
+    craft.look(!stage.active);renderer.setClearColor(outlook.open?BACKGROUND:backdrop.colour);
+    if(stage.active)stage.beforePicture(); // a small picture of its own, before the main one is begun
+    renderer.clear();
     if(stage.active){pass("outside",stage.scene,craft.camera,0,1);call(environment,"drawn");}else drawInside();
     gl.depthRange(0,1);
     const info=renderer.info;
