@@ -245,8 +245,10 @@ export function networkParts(browser){
       assert.match(await text(page,"netText"),/(清晰圖片|停機坪近景)下載中$/);await limit(page,1.5e6);await settled(page);
       const first=re=>server.log.findIndex(e=>re.test(e.path));for(const name of [/city-color/,/airport\.bin/,/ground-color/])assert.ok(first(name)>=0&&first(name)<first(/apron\.ktx2/),name+" before the apron");
       await limit(page,0);await expectComplete(page,OUTSIDE_PARTS);
-      const total=loaded(server),visits=server.log.length;await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
-      assert.ok(loaded(server)-total<100e3,"the second visit downloads "+(loaded(server)-total)+": "+server.log.slice(visits).filter(e=>ASSET.test(e.path)).map(e=>e.path+" from "+e.from).join());
+      const visits=server.log.length;await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
+      // Ground that only the cockpit sees may be new: on the first visit the eye had left before its turn came. Nothing is fetched twice.
+      const known=new Set(server.log.slice(0,visits).map(e=>e.path)),again=server.log.slice(visits).filter(e=>ASSET.test(e.path)&&!(e.path.endsWith(".land")&&!known.has(e.path)));
+      assert.ok(again.reduce((sum,e)=>sum+e.sent,0)<100e3,"the second visit downloads again: "+again.map(e=>e.path+" from "+e.from+": "+e.sent).join());
     }),
     // Whatever is wrong with the files of the outside views, the cockpit stays and one button, or nothing at all, repairs it.
     "network:outside-faults":async()=>{
