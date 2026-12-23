@@ -149,6 +149,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     if(w.rain&&paneData&&!panes){panes=add(buffer(paneData.position,paneData.uv),make(PANE_VS,PANE_FS,{uDrops:{value:dropTexture()},uTime:extra.uTime,...ship&&{uShipView:{value:ship.view},uShipTurn:{value:ship.turn},uShipEye:{value:ship.eye}}},{transparent:true,depthWrite:false,side:THREE.DoubleSide}),7,"windscreen-drops");panes.frustumCulled=false;}
     if(panes)panes.visible=w.rain>0&&!outsideUniforms;
   }
+  const horizon=[];
   const pavement=ship&&paving.createPavement({make,add,pattern,random,levelSun:extra.uLevelSun,ship});
   function dropTexture(){
     const S=512,d=new Uint8Array(S*S*4),r=random(4321);for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=128;
@@ -260,7 +261,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   function buildPanorama(color,light,night){
     const m=make(PANO_VS,PANO_FS,{uColor:{value:color},uLight:{value:light},uNight:{value:night}},{transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
     const strip=(from,to,n)=>{const p=[],t=[],idx=[],r=900,rows=10;for(let i=0;i<=n;i++){const u=from+(to-from)*i/n,a=bearingAt(u);for(let j=0;j<=rows;j++){const v=j/rows,el=(PANO.elMax-(PANO.elMax-PANO.elMin)*v)*RAD;p.push(-Math.cos(a)*r,GROUND+EYE+Math.tan(el)*r,-Math.sin(a)*r);t.push(u,v);if(i<n&&j<rows){const k=i*(rows+1)+j;idx.push(k,k+1,k+rows+1,k+1,k+rows+2,k+rows+1);}}}return buffer(p,t,idx);};
-    const F=PANO.frontShare;add(strip(0,F/2,48),m,3,"panorama-left");add(strip(F/2,F,48),m,3,"panorama-right");add(strip(F,1,40),m,3,"panorama-rear");
+    const F=PANO.frontShare;horizon.push(add(strip(0,F/2,48),m,3,"panorama-left"),add(strip(F/2,F,48),m,3,"panorama-right"),add(strip(F,1,40),m,3,"panorama-rear"));
   }
   /** Resolves when every group has either arrived or failed; progress knows which, and how to try again. */
   async function load(cancel){
@@ -294,6 +295,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     update(dt,camera,outlook=null){
       const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;if(moving){moveTraffic(step);skyU.uCloudDrift.value=L.cloudDrift(drifted+=step);}
       extra.uPix.value=Math.max(.7,renderer.domElement.height/900)*clamp(60/(camera?.fov||60),.75,1.6);
+      // The shader keeps the horizon around the eye; its place has to follow, or three.js looks for it at the stand and leaves it out.
+      if(ship)for(const o of horizon){o.matrix.makeTranslation(camera.position.x,camera.position.y-GROUND-EYE,camera.position.z);o.matrixWorldNeedsUpdate=true;}
       if(ship){pavement.update(camera.position.y-GROUND,renderer.domElement.width,renderer.domElement.height,extra.uOn.value);if(splash)splash.visible=extra.uRain.value>0&&camera.position.y-GROUND<30;}
       present.time=extra.uTime.value;present.on=extra.uOn.value;present.drift=skyU.uCloudDrift.value;
       // Rain animates every frame; otherwise the parked scene needs at most 30 updates a second, and often none.
