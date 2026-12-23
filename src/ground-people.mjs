@@ -6,6 +6,7 @@ import {APRON_Y} from "./ground-layout.mjs";
 import {CREW, POSES, placePerson} from "./ground-crew-logic.mjs";
 
 const RAD = Math.PI / 180;
+const SEEN_RADIUS = 1.5; // metres around the middle of a person, with raised arms and wands
 const SUIT_WIDTH = 0.25; // the four suits lie side by side on the picture sheet
 // Where the hands hold a bag, metres forward and up, for the poses that carry one.
 const HANDS = {grab: [0.56, 0.5], carry: [0.42, 0.86], place: [0.62, 0.84], stand: [0.62, 0.84]};
@@ -78,15 +79,17 @@ export function createPeople({source, map, uniforms}) {
   CREW.forEach((member, i) => look.array.set([member.tint, member.height, member.work === "signal" ? 1 : 0, 0], i * 4));
   const held = [0, 0];
   let walking = false,
+    seen = false,
     placed = false;
   const handsAt = number => HANDS[POSES[number]] || HANDS.carry;
 
   return {
     object: mesh,
     spots,
-    update(shown, clock, night) {
+    /** True when somebody moved; `seen` tells afterwards whether that was in view of `outlook` (all of it if undefined). */
+    update(shown, clock, night, outlook) {
       let changed = false;
-      walking = false;
+      walking = seen = false;
       for (let i = 0; i < count; i++) {
         const spot = spots[i],
           o = i * 4,
@@ -121,6 +124,7 @@ export function createPeople({source, map, uniforms}) {
         Q[o + 2] = spot.mix;
         look.array[o + 1] = shownSize;
         changed = true;
+        seen ||= !outlook || outlook.sees(spot.x, APRON_Y + spot.y + 1, spot.z, SEEN_RADIUS);
       }
       placed = true;
       if (changed) place.needsUpdate = pose.needsUpdate = look.needsUpdate = true;
@@ -131,6 +135,9 @@ export function createPeople({source, map, uniforms}) {
     /** True while somebody is on the way. */
     get walking() {
       return walking;
+    },
+    get seen() {
+      return seen;
     },
     /** Puts a bag between the hands of person `index`: fills one place of the equipment table. */
     holdBag(index, P, o) {

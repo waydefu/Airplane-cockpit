@@ -8,7 +8,7 @@ import {createOutsideUniforms,applyOutsideLight} from "./outside-material.mjs";
 import {clampOutside} from "./outside-logic.mjs";
 import {createShadow} from "./outside-shadow.mjs";
 
-const KEEP_MS=60000; // small phones give the memory back this long after the last outside view
+const KEEP_MS=60000; // so long after the last outside view the shadow map goes, on small phones everything; pictures: picture-levels.mjs
 const CREW_WAIT_MS=3000; // the view opens without its crew after this time; they walk in when they have arrived
 const SHADOW_SECONDS=.5; // vehicles drive for 15 to 20 s: their shadow follows in steps, never every frame
 
@@ -91,22 +91,22 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       if(on===active)return;
       active=on;clearTimeout(idle);
       if(on){scene.add(environment.scene);light=NaN;}
-      else{scene.remove(environment.scene);if(tier==="low")idle=setTimeout(release,KEEP_MS);}
+      else{scene.remove(environment.scene);idle=setTimeout(()=>{if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
       share();
     },
     setState(next){state=next;for(const p of parts())p.setState(next);},
     /**
      * dt in seconds. Keeps the camera out of the aircraft and redraws the shadow when something came to rest,
-     * and twice a second while something moves.
+     * and twice a second while something moves. outlook: see outlook-logic.mjs; who fidgets out of view costs no picture.
      * Returns true if a new picture is needed.
      */
-    update(dt,camera){
+    update(dt,camera,outlook){
       let changed=takeLight();
       camera.position.toArray(place);
       if(clampOutside(place,ground?.boxes)){camera.position.fromArray(place);camera.updateMatrixWorld();changed=true;}
       renderer.getDrawingBufferSize(size);
       for(const p of parts()){
-        if(p.update(dt,size.y))changed=true;
+        if(p.update(dt,size.y,outlook))changed=true;
         // Aircraft and crew each ask for one new shadow when they stop, so a walking loader does not hold up the flaps.
         if(p.moving)underway.add(p);else if(underway.delete(p))shadowStale=true;
       }

@@ -10,6 +10,8 @@ import {pickGround} from "./ground-pick.mjs";
 import {createShown} from "./ground-shown-logic.mjs";
 import {createVehicles} from "./ground-vehicles.mjs";
 import {download, readList, PRIORITY} from "./download.mjs";
+import {pixelsOnGpu, setAnisotropy} from "./gpu-only.mjs";
+import {picturesOf} from "./picture-levels.mjs";
 
 const BASE = new URL("../public/assets/ground/", import.meta.url);
 const ANISOTROPY = {low: 1, medium: 2, high: 8};
@@ -45,14 +47,8 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
   async function load({signal, onProgress} = {}) {
     const {asset} = await readList(new URL("ground.json", BASE), signal);
     bytes = asset.bytes;
-    const data = await download(new URL(asset.file, BASE), {
-      bytes,
-      sha256: asset.sha256,
-      what: "地勤素材",
-      priority: PRIORITY.asked,
-      signal,
-      onProgress
-    });
+    const file = {url: new URL(asset.file, BASE), bytes, sha256: asset.sha256, what: "地勤素材"};
+    const data = await download(file.url, {...file, priority: PRIORITY.asked, signal, onProgress});
     const {gltf, missing} = await pictures.model(data.buffer, BASE.href);
     const equipment = geometryOf(gltf, "equipment"),
       body = geometryOf(gltf, "person");
@@ -69,6 +65,8 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
     shade = createShade(CREW.length, uniforms);
     object.add(vehicles.object, people.object, cables.object, shade.object);
     api.setTier(tier);
+    pixelsOnGpu(map);
+    pictures.levels.add("outside", file, picturesOf(gltf, [map]));
     dirty = true;
   }
 
@@ -92,23 +90,23 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
       connected = !!state.externalConnected;
       dirty = true;
     },
-    /** Moves everything on by dt seconds; true when a new picture is needed. Does not allocate. */
-    update(dt) {
+    /** Moves everything on by dt seconds; true when a new picture is needed. Does not allocate. outlook: what is in view. */
+    update(dt, _height, outlook) {
       if (!vehicles) return false;
       shown.advance(dt);
       if (motion) clock = (clock + dt) % 100000;
       const night = uniforms.night.value,
         blink = motion ? Math.max(0, Math.sin(clock * 8) - 0.6) * 2.5 : 0.4;
-      const walked = people.update(shown.state, clock, night);
+      const walked = people.update(shown.state, clock, night, outlook);
       const drove = vehicles.update(shown.state, blink, night, people.holdBag);
-      const changed = walked || drove || dirty || night !== wasNight;
-      if (changed) {
+      const changed = drove || dirty || night !== wasNight;
+      if (changed || walked) {
         cables.update(shown.state.ground.services, connected);
         shade.update(vehicles.places, people.spots);
       }
       dirty = false;
       wasNight = night;
-      return changed;
+      return changed || (walked && people.seen);
     },
     /** For "reduced motion": the crew stands still; vehicles that are called still come and go. */
     setAmbientMotion(on) {
@@ -117,10 +115,7 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
     },
     setTier(id) {
       tier = id;
-      if (map) {
-        map.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), ANISOTROPY[tier] || 1);
-        map.needsUpdate = true;
-      }
+      if (map) setAnisotropy(renderer, map, Math.min(renderer.capabilities.getMaxAnisotropy(), ANISOTROPY[tier] || 1));
     },
     /** What the pointer is on: {distance, name, text} or null. */
     pick(raycaster) {
@@ -128,6 +123,7 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
     },
     dispose() {
       disposed = true;
+      pictures.levels.remove([map]);
       for (const part of [vehicles, people, cables, shade]) part?.dispose();
       map?.dispose();
       object.clear();

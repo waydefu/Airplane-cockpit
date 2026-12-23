@@ -5,7 +5,9 @@
 import * as THREE from "three";
 import {openFile,readList,DownloadError,PRIORITY} from "./download.mjs";
 import {smallPicture,soon} from "./small-pictures.mjs";
+import {setAnisotropy,shapesOnGpu} from "./gpu-only.mjs";
 import * as L from "./environment-logic.mjs";
+import {createAmbient,flashingLamps} from "./ambient-logic.mjs";
 import {aimFloodlights,createApron,createOutsideLight,outsideGroundUniforms} from "./environment-outside.mjs";
 import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS,STAR_VS,STAR_FS,RAIN_VS,RAIN_FS,SPLASH_VS,SPLASH_FS,PANE_VS,PANE_FS} from "./environment-shaders.mjs";
 
@@ -56,6 +58,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     stars=place(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:STAR_VS,fragmentShader:STAR_FS,uniforms:starU,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}))),2.5,"stars");stars.frustumCulled=false;stars.visible=false;
   }
 
+  const low=[]; // aircraft and buildings are left out while only what is higher can be in the picture; the ground shows between panels
+  const ambient=createAmbient(),present={time:0,on:0,drift:0,y:GROUND}; // what moves by itself, and where it is now
   const outsideLight=createOutsideLight();let outsideUniforms=null,light=null;
   let hours=10,weather="clear",time=0,drifted=0,idle=0,disposed=false,pending=true,interior=null,moving=true;
   let points=null,wetPoints=null,rain=null,splash=null,panes=null,paneData=null,movers=[],cloudWanted="",cloudHeld="",cloudBusy=false,files=null,signal,eager=false;
@@ -106,7 +110,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   function fetchApron(){
     if(!files||!apron||apronBusy)return; // load() comes back here once the list of files is there
     apronBusy=true;
-    void group("apron",[["apron"]],([picture])=>apron.show(picture),{again:fetchApron,priority:PRIORITY.near,whole:true}).then(done=>{apronBusy=done;});
+    void group("apron",[["apron"]],([picture])=>{apron.show(picture);pictures.levels.add("outside",sourceOf("apron.ktx2"),[{textures:[picture]}]);},{again:fetchApron,priority:PRIORITY.near,whole:true}).then(done=>{apronBusy=done;});
   }
   async function useClouds(){
     if(!files||cloudBusy)return; // one request at a time; the loop below picks up a change made meanwhile
@@ -150,7 +154,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const made=new Map(),late=new Set(),plans=new Map(); // pictures by name; large mipmaps still to come; what is needed first of each file
   const broken=new Set();let stale=false; // groups that failed; whether the list of files belongs to an older version of the site
   const list=new URL("manifest.json",base);
-  const file=name=>{if(!files.files[name])throw new DownloadError("清單裡沒有 "+name);return openFile(new URL(name,base),{bytes:files.files[name],sha256:files.sha256?.[name],what:"窗外素材"});};
+  const sourceOf=name=>({url:new URL(name,base),bytes:files.files[name],sha256:files.sha256?.[name],what:"窗外素材"});
+  const file=name=>{if(!files.files[name])throw new DownloadError("清單裡沒有 "+name);const source=sourceOf(name);return openFile(source.url,source);};
   // Clouds change with the weather. Old and new texture share one file object, so that one is kept (about 1 MB each).
   const release=(name,f)=>{if(!name.startsWith("clouds-"))f.release();};
   // plan: what the group needs of each file, for the progress display.
@@ -216,6 +221,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     return airport={json,view:n=>{const b=json.buffers[n];return new types[b.type](data,8+size+b.offset,b.length);}};
   }
   function buildObjects({json,view},maps){
+    const earlier=new Set(scene.children); // these are on the GPU already
     const attribute=(g,name,array,size,normalized)=>g.setAttribute(name,new THREE.BufferAttribute(array,size,normalized));
     const geometry=n=>{const g=new THREE.BufferGeometry();attribute(g,"position",view(n+".position"),3);attribute(g,"normal",view(n+".normal"),4,true);attribute(g,"uv",view(n+".uv"),2,true);attribute(g,"day",view(n+".day"),4,true);attribute(g,"night",view(n+".night"),4,true);g.setIndex(new THREE.BufferAttribute(view(n+".index"),1));return g;};
     const v=new THREE.Vector3(),part=(g,p)=>{const q=new THREE.BufferGeometry(),b=new THREE.Box3();for(const k in g.attributes)q.setAttribute(k,g.attributes[k]);q.setIndex(g.index);q.setDrawRange(p.start,p.count);
@@ -227,17 +233,18 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const mg=geometry("movers"),mm=mat(maps.airport,{defines:{MOVER:1}}),parts=Object.fromEntries(json.meshes.movers.parts.map(p=>[p.name,p]));
     const route=points=>L.makeRoute(points.map(([a,b])=>{const [e,n]=L.runwayToEnu(a,b),w=L.enuToWorld(e,n,0);return [w[0],w[2]];}));
     const road=route([[-300,66],[60,66],[66,62],[68,57],[230,57],[238,52],[232,47],[60,47],[20,55],[4,69.8],[-300,69.8]]),north=route([[-420,-78],[420,-78],[430,-84],[420,-88],[-420,-88],[-430,-84]]);
-    for(const [name,path,speed,distance] of [["train",road,5.2,40],["pickup",north,8.5,560],["bus",road,7,470],["fuel",north,6,120]]){if(!parts[name])continue;const m=add(part(mg,parts[name]),mm,0,"mover-"+name);m.matrixAutoUpdate=true;movers.push({m,path,speed,distance});}
-    moveTraffic(0);
+    for(const [name,path,speed,distance] of [["train",road,5.2,40],["pickup",north,8.5,560],["bus",road,7,470],["fuel",north,6,120]]){if(!parts[name])continue;const m=add(part(mg,parts[name]),mm,0,"mover-"+name),{center,radius}=m.geometry.boundingSphere;m.matrixAutoUpdate=true;movers.push({m,path,speed,distance,x:0,z:0,turn:0,radius:radius+center.length()});}
+    moveTraffic(0);ambient.setMovers(movers);ambient.setLamps(flashingLamps(view("lights.position"),view("lights.info")));
     const g=keep(new THREE.BufferGeometry());attribute(g,"position",view("lights.position"),3);attribute(g,"color",view("lights.color"),4,true);attribute(g,"info",view("lights.info"),3);
     const lamps=mirrored=>{const m=place(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
-    wetPoints=lamps(true);points=lamps(false);paneData={position:view("panes.position"),uv:view("panes.uv")};
+    wetPoints=lamps(true);points=lamps(false);paneData={position:view("panes.position").slice(),uv:view("panes.uv").slice()}; // copies: a view would keep the whole file
+    for(const part of scene.children)if(!earlier.has(part)){if(part.geometry.boundingBox&&!part.matrixAutoUpdate)low.push(part);shapesOnGpu(part);}
   }
   const spot=[0,0,0];
   function moveTraffic(dt){
     for(const q of movers){q.distance+=q.speed*dt;q.path.at(q.distance,spot);q.m.position.set(spot[0],GROUND,spot[1]);
       // Models face -x; turn gently towards the direction of travel.
-      const want=Math.PI-spot[2],now=q.m.rotation.y,d=((want-now+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;q.m.rotation.y=now+(dt?d*Math.min(1,dt*2.2):d);}
+      const want=Math.PI-spot[2],now=q.m.rotation.y,d=((want-now+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;q.m.rotation.y=q.turn=now+(dt?d*Math.min(1,dt*2.2):d);q.x=spot[0];q.z=spot[1];}
   }
   function buildPanorama(color,light,night){
     const m=make(PANO_VS,PANO_FS,{uColor:{value:color},uLight:{value:light},uNight:{value:night}},{transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
@@ -266,16 +273,24 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     scene,load,
     setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;relight();},
     setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;relight();},
-    setTier(id){tier=id;const a=anisotropy();for(const t of textures)if(t.isCompressedTexture&&t.anisotropy!==a){t.anisotropy=a;t.needsUpdate=true;}pending=true;},
+    setTier(id){tier=id;const a=anisotropy();for(const t of textures)if(t.isCompressedTexture)setAnisotropy(renderer,t,a);pending=true;},
     /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling. */
     setAmbientMotion(on){moving=!!on;pending=true;},
-    update(dt,camera){
+    /**
+     * Call for every frame, drawn or not. outlook: see outlook-logic.mjs. True if something that can be seen looks
+     * different from the last picture, which drawn() tells about.
+     */
+    update(dt,camera,outlook=null){
       const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;if(moving){moveTraffic(step);skyU.uCloudDrift.value=L.cloudDrift(drifted+=step);}
       extra.uPix.value=Math.max(.7,renderer.domElement.height/900)*clamp(60/(camera?.fov||60),.75,1.6);
-      // Rain animates every frame; otherwise the parked scene only needs about 30 updates a second.
-      const need=pending||extra.uRain.value>0||moving&&movers.length>0&&idle>=.0325;
-      if(need){pending=false;idle=0;}return need;
+      present.time=extra.uTime.value;present.on=extra.uOn.value;present.drift=skyU.uCloudDrift.value;
+      // Rain animates every frame; otherwise the parked scene needs at most 30 updates a second, and often none.
+      const need=pending||extra.uRain.value>0&&(!outlook||outlook.open)||moving&&idle>=.0325&&ambient.differs(present,outlook);
+      if(need){pending=false;idle=0;}
+      for(const part of low)part.layers.mask=!outlook||outlook.reaches(part.geometry.boundingBox)?1:0; // `visible` belongs to others
+      return need;
     },
+    drawn(){ambient.drawn(present);},
     getInteriorLight:()=>interior,
     /** Light for the outside views in the exposure of the scene; one reused object. Fields: createOutsideLight(). */
     getOutsideLight:()=>light,

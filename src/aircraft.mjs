@@ -8,6 +8,8 @@ import {createAircraftLights,GLASS_TINT} from "./aircraft-lights.mjs";
 import {nameOfFixed} from "./aircraft-names.mjs";
 import {createOutsideMaterial,createShadowMaterial} from "./outside-material.mjs";
 import {download,readList,PRIORITY} from "./download.mjs";
+import {pixelsOnGpu,setAnisotropy} from "./gpu-only.mjs";
+import {picturesOf} from "./picture-levels.mjs";
 
 const FOLDER=new URL("../public/assets/aircraft/",import.meta.url);
 const ANISOTROPY={low:2,medium:4,high:8};
@@ -48,7 +50,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       const glass=key==="glass",material=createOutsideMaterial({
         map,occlusion:map?"alpha":false,surface:true,lamps:lights.lamps,spots:glass?null:lights.spots,tint:new THREE.Color().setScalar(glass?GLASS_TINT:1)
       },uniforms);
-      if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);textures.push(map);}
+      if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
       const geometries=list.map(x=>plainGeometry(x.mesh.geometry)),count=f=>geometries.reduce((s,g)=>s+f(g),0);
       const batch=new THREE.BatchedMesh(list.length,count(g=>g.attributes.position.count),count(g=>g.index.count),material);
       batch.name="aircraft:"+key;batch.sortObjects=false;batch.castShadow=true;batch.userData={shadowMaterial:shadow,entries:[]};
@@ -84,13 +86,15 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
     get moving(){return motion.moving;},
     async load({signal,onProgress}={}){
       const meta=await readList(new URL("aircraft.json",FOLDER),signal);bytes=meta.bytes;
-      const data=await download(new URL("aircraft.glb",FOLDER),{bytes:meta.bytes,sha256:meta.sha256,what:"機外模型",priority:PRIORITY.asked,signal,onProgress});
+      const file={url:new URL("aircraft.glb",FOLDER),bytes:meta.bytes,sha256:meta.sha256,what:"機外模型"};
+      const data=await download(file.url,{...file,priority:PRIORITY.asked,signal,onProgress});
       const {gltf,missing}=await pictures.model(data.buffer);
       if(missing||disposed||signal?.aborted){
         gltf.scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();});
         throw disposed||signal?.aborted?new DOMException("aborted","AbortError"):missing;
       }
       build(gltf,meta);place();ready=true;
+      pictures.levels.add("outside",file,picturesOf(gltf,textures));
     },
     setState(state){motion.setState(state);lights.setState(state);},
     /** dt in seconds, height of the picture in pixels. True if a new picture is needed. */
@@ -99,7 +103,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       return lights.update(dt,height)||moved;
     },
     relight(){lights.relight();},
-    setTier(id){tier=id;for(const t of textures){t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]);t.needsUpdate=true;}},
+    setTier(id){tier=id;for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));},
     pick(raycaster){
       const hits=[];for(const b of batches)b.raycast(raycaster,hits);
       if(!hits.length)return null;
@@ -109,7 +113,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       return {distance:hit.distance,...nameOfFixed(range.object,hit.point)};
     },
     dispose(){
-      disposed=true;ready=false;
+      disposed=true;ready=false;pictures.levels.remove(textures);
       for(const b of batches){b.dispose();b.material.dispose();object.remove(b);}
       for(const t of textures)t.dispose();
       lights.dispose();shadow.dispose();batches.length=textures.length=0;instances.clear();

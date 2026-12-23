@@ -15,6 +15,7 @@ import {createProgress} from "./progress-logic.mjs";
 import {createLoading} from "./loading.mjs";
 import {downloads,DownloadError,PRIORITY} from "./download.mjs";
 import {importCode} from "./code.mjs";
+import {watchGraphics} from "./graphics-watch.mjs";
 import {createSubtitle} from "./subtitle.mjs";
 import {createKeeper} from "./state-save.mjs";
 import {openSave,packSave} from "./state-save-logic.mjs";
@@ -24,6 +25,9 @@ import {createAwake} from "./awake.mjs";
 import {createLayers,elementLayer} from "./layers.mjs";
 const settings=loadSettings();
 let state=initialState(),viewer=null,audio=null,atc=null,chatter=null,started=false,busy=false,soundBusy=false,soundTrouble=null,chatterBusy=false,guiding=false; // guiding: a step of the guide is waiting for the user
+let cockpitGone=false; // the GPU lost it while it was being built
+// Without a 3D view nobody else hears that it can be built again.
+const graphics=watchGraphics(qs("world"),{onBack:()=>{if(started&&!viewer&&!busy&&!codeBroken)void begin();}});
 let codeBroken=false,freshCode=false; // an import failed for good, only a new page helps; what the browser kept of the program is no use
 let place="inside",seat="captain",outsideView="outFrontLeft"; // where the camera is, and the last view of each place
 // The outside view that the user asked for and has not left. It outlives everything on the way there: a download, a lost
@@ -215,11 +219,20 @@ async function begin(){
     // are read afresh from now on, which usually is all it takes. If not, only a new page gets the new program as well.
     if(error.damaged){if(!again)continue;codeBroken=true;}
     if(progress.get("code").state==="loading")progress.fail("code",error);
+    if(graphics.lost&&!codeBroken){loading.state("error","GPU 渲染中斷。恢復後會自動重建座艙；也可以重新載入，飛機狀態會保留");refresh();break;}
     loading.state("error",(error.needsNewPage?"3D ":"")+error.message+(error.damaged?"。網站可能剛更新，請按下方按鈕取得新版本。":"。請確認網路後重試，已收到的部分不必重新下載。")+"沒有 3D 畫面時，「系統」面板仍可操作。");
     refresh();break;
   }
-  busy=waiting=false;
+  busy=false;
+  if(cockpitGone){cockpitGone=false;void begin();return;}
+  waiting=false;
   goOn();
+}
+/** The graphics context is back. gone: nothing is left of the 3D view, so it is built again from the browser store. */
+function contextBack(gone){
+  if(!gone)goOn();
+  else if(busy)cockpitGone=true;
+  else void begin();
 }
 /** To the outside view that something came in the way of. */
 function goOn(){if(viewer&&wish)void setView(wish);}
@@ -229,8 +242,9 @@ async function openCockpit(){
   progress.clear();progress.start("code",{total:1});loading.state("loading","正在連線");
   const {createViewer}=await importCode("cockpit",{fresh:freshCode,onProgress:(received,total)=>progress.start("code",{total,received})});
   progress.done("code");
+  if(graphics.lost)throw new Error("GPU 渲染中斷");
   viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside,getView:()=>seat,settings,
-    onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:goOn});
+    onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:contextBack});
   viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
@@ -241,9 +255,9 @@ async function importOutside(){
   try{return await importCode("outside",{fresh:freshCode});}
   catch(error){codeBroken||=!!error.needsNewPage;throw error;}
 }
-/** After a failed import only a new page helps. It goes on by itself with the same aircraft, view, time and weather. */
+/** After a failed import, or when the graphics context does not return, only a new page helps. It goes on by itself with the same aircraft, view, time and weather. */
 function retry(){
-  if(!codeBroken){void begin();return;}
+  if(!codeBroken&&!graphics.lost){void begin();return;}
   keepForReload(packSave(flight(),Date.now()));location.reload();
 }
 function start(){

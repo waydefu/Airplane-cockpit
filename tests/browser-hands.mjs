@@ -108,7 +108,7 @@ const parts={
     console.log("  tapped in",mine.length,"of",all.length,"pictures: selected",selected,"· came closer first, then acted",closer);
     assert.deepEqual(wrong,[]);assert.ok(selected>mine.length,"too few were reached");
   },
-  /** The ring that is drawn is the area that reacts, also after zooming; the bar stays off the control on a turned phone. */
+  /** The ring that is drawn is the area that reacts, also after zooming, and is drawn anew only when it has to be; the bar stays off the control on a turned phone. */
   async ring(page,touch,layout){
     const drawn=await page.evaluate(async()=>{
       const load=name=>import(new URL("./src/"+name,document.baseURI).href),THREE=await import("three");
@@ -125,6 +125,10 @@ const parts={
         [view.size.width,view.size.height]=[view.size.height,view.size.width];compare(id,"on a turned phone");
       }
       const before=pictures;for(let i=0;i<5;i++)markers.update(i);out.push({where:"at rest",drawn:pictures,reacts:before});
+      // Something runs, so the state changes all the time: a picture is due only when the selected control itself has moved.
+      const {turnControl}=await load("sim.mjs");writePose(pose,"pedestal");markers.select("FlapsLever");markers.update(0);const still=pictures;
+      for(let i=0;i<5;i++){state.standby.isisSeconds+=.25;markers.refresh();}out.push({where:"while the state changes",drawn:pictures,reacts:still});
+      turnControl(state,"FlapsLever",1);markers.refresh();out.push({where:"after the lever has moved",drawn:pictures,reacts:still+1});compare("FlapsLever","moved");
       markers.dispose();return out;
     });
     assert.ok(drawn.length>100);for(const {where,drawn:is,reacts} of drawn)assert.ok(Math.abs(is-reacts)<.05,where+": drawn "+is+", reacts "+reacts);

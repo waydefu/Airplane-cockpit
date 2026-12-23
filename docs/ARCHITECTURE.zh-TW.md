@@ -129,6 +129,11 @@
 | `code.mjs` | 每一批程式檔的清單；先下載、可重試，再匯入 |
 | `cockpit-model.mjs`、`small-pictures.mjs` | 座艙模型的下載次序；先取小圖、之後換清晰圖的切法 |
 | `ktx2-logic.mjs`、`model-pack-logic.mjs`、`textures.mjs` | 圖片檔與模型檔的結構；把壓縮的外形還原成一般 GLB；解碼、上傳與換成清晰圖片，也負責讀入 GLB |
+| `viewer-backdrop.mjs` | 後牆外的深色外殼，補上艙門旁的縫，畫不畫窗外時看起來都一樣 |
+| `graphics-watch.mjs` | 隨時知道繪圖環境在不在；比 3D 畫面活得久，重建途中再遺失也能恢復 |
+| `gpu-only.mjs` | 上傳後放掉網頁自己那一份貼圖與頂點；不重傳就能改各向異性 |
+| `picture-levels-logic.mjs`、`picture-levels.mjs` | 離開 60 秒後放掉那個地方的大級貼圖，回來時由瀏覽器儲存補回 |
+| `outlook-logic.mjs`、`ambient-logic.mjs` | 窗戶在不在畫面裡、窗外某處看不看得到；雲、車流、閃燈有沒有動到看得出來 |
 | `progress-logic.mjs`、`loading.mjs` | 每一部分的進度、失敗原因與文字；載入畫面、狀態列與診斷清單 |
 | `aircraft-parts.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；固定部件的名稱與說明；燈具表 |
 | `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
@@ -291,6 +296,16 @@
 10. 慣導目前只看旋鈕在不在 NAV。`inertial-cycle-logic.mjs` 接上後，`departure-logic.mjs` 的 `irs` 要改成等對準完成；對準中移動飛機會重新開始對準。
 11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
 
+## 記憶體與不繪製的時候
+
+- 上傳後，網頁不再保留貼圖與固定頂點（`gpu-only.mjs`）。新模組不得在第一次繪製之後讀取它們；會改寫的頂點要標成 `DynamicDrawUsage`，就會保留。瀏覽器不能儲存檔案時，兩份都留著。
+- 因此繪圖環境遺失後不能就地恢復：`viewer.mjs` 以 `onRestored(true)` 通知，`app.mjs` 用儲存的檔案重建座艙。重建途中沒有 3D 畫面在聽，所以由 `graphics-watch.mjs` 回應遺失並在恢復後再試；它不回應，瀏覽器就永遠不還繪圖環境。
+- 重建不得需要網路：匯入過的程式不再下載（`code.mjs`），清單留在 `download.mjs`（發現檔案是別的版本時全部重讀），其餘檔案要經 `openFile()`、`download()` 或 `fetchKept()` 存在瀏覽器；開啟座艙所需的檔案不要只用 `fetchBytes()`。例外有兩個：貼圖解碼器來自 CDN，靠瀏覽器快取（一年有效）；材質細節的 worker 取不到程式時，改在頁面裡計算。
+- 不要用 `needsUpdate` 改各向異性，那會重傳整張圖；用 `setAnisotropy()`。
+- 沒有窗戶在畫面裡就不畫窗外。窗戶形狀寫在 `outlook-logic.mjs`；換座艙模型時要核對，寧可多畫也不可少畫。
+- 會自己動的東西，只有在看得到而且動了至少半個像素時才要求重畫（`ambient-logic.mjs`）。新增會閃的燈，著色器與 `glow()` 要一起改。
+- 幀率只計算連續繪製的畫面，停下來的時間不算；幀率測試每一幀都畫。
+
 ## 重建素材
 
 工具版本寫在各腳本開頭。共用的環境變數有三個：`A320_TOOLS`（含 `node_modules` 的目錄）、`KTX_BIN`（`ktx` 執行檔）、`A320_CACHE`（可保留的暫存目錄，讓長時間的計算可以接續）。
@@ -332,6 +347,7 @@ SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
 SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四周不誤觸、太擠先拉近、操作列、靜止時不重畫
+SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

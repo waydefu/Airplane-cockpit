@@ -151,6 +151,20 @@ test("after a file of another version the lists are read past the browser's cach
   await d.readList(list);await assert.rejects(d.download(url,{bytes:size-5,sha256}),e=>e.damaged);await d.readList(list);
   assert.deepEqual(server.log.filter(e=>e.path.endsWith("json")).map(e=>e.cache),["","no-cache"]);
 }));
+test("lists are asked for once, as long as the files agree with them",()=>withServer({},async(server,url)=>{
+  const d=createDownloads({store:none(),...quick}),list=new URL("a/list.json",server.url),asked=()=>server.log.filter(e=>e.path.endsWith("json")).length;
+  const first=await d.readList(list);first.x=2;assert.deepEqual(await d.readList(list),{x:1});assert.equal(asked(),1);
+  d.distrustLists();await d.readList(list);await d.readList(list);assert.equal(asked(),2);
+  // Doubts that arise while a list is on its way count for that one too.
+  const e=createDownloads({store:none(),...quick}),early=e.readList(list);e.distrustLists();await early;await e.readList(list);assert.equal(asked(),4);
+}));
+test("a small file that is kept needs no connection the second time, and is never trusted blindly",()=>withServer({},async(server,url)=>{
+  const caches=memoryCaches(),make=()=>createDownloads({store:createStore(caches),...quick});
+  same(await make().fetchKept(url,{sha256}));await new Promise(r=>setTimeout(r,20));
+  const before=server.log.length;same(await make().fetchKept(url,{sha256}));assert.equal(server.log.length,before);
+  for(const cache of caches.all.values())for(const [key,bytes] of cache)cache.set(key,bytes.map((x,i)=>i===5?x^1:x));
+  same(await make().fetchKept(url,{sha256}));assert.equal(server.log.length,before+1);
+}));
 test("cancelling leaves nothing running",()=>withServer({fault:()=>"stall"},async(server,url)=>{
   const d=createDownloads({store:none()}),abort=new AbortController(),runs=[1,2,3].map(()=>d.download(url,{bytes:size,sha256,signal:abort.signal}));
   setTimeout(()=>abort.abort(),30);

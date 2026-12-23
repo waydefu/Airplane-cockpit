@@ -52,6 +52,8 @@
 | download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |
 | code.mjs | 匯入座艙、機外、聲音的程式前，先把檔案取齊 |
 | cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs、model-pack-logic.mjs | 先用小圖打開座艙，再換上清晰圖片；圖片解碼；模型外形的還原 |
+| gpu-only.mjs、picture-levels*.mjs、graphics-watch.mjs | 上傳後放掉網頁自己的副本；放掉與補回大圖；繪圖環境遺失後重建 |
+| outlook-logic.mjs、ambient-logic.mjs、viewer-backdrop.mjs | 看不到窗外或沒有東西在動時不繪製；座艙縫隙後的深色外殼 |
 | loading.mjs、progress-logic.mjs | 載入畫面、下載狀態、診斷清單 |
 | state-save*.mjs、start-screen.mjs、awake*.mjs、layers*.mjs | 保留飛機狀態與「接著上次」；座艙中螢幕不關；手機返回鍵 |
 

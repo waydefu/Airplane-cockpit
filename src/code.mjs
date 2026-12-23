@@ -10,7 +10,8 @@ const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"
  * tests/code.test.mjs compares these lists with the source.
  */
 export const PARTS=Object.freeze({
-  cockpit:modules(`viewer viewer-camera viewer-light viewer-outside viewer-surfaces cockpit-model small-pictures textures ktx2-logic model-pack-logic look
+  cockpit:modules(`viewer viewer-camera viewer-light viewer-outside viewer-surfaces viewer-backdrop cockpit-model small-pictures textures ktx2-logic model-pack-logic look
+    gpu-only picture-levels picture-levels-logic outlook-logic ambient-logic
     pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
     sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
@@ -53,13 +54,16 @@ async function fetchCode({files,lists,fresh,onProgress}){
     if(fresh)await ahead; // else an old list could still be read from the cache
   }catch(error){abort.abort();throw error;}
 }
+const imported=new Map();
 /**
  * Fetches and imports a part of the program: one of PARTS. An error with needsNewPage set is lasting: the files are
  * there, but this page would only ever see the same failure again.
+ * What has been imported once stays: a 3D view that is built again needs no connection for it.
  */
 export async function importCode(part,{fresh=false,onProgress=()=>{}}={}){
+  if(imported.has(part))return imported.get(part);
   const own=PARTS[part].map(f=>({url:new URL("./"+f,import.meta.url).href}));
   await fetchCode({files:part==="cockpit"?[...libraryFiles(),...own]:own,lists:LISTS[part]||[],fresh,onProgress});
-  try{return await ENTRY[part]();}
+  try{imported.set(part,await ENTRY[part]());return imported.get(part);}
   catch(error){throw Object.assign(new Error("程式無法啟動（"+error.message+"）"),{needsNewPage:true});}
 }

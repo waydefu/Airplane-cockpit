@@ -18,10 +18,15 @@ import {TIERS,detectTier,pixelRatio,createFrameLimiter,createGovernor,createBenc
 import {readList} from "./download.mjs";
 import {createCockpitLight} from "./viewer-light.mjs";
 import {createOutsideStage} from "./viewer-outside.mjs";
+import {createBackdrop} from "./viewer-backdrop.mjs";
+import {createOutlook} from "./outlook-logic.mjs";
+import {dropUploaded,isReleased,setAnisotropy,shapesOnGpu} from "./gpu-only.mjs";
+import {picturesOf} from "./picture-levels.mjs";
 const OPAQUE_LAYER=0,GLASS_LAYER=1;
 const REPORT_MS=500;
 const WELCOME_MS=2500; // how long the first picture shows what can be operated
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+const BACKGROUND=0x091820;
 /**
  * getView(): the inside view to start with. onPlace("inside" | "outside", view) reports a cut between the two, and every
  * outside view that has been reached. progress: see progress-logic.mjs; every download reports there, and a part that
@@ -29,7 +34,8 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
  * null): an outside part was tapped, {name, text, door?}. onScreen(what): a tablet was touched, see viewer-screens.mjs.
  * onGrip: {select, turn, tag, closer, resized}, what the finger does to a selected control: see pointer.mjs, and onCloser
  * of viewer-camera.mjs; resized() when the picture has another width. askView(id): the user wants that outside view once
- * more, after a failure. onRestored(): the graphics context is back, and the view is inside. settings (all optional):
+ * more, after a failure. onRestored(gone): the graphics context is back, and the view is inside. gone: what was on the GPU
+ * has no copy in the page (gpu-only.mjs) or loading was cut short, so that only a new viewer helps. settings (all optional):
  * {tier, time, weather, haptic, lookGrab, lighting:{panel,flood}, transitions:false, marksSeen: true to start without
  * showing what can be operated}
  */
@@ -39,7 +45,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   renderer.autoClear=false;renderer.info.autoReset=false;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
-  renderer.setClearColor(0x091820);
+  renderer.setClearColor(BACKGROUND);
   const mobile=navigator.userAgentData?.mobile??/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
   const gpuInfo=gl.getExtension("WEBGL_debug_renderer_info");
   const gpuString=String(gl.getParameter(gpuInfo?gpuInfo.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||"");
@@ -48,7 +54,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
 
   const scene=new THREE.Scene();
   scene.matrixWorldAutoUpdate=false; // updated once per frame below instead of once per pass
-  const light=createCockpitLight({scene,layers:[OPAQUE_LAYER,GLASS_LAYER]});
+  const light=createCockpitLight({scene,layers:[OPAQUE_LAYER,GLASS_LAYER]}),backdrop=createBackdrop(scene);
   const camera=new THREE.PerspectiveCamera(76,1,.015,12);
   const outsideCamera=new THREE.PerspectiveCamera(76,1,1,60000);
 
@@ -65,7 +71,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate,onCloser:onGrip.closer});
   function goInside(){
     if(!stage.active)return;
-    stage.setActive(false);updateDisplays();dirty=true;onPlace?.("inside");
+    stage.setActive(false);textures.levels.go("inside");updateDisplays();dirty=true;onPlace?.("inside");
   }
   /** Inside views change at once. For an outside view a promise tells whether it was reached: the first one has to load. */
   function setView(id,{instant=false}={}){
@@ -83,7 +89,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const again=automatic=>automatic||turn!==viewTurn?stage.prepare(environment,again).catch(()=>{}):askView(id);
     await stage.prepare(environment,again);
     if(turn!==viewTurn||disposed||contextLost)return false;
-    pointer.leave();cameras.showOutside(id);stage.setActive(true);dirty=true;onPlace?.("outside",id);
+    pointer.leave();cameras.showOutside(id);stage.setActive(true);textures.levels.go("outside");dirty=true;onPlace?.("outside",id);
     return true;
   }
   const stage=createOutsideStage({renderer,camera:outsideCamera,compile,importOutside,getState,progress,
@@ -93,6 +99,14 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   const pointer=createPointer({canvas,cameras,getState,isUsable:()=>ready&&!contextLost&&!benchmark,isOutside:()=>stage.active,
     tapOutside:(x,y)=>onPart?.(stage.pick(x/width*2-1,1-y/height*2)),on:{act,notify,part:touchPart,...onGrip}});
   setView("captain",{instant:true});
+
+  // What of the outside can be in the picture. From the cockpit it is left out when no window is.
+  const outlook=createOutlook(),toPicture=new THREE.Matrix4();
+  function lookOut(){
+    const slope=Math.tan(outsideCamera.fov*Math.PI/360),across=slope*outsideCamera.aspect;
+    outsideCamera.updateMatrixWorld();toPicture.multiplyMatrices(outsideCamera.projectionMatrix,outsideCamera.matrixWorldInverse);
+    return outlook.look(toPicture.elements,outsideCamera.position,canvas.height/2/slope*(1+across*across),!stage.active); // most at the edge
+  }
 
   // --- drawing buffer -----------------------------------------------------------------------------------------
   const limiter=createFrameLimiter();
@@ -135,12 +149,14 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     stage.reset();
   };
   const restored=()=>{
+    if(isReleased()||!ready){onRestored?.(true);return;} // nothing is drawn here any more
     contextLost=false;sizeChanged=true;restartClock();
-    if(ready){updateDisplays();loadState("ready","A320 駕駛艙已恢復");onRestored?.();}
+    updateDisplays();loadState("ready","A320 駕駛艙已恢復");onRestored?.(false);
   };
   canvas.addEventListener("webglcontextlost",lost);
   canvas.addEventListener("webglcontextrestored",restored);
-  document.addEventListener("visibilitychange",restartClock);
+  const shown=()=>{restartClock();if(ready)updateDisplays();};
+  document.addEventListener("visibilitychange",shown);
 
   // A part that throws must not take the cockpit with it. What went wrong is listed under diagnostics.
   const complained=new Set();
@@ -148,9 +164,9 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     if(complained.has(what))return;
     complained.add(what);progress.problem(what,error);console.warn("[viewer] "+what+": "+(error?.message||error));
   }
-  function call(target,method,a,b){
+  function call(target,method,a,b,c){
     if(!target||typeof target[method]!=="function")return undefined;
-    try{return target[method](a,b);}catch(error){complain(method,error);return undefined;}
+    try{return target[method](a,b,c);}catch(error){complain(method,error);return undefined;}
   }
 
   // --- interior light -----------------------------------------------------------------------------------------
@@ -158,7 +174,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const l=call(environment,"getInteriorLight");
     if(!l)return;
     light.apply(l);
-    if(night!==!!l.isNight){night=!!l.isNight;call(feedback,"setNight",night);}
+    if(night!==!!l.isNight){night=!!l.isNight;backdrop.setNight(night);call(feedback,"setNight",night);}
     lightSurfaces(l);
   }
   function lightSurfaces(l=call(environment,"getInteriorLight")){
@@ -179,8 +195,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   function draw(){
     renderer.info.reset();
     for(const p of Object.values(stats.passes))p.calls=p.triangles=0;
-    renderer.clear();
-    if(stage.active)pass("outside",stage.scene,outsideCamera,0,1);else drawInside();
+    lookOut();renderer.setClearColor(outlook.open?BACKGROUND:backdrop.colour);renderer.clear();
+    if(stage.active){pass("outside",stage.scene,outsideCamera,0,1);call(environment,"drawn");}else drawInside();
     gl.depthRange(0,1);
     const info=renderer.info;
     stats.drawCalls=info.render.calls;stats.triangles=info.render.triangles;
@@ -193,9 +209,9 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     // covers is rejected before shading, 3. window glass and other blended parts on top.
     camera.layers.set(OPAQUE_LAYER);
     pass("cockpit",scene,camera,0,.1);
-    if(environment?.scene){
+    if(environment?.scene&&outlook.open){
       if(environment.scene.background)environment.scene.background=null; // would erase the cockpit
-      try{pass("environment",environment.scene,outsideCamera,.1,1);}
+      try{pass("environment",environment.scene,outsideCamera,.1,1);environment.drawn();}
       catch(error){complain("environment render",error);environment=null;}
     }
     if(glass||markers?.visible){camera.layers.set(GLASS_LAYER);pass("glass",scene,camera,0,.1);}
@@ -214,9 +230,10 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const began=performance.now();
     const dt=previousFrame?Math.min(.1,(now-previousFrame)/1000):0;previousFrame=now;
     if(sizeChanged)applySize();
-    if(benchmark){if(!benchmark.move(now))benchmark.finish();}else cameras.update(now,dt);
-    if(call(environment,"update",dt,outsideCamera)){dirty=true;applyInteriorLight();}
-    if(stage.active){if(stage.update(dt,cameras.target))dirty=true;}
+    if(benchmark){dirty=true;if(!benchmark.move(now))benchmark.finish();}else cameras.update(now,dt); // the test never pauses
+    lookOut();
+    if(call(environment,"update",dt,outsideCamera,outlook)){dirty=true;applyInteriorLight();}
+    if(stage.active){if(stage.update(dt,cameras.target,outlook))dirty=true;}
     else{
       if(now-lastDisplays>=REPORT_MS){lastDisplays=now;paintDisplays();} // some pages change with time
       if(call(feedback,"update",dt))dirty=true;
@@ -272,6 +289,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
   /** Call after every change of the state. Asks for a new picture only if something visible changed. */
   function updateDisplays(){
+    if(document.hidden&&ready)return; // done when the page is looked at again
     if(stage.active){stage.setState();return;} // the flight deck is brought up to date when the user comes back in
     paintDisplays();
     if(call(feedback,"sync",getState())){lightSurfaces();dirty=true;}
@@ -283,7 +301,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       for(const m of [].concat(o.material||[]))for(const v of Object.values(m)){
         if(!v?.isTexture)continue;
         resources.add(v);
-        if(v.anisotropy!==wanted&&!v.isCanvasTexture){v.anisotropy=wanted;if(v.version>0)v.needsUpdate=true;}
+        if(!v.isCanvasTexture)setAnisotropy(renderer,v,wanted);
       }
     });
     dirty=true;
@@ -303,13 +321,12 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     dirty=true;
   }
   /** The large pictures of the cockpit, after a start with small ones. */
-  async function sharpenCockpit(sharpen,texturesOf){
-    const once={sharpen:async(list,bytes)=>{await textures.sharpen(list,bytes);dirty=true;}};
-    try{if(!await sharpen(once,texturesOf)&&!disposed)progress.offer("sharp");}
+  async function sharpenCockpit(sharpen,texturesOf,onSharp){
+    try{if(await sharpen(textures,texturesOf))onSharp();else if(!disposed)progress.offer("sharp");}
     catch(error){
       if(disposed)return;
       if(error.damaged)progress.offer("sharp","有新版本");
-      else progress.fail("sharp",error,()=>sharpenCockpit(sharpen,texturesOf));
+      else progress.fail("sharp",error,()=>sharpenCockpit(sharpen,texturesOf,onSharp));
     }
   }
   function startFeedback(meta){
@@ -345,13 +362,16 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
   async function load(){
     const base=new URL("./public/assets/a320/",document.baseURI),signal=abort.signal;
-    textures=createTextures({renderer,workers:TIERS[tier].decodeWorkers});
+    const sharp=place=>place==="inside"?"sharp":"outside-sharp";
+    textures=createTextures({renderer,workers:TIERS[tier].decodeWorkers,onChange:invalidate,
+      onFail:(place,error,again)=>progress.fail(sharp(place),error,again),onDone:place=>progress.done(sharp(place))});
     startEnvironment();
     // Fails here if the decoder is unreachable: the model loader would only warn and show an untextured cockpit.
     const [meta]=await Promise.all([readList(new URL("cockpit.opt.json",base),signal),textures.ready()]);
     if(!Number.isSafeInteger(meta.bytes)||!Array.isArray(meta.parts)||!meta.parts.length)throw new Error("控制器清單無效");
     const surfacesLoading=loadSurfaces({renderer,getTier:()=>tier,base,modelHash:meta.sha256,signal,progress}).then(made=>{surfaces=made;});
-    const {model:gltf,sharpen}=await loadCockpitModel(new URL("cockpit.opt.glb",base),meta,{signal,progress,build:(buffer,checked)=>buildModel(buffer,base,checked)});
+    const file={url:new URL("cockpit.opt.glb",base),bytes:meta.bytes,sha256:meta.sha256,what:"座艙模型"};
+    const {model:gltf,sharpen}=await loadCockpitModel(file.url,meta,{signal,progress,build:(buffer,checked)=>buildModel(buffer,base,checked)});
     if(disposed)return;
     model=gltf.scene;
     displays=createDisplaySet({anisotropy:TIERS[tier].anisotropy});
@@ -370,7 +390,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     startFeedback(meta);
     startPointer(meta);
     sortLayers();scene.add(model);scene.updateMatrixWorld(true);
-    tuneTextures();updateDisplays();lightSurfaces();
+    shapesOnGpu(model);tuneTextures();updateDisplays();lightSurfaces();
     applySize();setView(getView(),{instant:true}); // in this order: a tablet is framed for the proportions of the picture
     // Spread texture uploads and shader compilation over many short tasks instead of one long freeze.
     let since=performance.now();
@@ -379,6 +399,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       renderer.initTexture(texture);
       if(performance.now()-since>12){await pause();since=performance.now();if(disposed)return;}
     }
+    const pictures=[...resources].filter(r=>r.isTexture);dropUploaded(pictures);
     camera.layers.enable(GLASS_LAYER);
     await compile(scene,camera);
     // A driver that rejects one of the surface shaders would leave the flight deck invisible: step back to simpler ones.
@@ -388,11 +409,12 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     picker.prepare(camera,width,height);
     call(surfaces,"update");draw();ready=true;restartClock();if(!settings.marksSeen)markers.showAll(WELCOME_MS);
     canvas.dataset.surfaces=surfaces?.info.shading||"none"; // for the browser smoke test
-    const now=performance.now();report(now);
+    report(0); // and again with the first picture of the frame loop
     loadState("ready","A320 駕駛艙載入完成 · 可點擊控制器，或開啟控制面板操作");
     // The rest arrives afterwards and never blocks the cockpit.
     void environment?.load(signal);
-    if(sharpen)void sharpenCockpit(sharpen,imageTextures(gltf));
+    const entries=picturesOf(gltf,pictures),onSharp=()=>textures.levels.add("inside",file,entries);
+    if(sharpen)void sharpenCockpit(sharpen,imageTextures(gltf),onSharp);else onSharp();
   }
 
   // --- benchmark ----------------------------------------------------------------------------------------------
@@ -424,7 +446,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     disposed=true;cancelAnimationFrame(raf);abort.abort();benchmark?.cancel();
     observer.disconnect();
     window.removeEventListener("resize",resize);
-    document.removeEventListener("visibilitychange",restartClock);
+    document.removeEventListener("visibilitychange",shown);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
     cameras.dispose();pointer.dispose();markers?.dispose();textures?.dispose();picker?.dispose();
@@ -439,7 +461,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       r.dispose();
     });
     // A retry builds a new renderer on the same canvas and context, which must start from default state.
-    if(!contextLost)renderer.resetState();
+    if(!gl.isContextLost())renderer.resetState();
     renderer.dispose();
   }
   return {

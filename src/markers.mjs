@@ -64,11 +64,16 @@ export function createMarkers({scene,layer,places,getState,getView,isStill,onCha
     for(const a of [position,diameter,chosen])a.needsUpdate=true;
     onChange();
   }
+  function hasMoved(){
+    const i=geometry.drawRange.count-1,p=places.centre(selected,getState()),{pose,size}=getView(); // the selected one is the last
+    return p.some((v,k)=>Math.fround(v)!==position.array[i*3+k])||
+      Math.fround(places.ring(selected,getState(),pose,size,ring).radius*2*radiansPerPixel(pose[6],size.height))!==diameter.array[i];
+  }
   return {
     get visible(){return points.visible;},
     select(id){if(id!==selected){selected=id;fill();}},
-    /** The state has changed: the selected control may have moved. */
-    refresh(){if(selected)fill();},
+    /** The state has changed, which it does all the time while something runs. A picture is due only if the selected control has moved. */
+    refresh(){if(selected&&(wanted||hasMoved()))fill();},
     /** Shows for so many milliseconds what can be operated. */
     showAll(ms){wanted=ms;until=0;fill();},
     /** Call before every frame. */

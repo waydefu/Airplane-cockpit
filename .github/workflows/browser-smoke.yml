@@ -79,7 +79,7 @@ jobs:
       fail-fast: false
       matrix:
         layout: [desktop, phone]
-        test: [browser-story, browser-outside, browser-chatter, browser-screens, browser-keep]
+        test: [browser-story, browser-outside, browser-chatter, browser-screens, browser-keep, browser-lean]
         include:
           - {layout: landscape, test: browser-hands}
           - {layout: phone, test: browser-hands}
