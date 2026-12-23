@@ -43,7 +43,7 @@ function paintDoor(p, m) {
   zh(open ? "有 " + open + " 個門未關" : "所有艙門已關閉", 100, 250, 16, open ? C.amber : C.green, "center");
   zh("逃生滑梯未模擬", 100, 276, 13, C.dim, "center");
 }
-/** Closed, moving or open: the page needs no more. */
+/** Closed, moving or open, the same for the gear: the pages need no more. */
 const doorState = value => value === 0 ? 0 : value === 1 ? 1 : .5;
 export const DOOR_PAGE = Object.freeze({fields: DOOR_IDS.map(id => [id, s => doorState(s.doors[id])]), paint: paintDoor});
 
@@ -68,9 +68,10 @@ function paintWheel(p, m) {
   spoilerRow(p, m, 84);
   text("SPD BRK", CENTRE, 106, 11, C.white, .5);
   const gear = (x, y) => {
-    line(C.green, 2.6, x - 30, y, x - 8, y); // doors closed
-    line(C.green, 2.6, x + 8, y, x + 30, y);
-    poly([x - 13, y + 14, x + 13, y + 14, x, y + 36], C.green); // down and locked
+    const doors = m.gear === .5 ? C.amber : C.green;
+    line(doors, 2.6, x - 30, y, x - 8, y); // closed, or open while the gear moves
+    line(doors, 2.6, x + 8, y, x + 30, y);
+    if (m.gear) poly([x - 13, y + 14, x + 13, y + 14, x, y + 36], m.gear === 1 ? C.green : C.red); // green: down and locked, red: moving
   };
   gear(CENTRE, 128);
   gear(130, 200);
@@ -87,11 +88,13 @@ function paintWheel(p, m) {
   if (m.parkingBrake) {
     box(CENTRE - 62, 348, 124, 26, C.green, 2.2);
     text("PARK BRK", CENTRE, 361, 14, C.green, .5);
-  } else zh("停留煞車已放開（有輪擋）", CENTRE, 361, 15, C.amber, "center");
+  } else zh(m.chocks ? "停留煞車已放開（有輪擋）" : "停留煞車已放開", CENTRE, 361, 15, m.chocks ? C.amber : C.green, "center");
   zh("煞車溫度 XX 未模擬", CENTRE, 408, 13, C.dim, "center");
 }
-export const WHEEL_PAGE = Object.freeze({fields: [...SPOILER_FIELDS, ["parkingBrake", s => !!s.parkingBrake]], paint: paintWheel});
+export const WHEEL_PAGE = Object.freeze({fields: [...SPOILER_FIELDS, ["parkingBrake", s => !!s.parkingBrake], ["chocks", s => !!s.departure.chocks],
+  ["gear", s => doorState(s.motion.gear)]], paint: paintWheel});
 
+const FULL_UP = 30, FULL_DOWN = 17; // degrees of the elevator, the ends of its scale
 function paintFlightControls(p, m) {
   const {line, text, poly, box, zh} = p;
   const flag = (x, y, colours) => [...colours].forEach((letter, i) => {
@@ -103,28 +106,33 @@ function paintFlightControls(p, m) {
   text("SPD BRK", CENTRE, 138, 10.5, C.white, .5);
   // A scale with a marker: 0 is level, 1 fully drooped.
   const surface = (x, y, side, name, droop, powered, colours) => {
-    const color = powered ? C.green : C.amber, at = y + droop * 44;
+    const color = powered ? C.green : C.amber, at = y + Math.max(-1, Math.min(1, droop)) * 44;
     line(C.white, 2.4, x, y - 44, x, y + 44);
     for (const dy of [-44, 0, 44]) line(C.white, 2.4, x, y + dy, x + side * 8, y + dy);
     poly([x + side * 4, at, x + side * 18, at - 8, x + side * 18, at + 8], null, color, 2.6);
     text(name, x - side * 40, y - 40, 11, C.white, .5);
     flag(x - side * 40 - 9, y - 18, colours);
   };
+  const raised = m.elevatorUp / (m.elevatorUp > 0 ? FULL_UP : FULL_DOWN);
   surface(66, 200, -1, "L AIL", m.aileron, m.G || m.B, "BG");
   surface(446, 200, 1, "R AIL", m.aileron, m.G || m.B, "GB");
-  surface(146, 330, -1, "L ELEV", m.elevator, m.G || m.B || m.Y, "BG");
-  surface(366, 330, 1, "R ELEV", m.elevator, m.G || m.B || m.Y, "YB");
+  surface(146, 330, -1, "L ELEV", m.elevator - raised, m.G || m.B || m.Y, "BG");
+  surface(366, 330, 1, "R ELEV", m.elevator - raised, m.G || m.B || m.Y, "YB");
   text("RUD", CENTRE, 262, 12, C.white, .5);
   flag(CENTRE - 19, 282, "GBY");
   line(C.white, 2.4, CENTRE - 46, 370, CENTRE + 46, 370);
   const rudder = m.G || m.B || m.Y ? C.green : C.amber;
-  poly([CENTRE - 8, 306, CENTRE + 8, 306, CENTRE + 5, 362, CENTRE - 5, 362], null, rudder, 2.6);
-  zh("操縱桿未實作，舵面只隨液壓下垂或回正", CENTRE, 412, 13, C.dim, "center");
+  const {c} = p;
+  c.save(); c.translate(CENTRE, 306); c.rotate(-m.rudder * Math.PI / 180);
+  poly([-8, 0, 8, 0, 5, 56, -5, 56], null, rudder, 2.6);
+  c.restore();
+  zh("操縱桿未實作：舵面隨液壓，起飛時由示範程式帶動", CENTRE, 412, 13, C.dim, "center");
 }
 export const FLIGHT_CONTROL_PAGE = Object.freeze({
   fields: [
     ...SPOILER_FIELDS, ["G", s => usablePressure(s, "green")], ["B", s => usablePressure(s, "blue")], ["Y", s => usablePressure(s, "yellow")],
-    ["aileron", s => Math.round(s.aileronDroop * 20) / 20], ["elevator", s => Math.round(s.elevatorDroop * 20) / 20]
+    ["aileron", s => Math.round(s.aileronDroop * 20) / 20], ["elevator", s => Math.round(s.elevatorDroop * 20) / 20],
+    ["elevatorUp", s => Math.round(s.airframe.elevator[0])], ["rudder", s => Math.round(s.airframe.rudder)]
   ],
   paint: paintFlightControls
 });

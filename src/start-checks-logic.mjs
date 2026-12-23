@@ -15,7 +15,8 @@ export const START_CHECKS = Object.freeze([
     fix: {service: "clearance", text: "請地勤確認引擎周圍淨空，等指揮員許可開車"}
   },
   {open: s => s.beacon ? "" : "防撞燈還沒打開", fix: {id: "BeaconLtSwtch", position: 1, text: "打開防撞燈，提醒地面人員引擎即將啟動"}},
-  {open: s => s.parkingBrake ? "" : "停留煞車已放開", fix: {id: "ParkBrk", position: 1, text: "先設定停留煞車，再啟動引擎"}}
+  // In the push-back the tractor holds the aircraft, with the parking brake released.
+  {open: s => s.parkingBrake || s.departure?.tug === "attached" ? "" : "停留煞車已放開", fix: {id: "ParkBrk", position: 1, text: "先設定停留煞車，再啟動引擎"}}
 ]);
 /** The first open point, or undefined. */
 export const openStartCheck = s => START_CHECKS.find(check => check.open(s));

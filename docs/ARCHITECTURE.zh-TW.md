@@ -7,8 +7,8 @@
 資料只往一個方向走：
 
 ```
-點擊 3D 控制器／面板按鈕
-        │  act(id, direction)                    src/app.mjs
+點擊或滑動 3D 控制器／面板按鈕
+        │  act(id, direction)、turn(id, steps)     src/app.mjs
         ▼
 控制器登記表的 operate(state) ──► 系統規則        src/controls-*.mjs、src/*-logic.mjs
         │  advance(state, seconds) 每 250 ms
@@ -37,7 +37,7 @@
 
 三條規則：
 
-1. 只有 `operate()`、`selectPosition()`、`adjustFcu()`、`requestService()`、`operateDoor()`、`operateTablet()`、`advance()` 可以改變狀態，而且都經過 `app.mjs` 的 `change()`。
+1. 只有 `operate()`、`selectPosition()`、`turnControl()`、`adjustFcu()`、`requestService()`、`operateDoor()`、`operateTablet()`、`advance()` 可以改變狀態，而且都經過 `app.mjs` 的 `change()`。
 2. 畫面、聲音和燈號只讀取狀態，不保存自己的一份。
 3. 選定的目標（例如 FCU 高度）和實際狀態分開存放，畫面不得把前者畫成後者。
 
@@ -78,13 +78,14 @@
 | --- | --- |
 | `app.mjs` | 啟動與串接；`change()` 是狀態變更的唯一入口 |
 | `sim.mjs` | 初始狀態、`operate`、`advance`、狀態摘要 |
-| `electrical-logic.mjs`、`apu-logic.mjs`、`bleed-logic.mjs`、`engine-logic.mjs` | 電力、APU、引氣、引擎的規則 |
+| `electrical-logic.mjs`、`bleed-logic.mjs`、`engine-logic.mjs` | 電力、引氣、引擎的規則 |
+| `apu-logic.mjs`、`apu-cycle-logic.mjs` | APU：按鍵、供電與文字；進氣門、啟動、冷卻與停轉隨時間的過程 |
 | `hydraulic-logic.mjs`、`flight-controls-logic.mjs`、`fuel-logic.mjs`、`doors-logic.mjs` | 液壓、襟翼與擾流板、燃油、艙門的規則 |
-| `inertial-logic.mjs` | 三組 ADIRS 旋鈕的位置，以及各位置提供哪些資料 |
+| `inertial-logic.mjs`、`inertial-cycle-logic.mjs` | 三組 ADIRS：旋鈕位置、文字、各組現在提供哪些資料；一組慣導隨時間的校準過程 |
 | `lighting-logic.mjs`、`exterior-lights-logic.mjs`、`fcu-logic.mjs` | 座艙燈光、外部燈光與雨刷、FCU 目標值的規則 |
 | `rates-logic.mjs` | 隨時間變化的共用算式 |
-| `timing-logic.mjs` | 真實時間表：每個飛機與地勤時間的數值、單位、可信度與來源代號；慣導對準的緯度算式。**尚未接到模擬器** |
-| `inertial-cycle-logic.mjs`、`apu-cycle-logic.mjs`、`system-timer-logic.mjs` | 依真實時間推進的慣導、APU、通電自檢與引擎暖機，含已完成比例與剩餘秒數。**尚未接到模擬器**，接上前模擬器仍用舊的短時間 |
+| `timing-logic.mjs` | 真實時間表：每個飛機與地勤時間的數值、單位、可信度與來源代號；慣導校準的緯度算式。模擬器只用了慣導、APU 與備用儀表的時間 |
+| `system-timer-logic.mjs` | 依真實時間推進的通電自檢與引擎暖機，含已完成比例與剩餘秒數。**尚未接到模擬器**，接上前模擬器仍用舊的短時間 |
 | `controls.mjs` | 控制器登記表與查詢函式 |
 | `controls-power.mjs`、`controls-engine.mjs`、`controls-hydraulic.mjs`、`controls-fuel.mjs` | 電力與引氣、引擎、液壓、燃油控制器的資料 |
 | `controls-flight.mjs`、`controls-lights.mjs`、`controls-exterior-lights.mjs`、`controls-ecam.mjs` | FCU 與手柄、座艙燈光、外部燈光、ECAM 按鍵的資料 |
@@ -95,10 +96,13 @@
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
 | `viewer.mjs`、`performance.mjs` | 渲染生命週期；畫質分級、幀率與幀率測試 |
 | `viewer-camera.mjs`、`viewer-light.mjs`、`viewer-surfaces.mjs`、`viewer-outside.mjs` | 機內與機外鏡頭、換視角的過程；座艙燈光；座艙材質的載入；機外視角的載入與切換 |
-| `look-logic.mjs`、`look.mjs` | 座艙內轉頭與縮放的計算；把滑鼠與手勢接上去 |
+| `look-logic.mjs`、`look.mjs` | 座艙內轉頭與縮放的計算；轉頭、縮放與滑行 |
+| `pointer.mjs`、`gesture-logic.mjs` | 3D 畫面上唯一的手指與滑鼠監聽；每根手指的用途（按、滑、看四周、縮放） |
+| `aim-logic.mjs`、`grip-logic.mjs` | 控制器在畫面上的位置、太擠時怎麼拉近、不在畫面內或被操作列擋住時怎麼轉頭；選取後滑動多少算一格 |
+| `grip-panel.mjs`、`markers.mjs` | 選取後的操作列、「退回」鍵與名牌；3D 裡的藍圈與可操作標示 |
 | `interaction.mjs` | 判斷點到哪個部件 |
 | `feedback-logic.mjs`、`feedback.mjs` | 控制器角度與燈號的計算；套用到 3D 模型 |
-| `displays-logic.mjs`、`displays.mjs` | 每個顯示器的內容與重畫條件，PFD、ND、MCDU；畫布與貼圖 |
+| `displays-logic.mjs`、`displays.mjs` | 每個顯示器的內容與重畫條件，PFD（含示範模式欄）、ND、MCDU，飛機移動時輪到哪一個重畫；畫布與貼圖 |
 | `displays-ewd-logic.mjs`、`displays-sd-logic.mjs` | 引擎與警告顯示；系統顯示的選頁與外框 |
 | `displays-sd-power-logic.mjs`、`displays-sd-engine-logic.mjs`、`displays-sd-aircraft-logic.mjs` | 系統顯示的各頁 |
 | `displays-pen-logic.mjs` | 顯示畫面共用的顏色、筆畫字、儀表、活門與泵 |
@@ -106,7 +110,7 @@
 | `screen-isis-logic.mjs`、`screen-clock-logic.mjs`、`screen-battery-logic.mjs`、`screen-unbuilt-logic.mjs` | 備用儀表；時鐘；電池電壓；尚未實作而只寫明「未實作」的窗 |
 | `standby-logic.mjs` | 備用儀表初始化的規則 |
 | `tablet-logic.mjs`、`tablet-kit-logic.mjs`、`tablet-rules-logic.mjs` | 平板的分頁登記表；版面與可點的範圍；開關與換頁的規則 |
-| `tablet-checklist-logic.mjs`、`tablet-ground-logic.mjs`、`tablet-about-logic.mjs` | 平板的檢查單、地勤、關於三頁 |
+| `tablet-checklist-logic.mjs`、`tablet-ground-logic.mjs`、`tablet-departure-logic.mjs`、`tablet-about-logic.mjs` | 平板的檢查單、地勤、離場、關於四頁 |
 | `glass-logic.mjs`、`glass.mjs`、`viewer-screens.mjs` | 薄面的幾何、圖片排列與點擊位置；合成一次繪製的薄面；把小窗與平板放進座艙 |
 | `panel-names-logic.mjs` | 主要顯示器與沒有功能的按鍵，點到時說什麼 |
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
@@ -137,9 +141,13 @@
 | `atc.mjs` | 塔台示範的腳本 |
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
 | `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
-| `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；拖車路線與速度上限（網頁尚未使用） |
-| `motion-logic.mjs`、`clock-logic.mjs`、`departure-logic.mjs` | 飛機實際的位置與動作；固定步長的時鐘；從停機位到起飛的階段表（網頁尚未使用） |
+| `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；後推與滑行的路線、速度上限（網頁尚未使用） |
+| `pavement-logic.mjs` | 跑道、滑行道 W、CC、N1、3 號停機坪與航廈前混凝土（範圍為示意）的鋪面：外形、標線、燈位、四周的斜坡。`BAKED_GROUND` 圓內由烘焙的地面圖負責（網頁尚未使用） |
+| `motion-logic.mjs`、`departure-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；這些階段給使用者看的文字（網頁尚未使用） |
+| `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 移動時的倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段（網頁尚未使用） |
+| `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組（網頁尚未使用） |
 | `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話（網頁尚未使用） |
+| `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱（顯示器只用最後一個，其餘網頁尚未使用） |
 
 ## 新增一個控制器
 
@@ -161,6 +169,7 @@
    | `lamps` | `{燈號部件: state => 是否亮起}` |
    | `active(state)`、`releasedBySystem(state)` | 按鍵是否按入；是否由系統自動彈出 |
    | `positions`、`position(state)`、`select(state, index)` | 有固定段位的控制器，包括只有開和關的。用 `multiPosition()` 或 `twoPosition()` 產生，並寫明 `kind`（種類）與 `stops`（每個位置在 3D 模型中的角度） |
+   | `grip` | 有這一欄的控制器在 3D 裡點一下只會選取，之後再滑動或用操作列調整；沒有的點一下就動作。`multiPosition()` 在三段以上自動產生，例如 ADIRS 與 X BLEED；兩段的點一下就切換，要先選取就寫 `selectFirst: true`，目前只有 ENG MASTER。亮度旋鈕的段位太多，改用 `steppedValue()` 顯示數值。格式見 `grip-logic.mjs`。只有 `motion.kind` 是 `switch` 或 `lever` 的沿著自己的方向滑，其餘都當旋鈕轉 |
    | `target`、`step`、`stepper` | 只用於選擇目標值的旋鈕 |
    | `parts` | 名稱不是「`id` 加短字尾」、但屬於它的部件 |
    | `unavailable` | 功能尚未實作；`help` 和訊息都必須寫明「尚未實作」 |
@@ -190,6 +199,22 @@
 - `tests/panel-shapes.test.mjs` 拿登記表和出貨的 3D 模型核對種類、方向與次序；新的 `kind` 必須同時有外形、觸覺回饋與說明。
 
 `cockpit.opt.json` 裡轉軸的順序就是登記表的順序，調整順序也需要重建模型。
+
+## 手指在 3D 畫面上做什麼
+
+規則只有三條，由 `gesture-logic.mjs` 保證，新功能不要另外監聽畫布：
+
+1. 按鈕與兩段開關放開時才動作；移動超過 10 px 就改成看四周。
+2. 有 `grip` 的控制器先選取，再從藍圈內滑動。
+3. 其他拖曳一律是看四周，按多久再拖都一樣。畫面還在動時按下的手指不會操作任何東西。
+
+瀏覽器在手指離開後還會送出一次 `click`，送給當時在手指下的東西。`pointer.mjs` 取消了畫布上的這一次點擊，否則剛出現的操作列會被同一下按到。
+
+點到不是控制器的部件時，`pointer.mjs` 先問 `on.part(name, x, y)`。由 `viewer.mjs` 的 `touchPart()` 回答：點在平板上回傳 `true`，表示平板自己處理了，連點兩下就算兩次，也不會標示、收起操作列或回正；其他部件回傳要說的話（例如小顯示窗的讀數），沒有就回傳空字串，之後和點空白處一樣。
+
+畫面會為了控制器自己轉頭，只轉不縮放，由 `aim-logic.mjs` 的 `clear()` 計算：選取時與手機轉向後，藍圈和手柄的整段行程要在畫面內，也不被操作列擋住（`keepClear()`）；從引導的「帶我去」或平板的檢查單過去時，目標要在面板旁邊露出來（`bringIn()`）。直拿的手機看不到那麼寬，少了這一步，部件會在畫面外。
+
+時間與距離的常數寫在 `gesture-logic.mjs`、`grip-logic.mjs`、`aim-logic.mjs`、`grip-panel.mjs` 和 `markers.mjs` 開頭。它們是設計判斷，還沒有真機資料，試用後在那裡調整。藍圈與標示平常不繪製，顯示時多一次繪製。
 
 ## 新增一個視角
 
@@ -231,6 +256,15 @@
 
 任何車輛到場或艙門打開，都會取消開車許可。這條規則在 `ground-logic.mjs`，新服務不必自己處理。
 
+## 飛機移動時的顯示器
+
+- PFD、ND、備用儀表只讀 `flightData(state)`，不讀 `state.motion`，也不讀場景的方位與標高；FCU 的選定值只畫成青色目標。停在 88 號停機位時航向約 187°；窗外場景要等接上飛機姿態才會轉到這個方向，在那之前仍朝約 155°，差 32°。
+- V 速度與推力等級來自 `shownPlan(state)`：滑行起飛前是 `plannedTakeoff()` 的計畫，之後是正在執行的 `motion.plan`。SRS 期間速度目標是洋紅色的 V2；爬升時沒有速度目標，並寫明示範不採用 FCU 的速度，因為程式不照它飛。
+- 畫面的方向（地平線、升降率、刻度、風向箭頭、舵面）由 `tests/displays-direction.test.mjs` 依實際畫出的位置檢查。
+- 模式欄只寫 `flightModes()` 給的字，並一定附上「示範模式，不是認證的自動飛行系統」。
+- 靜止時，改變的畫面全部立刻重畫。移動時由 `repaint(rows, state, now)` 決定，一格最多上傳一張：PFD 每秒最多 15 次、ND 10 次、E/WD 與小窗 5 次、其他 2 次；跟不上時大家一起變慢，不會有人輪不到。
+- 移動時要每一格呼叫 `displays.update(state, now, screens.rows)`，小窗與平板才會一起排隊；`viewer.mjs` 目前還是每 0.5 秒分開呼叫一次。
+
 ## 新增一種聲音
 
 在 `src/audio-samples.mjs` 登記。錄音放進 `SAMPLES`，並在 `scripts/build-audio.sh` 加上來源與剪輯方式；合成音放進 `SYNTHESISED`，波形寫在 `audio-synth.mjs`。何時多大聲寫在 `ambientLevels()` 或 `audioEvents()`，可用 Node 測試。`audio.mjs` 只負責播放，通常不必改。
@@ -269,27 +303,51 @@
 
 ## 真實時間的規則
 
-`timing-logic.mjs` 是唯一的時間表，`inertial-cycle-logic.mjs`、`apu-cycle-logic.mjs`、`system-timer-logic.mjs` 依它推進。這些模組已有測試，但還沒有接到網頁，所以也不會下載。目前網頁用的是舊的時間。接上時：
+`timing-logic.mjs` 是唯一的時間表，`inertial-cycle-logic.mjs`、`apu-cycle-logic.mjs`、`system-timer-logic.mjs` 依它推進。慣導與 APU 已經接到網頁；`system-timer-logic.mjs` 已有測試，但還沒有接上，那些時間網頁用的是舊的。
 
-1. `inertial-logic.mjs` 是網頁現在用的簡單規則（只看旋鈕，立即可用），`inertial-cycle-logic.mjs` 才有對準過程。接上後由後者提供資料，前者只留旋鈕位置與文字。`apu-logic.mjs` 與 `apu-cycle-logic.mjs` 也是同樣的關係。
+1. `inertial-cycle-logic.mjs` 管一組慣導隨時間的變化，`inertial-logic.mjs` 把三組接到旋鈕、電源與文字。`apu-cycle-logic.mjs` 與 `apu-logic.mjs` 也是這樣分工。
 2. 備用儀表已經用真實的 90 秒，寫在 `standby-logic.mjs` 的 `ISIS_INIT_SECONDS`，和 `TIMES.standbyTest` 相同；接上時改讀 `TIMES`，不可留兩份。
-3. 平板檢查單、逐步引導與起飛前的條件目前只看旋鈕在不在 NAV，要一起改成等對準完成。
+3. `s.ir` 是旋鈕，`s.inertial` 是三組慣導實際做到哪裡，只有 `inertial-logic.mjs` 寫它。`settleInertial()` 在每次操作之後都會讓慣導跟上旋鈕與電源，所以極短的斷電也不會漏掉。
+4. 畫面只問四個函式：`irAir()`（空速與高度，3 秒）、`irAttitude()`（30 秒）、`irHeading()`（300 秒）、`irNavigates()`（位置與地速，331 秒）。`irShown()` 把它們合成一個數字，左右兩側相同時共用一張貼圖。
+5. 平板檢查單與起飛前的條件要等校準完成；逐步引導只要求把旋鈕轉到 NAV，不等校準，否則使用者會卡住五分半。
+6. `s.apu` 是 APU 實際的狀態。`apuMaster`、`apuStarting`、`apuAvailable`、`apuSeconds`、`apuN`、`apuBleed` 只是同一件事的舊名稱，由 `apu-logic.mjs` 寫，別的地方只能讀；新的程式讀 `s.apu`。用過引氣後要冷卻，那段時間 `apuAvailable` 已經是否：不供電，也不供氣。
+7. 聲音依 `apuLater()` 排程，它問的是同一份規則，所以音高與畫面上的轉速一致。
+8. 儲存的航程讀回時用 `restoreInertial()` 與 `restoreApu()`：不可能的內容、或與旋鈕不符的，那一組慣導就重新校準，APU 則是關著。`motion`、`departure`、`airframe`、`groundSpoilers` 已在狀態裡，但還沒有東西會改變它們。
 
 ## 飛機移動的規則
 
-這些模組已有測試，但還沒有接到網頁：沒有任何頁面程式匯入它們，所以也不會下載。接上時：
+這些模組已有測試，但還沒有接到網頁。`sim.mjs` 只用它們寫出起始狀態，所以會下載，但飛機不會移動。接上時：
 
-1. 在狀態加入 `motion: initialMotion()` 與 `departure: initialDeparture()`。只有 `motion-logic.mjs` 可以寫 `state.motion`；FCU 的目標值不得進入它。
-2. 移動時由 `clock-logic.mjs` 的 `passFrame()` 推進時間：`motion` 步驟呼叫 `advanceMotion()`（回傳要喊的話），`system` 步驟呼叫 `advance()` 與 `advanceDeparture()`。寫法見 `tests/motion-kit.mjs`。同一時間不可再用原本每 250 ms 的計時。`timeStops()` 為真時（在空中結束）要暫停時鐘，否則引擎會繼續耗油；按「再起飛一次」或「回到停機位」後再放行。
-3. `state.motion` 的 `u`、`v` 是兩組主輪中間的位置，座標定義在 `airport-logic.mjs`；`NOTES` 的三句說明要顯示給使用者。
-4. 按下後推後，就不能再呼叫地勤車輛、接電源線或開門：先問 `standRefusal()`，有理由就停用並顯示理由。`onStand()` 不夠，因為等待許可與接拖車時它仍為真。規則本身也會把闖入的車輛請走，或讓拖車停下並由 `towStop()` 說明原因；`openNeeds()` 列出目前在等什麼。
-5. `engine-logic.mjs` 的慢車會把 EGT 拉回 520 °C；`engine-power-logic.mjs` 沒有計算慢車以上的 EGT，顯示起飛推力前要先補上。
-6. 路線表第一次使用時計算一次，請在按下按鈕前先呼叫 `towGoal()`。
-7. 後推時啟動引擎：由拖車固定飛機，停留煞車必須放開。`start-checks-logic.mjs` 的停留煞車那一項要改成 `s.parkingBrake || heldByTractor(s)`，否則引導會要使用者設定煞車，拖車就停住。
-8. 起飛示範中，停留煞車、減速板與襟翼手柄由示範程式操作（`HELD_CONTROLS`）。移動任何控制器前先問 `heldText()`，有文字就不移動並顯示它。規則每一步都會把這三項放回，所以畫面與動作不會不一致。ENG MASTER 不在其中：關掉它就是引擎失效。
-9. 收起落架、拖車接上與脫離的秒數讀 `timing-logic.mjs` 的 `TIMES`。其他真實時間接上時也一樣，不可留兩份。
-10. 慣導目前只看旋鈕在不在 NAV。`inertial-cycle-logic.mjs` 接上後，`departure-logic.mjs` 的 `irs` 要改成等對準完成；對準中移動飛機會重新開始對準。
+1. 狀態已有 `motion`、`departure`、`airframe` 與 `groundSpoilers`。只有 `motion-logic.mjs` 可以寫 `state.motion`；FCU 的目標值不得進入它。
+2. 時間只由 `runner.mjs` 推進，見下一節：`motion` 步驟呼叫 `advanceMotion()`（回傳要喊的話），`system` 步驟先呼叫 `advance()` 再呼叫 `advanceDeparture()`。測試用 `tests/motion-kit.mjs`。`timeStops()`（`departure-time-logic.mjs`）為真時（在空中結束）在步驟裡呼叫 `runner.pause()`，否則引擎會繼續耗油；按「再起飛一次」或「回到停機位」後呼叫 `resume()` 與 `jumped()`。
+3. `state.motion` 的 `u`、`v` 是兩組主輪中間的位置，座標定義在 `airport-logic.mjs`；`departure-texts.mjs` 的 `NOTES` 說明哪些是示意，要顯示給使用者。
+4. 按下後推後，就不能再呼叫地勤車輛、接電源線或開門：先問 `standRefusal()`，有理由就停用並顯示理由。`onStand()` 不夠，因為等待許可與接推機車時它仍為真。規則本身也會把闖入的車輛請走，或讓飛機停下並由 `stopReason()` 說明原因；`openNeeds()` 列出目前在等什麼。
+5. 滑行用飛機自己的推力：引擎先加速，推力超過重量的 4 % 才會動，煞車由規則操作。慢車以上的 EGT 由 `engine-logic.mjs` 依 N1 計算（示意）。
+6. 路線表第一次使用時計算一次，請在按下按鈕前先呼叫 `ourRoute()`。
+7. 後推時啟動引擎：由推機車固定飛機，停留煞車必須放開；`start-checks-logic.mjs` 已依 `s.departure.tug` 判斷。後推完成後，使用者設定停留煞車、兩具引擎都在運轉，推機車才脫離。
+8. 起飛示範中，停留煞車、減速板與襟翼手柄由示範程式操作，FCU 速度旋鈕也鎖住，因為程式不照它飛（`HELD_CONTROLS`）。移動任何控制器前先問 `departure-logic.mjs` 的 `heldText()`，有文字就不移動並顯示它。規則每一步都會把前三項放回，所以畫面與動作不會不一致。ENG MASTER 不在其中：關掉它就是引擎失效。
+   - 地面擾流板：動作只把 `s.groundSpoilers` 設為 1，`flight-controls-logic.mjs` 依液壓與供電移動面板；升力與阻力依面板的實際角度計算。
+9. 收起落架、推機車接上與脫離的秒數讀 `timing-logic.mjs` 的 `TIMES`。其他真實時間接上時也一樣，不可留兩份。
+10. 三組慣導校準完成才能離開停機位，起飛前再查一次；校準中移動飛機會重新開始校準。`advanceInertial()` 讀 `state.motion.groundSpeed`，沒有 `motion` 時當成停著。
 11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
+12. 到達跑道並且一切就緒後，10 秒自動起飛；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。
+    - 後推前要求的項目（自己的電力、慣導、防撞燈、FCU 高度高於 3,000 呎）在推機車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
+    - `openNeeds()` 的 `control` 永遠是下一個有用的動作，沒有就是只能等待。`stageText()` 在飛機停在路上時就是 `stopReason()`。
+13. 天氣改變時呼叫 `setWeather(s.departure, id)`，頁面開啟與恢復飛行後也要呼叫一次。起飛開始後，計畫不再改變。
+14. 其他車輛與飛機要避開 `ownReservation()` 占用的地面；`motion-logic.mjs` 不會避讓它們。
+15. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等推機車或等許可時保存的也一樣。
+
+## 時間與倍率的規則
+
+`runner.mjs` 整頁只有一個，也只有它可以讓時間前進。它不認識飛機的移動：步驟、限制與進行中的程序都由網頁交給它。這些模組已有測試，但還沒有接到網頁。
+
+1. 每個畫面一開始呼叫 `runner.frame(動畫影格的時間戳)`，計時器每 250 ms 呼叫 `runner.tick(performance.now())`。`needsFrames(s)` 為真時由畫面推進，否則由計時器推進；另一個呼叫不會讓時間前進，所以不會重複計算。
+2. 時鐘欠的是真實時間。在某一步裡改倍率，下一個 0.01 秒就生效。倍率只改變步數，不改變每一步，所以任何倍率的結果都相同。
+3. 移動時沒有畫面，飛機就停住，之後也不補。停著時最多補 120 秒，而且只用 ×1 補；補到飛機開始移動就停。
+4. 倍率取使用者的選擇與所有限制中最小的一個。停著時的限制在 `parkedLimits()`，移動時的由 `departure-time-logic.mjs` 提供，網頁用它的 `timeLimits()` 就包含兩者。只有 `isMoving(s)` 為真（飛機真的有速度）時，倍率才平順地變化；停著時一律立刻生效，即使 `needsFrames(s)` 已經為真，否則後推會以先前的高倍率開始。
+5. 新出現的狀況（`alertsOf()`）會立刻回到 ×1，使用者的選擇也變成 ×1；一直存在的狀況不會。新增狀況只在 `alerts-logic.mjs` 的表加一列。
+6. 「等到完成」需要的清單是 `[{id, text, left, share}]`：固定名稱、一句話、剩下幾秒、完成多少（0 到 1）；不知道就寫 `null`。在等使用者動作的程序不可列入，等待才會在那裡結束。
+7. 在座艙按下控制器或網頁被隱藏時，呼叫 `endWait(runner.time)`。更換整個狀態或把飛機放到別處之後，呼叫 `runner.jumped()`。`resume()` 與 `jumped()` 之後的第一次呼叫只記下時間，之前的都不補；所以停著的飛機在網頁被隱藏時不要 `pause()`，才會補到 120 秒。
 
 ## 重建素材
 
@@ -332,8 +390,9 @@ SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
+SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四周不誤觸、太擠先拉近、操作列、靜止時不重畫
 ```
 
-- `SMOKE_LAYOUT` 是 `desktop` 或 `phone`；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。
+- `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。
 - 瀏覽器測試在 CI 使用軟體繪圖，只能證明功能正確，**不能**代表手機幀率。
 - `tests/browser-kit.mjs` 會收集頁面錯誤、被拒絕的著色器、WebGL 錯誤與「載入失敗」的警告；任何一項都讓測試失敗。故意中斷下載的測試，要自己說明預期的那一筆。

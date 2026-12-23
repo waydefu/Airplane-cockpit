@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import {initialState,operate,advance,selectPosition,requestService} from "../src/sim.mjs";
 import {IDLE_N1,IDLE_N2,LIGHT_OFF_N2,advanceEngine,engineRunning,engineStarting,engineTurning,toggleEngineMaster,toggleManualStart} from "../src/engine-logic.mjs";
 import {busSources,hasAc} from "../src/electrical-logic.mjs";
-import {onGroundPower,press,run,withApuBleed,withBothEngines,withEngine2} from "./aircraft-kit.mjs";
+import {newApu} from "../src/apu-cycle-logic.mjs";
+import {giveApu,onGroundPower,press,run,withApuBleed,withBothEngines,withEngine2} from "./aircraft-kit.mjs";
 
 test("automatic start goes through starter, light-off and idle in about a minute",()=>{
   const s=withApuBleed();press(s,"eng_mode");
@@ -101,7 +102,7 @@ test("ENG MASTER right after a power failure ends a dry crank instead of leaving
   const s=withApuBleed();press(s,"eng_mode");
   toggleManualStart(s,1);run(s,5);assert.equal(s.engines[1].phase,"motoring");
   // Everything fails at once, before the clock ticks again.
-  s.batteries=[false,false];s.externalPower=false;s.apuMaster=s.apuAvailable=false;
+  s.batteries=[false,false];s.externalPower=false;giveApu(s,newApu());
   assert.match(toggleEngineMaster(s,1),/沒有供電/);
   assert.equal(s.engines[1].fault,"NO_POWER");assert.equal(engineStarting(s,1),false);
   assert.equal(s.engines[1].startValve,false);assert.equal(s.manualStarts[1],false);

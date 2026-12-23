@@ -2,20 +2,25 @@
 // Independent A320 ground interaction mock. Not for real aircraft operation.
 // Holds the one aircraft state and runs the rules on it. Rules live in the *-logic.mjs modules, controls in controls.mjs.
 import {hasAc, settleElectrical} from "./electrical-logic.mjs";
-import {advanceApu, apuSpoolingDown, apuStartPercent, settleApu} from "./apu-logic.mjs";
+import {parkedAirframe} from "./airframe-logic.mjs";
+import {advanceApu, apuChanging, apuCoolingLeft, apuSpoolingDown, apuStartPercent, initialApu, settleApu} from "./apu-logic.mjs";
 import {advanceBleed, bleedChanging} from "./bleed-logic.mjs";
+import {initialDeparture} from "./departure-logic.mjs";
 import {advanceDoors, doorsChanging, DOOR_IDS} from "./doors-logic.mjs";
 import {advanceEngine, engineChanging, engineRunning, engineStarting, engineTurning, newEngine} from "./engine-logic.mjs";
-import {settleFcu} from "./fcu-logic.mjs";
+import {fcuText, settleFcu} from "./fcu-logic.mjs";
 import {SPOILERS, advanceFlightControls, flightControlsChanging} from "./flight-controls-logic.mjs";
 import {advanceFuel} from "./fuel-logic.mjs";
 import {advanceGround, groundBusy, initialGround, requestDoor, requestService as callService} from "./ground-logic.mjs";
 import {advanceHydraulics, hydraulicsChanging} from "./hydraulic-logic.mjs";
-import {irReadout} from "./inertial-logic.mjs";
+import {advanceInertial, inertialChanging, initialInertial, irReadout, settleInertial} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
+import {initialMotion} from "./motion-logic.mjs";
 import {advanceStandby, initialStandby, isisStarting, settleStandby} from "./standby-logic.mjs";
 import {initialTablet, touchTablet} from "./tablet-rules-logic.mjs";
+import {countdown} from "./timing-logic.mjs";
 import {controlById} from "./controls.mjs";
+import {positionsOf, turnGrip} from "./grip-logic.mjs";
 
 export {hasAc, hasDc} from "./electrical-logic.mjs";
 export {apuSpoolingDown} from "./apu-logic.mjs";
@@ -32,8 +37,8 @@ export function initialState() {
   return {
     batteries: [false, false], externalConnected: true, externalPower: false,
     generators: [true, true], busTie: true, // button positions
-    apuMaster: false, apuStarting: false, apuAvailable: false, apuSeconds: 0, apuN: 0, // apuN: percent
-    apuGenerator: true, apuBleed: false,
+    ...initialApu(),                 // apu: the APU as it is; the other fields follow from it, see apu-logic.mjs
+    apuGenerator: true,              // button position
     engineMode: 0,                   // -1 CRANK, 0 NORM, 1 IGN/START
     engineMasters: [false, false], manualStarts: [false, false], // lever and button positions
     engines: [newEngine(), newEngine()], // actual engine state, see engine-logic.mjs; [0] is the left one
@@ -48,6 +53,7 @@ export function initialState() {
     flapLever: 0,                    // selected: index into FLAP_POSITIONS
     slats: 0, flaps: 0,              // actual: degrees
     speedBrakeLever: 0,              // selected, 0–1
+    groundSpoilers: 0,               // 1: the panels are wanted fully open to stop on the runway. Nothing asks for it yet
     spoilers: SPOILERS.map(() => 0), // actual: degrees for panels 1 to 5, the same on both wings
     aileronDroop: 1, elevatorDroop: 1, // 0–1: how far the surfaces hang without pressure
     fuel: {
@@ -57,7 +63,11 @@ export function initialState() {
       used: [0, 0]                   // kg burned by each engine
     },
     doors: allDoorsClosed(), doorTargets: allDoorsClosed(), // actual and wanted: 0 closed, 1 open
-    ir: [0, 0, 0],                   // selector positions: index into IR_POSITIONS, not alignment
+    ir: [0, 0, 0],                   // selector positions: index into IR_POSITIONS
+    inertial: initialInertial(),     // actual: what the three units have got to, see inertial-logic.mjs
+    motion: initialMotion(),         // actual: where the aircraft is and how it moves, see motion-logic.mjs
+    departure: initialDeparture(),   // the stage of the way out, see departure-logic.mjs. Nothing moves the aircraft yet
+    airframe: parkedAirframe(),      // actual: gear, wheels and rudders as seen outside; follows from motion, never saved
     beacon: false, seatbelts: false, parkingBrake: true, fd: [false, false],
     exteriorLights: {navLogo: 0, strobe: 0, wing: false, landing: [0, 0], nose: 0, turnoff: false}, // switch positions
     wipers: [0, 0],
@@ -80,6 +90,7 @@ function settle(s) {
   const told = join(settleElectrical(s), settleApu(s));
   settleFcu(s);
   settleStandby(s);
+  settleInertial(s);
   return told;
 }
 function finish(s, message) {
@@ -96,10 +107,12 @@ export function operate(s, id, direction = 1) {
 }
 /** Moves a control with several positions straight to one of them. */
 export function selectPosition(s, id, index) {
-  const control = controlById(id);
-  if (!control?.positions?.[index]) return "控制器 " + id + " 沒有這個位置";
-  return finish(s, control.select(s, index));
+  const set = positionsOf(controlById(id));
+  if (!set?.positions?.[index]) return "控制器 " + id + " 沒有這個位置";
+  return finish(s, set.position(s) === index ? "已在這個位置" : set.select(s, index));
 }
+/** Turns or slides a control by some steps and stops at its ends, see grip-logic.mjs. */
+export const turnControl = (s, id, steps) => finish(s, turnGrip(controlById(id).grip, s, steps));
 /** Calls a ground service or sends it away. */
 export const requestService = (s, id) => finish(s, callService(s, id));
 /** Opens or closes a door from outside. */
@@ -119,6 +132,7 @@ function step(s, seconds, tell) {
   tell(advanceGround(s, seconds));
   advanceFuel(s, seconds);
   advanceStandby(s, seconds);
+  tell(advanceInertial(s, seconds));
   tell(settle(s));
 }
 
@@ -135,13 +149,15 @@ export function advance(s, seconds) {
 
 /** True while anything changes by itself, so time has to be advanced. */
 export function needsTick(s) {
-  return s.apuStarting || apuSpoolingDown(s) || bleedChanging(s) || engineChanging(s, 0) || engineChanging(s, 1) ||
-    hydraulicsChanging(s) || flightControlsChanging(s) || doorsChanging(s) || groundBusy(s) || isisStarting(s);
+  return apuChanging(s) || bleedChanging(s) || engineChanging(s, 0) || engineChanging(s, 1) ||
+    hydraulicsChanging(s) || flightControlsChanging(s) || doorsChanging(s) || groundBusy(s) || isisStarting(s) || inertialChanging(s);
 }
 
 function apuReadout(s) {
   if (s.apuAvailable) return "AVAIL";
   if (s.apuStarting) return "START " + apuStartPercent(s) + "%";
+  const cooling = apuCoolingLeft(s);
+  if (cooling) return "冷卻 " + countdown(cooling);
   if (apuSpoolingDown(s)) return "STOPPING " + Math.round(s.apuN) + "%";
   return s.apuMaster ? "MASTER ON" : "OFF";
 }
@@ -161,7 +177,7 @@ export function readouts(s) {
     apu: apuReadout(s), engines: engineReadout(s),
     ir: irReadout(s),
     batteries: s.batteries.map(on => on ? "AUTO" : "OFF"),
-    speed: String(s.speed).padStart(3, "0"), heading: String(s.heading).padStart(3, "0"), altitude: String(s.altitude).padStart(5, "0"),
+    speed: fcuText(s, "speed"), heading: fcuText(s, "heading"), altitude: fcuText(s, "altitude"),
     dome: DOME_POSITIONS[s.dome], annunciator: ANNUNCIATOR_POSITIONS[s.annunciator]
   };
 }

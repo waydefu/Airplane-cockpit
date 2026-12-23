@@ -2,13 +2,14 @@
 // The tablets: they run without the aircraft, tick only what is so, and any page can be missing.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {initialState,operate,operateTablet,requestService,selectPosition} from "../src/sim.mjs";
+import {advance,initialState,operate,operateTablet,requestService,selectPosition} from "../src/sim.mjs";
 import {controlById} from "../src/controls.mjs";
 import {views,writePose,POSE_SIZE} from "../src/views.mjs";
 import {NOTE,NOTE_ROOM,ROWS} from "../src/tablet-kit-logic.mjs";
 import {TABLETS_ON} from "../src/tablet-rules-logic.mjs";
 import {PAGES,TABLET,TABLETS,paintTabletView,tabletView,touchTabletView} from "../src/tablet-logic.mjs";
 import {paneNormal} from "../src/glass-logic.mjs";
+import {plannedTakeoff} from "../src/departure-logic.mjs";
 import {press,run,onGroundPower,withBothEngines} from "./aircraft-kit.mjs";
 
 const scene={timeText:"06:30",localText:"14:30"};
@@ -27,9 +28,9 @@ test("asleep it shows the time and how to wake it, whatever the aircraft does",(
 });
 test("every place that can be touched leads where it says",()=>{
   const s=awake();let view=tabletView(s);
-  assert.deepEqual(view.tabs.map(t=>t.title),["檢查單","地勤","關於"]);
+  assert.deepEqual(view.tabs.map(t=>t.title),["檢查單","地勤","離場","關於"]);
   for(const [i,tab] of view.tabs.entries()){
-    const touch=at(tabletView(s),i*216+100,50);assert.equal(touch.page,tab.id);assert.match(operateTablet(s,touch),new RegExp(tab.title));
+    const touch=at(tabletView(s),i*186+93,50);assert.equal(touch.page,tab.id);assert.match(operateTablet(s,touch),new RegExp(tab.title));
     assert.equal(tabletView(s).tabs[i].current,true);
   }
   operateTablet(s,at(tabletView(s),100,50));
@@ -39,7 +40,7 @@ test("every place that can be touched leads where it says",()=>{
   operateTablet(s,at(tabletView(s),980,50));assert.equal(tabletView(s).on,false);
 });
 test("rows are large enough for a finger and lead to controls that exist",()=>{
-  for(const s of [awake(),awake(onGroundPower()),awake(withBothEngines())])for(const page of PAGES)for(let part=0;part<page.parts.length;part++){
+  for(const s of [awake(),awake(onGroundPower()),awake(withBothEngines()),awake({...withBothEngines(),flapLever:1})])for(const page of PAGES)for(let part=0;part<page.parts.length;part++){
     const view=show(s,page.id,part),wide=t=>[...t].reduce((n,ch)=>n+(ch.charCodeAt(0)>0x2e80?1:.56),0);
     assert.ok(wide(view.note)*NOTE<=NOTE_ROOM&&wide(view.title)*40<=NOTE_ROOM,"between the arrows: "+view.note);
     assert.ok(view.rows.length>0&&view.rows.length<=ROWS,page.id+" "+part);
@@ -57,17 +58,22 @@ test("the checklist ticks what is so, and takes a tick back",()=>{
   const s=awake();
   assert.deepEqual(ticks(s,0),{"電池 1、2":false,"備用儀表":false,"交流電":false,"慣性系統":false,"停留煞車":true});
   press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb");assert.equal(ticks(s,0)["慣性系統"],false,"selectors without power are not a working system");
-  press(s,"BatteryBtn1","BatteryBtn2","ExtPwrBtn");run(s,91);
+  press(s,"BatteryBtn1","BatteryBtn2","ExtPwrBtn");run(s,330);assert.equal(ticks(s,0)["慣性系統"],false,"still aligning");run(s,1);
   assert.deepEqual(Object.values(ticks(s,0)),[true,true,true,true,true]);
   press(s,"ExtPwrBtn","BatteryBtn2");
-  assert.deepEqual(ticks(s,0),{"電池 1、2":false,"備用儀表":true,"交流電":false,"慣性系統":false,"停留煞車":true});
+  assert.deepEqual(ticks(s,0),{"電池 1、2":false,"備用儀表":true,"交流電":false,"慣性系統":true,"停留煞車":true},"one battery keeps the units aligned");
+  press(s,"BatteryBtn1");assert.equal(ticks(s,0)["慣性系統"],false);press(s,"BatteryBtn1");assert.equal(ticks(s,0)["慣性系統"],false,"they begin again");
 });
 test("the inertial row counts NAV only and leads to the selector that is missing",()=>{
   const s=awake(),row=()=>show(s,"checklist",0).rows.find(r=>r.label==="慣性系統"),state=()=>[row().value,row().done,row().go.id];
   press(s,"BatteryBtn1","BatteryBtn2","ExtPwrBtn");assert.deepEqual(state(),["0／3 在 NAV",false,"IR1ModeKnb"]);
   selectPosition(s,"IR1ModeKnb",1);selectPosition(s,"IR2ModeKnb",2);selectPosition(s,"IR3ModeKnb",1);
   assert.deepEqual(state(),["2／3 在 NAV",false,"IR2ModeKnb"],"ATT gives no navigation");
-  selectPosition(s,"IR2ModeKnb",1);assert.deepEqual(state(),["3／3 在 NAV",true,"IR1ModeKnb"]);
+  selectPosition(s,"IR2ModeKnb",1);const texts=[];
+  for(let t=0;t<331;t+=.25){assert.deepEqual([row().done,row().go.id],[false,"IR1ModeKnb"]);if(texts.at(-1)!==row().value)texts.push(row().value);advance(s,.25);}
+  assert.deepEqual(texts,[...[6,5,4,3,2].map(n=>"校準中，約 "+n+" 分鐘"),...[60,50,40,30,20,10].map(n=>"校準中，約 "+n+" 秒")],"the tablet is painted eleven times, not 331");
+  assert.deepEqual(state(),["3／3 已校準",true,"IR1ModeKnb"]);
+  press(s,"BatteryBtn1","BatteryBtn2","ExtPwrBtn");assert.deepEqual(state(),["等待供電",false,"IR1ModeKnb"]);
 });
 test("nothing after the start is ticked before the engines run",()=>{
   const s=awake(onGroundPower());assert.ok(!Object.values(ticks(s,2)).some(Boolean));
@@ -90,6 +96,19 @@ test("the ground page tells what the crew is doing now",()=>{
   run(s,60);assert.equal(value(0,"燃油"),"11.0 公噸（示意）");
   requestService(s,"stairs");run(s,25);assert.equal(value(1,"左前登機門"),"已開啟");assert.equal(value(0,"艙門"),"1 個未關");
 });
+test("the departure page shows the plan that is flown, says 示意, and does not invent one",()=>{
+  const s=awake(withBothEngines()),rows=()=>Object.fromEntries(show(s,"departure",0).rows.map(r=>[r.label,r.value]));
+  assert.match(tabletView(s).note,/檢查單/);assert.deepEqual([rows()["V1／VR／V2"],rows()["計畫"]],["XX",plannedTakeoff(s).refusal]);
+  assert.match(tabletView(s).note,/計畫值，示意：不是性能計算/);assert.equal(tabletView(s).rows[0].go.id,"FlapsLever");
+  selectPosition(s,"FlapsLever",1);const {plan}=plannedTakeoff(s);
+  assert.equal(rows()["V1／VR／V2"],[plan.v1,plan.vr,plan.v2].join("／")+" 節");assert.match(rows()["目前重量"],/^6\d\.\d 公噸（示意）$/);assert.match(rows()["襟翼、推力"],/1\+F，FLX/);
+  const {kg}=s.fuel;s.fuel.kg=[400,0,400];assert.match(rows()["計畫"],/燃油/);assert.equal(tabletView(s).rows[0].go,undefined,"the flap lever is right already");s.fuel.kg=kg;
+  // The weather alone changes the plan as well.
+  s.departure.conditions={wet:true,ceiling:450};const wet=plannedTakeoff(s).plan;assert.ok(wet.v1<plan.v1);assert.equal(rows()["V1／VR／V2"],[wet.v1,wet.vr,wet.v2].join("／")+" 節");assert.match(rows()["跑道 10"],/^濕/);
+  s.departure.conditions={wet:false,ceiling:null};assert.match(rows()["跑道 10"],/^乾/);
+  s.departure.conditions={wet:true,ceiling:null};assert.match(rows()["跑道 10"],/^濕/,"also when only the runway gets wet");s.departure.conditions={wet:false,ceiling:null};
+  s.motion.plan=plan;selectPosition(s,"FlapsLever",3);assert.match(rows()["計畫"],/已固定/);assert.equal(rows()["V1／VR／V2"],[plan.v1,plan.vr,plan.v2].join("／")+" 節");
+});
 test("a page can be left out, and the tablet still works without any",()=>{
   const s=awake();
   for(const page of PAGES){
@@ -107,7 +126,7 @@ test("a page that fails says so, and every other touch goes on working",()=>{
     assert.ok(words(view).includes("這一頁無法顯示"));assert.equal(at(view,500,270),null);
     operateTablet(s,at(view,960,160));assert.equal(look().part,1,"its parts can still be turned");
     told.length=0;
-    operateTablet(s,at(look(),530,58));assert.ok(words(look()).some(w=>w.includes("不是 Airbus")));
+    operateTablet(s,at(look(),650,58));assert.ok(words(look()).some(w=>w.includes("不是 Airbus")));
     operateTablet(s,at(look(),100,58));told.length=0;assert.equal(look().rows.length,ROWS);assert.deepEqual(told,[],"the checklist is well");
     operateTablet(s,at(look(),320,58));operateTablet(s,at(look(),950,58));assert.equal(look().on,false);
   }

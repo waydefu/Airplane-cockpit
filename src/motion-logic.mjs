@@ -2,21 +2,23 @@
 // Where the aircraft really is and how it moves: from the stand to the runway and into the climb. Pure rules.
 // This module is the only one that writes state.motion, in steps of MOTION_STEP of clock-logic.mjs. Nothing selected on the
 // FCU ever gets in here. Everything is plain data, so a saved state goes on exactly where it was.
-import {REPORTED, airAt, indicated, KNOT} from "./air-logic.mjs";
+import {GRAVITY, REPORTED, airAt, indicated, KNOT} from "./air-logic.mjs";
 import {parkedAt} from "./aircraft-size-logic.mjs";
 import {OUR_STAND, trueBearing} from "./airport-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
-import {advancePower, engineThrust, n1For} from "./engine-power-logic.mjs";
-import {selectFlaps, selectSpeedBrake} from "./flight-controls-logic.mjs";
-import {advanceFlight} from "./flight-logic.mjs";
+import {RATED_THRUST, advancePower, engineThrust, n1For} from "./engine-power-logic.mjs";
+import {selectFlaps, selectSpeedBrake, spoilersOut} from "./flight-controls-logic.mjs";
+import {BRAKING, ROLLING, advanceFlight} from "./flight-logic.mjs";
 import {approach, moveTowards} from "./rates-logic.mjs";
-import {HELD_CONTROLS, TAKEOFF_PHASES, callsBetween, fly, heard, nextPhase} from "./takeoff-program-logic.mjs";
+import {TAKEOFF_PHASES, callsBetween, fly, heard, nextPhase} from "./takeoff-program-logic.mjs";
 import {aircraftMass} from "./takeoff-speeds-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
-import {TOW_SPEEDS, buildRoute, poseAt, speedLimitAt, speedLimits} from "./tow-route-logic.mjs";
+import {TAXI_SPEEDS, TOW_SPEEDS, ourRoute, poseAt, speedLimitAt} from "./tow-route-logic.mjs";
+
+const BREAK_AWAY = .04;        // of the weight: resistance until the wheels turn. Airbus, Aircraft Characteristics 5-8-0, for a tow
 
 export const initialMotion = () => ({
-  phase: "parked",             // parked, pushback, towing, standing (on the way, not moving), then TAKEOFF_PHASES
+  phase: "parked",             // parked, pushback, taxiing, standing (on the way, not moving), then TAKEOFF_PHASES
   ...parkedAt(OUR_STAND),      // u, v: point on the ground midway between the main wheels; heading: runs on beyond a full turn
   groundSpeed: 0,              // m/s, never negative; while being pushed the aircraft moves backwards
   airspeed: 0,                 // true, m/s
@@ -26,63 +28,81 @@ export const initialMotion = () => ({
   noseWheel: 0,                // rad, positive to the right
   gear: 1, brakes: 0,          // actual: 1 is down, 1 is full braking
   thrust: [0, 0],              // actual, N
-  way: 0, goal: 0,             // metres along the tow route: where the aircraft is, and how far it may go
-  halted: false,               // the tractor was asked to stop
+  way: 0, goal: 0,             // metres along the route: where the aircraft is, and how far it may go
+  halted: false,               // it has to stop on the way, and may not go on yet
   thrustSet: false, plan: null, // take-off: the wanted thrust was reached; see takeoffPlan()
-  seconds: 0, flapLever: 0     // take-off: since the roll began; what the demonstration has selected
+  seconds: 0, flapLever: 0,    // take-off: since the roll began; what the demonstration has selected
+  liftOff: null                // take-off: `seconds` when the wheels left the ground, null before
 });
 
-let built = null; // always the same, so it is no part of the state
-const theRoute = () => {
-  if (!built) {
-    const route = buildRoute();
-    built = {route, limits: speedLimits(route)};
-  }
-  return built;
-};
-/** The places where the tractor stops, as metres along the route: end of the push-back, holding position, line-up. */
-export function towGoal(name) {
-  const {pushEnd, hold, end} = theRoute().route;
-  return {pushEnd, hold, lineUp: end}[name];
+/** The places where the aircraft stops, as metres along the route: end of the push-back, holding position, line-up. */
+export function routeGoal(name) {
+  const {pushEnd, hold, end} = ourRoute().route;
+  return {stand: 0, pushEnd, hold, lineUp: end}[name];
 }
 export const onStand = s => s.motion.phase === "parked";
-export const underTow = s => s.motion.phase === "pushback" || s.motion.phase === "towing";
 export const inTakeoff = s => TAKEOFF_PHASES.includes(s.motion.phase);
-export const arrivedAt = (s, name) => s.motion.way === towGoal(name) && !inTakeoff(s);
+export const arrivedAt = (s, name) => s.motion.way === routeGoal(name) && !inTakeoff(s);
 /** Degrees true. */
 export const headingTrue = m => trueBearing(m.heading);
 
-/** Lets the tractor go on to one of the goals. It never passes a goal by itself. */
-export function towTo(s, name) {
+/** Lets the aircraft go on to one of the goals: pushed as far as "pushEnd", from there on its own engines. */
+export function driveTo(s, name) {
   const m = s.motion;
   if (inTakeoff(s)) return false;
-  m.goal = Math.max(m.goal, towGoal(name));
+  m.goal = Math.max(m.goal, routeGoal(name));
   m.halted = false;
   return true;
 }
-/** Asks the tractor to stop smoothly, or to go on. */
-export const haltTow = (s, halted) => {s.motion.halted = halted;};
+/** Asks for a smooth stop, or to go on. */
+export const haltAircraft = (s, halted) => {s.motion.halted = halted;};
 
-/** Puts the aircraft where the tow ends, standing on the runway: for another take-off. */
-export function placeOnRunway(s) {
-  const end = towGoal("lineUp");
-  s.motion = poseAt(theRoute().route, end, {...initialMotion(), phase: "standing", way: end, goal: end});
+/** The motion of an aircraft that stands `way` metres along the route and may go on to `goal`. */
+export function standingAt(way, goal) {
+  const m = {...initialMotion(), phase: "standing", way, goal};
+  if (way > 0 || goal > 0) return poseAt(ourRoute().route, way, m);
+  return initialMotion();
 }
+/** Puts the aircraft where the way ends, standing on the runway: for another take-off. */
+export const placeOnRunway = s => {s.motion = standingAt(routeGoal("lineUp"), routeGoal("lineUp"));};
 
-function towStep(s, seconds) {
-  const m = s.motion, {route, limits} = theRoute(), before = m.groundSpeed, {accelerate, brake} = TOW_SPEEDS;
-  const allowed = Math.min(speedLimitAt(route, limits, m.way), Math.sqrt(2 * brake * (m.goal - m.way)));
-  m.groundSpeed = m.halted ? Math.max(0, before - brake * seconds) : Math.min(allowed, before + accelerate * seconds);
-  m.way += m.groundSpeed * seconds;
+/** The speed that this place allows; it is always possible to stop at the goal. */
+function allowedSpeed(m, brake) {
+  const {route, limits} = ourRoute();
+  return Math.min(speedLimitAt(route, limits, m.way), Math.sqrt(2 * brake * (m.goal - m.way)));
+}
+function rollOn(m, speed, phase, seconds) {
+  const before = m.groundSpeed, direction = phase === "pushback" ? -1 : 1;
+  m.way += speed * seconds;
   if (m.goal - m.way < .002) {
     m.way = m.goal;
-    m.groundSpeed = 0;
+    speed = 0;
   }
-  const backwards = m.way < route.pushEnd || m.way === route.pushEnd && m.phase === "pushback";
-  m.phase = m.groundSpeed === 0 ? "standing" : backwards ? "pushback" : "towing";
-  m.accel = m.groundSpeed === 0 ? 0 : (m.groundSpeed - before) / seconds * (backwards ? -1 : 1);
-  m.airspeed = Math.max(0, m.groundSpeed * (backwards ? -1 : 1) + REPORTED.headwind * Math.cos(m.heading));
-  poseAt(route, m.way, m);
+  m.groundSpeed = speed;
+  m.phase = speed === 0 ? "standing" : phase;
+  m.accel = speed === 0 ? 0 : (speed - before) / seconds * direction;
+  m.airspeed = Math.max(0, speed * direction + REPORTED.headwind * Math.cos(m.heading));
+  poseAt(ourRoute().route, m.way, m);
+}
+function pushStep(m, seconds) {
+  const {accelerate, brake} = TOW_SPEEDS;
+  rollOn(m, m.halted ? Math.max(0, m.groundSpeed - brake * seconds) : Math.min(allowedSpeed(m, brake), m.groundSpeed + accelerate * seconds), "pushback", seconds);
+}
+/** On its own engines: they have to speed up first, and only what they really push moves the aircraft. */
+function taxiStep(s, seconds) {
+  const m = s.motion, {accelerate, brake} = TAXI_SPEEDS, mass = aircraftMass(s), before = m.groundSpeed;
+  const going = m.way < m.goal && !m.halted, allowed = going ? allowedSpeed(m, brake) : 0;
+  const push = m.thrust[0] + m.thrust[1], rolling = ROLLING * GRAVITY * mass;
+  // Close to the wanted speed the thrust fades, so the engines do not hunt; idle alone keeps the aircraft rolling.
+  const wanted = !going ? 0 : before === 0 ? accelerate : Math.max(0, Math.min(accelerate, allowed - before));
+  for (const i of [0, 1]) advancePower(s, i, wanted ? (mass * wanted + rolling) / 2 / RATED_THRUST : 0, seconds);
+  if (before === 0 && (!going || push < BREAK_AWAY * GRAVITY * mass)) {
+    m.brakes = going ? 0 : 1;
+    return;
+  }
+  const free = (push - rolling) / mass;      // m/s² with the brakes off
+  rollOn(m, Math.max(0, before - brake * seconds, Math.min(allowed, before + Math.min(accelerate, free) * seconds)), "taxiing", seconds);
+  m.brakes = m.groundSpeed === 0 ? 1 : Math.max(0, Math.min(1, (free - m.accel) / BRAKING));
 }
 
 const enginesRunning = s => [0, 1].filter(i => engineRunning(s, i)).length;
@@ -90,13 +110,15 @@ const enginesRunning = s => [0, 1].filter(i => engineRunning(s, i)).length;
 const bodyOf = (s, air) => ({
   enginesRunning: enginesRunning(s),
   mass: aircraftMass(s), slats: s.slats, flaps: s.flaps, thrust: s.motion.thrust[0] + s.motion.thrust[1],
-  air, headwind: s.motion.plan.weather.headwind, wet: s.motion.plan.wet
+  spoilers: spoilersOut(s), air, headwind: s.motion.plan.weather.headwind, wet: s.motion.plan.wet
 });
 
 /** Begins the take-off roll with a plan of takeoffPlan(). Whether it is allowed is the business of departure-logic.mjs. */
 export function beginTakeoff(s, plan) {
   if (!arrivedAt(s, "lineUp") || s.motion.groundSpeed) return false;
-  Object.assign(s.motion, {phase: "roll", plan, seconds: 0, flapLever: plan.flaps, thrustSet: false, noseWheel: 0, brakes: 0, airspeed: plan.weather.headwind});
+  Object.assign(s.motion, {
+    phase: "roll", plan, seconds: 0, liftOff: null, flapLever: plan.flaps, thrustSet: false, noseWheel: 0, brakes: 0, airspeed: plan.weather.headwind
+  });
   return true;
 }
 /** Gives the take-off up. Only before V1: later there is not enough runway left. */
@@ -115,9 +137,6 @@ function whenEngineStops(s, speed) {
   return running && speed >= m.plan.v1 ? "" : "stopping";
 }
 
-const stillHeld = m => TAKEOFF_PHASES.includes(m.phase) && m.phase !== "stopped";
-/** "" or why the user cannot move this control now. The interface asks here before it lets anybody move one. */
-export const heldText = (s, id) => stillHeld(s.motion) && HELD_CONTROLS.includes(id) ? "自動示範操作中，現在不能移動" : "";
 /** Puts the held controls where the demonstration has them, so that the displays never show what the motion does not do. */
 function holdControls(s) {
   s.parkingBrake = false;
@@ -135,11 +154,13 @@ function takeoffStep(s, air, seconds) {
   m.thrustSet ||= m.phase === "roll" && n1 >= n1For(plan.thrust) - .5;
   if (controls.flapLever !== m.flapLever) selectFlaps(s, m.flapLever = controls.flapLever);
   m.seconds += seconds;
+  if (controls.spoilers) s.groundSpoilers = 1; // only asked for: flight-controls-logic.mjs moves the panels
   m.gear = moveTowards(m.gear, controls.gearDown ? 1 : 0, seconds / TIMES.gearRetract.value);
-  // The pilots keep to the centre line; what the tow left over is a matter of centimetres.
+  // The pilots keep to the centre line; what the way there left over is a matter of centimetres.
   m.heading = approach(m.heading, 2 * Math.PI, seconds, 3, 1e-6);
   m.v = approach(m.v, 0, seconds, 5, 1e-4);
   advanceFlight(m, body, controls, seconds);
+  if (m.liftOff === null && m.height > 0) m.liftOff = m.seconds;
   m.phase = nextPhase(m, air);
   return callsBetween(before, heard(m, air, enginesRunning(s)), plan);
 }
@@ -155,6 +176,7 @@ export function advanceMotion(s, seconds) {
     return [];
   }
   if (takeoff) return takeoffStep(s, air, seconds);
-  if (m.way < m.goal && !(m.halted && m.groundSpeed === 0)) towStep(s, seconds);
+  if (m.goal > routeGoal("pushEnd")) taxiStep(s, seconds);
+  else if (m.way < m.goal && !(m.halted && m.groundSpeed === 0)) pushStep(m, seconds);
   return [];
 }

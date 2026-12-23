@@ -5,7 +5,7 @@ import {initialState,operate,operateDoor,requestService,selectPosition} from "..
 import {controlById} from "../src/controls.mjs";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {serviceById} from "../src/ground-services.mjs";
-import {STEPS,nextStep} from "../src/guide.mjs";
+import {STEPS,closingText,nextStep} from "../src/guide.mjs";
 import {clearToStart,follow,onGroundPower,press,run,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
 
 /** The state in front of ENG MASTER 2, with everything before it done. */
@@ -73,4 +73,15 @@ test("the guide ends, and a cold aircraft begins at the first step",()=>{
   assert.equal(nextStep(initialState()).index,0);assert.equal(nextStep(onGroundPower()).id,"IR1ModeKnb");
   const s=withBothEngines();press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS,"BeaconLtSwtch");
   assert.equal(nextStep(s).id,"FlapsLever");operate(s,"FlapsLever");assert.equal(nextStep(s),null);
+  assert.match(closingText(s),/^逐步引導完成。慣性系統還要校準 5:31。/);run(s,331);assert.match(closingText(s),/^逐步引導完成。可以/);
+});
+test("the alignment holds nobody up: the next step can be done at once, and none waits for it",()=>{
+  const s=onGroundPower();
+  for(const id of ["IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","APUMasterBtn","APUStartBtn"]){
+    const step=nextStep(s);assert.deepEqual([step.id,step.waiting],[id,false]);assert.doesNotMatch(follow(s,step),/尚未|不能|拒絕/);
+  }
+  assert.ok(s.inertial.every(unit=>unit.elapsed===0),"not a second has passed");
+  // From here the guide only ever waits for the APU, the crew and the engines.
+  for(let i=0;i<4000&&nextStep(s);i++){const step=nextStep(s);if(step.waiting){assert.doesNotMatch(step.text,/慣性/);run(s,.25);}else follow(s,step);}
+  assert.equal(nextStep(s),null);
 });

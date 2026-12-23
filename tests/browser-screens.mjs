@@ -8,7 +8,7 @@ import {SCREENS} from "../src/screens-logic.mjs";
 import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
 import {PIECES,ROLES,heading,weakness} from "../src/chatter-scripts.mjs";
 import {SCENARIOS,ROLES as SPEAKERS} from "../src/atc.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,text,view} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,tapTwice,text,view} from "./browser-kit.mjs";
 
 const CAMERA_MOVE_MS=420,MAX_DRAWS={desktop:55,phone:45}; // all passes at the cheapest level; 52 and 42 when this was written
 const countDraws=page=>page.addInitScript(()=>{
@@ -25,7 +25,7 @@ const deckPoint=(page,id,point)=>page.evaluate(async({id,point})=>{
   const x=rect.left+(at.x+1)*rect.width/2-(side?dock.width/2:0),y=rect.top+(1-at.y)*rect.height/2-(side?0:dock.height/2);
   return {x,y,hit:document.elementFromPoint(x,y)?.id};
 },{id,point});
-const [LEFT,RIGHT]=TABLETS.map(t=>t.corners),SENTENCES=["把 1 號慣性系統轉到 NAV","接通 APU 引氣，提供啟動引擎的壓縮空氣","兩具引擎都穩定了，把 ENG MODE 轉回 NORM"];
+const [LEFT,RIGHT]=TABLETS.map(t=>t.corners),SENTENCES=["把 1 號慣性系統轉到 NAV，開始校準","把 3 號慣性系統轉到 NAV，校準時先做別的","接通 APU 引氣，提供啟動引擎的壓縮空氣","兩具引擎都穩定了，把 ENG MODE 轉回 NORM"];
 /** All that can be said, as the subtitle shows it. */
 const SPOKEN=[...PIECES.map(p=>({tag:heading(p),lines:p.lines,who:l=>ROLES[l.role].label,weak:l=>weakness(p,l)})),...SCENARIOS.map(s=>({tag:"",lines:s.lines,who:l=>SPEAKERS[l.role].label,weak:()=>""}))]
   .flatMap(p=>p.lines.flatMap(l=>l.cues.map(cue=>[p.tag,p.who(l),p.weak(l),cue.zh,cue.en])));
@@ -36,7 +36,7 @@ const SPOKEN=[...PIECES.map(p=>({tag:heading(p),lines:p.lines,who:l=>ROLES[l.rol
 async function expectClear(page,id,corners){
   const places=[];
   for(let row=0;row<5;row++)for(const x of [50,280,512,740,985])places.push([x,218+row*110+55]);
-  for(const x of [108,324,540,950])places.push([x,55]);places.push([70,164],[512,164],[954,164]);
+  for(const x of [93,279,465,651,950])places.push([x,55]);places.push([70,164],[512,164],[954,164]);
   const points=[];for(const [x,y] of places)points.push(await deckPoint(page,id,on(corners,x/TABLET[0],y/TABLET[1])));
   const covered=await page.evaluate(({points,sentences,spoken})=>{
     const $=id=>document.getElementById(id),found=[],put=(id,text)=>{$(id).textContent=text;$(id).hidden=!text;};
@@ -74,18 +74,19 @@ const on=([a,b,,d],u,v)=>a.map((x,i)=>x+(b[i]-x)*u+(d[i]-x)*v);
 
 const glass=(name,place=0)=>on(SCREENS.find(r=>r.id===name).places[place].corners,.5,.5);
 const at=(corners,px,py)=>on(corners,px/TABLET[0],py/TABLET[1]);
-/** What a tester does on a page: {tap(view, point) → what the page says, press(...controls), moved(): the view has been left}. */
+/** What a tester does on a page: {tap(view, point, twice) → what the page says, press(...controls), moved(): the view has been left}. */
 function hands(page,touch){
   let seat="";
   return {
     moved(){seat="";},
     async press(...ids){for(const id of ids)await page.evaluate(id=>document.querySelector(`[data-control="${id}"]`).click(),id);await page.waitForTimeout(700);},
-    async tap(id,point){
+    async tap(id,point,twice=false){
       if(seat!==id){await view(page,id);seat=id;await page.waitForTimeout(CAMERA_MOVE_MS);}
       await page.evaluate(()=>{document.querySelector("#targetInfo").textContent="";});
       const {x,y,hit}=await deckPoint(page,id,point);assert.equal(hit,"world","covered or outside the picture in "+id);
-      if(touch)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
+      if(twice)await tapTwice(page,touch,{x,y});else if(touch)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
       await page.waitForFunction(()=>document.querySelector("#targetInfo").textContent!=="",null,{timeout:8000});
+      if(twice)await page.waitForTimeout(300);
       return text(page,"targetInfo");
     }
   };
@@ -117,9 +118,11 @@ const parts={
     assert.match(await tap("tablet",at(left,512,400)),/平板已開啟/);
     assert.match(await tap("tablet",at(left,320,58)),/地勤/);
     await expectClear(page,"tablet",left);
-    assert.match(await tap("tabletRight",at(right,530,58)),/關於/);await expectClear(page,"tabletRight",right);
+    assert.match(await tap("tabletRight",at(right,650,58)),/關於/);await expectClear(page,"tabletRight",right);
     assert.match(await tap("tabletRight",at(right,100,58)),/檢查單/);
     assert.match(await tap("tabletRight",at(right,960,166)),/啟動引擎之前/);
+    // Two quick taps are two pages on, not "back to the first picture"; beside its keys the tablet stays as it is.
+    assert.match(await tap("tabletRight",at(right,960,166),true),/停妥之後/);assert.match(await tap("tabletRight",at(right,64,166),true),/啟動引擎之前/);
     await page.waitForTimeout(1500);
     await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(3000);
     const before=await page.evaluate(()=>drawCalls);await page.waitForTimeout(2000);
@@ -166,7 +169,7 @@ const parts={
     assert.match(await tap("power",glass("battery2")),/28\.0 V/);
     assert.match(await tap("tablet",at(LEFT,512,400)),/平板已開啟/);
     assert.match(await tap("tablet",at(LEFT,320,58)),/平板：地勤/);
-    assert.match(await tap("tablet",at(LEFT,530,58)),/平板：關於/);
+    assert.match(await tap("tablet",at(LEFT,650,58)),/平板：關於/);
     assert.match(await tap("tablet",at(LEFT,100,58)),/平板：檢查單/);
     assert.match(await tap("tablet",at(LEFT,320,58)),/平板：地勤/);
     assert.match(await tap("tablet",at(LEFT,950,58)),/平板已關閉/);

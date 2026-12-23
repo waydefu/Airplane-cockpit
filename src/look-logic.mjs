@@ -5,7 +5,7 @@
 // in the aircraft's own frame (+x aft, +y up, +z to the captain's side). If the aircraft ever moves, the outside world
 // is moved around it (see syncOutsideCamera in viewer.mjs), so the eye travels with the flight deck by itself.
 const DEG=Math.PI/180;
-export const LOOK_LIMITS=Object.freeze({pitchDown:-80*DEG,pitchUp:85*DEG,fovMin:12,fovMax:90});
+export const LOOK_LIMITS=Object.freeze({pitchDown:-80*DEG,pitchUp:85*DEG,fovMin:8,fovMax:90});
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 
 /** Writes {yaw,pitch,distance} of the line of sight into `out`, angles in radians. Pitch is positive upwards. */
@@ -33,6 +33,28 @@ export function turnPose(pose,yaw,pitch){
 }
 /** Radians per CSS pixel in the middle of the picture: what is under the finger stays under it. */
 export const radiansPerPixel=(fov,height)=>2*Math.tan(fov*DEG/2)/Math.max(1,height);
+// Seen steeply from below or above, a turn moves the picture sideways by only the cosine of the elevation. Dragging
+// makes up for that; the limit keeps the head from spinning when looking straight up.
+const LEVEL_MIN=.35;
+export const levelShare=pitch=>Math.max(LEVEL_MIN,Math.cos(pitch));
+/** Turns the head by a movement of the finger in CSS pixels: the picture moves as far as the finger, in any view. */
+export function dragPose(pose,dx,dy,height){
+  const scale=radiansPerPixel(pose[6],height);
+  return turnPose(pose,dx*scale/levelShare(readDirection(pose,direction).pitch),-dy*scale);
+}
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+/**
+ * Turns the head until the direction (x, y, z) from the eye shows at `right` and `up` from the middle of the picture,
+ * given as tangents: CSS pixels times radiansPerPixel(). Exact at any elevation, as far as the head can turn.
+ */
+export function aimPose(pose,x,y,z,right,up){
+  const {pitch,distance}=readDirection(pose,direction);
+  // The elevation of the point is that of the pixel: sin(e) = (up cos p + sin p) / length of the ray. Solved for p.
+  const sine=y/Math.hypot(x,y,z)*Math.hypot(right,up,1)/Math.hypot(up,1),asin=Math.asin(clamp(sine,-1,1)),tilt=Math.atan(up);
+  const one=wrap(asin-tilt),two=wrap(Math.PI-asin-tilt),wanted=Math.abs(one-pitch)<=Math.abs(two-pitch)?one:two;
+  const ahead=Math.cos(wanted)-up*Math.sin(wanted);
+  return writeDirection(pose,Math.atan2(z,x)-Math.atan2(right,ahead),clamp(wanted,LOOK_LIMITS.pitchDown,LOOK_LIMITS.pitchUp),distance);
+}
 /**
  * Zooms by narrowing the field of view; the eye does not move, so it cannot leave the flight deck.
  * x and y are CSS pixels from the middle of the picture (right, down): that point keeps its place.
@@ -41,5 +63,7 @@ export function zoomPose(pose,factor,x,y,height){
   const before=radiansPerPixel(pose[6],height);
   pose[6]=clamp(pose[6]/factor,LOOK_LIMITS.fovMin,LOOK_LIMITS.fovMax);
   const after=radiansPerPixel(pose[6],height);
-  return turnPose(pose,Math.atan(x*before)-Math.atan(x*after),Math.atan(y*after)-Math.atan(y*before));
+  if(after===before)return pose;
+  const {yaw,pitch}=readDirection(pose,direction),right=x*before,up=-y*before,level=Math.cos(pitch)-up*Math.sin(pitch);
+  return aimPose(pose,Math.cos(yaw)*level-Math.sin(yaw)*right,Math.sin(pitch)+up*Math.cos(pitch),Math.sin(yaw)*level+Math.cos(yaw)*right,x*after,-y*after);
 }

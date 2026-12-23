@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Slats, flaps, spoilers and the sag of the unpowered control surfaces. Pure rules.
-// The lever is what the pilot selects; slats, flaps and spoilers hold how far the surfaces really are.
+// The lever is what the pilot selects; slats, flaps and spoilers hold how far the surfaces really are. s.groundSpoilers is only
+// the request (0 or 1) to raise all panels after a rejected take-off; nobody but this module moves a panel.
 import {hasDc} from "./electrical-logic.mjs";
 import {anyPressure, usablePressure} from "./hydraulic-logic.mjs";
 import {moveTowards} from "./rates-logic.mjs";
+import {TIMES} from "./timing-logic.mjs";
 
 export const FLAP_POSITIONS = Object.freeze(["0", "1", "2", "3", "FULL"]);
 // Degrees for each lever position. EASA type certificate data sheet A.064; on the ground position 1 is 1+F.
@@ -21,7 +23,8 @@ export const SPOILERS = Object.freeze([
   {system: "green", speedBrake: 0}, {system: "yellow", speedBrake: 20}, {system: "blue", speedBrake: 40},
   {system: "yellow", speedBrake: 40}, {system: "green", speedBrake: 0}
 ].map(Object.freeze));
-const SPOILER_RATE = 20;                        // degrees per second, 示意
+export const GROUND_SPOILERS = 50;              // degrees of every panel, accident report of an older A320
+const SPOILER_RATE = GROUND_SPOILERS / TIMES.spoilerTravel.value; // degrees per second
 const SAG_SECONDS = 20, RISE_SECONDS = 3;       // 示意: surfaces sink slowly without pressure and rise quickly with it
 
 const count = (a, b) => (a ? 1 : 0) + (b ? 1 : 0);
@@ -36,9 +39,15 @@ export const flapsMoving = s => !flapsInPlace(s) && flapRate(s) > 0;
 
 /** Panel i can move now; without pressure in its own system it stays where it is. */
 export const spoilerPowered = (s, i) => hasDc(s) && usablePressure(s, SPOILERS[i].system);
-const spoilerTarget = (s, i) => SPOILERS[i].speedBrake * s.speedBrakeLever;
+const spoilerTarget = (s, i) => Math.max(SPOILERS[i].speedBrake * s.speedBrakeLever, s.groundSpoilers ? GROUND_SPOILERS : 0);
+/** How far the panels really are out, 0 to 1: the average of all. */
+export const spoilersOut = s => s.spoilers.reduce((sum, degrees) => sum + degrees, 0) / GROUND_SPOILERS / SPOILERS.length;
 const spoilerStuck = s => SPOILERS.some((_, i) => s.spoilers[i] !== spoilerTarget(s, i) && !spoilerPowered(s, i));
 const spoilersMoving = s => SPOILERS.some((_, i) => s.spoilers[i] !== spoilerTarget(s, i) && spoilerPowered(s, i));
+/** The hydraulic systems, any of which would let slats and flaps go where the lever wants them; [] when nothing is stuck. */
+export const flapsWaitFor = s => !slatsInPlace(s) && !slatRate(s) ? ["green", "blue"] : !flapsInPlace(s) && !flapRate(s) ? ["green", "yellow"] : [];
+/** The hydraulic systems that a stuck spoiler panel waits for. */
+export const spoilersWaitFor = s => SPOILERS.filter((_, i) => s.spoilers[i] !== spoilerTarget(s, i) && !spoilerPowered(s, i)).map(({system}) => system);
 // Ailerons are driven by green and blue, elevators by all three systems (FlightGear A320-family).
 const aileronSag = s => usablePressure(s, "green") || usablePressure(s, "blue") ? 0 : 1;
 const elevatorSag = s => anyPressure(s) ? 0 : 1;
@@ -68,4 +77,12 @@ export function advanceFlightControls(s, seconds) {
   s.aileronDroop = sag(s.aileronDroop, aileronSag(s), seconds);
   s.elevatorDroop = sag(s.elevatorDroop, elevatorSag(s), seconds);
   return travelling && slatsInPlace(s) && flapsInPlace(s) ? "縫翼與襟翼已到位：" + FLAP_POSITIONS[s.flapLever] : "";
+}
+
+/** After the aircraft was put somewhere else: the ground spoilers go in and every surface is where its lever wants it. */
+export function settleSurfaces(s) {
+  s.groundSpoilers = 0;
+  s.slats = SLAT_DEGREES[s.flapLever];
+  s.flaps = FLAP_DEGREES[s.flapLever];
+  s.spoilers = SPOILERS.map((_, i) => spoilerTarget(s, i));
 }

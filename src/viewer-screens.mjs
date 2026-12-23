@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import {createGlass} from "./glass.mjs";
 import {liftPane, paneHit} from "./glass-logic.mjs";
+import {repaint} from "./displays-logic.mjs";
 import {LIFT, SCREENS, SHEET, createWindows, darken} from "./screens-logic.mjs";
 import {TABLET, TABLETS, paintTabletView, tabletView, touchTabletView} from "./tablet-logic.mjs";
 import {partText} from "./panel-names-logic.mjs";
@@ -38,18 +39,24 @@ export function createScreens({tier, anisotropy, onBroken}) {
     large.painted();
     return true;
   }
+  function updateWindows(state) {
+    const some = !!small && windows.update(small.context, state);
+    if (some) small.painted();
+    return some;
+  }
+  // Rows for repaint() of displays-logic.mjs; all windows are one sheet, which follows the pace of its fastest one.
+  const rows = [{kind: "ISIS", at: -Infinity, paint: updateWindows}, {kind: "TABLET", at: -Infinity, paint: state => !!large && updateTablets(state)}];
   const eye = new THREE.Vector3(), ray = new THREE.Vector3();
   return {
     meshes: [small, large].filter(Boolean).map(glass => glass.mesh),
+    /** While the aircraft moves: to be handed to update() of the display set, so that all pictures take turns. */
+    rows,
     /** Repaints what differs from the last call. True if a new picture is needed. Cheap enough to call often. */
-    update(state) {
-      const some = !!small && windows.update(small.context, state);
-      if (some) small.painted();
-      return !!large && updateTablets(state) || some;
-    },
+    update(state, now = performance.now()) { return repaint(rows, state, now); },
     /**
      * What a tap means; x and y from -1 to 1. part: the name the picker found there.
-     * {say} a sentence, {touch} for operateTablet(), {go, title} the way to a control, or null.
+     * {say} a sentence, {touch} for operateTablet(), {go, title} the way to a control, {missed} a place on a tablet where
+     * nothing happens, or null.
      */
     tap(camera, x, y, part, state) {
       eye.setFromMatrixPosition(camera.matrixWorld);
@@ -57,7 +64,7 @@ export function createScreens({tier, anisotropy, onBroken}) {
       const from = eye.toArray(), along = ray.toArray(), hits = list => list.find(pane => (pane.hit = paneHit(from, along, pane.corners)));
       if (part === TABLET_GLASS) {
         const {hit} = hits(tablets) || {}, touch = hit && touchTabletView(viewOf(state), hit.u, hit.v);
-        return !touch ? null : touch.go ? touch : {touch};
+        return !touch ? {missed: true} : touch.go ? touch : {touch};
       }
       if (part === SMALL) { const pane = hits(panes); return pane ? {say: windows.text(pane.row, state)} : null; }
       const say = partText(part, from, along);

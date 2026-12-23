@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The APU over time: master, intake flap, start, available, cool-down after bleed use and stop. Every function returns a
 // new state, or the same one when it refuses, and changes nothing. Durations are in timing-logic.mjs.
-// Not connected to the simulator yet.
+// apu-logic.mjs connects it to the aircraft.
 import {TIMES, TIME_SLACK, usableSeconds} from "./timing-logic.mjs";
 import {interpolate} from "./rates-logic.mjs";
 
@@ -9,6 +9,9 @@ const at = key => TIMES[key].value;
 /** Position on the run-down curve (seconds) at which the speed has fallen to `n` percent. */
 const stopTimeAt = n => interpolate(at("apuStopN").map(([seconds, percent]) => [percent, seconds]).reverse(), n);
 const RUNNING = ["waiting", "starting", "available", "cooling"];
+
+/** The turbine is being started or runs; MASTER may already be off. */
+export const apuRunning = apu => RUNNING.includes(apu.phase);
 
 export const newApu = () => Object.freeze({
   master: false, powered: false,
@@ -120,6 +123,13 @@ export function stepApu(apu, seconds, powered) {
   return now;
 }
 
+/** Time still changes something, be it only how long the cool-down after bleed use still has to be. */
+export const apuBusy = apu => untilChange(apu) < Infinity || apu.phase === "available" && (apu.t < startCurveEnd() || !cooled(apu) && !apu.bleed);
+
+/** Seconds until the speed holds, at full speed or at a standstill. */
+export const apuSpeedSettles = apu => apu.phase === "stopping" ? at("apuSpoolDown") - apu.t
+  : apuRunning(apu) ? (apu.phase === "waiting" ? waitLeft(apu) : 0) + startCurveEnd() - apu.t : 0;
+
 const process = (id, done, total) => ({id, share: Math.min(1, Math.max(0, done / total)), remaining: total - done});
 
 /** Everything that is running by itself: flapOpen, flapClose, start, cooldown, spoolDown. */
@@ -136,4 +146,28 @@ export function apuProcesses(apu) {
   if (apu.phase === "cooling") list.push(process("cooldown", apu.sinceBleed, at("apuCooldown")));
   if (apu.phase === "stopping") list.push(process("spoolDown", apu.t, at("apuSpoolDown")));
   return list;
+}
+
+/** Could an APU ever be in the state that somebody saved? Whatever comes out of a storage is untrusted. */
+export function apuPossible(raw) {
+  if (raw === null || typeof raw !== "object" || Object.keys(raw).length !== Object.keys(newApu()).length) return false;
+  const within = (value, low, high) => Number.isFinite(value) && value >= low && value <= high;
+  const {master, powered, phase, n, t, coast, flap, test, bleed, sinceBleed, startTotal} = raw, spoolDown = at("apuSpoolDown");
+  if (![master, powered, bleed].every(value => typeof value === "boolean")) return false;
+  if (!within(coast, 0, spoolDown) || !within(flap, 0, 1) || !within(test, 0, at("apuSelfTest"))) return false;
+  if (sinceBleed !== null && !within(sinceBleed, 0, at("apuCooldown")) || startTotal !== 0 && !within(startTotal, at("apuStartToAvail"), at("apuFlapOpen") + at("apuStartToAvail"))) return false;
+  const turning = Math.max(interpolate(at("apuStopN"), coast), startSpeed(t)), available = at("apuStartToAvail");
+  const speed = {off: 0, stopping: interpolate(at("apuStopN"), t)}[phase] ?? turning;
+  if (!within(n, 0, 100) || !(Math.abs(n - speed) < 1e-6)) return false;
+  if (bleed && phase !== "available" || !powered && (test > 0 || RUNNING.includes(phase))) return false;
+  if (!["off", "waiting", "stopping"].includes(phase) && flap !== 1 || RUNNING.includes(phase) && startTotal === 0) return false;
+  switch (phase) {
+    case "off": return t === 0;
+    case "stopping": return within(t, 0, spoolDown);
+    case "waiting": return master && t === 0;
+    case "starting": return master && within(t, 0, available);
+    case "available": return master && within(t, available - TIME_SLACK, startCurveEnd());
+    case "cooling": return !master && within(t, available - TIME_SLACK, startCurveEnd()) && sinceBleed !== null && sinceBleed < at("apuCooldown");
+    default: return false;
+  }
 }

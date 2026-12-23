@@ -3,7 +3,10 @@ import * as THREE from "three";
 import {writePose} from "./views.mjs";
 import {isOutside} from "./views-outside.mjs";
 import {createViewerCamera} from "./viewer-camera.mjs";
-import {displayKind,getName,createPicker,createTapDetector,PICK_RADIUS} from "./interaction.mjs";
+import {displayKind,getName,createPicker} from "./interaction.mjs";
+import {createPointer} from "./pointer.mjs";
+import {createMarkers} from "./markers.mjs";
+import {createPlaces} from "./aim-logic.mjs";
 import {createDisplaySet} from "./displays.mjs";
 import {createScreens} from "./viewer-screens.mjs";
 import {createEnvironment} from "./environment.mjs";
@@ -17,17 +20,20 @@ import {createCockpitLight} from "./viewer-light.mjs";
 import {createOutsideStage} from "./viewer-outside.mjs";
 const OPAQUE_LAYER=0,GLASS_LAYER=1;
 const REPORT_MS=500;
+const WELCOME_MS=2500; // how long the first picture shows what can be operated
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 /**
  * getView(): the inside view to start with. onPlace("inside" | "outside", view) reports a cut between the two, and every
  * outside view that has been reached. progress: see progress-logic.mjs; every download reports there, and a part that
  * failed says why and how to try again. importOutside(): fetches and imports outside.mjs, see code.mjs. onPart(part |
  * null): an outside part was tapped, {name, text, door?}. onScreen(what): a tablet was touched, see viewer-screens.mjs.
- * askView(id): the user wants that outside view once more, after a failure. onRestored(): the graphics context is back,
- * and the view is inside. settings (all optional): {tier, time, weather, haptic, lookGrab, lighting:{panel,flood},
- * transitions:false}
+ * onGrip: {select, turn, tag, closer, resized}, what the finger does to a selected control: see pointer.mjs, and onCloser
+ * of viewer-camera.mjs; resized() when the picture has another width. askView(id): the user wants that outside view once
+ * more, after a failure. onRestored(): the graphics context is back, and the view is inside. settings (all optional):
+ * {tier, time, weather, haptic, lookGrab, lighting:{panel,flood}, transitions:false, marksSeen: true to start without
+ * showing what can be operated}
  */
-export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,onScreen,askView,onRestored,settings={}}){
+export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,onScreen,onGrip,askView,onRestored,settings={}}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   const gl=renderer.getContext();
   renderer.autoClear=false;renderer.info.autoReset=false;
@@ -47,7 +53,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   const outsideCamera=new THREE.PerspectiveCamera(76,1,1,60000);
 
   let model=null,glass=false,ready=false,disposed=false,raf=0,contextLost=false,dirty=true,sizeChanged=true;
-  let environment=null,feedback=null,surfaces=null,picker=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
+  let environment=null,feedback=null,surfaces=null,picker=null,markers=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
   let time=settings.time,weather=settings.weather,haptics=settings.haptic,lighting=settings.lighting;
   let displays=null,screens=null,viewTurn=0;
   const abort=new AbortController(),resources=new Set();
@@ -56,7 +62,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   // --- camera -------------------------------------------------------------------------------------------------
   const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const cameras=createViewerCamera({canvas,near:camera,far:outsideCamera,grab:!!settings.lookGrab,
-    mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate});
+    mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate,onCloser:onGrip.closer});
   function goInside(){
     if(!stage.active)return;
     stage.setActive(false);updateDisplays();dirty=true;onPlace?.("inside");
@@ -64,6 +70,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   /** Inside views change at once. For an outside view a promise tells whether it was reached: the first one has to load. */
   function setView(id,{instant=false}={}){
     const turn=++viewTurn;
+    pointer.leave();
     if(isOutside(id))return showOutside(id,turn);
     goInside();cameras.showInside(id,{instant});
     return true;
@@ -76,13 +83,15 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const again=automatic=>automatic||turn!==viewTurn?stage.prepare(environment,again).catch(()=>{}):askView(id);
     await stage.prepare(environment,again);
     if(turn!==viewTurn||disposed||contextLost)return false;
-    cameras.showOutside(id);stage.setActive(true);dirty=true;onPlace?.("outside",id);
+    pointer.leave();cameras.showOutside(id);stage.setActive(true);dirty=true;onPlace?.("outside",id);
     return true;
   }
   const stage=createOutsideStage({renderer,camera:outsideCamera,compile,importOutside,getState,progress,
     getOptions:()=>({tier,ambientMotion:!reducedMotion.matches,pictures:textures})});
   const motionChanged=()=>{stage.setAmbientMotion(!reducedMotion.matches);call(environment,"setAmbientMotion",!reducedMotion.matches);};
   reducedMotion.addEventListener("change",motionChanged);
+  const pointer=createPointer({canvas,cameras,getState,isUsable:()=>ready&&!contextLost&&!benchmark,isOutside:()=>stage.active,
+    tapOutside:(x,y)=>onPart?.(stage.pick(x/width*2-1,1-y/height*2)),on:{act,notify,part:touchPart,...onGrip}});
   setView("captain",{instant:true});
 
   // --- drawing buffer -----------------------------------------------------------------------------------------
@@ -90,11 +99,12 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   let governor=createGovernor({tier});
   // Only ever called right before a frame is drawn in the same task, so a resized (cleared) buffer is never shown.
   function applySize(){
-    sizeChanged=false;dirty=true;
+    sizeChanged=false;dirty=true;const before=width;
     width=canvas.clientWidth||innerWidth;height=canvas.clientHeight||innerHeight;
     renderer.setPixelRatio(pixelRatio({tier,devicePixelRatio:window.devicePixelRatio,width,height,scale}));
     renderer.setSize(width,height,false);
     cameras.resize(width,height);
+    if(ready&&width!==before)onGrip.resized?.(); // on a turned phone the bar lies elsewhere
   }
   const resize=()=>{sizeChanged=true;};
   const observer=new ResizeObserver(resize);observer.observe(canvas);
@@ -108,27 +118,18 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
 
   // --- pointer ------------------------------------------------------------------------------------------------
-  const taps=createTapDetector(canvas,{
-    // The press already asks the GPU what is there; by the time of the release the answer is ready.
-    onDown({x,y,width,height},pointerType){
-      if(!picker||contextLost||benchmark)return null;
-      cameras.finish();
-      if(!stage.active)picker.begin(camera,x,y,width,height,PICK_RADIUS[pointerType]||PICK_RADIUS.mouse);
-      return stage.active?"outside":"inside";
-    },
-    onTap({x,y,width,height},pressedIn,shiftKey){
-      if(!picker||contextLost||pressedIn!==(stage.active?"outside":"inside"))return;
-      if(stage.active){onPart?.(stage.pick(x/width*2-1,1-y/height*2));return;}
-      const hit=picker.end();
-      if(!hit)return;
-      if(hit.control)act(hit.control,shiftKey?-1:1); // act() reports back through press() and updateDisplays()
-      else touchPart(hit.name,x,y);
-    }
-  });
+  /** Everything a finger needs once the model is there. The rings are part of the last pass, over the window glass. */
+  function startPointer(meta){
+    const places=createPlaces(meta),view={pose:cameras.pose,size:{width,height},ratio:1};
+    markers=createMarkers({scene,layer:GLASS_LAYER,places,getState,onChange:invalidate,isStill:()=>reducedMotion.matches,
+      getView:()=>{view.size.width=width;view.size.height=height;view.ratio=renderer.getPixelRatio();return view;}});
+    pointer.start({places,markers,picker:{begin:(x,y,radius)=>picker.begin(camera,x,y,width,height,radius),end:()=>picker.end()},
+      feel:{hold:(id,on)=>{call(feedback,"hold",id,on);dirty=true;},selected:()=>call(feedback,"selected")}});
+  }
 
   // --- lifecycle ----------------------------------------------------------------------------------------------
   const lost=e=>{
-    e.preventDefault();contextLost=true;picker?.contextLost();
+    e.preventDefault();contextLost=true;pointer.leave();picker?.contextLost();
     loadState("error","GPU 渲染中斷，請等待恢復或重新載入");
     if(stage.active)setView(getView(),{instant:true});
     stage.reset();
@@ -197,7 +198,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       try{pass("environment",environment.scene,outsideCamera,.1,1);}
       catch(error){complain("environment render",error);environment=null;}
     }
-    if(glass){camera.layers.set(GLASS_LAYER);pass("glass",scene,camera,0,.1);}
+    if(glass||markers?.visible){camera.layers.set(GLASS_LAYER);pass("glass",scene,camera,0,.1);}
   }
   function report(now){
     // null while nothing is moving: no frames are drawn then, which is not the same as 0 fps.
@@ -219,6 +220,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     else{
       if(now-lastDisplays>=REPORT_MS){lastDisplays=now;paintDisplays();} // some pages change with time
       if(call(feedback,"update",dt))dirty=true;
+      markers.update(now);
       if(call(surfaces,"update"))dirty=true; // now and then redraws its sun map, so it must run outside draw()
     }
     if(!dirty){
@@ -258,16 +260,22 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     try{if(displays.update(state))dirty=true;}catch(error){complain("displays",error);}
     if(call(screens,"update",state))dirty=true;
   }
-  /** A tap on something that is no control, at x, y in CSS pixels: a small window tells its reading, a tablet is operated. */
+  /**
+   * A tap on something that is no control, at x, y in CSS pixels. True: a tablet has taken it, and nothing else may
+   * follow. Otherwise what there is to say about the part, for example the reading of a small window, or "".
+   */
   function touchPart(name,x,y){
     const touched=screens?.tap(camera,x/width*2-1,1-y/height*2,name,displayState());
-    if(touched&&!touched.say)onScreen?.(touched);else notify(touched?.say||name+" · 此部件僅供檢視（尚未接入控制功能）");
+    if(!touched||touched.say)return touched?.say||"";
+    if(!touched.missed)onScreen?.(touched);
+    return true;
   }
   /** Call after every change of the state. Asks for a new picture only if something visible changed. */
   function updateDisplays(){
     if(stage.active){stage.setState();return;} // the flight deck is brought up to date when the user comes back in
     paintDisplays();
     if(call(feedback,"sync",getState())){lightSurfaces();dirty=true;}
+    markers?.refresh();
   }
   function tuneTextures(){
     const wanted=Math.min(renderer.capabilities.getMaxAnisotropy(),TIERS[tier].anisotropy);
@@ -360,6 +368,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     await surfacesLoading;if(disposed)return;
     call(surfaces,"apply",model,{maxAnisotropy:renderer.capabilities.getMaxAnisotropy()});
     startFeedback(meta);
+    startPointer(meta);
     sortLayers();scene.add(model);scene.updateMatrixWorld(true);
     tuneTextures();updateDisplays();lightSurfaces();
     setView(getView(),{instant:true});applySize();
@@ -377,7 +386,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     if(environment?.scene)await compile(environment.scene,outsideCamera);
     if(disposed||contextLost)return;
     picker.prepare(camera,width,height);
-    call(surfaces,"update");draw();ready=true;restartClock();
+    call(surfaces,"update");draw();ready=true;restartClock();if(!settings.marksSeen)markers.showAll(WELCOME_MS);
     canvas.dataset.surfaces=surfaces?.info.shading||"none"; // for the browser smoke test
     const now=performance.now();report(now);
     loadState("ready","A320 駕駛艙載入完成 · 可點擊控制器，或開啟控制面板操作");
@@ -392,6 +401,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   function runBenchmark(seconds=20){
     if(!ready)return Promise.reject(new Error("模型尚未載入，無法測試"));
     if(benchmark)return Promise.reject(new Error("效能測試進行中"));
+    pointer.leave();
     const camera=cameras.borrow(),place=stage.active?"outside":"inside",home=Float64Array.from(camera.pose);
     if(place==="inside")writePose(home,"captain");
     return new Promise((resolve,reject)=>{
@@ -417,7 +427,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     document.removeEventListener("visibilitychange",restartClock);
     canvas.removeEventListener("webglcontextlost",lost);
     canvas.removeEventListener("webglcontextrestored",restored);
-    cameras.dispose();taps.dispose();textures?.dispose();picker?.dispose();
+    cameras.dispose();pointer.dispose();markers?.dispose();textures?.dispose();picker?.dispose();
     reducedMotion.removeEventListener("change",motionChanged);stage.dispose();
     call(feedback,"dispose");call(surfaces,"dispose");displays?.dispose();screens?.dispose();call(environment,"dispose");
     scene.traverse(o=>{
@@ -438,6 +448,10 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     setWeather(value){weather=value;call(environment,"setWeather",value);applyInteriorLight();updateDisplays();dirty=true;},
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
+    /** The control selected for turning, or null; see onGrip. */
+    select:pointer.select,keepClear:pointer.keepClear,bringIn:pointer.bringIn,
+    /** From a close view back to where the user was. */
+    goBack(){pointer.leave();cameras.back();},
     setHaptics(on){haptics=on;call(feedback,"setHaptics",on);},
     /** true: dragging moves the picture along; false: dragging points where to look. */
     setLookGrab:cameras.setGrab,

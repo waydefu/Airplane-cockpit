@@ -79,6 +79,10 @@ jobs:
       matrix:
         layout: [desktop, phone]
         test: [browser-story, browser-outside, browser-chatter, browser-screens]
+        include:
+          - {layout: landscape, test: browser-hands}
+          - {layout: phone, test: browser-hands}
+          - {layout: desktop, test: browser-hands}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
