@@ -55,8 +55,9 @@ def table(f, el, z=None, ex=None):
         q = light_at(el, 7.8, hz)[0]; n = SUN_AT['cirrus'][0 if el > 5 else 1]; cx, cm = lobe_thin(dome(n, 2048, 512), 38 if el > 5 else -1); fc = np.minimum(np.interp(th, cx, cm), 2.2); t4 = q[1] + (q[2] * fc[..., None] * 1.25 + q[3] * .55) * 1.1
     if f == 'grey': # under a closed sky: a sheet through which the sun is only a brighter place, and slabs before it that have their light from it
         dusk = float(np.clip((4 - el) / 6, 0, 1)); even = lambda c: np.median(c, 1, keepdims=True); base = even(t1) * .5 + even(t2) * .9 + even(t3) * 1.0; base = base * .35 + base[34:35] * .65; base = grade(base, .72)
-        t0 = base * (1.18 + .75 * np.exp(-(th / 24) ** 2)[..., None] * (1 - dusk) + .5 * np.exp(-(th / 40) ** 2)[..., None]) * (1 + .15 * (1 - up / 1.57)); t4 = t0 * np.array([.55, .57, .60])
-        t1 = even(t1) * .55 + base * .10; t1 = grade(t1, .4); t2 = base * .50 * (1 + .5 * np.exp(-(th / 45) ** 2)[..., None]); t3 = base * .55 * np.array([.96, 1., 1.05])
+        t0 = base * (1.18 + .75 * np.exp(-(th / 24) ** 2)[..., None] * (1 - dusk) + .5 * np.exp(-(th / 40) ** 2)[..., None]) * (1 + .15 * (1 - up / 1.57)); t0 = t0 * (.55 + .45 * ss(2, 32, np.degrees(up))); t4 = t0 * np.array([.88, .89, .91]) # a gap in the lower layer is a little lighter than the layer
+        down = .62 + .38 * ss(2, 32, np.degrees(up)); t1 = (even(t1) * .55 + base * .10) * down; t1 = grade(t1, .4); t2 = base * .50 * down * (1 + .5 * np.exp(-(th / 45) ** 2)[..., None]); t3 = base * .55 * down * np.array([.96, 1., 1.05])
+    if F.get('torn'): js['front'] = list(F['torn']) # torn pieces under a closed sky are darker than what is behind them
     high = float(np.clip((el - 5) / 20, 0, 1)); cool = 1 - high * np.array([.14, .015, 0.]); t0 = t0 * cool if f != 'grey' else t0
     t0, t1, t2, t3, t4 = [np.broadcast_to(q, (N, N, 3)) for q in (t0, t1, t2, t3, t4)]
     def blue(c): # opposite a low sun the air is grey-blue to violet, not green
@@ -70,7 +71,7 @@ def table(f, el, z=None, ex=None):
         az, e2 = rays(320, 144, 50, 15 if el > 5 else 0, 17); o = seen(np.maximum(e2, 0), az); ex = float(k['key'] / np.exp(np.log((o @ lumv)[e2 > .02] + 1e-9).mean()))
     if el <= -12: # night: air glow, the town from below, the moon from above; not a calculation but chosen
         low = np.exp(-up * 6.); town = np.array([.040, .034, .032]); ex = 1.; one = np.ones((N, N, 1)); air = np.array([.0050, .0075, .0145]); shut = f == 'grey'
-        t0 = one * (air * (1 + .5 * low) + town * low * .55); t1 = one * town * low * .42; t2 = one * np.array([.0215, .0190, .0172]) * (.35 + .65 * np.exp(-up * 1.6)) * (1.1 if shut else 1.6); t3 = one * np.array([.0085, .0104, .0152]) * 2.1; t4 = one * (air * 2.1 + town * low * .6)
+        t0 = one * (air * (1 + .5 * low) + town * low * .55); t1 = one * town * low * .42; t2 = one * np.array([.0236, .0187, .0152]) * (.25 + .75 * np.exp(-up * 1.6)) * (1.1 if shut else 1.6); t3 = one * np.array([.0085, .0104, .0152]) * 2.1; t4 = one * (air * 2.1 + town * low * .6)
         far = 1 - np.exp(-up * 9.); t1 = t1 + one * town * .30 * (1 - far); t2 = t2 * far; t3 = t3 * (.3 + .7 * far)
         if shut: town = np.array([.0365, .0345, .0350]); t0 = one * town * (.30 + .30 * low); t4 = t0 * .82; t1 = (t1 + one * town * .16) * 1.25; t2 = t2 * .85; t3 = t3 * .8
         tabs = np.stack([t0, t1, t2, t3, t4]); sun = np.zeros(3)

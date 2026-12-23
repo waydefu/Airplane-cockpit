@@ -9,19 +9,19 @@ glow: more light in the strip where the sun went down. knee: above this brightne
 import numpy as np
 DAY = [5.5, 8.5, 13, 20, 30, 45, 62, 85]
 LOW = [-12, -8, -6, -4.6, -3.4, -2.4, -1.7, -1, -.3, .5, 1.4, 2.4, 3.6]
-# base: underside in the drawing; at: underside in the scene (km); deck: height at which its light is calculated (km)
+# base: underside in the drawing; at: underside in the scene (km); limit, wide: bytes and points of its largest picture; deck: height at which its light is calculated (km)
 FIELDS = {
- 'clear': dict(deck=7.8, high='cirrus', veil=.85, haze=.12, nodes=LOW + DAY),
- 'few': dict(crisp=0.35, deck=.95, base=.76, at=.76, dome='W38', closed=.6, high='cirrus', veil=.6, haze=.15, nodes=LOW + DAY,
+ 'clear': dict(deck=7.8, high='cirrus', veil=.7, haze=.12, nodes=LOW + DAY),
+ 'few': dict(crisp=0.35, deck=.95, base=.76, at=.76, dome='W38', closed=.6, high='cirrus', veil=.5, haze=.15, nodes=LOW + DAY,
    light=dict(under=('WU', -3.5, 4096, 1024), side=('W8', 8, 3072, 768), high=('W38', 38, 4096, 1024)), punch=dict(under=1.1, side=1.4, high=1.7)),
- 'scattered': dict(crisp=0.45, deck=1.25, base=1.5, at=1.07, dome='F38', closed=.8, high=None, veil=0, haze=.17, nodes=LOW + DAY, front=.72,
+ 'scattered': dict(crisp=0.45, deck=1.25, base=1.5, at=1.07, dome='F38', closed=.8, high='cirrus', veil=.45, haze=.17, nodes=LOW + DAY, front=.72,
    light=dict(under=('FU', -3.5, 4096, 1024), side=('F8', 8, 3072, 768), high=('F38', 38, 4096, 1024)), punch=dict(under=1.1, side=1.4, high=1.6)),
- 'broken': dict(crisp=0.8, deck=3.2, base=2.7, at=3.05, dome='B2', closed=.5, high=None, veil=0, haze=.17, nodes=LOW + DAY, front=.72,
+ 'broken': dict(crisp=0.3, limit=280000, deck=3.2, base=2.7, at=3.05, dome='B2', closed=.5, high='cirrus', veil=.45, haze=.17, nodes=LOW + DAY, front=.72,
    light=dict(under=('BU', -3.5, 4096, 1024), side=('B8', 8, 3072, 768), high=('B2', 38, 4096, 1024)), punch=dict(under=1.2, side=.98, high=2.0)),
  # single low clouds before the layer of another field
  'scud': dict(crisp=.5, deck=.72, base=.61, at=.61, dome='S38', closed=4., only='front', light=dict(under=('SU', -3.5, 2560, 640), side=('S8', 8, 2560, 640), high=('S38', 38, 2560, 640)), punch=dict(under=1.1, side=1.3, high=1.6)),
- 'grey': dict(crisp=0.5, deck=.95, base=1.5, at=.76, dome='G38', closed=.9, high='sheet', veil=1., haze=.28, nodes=[-12, -8, -5, -3, -1.2, 0, 1.3, 3] + DAY,
-   light=dict(high=('G38', 38, 4096, 1024)), punch=dict(high=1.6)),
+ 'grey': dict(crisp=0.5, wide=1536, deck=.95, base=1.5, at=.76, dome='G38', closed=.9, high='sheet', veil=1., haze=.28, front=.45, torn=(.62, .72), nodes=[-12, -8, -5, -3, -1.2, 0, 1.3, 3] + DAY,
+   light=dict(high=('G38', 38, 4096, 1024)), punch=dict(high=.8)),
 }
 SPLIT = [2.6, 14] # below: lit from under; above: lit from high; between: from the side
 OPEN = {-12: dict(key=.05, gamma=1.3, film=.5),
@@ -38,8 +38,8 @@ OPEN = {-12: dict(key=.05, gamma=1.3, film=.5),
 SHUT = {-8: dict(key=.045, gamma=1.25, film=.5, flat=.95, grey=.72, wb=(1.02, .98, 1.03)),
  -1.2: dict(key=.13, gamma=1.30, film=.5, flat=.93, grey=.68, sat=1.1, wb=(1.03, .985, 1.02)),
  3: dict(key=.30, gamma=1.35, film=.5, flat=.95, grey=.72, sat=.9, wb=(1.02, 1, .98)),
- 38: dict(key=.42, gamma=1.40, film=.5, flat=.96, grey=.8, wb=(1.01, 1, .98)),
- 85: dict(key=.42, gamma=1.40, film=.5, flat=.96, grey=.8, wb=(1.01, 1, .98))}
+ 38: dict(key=.42, gamma=1.18, film=.5, flat=.96, grey=.6, wb=(1.01, 1, .98)),
+ 85: dict(key=.42, gamma=1.18, film=.5, flat=.96, grey=.6, wb=(1.01, 1, .98))}
 SMALL_GLOW = {5.5: dict(key=.23, narrow=.65, knee=(.36, .28), sat=1.18, wb=(1.07, .93, 1.10)), 13: dict(key=.29, narrow=.6, knee=(.5, .4), sat=1.12), 2.4: dict(narrow=.55)}
 CHANGES = {'clear': SMALL_GLOW, 'few': SMALL_GLOW, 'scattered': SMALL_GLOW} # field -> {height of the sun: numbers that differ from the table above}
 def look(field, el):

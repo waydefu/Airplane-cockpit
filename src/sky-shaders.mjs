@@ -195,8 +195,11 @@ void main(){
   vec3 sun,sky,air;lights(q,d.y,sun,sky,air);
   // The tables have the undersides, which a sun at the horizon sets on fire; it only grazes the tops.
   float low=1.-smoothstep(-.01,.19,uToSun.y);sun=mix(sun,vec3(dot(sun,vec3(.2126,.7152,.0722)))*vec3(1.12,.96,.98),.5*low)*(1.-.62*low);sky*=1.+.25*low;
-  float lit=mix(.55,t.b,smoothstep(.1,.6,t.r))*(1.+.22*fine*near);vec3 c=sun*(lit*lit*4.*(1.+fine*.5*near))+sky*(.55+.6*t.a);
-  float haze=1.-exp(-far/uSlab.w);c=mix(c,air,haze);o=mix(o,1.,smoothstep(.55,.98,haze)*.96*smoothstep(.2,.5,uMean)); // far away few clouds hide nothing
+  float lit=mix(.55,t.b,smoothstep(.1,.6,t.r))*(1.+.22*fine*near);
+  // Heads stand in each other's shade: what rises higher on the way to the sun takes the light away. Looked at once, close by.
+  vec2 east=flat_(uToSun,uTurn,uSide);float rise=textureLod(uTile,at+east/max(length(east),.2)*depth*.55*K,soft+1.).a-t.a,shade=smoothstep(.02,.4,rise)*smoothstep(1.,.75,uToSun.y);
+  vec3 c=sun*(lit*lit*2.1*(1.+fine*.6*near)*(1.-.6*shade))+sky*(.62+.6*t.a);o*=smoothstep(1.,.88,a);
+  float haze=1.-exp(-far/uSlab.w*(1.+2.*smoothstep(.10,.02,-d.y)));c=mix(c,air,haze);o=mix(o,1.,smoothstep(.55,.98,haze)*.96*smoothstep(.2,.5,uMean)); // far away few clouds hide nothing
   gl_FragColor=vec4(developed(c),o*uShown);
 }`;
 /** Inside: cloud between the eye and everything farther than a wing. Three looks along the ray, so the shreds fly past. */

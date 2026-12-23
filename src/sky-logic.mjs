@@ -12,6 +12,7 @@ export const FOG_SLAB=Object.freeze([.02,.30]);
  * The weather, one table for picture, light and reports. Made up, in the frame of what the airport reported in 2021 to 2025.
  * layers: amount as in airport reports (FEW 1-2 eighths of the sky, SCT 3-4, BKN 5-7, OVC 8), kind of cloud, underside in feet
  * above the airport. field: the drawn clouds that show the layer `main`; its underside is laid at the height given here.
+ * The thin cirrus behind scattered and broken clouds is not listed: a third layer is only reported from five eighths on.
  * Amount, kind and height belong to the weather. The hour only changes light and colours.
  */
 const layer=(amount,kind,feet)=>Object.freeze({amount,kind,feet}),preset=(field,main,...layers)=>Object.freeze({field,main,layers:Object.freeze(layers)});
@@ -20,9 +21,9 @@ export const PRESETS=Object.freeze({
   few:preset("few",0,layer("FEW","Cu",2500),layer("FEW","Ci",25000)),
   scattered:preset("scattered",1,layer("FEW","Cu",2000),layer("SCT","Cu",3500)),
   broken:preset("broken",1,layer("FEW","Cu",2000),layer("BKN","Ac",10000)),
-  cloudy:preset("grey",0,layer("BKN","Sc",2500),layer("OVC","As",8000)),
-  rain:preset("grey",0,layer("BKN","Sc",1800),layer("OVC","Ns",3000)),
-  fog:preset("grey",0,layer("BKN","Sc",2500),layer("OVC","As",8000))
+  cloudy:preset("grey",1,layer("FEW","St",1500),layer("BKN","Sc",2500),layer("OVC","As",8000)),
+  rain:preset("grey",1,layer("FEW","St",1000),layer("BKN","Sc",1800),layer("OVC","Ns",3000)),
+  fog:preset("grey",1,layer("FEW","St",1500),layer("BKN","Sc",2500),layer("OVC","As",8000))
 });
 export const FEET=.0003048; // km
 const presetOf=weather=>PRESETS[weather]||PRESETS.clear;
