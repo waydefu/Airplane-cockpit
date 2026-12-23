@@ -194,7 +194,7 @@ const inAirport=(a,b,south=505+SOUTH)=>{const u=a+A0,v=b+B0;return u>-1560&&u<15
 
 // ------------------------------------------------------------------ ground surfaces
 // Fills g: r,g,b albedo (linear), w wet gloss 0..1, e night glow.
-const g={r:0,g:0,b:0,w:0,e:0};
+export const g={r:0,g:0,b:0,w:0,e:0};
 const set=(c,w=0)=>{g.r=c[0];g.g=c[1];g.b=c[2];g.w=w;g.e=0;};
 const mul=k=>{g.r*=k;g.g*=k;g.b*=k;};
 const paint=(c,k)=>{g.r=lerp(g.r,c[0],k);g.g=lerp(g.g,c[1],k);g.b=lerp(g.b,c[2],k);g.w*=1-k*.3;};
@@ -233,8 +233,10 @@ const STANDS=[...GATES,...Object.values(REMOTE)];
 export const OWN=REMOTE[RCSS.OUR_STAND.id];
 const ownAt=(F,R)=>[OWN.a+Math.cos(OWN.h)*F-Math.sin(OWN.h)*R,OWN.b+Math.sin(OWN.h)*F+Math.cos(OWN.h)*R];
 // Concrete between CC, N1 and the terminal, and south of W. How far it reaches to the west and east is our own choice.
-const APRON={a0:-400,a1:560,b0:N1_B+14,b1:WALL-2};
-const CC_A=table(RCSS.POINTS["N1/CC"].u,0)[0],onApron=(a,b)=>a>APRON.a0&&a<APRON.a1&&b>=APRON.b0&&b<APRON.b1+3&&(a>CC_A-11+(b-N1_B)*(LANE_A-CC_A)/(LANE_B-N1_B)||b>laneAt(a));
+// It begins at the centre line of N1, which is not quite parallel to anything here: so no wedge of grass or shoulder is left.
+const APRON={a0:-400,a1:560,b1:WALL-2},[N1_A,N1_END]=table(RCSS.POINTS.N1.u,RCSS.POINTS.N1.v);
+const CC_A=table(RCSS.POINTS["N1/CC"].u,0)[0],n1At=a=>N1_B+(a-CC_A)*(N1_END-N1_B)/(N1_A-CC_A);
+const onApron=(a,b)=>a>APRON.a0&&a<APRON.a1&&b>=n1At(a)&&b<APRON.b1+3&&(a>CC_A-11+(b-N1_B)*(LANE_A-CC_A)/(LANE_B-N1_B)||b>laneAt(a));
 // Roads of the moving vehicles in src/environment.mjs: behind stands 72 to 74, and between N1 and stands 86 to 90.
 const ROAD={b:68,a0:-330,a1:66},NORTH_ROAD={b:-83,half:5.5,a0:-436,a1:436};
 const DIG={"0":"0x7b6f","1":"0x2492","2":"0x73e7","3":"0x73cf","4":"0x5bc9","5":"0x79cf","6":"0x79ef","7":"0x7249","8":"0x7bef","9":"0x7bcf"};
@@ -274,7 +276,7 @@ function runwayMarks(u,v){ // u along, v across, from the runway centre
   if(end>300&&end<360&&av>9&&av<19)k=1; // aiming point
   return k&&inb?1:0;
 }
-function groundAt(a,b){
+export function groundAt(a,b){
   const u=a+A0,v=b+B0,au=Math.abs(u),av=Math.abs(v),half=1302.5;
   // --- runway
   if(av<37.5&&au<half+60){
@@ -797,9 +799,11 @@ function lampLight(px,py,pz,nx,ny,nz,out,shadow=true){
 
 // ------------------------------------------------------------------ bakes (each job fills a range of its output)
 const RINGS=96,FRONT=128,REAR=32;
-let ringR,sectorA;
+const ringR=L.groundRings(RINGS),sectorA=L.sectorAngles(FRONT,REAR);
+/** For the manifest: where the pictures of the ground lie. along, right and turnDeg are those of the flight deck in the scene. */
+export const GROUND_AROUND={stand:OWN.no,u:RCSS.OUR_STAND.u,v:RCSS.OUR_STAND.v,along:OWN.a,right:OWN.b,turnDeg:OWN.h/RAD-(L.STAND.trueHeadingDeg-L.STAND.runwayBearing)};
 /** Texel of the ground pictures to a place: rings around our own aircraft, columns by the angle to the right of its nose. */
-function groundPoint(u,v,out){
+export function groundPoint(u,v,out){
   const f=L.PANO.frontShare,x=u<f?u/f*FRONT:FRONT+(u-f)/(1-f)*REAR,y=v*RINGS,i=Math.min(x|0,FRONT+REAR-1),j=Math.min(y|0,RINGS-1),p=x-i,q=y-j;
   const a0=sectorA[i]*RAD+OWN.h,a1=sectorA[i+1]*RAD+OWN.h,r0=ringR[j],r1=ringR[j+1],c0=Math.cos(a0),s0=Math.sin(a0),c1=Math.cos(a1),s1=Math.sin(a1);
   if(p>q){out[0]=r0*c0+p*r0*(c1-c0)+q*(r1-r0)*c1;out[1]=r0*s0+p*r0*(s1-s0)+q*(r1-r0)*s1;}
@@ -1026,7 +1030,7 @@ function meshArrays(near){
 function addMesh(scene,v,tris,mat){for(let t=0;t<tris.length;t+=3){const [a,b,c]=[v[tris[t]],v[tris[t+1]],v[tris[t+2]]];scene.tri(a.slice(0,3),b.slice(0,3),c.slice(0,3),mat,[a[6],a[7],b[6],b[7],c[6],c[7]],a[8]);}}
 
 if(!isMainThread){
-  ({SN,SF,SO,ATLAS,PATLAS,T1,T2,LT1,LT2,ringR,sectorA}=workerData.ctx);
+  ({SN,SF,SO,ATLAS,PATLAS,T1,T2,LT1,LT2}=workerData.ctx);
   parentPort.on("message",({job,args,a,b})=>{JOBS[job](args,a,b);parentPort.postMessage(1);});
 }else if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const opt=n=>{const i=process.argv.indexOf("--"+n);return i<0?null:process.argv[i+1]||true;};
@@ -1039,7 +1043,6 @@ if(!isMainThread){
   const ac=path.join(cache,"aircraft");if(!fs.existsSync(path.join(ac,"vendor"))){fs.mkdirSync(ac,{recursive:true});execFileSync("tar",["-xzf",path.join(repo,"public/assets/a320/flightgear-source.tar.gz"),"-C",ac]);}
   const acDir=path.join(ac,"vendor/flightgear-a320");
   const {h1,h2,sources}=await loadTerrain(sharp,cache);T1=sab(Float32Array,h1.length);T1.set(h1);T2=sab(Float32Array,h2.length);T2.set(h2);LT1=sab(Float32Array,h1.length*4);LT2=sab(Float32Array,h2.length*4);log("terrain",sources.length,"sources");
-  ringR=L.groundRings(RINGS);sectorA=L.sectorAngles(FRONT,REAR);
   const shareImg=i=>{const d=sab(Uint8Array,i.data.length);d.set(i.data);return {...i,data:d};};
   let a=await airportAtlas(sharp);ATLAS={day:shareImg(a.day),night:shareImg(a.night)};a=await planeAtlas(sharp,acDir);PATLAS={day:shareImg(a.day),night:shareImg(a.night)};log("atlases");
   const air=[buildAirframe(acDir,MeshoptSimplifier,{fuse:3600,body:7000,detail:3600}),buildAirframe(acDir,MeshoptSimplifier,{fuse:1500,body:2700,detail:1100})];log("airframe triangles",air.map(x=>x.idx.length/3));
@@ -1049,7 +1052,7 @@ if(!isMainThread){
   const blds=buildCity(f);boundaryTrees(f);log("near triangles",near.i.length/3,"+",near.pi.length/3,"far primitives",f.type.length,"buildings",blds);
   SN=n.build();SF=f.build();SO=own.build();log("bvh");
   const meshes=meshArrays(near);
-  const ctx={SN,SF,SO,ATLAS,PATLAS,T1,T2,LT1,LT2,ringR,sectorA},workers=Array.from({length:Number(opt("threads"))||4},()=>new Worker(fileURLToPath(import.meta.url),{workerData:{ctx}}));
+  const ctx={SN,SF,SO,ATLAS,PATLAS,T1,T2,LT1,LT2},workers=Array.from({length:Number(opt("threads"))||4},()=>new Worker(fileURLToPath(import.meta.url),{workerData:{ctx}}));
   const run=(job,args,total,chunk)=>new Promise((res,rej)=>{let next=0,done=0;const give=w=>{if(next>=total){if(--workers.live===0){}return;}const a=next,b=Math.min(total,next+chunk);next=b;w.postMessage({job,args,a,b});};
     workers.live=workers.length;let open=0;for(const w of workers){w.removeAllListeners();w.on("error",rej);w.on("message",()=>{open--;done++;if(next<total){open++;give(w);}else if(open===0){log(job);res();}});if(next<total){open++;give(w);}}});
   const lt=path.join(cache,`terrain-light-${L.STAND_LAT.toFixed(5)}-${L.STAND_LON.toFixed(5)}.bin`);
@@ -1110,7 +1113,7 @@ if(!isMainThread){
   }
   const extra=fs.readdirSync(OUT).filter(x=>x!=="manifest.json"&&x!=="NOTICE.txt").map(x=>[x,fs.statSync(path.join(OUT,x)).size]);
   const sha256=Object.fromEntries(extra.map(([x])=>[x,createHash("sha256").update(fs.readFileSync(path.join(OUT,x))).digest("hex")]));
-  fs.writeFileSync(path.join(OUT,"manifest.json"),JSON.stringify({generator:"scripts/build-terrain.mjs",elevationSources:sources,draft,stand:L.STAND,groundAround:{stand:OWN.no,u:RCSS.OUR_STAND.u,v:RCSS.OUR_STAND.v,along:OWN.a,right:OWN.b,turnDeg:(OWN.h/RAD-58)},textures:report,files:Object.fromEntries(extra),sha256,downloadBytes:extra.reduce((s,x)=>s+x[1],0),textureBytes:Object.values(report).reduce((s,x)=>s+x.gpuBytes,0)},null,1));
+  fs.writeFileSync(path.join(OUT,"manifest.json"),JSON.stringify({generator:"scripts/build-terrain.mjs",elevationSources:sources,draft,stand:L.STAND,groundAround:GROUND_AROUND,textures:report,files:Object.fromEntries(extra),sha256,downloadBytes:extra.reduce((s,x)=>s+x[1],0),textureBytes:Object.values(report).reduce((s,x)=>s+x.gpuBytes,0)},null,1));
   log("total download",(extra.reduce((s,x)=>s+x[1],0)/1048576).toFixed(2),"MiB, GPU textures",(Object.values(report).reduce((s,x)=>s+x.gpuBytes,0)/1048576).toFixed(1),"MiB");
   for(const w of workers)w.terminate();
 }
