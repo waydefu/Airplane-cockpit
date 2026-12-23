@@ -31,8 +31,8 @@ def main(folder):
         if 'only' in F: continue
         d = dict(deck=F['deck'], veil=F['veil'], highDeck=HIGH.get(F['high'], 7.8), high=high.get(F['high'])); mark = [d['high']] if d['high'] else []; print(f, flush=True)
         if 'light' in F:
-            n = f + '-t'; s = [O + n + '.png']; d['deck'] = round(F['base'] * F['deck'] / F['at'], 3); d['base'] = F['base']
-            d['through'] = dict(file=add(cached(n + '.avif', s, lambda: avif(img(n), 330000)), 2048), small=add(cached(n + '-small.webp', s, lambda: webp(box(img(n), 768), 40)), 768)); d['light'] = {}
+            n = f + '-t'; s = [O + n + '.png']; wide = F.get('wide', 2048); d['deck'] = round(F['base'] * F['deck'] / F['at'], 3); d['base'] = F['base']
+            d['through'] = dict(file=add(cached(n + '.avif', s, lambda: avif(img(n) if wide == 2048 else box(img(n), wide), F.get("limit", 330000))), wide), small=add(cached(n + '-small.webp', s, lambda: webp(box(img(n), 768), 40)), 768)); d['light'] = {}
             for r in F['light']:
                 m = f'{f}-light-{r}'; s = [O + m + '.png']; d['light'][r] = dict(file=add(cached(m + '.avif', s, lambda: avif(img(m), 130000)), 1536), small=add(cached(m + '-small.webp', s, lambda: webp(box(img(m), 512), 45)), 512))
             m = f + '-fill'; d['fill'] = add(cached(m + '.webp', [O + m + '.png'], lambda: webp(img(m), 60)), 512); mark += [d['fill'], d['through']['file'], d['through']['small']]

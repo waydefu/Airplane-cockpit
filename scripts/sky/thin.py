@@ -4,7 +4,7 @@ veils) and ../out/sheet.npy (0 light .. 1 dark: the underside of a high closed l
 import numpy as np, field
 from field import spec, grad, sample, flat
 from maps import *
-N = field.N
+N = field.N; CIRRUS = 14 # another number gives another sky
 def folded(rng, L, m, folds, steps=10):
     gy, gx = np.mgrid[0:N, 0:N].astype(np.float32); x, y = gx.copy(), gy.copy()
     for amp, lam in folds:
@@ -19,15 +19,29 @@ def seen(m, L, deck, n):
         low = np.clip((np.degrees(e) - 1.2) / 5, 0, 1)
         d = way(np.sin(np.maximum(e, .002)), deck) * np.cos(e) * 1000 / (L / N); out = out + (sample(m, (d * np.cos(a)).astype(np.float64), (d * np.sin(a)).astype(np.float64)) * low + m.mean() * (1 - low)) / 4
     return out
+def streaks(L, seeds, ang, bend, length, width):
+    """what falls out of every seed and is drawn out by the wind: a thread that bends, widens and fades. metres; bend in radians over its length"""
+    m = 60; s = (np.arange(m) + .5) / m; dx = length / m; a = ang + bend * s ** .8; x, y = np.cumsum(np.cos(a)) * dx, np.cumsum(np.sin(a)) * dx; px = L / N; fx, fy = np.fft.rfftfreq(N, px), np.fft.fftfreq(N, px)
+    # the sum of soft dots along the thread, written down where to spread the seeds is a product
+    w = width * (.35 + 1.9 * s ** 1.3); one = lambda f, at: np.exp(-2 * (np.pi * w[:, None] * f[None]) ** 2 - 2j * np.pi * f[None] * at[:, None]); K = (one(fy, y) * (s ** .25 * np.exp(-1.7 * s) / m)[:, None]).T @ one(fx, x)
+    return np.fft.irfft2(np.fft.rfft2(seeds) * K, (N, N)).astype(np.float32)
 def cirrus(n=1536):
-    L = 72000; rng = np.random.default_rng(8); st = np.radians(28); w = np.radians(9)
-    threads = spec(rng, L, 1700, stretch=26, ang=st, slope=2.1); fine = spec(rng, L, 600, stretch=20, ang=st + w, slope=2.0); hooks = spec(rng, L, 5200, .7, 4, st); puffs = spec(rng, L, 1500, stretch=2, ang=st, slope=1.9); area = spec(rng, L, 26000, stretch=2.2, ang=st, slope=3.4); veil = spec(rng, L, 12000, stretch=4, ang=st, slope=3)
-    threads, fine, hooks, area, veil, puffs = folded(rng, L, (threads, fine, hooks, area, veil, puffs), [(420, 26000), (60, 8000)])
-    where = np.clip((flat(area + .5 * hooks + .30 * threads) - .60) / .40, 0, 1); hair = np.clip(.62 + .22 * threads + .15 * fine + .10 * puffs, 0, 1.4)
-    o = where * (.08 + .92 * hair ** 1.8) + .12 * np.clip((flat(veil) - .55) / .45, 0, 1) * (.6 + .4 * hair); o = 1 - np.exp(-1.05 * o); return seen(o.astype(np.float32), L, 7.8, n)
+    """bands with one spine each: from it the threads leave to one side; soft veil between, much of the sky open"""
+    L = 72000; rng = np.random.default_rng(CIRRUS); st = np.radians(28); px = L / N; o = np.zeros((N, N), np.float32); tufts = flat(spec(rng, L, 2200, 1.1))
+    for kind in range(5):
+        seeds = np.zeros((N, N), np.float32); side = 1 if kind % 2 else -1; leave = st + np.radians(rng.uniform(16, 34)) * side
+        for _ in range(4):
+            c = rng.uniform(0, L, 2); q = np.linspace(-.5, .5, int(rng.uniform(9000, 26000) / 14)); a = st + rng.uniform(-.5, .5) * q; off = lambda: rng.normal(0, 130, q.size) * rng.choice([.2, 1, 3], q.size)
+            i, j = (((c[k] + np.cumsum(f(a)) * 14 + off()) / px).astype(int) % N for k, f in enumerate((np.cos, np.sin)))
+            np.add.at(seeds, (j, i), (rng.random(q.size) ** 12 * np.clip(1.15 - (2 * q) ** 2, 0, 1) * np.clip(tufts[j, i] * 2.2 - .7, 0, 1) ** 1.5).astype(np.float32))
+        bend, long, wide = rng.uniform(.5, 1.) * side, rng.uniform(5000, 13000), rng.uniform(45, 90)
+        for part, w in ((.30, 1), (.30, 2.6), (.65, 9)): o += part * streaks(L, seeds, leave, bend, long, wide * w) # hair, strands and the haze that holds them together
+    fuzz = spec(rng, L, 2600, stretch=3, ang=st, slope=2.6); veil = np.clip((flat(spec(rng, L, 14000, stretch=3, ang=st, slope=3.2)) - .62) / .38, 0, 1); o = o / np.percentile(o, 99.3)
+    o, fuzz, veil = folded(rng, L, (o, fuzz, veil), [(1500, 34000), (70, 9000), (16, 1600)]); f = np.fft.fftfreq(N, px); soft = np.fft.ifft2(np.fft.fft2(o) * np.exp(-2 * (np.pi * 900) ** 2 * (f[None] ** 2 + f[:, None] ** 2))).real
+    d = 1.25 * np.clip(o * (1 + .30 * fuzz), 0, None) ** .85 + .38 * np.clip(soft, 0, None) + .13 * veil * (1 + .3 * fuzz); return seen((1 - np.exp(-np.clip(d - .015, 0, None))).astype(np.float32), L, 7.8, n)
 def sheet(n=1024):
     L = 60000; rng = np.random.default_rng(19); st = np.radians(24)
     big = spec(rng, L, 11000, stretch=1.7, ang=st, slope=2.7); rolls = spec(rng, L, 2600, .4, 3.5, st + .1); small = spec(rng, L, 1500, stretch=1.4, ang=st, slope=2.2)
-    big, rolls, small = folded(rng, L, (big, rolls, small), [(700, 14000), (230, 3600), (80, 1200)]); return seen(np.clip(.5 + .19 * big + .09 * rolls + .10 * small, 0, 1).astype(np.float32), L, 3.0, n)
+    big, rolls, small = folded(rng, L, (big, rolls, small), [(700, 16000), (120, 5000), (30, 1500)]); return seen(np.clip(.5 + .19 * big + .14 * rolls + .03 * small, 0, 1).astype(np.float32), L, 3.0, n)
 if __name__ == '__main__':
     c = cirrus(); s = sheet(); np.save('../out/cirrus.npy', c.astype('f2')); np.save('../out/sheet.npy', s.astype('f2')); e, a = disc(c.shape[0]); print('cirrus: share over .5 %.2f, over .15 %.2f' % ((c > .5).mean(), (c > .15).mean()))

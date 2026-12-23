@@ -33,7 +33,7 @@ test("amount, kind and height of the clouds belong to the weather, never to the 
   const {bearing}=sunPosition(18.75);near(bearing,293,2);
 });
 test("the report on the radio names the clouds that are drawn",()=>{
-  assert.equal(S.cloudReport("clear"),"NSC");assert.equal(S.cloudReport("broken"),"FEW020 BKN100");assert.equal(S.cloudReport("cloudy"),"BKN025 OVC080");assert.equal(S.cloudReport("rain"),"BKN018 OVC030");
+  assert.equal(S.cloudReport("clear"),"NSC");assert.equal(S.cloudReport("broken"),"FEW020 BKN100");assert.equal(S.cloudReport("cloudy"),"FEW015 BKN025 OVC080");assert.equal(S.cloudReport("rain"),"FEW010 BKN018 OVC030");
   assert.equal(S.ceiling("scattered"),null);assert.equal(S.ceiling("broken"),10000);assert.equal(S.ceiling("rain"),1800);
   const words={FEW:"Few",SCT:"Scattered",BKN:"Broken",OVC:"Overcast"};
   for(const weather of Object.keys(WEATHERS)){
@@ -107,7 +107,9 @@ test("files match their list, and one sky stays small",()=>{
     memory[name]=w(f.through.file)+w(Object.values(f.light)[0].file)+r8(512)+high.reduce((s,h)=>s+w(h),0)+(f.front?w(front.through)+w(front.high):0);
   }
   // On the graphics card, one byte for each point and a third more for the smaller copies: two skies during a change, or one with the pieces for flights.
-  const tables=2*COLOUR_SIZE.width*COLOUR_SIZE.height*8,tile=4*r8(1024),shared=(a,b)=>list.fields[a].front&&list.fields[b].front?w(front.through):0;
+  const tables=2*COLOUR_SIZE.width*COLOUR_SIZE.height*8,tile=4*r8(1024),
+    // sky.mjs holds every file once: what both skies show counts once.
+    shared=(a,b)=>{const p=list.fields[a],q=list.fields[b];return (p.front&&q.front?w(front.through):0)+(p.high&&p.high===q.high?w(p.high):0);};
   for(const a in memory){assert.ok(memory[a]+tile+tables<=24*2**20,a);for(const b in memory)assert.ok(memory[a]+memory[b]-shared(a,b)+tables<=24*2**20,a+" to "+b);}
 });
 test("sky.mjs only asks sky-logic.mjs for what it has",()=>{
