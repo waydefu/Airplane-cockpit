@@ -81,6 +81,7 @@ test("a calm scene asks for a picture only when something in view has moved visi
   assert.equal(ambient.differs(now,{...outlook(all),open:false}),false);ambient.drawn(now);assert.equal(ambient.differs(now,outlook(all)),false);
   car.turn+=.1;assert.equal(ambient.differs(now,outlook(all)),true,"turning on the spot");ambient.drawn(now);
   const drift=now.drift+LEAST_PIXELS*1.1/1000/(2*Math.PI);assert.equal(ambient.differs({...now,drift},outlook(none)),true,"clouds");
+  assert.equal(ambient.differs({...now,drift},{...outlook(none),up:.4}),false,"clouds low in the picture seem slower");
   ambient.setLamps([{x:50,y:0,z:0,kind:4,phase:0,drawn:0}]);
   assert.equal(ambient.differs({...now,time:.48,on:1},outlook(all)),true);assert.equal(ambient.differs({...now,time:.48,on:0},outlook(all)),false);
 });
@@ -119,4 +120,17 @@ test("the dark shell behind the rear wall lies just outside the cockpit model",(
   const {parts}=JSON.parse(read("a320/cockpit-manifest.json")),most=i=>Math.max(...parts.map(p=>p.max[i])),least=i=>Math.min(...parts.map(p=>p.min[i]));
   for(const [edge,model] of [[at("REAR"),most(0)],[at("TOP"),most(1)],[-at("BOTTOM"),-least(1)]])assert.ok(edge>model&&edge<model+.1,edge+" "+model);
   assert.ok(at("FRONT")>Math.max(...WINDOWS.slice(0,-1).flat().map(p=>p[0])),"in front of a window");
+});
+test("the highest direction in view is never underrated",()=>{
+  let open=0;
+  for(const inside of [true,false])for(let k=0;k<300;k++){
+    const yaw=k*2.399,pitch=-1.4+2.8*((k*.618)%1),c=Math.cos(pitch),seen=look(HEAD,[HEAD[0]+Math.cos(yaw)*c,HEAD[1]+Math.sin(pitch),HEAD[2]+Math.sin(yaw)*c],inside);if(!seen.open)continue;
+    open++;
+    for(let i=0;i<200;i++){
+      const y=-1+2*((i*.7548+k*.31)%1),turn=i*2.399,h=Math.sqrt(1-y*y);
+      if(seen.sees(HEAD[0]+Math.cos(turn)*h*1e4,HEAD[1]+y*1e4,HEAD[2]+Math.sin(turn)*h*1e4))assert.ok(y<=seen.up+1e-6,`${inside} ${k}: ${y} over ${seen.up}`);
+    }
+  }
+  assert.ok(open>350);
+  assert.ok(look(HEAD,[-1,.6,.4]).up<.75,"from the seat, ahead: "+look(HEAD,[-1,.6,.4]).up);
 });

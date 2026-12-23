@@ -26,6 +26,7 @@ import {inertialLeft} from "./inertial-cycle-logic.mjs";
 import {IR_NAV, irAligning, irNavigates} from "./inertial-logic.mjs";
 import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion, placeOnRunway, stopTakeoff} from "./motion-logic.mjs";
 import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
+import {PRESETS, ceiling} from "./sky-logic.mjs";
 import {END_HEIGHT, TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
@@ -43,9 +44,11 @@ export const initialDeparture = () => ({
   conditions: {...WEATHER.clear}               // for the plan of the take-off, see setWeather()
 });
 
-/** What the weather of the page means for the runway and for how high the demonstration can be seen. ceiling: metres. 示意 */
+const underClouds = id => {const feet = ceiling(id); return feet === null ? null : Math.round(feet * FOOT);};
+/** What the weather of the page means for the runway and for how high the demonstration can be seen. ceiling: metres, of the clouds in the picture. 示意 */
 export const WEATHER = Object.freeze({
-  clear: {wet: false, ceiling: null}, cloudy: {wet: false, ceiling: null}, rain: {wet: true, ceiling: 450}, fog: {wet: true, ceiling: 60}
+  ...Object.fromEntries(Object.keys(PRESETS).map(id => [id, {wet: id === "rain", ceiling: underClouds(id)}])),
+  fog: {wet: true, ceiling: 60}
 });
 /** To be called with every change of the weather. A plan that is being flown does not change any more. */
 export function setWeather(departure, id) {

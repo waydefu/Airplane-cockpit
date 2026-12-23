@@ -34,6 +34,9 @@ const PLACES=Object.freeze({inside:0,outside:1});
 export const placeNumber=place=>PLACES[place]??0;
 const WEATHER=Object.freeze({
   clear:{wind:.5,gust:.35,apron:1,rain:0},
+  few:{wind:.55,gust:.4,apron:1,rain:0},
+  scattered:{wind:.6,gust:.45,apron:1,rain:0},
+  broken:{wind:.65,gust:.5,apron:1,rain:0},
   cloudy:{wind:.8,gust:.7,apron:.9,rain:0},
   rain:{wind:1,gust:.8,apron:.5,rain:1},
   fog:{wind:.25,gust:.1,apron:.6,rain:0}

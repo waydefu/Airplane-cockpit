@@ -76,7 +76,7 @@ not a survey, not an aeronautical chart, not for navigation or training credit.
 
 4. Everything else
    city-*.ktx2 hold the city, trees and parked aircraft around the field as seen from the stand, without ground or hills.
-   Pavement, markings, lights, terminal, tower, hangars, vehicles, trees, houses, Taipei 101, clouds and night
+   Pavement, markings, lights, terminal, tower, hangars, vehicles, trees, houses, Taipei 101 and night
    lighting are original procedural work of this project, GPL-2.0-only. The scripts that make them are
    scripts/build-terrain.mjs, scripts/airport-plan.mjs, scripts/surroundings.mjs and scripts/surroundings-mesh.mjs.
    Lettering was rasterised with WenQuanYi Zen Hei (GPL-2.0 with font embedding exception) and
