@@ -104,7 +104,8 @@
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
 | `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
 | `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；拖車路線與速度上限（網頁尚未使用） |
-| `motion-logic.mjs`、`clock-logic.mjs`、`departure-logic.mjs` | 飛機實際的位置與動作；固定步長的時鐘；從停機位到起飛的階段表（網頁尚未使用） |
+| `motion-logic.mjs`、`departure-logic.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表（網頁尚未使用） |
+| `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組（網頁尚未使用） |
 | `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話（網頁尚未使用） |
 
 ## 新增一個控制器
@@ -242,7 +243,7 @@
 這些模組已有測試，但還沒有接到網頁：沒有任何頁面程式匯入它們，所以也不會下載。接上時：
 
 1. 在狀態加入 `motion: initialMotion()` 與 `departure: initialDeparture()`。只有 `motion-logic.mjs` 可以寫 `state.motion`；FCU 的目標值不得進入它。
-2. 移動時由 `clock-logic.mjs` 的 `passFrame()` 推進時間：`motion` 步驟呼叫 `advanceMotion()`（回傳要喊的話），`system` 步驟呼叫 `advance()` 與 `advanceDeparture()`。寫法見 `tests/motion-kit.mjs`。同一時間不可再用原本每 250 ms 的計時。`timeStops()` 為真時（在空中結束）要暫停時鐘，否則引擎會繼續耗油；按「再起飛一次」或「回到停機位」後再放行。
+2. 時間只由 `runner.mjs` 推進，見下一節：`motion` 步驟呼叫 `advanceMotion()`（回傳要喊的話），`system` 步驟先呼叫 `advance()` 再呼叫 `advanceDeparture()`。測試用 `tests/motion-kit.mjs`。`timeStops()` 為真時（在空中結束）在步驟裡呼叫 `runner.pause()`，否則引擎會繼續耗油；按「再起飛一次」或「回到停機位」後呼叫 `resume()` 與 `jumped()`。
 3. `state.motion` 的 `u`、`v` 是兩組主輪中間的位置，座標定義在 `airport-logic.mjs`；`NOTES` 的三句說明要顯示給使用者。
 4. 按下後推後，就不能再呼叫地勤車輛、接電源線或開門：先問 `standRefusal()`，有理由就停用並顯示理由。`onStand()` 不夠，因為等待許可與接拖車時它仍為真。規則本身也會把闖入的車輛請走，或讓拖車停下並由 `towStop()` 說明原因；`openNeeds()` 列出目前在等什麼。
 5. `engine-logic.mjs` 的慢車會把 EGT 拉回 520 °C；`engine-power-logic.mjs` 沒有計算慢車以上的 EGT，顯示起飛推力前要先補上。
@@ -252,6 +253,18 @@
 9. 收起落架、拖車接上與脫離的秒數讀 `timing-logic.mjs` 的 `TIMES`。其他真實時間接上時也一樣，不可留兩份。
 10. 慣導目前只看旋鈕在不在 NAV。`inertial-cycle-logic.mjs` 接上後，`departure-logic.mjs` 的 `irs` 要改成等對準完成；對準中移動飛機會重新開始對準。
 11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
+
+## 時間與倍率的規則
+
+`runner.mjs` 整頁只有一個，也只有它可以讓時間前進。它不認識飛機的移動：步驟、限制與進行中的程序都由網頁交給它。這些模組已有測試，但還沒有接到網頁。
+
+1. 每個畫面一開始呼叫 `runner.frame(動畫影格的時間戳)`，計時器每 250 ms 呼叫 `runner.tick(performance.now())`。`needsFrames(s)` 為真時由畫面推進，否則由計時器推進；另一個呼叫不會讓時間前進，所以不會重複計算。
+2. 時鐘欠的是真實時間。在某一步裡改倍率，下一個 0.01 秒就生效。倍率只改變步數，不改變每一步，所以任何倍率的結果都相同。
+3. 移動時沒有畫面，飛機就停住，之後也不補。停著時最多補 120 秒，而且只用 ×1 補；補到飛機開始移動就停。
+4. 倍率取使用者的選擇與所有限制中最小的一個。停著時的限制在 `parkedLimits()`，移動時的由起飛那一組規則提供。只有 `isMoving(s)` 為真（飛機真的有速度）時，倍率才平順地變化；停著時一律立刻生效，即使 `needsFrames(s)` 已經為真，否則後推會以先前的高倍率開始。
+5. 新出現的狀況（`alertsOf()`）會立刻回到 ×1，使用者的選擇也變成 ×1；一直存在的狀況不會。新增狀況只在 `alerts-logic.mjs` 的表加一列。
+6. 「等到完成」需要的清單是 `[{id, text, left, share}]`：固定名稱、一句話、剩下幾秒、完成多少（0 到 1）；不知道就寫 `null`。在等使用者動作的程序不可列入，等待才會在那裡結束。
+7. 在座艙按下控制器或網頁被隱藏時，呼叫 `endWait(runner.time)`。更換整個狀態或把飛機放到別處之後，呼叫 `runner.jumped()`。`resume()` 與 `jumped()` 之後的第一次呼叫只記下時間，之前的都不補；所以停著的飛機在網頁被隱藏時不要 `pause()`，才會補到 120 秒。
 
 ## 重建素材
 
