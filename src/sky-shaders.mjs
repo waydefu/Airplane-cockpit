@@ -169,7 +169,7 @@ void main(){
   gl_FragColor=vec4(developed(c),o*uShown);
 }`;
 /** Inside: cloud between the eye and everything farther than a wing. Three looks along the ray, so the shreds fly past. */
-export const INSIDE_VS=/*glsl*/`varying vec3 vDir,vWay;void main(){vDir=position;vWay=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`;
+export const INSIDE_VS=/*glsl*/`varying vec3 vDir,vWay;void main(){vDir=position;vWay=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,0.,p.w);}`;
 export const INSIDE_FS=/*glsl*/`${PARS}${NEAR}
 void main(){
   vec3 d=normalize(vDir);vec2 f=flat_(d,uTurn,uSide);const float K=${(1/TILE_KM).toFixed(9)};

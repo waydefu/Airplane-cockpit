@@ -9,7 +9,7 @@ import {soon} from "./small-pictures.mjs";
 import * as S from "./sky-logic.mjs";
 import {COLOUR_SIZE,TILE_KM,SKY_VS,SKY_FS,STAR_VS,STAR_FS,TOP_VS,TOP_FS,INSIDE_VS,INSIDE_FS} from "./sky-shaders.mjs";
 
-const HIGH_DECK=7.8,EPS=1e-3;
+const HIGH_DECK=7.8,EPS=1e-3,JUMP=.5; // km: height of the thin clouds; farther than this within one picture nobody flies
 const ANISOTROPY={high:4,phone:2,low:1};
 const LOW_WIDTH=2048; // the largest picture on the lowest quality step
 const {width:CW,height:CH}=COLOUR_SIZE;
@@ -95,21 +95,54 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     const f=files.files[name];if(!f)throw new DownloadError("清單裡沒有 "+name);
     return openFile(new URL(name,base),{...f,what});
   }
-  /** A picture as texture on the graphics card. grey: one channel. */
-  async function picture(name,{priority,grey=true}){
-    if(held.has(name))return held.get(name);
-    const f=file(name),bytes=await f.whole({priority,signal}),wide=tierNow==="low"&&files.files[name].width>LOW_WIDTH;
+  // After the upload the decoded picture is given back, 16 MB for the largest. A dot stands in its place, which three.js would
+  // upload again after a lost graphics context: a sky without clouds, until restore() has read the files once more.
+  let dots=null;
+  const dotFor=async name=>{
+    dots??=Promise.all([255,0].map(x=>createImageBitmap(new ImageData(new Uint8ClampedArray([x,x,x,x]),1,1))));
+    return (await dots)[/-t(-small)?\.\w+$/.test(name)?0:1];
+  };
+  async function fill(t,name,priority){
+    const dot=await dotFor(name),f=file(name),bytes=await f.whole({priority,signal}),wide=tierNow==="low"&&files.files[name].width>LOW_WIDTH;
     const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/"+name.split(".").pop()}),
       {colorSpaceConversion:"none",premultiplyAlpha:"none",...(wide?{resizeWidth:LOW_WIDTH,resizeQuality:"high"}:{})});
     f.release();
-    const t=new THREE.Texture(bitmap,undefined,THREE.RepeatWrapping,grey?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping,THREE.LinearFilter,THREE.LinearMipmapLinearFilter,
+    const {width,height}=bitmap;t.userData={width,bytes:width*height*(t.format===THREE.RedFormat?1:4)*4/3};
+    try{
+      if(disposed)throw new DOMException("disposed","AbortError");
+      await pictures.upload(t,()=>{t.image=bitmap;t.needsUpdate=true;});
+    }catch(error){t.dispose();throw error;}finally{t.image=dot;bitmap.close();}
+  }
+  /** A picture as texture on the graphics card. grey: one channel. */
+  async function picture(name,{priority,grey=true}){
+    if(held.has(name))return held.get(name);
+    const t=new THREE.Texture(null,undefined,THREE.RepeatWrapping,grey?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping,THREE.LinearFilter,THREE.LinearMipmapLinearFilter,
       grey?THREE.RedFormat:THREE.RGBAFormat);
-    t.name="sky:"+name;t.flipY=false;t.unpackAlignment=1;t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tierNow]||2);t.needsUpdate=true;
-    t.userData.bytes=bitmap.width*bitmap.height*(grey?1:4)*4/3;
-    try{if(disposed)throw new DOMException("disposed","AbortError");await pictures.upload(t);}catch(error){t.dispose();throw error;}finally{bitmap.close();}
+    t.name="sky:"+name;t.flipY=false;t.unpackAlignment=1;t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tierNow]||2);
+    await fill(t,name,priority);
     if(held.has(name)){t.dispose();return held.get(name);}
     held.set(name,t);return t;
   }
+  /**
+   * The graphics card has forgotten everything: the pictures in use are read again, from the browser's store, and take the
+   * place of the old textures. Those are not disposed of: three.js would try to delete what the lost context had.
+   */
+  let lost=new Map(),coming=null; // coming: the look that is just being fetched
+  async function restore(retried){
+    if(disposed||!files)return;
+    lost=new Map([...held,...lost]);held.clear();
+    try{
+      for(const [name,old] of [...lost]){
+        const t=await picture(name,{priority:PRIORITY.scenery,grey:old.format===THREE.RedFormat});lost.delete(name);
+        for(const look of [shown,next,coming])if(look)for(const k of kinds)if(look[k]===old)look[k]=t;
+        for(const x of Object.values(u))if(x.value===old)x.value=t;
+        if(tile?.texture===old)tile.texture=t;
+      }
+      if(retried===true)progress.done("clouds");
+      onChange();
+    }catch(error){if(!disposed&&!signal.aborted)progress.fail("clouds",error,()=>{void restore(true);});}
+  }
+  renderer.domElement.addEventListener("webglcontextrestored",restore);
   /** Only what is on the screen, or about to be, stays on the graphics card. */
   function tidy(...needed){
     const used=new Set([u.uHigh.value,tile?.texture,...[shown,next,...needed].filter(Boolean).flatMap(l=>[l.through,l.light,l.fill])]);
@@ -141,7 +174,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     return size==="small"?[info.through.small,light.small,info.fill]:[info.through.file,light.file,info.fill];
   };
   async function dress(look,size,priority){
-    const list=names(look,size);
+    const list=names(look,size);coming=look;
     for(let i=0;i<kinds.length;i++)look[kinds[i]]=await picture(list[i],{priority}); // one after the other: a phone decodes them one by one
     look.sharp=size!=="small";
   }
@@ -150,7 +183,14 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     const {a,b,t}=pair,of=n=>({data:tables.get(n.file).data}),mood=S.MOOD[look.state.mood],texture=slot===1?u.uColours.value:u.uColours2.value;
     const light=S.paintColours({a:of(a),b:of(b),t},mood),half=texture.image.data;
     for(let i=0;i<light.length;i++)half[i]=THREE.DataUtils.toHalfFloat(light[i]);
-    texture.needsUpdate=true;look.film=S.developBetween(pair);look.air=(size,out)=>S.paintAir({a:of(a),b:of(b),t},mood,size,out);
+    texture.needsUpdate=true;look.film=S.developBetween(pair);look.air=(size,out)=>S.paintAir({a:of(a),b:of(b),t},mood,size,out,look.film);
+  }
+  function repaint(){if(disposed)return;for(const [look,slot] of [[shown,1],[next,2]])if(look)paint(look,slot);film();onLight();onChange();}
+  /** The colours of the present hour for what is on the screen, also when hour and weather were changed at the same time. */
+  async function fresh(){
+    const missing=look=>{const {a,b}=S.nodesAround(look.info.nodes,now.elevation);return !tables.has(a.file)||!tables.has(b.file);};
+    const looks=[shown,next].filter(Boolean),late=looks.some(missing);
+    try{for(const look of looks)await colours(look.state.field,PRIORITY.scenery);if(late)repaint();}catch{/* the nearest colours stay; asked for again with the next change */}
   }
   function apply(look,slot){
     const s=slot===1?"":"2";
@@ -201,13 +241,14 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
             await dress(look,size="small",PRIORITY.scenery);look.plain=true;
           }
         }
+        await colours(state.field,PRIORITY.scenery); // the hour may have been changed meanwhile
         if(disposed)return;
         progress.done("clouds");
         if(!S.sameSky(wanted.state,state)){tidy(look);continue;} // changed meanwhile: do not show what nobody wants any more
         await change(look);
       }catch(error){if(signal.aborted||disposed)break;failed=error;progress.fail("clouds",error,()=>{void bring();});}
     }
-    busy=false;
+    busy=false;void fresh();
     if(!failed&&!disposed){progress.done("clouds");void later();} // also when what had failed is no longer wanted
   }
   /** What can wait: the high cloud, the sharp pictures, the colours of the next hours, the pieces of the layer for a flight. */
@@ -232,13 +273,14 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   }
   /** Pieces of the low layer, only for flights. A second one never lies on the graphics card. */
   let tileBusy=false;
+  function dropTile(){tile=null;tiled=0;u.uTile.value=none;tidy(coming);}
   async function tileFor(){
     if(!files||tileBusy||disposed||!S.flies(eye,speed)||next)return;
     const {near}=S.skyState(now.weather,now.elevation,eye,files.fields,above),name=files.fields[near.field].tile;
     if(!name||tile?.name===name)return;
     tileBusy=true;
     try{
-      nearParts();if(tile){tile=null;tiled=0;u.uTile.value=none;tidy();}
+      nearParts();if(tile)dropTile();
       const texture=await picture(name,{priority:PRIORITY.near,grey:false});tile={name,field:near.field,texture};u.uTile.value=texture;onChange();
     }catch{/* asked for again below, as long as the aircraft flies; the picture of the sky is still there */}
     tileBusy=false;
@@ -261,6 +303,10 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   function update(step,camera,ground){
     if(camera){
       const {x,y,z}=camera.position;eye=Math.max(.001,(y-ground)/1000);place=[x/1000,z/1000];
+      if(placeBefore&&Math.hypot(place[0]-placeBefore[0],place[1]-placeBefore[1])>JUMP){ // put somewhere else: the clouds come along
+        for(const look of [shown,next])if(look)look.origin=look.origin.map((x,i)=>x+place[i]-placeBefore[i]);
+        placeBefore=place;
+      }
       if(placeBefore&&step>0)speed+=(Math.min(.4,Math.hypot(place[0]-placeBefore[0],place[1]-placeBefore[1])/step)-speed)*Math.min(1,step*2);
       placeBefore=place;
     }
@@ -275,7 +321,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     const way=motion(shown,1);if(next)motion(next,2);
     const {near}=S.skyState(now.weather,now.elevation,eye,files.fields,above),deck=S.nearLayer(eye,near.slab),flying=S.flies(eye,speed);
     u.uOpen.value=shown.state.field===near.field?deck.open:0;film();
-    if((waited+=step)>1){waited=0;if(flying)void tileFor();if(!busy&&!next&&!fade)renew(way,flying);}
+    if((waited+=step)>1){waited=0;if(flying)void tileFor();else if(tile&&!tiled&&!tileBusy)dropTile();if(!busy&&!next&&!fade)renew(way,flying);}
     const fits=tile&&!next&&tile.field===shown.state.field,aim=fits?S.tiledFor(eye,way,shown.info.deck):0;
     if(tiled!==aim){tiled=tiled<aim?Math.min(aim,tiled+step*.5):Math.max(aim,tiled-step*.5);redraw=true;}
     u.uTiled.value=tiled;
@@ -314,15 +360,14 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
         const m=u.uMoonDir.value.set(...now.moonAt);u.uMoonX.value.copy(m).cross(new THREE.Vector3(0,1,0)).normalize();u.uMoonY.value.copy(u.uMoonX.value).cross(m);
       }
       if(!files||!shown)return;
-      want();const look=shown,nodes=()=>{if(disposed)return;for(const [l,slot] of [[shown,1],[next,2]])if(l)paint(l,slot);film();onLight();onChange();};
-      nodes();
+      want();repaint();
       // Not the colours of every hour the slider passes: only those of where it has stopped.
-      clearTimeout(waiting);waiting=setTimeout(()=>{if(!disposed&&shown.state.field===look.state.field)colours(look.state.field,PRIORITY.scenery).then(nodes).catch(()=>{});},120);
+      clearTimeout(waiting);waiting=setTimeout(()=>{void fresh();},120);
     },
     setTier(id){
       if(id===tierNow)return;
       const low=x=>x==="low";const again=low(id)!==low(tierNow);tierNow=id;
-      if(again&&shown&&!shown.bare){for(const name of [...held.keys()])if(files.files[name].width>LOW_WIDTH||held.get(name).image?.width===LOW_WIDTH)held.delete(name);shown.sharp=false;void later();}
+      if(again&&shown&&!shown.bare){for(const name of [...held.keys()])if(files.files[name].width>LOW_WIDTH||held.get(name).userData.width===LOW_WIDTH)held.delete(name);shown.sharp=false;void later();}
     },
     setMotion(on){moving=!!on;},
     update,
@@ -344,6 +389,6 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
       let bytes=2*CW*CH*8;for(const t of held.values())bytes+=t.userData.bytes;
       return {state:shown?.state||null,sharp:!!shown?.sharp,fading:!!next,tiled,tile:tile?.name||null,textureBytes:Math.round(bytes),shader:[...shaders].find(([,e])=>e===drawn)?.[0]??null};
     },
-    dispose(){if(disposed)return;disposed=true;clearTimeout(waiting);fade?.done();for(const x of owned)x.dispose();for(const t of held.values())t.dispose();held.clear();}
+    dispose(){if(disposed)return;disposed=true;clearTimeout(waiting);renderer.domElement.removeEventListener("webglcontextrestored",restore);fade?.done();for(const x of owned)x.dispose();for(const t of held.values())t.dispose();held.clear();}
   };
 }

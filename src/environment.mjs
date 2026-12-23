@@ -12,7 +12,7 @@ import {createSky} from "./sky.mjs";
 import {placeStand} from "./stand-logic.mjs";
 import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS,RAIN_VS,RAIN_FS,SPLASH_VS,SPLASH_FS,PANE_VS,PANE_FS} from "./environment-shaders.mjs";
 
-const {RAD,PANO,STAND,clamp,smooth}=L;
+const {RAD,PANO,STAND,clamp,smooth}=L,lerp=(a,b,t)=>a+(b-a)*t;
 /** The one switch: real ground and sea (land.mjs), or the three pictures of the horizon that take over when it cannot be had. */
 const REAL_GROUND=true;
 /** Metres from the stand within which the picture of the city still fits, and beyond which it is gone. */
@@ -79,7 +79,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const grey=L.luma(amb)*1.15+L.luma(sun)*Math.max(.12,rise)*e/Math.PI*.42;
     for(let c=0;c<3;c++)amb[c]=amb[c]*(1-o)+grey*tint[c]*o;
     // The picture of the sky gives the hue of the light, so that both belong together; how much there is stays the calculation above.
-    const own=sky.light(),direct=own&&L.luma(own.sun)>.004?L.hueOf(own.sun,sun,.75):sun;if(own)amb=L.hueOf(own.ambient,amb,.75);
+    const own=sky.light(),share=lerp(.75,.4,smooth(4,20,day.sun.elevation)),direct=own&&L.luma(own.sun)>.004?L.hueOf(own.sun,sun,share):sun;if(own)amb=L.hueOf(own.ambient,amb,share);
     for(let c=0;c<3;c++)amb[c]+=moon[c]*night;
     colour(shared.uSun,direct,e*w.sun/Math.PI);shared.uAmb.value.set(...amb);shared.uOver.value=o;colour(shared.uOverCol,tint,grey*(weather==="rain"?.62:1)+.0030*night);
     if(own)own.air(L.SKY_W,skyData);else plainAir(e,o,night);

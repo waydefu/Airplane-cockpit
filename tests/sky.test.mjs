@@ -54,7 +54,10 @@ test("colour tables are read and blended",()=>{
 });
 test("fog has no forms, rain is darker and greyer than clouds",()=>{
   const of={a:colours("closed",10),b:colours("closed",11),t:.3},cloudy=S.paintAir(of,S.MOOD.cloudy,48),rain=S.paintAir(of,S.MOOD.rain,48),fog=S.paintColours(of,S.MOOD.fog);
-  const sum=a=>a.reduce((s,x,i)=>i%4<3?s+x:s,0);assert.ok(sum(rain)<sum(cloudy)*.7);assert.ok(cloudy.every(x=>x>=0));
+  const sum=a=>a.reduce((s,x,i)=>i%4<3?s+x:s,0);assert.ok(sum(rain)<sum(cloudy)*.9);assert.ok(cloudy.every(x=>x>=0));
+  // On the screen the fog on the ground ends in the same grey as the sky above it.
+  const film=S.developBetween({a:list.fields.closed.nodes[10],b:list.fields.closed.nodes[11],t:.3}),air=S.paintAir(of,S.MOOD.fog,8,undefined,film),level=S.developedLight([...fog.slice((66+2)*256,(66+2)*256+3)],film);
+  S.filmed([...air.slice(0,3)]).forEach((x,c)=>near(x,level[c],.03,"fog"));
   const at=(k,x,y)=>fog[((k*66+y+1)*64+x)*4];assert.equal(at(2,9,20),0);assert.equal(at(3,9,20),0);near(at(1,3,20),at(1,50,20),1e-6);
 });
 test("clouds move with the wind the radio reports, and never farther than their pictures allow",()=>{

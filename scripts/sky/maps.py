@@ -49,6 +49,9 @@ def aces(c):
 def for_aces(want):    # the light that the film curve of the rest of the world turns into the same colour
     want=np.clip(want,.0005,.97); v=np.array(want,'f8')*.6
     for i in range(80): v=np.clip(v*(want/np.maximum(aces(v),1e-5))**.6,1e-6,40)
-    return v
+    # Near white that curve cannot be turned round for each colour alone (what is mixed with it would become green): there only the brightness is matched.
+    lo,hi=np.full(want.shape[:-1]+(1,),1e-4),np.full(want.shape[:-1]+(1,),8.)
+    for i in range(40): m=np.sqrt(lo*hi); up=(aces(want*m)@lumv)[...,None]<(want@lumv)[...,None]; lo=np.where(up,m,lo); hi=np.where(up,hi,m)
+    k=np.clip((want.max(-1,keepdims=True)-.62)/.25,0,1); w=want*np.sqrt(lo*hi); w=w*np.minimum(1,1.8/w.max(-1,keepdims=True)); return v*(1-k)+w*k
 def lobe_thin(dm,sunel):
     h,w=dm.shape[:2]; e,a=dirs(h,w); an=angle(e,a,sunel); o=1-dm[...,0]; ok=o>.01; b=np.linspace(0,180,25); q=dm[...,1]/np.maximum(o,1e-3); m=np.array([np.median(q[ok&(an>=b[i])&(an<b[i+1])]) if (ok&(an>=b[i])&(an<b[i+1])).sum()>200 else np.nan for i in range(24)]); x=(b[1:]+b[:-1])/2; g=~np.isnan(m); return x,np.interp(x,x[g],m[g])

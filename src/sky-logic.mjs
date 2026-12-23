@@ -40,7 +40,7 @@ export const sameSky=(a,b)=>!!a&&!!b&&a.field===b.field&&a.light===b.light&&a.mo
 /** What the weather does to the colours of the closed layer. */
 export const MOOD=Object.freeze({
   clear:Object.freeze({light:1,forms:1,grey:0}),broken:Object.freeze({light:1,forms:1,grey:0}),cloudy:Object.freeze({light:1,forms:1,grey:0}),
-  rain:Object.freeze({light:.60,forms:.85,grey:.45}),
+  rain:Object.freeze({light:.68,forms:.9,grey:.4}),
   fog:Object.freeze({light:.92,forms:0,grey:.55}) // no form from the ground
 });
 
@@ -74,16 +74,36 @@ const mix=(p,q,t)=>Array.isArray(p)?p.map((x,i)=>x+(q[i]-x)*t):p+(q-p)*t;
 export const developBetween=({a,b,t})=>Object.fromEntries(["gamma","keep","film","disc","ambient","sun"].map(k=>[k,mix(a[k],b[k],t)]));
 
 const luma=(d,i)=>d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722;
+/** The average cloud, for weather without forms. */
+function averageCloud(p,q,t){
+  const S=TABLE.size,mean=[0,0,0];let n=0;
+  for(let y=8;y<40;y+=4)for(let x=0;x<S;x+=4){for(let c=0;c<3;c++){const g=k=>{const i=((k*S+y)*S+x)*3+c;return p[i]+(q[i]-p[i])*t;};mean[c]+=g(1)+g(2)*.72+g(3)*.6;}n++;}
+  return mean.map(x=>x/n);
+}
+/** What developed() of sky-shaders.mjs makes of a colour, before the coding for the screen. */
+export function developedLight(c,{gamma,keep,film}){
+  const y0=luma(c,0),g=c.map(x=>x*((y0*5.5556)**(gamma-1)*(1-film)+(x*5.5556)**(gamma-1)*film)),y=luma(g,0),soft=x=>1-Math.exp(-1.05*x-.25*x*x);
+  return g.map(x=>clamp(soft(x)*(1-keep)+x*soft(y)/y*keep));
+}
+/** The film curve of the other scenery: ACES as three.js has it, at the exposure of the viewer (1.2). */
+export function filmed(c){
+  const m=(a,v)=>a.map(r=>r[0]*v[0]+r[1]*v[1]+r[2]*v[2]);
+  const v=m([[.59719,.35458,.04823],[.076,.90834,.01566],[.0284,.13383,.83777]],c.map(x=>x*2)).map(x=>(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081));
+  return m([[1.60475,-.53108,-.07367],[-.10208,1.10813,-.00605],[-.00327,-.07276,1.07602]],v).map(x=>clamp(x));
+}
+/** The light that this film curve shows as bright as `want`, in the same hue. */
+export function forFilm(want){
+  const y=luma(want,0);let lo=1e-5,hi=8;
+  for(let i=0;i<30;i++){const k=Math.sqrt(lo*hi);if(luma(filmed(want.map(x=>x*k)),0)<y)lo=k;else hi=k;}
+  return want.map(x=>x*Math.sqrt(lo*hi));
+}
 /**
  * Colours for the graphics card: RGBA rows, each table with its edge rows doubled. pairs: {a, b, t} with .data of readColours().
  * mood: see MOOD. thicker: how much of the layer the eye cannot see as forms.
  */
 export function paintColours({a,b,t},mood,out=new Float32Array(TABLE.size*(TABLE.size+2)*TABLE.tables*4)){
   const S=TABLE.size,p=a.data.colours,q=b.data.colours,{light,forms,grey}=mood;let mean=null;
-  if(forms<1){ // the average cloud, for weather without forms
-    mean=[0,0,0];let n=0;for(let y=8;y<40;y+=4)for(let x=0;x<S;x+=4){for(let c=0;c<3;c++){const g=k=>{const i=((k*S+y)*S+x)*3+c;return p[i]+(q[i]-p[i])*t;};mean[c]+=g(1)+g(2)*.72+g(3)*.6;}n++;}
-    mean=mean.map(x=>x/n);
-  }
+  if(forms<1)mean=averageCloud(p,q,t);
   for(let k=0;k<TABLE.tables;k++)for(let r=0;r<S+2;r++){
     const y=clamp(r-1,0,S-1);
     for(let x=0;x<S;x++){
@@ -99,10 +119,15 @@ export function paintColours({a,b,t},mood,out=new Float32Array(TABLE.size*(TABLE
   }
   return out;
 }
-/** The light of the air in all directions for the rest of the scenery: size x size, RGBA, laid out as skyAt() reads it. */
-export function paintAir({a,b,t},mood,size,out=new Float32Array(size*size*4)){
+/** The light of the air in all directions for the rest of the scenery: size x size, RGBA, laid out as skyAt() reads it. film: see developBetween(). */
+export function paintAir({a,b,t},mood,size,out=new Float32Array(size*size*4),film=null){
   const N=TABLE.air,p=a.data.air,q=b.data.air,at=(x,y,c)=>{const i=(y*N+x)*3+c;return p[i]+(q[i]-p[i])*t;};let mean=null;
   if(mood.forms<1){mean=[0,0,0];for(let y=2;y<24;y+=3)for(let x=0;x<N;x+=4)for(let c=0;c<3;c++)mean[c]+=at(x,y,c)/64;}
+  if(mood.forms===0&&film){ // in fog the air is the sky: both must come out the same on the screen
+    const c=averageCloud(a.data.colours,b.data.colours,t),l=luma(c,0),one=forFilm(developedLight(c.map(x=>(x+(l-x)*mood.grey)*.89*mood.light),film));
+    for(let i=0;i<size*size;i++)out.set([...one,1],i*4);
+    return out;
+  }
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
     const u=i/(size-1)*(N-1),v=j/(size-1)*(N-1),x=Math.min(u|0,N-2),y=Math.min(v|0,N-2),f=u-x,g=v-y,o=(j*size+i)*4;
     for(let c=0;c<3;c++)out[o+c]=(at(x,y,c)*(1-f)+at(x+1,y,c)*f)*(1-g)+(at(x,y+1,c)*(1-f)+at(x+1,y+1,c)*f)*g;

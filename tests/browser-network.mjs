@@ -66,7 +66,7 @@ export function networkParts(browser){
   async function expectComplete(page,more=[]){
     await hidden(page,"netStatus");
     const list=await diagnostics(page);
-    for(const name of ["3D 程式","座艙外形與面板","座艙材質與陰影","按鈕動畫與燈號","遠山與地形","市區","機場與停放的飛機","地面","雲",...more])assert.match(list[name]||"missing",/^正常/,name);
+    for(const name of ["3D 程式","座艙外形與面板","座艙材質與陰影","按鈕動畫與燈號","遠山與地形","市區","機場與停放的飛機","地面","天空與雲",...more])assert.match(list[name]||"missing",/^正常/,name);
     assert.ok(["full","plain"].includes(await page.locator("#world").getAttribute("data-surfaces")));
   }
   return {
@@ -92,7 +92,7 @@ export function networkParts(browser){
       server.fault=()=>null;await page.locator("#netButton").tap();
       // The numbers are empty as well while a size is not known yet; the words tell whether something is still on its way.
       await page.waitForFunction(()=>/套用/.test(document.querySelector("#netText").textContent)&&!/其餘下載中|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:60000});
-      const list=await diagnostics(page);for(const name of ["遠山與地形","市區","機場與停放的飛機","地面","雲"])assert.match(list[name],/^正常/,name);
+      const list=await diagnostics(page);for(const name of ["遠山與地形","市區","機場與停放的飛機","地面","天空與雲"])assert.match(list[name],/^正常/,name);
     }),
     // Bytes that arrive wrong once, in a part that is used before the whole file can be checked, must not stay.
     "network:damaged":async()=>{
