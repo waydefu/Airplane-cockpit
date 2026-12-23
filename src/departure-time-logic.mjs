@@ -63,9 +63,9 @@ export function movingLimits(s) {
   return stageOf(s).radio ? RADIO : NONE;
 }
 /** What the runner is to be given: the moving aircraft has its own limits, the standing one those of time-logic.mjs. */
-export function timeLimits(s, {voice = false, running = []} = {}) {
+export function timeLimits(s, {voice = false, running = [], outside = false} = {}) {
   const moving = movingLimits(s);
-  return !moving.length ? parkedLimits(s, {voice, running}) : voice ? [...RADIO, ...moving] : moving;
+  return !moving.length ? parkedLimits(s, {voice, running, outside}) : voice ? [...RADIO, ...moving] : moving;
 }
 
 /**

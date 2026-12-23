@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Plays the whole demonstration in the page: from the cold aircraft along the guide to two running engines and
 // flaps 1, then the shutdown; and the mistakes people make. Only visible buttons are pressed.
-//   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,mistakes (default: both)
+//   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,fast,real,mistakes (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {controlById} from "../src/controls.mjs";
@@ -34,9 +34,9 @@ async function pressInCockpit(page,id){
 /**
  * Presses the guide's button, then the one it highlights. The panel stays open; byHand: some of them in the cockpit
  * instead. Returns the number of steps taken. waited: gets the words of the guide and the state of the alignment whenever
- * there is nothing to press.
+ * there is nothing to press. fast: nothing skips the time where the page offers to wait in fast time; that is pressed.
  */
-async function followGuide(page,{byHand=false,waited=[]}={}){
+async function followGuide(page,{byHand=false,waited=[],fast=false}={}){
   let taken=0;const pressed=new Set();
   for(let waits=0;waits<60;){
     await page.waitForFunction(()=>!document.querySelector("#coach.is-done")||/^逐步引導完成/.test(document.querySelector("#coachText").textContent));
@@ -45,7 +45,13 @@ async function followGuide(page,{byHand=false,waited=[]}={}){
     if(/^逐步引導完成/.test(words)){
       if(byHand)assert.equal(pressed.size,BY_HAND.length,"pressed in the cockpit");
       await page.locator("#coachFold").click();assert.equal(await page.locator("#coach").isVisible(),false);return taken;}
-    if(!await page.locator("#coachGo").isVisible()){waits++;waited.push(words+" / "+await text(page,"irsReadout"));await skip(page,6);continue;}
+    if(!await page.locator("#coachGo").isVisible()){waits++;waited.push(words+" / "+await text(page,"irsReadout"));
+      if(fast&&await page.locator(".time.is-wanted #timeWait").isVisible()){
+        const begun=Date.now();await page.locator("#timeWait").click();
+        await page.waitForFunction(()=>document.querySelector("#coachGo").offsetHeight,null,{timeout:60000});
+        console.log("  waited in fast time:",words,((Date.now()-begun)/1000).toFixed(1)+" s");continue;
+      }
+      await skip(page,6);continue;}
     await page.locator("#coachGo").click();
     const next=page.locator(".is-next");
     assert.equal(await next.count(),1,words+": exactly one highlighted button");
@@ -78,6 +84,36 @@ const parts={
     assert.equal(await text(page,"powerReadout"),"AC POWER");
     console.log("  guide:",taken,"steps, engines started and stopped");
   },
+  // The same with the fast time of the page. First the alignment, for which nobody has to wait, then what the guide waits for.
+  async fast(page){
+    await sheet(page,"systems");for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])await set(page,"elec",id);
+    for(const i of [1,2,3])await set(page,"irs","IR"+i+"ModeKnb",1);
+    // It is there with the panel closed as well, and the two reports of the time agree.
+    await page.locator("#sheetClose").click();await page.locator("#timeWait").waitFor({state:"visible"});await page.waitForTimeout(700);
+    if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/story-time-"+page.viewportSize().width+".png"});
+    const [what,status]=await page.evaluate(()=>["timeWhat","irsReadout"].map(id=>document.getElementById(id).textContent)); // at the same moment
+    assert.match(what,/^慣性系統校準中 \d:\d\d$/);assert.equal(status,"校準"+what.slice(-5));
+    const begun=Date.now();await page.locator("#timeWait").click();
+    await page.waitForFunction(()=>document.querySelector("#irsReadout").textContent==="3/3 NAV",null,{timeout:90000});
+    console.log("  5:31 of alignment took",((Date.now()-begun)/1000).toFixed(1)+" s");
+    assert.match(await told(page),/時間回到 ×1/);assert.equal(await page.locator("#timeBox").isVisible(),false);
+    await sheet(page,"systems");await followGuide(page,{fast:true});
+    assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"irsReadout"),"3/3 NAV");
+  },
+  // Nothing is skipped and nothing runs fast: the first steps up to the bleed air of the APU, as long as they take.
+  async real(page){
+    const begun=Date.now(),clock=()=>(Date.now()-begun)/1000;await sheet(page,"systems");
+    const step=async()=>{await page.waitForFunction(()=>!document.querySelector("#coach.is-done")&&document.querySelector("#coachGo").offsetHeight,null,{timeout:120000});await page.locator("#coachGo").click();await page.locator(".is-next").click();};
+    for(let i=0;i<4;i++)await step();
+    const [first,at]=[await text(page,"irsReadout"),clock()];for(let i=4;i<8;i++)await step();
+    const started=clock();assert.match(await told(page),/APU/);await page.waitForFunction(()=>/^APU 啟動中/.test(document.querySelector("#coachText").textContent));
+    assert.match(await text(page,"timeWhat"),/^APU 啟動中 [01]:\d\d$/);assert.equal(await text(page,"timeButton"),"×1");
+    await step();const took=clock()-started;assert.ok(took>60&&took<85,"the APU took "+took.toFixed(1)+" s");
+    // The last unit was switched on some seconds after the first.
+    const seconds=t=>{const [,m,s]=t.match(/(\d):(\d\d)/);return m*60+ +s;},passed=seconds(first)-seconds(await text(page,"irsReadout"));
+    assert.ok(passed>clock()-at-30&&passed<=clock()-at+3,"the alignment went on by "+passed+" s of "+(clock()-at).toFixed(1));
+    console.log("  APU",took.toFixed(1)+" s, first eight steps",clock().toFixed(1)+" s");
+  },
   async mistakes(page){
     await set(page,"elec","BatteryBtn1");await set(page,"elec","ExtPwrBtn");
     // ENG MASTER without the mode selector, then without air.
@@ -109,7 +145,7 @@ const parts={
 const wanted=process.env.SMOKE_PARTS?.split(",")||Object.keys(parts);
 try{
   for(const layout of wantedLayouts())for(const name of wanted){
-    const begun=Date.now(),page=await enter(LAYOUTS[layout],{coach:name==="guide"});
+    const begun=Date.now(),page=await enter(LAYOUTS[layout],{coach:name!=="mistakes"});
     await expectReady(page);await parts[name](page,layout);await page.close();
     console.log(layout,name,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
   }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Tablet page 離場: what our own take-off program sets out with. The numbers are those that the demonstration really flies;
-// they are no performance calculation, and the page says so. What is not known is XX.
+// they are no performance calculation, and the page says so. What is not known is XX. As long as no button starts the
+// departure, the page says that too.
 import {plannedTakeoff} from "./departure-logic.mjs";
 import {shownPlan, thrustLimit} from "./displays-ewd-logic.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
@@ -24,6 +25,6 @@ function rows(s) {
 
 export const DEPARTURE_PAGE = {
   id: "departure", on: true, title: "離場", parts: ["起飛計畫"],
-  note: "計畫值，示意：不是性能計算",
+  note: "後推與滑行未實作。計畫值示意，非性能計算",
   rows
 };

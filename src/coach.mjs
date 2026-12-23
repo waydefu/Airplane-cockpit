@@ -17,7 +17,7 @@ function putPhrases(id,text){
  */
 export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
   const box=qs("coach"),deck=qs("simulator");
-  let step=null,panel={page:null},done=null,ending=false,timer=0;
+  let step=null,panel={page:null},done=null,ending=false,beside="",timer=0;
   function render(){
     const shown=done||step||(ending?END:null),ended=shown===END,asks=!!step&&!step.waiting&&!done; // asks: there is something to press
     box.hidden=!shown;
@@ -32,7 +32,7 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     qs("coachWords").setAttribute("aria-live",waits?"off":"polite");
     qs("coachWhere").hidden=!asks;
     if(asks){const {verb,goal,place}=whereTexts(step,panel);put("coachVerb",verb);put("coachLabel",step.label);put("coachGoal",goal);put("coachPlace",place);}
-    put("coachWhy",done?"":waits?"接著："+step.label+(step.goal&&" 到 "+step.goal):shown.why);
+    put("coachWhy",done?"":waits?"接著："+step.label+(step.goal&&" 到 "+step.goal):ended?beside+shown.why:shown.why);
     qs("coachBar").hidden=!waits||step.share===null;
     qs("coachBar").firstElementChild.style.transform="scaleX("+Math.min(1,Math.max(0,step?.share||0)).toFixed(3)+")";
     put("coachGo",ended?"看機翼":"帶我去");qs("coachGo").disabled=!asks&&!ended;
@@ -51,9 +51,10 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     /**
      * next: from nextStep(), or null after the last one; then `end` says whether that is still to be told. now: {page,
      * tab, part} of the open panel. pressed: what the user has just touched.
+     * goesOn: what still goes on by itself, to be told at the end.
      */
-    update(next,now,pressed,end){
-      panel=now;ending=end;
+    update(next,now,pressed,end,goesOn=""){
+      panel=now;ending=end;beside=goesOn;
       if(achieved(step,next,pressed)){
         done=step;clearTimeout(timer);timer=setTimeout(()=>{done=null;render();onNext();},DONE_MS);
       }

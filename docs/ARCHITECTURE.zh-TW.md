@@ -11,7 +11,7 @@
         │  act(id, direction)、turn(id, steps)     src/app.mjs
         ▼
 控制器登記表的 operate(state) ──► 系統規則        src/controls-*.mjs、src/*-logic.mjs
-        │  advance(state, seconds) 每 250 ms
+        │  advance(state, seconds)，只由 runner 呼叫
         ▼
 唯一的飛機狀態 state                              src/sim.mjs
         ├──► 顯示器  displays-logic → displays
@@ -36,7 +36,7 @@
 
 三條規則：
 
-1. 只有 `operate()`、`selectPosition()`、`turnControl()`、`adjustFcu()`、`requestService()`、`operateDoor()`、`operateTablet()`、`advance()` 可以改變狀態，而且都經過 `app.mjs` 的 `change()`。
+1. 只有 `operate()`、`selectPosition()`、`turnControl()`、`adjustFcu()`、`requestService()`、`operateDoor()`、`operateTablet()`、`advance()` 可以改變狀態。使用者做的都經過 `app.mjs` 的 `change()`；時間造成的只來自 `time-control.mjs` 的 `runner`，經過 `timePassed()`。天氣另由 `setWeather()` 寫進 `departure`，它是設定，不存進飛行。
 2. 畫面、聲音和燈號只讀取狀態，不保存自己的一份。
 3. 選定的目標（例如 FCU 高度）和實際狀態分開存放，畫面不得把前者畫成後者。
 
@@ -73,7 +73,7 @@
 ### 手機的螢幕與返回鍵
 
 - `awake.mjs` 用 Screen Wake Lock 讓螢幕亮著：已進座艙、網頁看得見，而且 10 分鐘內有觸碰，或 `procedures-logic.mjs` 說有程序在跑，慣性系統校準的五分半也算。引擎慢車、不供油的冷轉（不會自己停）、車輛只是在等條件，都不算程序。被瀏覽器拒絕時 30 秒後才再問；不支援時設定裡不出現這個開關。
-- `layers.mjs` 讓返回鍵關掉最上面那一層。瀏覽紀錄裡座艙占一筆，每個打開的層再各占一筆；關掉時退回去，不留多餘的。沒有層打開時，第一次返回只提示，再一次才離開。新增一個會蓋住畫面的元件時，在 `app.mjs` 的 `createLayers()` 依上下順序加一行。目前的次序是：關於、說明頁、操作列、從別頁打開的步驟清單（回到那一頁）、面板、「退回」、隱藏的介面、部位卡。面板蓋住畫面，所以比「退回」先關，和 Esc 鍵一致。
+- `layers.mjs` 讓返回鍵關掉最上面那一層。瀏覽紀錄裡座艙占一筆，每個打開的層再各占一筆；關掉時退回去，不留多餘的。沒有層打開時，第一次返回只提示，再一次才離開。新增一個會蓋住畫面的元件時，在 `app.mjs` 的 `createLayers()` 依上下順序加一行。目前的次序是：關於、說明頁、時間的五段選擇、操作列、從別頁打開的步驟清單（回到那一頁）、面板、「退回」、隱藏的介面、部位卡。面板蓋住畫面，所以比「退回」先關，和 Esc 鍵一致。
 - 每一層都是使用者碰了才打開，所以紀錄都在有觸碰時加入。Chrome 會略過沒有觸碰就加入的紀錄，不能改成在返回的當下補一筆。
 - 用瀏覽紀錄而不用 `CloseWatcher`，因為 Safari 與 Firefox 沒有後者，同一件事不做兩套。
 
@@ -100,6 +100,8 @@
 | `ui.mjs`、`guide.mjs` | 介面元件；燈號文字與逐步引導的步驟表 |
 | `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾；顯示引導列 |
 | `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框 |
+| `time-control.mjs`、`time-view-logic.mjs` | 網頁的時間：擁有 `runner`、引導列上緣的時間列；這一列寫什麼、何時出現 |
+| `bench-panel.mjs` | 「設定」頁的幀率測試 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
 | `viewer.mjs`、`performance.mjs` | 渲染生命週期；畫質分級、幀率與幀率測試 |
@@ -159,8 +161,8 @@
 | `tug-drive-logic.mjs`、`tug-logic.mjs`、`tug-crew-logic.mjs` | 航機拖車與拖桿的尺寸、互相牽引的規則、每一段路；每個機位一份計畫 `tugPlan(機位)`，依階段、秒數與已走的距離算出兩者的位置；耳機員與兩位翼尖人員的走位（網頁尚未使用） |
 | `pavement-logic.mjs` | 跑道、滑行道 W、CC、N1、3 號停機坪與航廈前混凝土（範圍為示意）的鋪面：外形、標線、燈位、四周的斜坡。`BAKED_GROUND` 圓內由烘焙的地面圖負責（網頁尚未使用） |
 | `motion-logic.mjs`、`departure-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；這些階段給使用者看的文字（網頁尚未使用） |
-| `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 移動時的倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段（網頁只用來列出進行中的程序與讀存檔） |
-| `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組（網頁尚未使用） |
+| `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段（移動的部分網頁尚未使用） |
+| `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組（由畫面推進的部分網頁尚未使用） |
 | `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話（網頁尚未使用） |
 | `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱（顯示器只用最後一個，其餘網頁尚未使用） |
 
@@ -391,7 +393,22 @@
 
 ## 時間與倍率的規則
 
-`runner.mjs` 整頁只有一個，也只有它可以讓時間前進。它不認識飛機的移動：步驟、限制與進行中的程序都由網頁交給它。這些模組已有測試，但還沒有接到網頁。
+`runner.mjs` 整頁只有一個，也只有它可以讓時間前進。它不認識飛機的移動：步驟、限制與進行中的程序都由網頁交給它。
+
+`time-control.mjs` 擁有它，並交給它一個步驟（`advance()`）、`timeLimits()` 與 `runningProcedures()`。飛機還不會移動，所以現在只由計時器推進，沒有交 `motion`、`needsFrames` 與 `isMoving`；開始移動時（M5f）再接，下面第 1、3、4 點講畫面的部分到那時才有作用。
+
+時間列的規則在 `time-view-logic.mjs`：
+
+- 有超過 10 秒的程序才出現；引擎啟動、艙門與襟翼不提供等待。出現後留到那件事完成，不會在最後幾秒消失。
+- 寫的是使用者正在等的那一件；沒有就寫引導在等的（`nextStep().waits`），再沒有就寫最久的。只有引導也在等時，「等到完成」才用強調色。
+- 選了倍率時，不到一秒半就結束的事不出現，免得這一列閃一下。介面隱藏或選取了控制器時，只有倍率不是照常速，才留下倍率鍵。
+- 等待結束時不說「完成」：事情可能停在需要使用者的地方。`heldUp()` 說明缺什麼，例如貨艙門沒有電力；沒有新的話就保留剛才那一句。新的警告先說原因。
+- 接著上次時，座艙準備好之前時間停住。選倍率、按「等到完成」或操作任何控制器都會讓它繼續。
+- 新增會跑一段時間的程序：在 `procedures-logic.mjs` 列出，引導的那一步加上 `waits`，限制加在 `timeLimits()`，並在 `LIMIT_TEXT` 寫一句理由。
+- 選的倍率不存檔。重新開啟、重設或接著上次，都從 ×1 開始。
+- 語音永遠照常速，說話時時間回到 ×1，並且記得原來的選擇；時間加快時，隨機對話不會自己開始。APU 的聲音跟著倍率（`audio.setSpeed()`）。從機外看著車輛開動時最快 ×4，`ground-shown-logic.mjs` 由每次報告量出快慢，讓車輛平順地動。
+
+規則：
 
 1. 每個畫面一開始呼叫 `runner.frame(動畫影格的時間戳)`，計時器每 250 ms 呼叫 `runner.tick(performance.now())`。`needsFrames(s)` 為真時由畫面推進，否則由計時器推進；另一個呼叫不會讓時間前進，所以不會重複計算。
 2. 時鐘欠的是真實時間。在某一步裡改倍率，下一個 0.01 秒就生效。倍率只改變步數，不改變每一步，所以任何倍率的結果都相同。
@@ -439,6 +456,7 @@ SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每�
 node tests/browser-touch.mjs                                            # 真正的觸控：滑動、捲動、兩指、引導列、各頁是否放得下
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
+node tests/browser-time.mjs                                             # 時間列：放得下、按得到、倍率與限制
 SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、返回鍵、螢幕亮著
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板

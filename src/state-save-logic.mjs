@@ -140,6 +140,7 @@ export const KNOWN_PARTS = Object.freeze([...Object.keys(RULES), ...GROUPED, ...
 /** What goes into the storage. */
 export function packSave({state, guideDone, endSeen, seat, outside}, at) {
   const kept = Object.fromEntries(Object.entries(state).filter(([key]) => !NOT_KEPT.includes(key)));
+  if (kept.departure) kept.departure = {...kept.departure, conditions: undefined}; // the weather is a setting of the page
   return {v: VERSION, at, state: kept, guide: {done: guideDone, told: endSeen}, seat, outside};
 }
 

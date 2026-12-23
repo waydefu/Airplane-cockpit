@@ -324,6 +324,21 @@ test("APU runs up with the simulated speed, resynchronises, and runs down",async
   assert.equal(readAudioState(s).apu,"off");
   audio.dispose();
 });
+test("in fast time the APU is heard to run up as fast as it does, and real time comes back in the middle",async()=>{
+  const {audio,contexts,voices}=setup();
+  const s=initialState();audio.sync(s);await audio.unlock();await settle();
+  const ctx=contexts[0];let factor=1;
+  const tick=()=>{ctx.currentTime+=.25;for(let i=0;i<factor;i++)advance(s,.25);audio.setSpeed(factor);audio.sync(s);};
+  operate(s,"BatteryBtn1");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");audio.sync(s);await settle();
+  for(let i=0;i<100;i++)tick();
+  const v=voices("apu.mp3")[0],{events}=v.playbackRate,ends=()=>events.at(-1)[2]-ctx.currentTime;
+  const pitch=()=>{const i=events.findIndex(x=>x[2]>=ctx.currentTime);if(i<1)return events.at(i)[1];const [,a,from]=events[i-1],[,b,to]=events[i];return a+(b-a)*(ctx.currentTime-from)/(to-from);};
+  const agrees=()=>assert.ok(Math.abs(pitch()-apuRate(s.apuN/100))<.02,factor+": "+pitch()+" "+s.apuN);
+  const left=ends();factor=8;tick();assert.ok(Math.abs(ends()-(left-2)/8)<.05,ends()+" of "+left);
+  for(let i=0;i<8;i++){tick();agrees();}
+  assert.ok(!s.apuAvailable);factor=1;tick();for(let i=0;i<20;i++){tick();agrees();}
+  assert.equal(voices("apu.mp3").length,1,"one voice all the time");audio.dispose();
+});
 test("mute stops loops and one-shots, and unmute brings the loops back",async()=>{
   const {audio,voices}=setup();
   const s=initialState();operate(s,"ExtPwrBtn");audio.sync(s);await audio.unlock();await settle();

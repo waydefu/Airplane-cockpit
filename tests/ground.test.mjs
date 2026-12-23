@@ -119,6 +119,23 @@ test("the picture follows the simulator evenly and never runs away from it", () 
   for (let i = 0; i < 600; i++) shown.advance(1 / 60);
   assert.ok((shown.state.ground.services.stairs.progress - s.ground.services.stairs.progress) * 15 < .31, "waits when the simulator pauses");
 });
+test("in fast time the picture goes on evenly too, and is back in real time with it", () => {
+  const s = ready(), shown = createShown(); requestService(s, "stairs"); advance(s, STEP); shown.set(s);
+  const way = factor => {
+    const steps = [];
+    for (let report = 0; report < 8; report++) {
+      for (let i = 0; i < factor; i++) advance(s, STEP);
+      shown.set(s);
+      for (let frame = 0; frame < 15; frame++) { const from = shown.state.ground.services.stairs.progress; shown.advance(1 / 60); steps.push((shown.state.ground.services.stairs.progress - from) * 16); }
+    }
+    assert.ok(phaseIs("stairs", "arriving")(s));
+    return steps;
+  };
+  way(1); const quick = way(4), [first, ...fast] = [quick.slice(0, 15), ...[way(1).slice(60)]];
+  for (const step of quick.slice(60)) assert.ok(step > 3 / 60 && step < 5 / 60, "four times as fast in every picture, not in leaps: " + step * 60);
+  assert.ok(Math.max(...first) < 8 / 60, "no leap when it begins: " + Math.max(...first));
+  assert.ok(Math.max(...fast[0]) < 1.6 / 60, "real time again");
+});
 test("the rules do not depend on the picture or the page", () => {
   for (const name of ["ground-logic", "ground-services", "ground-layout", "ground-crew-logic", "ground-path-logic", "ground-shown-logic", "ground-panel-logic"])
     assert.doesNotMatch(fs.readFileSync(new URL("../src/" + name + ".mjs", import.meta.url), "utf8"), /from "three|document\.|window\./, name);

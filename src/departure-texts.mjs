@@ -135,7 +135,7 @@ export const LOCKED = Object.freeze({
 /** Why time may not run faster now, for each `why` of a limit; "" has nothing to speed up. */
 export const LIMIT_TEXT = Object.freeze({
   "": "現在沒有可以加快的事", radio: "無線電通話中", starting: "引擎啟動中", turning: "轉彎中",
-  taxiing: "滑行中", runway: "接近或在跑道上", climbing: "爬升中"
+  vehicles: "車輛行進中", taxiing: "滑行中", runway: "接近或在跑道上", climbing: "爬升中"
 });
 
 /** Names of what goes on by itself, for the list of procedures. */

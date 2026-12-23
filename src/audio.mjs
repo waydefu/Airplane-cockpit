@@ -30,7 +30,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   const cache=new Map(),loaded=new Map(),failures=new Map(),wanted=new Map(),playing=new Map(),lastPlayed=new Map();
   const abort=new AbortController();
   let ctx=null,mixer=null,muted=false,disposed=false,armed=false,unlocking=null;
-  let heard=null,next={},lastState=null,apu=null,weather="clear",hours=12,place=0,ear=FIRST_EAR,presses=0;
+  let heard=null,next={},lastState=null,apu=null,speed=1,weather="clear",hours=12,place=0,ear=FIRST_EAR,presses=0;
   const preparer=createPreparer({getContext:()=>ctx,Offline:env.OfflineAudioContext||env.webkitOfflineAudioContext,isOver:()=>disposed,
     fetchFile:(file,cache)=>fetchBytes(new URL("a320/"+file,base).href,{signal:abort.signal,cache})});
 
@@ -116,7 +116,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
 
   // ---- APU: one loop whose pitch and level follow the simulated speed ----
   const APU_POINTS=48;
-  const apuNow=()=>apuLater(apu.unit,ctx.currentTime-apu.at);
+  const apuNow=()=>apuLater(apu.unit,(ctx.currentTime-apu.at)*apu.speed);
   function dropApu(){
     const t=ctx.currentTime,level=apu.gain.gain;
     level.cancelScheduledValues(0);level.setValueAtTime(apuLevel(apuNow()),t);level.linearRampToValueAtTime(0,t+.4);
@@ -130,19 +130,19 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(!sample){load("apu");return;}
     const n=heard.apuN,unit=heard.unit;
     // sync() repeats while the speed changes; a schedule that is already right is left alone.
-    if(apu?.mode===mode&&Math.abs(apuNow()-n)<.08)return;
+    if(apu?.mode===mode&&apu.speed===speed&&Math.abs(apuNow()-n)<.08)return;
     if(apu?.mode==="stop")dropApu(); // that voice already has a stop time
     const fresh=!apu;
-    if(fresh)apu=Object.assign(startVoice(sample,mixer.out("apu","cockpit")),{unit,mode,at:ctx.currentTime});
+    if(fresh)apu=Object.assign(startVoice(sample,mixer.out("apu","cockpit")),{unit,mode,speed,at:ctx.currentTime});
     // Present values come from the schedule itself: AudioParam.value ignores automation in some browsers.
     const t=ctx.currentTime,present=apuNow(),{source:{playbackRate:rate},gain:{gain:level}}=apu;
-    Object.assign(apu,{unit,mode,at:t});
+    Object.assign(apu,{unit,mode,speed,at:t});
     rate.cancelScheduledValues(0);rate.setValueAtTime(apuRate(present),t);
     level.cancelScheduledValues(0);level.setValueAtTime(fresh?0:apuLevel(present),t);
     // Closer together at the beginning, where a run-down is steep.
-    const seconds=mode==="run"?.4:Math.max(.05,apuSpeedSettles(unit)),steps=mode==="run"?1:APU_POINTS;
+    const seconds=mode==="run"?.4:Math.max(.05,apuSpeedSettles(unit)/speed),steps=mode==="run"?1:APU_POINTS;
     for(let i=1;i<=steps;i++){
-      const after=seconds*(i/steps)**1.5,at=t+after,step=mode==="run"?1:apuLater(unit,after);
+      const after=seconds*(i/steps)**1.5,at=t+after,step=mode==="run"?1:apuLater(unit,after*speed);
       rate.linearRampToValueAtTime(apuRate(step),at);level.linearRampToValueAtTime(apuLevel(step),at);
     }
     if(mode==="stop")apu.source.stop(t+seconds+.05);
@@ -188,6 +188,8 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(heard.master)load("apu"); // ahead of the START press
     applyApu();
   }
+  /** How many times faster than real the aircraft's time runs, to be told before sync(): the APU runs up and down with it. */
+  function setSpeed(factor){speed=factor;}
   /** Levels of all aircraft loops from the state and the place of the listener. `crossing`: the place has just changed. */
   function applyLoops(state,crossing=false){
     const open=openness(state);
@@ -300,6 +302,6 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     unlock,retry,setVolume,setMuted,bus:name=>mixer?.buses[name]||null,
     /** Somebody speaks on this bus for so many seconds from now, 0: no longer. Loops step back meanwhile; presses, chimes and warnings do not. */
     speech(seconds,bus="atc"){if(!seconds||audible(bus))mixer?.speech(seconds);},
-    play,press,setLoop,setWeather,setTime,setPlace,setEar,sync,dispose
+    play,press,setLoop,setWeather,setTime,setPlace,setEar,setSpeed,sync,dispose
   };
 }
