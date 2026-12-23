@@ -277,7 +277,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     if(land.ready){landState="failed";progress.fail("horizon",new Error(s.problem),againLand);showCity();}
     else if(s.lost)void withoutLand(new Error(s.problem));
   }
-  function againLand(){landParts();if(land.status)land.retry();else void loadLand();}
+  function againLand(){if(land.started){landParts();land.retry();}else void loadLand();} // files are there to be asked for again only once it has started
   let landError=null;
   async function withoutLand(error){
     landState="failed";landError=error;

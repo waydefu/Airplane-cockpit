@@ -184,15 +184,16 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
   canvas.addEventListener("webglcontextrestored",restored);
 
   return {
-    /** Brings the list of files and what every place needs. Rejects when that cannot be had; may be called again. */
+    /** Brings the list of files and what every place needs. Rejects when that cannot be had; may be called again, also while an earlier call still waits: that one then ends without a word. */
     async start(signal){
-      abort?.abort();abort=new AbortController();signal?.addEventListener("abort",()=>abort.abort(),{once:true});
-      const mine=await open({format:chooseFormat(name=>!!gl.getExtension(name)),signal:abort.signal,onChange:()=>{mustLook=true;onChange();}});
-      if(disposed){mine.close();return;}
-      store?.close();store=mine;catalogue=mine.catalogue;spot=place(mine.index);
+      abort?.abort();store?.close();store=null; // what became of the files of an earlier call counts no more
+      const turn=abort=new AbortController(),current=()=>!disposed&&turn===abort;signal?.addEventListener("abort",()=>turn.abort(),{once:true});
+      let mine;try{mine=await open({format:chooseFormat(name=>!!gl.getExtension(name)),signal:turn.signal,onChange:()=>{mustLook=true;onChange();}});}catch(error){if(!current())return;throw error;}
+      if(!current()){mine.close();return;}
+      store=mine;catalogue=mine.catalogue;spot=place(mine.index);
       const [ex,ez]=spot.east;uniforms.uEast.value.set(ex,ez);uniforms.uSouth.value.set(-ez,ex);uniforms.uGroundY.value=-spot.height;uniforms.uGain.value=1/mine.index.colourGain;
       moveAnchor(spot.x,spot.y);if(!arrays)makeArrays();
-      if(!detailOn){const detail=await mine.detail();if(!disposed)makeDetail(detail);}
+      if(!detailOn){let detail;try{detail=await mine.detail();}catch(error){if(!current())return;throw error;}if(!current())return;makeDetail(detail);}
       mustLook=true;
     },
     /** True when a new picture is needed. One tile a frame at 60 frames a second goes to the graphics card, more when frames are slow. */
@@ -213,6 +214,9 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
       const next=LAND_TIERS[id]||LAND_TIERS.medium;if(next===budget)return;
       budget=next;mustLook=mustList=true;
     },
+    /** start() has brought all it is there for. Until then only another start() helps, not retry(). */
+    get started(){return detailOn;},
+    /** Asks again for the files that failed. */
     retry(){store?.retry();mustLook=true;},
     /** Something can be seen. */
     get ready(){return shown.length>0;},

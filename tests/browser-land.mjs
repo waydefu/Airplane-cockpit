@@ -111,6 +111,32 @@ async function lateHills(){
   console.log(late);assert.equal(late.pictures,0,"the pictures of the horizon stand in front of the real hills");assert.match(late.reason,/404/);assert.equal(late.ground.lost,false);
   broken=false;await page.evaluate(async()=>{T.progress.get("horizon").retry();await T.until(()=>T.env.ground.state==="ready","the missing file");T.env.dispose();});await page.close();
 }
+/** What draws the ground needs its worker. When that does not start, or is still busy as the coarsest file fails, "try again" begins anew. */
+async function noWorker(kind){
+  const page=await browser.newPage();page.on("pageerror",e=>errors.push(e.message));let broken=kind==="slow";
+  await page.addInitScript(kind=>{
+    const Real=globalThis.Worker;globalThis.landWorkers=0;
+    globalThis.Worker=class extends Real{
+      constructor(address,options){const ours=options?.type==="module",first=ours&&!globalThis.landWorkers;if(ours)landWorkers++;if(first&&kind==="refused")throw new Error("no worker");super(address,options);this.deaf=first;}
+      postMessage(data,...rest){if(!(this.deaf&&data?.detail))super.postMessage(data,...rest);} // the first one never hears of the patterns
+    };
+  },kind);
+  await page.route("**/taiwan/base.*.land",route=>broken?route.fulfill({status:404,body:""}):route.continue());
+  await page.goto(url,{waitUntil:"domcontentloaded"});await page.evaluate(setUp);
+  const first=await page.evaluate(async()=>{
+    T.look(1362,8,60,0);await T.until(()=>T.progress.get("horizon")?.state==="failed"&&T.env.scene.getObjectByName("env:panorama-left"),"the failure");
+    return {state:T.env.ground.state,tiles:T.env.ground.shown,reason:T.progress.get("horizon").reason,workers:landWorkers};
+  });
+  broken=false;
+  const then=await page.evaluate(async()=>{
+    const states=[];T.progress.get("horizon").retry();
+    await T.until(()=>{const s=T.env.ground.state;if(states.at(-1)!==s)states.push(s);return s!=="loading";},"the ground after another try");
+    return {states,tiles:T.env.ground.shown,horizon:T.progress.get("horizon").state,panorama:!!T.env.scene.getObjectByName("env:panorama-left"),workers:landWorkers};
+  });
+  console.log(kind,first,then);assert.equal(first.state,"failed");assert.equal(first.tiles,0);
+  assert.deepEqual(then.states,["loading","ready"]);assert.ok(then.tiles>0);assert.equal(then.panorama,false);assert.equal(then.horizon,"ready");
+  await page.evaluate(()=>T.env.dispose());await page.close();
+}
 const browser=await chromium.launch({channel:process.env.SMOKE_CHANNEL??"chrome",headless:true,args:["--use-gl=angle","--use-angle=swiftshader","--enable-webgl"]});
 try{
   const page=await browser.newPage();page.on("pageerror",e=>errors.push(e.message));
@@ -156,6 +182,6 @@ try{
   });
   console.log(after);
   assert.equal(after.have,after.all);assert.equal(after.status.problem,null);assert.equal(after.status.received,after.status.total);assert.ok(after.same,"a released tile comes back from memory");
-  await page.close();await drawing();await lateHills();
+  await page.close();await drawing();await lateHills();await noWorker("refused");await noWorker("slow");
   assert.deepEqual(errors,[]);
 }finally{await browser.close();}
