@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 # Rebuilds public/audio/a320 from the GPL-2.0 WAVs kept in the repository's own
-# corresponding-source archive. Needs: tar, ffmpeg (libmp3lame), ffprobe, python3.
+# corresponding-source archive, and the air conditioning from a script of our own.
+# Needs: tar, ffmpeg (libmp3lame), ffprobe, python3, node.
 #
 # Loops: the source is filtered and cross-faded into an exactly periodic loop of P
 # samples, then encoded with PAD seconds of the same period before and after it.
@@ -47,6 +48,14 @@ loop(){
   ff -f f32le -ar $RATE -ac 1 -i "$TMP/$name.loop.f32" -c:a libmp3lame -b:a 56k -flags:a +bitexact -map_metadata -1 "$OUT/$name.mp3"
   printf '%s\t%s\t%s\t%s\t%s\n' "$name.mp3" "$source" loop "$period" "resample $RATE Hz; $filters; from sample $start; ${fade}-sample $curve cross-fade; ${gain} dB; MP3 56 kbit/s mono" >> "$TMP/rows.tsv"
 }
+# synth NAME SCRIPT PERIOD   The script writes the period with PAD samples more on both sides, as the loops above have them.
+synth(){
+  local name=$1 script=$2 period=$3
+  node "scripts/$script" "$TMP/$name.loop.f32"
+  [[ $(stat -c %s "$TMP/$name.loop.f32") == $(( (period+2*PAD)*4 )) ]] || { echo "$script: another length than expected"; exit 1; }
+  ff -f f32le -ar $RATE -ac 1 -i "$TMP/$name.loop.f32" -c:a libmp3lame -b:a 56k -flags:a +bitexact -map_metadata -1 "$OUT/$name.mp3"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$name.mp3" "scripts/$script" loop "$period" "synthesised at $RATE Hz, no recording used; MP3 56 kbit/s mono" >> "$TMP/rows.tsv"
+}
 # shot NAME SOURCE START_SECONDS LENGTH_SECONDS FADEOUT_SECONDS RATE GAIN_DB
 shot(){
   local name=$1 source=$2 start=$3 length=$4 fade=$5 rate=$6 gain=$7
@@ -61,7 +70,7 @@ shot(){
 
 #    name     source                     start fade period curve gain  filters
 loop avionics SASA/A320_cabin.wav        2205  3307 86400  tri   3     "highpass=f=45"
-loop aircond  SASA/A320_aircond.wav      4410  6615 75000  qsin  0     "highpass=f=70,highpass=f=70"
+synth aircond synth-aircond.mjs 75000   # upstream's recording is marked GPL v3, see docs/LICENSE-REVIEW.zh-TW.md
 loop apu      SASA/x320_apu.wav          4410  4410 60000  tri   -3    "highpass=f=45,lowpass=f=2600:p=1"
 
 # Engines: the archive has CFM56 recordings, not the LEAP-1A of the A320neo.
@@ -96,13 +105,17 @@ Origin: FlightGear A320-family, https://github.com/legoboyvdlp/A320-family
 Commit: $(cat "$TMP/$ROOT/REVISION")
 Licence: GNU General Public License version 2, see LICENSE.txt in this directory.
 
-These files are MODIFIED versions of the upstream WAV files: trimmed, filtered,
-level-adjusted, cross-faded into loops and re-encoded. sources.json lists, for each
-file, the upstream path, both SHA-256 values and the exact edits.
+Except aircond.mp3, these files are MODIFIED versions of the upstream WAV files: trimmed,
+filtered, level-adjusted, cross-faded into loops and re-encoded. sources.json lists, for
+each file, the upstream path, both SHA-256 values and the exact edits.
+
+aircond.mp3 (air conditioning, since 2026-12-23) is this project's own work, GPL-2.0-only. It is
+calculated by scripts/synth-aircond.mjs from noise and contains no recording. It replaces a file
+made from upstream's Sounds/SASA/A320_aircond.wav, which is marked "Licensed under GPL v3".
 
 Corresponding source: the unmodified WAVs are in ../../assets/a320/flightgear-source.tar.gz
 under $ROOT/Sounds/, and scripts/build-audio.sh in this project's repository rebuilds
-every file here from that archive.
+every file here from that archive and from scripts/synth-aircond.mjs.
 
 The engine recordings (engine-inside, engine-outside, starter) are of a CFM56 engine, as in the
 upstream project. The application shows an A320neo with LEAP-1A engines, which sound different.
@@ -123,7 +136,8 @@ sha=lambda p:hashlib.sha256(open(p,"rb").read()).hexdigest()
 files={}
 for row in open(tmp+"/rows.tsv"):
     name,source,kind,period,edits=row.rstrip("\n").split("\t")
-    entry={"source":"Sounds/"+source,"sourceSha256":sha(os.path.join(src,source)),"sha256":sha(os.path.join(out,name)),
+    own=source.startswith("scripts/")   # our own script instead of an upstream recording
+    entry={"source":source if own else "Sounds/"+source,"sourceSha256":sha(source if own else os.path.join(src,source)),**({"synthesised":True} if own else {}),"sha256":sha(os.path.join(out,name)),
            "bytes":os.path.getsize(os.path.join(out,name)),"kind":kind,"edits":edits}
     if kind=="loop":
         entry["loopStart"]=round(pad/rate,6);entry["loopEnd"]=round((pad+int(period))/rate,6)

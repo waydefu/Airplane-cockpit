@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-2.0-only
 // Build the runtime cockpit (cockpit.opt.glb + cockpit.opt.json) from the
-// unmodified GPL-2.0 source model cockpit.glb. Nothing in the source is edited.
+// GPL-2.0 source model cockpit.glb, which scripts/clean-sources.mjs makes. Nothing in the source is edited.
 //
 //   A320_TOOLS=/dir/with/node_modules KTX_BIN=/path/to/ktx \
 //     node scripts/optimize-assets.mjs [--draft] [--out DIR]
@@ -36,7 +36,7 @@ const {MeshoptEncoder,MeshoptSimplifier}=await import(pathToFileURL(require.reso
 const {Earcut}=await import(pathToFileURL(path.join(path.dirname(require.resolve("three")),"../src/extras/Earcut.js")).href);
 const sharp=require("sharp");
 await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready]);
-const SOURCE_BLOB="b9f584c21f00fba72e31aeb08a2a521fd44c14a7";
+const SOURCE_BLOB="96e8edd4575fdcc25d477836942c68d2c939f0be";
 
 // ---------------------------------------------------------------- policy
 

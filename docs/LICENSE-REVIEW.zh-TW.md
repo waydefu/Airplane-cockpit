@@ -1,13 +1,13 @@
 # A320 開源資產授權審查
 
-審查日期：2026-11-18；2026-12-22 更新（最佳化模型、機外模型、地勤素材、音效、場景、語音、字型）
+審查日期：2026-11-18；2026-12-22 更新（最佳化模型、機外模型、地勤素材、音效、場景、語音、字型）；2026-12-23 更新（移除標示 GPL v3 的錄音與來源不明的檢查卡）
 
 ## 法律與技術判定
 
 | 資產 | 授權與處理 |
 | --- | --- |
 | FlightGear A320-family 原始模型 | GPL-2.0；允許依授權條款修改、再散布。 |
-| radebit 衍生的 cockpit.glb、manifest | THIRD_PARTY_NOTICES 明確標示 FlightGear A320-family 衍生 GPL-2.0 資產；可在保留來源、著作權、完整對應原始資料等義務下匯入。 |
+| radebit 衍生的 cockpit.glb、manifest | THIRD_PARTY_NOTICES 明確標示 FlightGear A320-family 衍生 GPL-2.0 資產；可在保留來源、著作權、完整對應原始資料等義務下匯入。cockpit.glb 自 2026-12-23 起是修改版，只換了一張圖，見下方。 |
 | radebit 網站原始碼 | **不採用**；GitHub 儲存庫沒有明確的整體程式碼授權。 |
 | FlyByWire A32NX | **不採用程式或資產**；GPL-3.0 與其他權利問題需另外處理。 |
 | OpenA3XX Flightdeck | **不採用程式或資產**；GPL-3.0。 |
@@ -17,7 +17,8 @@
 | cockpit.surface.bin.gz／.json、surface-detail.bin.gz／.json | 由本專案腳本從上列 GPL-2.0 模型以光線追蹤計算產生，未使用照片或第三方貼圖，授權為 GPL-2.0-only；細節紋理於瀏覽器內以程式產生。 |
 | public/assets/aircraft/ | 由對應來源包內的 FlightGear A320-family 機身與 LEAP-1A 模型，以 scripts/build-aircraft.mjs 產生，GPL-2.0。上游的註冊編號、廠商標誌與航空公司圖樣已移除，改用本專案自訂、不代表任何航空公司的塗裝。 |
 | public/assets/ground/ | 車輛、人員與貼圖由本專案腳本產生，GPL-2.0-only；腳本即為完整對應來源。字樣以文泉驛正黑與 Liberation Sans 轉成圖形，未散布字型檔。 |
-| public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；逐檔來源見該目錄 sources.json。上游整包以 GPL-2.0 發布，沒有另外註明原始錄音者，因此本專案也只能追溯到上游。引擎錄音是 CFM56，不是 LEAP-1A。風聲、機坪、雨聲、電動液壓泵與電源車由瀏覽器合成。 |
+| public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；空調聲 aircond.mp3 除外，由本專案的 scripts/synth-aircond.mjs 計算，沒有使用錄音，GPL-2.0-only；逐檔來源見該目錄 sources.json。上游整包以 GPL-2.0 發布，沒有另外註明原始錄音者，因此本專案也只能追溯到上游。引擎錄音是 CFM56，不是 LEAP-1A。風聲、機坪、雨聲、電動液壓泵與電源車由瀏覽器合成。 |
+| 平板後方的卡片（checklist.png） | 由本專案的 scripts/draw-checklist.mjs 繪製，GPL-2.0-only；文字與編排為自撰，標明「示意 NOT FOR FLIGHT」。字樣以文泉驛正黑與 Liberation Sans 轉成圖形，未散布字型檔。 |
 | public/audio/atc/ | 自撰腳本，以 Piper 離線合成。使用的語音模型訓練資料為公有領域或 CC0，模型與合成程式均未散布；見該目錄 NOTICE.txt。 |
 | public/audio/chatter/ 語音 | 以 Piper 離線合成，模型與合成程式均未散布，沒有使用任何錄音。語音資料為公有領域或 CC0，見該目錄 NOTICE.txt。 |
 | public/audio/chatter/ 無線電台詞 | **不屬於本專案的 GPL 範圍**：新聞報導引述的真實通話短句，逐段列出出處，本專案不主張權利。中文翻譯、說明與機組廣播為自撰，GPL-2.0-only。 |
@@ -35,19 +36,49 @@
 - 模型來源 repository：https://github.com/legoboyvdlp/A320-family
 - 原始 FlightGear 來源修訂：fec1ecba767c8fffd145337b27012e89c01e3ade
 - GLB 轉換檔及署名記錄：https://github.com/radebit/flight-simulator/tree/b2afd173081aea5db00031baa1003aa7c46a789a/public/models/a320
+- 上游的原始檔案（修改前）SHA-256：flightgear-source.tar.gz `575e1c38d2d3d0a44402fbc6f8705fbd723e18d667dde692fb9bae59ec9a348d`、cockpit.glb `88ff24458c02be20f2038451681959bfeb95dada38f743dd29040b23a3b219e2`
 - 上游第三方聲明：https://github.com/radebit/flight-simulator/blob/b2afd173081aea5db00031baa1003aa7c46a789a/THIRD_PARTY_NOTICES.md
 
 ## 已匯入模型檔案及 Git blob SHA 校驗值
 
 | 檔案 | 預期 Git blob SHA-1 |
 | --- | --- |
-| cockpit.glb | b9f584c21f00fba72e31aeb08a2a521fd44c14a7 |
+| cockpit.glb | 96e8edd4575fdcc25d477836942c68d2c939f0be（修改版） |
 | cockpit-manifest.json | e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3 |
-| flightgear-source.tar.gz | d327b3b21c7d6ccbe7f50bf3fcf292f1d897260a |
+| flightgear-source.tar.gz | 5575fd7d30f1460e0646f75c294ee6257f8c046a（修改版） |
 | LICENSE.txt | 23cb790338e191e29205d6f4123882c0583ef8eb |
-| NOTICE.txt | 7c9de627abb6757981c239f39f36dc02eed4b915（本專案增補修改聲明後的現行版本） |
+| NOTICE.txt | d2597b2d8f60b5661fb8f7cd9b165e44758ed230（本專案增補修改聲明後的現行版本） |
 
-GitHub Actions 下載後先以 git hash-object 逐項比對，再提交到功能分支。模型需和授權全文、原始 AC3D 與貼圖、修改聲明及轉換腳本一起提供，符合 GPLv2 對對應來源的義務。網站提供同站來源下載連結。
+2026-11-18 匯入時，GitHub Actions 先以 git hash-object 逐項比對再提交；那個流程已刪除，因為再執行一次會把移除的項目帶回來。模型需和授權全文、原始 AC3D 與貼圖、修改聲明及轉換腳本一起提供，符合 GPLv2 對對應來源的義務。網站提供同站來源下載連結。
+
+## 2026-12-23 移除與替換的項目
+
+| 項目 | 原因 | 處理 |
+| --- | --- | --- |
+| Sounds/SASA/A320_aircond.wav | 檔案自己的標籤寫「Licensed under GPL v3」，上游整包只寫 GPL-2.0；兩者不相容 | 從來源包移除；空調聲改為自行合成 |
+| Sounds/Cockpit/crc.wav | 標籤寫「GPL v3」；本網站從未使用 | 從來源包移除 |
+| Models/FlightDeck/res/checklist.png | 看起來是真實紙本檢查卡的掃描，沒有註明來源 | 來源包與 cockpit.glb 都換成自繪的卡片 |
+
+- 做法：`scripts/clean-sources.mjs` 讀取上游的來源包（核對 SHA-256），去掉與替換上列項目，再用來源包內上游自己的轉換腳本重做 cockpit.glb。來源包內的 CHANGES.txt 依 GPL-2.0 第 2a 條寫明修改內容與日期。
+- 核對：其餘 112 個檔案逐位元相同。同一支轉換腳本用未修改的來源包，可以做出與上游逐位元相同的 cockpit.glb；修改版只有那一張圖不同。
+- 重建：cockpit.opt.glb 只有 small-parts 這張合併小圖不同，外形與其他圖片逐位元相同。機外模型由相同的輸入重做，aircraft.glb 逐位元相同，只有 aircraft.json 記錄的來源雜湊改變。
+- 舊檔案仍在本儲存庫的 git 歷史裡。
+- 測試 `tests/licence-tags.test.mjs` 會拒絕任何標示 GPL v3 的公開音檔或來源包檔案，並確認上列項目沒有回來。
+
+### 同時檢查其他檔案的結果
+
+讀了來源包全部錄音與圖片的標籤，看過全部 73 張圖片，也讀了所有公開音檔的標籤。沒有其他檔案標示 GPL v3、創用 CC、非商業或保留所有權利。以下項目留著，但值得知道：
+
+| 項目 | 看到什麼 | 是否用在網站 |
+| --- | --- | --- |
+| fd_other.png | 旋鈕蓋與側窗把手上有舊版 Airbus 圓形標誌（商標，不是著作權授權涵蓋的範圍）；另有一個燈具像是照片 | 是，六個小零件 |
+| fd_other.png 的標籤貼紙 | 虛構編號的設備標籤與羅盤修正卡，是電腦繪製，不是掃描 | 是 |
+| pedal_2.png、cpit_6.png、doors.png | 踏板、滅火器壓力表、艙門告示像是照片，沒有註明來源 | 否，只在來源包 |
+| A320neo.png、SAS-fuselage.png、SAS-engine.png | Airbus、LEAP 與 SAS 的名稱和塗裝（商標） | 否，只在來源包 |
+| 七張圖的標籤「Author: Ulead Systems, Inc.」 | 是繪圖軟體自動寫入的公司名稱，不是作者 | 部分 |
+| 十個沒有標籤的錄音 | 客艙、襟翼、APU、引擎、起動機、鐘聲、旋鈕等；只能追溯到上游整個專案 | 大部分 |
+| airbus_ptu.wav | 標籤：Jonathan Redpath（上游作者之一），「EZY A319 PTU」 | 是 |
+| pushbutton.wav、detenta.wav | 標籤：「GPL 2.0+」；ThorstenB 2010「FlightGear」。與 GPL-2.0 相容 | 是 |
 
 ## 2026-12-22 縮小下載量時重建的檔案，待人工複核
 
