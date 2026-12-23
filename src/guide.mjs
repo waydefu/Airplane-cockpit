@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Pure UI logic: the next step of the simplified ground demo, clock texts and the frame-rate verdict.
 import {generatorOnline, hasAc} from "./electrical-logic.mjs";
-import {apuSpoolingDown, apuStartPercent} from "./apu-logic.mjs";
+import {apuStartPercent, apuTooFast} from "./apu-logic.mjs";
 import {START_ORDER, engineRunning, engineStarting, faultText, starterRefusal} from "./engine-logic.mjs";
 import {serviceStatus} from "./ground-panel-logic.mjs";
 import {controlById} from "./controls.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {pumpsOff} from "./fuel-logic.mjs";
-import {IR_NAV, countdown, irSecondsLeft} from "./inertial-logic.mjs";
+import {IR_NAV, irSecondsLeft} from "./inertial-logic.mjs";
 import {START_CHECKS, openStartCheck} from "./start-checks-logic.mjs";
+import {countdown} from "./timing-logic.mjs";
 // Button texts come from the control registry.
 export {legend, stateText} from "./controls.mjs";
 
@@ -51,7 +52,7 @@ export const STEPS = Object.freeze([
   // The alignment takes minutes and goes on by itself, so no step waits for it.
   {id: "IR3ModeKnb", position: IR_NAV, text: "把 3 號慣性系統轉到 NAV，校準時先做別的", done: s => s.ir[2] === IR_NAV},
   {id: "APUMasterBtn", text: "打開 APU 主開關", done: until(s => s.apuMaster)},
-  {id: "APUStartBtn", text: "啟動 APU，約需 8 秒", done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuSpoolingDown(s) ? "APU 停轉中，停妥後才能再啟動" : ""},
+  {id: "APUStartBtn", text: "啟動 APU，約需 1 分鐘", done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuTooFast(s) ? "APU 停轉中，轉慢之後才能再啟動" : ""},
   {id: "APUBleedBtn", text: "接通 APU 引氣，提供啟動引擎的壓縮空氣", done: until(s => s.apuBleed), wait: s => s.apuAvailable ? "" : "APU 啟動中，" + apuStartPercent(s) + "%"},
   {id: PUMP_BUTTONS[0], text: "打開六個燃油泵", done: until(s => !pumpsOff(s).length),
     detour: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0]], text: "打開六個燃油泵，還有 " + pumpsOff(s).length + " 個"})},

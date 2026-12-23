@@ -190,5 +190,5 @@ test("the systems alone, as the page has them now: an APU start at 16 times",()=
   const running=x=>x.apuStarting?[{id:"apu",text:"APU 啟動中",left:null,share:null}]:[];
   const runner=createRunner({getState:()=>s,running,limits:(x,list)=>parkedLimits(x,{running:list}),steps:{system:(x,seconds)=>advance(x,seconds)?x.last:""}});
   runner.tick(0);waitFor(runner.time,"apu");let now=0;while(runner.time.waiting)runner.tick(now+=TICK_MS);
-  assert.ok(s.apuAvailable);assert.equal(now,500);assert.ok(runner.seconds<=8.27);
+  assert.ok(s.apuAvailable);assert.equal(now,4250,"66 s at 16 times");assert.ok(runner.seconds>=66&&runner.seconds<=66.27);
 });

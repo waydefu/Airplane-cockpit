@@ -63,8 +63,11 @@ test("legends follow the simulated systems",()=>{
   assert.equal(lampOn("BatteryBtn12O",s),false);assert.equal(lampOn("BatteryBtn22O",s),true);assert.equal(lampOn("BatteryBtn11F",s),false);
   operate(s,"APUMasterBtn");assert.equal(lampOn("APUMasterBtn2O",s),true);
   operate(s,"APUStartBtn");assert.equal(lampOn("APUStartBtn2O",s),true);assert.equal(lampOn("APUStartBtn1A",s),false);
-  advance(s,8);assert.equal(lampOn("APUStartBtn2O",s),false);assert.equal(lampOn("APUStartBtn1A",s),true);
+  advance(s,65.75);assert.equal(lampOn("APUStartBtn2O",s),true);assert.equal(lampOn("APUStartBtn1A",s),false);
+  advance(s,.25);assert.equal(lampOn("APUStartBtn2O",s),false);assert.equal(lampOn("APUStartBtn1A",s),true);
   operate(s,"APUBleedBtn");assert.equal(lampOn("APUBleedBtn2O",s),true);
+  const cooling=structuredClone(s);operate(cooling,"APUMasterBtn");assert.equal(cooling.apuN,99);
+  for(const lamp of ["APUMasterBtn2O","APUStartBtn1A","APUStartBtn2O","APUBleedBtn2O"])assert.equal(lampOn(lamp,cooling),false,"cooling down: "+lamp);
   operate(s,"fd1");assert.equal(lampOn("fd1_led",s),true);assert.equal(lampOn("fd2_led",s),false);assert.equal(lampOn("ap1_led",s),false);
   operate(s,"APUGenBtn");assert.equal(lampOn("APUGenBtn2O",s),true);assert.equal(lampOn("fd1_led",s),false);
   operate(s,"ExtPwrBtn");assert.equal(lampOn("ExtPwrBtn2O",s),true);assert.equal(lampOn("ExtPwrBtn1A",s),false);

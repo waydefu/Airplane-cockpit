@@ -5,9 +5,11 @@ import assert from "node:assert/strict";
 import {KNOT,FOOT} from "../src/air-logic.mjs";
 import {DEPARTURE_OBSTACLES,RUNWAY} from "../src/airport-logic.mjs";
 import {newClock,passFrame,setGoal,skip} from "../src/clock-logic.mjs";
+import {initialDeparture} from "../src/departure-logic.mjs";
 import {initialMotion,stopTakeoff} from "../src/motion-logic.mjs";
-import {advance,initialState,operate} from "../src/sim.mjs";
+import {advance,operate} from "../src/sim.mjs";
 import {CALLS} from "../src/takeoff-program-logic.mjs";
+import {withBothEngines} from "./aircraft-kit.mjs";
 import {rolling,stepsOf,until} from "./motion-kit.mjs";
 
 const DEGREE=Math.PI/180,TAIL_TOUCHES=11.7*DEGREE,over=s=>s.motion.phase==="ended"||s.motion.phase==="stopped";
@@ -109,7 +111,7 @@ test("targets of the FCU never move the aircraft",()=>{
   skip(a.clock,90,stepsOf(a));skip(b.clock,90,stepsOf(b));
   assert.deepEqual(a.s.motion,b.s.motion);
 });
-test("the aircraft of the page has no motion yet and the systems do not look for one",()=>{
-  const s=initialState();assert.equal("motion" in s,false);advance(s,1);assert.equal("motion" in s,false);
+test("the systems alone never move the aircraft",()=>{
+  const s=withBothEngines();advance(s,120);assert.deepEqual([s.motion,s.departure],[initialMotion(),initialDeparture()]);
   assert.equal(initialMotion().phase,"parked");assert.equal(newClock().ticks,0);
 });

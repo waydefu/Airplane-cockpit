@@ -11,11 +11,11 @@ import {engineRunning} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
 import {FLAP_DEGREES, SLAT_DEGREES, flapsInPlace, slatsInPlace} from "./flight-controls-logic.mjs";
 import {crewAtStand, requestService} from "./ground-logic.mjs";
-import {IR_NAV, countdown, irAligning, irNavigates} from "./inertial-logic.mjs";
+import {IR_NAV, irAligning, irNavigates} from "./inertial-logic.mjs";
 import {inertialLeft} from "./inertial-cycle-logic.mjs";
 import {arrivedAt, beginTakeoff, haltTow, initialMotion, placeOnRunway, stopTakeoff, towTo, underTow} from "./motion-logic.mjs";
 import {TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
-import {TIMES} from "./timing-logic.mjs";
+import {TIMES, countdown} from "./timing-logic.mjs";
 
 export const initialDeparture = () => ({stage: "parked", seconds: 0, chocks: true, tug: "away", stoppedByUser: false, conditions: {}});
 
@@ -37,7 +37,7 @@ const NEEDS = {
   // All three units have to be aligned before the aircraft moves: movement would start the alignment again.
   irs: [1, 2, 3].flatMap(n => [
     need(s => s.ir[n - 1] !== IR_NAV, n + " 號慣性系統還沒有轉到 NAV", "IR" + n + "ModeKnb", IR_NAV),
-    need(s => s.ir[n - 1] === IR_NAV && !irNavigates(s, n - 1), 
+    need(s => s.ir[n - 1] === IR_NAV && !irNavigates(s, n - 1),
       s => n + " 號慣性系統" + (irAligning(s, n - 1) ? "校準中，還要 " + countdown(inertialLeft(s.inertial[n - 1])) : "沒有電源"))
   ]),
   beacon: need(s => !s.beacon, "防撞燈還沒打開", "BeaconLtSwtch"),

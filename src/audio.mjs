@@ -2,7 +2,7 @@
 // Plays the sounds of the aircraft: GPL-2.0 FlightGear recordings (public/audio/a320/sources.json) and synthesised
 // beds. The tables and rules are in audio-samples.mjs. Nothing is created or downloaded before unlock(), and nothing
 // here runs per frame: fades and spool-ups are scheduled on the audio thread when the state changes.
-import {APU_PLACE,APU_START_SECONDS,APU_STOP_SECONDS,LOOPS,SAMPLES,SYNTHESISED,ambientLevels,apuLevel,apuRate,audioEvents,clamp01,placeNumber,readAudioState,soundForControl} from "./audio-samples.mjs";
+import {APU_PLACE,LOOPS,SAMPLES,SYNTHESISED,ambientLevels,apuLater,apuLevel,apuRate,apuSpeedSettles,audioEvents,clamp01,placeNumber,readAudioState,soundForControl} from "./audio-samples.mjs";
 import {renderBed} from "./audio-synth.mjs";
 
 
@@ -130,8 +130,8 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   }
 
   // ---- APU: one loop whose pitch and level follow the simulated speed ----
-  const APU_SLOPE={start:1/APU_START_SECONDS,run:0,stop:-1/APU_STOP_SECONDS};
-  const apuNow=()=>clamp01(apu.n+APU_SLOPE[apu.mode]*(ctx.currentTime-apu.at));
+  const APU_POINTS=48;
+  const apuNow=()=>apuLater(apu.unit,ctx.currentTime-apu.at);
   function dropApu(){
     const t=ctx.currentTime,level=apu.gain.gain;
     level.cancelScheduledValues(0);level.setValueAtTime(apuLevel(apuNow()),t);level.linearRampToValueAtTime(0,t+.4);
@@ -143,20 +143,21 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(mode==="off"||!audible("cockpit")){if(apu)dropApu();return;}
     const sample=loaded.get("apu");
     if(!sample){load("apu");return;}
-    const n=heard.apuN;
+    const n=heard.apuN,unit=heard.unit;
     // sync() repeats while the speed changes; a schedule that is already right is left alone.
     if(apu?.mode===mode&&Math.abs(apuNow()-n)<.08)return;
     if(apu?.mode==="stop")dropApu(); // that voice already has a stop time
     const fresh=!apu;
-    if(fresh)apu=Object.assign(startVoice(sample,apuPlace),{n,mode,at:ctx.currentTime});
+    if(fresh)apu=Object.assign(startVoice(sample,apuPlace),{unit,mode,at:ctx.currentTime});
     // Present values come from the schedule itself: AudioParam.value ignores automation in some browsers.
     const t=ctx.currentTime,present=apuNow(),{source:{playbackRate:rate},gain:{gain:level}}=apu;
-    Object.assign(apu,{n,mode,at:t});
+    Object.assign(apu,{unit,mode,at:t});
     rate.cancelScheduledValues(0);rate.setValueAtTime(apuRate(present),t);
     level.cancelScheduledValues(0);level.setValueAtTime(fresh?0:apuLevel(present),t);
-    const end=mode==="stop"?0:1,seconds=mode==="run"?.4:Math.max(.05,Math.abs((end-n)/APU_SLOPE[mode])),steps=mode==="run"?1:16;
+    // Closer together at the beginning, where a run-down is steep.
+    const seconds=mode==="run"?.4:Math.max(.05,apuSpeedSettles(unit)),steps=mode==="run"?1:APU_POINTS;
     for(let i=1;i<=steps;i++){
-      const at=t+seconds*i/steps,step=n+(end-n)*i/steps;
+      const after=seconds*(i/steps)**1.5,at=t+after,step=mode==="run"?1:apuLater(unit,after);
       rate.linearRampToValueAtTime(apuRate(step),at);level.linearRampToValueAtTime(apuLevel(step),at);
     }
     if(mode==="stop")apu.source.stop(t+seconds+.05);

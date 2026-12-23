@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Start-up and wiring. Interface parts live in ui.mjs, rendering in viewer.mjs, aircraft state in sim.mjs.
 import {initialState,operate,selectPosition,adjustFcu,turnControl,advance,needsTick,readouts,hasAc,requestService,operateDoor,operateTablet} from "./sim.mjs";
+import {restoreApu} from "./apu-logic.mjs";
 import {controlById,ENCODER_BY_TARGET} from "./controls.mjs";
 import {buildControlPanel,refreshControlPanel} from "./control-panel.mjs";
 import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
@@ -320,7 +321,8 @@ setInterval(()=>{
 document.addEventListener("visibilitychange",()=>{if(document.hidden)atc?.stop();});
 const kept=takeKept();
 if(kept){
-  state={...state,...kept.state};seat=kept.seat;wish=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
+  state={...state,...kept.state};if(!kept.state.apu)restoreApu(state,kept.state); // kept by an older version
+  seat=kept.seat;wish=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
   freshCode=true;
 }
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);

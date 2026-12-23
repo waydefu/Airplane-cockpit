@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {initialState,operate,operateDoor,advance,hasAc,selectPosition} from "../src/sim.mjs";
 import {CONTROLS} from "../src/controls.mjs";
 import {DOOR_IDS} from "../src/doors-logic.mjs";
-import {unitsAt,withBothEngines} from "./aircraft-kit.mjs";
+import {giveApu,press,run,startedApu,unitsAt,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
 import {SD_PAGES} from "../src/displays-sd-logic.mjs";
 import {KINDS,DISPLAY_SIZE,FO_SPLIT_SIZE,COLORS,displayBytes,irFor,syncInputs,displayModel,paintDisplay,canWrite,sdPage,acSource,clockText,apuN} from "../src/displays-logic.mjs";
 const scene={headingDeg:97.4,elevationFt:18,timeText:"14:32",icao:"RCSS"};
@@ -19,7 +19,7 @@ function paint(kind,state,side="capt",hold=false){
   return {trace,all:trace.map(t=>t.text),has:(text,color)=>trace.some(t=>t.text===text&&(!color||t.color===color))};
 }
 test("without AC power every display is dark",()=>{
-  for(const s of [make(),make({batteries:[true,true]}),make({apuMaster:true,apuStarting:true,apuSeconds:4,batteries:[true,true]})])
+  for(const s of [make(),make({batteries:[true,true]}),giveApu(make({batteries:[true,true]}),startedApu(40))])
     for(const k of KINDS){assert.equal(displayModel(k,s).on,false);assert.equal(paint(k,s).trace.length,0);}
 });
 test("PFD and ND show red flags, no data and no targets while ADIRS is off",()=>{
@@ -96,26 +96,30 @@ test("E/WD shows engine values only while the engine computer has power, and lis
   assert.ok(!ready.has("XX"));assert.equal(ready.all.filter(t=>t==="0.0").length,4);
   for(const m of ["PARK BRK","SEAT BELTS"])assert.ok(p.has(m,COLORS.green));
   assert.ok(!p.has("APU AVAIL"));assert.ok(!p.has("EXT PWR"),"not an E/WD memo");
-  const apu=powered({apuMaster:true,apuAvailable:true});
+  const apu=withApuBleed();press(apu,"APUBleedBtn");
   assert.ok(paint("EWD",apu).has("APU AVAIL",COLORS.green));
-  const bleed=paint("EWD",{...apu,apuBleed:true});
+  press(apu,"APUBleedBtn");const bleed=paint("EWD",apu);
   assert.ok(bleed.has("APU BLEED",COLORS.green));assert.ok(!bleed.has("APU AVAIL"),"BLEED replaces AVAIL");
   assert.ok(!paint("EWD",nav({parkingBrake:false})).has("PARK BRK"));
 });
-test("SD: APU page from MASTER ON until AVAIL and again during run-down",()=>{
-  assert.equal(sdPage(powered()),"DOOR");
-  assert.equal(sdPage(powered({apuMaster:true})),"APU");
-  const down=powered({apuN:75});
-  assert.equal(sdPage(down),"APU");assert.equal(apuN(down),74);
-  assert.ok(paint("ECAM",down).has("停轉中（簡化模擬）"));
-  assert.ok(paint("ECAM",powered({apuMaster:true})).has("尚未按下 START"));
+test("SD: APU page from MASTER ON until AVAIL, and on it what the APU really does",()=>{
+  const s=powered(),note=text=>assert.ok(paint("ECAM",{...s,sdPage:"APU"}).has(text),text+" at "+JSON.stringify(s.apu)),open=()=>paint("ECAM",{...s,sdPage:"APU"}).has("FLAP OPEN",COLORS.green);
+  assert.equal(sdPage(s),"DOOR");note("APU 關閉");assert.equal(open(),false);
+  press(s,"APUMasterBtn");assert.equal(sdPage(s),"APU");note("進氣門打開中，尚未按下 START");assert.equal(open(),false);
+  const later=structuredClone(s);run(later,20);assert.ok(paint("ECAM",later).has("尚未按下 START"));assert.ok(paint("ECAM",later).has("FLAP OPEN"));
+  press(s,"APUStartBtn");note("進氣門打開中，還沒轉動（簡化模擬）");run(s,20);note("啟動中（簡化模擬）");assert.equal(open(),true);
+  run(s,47);press(s,"APUBleedBtn");run(s,1);note("運轉中（簡化模擬）");
+  press(s,"APUMasterBtn");note("冷卻運轉中（簡化模擬）");assert.equal(open(),true);assert.equal(apuN(s),100);assert.ok(!paint("ECAM",{...s,sdPage:"APU"}).has("AVAIL"));
+  assert.equal(sdPage(s),"DOOR","nobody has to watch the cool-down");
+  run(s,121.25);note("停轉中（簡化模擬）");assert.equal(s.apuN,73.75);assert.equal(apuN(s),72);
+  press(s,"APUMasterBtn");assert.equal(sdPage(s),"APU");
 });
 test("SD: DOOR after the start, ELEC by its key, source follows the simulation",()=>{
-  const start=powered({apuMaster:true,apuStarting:true,apuN:50.9});
+  const start=giveApu(powered(),startedApu(20+1.5+22.5));assert.equal(start.apuN,50.5);
   assert.equal(sdPage(start),"APU");
   assert.ok(paint("ECAM",start).has("50",COLORS.green));
   assert.ok(!paint("ECAM",start).has("AVAIL"));
-  const done=powered({apuMaster:true,apuAvailable:true});
+  const done=giveApu(powered(),startedApu(67));
   assert.equal(sdPage(done),"DOOR");assert.equal(sdPage(done,true),"APU");
   assert.ok(paint("ECAM",done,"capt",true).has("AVAIL",COLORS.green));
   assert.equal(acSource(done),"EXT");
@@ -132,7 +136,7 @@ test("MCDU says in Chinese that its functions are not implemented",()=>{
 });
 test("every powered page carries the demo mark and uses only drawable characters",()=>{
   const states=[powered(),nav(),nav({seconds:0}),nav({seconds:200}),nav({ir:[2,2,2]}),nav({scene:{headingDeg:359.7,elevationFt:-40,timeText:"9:05"},altitude:49000,heading:0}),
-    powered({apuMaster:true,apuStarting:true,apuN:99.9}),make({apuMaster:true,apuAvailable:true,apuBleed:true}),powered({apuMaster:true,apuAvailable:true,apuGenerator:false})];
+    ...[0,10,30,65.9,67].map(seconds=>giveApu(powered(),startedApu(seconds))),withApuBleed(),giveApu(powered({apuGenerator:false}),startedApu(67))];
   const engines=withBothEngines(),oneSide={...engines,busTie:false,generators:[false,true]};
   for(const page of SD_PAGES)states.push(powered({sdPage:page}),{...engines,sdPage:page},{...oneSide,sdPage:page});
   for(const s of states)for(const k of KINDS)for(const hold of [false,true]){
@@ -172,9 +176,9 @@ test("things that are not visible do not cause a repaint",()=>{
   assert.ok(same("PFD",powered({heading:10}),powered({heading:20})),"flagged PFD ignores the FCU");
   assert.ok(same("PFD",nav(),nav({beacon:true,last:"x",scene:{...scene,timeText:"14:33",headingDeg:97.1}})));
   assert.ok(same("ECAM",make(),make({batteries:[true,true]})),"dark SD");
-  const start=powered({apuMaster:true});operate(start,"APUStartBtn");let n=0;const buf=[];
+  const start=powered();press(start,"APUMasterBtn","APUStartBtn");let n=0;const buf=[];
   while(start.apuStarting){if(syncInputs(buf,"ECAM",start))n++;advance(start,1/60);}
-  assert.ok(n>=45&&n<=50,"APU start repaints "+n);
+  assert.equal(n,51,"flap closed, flap open, then the speed in steps of 2 %");
 });
 test("texture budget: at most 10 MB, also with separate first officer screens",()=>{
   const base=KINDS.reduce((n,k)=>n+displayBytes(DISPLAY_SIZE[k]),0);
