@@ -233,8 +233,8 @@ export function networkParts(browser){
       const isAsked=e=>/(aircraft|ground)\.glb/.test(e.path),later=server.log.slice(queued,server.log.findLastIndex(isAsked)+1);
       assert.deepEqual(later.filter(e=>ASSET.test(e.path)&&!isAsked(e)).map(e=>e.path),[],"nothing else is requested before all that is asked for");
       assert.ok(others-underWay<asked/2,"what is asked for goes first: "+others+", under way before "+underWay);
-      // The apron can wait for what every view shows. The status says that there is more to come.
-      assert.match(await text(page,"netText"),/清晰圖片下載中$/);await limit(page,1.5e6);await settled(page);
+      // The apron can wait for what every view shows. The status says that there is more to come: on a slow computer only the apron is left.
+      assert.match(await text(page,"netText"),/(清晰圖片|停機坪近景)下載中$/);await limit(page,1.5e6);await settled(page);
       const first=re=>server.log.findIndex(e=>re.test(e.path));for(const name of [/pano-color/,/airport\.bin/,/ground-color/])assert.ok(first(name)>=0&&first(name)<first(/apron\.ktx2/),name+" before the apron");
       await limit(page,0);await expectComplete(page,OUTSIDE_PARTS);
       const total=loaded(server);await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
