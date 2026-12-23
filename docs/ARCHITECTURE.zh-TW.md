@@ -118,6 +118,7 @@
 | `land-mesh-logic.mjs` | 地面與海面的網格（含塊邊的裙邊）、各畫質的上限、可留在繪圖記憶體的塊數 |
 | `land.mjs`、`land-shaders.mjs`、`stand-logic.mjs` | 繪製地面、海面與河面，管理它們的繪圖記憶體；著色器；停機位在區域座標中的位置與方向 |
 | `land-store.mjs` | 經共用的下載取得地面塊檔，在背景解開後交出；不決定抓什麼，也不繪製 |
+| `traffic-logic.mjs` | 窗外行駛車輛的路線、尺寸與間距；需要機頭前的道路時可請它們停等 |
 | `outside.mjs`、`outside-logic.mjs` | 機外場景的組合；機外鏡頭可到達的範圍 |
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
@@ -304,7 +305,7 @@
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
-| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變機場、市區示意圖或雲；`--only city` 只做市區 |
+| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景、市區示意圖或雲；`--only city` 只做市區。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源 |
 | `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效 |
 | `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞 |

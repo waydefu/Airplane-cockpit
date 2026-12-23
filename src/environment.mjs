@@ -6,6 +6,7 @@ import * as THREE from "three";
 import {openFile,readList,DownloadError,PRIORITY} from "./download.mjs";
 import {smallPicture,soon} from "./small-pictures.mjs";
 import * as L from "./environment-logic.mjs";
+import {VEHICLES,createTraffic} from "./traffic-logic.mjs";
 import {aimFloodlights,createApron,createOutsideLight,outsideGroundUniforms} from "./environment-outside.mjs";
 import {createLand} from "./land.mjs";
 import {placeStand} from "./stand-logic.mjs";
@@ -236,21 +237,21 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const keys={value:new THREE.Matrix3()},k=L.KEY_HOURS.map(h=>L.sunPosition(h).direction);keys.value.set(...k[0],...k[1],...k[2]);
     const mat=(m,o={})=>make(NEAR_VS,NEAR_FS,{uColor:{value:m[0]},uGlowMap:{value:m[1]},uLevelSun:extra.uLevelSun,uKeys:keys},o);
     for(const [n,m] of [["airport",mat(maps.airport)],["plane",mat(maps.aircraft)]]){const g=geometry(n);for(const p of json.meshes[n].parts)add(part(g,p),m,0,n+p.group);}
-    // Slow traffic on the service road behind the gates and beside the taxilane, clear of the parked aircraft.
+    // Slow traffic on the service roads, clear of the parked aircraft and of the way of our own.
     const mg=geometry("movers"),mm=mat(maps.airport,{defines:{MOVER:1}}),parts=Object.fromEntries(json.meshes.movers.parts.map(p=>[p.name,p]));
-    const route=points=>L.makeRoute(points.map(([a,b])=>{const [e,n]=L.runwayToEnu(a,b),w=L.enuToWorld(e,n,0);return [w[0],w[2]];}));
-    const road=route([[-300,66],[60,66],[66,62],[68,57],[230,57],[238,52],[232,47],[60,47],[20,55],[4,69.8],[-300,69.8]]),north=route([[-420,-78],[420,-78],[430,-84],[420,-88],[-420,-88],[-430,-84]]);
-    for(const [name,path,speed,distance] of [["train",road,5.2,40],["pickup",north,8.5,560],["bus",road,7,470],["fuel",north,6,120]]){if(!parts[name])continue;const m=add(part(mg,parts[name]),mm,0,"mover-"+name);m.matrixAutoUpdate=true;movers.push({m,path,speed,distance});}
+    VEHICLES.forEach(({name},i)=>{if(!parts[name])return;const m=add(part(mg,parts[name]),mm,0,"mover-"+name);m.matrixAutoUpdate=true;movers.push({m,i});});
     moveTraffic(0);
     const g=keep(new THREE.BufferGeometry());attribute(g,"position",view("lights.position"),3);attribute(g,"color",view("lights.color"),4,true);attribute(g,"info",view("lights.info"),3);
     const lamps=mirrored=>{const m=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
     wetPoints=lamps(true);points=lamps(false);paneData={position:view("panes.position"),uv:view("panes.uv")};
   }
-  const spot=[0,0,0];
-  function moveTraffic(dt){
-    for(const q of movers){q.distance+=q.speed*dt;q.path.at(q.distance,spot);q.m.position.set(spot[0],GROUND,spot[1]);
-      // Models face -x; turn gently towards the direction of travel.
-      const want=Math.PI-spot[2],now=q.m.rotation.y,d=((want-now+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;q.m.rotation.y=now+(dt?d*Math.min(1,dt*2.2):d);}
+  const traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0];
+  function moveTraffic(dt,ambient){
+    if(!traffic.move(dt,ambient))return false;
+    for(const {m,i} of movers){
+      const [x,z,turn]=L.runwayPose(traffic.place(i,spot),pose);m.position.set(x,GROUND,z);m.rotation.y=turn;
+    }
+    return true;
   }
   /** Pictures of what is seen from the stand, on three strips around it. Returns the strips. */
   function buildPanorama([color,light,night],name,show=v1(1)){
@@ -317,10 +318,12 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;relight();},
     setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;relight();},
     setTier(id){tier=id;land?.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture&&t.anisotropy!==a){t.anisotropy=a;t.needsUpdate=true;}pending=true;},
-    /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling. */
+    /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling, and vehicles still leave a held road. */
     setAmbientMotion(on){moving=!!on;pending=true;},
+    /** The road at the nose of our stand: hold(true) keeps vehicles off it, clear tells when the last one has left. */
+    traffic,
     update(dt,camera){
-      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;if(moving){moveTraffic(step);skyU.uCloudDrift.value=L.cloudDrift(drifted+=step);}
+      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;const drove=moveTraffic(step,moving);if(moving){skyU.uCloudDrift.value=L.cloudDrift(drifted+=step);}
       if(land&&camera){
         const {x,y,z}=camera.position,show=1-smooth(CITY_FROM,CITY_TO,Math.hypot(x,y,z));if(show!==cityShow.value){cityShow.value=show;showCity();}
         const low=y-GROUND<PAVED_TO||!land.ready;if(low!==paved.shown){paved.shown=low;for(const part of ground)part.visible=low;}
@@ -331,7 +334,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       }
       extra.uPix.value=Math.max(.7,renderer.domElement.height/900)*clamp(60/(camera?.fov||60),.75,1.6);
       // Rain animates every frame; otherwise the parked scene only needs about 30 updates a second.
-      const need=pending||extra.uRain.value>0||moving&&movers.length>0&&idle>=.0325;
+      const need=pending||extra.uRain.value>0||drove&&movers.length>0&&idle>=.0325;
       if(need){pending=false;idle=0;}return need;
     },
     /** What the real ground is doing, for tests and measurements; null without it. */

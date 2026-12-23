@@ -23,7 +23,7 @@
 | public/audio/chatter/ 無線電台詞 | **不屬於本專案的 GPL 範圍**：新聞報導引述的真實通話短句，逐段列出出處，本專案不主張權利。中文翻譯、說明與機組廣播為自撰，GPL-2.0-only。 |
 | public/assets/rcss/ 山形（pano-*，真實地面失敗時才用） | SRTM、GMTED2010、ETOPO1，公有領域，經 Terrain Tiles on AWS 取得。 |
 | public/assets/rcss/ 停放飛機 | FlightGear A320-family，GPL-2.0；航空公司名稱與標誌已移除。 |
-| public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、衛星影像或照片。 |
+| public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、衛星影像或照片；機場配置只取用公開圖面的位置數值，未複製圖面。 |
 | public/scenery/taiwan/ 高程，臺北市、新北市、基隆市 | 內政部 2026 年版 20 公尺 DTM（https://data.gov.tw/dataset/178729 ），採政府資料開放授權條款－第1版。條款第三條第二項：衍生物也要照附件「顯名聲明」的格式署名，未署名視為自始未取得授權；署名寫在該目錄 NOTICE.txt、index.json 與網頁的「授權與來源」，三處都不能刪。第四條第二項：與 CC BY 4.0 相容，依 CC BY 4.0 利用即符合本條款；與 GPL-2.0 並存的依據因此和下一列的 CC BY 4.0 相同。條款於 2026-12-23 重新打開核對。原始檔由專案所有人從政府網站下載，沒有放進儲存庫。這不是法律意見。 |
 | public/scenery/taiwan/ 高程，其他地區 | SRTM（空白處含 GMTED2010、ETOPO1），公有領域，經 Terrain Tiles on AWS 取得。實際使用的來源以該目錄 NOTICE.txt 與 index.json 為準。 |
 | public/scenery/taiwan/ 顏色、土地類別、海陸與河道 | ESA WorldCover 2020、2021 的 Sentinel-2 年度合成圖與 2021 v200 土地類別，CC BY 4.0，須署名並註明修改。自由軟體基金會列 CC BY 4.0 與 GPL 相容（2026-12-22 首次查閱；同日第二次與 12-23 都無法開啟，公開前再確認一次）。 |

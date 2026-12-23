@@ -3,7 +3,11 @@
 // World metres: +x aft, +y up, +z left. The apron is y = -4. x = distance from the nose - 2.33.
 //
 // Positions of doors and service points: Airbus A320 Aircraft Characteristics (document in docs/REFERENCES.zh-TW.md).
-// Vehicle sizes, waiting places, roads and people's places are our own arrangement of its open-stand layout: 示意.
+// Vehicle sizes, waiting places, ways and people's places are our own arrangement of its open-stand layout: 示意.
+//
+// Before the nose a service road crosses, from x = -7.7 to -15.7 (ROADS.nose in airport-logic.mjs), and other vehicles drive there
+// (traffic-logic.mjs). So all that waits for its turn stands on this side of it, and only the tractor beyond it: before the
+// push-back it comes across to the nose wheel. Nothing stops on the road. tests/traffic.test.mjs checks that.
 import {STAND} from "./environment-logic.mjs";
 import {makePath, travelled, within} from "./ground-path-logic.mjs";
 
@@ -47,10 +51,12 @@ const loader = (service, path) => ({
   leaving: {dock: [0.3, 0.42], raise: [0.42, 0.55], drive: [0.5, 1]}
 });
 // A train drives one closed loop: from its waiting place to the stop beside the loader and on, back to where it began.
-const train = (service, into, out) => ({
+// `before`: the piece of the loop that leads to the waiting place; the carts stand on it while the train waits.
+const train = (service, before, into, out) => ({
   service,
-  path: [...into, ...out],
-  stopAfter: into.length - 1,
+  path: [...before, ...into, ...out, ...before],
+  homeAfter: before.length - 1,
+  stopAfter: before.length + into.length - 1,
   reach: 0,
   arriving: {drive: [0.3, 1]},
   leaving: {drive: [0, 0.85]}
@@ -58,27 +64,28 @@ const train = (service, into, out) => ({
 const FORWARD_TRAIN = train(
   "loadForward",
   [
-    [-20, -14.6, 0],
-    [-10, -14.6, 0],
-    [-3, -13.2, 14],
+    [-1.9, -28.8, 180],
+    [-6.5, -24.2, 90],
+    [-6.5, -19.6, 90]
+  ],
+  [
+    [-1.8, -13.6, 8],
     [2.2, -12.4, 0],
     [6.4, -16.6, 270],
     [6.4, -17.4, 270]
   ],
   [
     [6.4, -23, 270],
-    [0.6, -28.8, 180],
-    [-19, -28.8, 180],
-    [-26, -21.8, 90],
-    [-19, -14.6, 0],
-    [-10, -14.6, 0]
+    [0.6, -28.8, 180]
   ]
 );
 const AFT_TRAIN = train(
   "loadAft",
   [
     [42, -21.6, 180],
-    [32, -21.6, 180],
+    [32, -21.6, 180]
+  ],
+  [
     [25.2, -21.4, 180],
     [20.7, -16.9, 90],
     [25.2, -12.5, 0],
@@ -86,9 +93,7 @@ const AFT_TRAIN = train(
   ],
   [
     [41, -12.5, 0],
-    [45.5, -17, 270],
-    [41, -21.6, 180],
-    [32, -21.6, 180]
+    [45.5, -17, 270]
   ]
 );
 
@@ -102,7 +107,7 @@ export const VEHICLES = Object.freeze({
     size: [8.6, 2.3, 4.6],
     reach: 1.6,
     path: [
-      [-6.6, 21.4, 0],
+      [-3.2, 21.4, 0],
       [2.68, 13, -90],
       [2.68, 6.32, -90]
     ],
@@ -118,8 +123,8 @@ export const VEHICLES = Object.freeze({
     raisedBy: 2.3,
     reach: 1.6,
     path: [
-      [-6.6, -25, 0],
-      [2.68, -16.4, 90],
+      [-3.3, -33.5, 0],
+      [2.68, -25.5, 90],
       [2.68, -6.45, 90]
     ],
     arriving: {drive: [0, 0.6], raise: [0.55, 0.82], dock: [0.84, 1]},
@@ -180,15 +185,18 @@ export const VEHICLES = Object.freeze({
     model: "tug",
     size: [7.4, 2.8, 2.2],
     path: [
-      [-13, -8.6, 25],
-      [-12.9, -8.55, 25]
+      [-19.86, -8.4, 90],
+      [-19.86, -8.3, 90]
     ]
   }
 });
 export const VEHICLE_IDS = Object.freeze(Object.keys(VEHICLES));
 
 const PATHS = new Map(VEHICLE_IDS.map(id => [id, makePath(VEHICLES[id].path)]));
-const LEAD_IN = 10; // metres of a train's loop before its waiting place, so that the last cart also stands on the path
+/** Metres of a train's loop before its waiting place. */
+const HOMES = new Map(
+  VEHICLE_IDS.map(id => [id, VEHICLES[id].stopAfter ? makePath(VEHICLES[id].path.slice(0, VEHICLES[id].homeAfter + 1)).total : 0])
+);
 const STOPS = new Map(
   VEHICLE_IDS.map(id => {
     const {path, stopAfter, reach = 0} = VEHICLES[id];
@@ -203,7 +211,7 @@ export function placeVehicle(id, stay, out) {
   const vehicle = VEHICLES[id],
     path = PATHS.get(id),
     stop = STOPS.get(id);
-  const home = vehicle.stopAfter ? LEAD_IN : 0,
+  const home = HOMES.get(id),
     finish = vehicle.stopAfter ? path.total : home;
   let distance = home,
     raise = 0,
