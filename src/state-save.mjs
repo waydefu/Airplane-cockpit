@@ -10,7 +10,7 @@ const RUNNING_MS = 15000;  // while the aircraft only changes by itself
 const browserStorage = () => { try { return globalThis.localStorage; } catch { return null; } }; // some privacy settings make the mere access fail
 
 /**
- * read(): {state, guideDone, seat, outside} of the present flight. The flight of an earlier visit stays until this one
+ * read(): {state, guideDone, endSeen, seat, outside} of the present flight. The flight of an earlier visit stays until this one
  * has something to keep, so that a wrong tap on the start screen loses nothing.
  */
 export function createKeeper({read, storage = browserStorage(), page = globalThis, now = Date.now}) {

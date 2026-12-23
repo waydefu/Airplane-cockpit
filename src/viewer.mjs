@@ -32,8 +32,8 @@ const BACKGROUND=0x091820;
  * outside view that has been reached. progress: see progress-logic.mjs; every download reports there, and a part that
  * failed says why and how to try again. importOutside(): fetches and imports outside.mjs, see code.mjs. onPart(part |
  * null): an outside part was tapped, {name, text, door?}. onScreen(what): a tablet was touched, see viewer-screens.mjs.
- * onGrip: {select, turn, tag, closer, resized}, what the finger does to a selected control: see pointer.mjs, and onCloser
- * of viewer-camera.mjs; resized() when the picture has another width. askView(id): the user wants that outside view once
+ * onGrip: {select, turn, tag, closer, moved, resized}, what the finger does to a selected control: see pointer.mjs, and
+ * onCloser and onMoved of viewer-camera.mjs; resized() when the picture has another width. askView(id): the user wants that outside view once
  * more, after a failure. onRestored(gone): the graphics context is back, and the view is inside. gone: what was on the GPU
  * has no copy in the page (gpu-only.mjs) or loading was cut short, so that only a new viewer helps. settings (all optional):
  * {tier, time, weather, haptic, lookGrab, lighting:{panel,flood}, transitions:false, marksSeen: true to start without
@@ -68,17 +68,20 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   // --- camera -------------------------------------------------------------------------------------------------
   const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const cameras=createViewerCamera({canvas,near:camera,far:outsideCamera,grab:!!settings.lookGrab,
-    mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate,onCloser:onGrip.closer});
+    mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate,onCloser:onGrip.closer,onMoved:onGrip.moved});
   function goInside(){
     if(!stage.active)return;
     stage.setActive(false);textures.levels.go("inside");updateDisplays();dirty=true;onPlace?.("inside");
   }
-  /** Inside views change at once. For an outside view a promise tells whether it was reached: the first one has to load. */
-  function setView(id,{instant=false}={}){
+  /**
+   * Inside views change at once; closer: see showInside() of viewer-camera.mjs. For an outside view a promise tells
+   * whether it was reached: the first one has to load.
+   */
+  function setView(id,{instant=false,closer=null}={}){
     const turn=++viewTurn;
     pointer.leave();
     if(isOutside(id))return showOutside(id,turn);
-    goInside();cameras.showInside(id,{instant});
+    goInside();cameras.showInside(id,{instant,closer});
     return true;
   }
   /** turn: tells whether the user has chosen another view while this one was loading, or before it was tried again. */
@@ -470,6 +473,10 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     setWeather(value){weather=value;call(environment,"setWeather",value);applyInteriorLight();updateDisplays();dirty=true;},
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
+    /** Read only: the pose the picture has or is going to. */
+    get goal(){return cameras.goal;},
+    /** True while the user has the picture in hand, see pointer.mjs. */
+    get inHand(){return pointer.inHand;},
     /** The control selected for turning, or null; see onGrip. */
     select:pointer.select,keepClear:pointer.keepClear,bringIn:pointer.bringIn,
     /** From a close view back to where the user was. */

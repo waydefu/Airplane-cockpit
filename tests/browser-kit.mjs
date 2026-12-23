@@ -73,6 +73,32 @@ export const deckPoint=(page,id,point)=>page.evaluate(async({id,point})=>{
   const x=rect.left+(at.x+1)*rect.width/2-(side?dock.width/2:0),y=rect.top+(1-at.y)*rect.height/2-(side?0:dock.height/2);
   return {x,y,hit:document.elementFromPoint(x,y)?.id};
 },{id,point});
+/** One part of a page that has several, chosen by the switch in the head of the panel. */
+export async function part(page,name,which){await sheet(page,name);await press(page,`[data-show-part="${which}"]`);}
+/** Touches as a phone sends them: the browser itself decides what scrolls, what is enlarged and what is a tap. */
+export async function fingers(page){
+  const cdp=await page.context().newCDPSession(page),STEP_MS=16;
+  const send=(type,...points)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))});
+  let last=[0,0];
+  const touch={
+    async down(at){last=at;await send("touchStart",at);},
+    async move(to,steps=10){
+      const from=last;
+      for(let i=1;i<=steps;i++){last=from.map((v,k)=>v+(to[k]-v)*i/steps);await send("touchMove",last);await page.waitForTimeout(STEP_MS);}
+    },
+    up:()=>send("touchEnd"),
+    /** hold: the finger rests before it is lifted, so that the page does not glide on. */
+    async drag(from,to,{hold=0}={}){await touch.down(from);await touch.move(to);await page.waitForTimeout(hold);await touch.up();await page.waitForTimeout(60);},
+    /** Two fingers side by side, their distance going from `near` to `far` pixels. */
+    async pinch([x,y],near,far){
+      const at=d=>[[x-d/2,y],[x+d/2,y]];
+      await send("touchStart",...at(near));
+      for(let i=1;i<=12;i++){await send("touchMove",...at(near+(far-near)*i/12));await page.waitForTimeout(STEP_MS);}
+      await send("touchEnd");await page.waitForTimeout(300);
+    }
+  };
+  return touch;
+}
 /** Where a point of the aircraft lies on the page right after an outside view has been chosen. */
 export const outsidePoint=(page,view,point)=>page.evaluate(async ({view,point})=>{
   const load=name=>import(new URL("./src/"+name,document.baseURI).href),THREE=await import("three");
@@ -115,21 +141,11 @@ export const gripPoint=(page,view,id,state,selectedIn=state,from=null)=>page.eva
   const dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width,pose=writePose(new Float64Array(POSE_SIZE),view,innerWidth/innerHeight);
   if(from)pose.set(from.slice(0,7));
   if(side)pose[7]=Math.round(innerWidth-dock.left)/2;else pose[8]=Math.round(innerHeight-dock.top)/2;
-  const bar=document.querySelector(".grip-bar").getBoundingClientRect(),now=places.clear(id,selectedIn,bar,pose,size)||pose;
+  const [bar,strip]=[".grip-bar","#coach"].map(s=>document.querySelector(s).getBoundingClientRect()),now=places.clear(id,selectedIn,strip.height?[bar,strip]:bar,pose,size)||pose;
   const ring=places.ring(id,state,now,size),axis=slideAxis(controlById(id).grip,places.travel(id,state,now,size),1,0);
   const clear=ring.x+ring.radius<=bar.left||ring.x-ring.radius>=bar.right||ring.y+ring.radius<=bar.top||ring.y-ring.radius>=bar.bottom;
   return {x:ring.x,y:ring.y,radius:ring.radius,clear,pose:[...now],step:{right:axis.x*axis.pixels,down:axis.y*axis.pixels},hit:document.elementFromPoint(ring.x,ring.y)?.id};
 },{view,id,state,selectedIn,from});
-/** Where a button is after the guide has led to it and the open panel is closed again. Call it while the panel is open. */
-export const ledPoint=(page,view,id,state)=>page.evaluate(async ({view,id,state})=>{
-  const load=name=>import(new URL("./src/"+name,document.baseURI).href);
-  const {createPlaces,project}=await load("aim-logic.mjs"),{writePose,POSE_SIZE}=await load("views.mjs");
-  const places=globalThis.testPlaces??=createPlaces(await (await fetch("./public/assets/a320/cockpit.opt.json")).json());
-  const [dock,panel]=[".dock","#sidePanel"].map(s=>document.querySelector(s).getBoundingClientRect()),side=dock.height>dock.width,size={width:innerWidth,height:innerHeight};
-  const pose=writePose(new Float64Array(POSE_SIZE),view,innerWidth/innerHeight),cover=box=>{if(side)pose[7]=Math.round(innerWidth-box.left)/2;else pose[8]=Math.round(innerHeight-box.top)/2;};
-  cover(panel);const turned=places.clear(id,state,null,pose,size);if(turned)pose.set(turned);
-  cover(dock);const {x,y}=project(pose,places.centre(id,state),size);return {x,y,turned:!!turned};
-},{view,id,state});
 /** Every control that works and can be reached in a view right after it was chosen: {id, x, y, crowded}, on the page. */
 export const reachable=(page,view,state)=>page.evaluate(async ({view,state})=>{
   const load=name=>import(new URL("./src/"+name,document.baseURI).href);

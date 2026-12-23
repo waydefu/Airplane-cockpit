@@ -125,17 +125,22 @@ export function createPointer({canvas,cameras,isUsable,isOutside,tapOutside,getS
     select,
     /** Another view: forgets the fingers and puts everything away. */
     leave(){reset();select(null);tools?.markers.clear();},
-    /** Turns the head if a control is not in the picture. */
-    bringIn(id){
-      const to=tools?.places.clear(id,getState(),null,cameras.goal,size());
+    /** A control is selected, or a finger is on the picture: it may not move by itself now. */
+    get inHand(){return selected!==null||gesture.state!=="idle";},
+    /** Turns the head if a control is not in the free part of the picture, a box {left, top, right, bottom}. */
+    bringIn(id,free){
+      const to=tools?.places.clear(id,getState(),null,cameras.goal,size(),free);
       if(to)cameras.turnTo(to);
     },
-    /** The same for the selected control, which must not lie behind a part of the interface either; `cover` is its place on the page. */
-    keepClear(cover){
-      if(!selected||!cover)return;
-      const {left,top}=canvas.getBoundingClientRect(),state=getState();
-      const at={left:cover.left-left,right:cover.right-left,top:cover.top-top,bottom:cover.bottom-top};
-      const to=tools.places.clear(selected,state,at,cameras.goal,size());
+    /**
+     * The same for the selected control, which must not lie behind parts of the interface either: `boxes`, their places on
+     * the page or null. cover: how much of the picture the dock and the panel take, {right, bottom}.
+     */
+    keepClear(boxes,cover){
+      if(!selected)return;
+      const {left,top,width,height}=canvas.getBoundingClientRect(),free={left:0,top:0,right:width-cover.right,bottom:height-cover.bottom};
+      const covers=boxes.filter(Boolean).map(b=>({left:b.left-left,right:b.right-left,top:b.top-top,bottom:b.bottom-top}));
+      const to=tools.places.clear(selected,getState(),covers,cameras.goal,size(),free);
       if(to)cameras.turnTo(to);
     },
     dispose(){

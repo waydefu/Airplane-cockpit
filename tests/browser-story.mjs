@@ -4,10 +4,9 @@
 //   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,mistakes (default: both)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
-import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {controlById} from "../src/controls.mjs";
-import {initialState} from "../src/sim.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,ledPoint} from "./browser-kit.mjs";
+import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,part,system,text,stateOf,controlIn,skip} from "./browser-kit.mjs";
 
 const told=page=>text(page,"targetInfo");
 const rowOf=(page,id)=>page.locator(`[data-service="${id}"] em`);
@@ -16,40 +15,41 @@ async function set(page,tab,id,position){
   await page.locator(controlIn(id,position)).click();
   return told(page);
 }
-async function call(page,id){await sheet(page,"ground");await page.locator(`[data-service="${id}"]`).click();return told(page);}
+async function call(page,id){await part(page,"ground","services");await page.locator(`[data-service="${id}"]`).click();return told(page);}
 async function until(page,test,what,seconds=200){
   for(let t=0;t<seconds;t+=5){if(await test())return;await skip(page,5);}
   assert.fail(what+" did not happen within "+seconds+" s");
 }
-// An upright phone shows less to the sides than these buttons lie apart: the guide has to turn the head to them.
+// An upright phone shows less to the sides than these buttons lie apart: the guide has to lead the picture to them.
 const BY_HAND=[...PUMP_BUTTONS,"BeaconLtSwtch"];
-/** Puts the panel away and presses the real button in the cockpit. */
+/** Puts the panel away, asks the guide again and presses the real button inside its ring. Then the panel is back. */
 async function pressInCockpit(page,id){
-  const {views:[view],label}=controlById(id),{x,y,turned}=await ledPoint(page,view,id,initialState());
-  await page.locator("#sheetClose").click();await page.waitForTimeout(700);
+  await page.locator("#sheetClose").click();await page.locator("#coachGo").click();
+  const ring=page.locator(".guide-mark"),{label}=controlById(id);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(400);
+  const box=await ring.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,[x,y]),"world",label+" cannot be reached at "+Math.round(x)+", "+Math.round(y));
   await page.touchscreen.tap(x,y);await page.waitForTimeout(300);assert.ok((await told(page)).startsWith(label+"："),label+": "+await told(page));
-  return turned;
+  await sheet(page,"systems");
 }
 /**
- * Presses the guide's button, then the one it highlights. byHand: some of them in the cockpit instead. Returns the number
- * of steps taken.
+ * Presses the guide's button, then the one it highlights. The panel stays open; byHand: some of them in the cockpit
+ * instead. Returns the number of steps taken.
  */
 async function followGuide(page,{byHand=false}={}){
-  let taken=0;const turned=[];
+  let taken=0;const pressed=new Set();
   for(let waits=0;waits<60;){
-    if(await page.locator("#sidePanel").isVisible())await page.locator("#sheetClose").click();
-    if(!await page.locator("#coach").isVisible()){
-      if(byHand)for(const id of ["LFuelTank1Btn","BeaconLtSwtch"])assert.ok(turned.includes(id),"the head should have turned to "+id);
-      return taken;
-    }
+    await page.waitForFunction(()=>!document.querySelector("#coach.is-done")||/^逐步引導完成/.test(document.querySelector("#coachText").textContent));
+    if(!await page.locator("#coach").isVisible())return taken;
     const words=await text(page,"coachText");
-    if(await page.locator("#coach").isDisabled()){waits++;await skip(page,6);continue;}
-    await page.locator("#coach").click();
+    if(/^逐步引導完成/.test(words)){
+      if(byHand)assert.equal(pressed.size,BY_HAND.length,"pressed in the cockpit");
+      await page.locator("#coachFold").click();assert.equal(await page.locator("#coach").isVisible(),false);return taken;}
+    if(!await page.locator("#coachGo").isVisible()){waits++;await skip(page,6);continue;}
+    await page.locator("#coachGo").click();
     const next=page.locator(".is-next");
     assert.equal(await next.count(),1,words+": exactly one highlighted button");
     const id=byHand&&await next.getAttribute("data-control");
-    if(BY_HAND.includes(id)){if(await pressInCockpit(page,id))turned.push(id);}else await next.click();
+    if(BY_HAND.includes(id)){await pressInCockpit(page,id);pressed.add(id);}else await next.click();
     taken++;
     assert.ok(!/尚未|不能|拒絕/.test(await told(page)),words+": "+await told(page));
   }
@@ -57,13 +57,13 @@ async function followGuide(page,{byHand=false}={}){
 }
 const parts={
   async guide(page,layout){
-    const taken=await followGuide(page,{byHand:layout==="phone"});
+    await sheet(page,"systems");const taken=await followGuide(page,{byHand:layout==="phone"});
     assert.equal(taken,STEPS.length+5); // one step asks for all six fuel pumps
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
     assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING/.test(t)),true);
     await until(page,async()=>await stateOf(page,"FlapsLever")==="1","flaps in position",60);
     // Doors stay shut while engines run.
-    await sheet(page,"ground");await page.locator('[data-door="cargoFwd"]').click();assert.match(await told(page),/引擎運轉中/);
+    await part(page,"ground","doors");await page.locator('[data-door="cargoFwd"]').click();assert.match(await told(page),/引擎運轉中/);
     // Shutdown: the last generator takes the power with it, but the crew has left the ground cable connected.
     await set(page,"elec","ExtPwrBtn");
     await set(page,"eng","Lcutoff");assert.match(await told(page),/切斷燃油/);await set(page,"eng","Rcutoff");
@@ -94,7 +94,7 @@ const parts={
     assert.equal(await stateOf(page,"Rcutoff"),"啟動失敗");
     await set(page,"eng","Rcutoff");await skip(page,60);
     // From here the guide must still lead to the end.
-    await sheet(page,"systems");await page.locator("#coachToggle").click();
+    await system(page,"guide");await page.locator("#coachToggle").click();
     await followGuide(page);assert.equal(await text(page,"enginesReadout"),"2/2 慢車");
     await system(page,"hyd");await until(page,async()=>await flaps()==="1","flaps in position",60);
     console.log("  mistakes: explained, and recovered with the guide");

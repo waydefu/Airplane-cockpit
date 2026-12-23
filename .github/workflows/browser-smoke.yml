@@ -84,6 +84,7 @@ jobs:
           - {layout: landscape, test: browser-hands}
           - {layout: phone, test: browser-hands}
           - {layout: desktop, test: browser-hands}
+          - {layout: phone, test: browser-touch} # has its own phones, upright and on their side
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

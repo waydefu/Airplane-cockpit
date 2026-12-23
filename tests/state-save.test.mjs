@@ -213,6 +213,9 @@ test("the guide goes on at the same step", () => {
   for (let step = 1; step < 21; step++) { const s = fly(step); assert.deepEqual(nextStep(reopen(s).state), nextStep(s)); }
   assert.equal(openSave(save(fly(30), {guideDone: true}), VIEWS).guideDone, true);
   assert.equal(openSave({...save(fly(3)), guide: {done: "yes"}}, VIEWS).guideDone, false);
+  // Its last words come back only if they were still on show; a save from before that was written down counts as read.
+  for (const [guide, seen] of [[{done: true, told: false}, false], [{done: true, told: true}, true], [{done: true}, true], [{done: false, told: true}, false]])
+    assert.equal(openSave({...save(fly(3)), guide}, VIEWS).endSeen, seen, JSON.stringify(guide));
 });
 test("only views that exist are gone back to", () => {
   const of = more => { const {seat, outside} = openSave(save(fly(3), more), VIEWS); return [seat, outside]; };

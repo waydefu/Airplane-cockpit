@@ -6,8 +6,8 @@
   "start_url": "../",
   "scope": "../",
   "display": "standalone",
-  "background_color": "#0b131c",
-  "theme_color": "#0b131c",
+  "background_color": "#10161c",
+  "theme_color": "#10161c",
   "categories": ["education", "entertainment"],
   "icons": [
     {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},

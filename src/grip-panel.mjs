@@ -67,7 +67,6 @@ export function createGripPanel({slot, onTurn, onPosition, onClose, onBack}) {
   slot.closest(".deck").append(tag);
   close.addEventListener("click", onClose);
   back.addEventListener("click", onBack);
-  addEventListener("resize", () => { back.style.transform = ""; });
   bar.addEventListener("wheel", e => {
     e.preventDefault();
     const steps = wheel(e.deltaY, WHEEL);
@@ -130,6 +129,8 @@ export function createGripPanel({slot, onTurn, onPosition, onClose, onBack}) {
       const aside = spot && asideOf(spot, back.getBoundingClientRect(), slot.parentElement.getBoundingClientRect());
       if (aside) back.style.transform = "translateX(" + Math.round(aside) + "px)";
     },
+    /** The page has another size, for example on a turned phone: the key goes back to its place. */
+    resized() { back.style.transform = ""; },
     /** The name of what the finger is on, for a finger at (x, y); null takes it away. */
     tag(text, x, y) {
       tag.hidden = text === null;

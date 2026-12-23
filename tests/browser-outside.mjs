@@ -4,7 +4,7 @@
 //   SMOKE_LAYOUT=desktop|phone (default: both)
 import assert from "node:assert/strict";
 import {outsideViews} from "../src/views-outside.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,text,skip,outsidePoint} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,part,text,skip,outsidePoint} from "./browser-kit.mjs";
 
 const MAX_DRAWS=130,MAX_TRIANGLES=450000;
 const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb";
@@ -19,7 +19,7 @@ async function outsideView(page,id){
   await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator(`[data-view="${id}"]`).click();
 }
 async function counts(page){
-  await sheet(page,"settings");await page.waitForTimeout(900);
+  await part(page,"settings","about");await page.waitForTimeout(900);
   const [draws,triangles]=(await text(page,"diagnostics")).match(/\d+/g).map(Number);
   await page.locator("#sheetClose").click();return {draws,triangles};
 }
@@ -59,7 +59,7 @@ try{
     await outsideView(page,"outFrontLeft");
     await page.locator("#netButton").waitFor({state:"visible",timeout:60000});
     assert.match(await text(page,"netText"),/沒有載入成功：機外的飛機/);assert.equal(await text(page,"placeButton"),"看機外");
-    await sheet(page,"settings");const list=page.locator("#partsList");if(!await list.isVisible())await page.locator("details:has(#partsList) summary").click();
+    await part(page,"settings","about");
     await page.waitForFunction(()=>/機外的飛機失敗：/.test(document.querySelector("#partsList").textContent));
     await page.locator("#sheetClose").click();
     await page.unroute(AIRCRAFT);

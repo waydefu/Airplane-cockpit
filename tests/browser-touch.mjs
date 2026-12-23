@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Real fingers on a phone: what they start on decides whether a control moves or the page scrolls; two fingers never
+// enlarge the page; and the guide can be read and followed whatever is open.
+//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,waiting,hand,handSide (default: all)
+import assert from "node:assert/strict";
+import {STEPS} from "../src/guide.mjs";
+import {browser,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers} from "./browser-kit.mjs";
+
+// The last three are phones on which the browser keeps its address bar.
+const SIZES={small:[360,740],phone:[393,851],large:[412,915],smallSide:[740,360],side:[851,393],largeSide:[915,412],barred:[360,640],barredSide:[851,330],barredSmallSide:[780,304]};
+const options=([width,height])=>({viewport:{width,height},isMobile:true,hasTouch:true});
+/** Without the 3D library the interface works alone, and nothing has to be drawn. */
+const flat=(size,more)=>enter(options(size),{...more,routes:page=>page.route("https://cdn.jsdelivr.net/**",route=>route.abort())});
+const turn=async(page,[width,height])=>{await page.setViewportSize({width,height});await page.waitForTimeout(350);};
+const middle=async locator=>{const b=await locator.boundingBox();return [b.x+b.width/2,b.y+b.height/2];};
+const scrolled=page=>page.locator("#sidePanel").evaluate(s=>s.scrollTop+[...s.querySelectorAll(".leaves")].reduce((sum,l)=>sum+l.scrollLeft,0));
+const visible=(page,selector)=>page.locator(selector).isVisible();
+/** What a finger would touch in the middle of an element: nothing may lie over it. */
+const free=(page,selector)=>page.locator(selector).first().evaluate(e=>{const b=e.getBoundingClientRect(),at=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return e===at||e.contains(at);});
+const overlap=(a,b)=>Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)>1;
+const go=page=>page.locator("#coachGo").tap();
+/** To the next leaf of a tab. Pages without leaves scroll instead, which is how this file fails on them. */
+const nextLeaf=async page=>{if(await page.locator("#leafNext:visible").count()){await page.locator("#leafNext").tap();await page.waitForTimeout(800);}else await page.locator(controlIn("FlapsLever")).scrollIntoViewIfNeeded();};
+const waitWords=(page,pattern)=>page.waitForFunction(p=>new RegExp(p).test(document.querySelector("#coachText").textContent),pattern.source,{timeout:5000});
+
+/** Opens the page again with the aircraft as it is when the guide asks for the step with this index. */
+const startAt=async(page,index)=>{
+  await page.evaluate(async n=>{
+    const S=await import("./src/sim.mjs"),{nextStep}=await import("./src/guide.mjs"),s=S.initialState();
+    for(let i=0,step;i<900&&(step=nextStep(s))&&(step.index<n||step.waiting);i++)
+      if(step.waiting)S.advance(s,1);else if(step.service)S.requestService(s,step.service);else if(step.position!==undefined)S.selectPosition(s,step.id,step.position);else S.operate(s,step.id,1);
+    sessionStorage.setItem("a320-reload-v1",JSON.stringify((await import("./src/state-save-logic.mjs")).packSave({state:s,guideDone:false,endSeen:false,seat:"captain",outside:null},Date.now())));location.reload();
+  },index);
+  await page.waitForFunction(n=>document.querySelector("#coachCount")?.textContent.startsWith(n+1+"/"),index);
+};
+
+/** A control with several positions, tapped in the 3D view: its bar opens, sets the position and is put away again. */
+async function tapAndSet(page,point,index){
+  await page.touchscreen.tap(...point);await page.locator(".grip-bar").waitFor({state:"visible",timeout:3000});await page.waitForTimeout(400);
+  const name=await text(page,"gripSlot");
+  await page.locator(".grip-keys button:visible").nth(index).tap();await page.locator(".grip-close").tap();return name;
+}
+
+const parts={
+  // A finger that starts on a control moves it, follows it, and nothing scrolls.
+  async slide(){
+    const page=await flat(SIZES.small),touch=await fingers(page),lever=page.locator(controlIn("FlapsLever")),y=()=>lever.locator(".turns").evaluate(g=>{const b=g.getBoundingClientRect();return b.y+b.height/2;});
+    await system(page,"hyd");await nextLeaf(page);
+    const before=await scrolled(page),[x]=await middle(lever.locator(".turns")),from=await y();
+    await touch.down([x,from]);await touch.move([x,from+100]);
+    assert.equal(await stateOf(page,"FlapsLever").then(t=>t.slice(0,1)),"2","the lever goes with the finger");
+    assert.ok(Math.abs(await y()-from-100)<3,"the handle is under the finger, it is off by "+(await y()-from-100));
+    await touch.up();await page.waitForTimeout(300);
+    assert.ok(Math.abs(await y()-from-88)<3,"and rests in the nearest position");
+    assert.equal(await scrolled(page),before,"the page scrolled with the lever");
+    // Back up, beginning on a name; the finger ends on another name, which is not a tap.
+    const name=await middle(page.locator(controlIn("FlapsLever",2)));
+    await touch.drag(name,[name[0],name[1]-88]);
+    assert.match(await stateOf(page,"FlapsLever"),/^0/);assert.equal(await scrolled(page),before);
+    // Taps still work: a name, and the lever itself.
+    await page.locator(controlIn("FlapsLever",3)).tap();assert.match(await stateOf(page,"FlapsLever"),/^3/);
+    await lever.tap();assert.match(await stateOf(page,"FlapsLever"),/^(2|FULL)/);
+    // A switch, whose names go upwards, a knob and a knob without end.
+    await system(page,"exterior");await page.waitForTimeout(200);
+    const strobe=await middle(page.locator(controlIn("StrobeLtSwtch")));await touch.drag(strobe,[strobe[0],strobe[1]-70]);
+    assert.equal(await page.locator(controlIn("StrobeLtSwtch",2)).getAttribute("aria-pressed"),"true");
+    await system(page,"irs");const ir=await middle(page.locator(controlIn("IR1ModeKnb")));await touch.drag(ir,[ir[0]+28,ir[1]+4]);
+    assert.equal(await page.locator(controlIn("IR1ModeKnb",1)).getAttribute("aria-pressed"),"true");
+    await system(page,"elec");await page.locator(controlIn("ExtPwrBtn")).tap();
+    await system(page,"fcu");const alt=await middle(page.locator(controlIn("alt-sel"))),was=Number(await text(page,"altitudeReadout"));
+    await touch.drag(alt,[alt[0]+3,alt[1]-70]);assert.equal(Number(await text(page,"altitudeReadout"))-was,5000);
+    assert.equal(await page.locator("#sidePanel").evaluate(s=>s.scrollTop),0);
+    await page.close();
+  },
+  // Beside the controls the page scrolls; a tab goes to its next leaf; and everything comes back as it was left.
+  async scroll(){
+    const page=await flat(SIZES.small),touch=await fingers(page),top=()=>page.locator("#sidePanel").evaluate(s=>s.scrollTop);
+    await sheet(page,"ground");assert.equal(await visible(page,"#moreBelow"),true,"there is more below, and it shows");
+    const row=await middle(page.locator("[data-service=stairs]"));await touch.drag(row,[row[0],row[1]-120],{hold:120});await page.waitForTimeout(500);
+    const at=await top();assert.ok(at>60,"the list scrolls: "+at);assert.match(await page.locator("[data-service=stairs] small").textContent(),/呼叫/,"scrolling is not pressing");
+    await page.locator("#sheetClose").tap();await sheet(page,"ground");assert.equal(await top(),at,"scrolled as before");
+    await page.locator("#sidePanel").evaluate(s=>{s.scrollTop=s.scrollHeight;});await page.waitForTimeout(200);assert.equal(await visible(page,"#moreBelow"),false);
+    // The leaves of a tab: swiped in a gap, or with the button.
+    await system(page,"eng");assert.match(await text(page,"leafNext"),/^1\/3/);
+    const leaf=await page.locator("[data-panel=eng] .plate").first().boundingBox(),gap=leaf.y+leaf.height-6;await touch.drag([leaf.x+280,gap],[leaf.x+40,gap]);await page.waitForTimeout(900);
+    assert.match(await text(page,"leafNext"),/^2\/3/,"swiped to the next leaf");
+    await page.locator("#leafNext").tap();await page.waitForTimeout(900);assert.match(await text(page,"leafNext"),/^3\/3/);
+    assert.equal(await free(page,controlIn("ACPack1Btn")),true);
+    await system(page,"elec");assert.equal(await visible(page,"#leafNext"),false);await sheet(page,"scene");await sheet(page,"systems");
+    assert.equal(await page.locator("[data-tab=elec]").getAttribute("aria-selected"),"true","the tab is remembered");
+    await system(page,"eng");assert.match(await text(page,"leafNext"),/^3\/3/,"and its leaf");
+    await sheet(page,"settings");await page.locator("[data-show-part=sound]").tap();await sheet(page,"scene");await sheet(page,"settings");assert.equal(await visible(page,"[data-volume=master]"),true);
+    await page.close();
+  },
+  // Up or down over a horizontal slider scrolls and changes nothing, not even for a moment. Sideways moves it.
+  async range(){
+    const page=await flat(SIZES.small),touch=await fingers(page),input=page.locator("#timeRange"),value=()=>input.inputValue();
+    await sheet(page,"scene");await page.waitForTimeout(400);const box=await input.boundingBox(),from=[box.x+box.width*.25,box.y+box.height/2],was=await value();
+    await page.evaluate(()=>{globalThis.told=[];document.querySelector("#timeRange").addEventListener("input",e=>globalThis.told.push(e.target.value));});
+    await touch.drag(from,[from[0]+4,from[1]-90]);await touch.drag(from,[from[0]-3,from[1]+60]);await page.waitForTimeout(200);
+    assert.equal(await value(),was,"scrolling changed the time of day");assert.deepEqual(await page.evaluate(()=>globalThis.told),[]);
+    assert.equal(await text(page,"timeReadout"),"17:30");
+    await touch.drag(from,[from[0]+box.width*.3,from[1]+3]);
+    const slid=Number(await value());assert.ok(slid>8&&slid<18&&slid!==Number(was),"slid to "+slid);
+    assert.equal(await text(page,"timeReadout"),String(Math.floor(slid)).padStart(2,"0")+":"+String(slid%1*60).padStart(2,"0"));
+    await page.touchscreen.tap(box.x+box.width*.9,from[1]);assert.ok(Number(await value())>20,"a tap sets it: "+await value());
+    await page.close();
+  },
+  // Two fingers on the dock, the panel or the guide leave the page at its size. The pages before it can be enlarged.
+  async zoom(){
+    const page=await flat(SIZES.phone,{coach:true}),touch=await fingers(page),scale=()=>page.evaluate(()=>visualViewport.scale);
+    await sheet(page,"settings");
+    for(const selector of [".dock","#sidePanel","#coach",".status"]){
+      const [x,y]=await middle(page.locator(selector).first());
+      await touch.pinch([x,y],30,150);assert.equal(await scale(),1,"the page was enlarged from "+selector);
+    }
+    await page.close();
+    const before=await browser.newPage(options(SIZES.phone));await before.goto(url,{waitUntil:"domcontentloaded"});
+    await (await fingers(before)).pinch([196,300],30,150);assert.ok(await before.evaluate(()=>visualViewport.scale)>1.2,"the page of text can be enlarged");
+    await before.close();
+  },
+  // No tab of the systems needs scrolling, on any phone; other pages say when there is more.
+  async fit(){
+    const page=await flat(SIZES.small),long=[];
+    for(const [name,size] of Object.entries(SIZES)){
+      await turn(page,size);await sheet(page,"systems");
+      const found=await page.evaluate(async()=>{
+        const out=[],s=document.querySelector("#sidePanel"),more=document.querySelector("#moreBelow"),settle=()=>new Promise(r=>setTimeout(r,40));
+        for(const tab of document.querySelectorAll("[data-tab]")){
+          tab.click();await settle();const over=s.scrollHeight-s.clientHeight;
+          if(tab.dataset.tab!=="guide"&&over>0)out.push(tab.textContent+" needs "+over+" px more");
+          const cut=[...document.querySelectorAll(`[data-panel="${tab.dataset.tab}"] :is(.korry span,.korry small,.control .title,.control small)`)].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflow!=="visible");
+          for(const e of cut)out.push(e.textContent+" is cut off");
+        }
+        for(const page of ["views","ground","scene","radio","settings"]){
+          document.querySelector(`[data-sheet="${page}"]`).click();await settle();
+          for(const part of [...document.querySelectorAll("#partSwitch button")].map(b=>b.dataset.showPart).concat("").slice(0,document.querySelector("#partSwitch").hidden?1:-1)){
+            if(part)document.querySelector(`[data-show-part="${part}"]`).click();await settle();
+            if(s.scrollHeight-s.clientHeight>=12&&(!more.offsetParent||more.getBoundingClientRect().bottom>s.getBoundingClientRect().bottom+1))out.push(page+" "+part+" does not say that there is more");
+          }
+          if(document.documentElement.scrollWidth>innerWidth)out.push(page+": the page is too wide");
+        }
+        return out;
+      });
+      long.push(...found.map(f=>name+": "+f));
+    }
+    assert.deepEqual(long,[]);
+    await page.close();
+  },
+  // Whatever is on show at the same time, nothing lies over anything else: the longest subtitle, what is still arriving with
+  // its button, the last action and the guide, with and without a panel.
+  async stack(){
+    const page=await flat(SIZES.small,{coach:true}),found=[];
+    await page.evaluate(()=>{
+      const net=document.querySelector("#netStatus");net.hidden=false;Object.defineProperty(net,"hidden",{set(){}}); // the page has nothing to tell itself
+      globalThis.showNote=on=>net.toggleAttribute("hidden",!on);
+      document.querySelector("#netText").textContent="1 個聲音沒有載入成功。";document.querySelector("#netButton").hidden=false;
+      for(const [id,text] of Object.entries({subtitleTag:"原創・合成語音・機內廣播",subtitleWho:"頻道上的另一個人",subtitleZh:"我們兩個都覺得，這樣分工很好。",subtitleEn:"We both find this a very good arrangement."})){const e=document.querySelector("#"+id);e.textContent=text;e.hidden=false;}
+      document.querySelector("#subtitle").hidden=false;
+    });
+    for(const size of Object.values(SIZES)){
+      await turn(page,size);
+      for(const name of [null,"","systems","radio","views"]){ // closed without the note, closed, a page
+        await page.evaluate(on=>globalThis.showNote(on),name!==null);
+        if(name)await sheet(page,name);else if(await visible(page,"#sidePanel"))await page.locator("#sheetClose").tap();
+        await page.evaluate(()=>document.querySelector("[data-control=Gen1Btn]").click());await page.waitForTimeout(250);
+        const boxes=await page.evaluate(()=>Object.fromEntries([".status","#placeButton","#hideButton","#netStatus","#netButton","#subtitle","#subtitleZh","#targetInfo","#coach","#sidePanel",".dock"].map(s=>[s,document.querySelector(s)])
+          .filter(([,e])=>e.offsetHeight&&getComputedStyle(e).clipPath==="none").map(([s,e])=>{const {x,y,width,height}=e.getBoundingClientRect();return [s,{x,y,width,height}];}))),names=Object.keys(boxes),where=(name||"closed")+" at "+size.join("x")+": ";
+        for(const [i,a] of names.entries())for(const b of names.slice(i+1))if(!(a==="#netStatus"&&b==="#netButton"||a==="#subtitle"&&b==="#subtitleZh")&&overlap(boxes[a],boxes[b]))found.push(where+a+" and "+b);
+        const waits=name===null||name&&size===SIZES.barred; // there the note waits until nobody speaks
+        for(const id of [...waits?[]:["#netButton"],"#subtitleZh","#coachText","#subtitleStop"])if(!await visible(page,id))found.push(where+id+" is not shown");
+        const zh=boxes["#subtitleZh"],around=boxes["#subtitle"];if(zh&&zh.y+zh.height>around.y+around.height+1)found.push(where+"the subtitle is cut off");
+        assert.match(await text(page,"coachSaid"),/GEN 1/);assert.equal(await visible(page,"#coachSaid"),true,where+"the answer stands in the strip");
+      }
+    }
+    assert.deepEqual(found,[]);
+    await page.close();
+  },
+  // The strip of the guide: readable over every page, ticks by itself, stays calm, folds, and lists the steps.
+  async strip(){
+    const page=await flat(SIZES.small,{coach:true});
+    for(const size of Object.values(SIZES)){
+      await turn(page,size);
+      for(const name of ["views","systems","ground","scene","radio","settings"]){
+        await sheet(page,name);await page.waitForTimeout(60);
+        const [strip,panel]=await Promise.all(["#coach","#sidePanel"].map(s=>page.locator(s).boundingBox())),where=name+" at "+size.join("x");
+        assert.ok(strip,"the guide is hidden behind "+where);assert.ok(!overlap(strip,panel),"the guide lies over "+where);
+        for(const id of ["#coachText","#coachLabel","#coachGo","#coachCount"])assert.equal(await free(page,id),true,id+" is covered: "+where);
+        assert.ok(strip.x>=0&&strip.y>=48&&strip.height<=130,where+": "+JSON.stringify(strip));
+      }
+    }
+    await turn(page,SIZES.small);
+    // From another page: one press shows the control, a second one does the step, and the next one is there by itself.
+    await sheet(page,"settings");assert.match(await text(page,"coachPlace"),/頂板・「電力」分頁/);
+    await go(page);assert.match(await text(page,"coachPlace"),/就在這一頁/);
+    assert.equal(await page.locator(".is-next").count(),1);assert.equal(await free(page,".is-next"),true);
+    await page.locator(controlIn("Gen1Btn")).tap();assert.equal(await text(page,"coachText"),"接通 1 號電池","another button changes nothing");
+    await page.locator(".is-next").tap();assert.equal(await text(page,"coachText"),"完成：BAT 1");await waitWords(page,/^接通 2 號電池$/);
+    assert.equal(await visible(page,"#sidePanel"),true);
+    await page.locator(".is-next").tap();await page.locator(controlIn("ExtPwrBtn")).tap();await waitWords(page,/1 號慣性系統/);
+    assert.match(await text(page,"coachPlace"),/「慣性」分頁/);assert.equal(await text(page,"coachGoal"),"到 NAV");
+    // The list of all steps opens over the page the user was on, and leads back to it.
+    await sheet(page,"scene");await page.locator("#coachCount").tap();
+    assert.equal(await page.locator("#stepList li").count(),STEPS.length);assert.equal(await page.locator("#stepList .is-done").count(),3);assert.equal(await text(page,"sheetTitle"),"系統");
+    await page.locator("#coachCount").tap();assert.equal(await text(page,"sheetTitle"),"場景");
+    // So does the key of the phone that goes back, before it closes the page.
+    await page.locator("#coachCount").tap();await page.waitForTimeout(400);await page.goBack();await page.waitForTimeout(400);assert.equal(await text(page,"sheetTitle"),"場景");
+    await page.goBack();await page.waitForTimeout(400);assert.equal(await visible(page,"#sidePanel"),false);
+    // Folded to a chip, it still ticks and counts.
+    await page.locator("#coachFold").tap();assert.equal(await visible(page,"#coachText"),false);assert.ok((await page.locator("#coach").boundingBox()).width<130);
+    await system(page,"irs");for(const id of ["IR1ModeKnb","IR3ModeKnb","IR2ModeKnb"])await page.locator(controlIn(id,1)).tap();
+    await page.waitForFunction(()=>document.querySelector("#coachCount").textContent==="7/20");
+    await page.locator("#coachCount").tap();assert.equal(await visible(page,"#coachText"),true);
+    // A control on another leaf, and one of the ground crew. While waiting, the strip says for what and how far that is.
+    for(let i=0;i<2;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
+    await waitWords(page,/APU 啟動中/);assert.equal(await visible(page,"#coachGo"),false);
+    assert.equal(await visible(page,"#coachBar"),true);assert.match(await text(page,"coachWhy"),/接著：APU BLEED/);await skip(page,9);
+    for(let i=0;i<7;i++){await go(page);await page.locator(".is-next").tap();}
+    await sheet(page,"scene");await waitWords(page,/請地勤確認/);await go(page);
+    assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(200);assert.equal(await free(page,".is-next"),true,"the row of the crew is in view");
+    await page.locator(".is-next").tap();assert.match(await text(page,"coachText"),/已通知地勤/);
+    await page.close();
+  },
+  // The last step: the strip says that the guide is through, offers the wing, and goes when it is put away.
+  async end(){
+    const page=await flat(SIZES.phone,{coach:true});await startAt(page,STEPS.length-1);
+    await go(page);await page.locator(".is-next").tap();await waitWords(page,/^逐步引導完成$/);
+    assert.equal(await text(page,"coachCount"),"20/20");assert.equal(await text(page,"coachGo"),"看機翼");
+    await system(page,"guide");assert.equal(await text(page,"coachToggle"),"關閉逐步引導");
+    await page.locator("#coachFold").tap();assert.equal(await visible(page,"#coach"),false);assert.equal(await text(page,"coachToggle"),"顯示逐步引導");
+    await page.locator("#coachToggle").tap();assert.equal(await text(page,"coachText"),"逐步引導完成","asked again, it says so again");
+    // Who has read it does not get it again with the saved flight; who has not, does.
+    for(const isRead of [true,false]){
+      if(isRead)await page.locator("#coachFold").tap();else{await system(page,"guide");await page.locator("#coachToggle").tap();}
+      await page.reload();await page.locator("#resumeButton").tap();assert.equal(await visible(page,"#coach"),!isRead,"read: "+isRead);
+      if(!isRead)assert.equal(await text(page,"coachText"),"逐步引導完成");
+    }
+    await system(page,"guide");await page.locator("#resetButton").tap();assert.equal(await text(page,"coachText"),"接通 1 號電池");
+    await page.close();
+  },
+  // The ring comes back by itself after something has been waited for.
+  async waiting(){
+    const page=await enter(options(SIZES.phone),{coach:true}),ring=page.locator(".guide-mark");await startAt(page,13);await expectReady(page);
+    await go(page);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);await tapAndSet(page,await middle(ring),0);
+    await waitWords(page,/1 號引擎啟動中|2 號引擎啟動中/);assert.equal(await ring.isVisible(),false,"there is nothing to press");
+    await skip(page,60);await waitWords(page,/^打開 ENG MASTER 1/);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);
+    assert.match(await tapAndSet(page,await middle(ring),0),/MASTER 1/);
+    await page.close();
+  },
+  // With the panel closed the same button turns the 3D view: the control gets a ring, and nothing covers it.
+  async cockpit(name="small"){
+    const page=await enter(options(SIZES[name]),{coach:true});await expectReady(page);
+    const ring=page.locator(".guide-mark"),covers="#coach,.status,.round,#placeButton,.dock,#sidePanel,#netStatus,#subtitle,.toast.is-on";
+    const clipped=box=>box.evaluate(e=>getComputedStyle(e).clipPath!=="none");
+    const isFree=async what=>{
+      await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);const at=await ring.boundingBox();
+      for(const other of await page.locator(covers).all())if(await other.isVisible()&&!await clipped(other))assert.ok(!overlap(at,await other.boundingBox()),what+": the ring is covered by "+await other.evaluate(e=>e.id||e.className)+" "+JSON.stringify(at));
+      return [at.x+at.width/2,at.y+at.height/2];
+    };
+    await go(page);assert.equal(await visible(page,"#sidePanel"),false,"nothing opens over the cockpit");
+    const point=await isFree(name);await page.touchscreen.tap(...point);
+    assert.match(await text(page,"coachText"),/完成：BAT 1/,"the ring is around the control: "+await text(page,"targetInfo"));
+    await waitWords(page,/^接通 2 號電池$/);
+    // The next one is in the same picture and has the ring already. A tap beside it changes nothing.
+    const next=await isFree(name+", next");assert.ok(Math.hypot(next[0]-point[0],next[1]-point[1])>5,"the ring has moved on");
+    await page.screenshot({path:"a320-guide-"+name+".png"});
+    await page.touchscreen.tap(...next);await waitWords(page,/^接上地面電源/);
+    // The third one is out of this picture: it goes there by itself. The three IR knobs stand close together, and each is hit.
+    await page.waitForTimeout(1200);await page.touchscreen.tap(...await isFree(name+", EXT PWR"));await waitWords(page,/1 號慣性系統/);
+    assert.equal(await ring.isVisible(),false,"another view is up to the user");await go(page);
+    for(const n of [1,2,3]){
+      await waitWords(page,new RegExp(n+" 號慣性系統"));await page.waitForTimeout(500);const at=await isFree(name+", IR "+n);
+      if(n===1)await page.screenshot({path:"a320-guide-"+name+"-ir.png"});
+      assert.match(await tapAndSet(page,at,1),new RegExp("ADIRS "+n));
+    }
+    await waitWords(page,/APU 主開關/);
+    // Looking around takes the ring away; the button brings the picture and the ring back, also with the panel open.
+    const touch=await fingers(page),[x,y]=[SIZES[name][0]*.4,SIZES[name][1]*.4];await touch.drag([x,y],[x+70,y+20]);assert.equal(await ring.isVisible(),false);
+    await sheet(page,"scene");await go(page);await isFree(name+" with the panel");assert.equal(await free(page,".is-next"),true);
+    await page.screenshot({path:"a320-guide-"+name+"-panel.png"});
+    await page.close();
+  },
+  side:()=>parts.cockpit("side"),
+  /**
+   * The guide and the hand on the same picture: a closer picture has the way back that a finger gets, the ring is where
+   * the control is after every move, and nobody takes the picture or the selected control away from a hand that uses it.
+   */
+  async hand(name="phone"){
+    const page=await enter(options(SIZES[name]),{coach:true});await expectReady(page);
+    const ring=page.locator(".guide-mark"),bar=page.locator(".grip-bar"),back=page.locator(".grip-back"),touch=await fingers(page),[width,height]=SIZES[name],empty=name==="phone"?[30,480]:[255,118]; // no control there in the closer picture
+    const at=async()=>{await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(400);return middle(ring);};
+    const tap=async point=>{await page.touchscreen.tap(...point);await page.waitForTimeout(250);};
+    const pressed=()=>page.waitForFunction(()=>/^完成：BAT 1/.test(document.querySelector("#coachText").textContent));
+    const again=async()=>{await system(page,"elec");await page.locator(controlIn("BatteryBtn1")).tap();await page.locator("#sheetClose").tap();await waitWords(page,/^接通 1 號電池$/);};
+    await go(page);const near=await at(),isCloser=await back.isVisible();
+    if(name==="phone")assert.ok(isCloser,"upright the buttons are so small that the picture comes closer");
+    if(isCloser){
+      assert.ok(!overlap(await ring.boundingBox(),await back.boundingBox()),"the way back lies over the control");
+      await page.screenshot({path:"a320-guide-closer-"+name+".png"});
+      // Back to the usual picture, with the key and with two taps. The ring is around the control there as well.
+      await back.tap();await page.waitForTimeout(700);assert.equal(await back.isVisible(),false);
+      if(await ring.isVisible())assert.ok(Math.hypot(...(await at()).map((v,i)=>v-near[i]))>3,"the ring has stayed behind");
+      await go(page);const second=await at();assert.ok(Math.hypot(second[0]-near[0],second[1]-near[1])<3,"asked again, the picture is the same");
+      await tapTwice(page,true,{x:empty[0],y:empty[1]});await page.waitForTimeout(800);assert.equal(await back.isVisible(),false,"two taps lead back");
+      await go(page);
+    }
+    await tap(await at());await pressed();await again();
+    // A finger rests on the picture while the step is done: nothing moves before it is lifted.
+    await go(page);await at();await touch.down(empty);
+    await page.evaluate(()=>{for(const id of ["BatteryBtn1","BatteryBtn2"])document.querySelector(`[data-control="${id}"]`).click();});
+    await waitWords(page,/^接上地面電源/);await page.waitForTimeout(2200);const waits=!await ring.isVisible();
+    await touch.up();await at();assert.equal(await stateOf(page,"ExtPwrBtn"),"可接通");
+    if(name==="phone")assert.ok(waits,"the picture went on under the finger");
+    await tap(await middle(ring));await waitWords(page,/1 號慣性系統/);
+    // A knob is selected first. Its bar stands beside the strip of the guide, and stays when the step is done.
+    await go(page);await tap(await at());await bar.waitFor({state:"visible"});await page.waitForTimeout(600);
+    const apart=async what=>{
+      const boxes=await Promise.all([bar,page.locator("#coach"),page.locator(".dock"),page.locator("#placeButton"),page.locator(".status")].map(l=>l.boundingBox())),[own]=boxes;
+      assert.ok(own.x>=0&&own.y>=0&&own.x+own.width<=width&&own.y+own.height<=height,what+": the bar leaves the picture");
+      boxes.forEach((a,i)=>boxes.forEach((b,j)=>assert.ok(j<=i||!overlap(a,b),what+": "+i+" lies over "+j+" "+JSON.stringify([a,b]))));
+    };
+    await apart("selected");assert.equal(await ring.isVisible(),false,"a selected control has the ring of the hand");
+    const strip=await page.locator("#coach").boundingBox();await page.screenshot({path:"a320-guide-bar-"+name+".png"});
+    await page.locator(".grip-keys button:visible").nth(1).tap();await waitWords(page,/2 號慣性系統/);await page.waitForTimeout(2200);
+    assert.equal(await page.locator(".grip-bar strong").textContent(),"ADIRS 1","the guide has taken the control away");await apart("done");
+    assert.ok(Math.abs((await page.locator("#coach").boundingBox()).x-strip.x)<1,"the strip has moved");
+    await page.locator(".grip-close").tap();await tap(await at());assert.equal(await page.locator(".grip-bar strong").textContent(),"ADIRS 2","then it goes on");
+    // Asked for by the user, the panel opens and the bar goes. "Back" closes the panel, then it leaves the closer picture.
+    await sheet(page,"scene");assert.equal(await bar.isVisible(),false);const layers=[page.locator("#sidePanel"),back];assert.equal(await back.isVisible(),true);
+    for(const layer of layers){await page.waitForTimeout(400);assert.equal(await layer.isVisible(),true);await page.goBack();await page.waitForTimeout(800);assert.equal(await layer.isVisible(),false);}
+    await page.close();
+  },
+  handSide:()=>parts.hand("side")
+};
+const wanted=process.env.SMOKE_PARTS?.split(",")||Object.keys(parts),failed=[];
+try{
+  for(const name of wanted){
+    const begun=Date.now();
+    try{await parts[name]();console.log(name,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");}
+    catch(error){failed.push(name);console.log(name,"FAILED:",error.stack?.split("\n").slice(0,20).join("\n"));}
+  }
+  assert.deepEqual(failed,[]);assert.deepEqual(errors.filter(e=>!/ERR_FAILED/.test(e)),[],"browser page errors");
+}finally{await browser.close();}

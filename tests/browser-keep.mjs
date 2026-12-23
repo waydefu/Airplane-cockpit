@@ -38,7 +38,7 @@ async function set(page, tab, id, position) { await system(page, tab); await pre
 const close = async page => { if (await visible(page, "sidePanel")) await press(page, "#sheetClose"); };
 
 /** The start screen on phones of many sizes, upright and lying, with the bars of the browser: no text lies on another, and all of it can be read. */
-const SIZES = [[393, 851], [393, 727], [412, 732], [360, 740], [390, 664], [375, 667], [360, 640], [360, 612], [375, 553], [320, 568], [851, 393], [851, 337], [844, 340], [800, 360], [740, 320], [667, 375], [568, 320], [1280, 800]];
+const SIZES = [[393, 851], [393, 727], [412, 732], [360, 740], [390, 664], [375, 667], [360, 640], [360, 612], [375, 553], [320, 568], [851, 393], [915, 412], [851, 337], [844, 340], [800, 360], [740, 320], [667, 375], [568, 320], [1280, 800], [1366, 650], [1920, 1080]];
 async function everythingFits(page, offer) {
   for (const [width, height] of SIZES) {
     await page.setViewportSize({width, height});

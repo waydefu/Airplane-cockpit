@@ -55,7 +55,7 @@ test("lookups",()=>{
 });
 test("the page itself lists no controls or views: they come from the tables",()=>{
   const html=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");
-  assert.doesNotMatch(html,/data-control=|data-adjust=|data-tab=|data-view=/);
+  assert.doesNotMatch(html,/data-control=|data-adjust=|data-tab=(?!"guide")|data-view=/);
   const css=fs.readFileSync(new URL("../styles.css",import.meta.url),"utf8");
   for(const [picker,table] of [["map",views],["map-outside",outsideViews]]){
     const places=css.match(new RegExp("\\."+picker+"\\{[^}]*grid-template-areas:([^;}]*)"))[1];

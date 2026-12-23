@@ -44,7 +44,7 @@
 
 ### 保留飛機狀態
 
-`state-save.mjs` 把 `state`、引導是否完成、座位與機外視角寫進 `localStorage` 的 `a320-save`。時間、天氣與「要不要引導」本來就在設定裡，不重複存。
+`state-save.mjs` 把 `state`、引導是否完成與完成的話是否看過、座位與機外視角寫進 `localStorage` 的 `a320-save`。時間、天氣與「要不要引導」本來就在設定裡，不重複存。
 
 - **何時寫**：使用者動了東西之後 2 秒；只有飛機自己在變時每 15 秒；網頁進背景或離開時立刻。不隨畫格寫。
 - **何時不蓋掉舊的**：這一次還沒動過任何東西之前。所以在開場按錯「從冷艙開始」不會弄丟上次的進度。狀態等於冷艙時不留存檔；「重設為冷艙」會立刻刪除。
@@ -72,7 +72,7 @@
 ### 手機的螢幕與返回鍵
 
 - `awake.mjs` 用 Screen Wake Lock 讓螢幕亮著：已進座艙、網頁看得見，而且 10 分鐘內有觸碰，或 `procedures-logic.mjs` 說有程序在跑。引擎慢車、不供油的冷轉（不會自己停）、車輛只是在等條件，都不算程序。被瀏覽器拒絕時 30 秒後才再問；不支援時設定裡不出現這個開關。
-- `layers.mjs` 讓返回鍵關掉最上面那一層。瀏覽紀錄裡座艙占一筆，每個打開的層再各占一筆；關掉時退回去，不留多餘的。沒有層打開時，第一次返回只提示，再一次才離開。新增一個會蓋住畫面的元件時，在 `app.mjs` 的 `createLayers()` 依上下順序加一行。目前的次序是：關於、說明頁、操作列、面板、「退回」、隱藏的介面、部位卡。面板蓋住畫面，所以比「退回」先關，和 Esc 鍵一致。
+- `layers.mjs` 讓返回鍵關掉最上面那一層。瀏覽紀錄裡座艙占一筆，每個打開的層再各占一筆；關掉時退回去，不留多餘的。沒有層打開時，第一次返回只提示，再一次才離開。新增一個會蓋住畫面的元件時，在 `app.mjs` 的 `createLayers()` 依上下順序加一行。目前的次序是：關於、說明頁、操作列、從別頁打開的步驟清單（回到那一頁）、面板、「退回」、隱藏的介面、部位卡。面板蓋住畫面，所以比「退回」先關，和 Esc 鍵一致。
 - 每一層都是使用者碰了才打開，所以紀錄都在有觸碰時加入。Chrome 會略過沒有觸碰就加入的紀錄，不能改成在返回的當下補一筆。
 - 用瀏覽紀錄而不用 `CloseWatcher`，因為 Safari 與 Firefox 沒有後者，同一件事不做兩套。
 
@@ -93,8 +93,11 @@
 | `controls-power.mjs`、`controls-engine.mjs`、`controls-hydraulic.mjs`、`controls-fuel.mjs` | 電力與引氣、引擎、液壓、燃油控制器的資料 |
 | `controls-flight.mjs`、`controls-lights.mjs`、`controls-exterior-lights.mjs`、`controls-ecam.mjs` | FCU 與手柄、座艙燈光、外部燈光、ECAM 按鍵的資料 |
 | `controls-kit.mjs` | 控制器資料共用的動作與燈號寫法 |
-| `control-panel.mjs`、`panel-shapes-logic.mjs` | 依登記表產生手機的「系統」面板；每種控制器的外形、位置名稱的擺放 |
+| `control-panel.mjs`、`panel-shapes-logic.mjs`、`panel-pages-logic.mjs` | 依登記表產生手機的「系統」面板；每種控制器的外形、位置名稱的擺放；一個分頁要分成幾張底板 |
+| `panel-slide-logic.mjs`、`panel-slide.mjs` | 手指按住面板上的控制器時怎麼動；接到按鍵、手柄、旋鈕與橫向滑桿 |
 | `ui.mjs`、`guide.mjs` | 介面元件；燈號文字與逐步引導的步驟表 |
+| `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾；顯示引導列 |
+| `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
 | `viewer.mjs`、`performance.mjs` | 渲染生命週期；畫質分級、幀率與幀率測試 |
@@ -143,6 +146,7 @@
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
 | `audio.mjs`、`audio-samples.mjs`、`audio-synth.mjs` | 播放音效；錄音表與音量規則；合成音 |
 | `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
+| `sounds.mjs` | 啟動一切會發出聲音的東西：飛機音效、塔台示範、隨機對話；失敗時的重試與塔台清單 |
 | `atc.mjs` | 塔台示範的腳本 |
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
 | `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
@@ -186,7 +190,7 @@
 
 | `kind` | 真機上是什麼 | 面板畫成 |
 | --- | --- | --- |
-| `button` | 按鍵 | 方形按鍵與燈號；沒亮就是黑的。`overheadButton({cover: true})` 表示真機有護蓋 |
+| `button` | 按鍵 | 方形按鍵與燈號；沒亮就是黑的。可用（綠）與注意（琥珀）亮在上半，OFF 與 ON 亮在下半。`overheadButton({cover: true})` 表示真機有護蓋，畫成掀開的框 |
 | `knob` | 有固定位置的旋鈕 | 圓旋鈕，指標轉到 3D 模型的角度，位置名稱在周圍 |
 | `handle` | 轉動的拉柄（停機煞車） | 同上，換成拉柄的外形 |
 | `dimmer` | 亮度旋鈕，有兩個止點 | 旋鈕、百分比、− 與 + |
@@ -195,6 +199,7 @@
 | `lever` | 沿著槽移動的手柄 | 直槽與手柄，名稱在每個位置旁 |
 
 - 位置的次序是固定的：旋鈕與拉柄依**順時針**列出，撥動開關與手柄由**前到後**列出。頂板的後方在上，操縱台的前方在上，面板才會和真機同方向。
+- 按住控制器拖動就是操作它：旋鈕往右或往上是增加，手柄跟著手指。放開時落在最近的位置。
 - 點名稱直接到那個位置；點旋鈕或撥桿本身是下一個位置，到底就往回。
 - 每個可點的元件都帶 `data-control`，名稱另有 `data-position`。要選到控制器本身，用 `[data-control="…"]:not([data-position])`，瀏覽器測試用 `browser-kit.mjs` 的 `controlIn()`。
 - `tests/panel-shapes.test.mjs` 拿登記表和出貨的 3D 模型核對種類、方向與次序；新的 `kind` 必須同時有外形、觸覺回饋與說明。
@@ -213,9 +218,45 @@
 
 點到不是控制器的部件時，`pointer.mjs` 先問 `on.part(name, x, y)`。由 `viewer.mjs` 的 `touchPart()` 回答：點在平板上回傳 `true`，表示平板自己處理了，連點兩下就算兩次，也不會標示、收起操作列或回正；其他部件回傳要說的話（例如小顯示窗的讀數），沒有就回傳空字串，之後和點空白處一樣。
 
-畫面會為了控制器自己轉頭，只轉不縮放，由 `aim-logic.mjs` 的 `clear()` 計算：選取時與手機轉向後，藍圈和手柄的整段行程要在畫面內，也不被操作列擋住（`keepClear()`）；從引導的「帶我去」或平板的檢查單過去時，目標要在面板旁邊露出來（`bringIn()`）。直拿的手機看不到那麼寬，少了這一步，部件會在畫面外。
+畫面會為了控制器自己轉頭，只轉不縮放，由 `aim-logic.mjs` 的 `clear()` 計算：選取時與手機轉向後，藍圈和手柄的整段行程要在畫面內，也不被操作列、引導列與面板擋住（`keepClear()`，會蓋住畫面的東西由 `app.mjs` 的 `uncover()` 給）；從平板的檢查單過去時，目標要在面板旁邊露出來（`bringIn()`）。直拿的手機看不到那麼寬，少了這一步，部件會在畫面外。引導的「帶我去」由下面的 `guide-mark.mjs` 決定畫面。
 
 時間與距離的常數寫在 `gesture-logic.mjs`、`grip-logic.mjs`、`aim-logic.mjs`、`grip-panel.mjs` 和 `markers.mjs` 開頭。它們是設計判斷，還沒有真機資料，試用後在那裡調整。藍圈與標示平常不繪製，顯示時多一次繪製。
+
+### 介面的外觀
+
+全部由 `styles.css` 開頭的變數組成，圖形是自繪的 CSS 與小型 SVG（漸層與共用圖示放在 `index.html` 開頭），沒有圖檔。光一律從上方來。
+
+| 材質 | 變數 | 用在哪裡 |
+| --- | --- | --- |
+| 漆面 | `--plate`、`--plate-hi` | 飛機的面板。只有真機上的控制器可以放在上面；四角的螺絲也只屬於它。另外只用在目前打開的分頁與引導裡的控制器名稱 |
+| 黑玻璃 | `--glass` | 會顯示數值或亮燈的地方：按鍵、FCU 數字窗、上方的狀態列 |
+| 機殼 | `--night`、`--sheet`、`--cap` | 模擬器自己的介面：功能列、設定、引導、提示 |
+
+- 顏色只有一個意思：`--act` 是下一步該做的事（引導、主要按鈕、可以執行的動作），`--engraved` 是名稱與選定的項目，`--green` 是正常或完成，`--amber` 是注意。琥珀色不得當裝飾，否則會和 FAULT 混淆。燈號另有 `--blue`。
+- 立體感只用三組陰影：`--raised`（凸起、可以按）、`--sunk`（凹下的溝槽，也是按下的樣子）、`--slab`（浮在 3D 畫面上）。新按鈕把選擇器加進「the parts that everything is made of」那幾條規則即可，不要另寫底色。
+- 字級只用 `--t-*`；數字一律等寬，跳動時不會左右移動。
+- 夜間由 `setTime()` 設定 `data-light="night"`，只換變數；時間界線是 `guide.mjs` 的 `isDark()`，測試確認它和窗外的日夜一致。
+- `tests/style.test.mjs` 計算日夜兩組顏色的對比，文字至少 4.5 比 1。新增底色或文字顏色時，把組合加進表裡。
+- 動畫只動 `transform` 與 `opacity`，而且只回應操作；引導的框閃八次就停住。系統要求減少動態效果時全部關閉。3D 畫面上方不得使用 `backdrop-filter`。
+
+### 手指按在哪裡，就由誰動
+
+- 從控制器開始的手指只動那個控制器，頁面不捲動（`styles.css` 對 `.control button` 設 `touch-action: none`）；從旁邊開始才捲動。告示燈按鍵不能滑，所以從它開始也可以捲動。
+- 橫向滑桿（時間、音量）只聽左右方向：上下滑過它會捲動頁面，數值不變，也不會先跳一下再跳回來。點一下會直接設到那裡。
+- `.deck` 設 `touch-action: pan-x pan-y`，兩指不會放大整個網頁。入口與說明頁不在其中，仍可放大閱讀。
+
+### 面板不捲動
+
+「系統」的每個分頁都要在 360×640 到 915×412 的螢幕上完整顯示，也包括瀏覽器留著網址列的時候（橫向 780×304；高度不到 322 px 時，分頁鈕與「下一片」縮成 36 px 高，收合鈕 38 px）。面板和底板一樣高，不留空的漆面；直向時分頁鈕在底板下方，換分頁時不會跟著高度移動。放不下時，`panel-pages-logic.mjs` 依 `place` 的列把控制器分到左右並排的底板，同一列不會拆開；高度夠的螢幕全部一起顯示。其他頁面太長時，用 `index.html` 的 `data-part` 分成幾部分；還是放不下的，底部會出現「往下還有」。頁面、分頁、底板與捲動位置都會記住。`tests/browser-touch.mjs` 的 `fit` 會逐頁量測。
+
+### 逐步引導
+
+- 步驟表在 `guide.mjs`。`text` 說要做什麼，`why` 是一句給初學者的理由，`short` 用在步驟清單；`wait` 是正在等什麼，`share` 是等待的進度（0 到 1），狀態裡沒有這個數字就回傳 `null`，不要估計。
+- 引導列一直留在畫面上，不論開著哪個面板。`--coach` 與 `--sheet-now` 是引導列與面板目前的高度，其他提示與載入文字用它們讓開。
+- 任何文字都不得疊在別的文字上。引導列打開時，`toast()` 的訊息顯示在引導列裡（`#coachSaid`），不另外浮在畫面上。載入狀態與字幕在同一個欄位 `.above`，由上往下排，不必互相量位置。矮螢幕開著面板又有字幕時，引導列只剩一行，字幕省略英文。`tests/browser-touch.mjs` 的 `stack` 會檢查。
+- 只有真的完成那一步才會打勾（`achieved()`）。按了別的東西，引導列不變。
+- 「帶我去」：面板開著時切到對應的分頁並把控制器捲進畫面；關著時轉動 3D 視角，在控制器周圍畫框，並且把畫面移到不被介面蓋住的地方。最近的鄰居不到 44 px 時，`roomyView()` 從同一個眼睛位置拉近到約 56 px，框也不會碰到鄰居；這和手指點出來的拉近是同一件事，所以也有「退回」，連點兩下也會回去。下一步在同一個視角而使用者沒動過畫面時，框或畫面自己過去；手指還在畫面上或有控制器選取著時（`viewer.inHand`）先等，不搶畫面，也不收走操作列。
+- 淺藍色的框是一般的 HTML 元素，由畫面現在的姿態（`viewer.goal`）與 `cockpit.opt.json` 算出，不會讓 3D 多畫一次。姿態由 `viewer-camera.mjs` 的 `onMoved()` 通知：使用者自己轉動時框消失；程式轉頭、拉近或「退回」時重新計算；換視角時收起。已選取的控制器由 3D 藍圈標示，框就不畫。
 
 ## 新增一個視角
 
@@ -341,6 +382,7 @@ bash scripts/verify-assets.sh
 # 以下需要 Playwright，並在 127.0.0.1:8000 提供網站
 node tests/browser-smoke.mjs
 SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每一個控制器
+node tests/browser-touch.mjs                                            # 真正的觸控：滑動、捲動、兩指、引導列、各頁是否放得下
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
 SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、返回鍵、螢幕亮著
