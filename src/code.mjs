@@ -16,7 +16,7 @@ export const PARTS=Object.freeze({
     sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
     panel-names-logic tablet-logic tablet-kit-logic tablet-checklist-logic tablet-ground-logic tablet-about-logic
     environment environment-outside environment-shaders`),
-  outside:modules(`outside outside-material outside-shadow aircraft aircraft-lamps aircraft-lights aircraft-logic aircraft-names
+  outside:modules(`outside outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic aircraft-lamps aircraft-lights aircraft-logic aircraft-names
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-path-logic ground-people
     ground-pick ground-shown-logic ground-vehicles`),
   sound:modules("audio audio-samples audio-synth"),

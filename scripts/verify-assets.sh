@@ -16,9 +16,9 @@ check cockpit.surface.json 9dbdbb544741a554729559be3379bf8f4fd30ff4
 check surface-detail.bin.gz 55712d8bcc61ed19df07b27342818da3d0c08fa0
 check surface-detail.json a4ffe8e28b80bbc6535b119d459d571ce71f9597
 # The aircraft from outside, made from the archive above by scripts/build-aircraft.mjs; ground equipment is our own work.
-check ../aircraft/aircraft.glb 49cdc72e70d31265e23567b723b3bd21264401d5
-check ../aircraft/aircraft.json af674344b31a3fce83584a2c026b721075940c30
-check ../aircraft/NOTICE.txt 22f86e7e2c2bbcc6bde4f110d50b06c5d0616baf
+check ../aircraft/aircraft.glb 82a75c7eb39696711978f6eda71a380cd740c547
+check ../aircraft/aircraft.json 704242a5125c9f42cd061058adaa15cff0c79148
+check ../aircraft/NOTICE.txt 22bcee2ed7909b2f41e5e9cb6323bc2486b52f98
 check ../ground/ground.glb 3f1656fdf487120f51b3cb11998cb7c30f59f456
 check ../ground/ground.json f2bace1151624607d58fa3760beb8ce090a607a6
 check ../ground/NOTICE.txt 1a99b84de93d48da2a16563834b35632028ad0f1

@@ -11,8 +11,8 @@ export const APRON_Y = STAND.groundY;
 const RAD = Math.PI / 180;
 
 // ---- danger areas at ground idle, LEAP-1A: Airbus Aircraft Characteristics figure 6-3-1-991-013.
-// Engine positions come from the model, which agrees with the document within about .25 m.
-export const ENGINE = Object.freeze({inletX: 9.04, nozzleX: 13.51, z: 5.63, outerZ: 6.92});
+// Lip of the inlet, end of the primary nozzle, axis and outer edge of the cowl; the model has the same places.
+export const ENGINE = Object.freeze({inletX: 8.81, nozzleX: 13.28, z: 5.75, outerZ: 7.05});
 export const DANGER = Object.freeze({intakeRadius: 2.9, intakeAft: 1, exhaustLength: 38.7, exhaustAngle: 15});
 
 /** Is a point (with `margin` metres around it) in the danger area of engine 0 (left) or 1 (right)? */
@@ -244,9 +244,9 @@ export const vehiclesOf = service => VEHICLE_IDS.filter(id => VEHICLES[id].servi
 /** Wheel chocks: in front of and behind each tyre pair. Wheel centres from the model. */
 export const CHOCKS = Object.freeze(
   [
-    [2.7, 0, 0.4, 0.42],
-    [15.34, 3.87, 0.56, 1.3],
-    [15.34, -3.87, 0.56, 1.3]
+    [2.74, 0, 0.4, 0.46],
+    [15.38, 3.8, 0.59, 1.34],
+    [15.38, -3.8, 0.59, 1.34]
   ].flatMap(([x, z, r, width]) =>
     [
       [x - r, z, width, 1],
@@ -276,12 +276,12 @@ export const AIRCRAFT_BOXES = Object.freeze([
   [-0.4, 1.2, -2.3, 1.4, -1.6, 1.6],
   [1.2, 27, -2.0, 2, -1.98, 1.98],
   [27, 35.3, -1.2, 2.2, -1.5, 1.5],
-  [1.9, 3.6, -4, -2, -0.5, 0.5],
+  [1.8, 3.5, -4, -2, -0.5, 0.5],
   ...[1, -1].flatMap(s => {
     const box = (x0, x1, y0, y1, a, b) => [x0, x1, y0, y1, Math.min(s * a, s * b), Math.max(s * a, s * b)];
     return [
-      box(9.0, 14.4, -3.5, -1, 4.3, 6.95),
-      box(14.7, 16, -4, -1.5, 3.1, 4.6), // engine, main gear
+      box(8.8, 14.4, -3.5, -1, 4.45, 7.08),
+      box(14.75, 16, -4, -1.5, 3.05, 4.5), // engine, main gear
       box(10.4, 17.4, -1.7, -0.5, 1.9, 4.2),
       box(12.4, 17.6, -1.2, 0, 4.2, 8),
       box(14.4, 18.8, -0.8, 0.3, 8, 12.2),

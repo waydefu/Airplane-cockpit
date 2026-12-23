@@ -61,6 +61,17 @@ GitHub Actions 下載後先以 git hash-object 逐項比對，再提交到功能
 
 重建方法：`node scripts/rebuild-models.mjs`，工具與版本不變。新增的腳本 glb.mjs、pictures.mjs、repeat-blocks.mjs 為本專案自行撰寫，GPL-2.0-only。
 
+## 2026-12-23 機外模型修正尺寸並接上活動件時重建的檔案，待人工複核
+
+來源檔沒有改動，也沒有加入新的來源、套件或授權；尺寸的出處在 `docs/REFERENCES.zh-TW.md`，只引用數字，沒有複製圖文。
+
+| 檔案 | 改變的內容 |
+| --- | --- |
+| aircraft.glb／.json | 由同一份 FlightGear 原始檔重建：引擎、起落架、輪胎、尾翼、鯊鰭小翼等移到公布尺寸，外側縫翼分成每側四片，起落架、舵面與反推成為可動的部件；仍是 GPL-2.0，用同一種壓縮格式。 |
+| public/assets/aircraft/NOTICE.txt | 修改聲明補上以上各項。 |
+
+重建方法：`node scripts/rebuild-models.mjs outside hashes`，工具與版本不變。`scripts/aircraft/` 新增的 dimensions.mjs、nose.mjs、parts.mjs、round.mjs 與 `scripts/render-closeups.mjs` 為本專案自行撰寫，GPL-2.0-only。
+
 ## 風險與限制
 
 - 2026-11-18 資產匯入 Actions 成功。五項資產與最佳化模型的校驗已納入 CI 及正式部署；本地資產缺失禁止發布，不再回退到外部模型。原始來源包的重建驗證由既有驗收報告提供，並非本次重新執行。

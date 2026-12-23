@@ -89,7 +89,8 @@
 | `cockpit-model.mjs`、`small-pictures.mjs` | 座艙模型的下載次序；先取小圖、之後換清晰圖的切法 |
 | `ktx2-logic.mjs`、`model-pack-logic.mjs`、`textures.mjs` | 圖片檔與模型檔的結構；把壓縮的外形還原成一般 GLB；解碼、上傳與換成清晰圖片，也負責讀入 GLB |
 | `progress-logic.mjs`、`loading.mjs` | 每一部分的進度、失敗原因與文字；載入畫面、狀態列與診斷清單 |
-| `aircraft-parts.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；固定部件的名稱與說明；燈具表 |
+| `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；把上游模型移到公布的尺寸；固定部件的名稱與說明；燈具表 |
+| `aircraft-moves-logic.mjs`、`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs` | 每個動作的行程、來源與輸入 `state.airframe`；起落架與艙門；撐桿、連桿與致動器的幾何 |
 | `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
@@ -162,8 +163,29 @@
 
 ## 新增機外活動部件或名稱
 
-- 會動的部件：在 `src/aircraft-parts.mjs` 加一筆（上游物件名稱、轉軸、讀取狀態的函式、`name`、`text`），再重建機外模型。動作要跟隨**實際**狀態（例如 `state.flaps`），不可跟隨手柄。
+- 會動的部件：在 `src/aircraft-parts.mjs` 加一筆（上游物件名稱、轉軸、讀取狀態的函式、`name`、`text`），再重建機外模型。動作要跟隨**實際**狀態（例如 `state.flaps`），不可跟隨手柄。裝在另一個會動部件上時寫 `on`；兩端都接在別的部件上時（撐桿、致動器），用 `aircraft-linkage-logic.mjs` 算位置，另一端寫 `to`，測試會檢查全程沒有脫開。
+- 行程、上下限與出處（或「示意」）寫在 `src/aircraft-moves-logic.mjs` 的 `MOVES`。不是公布值時一定要寫 `note`：部件在 `moves` 列出這個動作，點選後的說明就會帶上這一句，測試會檢查。
+- 裝在起落架支柱上的艙門，在地面開著、收起後與蒙皮齊平，所以有兩個明暗值：貼圖裡是停機時的，`surface` 第四個位元組是關上時的，由 `doorsShut()` 切換。四周的蒙皮只烘焙一次，取艙門關上與打開兩者中較亮的。
 - 不動的部件：在 `src/aircraft-names.mjs` 寫名稱與一句說明，不必重建。
+- 外形尺寸：公布值與來源在 `scripts/aircraft/dimensions.mjs`，差超過容許值時建置會停止。修正寫在 `src/aircraft-fit.mjs`：模型的點、轉軸和燈具都經過同一個函式，才不會分開。改了之後，`ground-layout.mjs` 的引擎、輪擋與方塊、`outside-logic.mjs` 的機身外形也要對照。
+- 重建前後，用 `node scripts/render-closeups.mjs --out 目錄` 各拍一次近照，並排比較。
+
+### 讓飛機在機外動起來
+
+機外只讀 `state.airframe`，沒有它就是停在停機位。會移動或飛行的模組每一步寫入**現在**的數值，角度與方向見 `parkedAirframe()` 的說明；超出行程的值會停在上下限。
+
+| 欄位 | 由哪裡來（以 `motion-logic.mjs` 為例） |
+| --- | --- |
+| `gear` | 三支各自 0（收起）到 1（放下）；只有一個 `motion.gear` 時三支填同一個值。艙門與撐桿會自己跟上，手柄位置不可填入 |
+| `compression` | 0 為離地全伸，1 為停機時的壓縮量；落地時應在數十分之一秒內變化，不可一步跳完 |
+| `wheelSpeed` | 輪胎表面速度，公尺／秒；在地面等於地速，離地後遞減，煞車鎖死時為 0。畫面自己累加轉角 |
+| `noseWheel` | 度，向右為正；`motion.noseWheel` 是弧度，要換算 |
+| `stabiliser`、`elevator`、`aileron`、`rudder` | 舵面實際角度，後緣向上（方向舵向右）為正；沒有液壓的下垂仍由 `elevatorDroop`、`aileronDroop` 表示 |
+| `reverser` | 兩具引擎各 0 到 1，填滑套實際位置 |
+
+擾流板、縫翼、襟翼仍讀 `state.spoilers`、`state.slats`、`state.flaps`。`spoilers` 只有一組五片，左右同動；要做副翼協助側滾時須先改成左右各一組。機外模型以停機姿態建立，機身的俯仰、側滾與高度由場景移動，不在這裡。
+
+已知問題：主起落架收放到中途時，側撐桿的中間關節會穿過支柱的前臂；收起後約有 4 到 5 公分露出機翼上表面。上游模型在機翼與支柱兩端畫出的插銷都得到同一條路線；逐一試過兩端的固定轉軸，不碰支柱的只有一個，但關節會高出機翼上表面約 37 公分。要改零件的外形才能解決，所以保留原樣，範圍由 `tests/aircraft-stays.test.mjs` 看住。鎖撐已改為往離開支柱的方向折，它的下段與致動器全程離支柱至少 2.5 公分；上段在中途會跟著側撐桿碰到支柱。
 
 ## 新增一項地勤服務
 
@@ -244,7 +266,7 @@
 | `cockpit.opt.glb`、`cockpit.opt.json` | `node scripts/optimize-assets.mjs` | 新增控制器或改變登記表順序 |
 | `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做；控制器多了位置或改變轉角時也要，因為陰影是依各個位置算的（測試不會提醒） |
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
-| `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；首次約 6 分鐘，中斷後可接續 |
+| `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
 | `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效 |

@@ -51,7 +51,7 @@ test("a narrow screen keeps the subject in the picture",()=>{
   }
 });
 test("a phone held upright shows the whole aircraft from the front and from the terminal",()=>{
-  const outermost={nose:[-2.33,-.4,0],fin:[34.9,7.9,0],tail:[35.2,1.2,0],leftTip:[19.4,2.4,17.9],rightTip:[19.4,2.4,-17.9],leftWheels:[15.3,-4,4.6]};
+  const outermost={nose:[-2.33,-.4,0],fin:[34.9,7.9,0],tail:[35.2,1.2,0],leftTip:[19.4,2.4,17.9],rightTip:[19.4,2.4,-17.9],leftWheels:[15.4,-4,4.5]};
   for(const id of ["outFrontLeft","outTerminal"])for(const [width,height] of [[393,851],[360,640],[430,932]]){
     const p=fitPose(outsideViews[id],width/height,[]);assert.ok(p[6]<=70.01,"fish eye");
     const seen=project(p,width/height);

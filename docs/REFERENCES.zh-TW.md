@@ -28,6 +28,7 @@
 | A4 | [A320 Aircraft Characteristics](https://mediaassets.airbus.com/pm_38_916_916266-iujedqawwy.pdf?fileName=aca32001-jul-2026-2.pdf)，2026-07 修訂 | Airbus | © Airbus，保留所有權利 | 事實參考；不複製圖文 |
 | L1 | LEAP-1A 型別資料表 TADS No. 778，第 2 版 | 日本國土交通省航空局 | 未另行確認 | 事實參考；不複製圖文 |
 | E2 | [NPA 2009-12 意見回覆文件](https://easa.europa.eu/fi/downloads/966/en)，2011-02-07（內含 Airbus 提出的意見） | EASA | © EASA，保留所有權利 | 事實參考與連結 |
+| E3 | [型別檢定資料表 EASA.E.110](https://www.easa.europa.eu/en/downloads/20086/en)（LEAP-1A、-1C），第 14 版，2026-05-11 | EASA | © EASA，保留所有權利 | 事實參考與連結 |
 | U1 | [14 CFR 25.1322 Flightcrew alerting](https://www.ecfr.gov/current/title-14/section-25.1322) | 美國聯邦法規（eCFR） | 美國政府法規，公共領域 | 事實參考 |
 | T1 | [eAIP RCSS AD 2 臺北／松山](https://ais.caa.gov.tw/eaip/)，AIRAC AIP AMDT 05/26，2026-10-29 生效 | 中華民國交通部民用航空局 | 頁面未見開放授權聲明，視為保留所有權利 | 事實參考與連結；**不得複製航圖**，且不可用於實際飛航 |
 | N1 | WMM2025 世界磁場模型，經 [pygeomag](https://pypi.org/project/pygeomag/) 計算 | NOAA NCEI／英國地質調查局 | 模型屬公共領域 | 計算結果可用 |
@@ -252,7 +253,7 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 | LEAP-1A26 地面慢車 | N1 20.1%、N2 70.2%（F2 約為 19%、68%） | 【單一】F1 |
 | 慢車 EGT | F2 約 520 °C，F1 的表為 330 °C；程式採 520 °C | 【衝突】，示意 |
 | 慢車燃油流量 | 每具約 290 kg/h | 【單一】F2 |
-| 100% 轉速 | N1 3855 rpm、N2 16645 rpm；上限 101.0%、116.5% | 【單一，官方】L1（3855 為換算值） |
+| 100% 轉速 | N1 3856 rpm、N2 16645 rpm；上限 101.0%（3894 rpm）、116.5% | 【單一，官方】E3；L1 換算為 3855 |
 | EGT 限制 | 地面啟動 750 °C、起飛 1060 °C、最大連續 1025 °C | 【單一，官方】L1 |
 | 滑油 | 溫度連續上限 140 °C；慢車壓力至少 17.4 psid | 【單一，官方】L1 |
 | 啟動過程 | N2 約 16% 起供油與點火、28.5% 點燃、50% 起動機脫離；全程約 1 分鐘 | 轉速【單一】F1；時間【單一】F2 |
@@ -260,8 +261,12 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 | PTU | 壓差超過 500 psi 啟動，低於 250 psi 停止 | 【單一】F1 |
 | 縫翼／襟翼角度 | 0：0/0；1：18/10（地面 1+F）；2：22/15；3：22/20；FULL：27/40 度 | 【單一，官方】E1 |
 | 縫翼／襟翼速度 | 兩套液壓時每秒 1.35／1.1667 度，一套時減半 | 【單一】F1；沒有找到公開的全程時間 |
-| 機身尺寸 | 全長 37.57 m、翼展 35.80 m、輪距 7.59 m、軸距 12.64 m | 【單一，官方】A4 |
-| 艙門位置 | 距機頭：1 號門 5.04 m、前貨艙 8.16 m、後貨艙 22.69 m、4 號門約 29.6 m；貨艙門都在右側 | 【單一，官方】A4 |
+| 機身尺寸 | 全長 37.57 m、翼展 35.80 m、輪距 7.59 m、軸距 12.64 m；機外模型用到的 31 個尺寸、出處與容許差在 `scripts/aircraft/dimensions.mjs`，沒有列入的外形都是示意 | 【單一，官方】A4 |
+| LEAP-1A 位置 | 引擎中心距中心線 5.75 m，進氣唇口距機頭 11.14 m；唇口到主噴口前緣 4.23 m、到尾錐末端 5.44 m | 【單一，官方】A4 圖 2-12-0-991-055 |
+| 艙門位置 | 距機頭：1 號門 5.04 m、前貨艙 8.16 m、後貨艙 22.69 m、4 號門 29.53 m；貨艙門都在右側 | 【單一，官方】A4 |
+| 起落架收放角度 | 主起落架向內 80°30′、前起落架向前 92°；主艙門地面維修開度 84°；鼻輪轉向左右各 75° | 【單一，官方】A4 圖 2-9-0、4-3-0。模型的主起落架用 81.1°，艙門才會與翼面齊平；艙門與支柱的先後次序與各段比例是上游模型的動畫，示意 |
+| 舵面行程 | 升降舵向上 30°、向下 17°；水平安定面抬頭 13.5°、低頭 4°；副翼與方向舵各 25°；擾流板最多 50° | 【單一】A320 舊款引擎的事故報告（[KNKT PK-AXC](https://www.aaiu.ie/sites/default/files/FRA/KNKT%20Indonesia%20Final%20Report%20PK-AXC%20Airbus%20A320-216%20Air%20Asia%20PT%20Indonesia%202015-12-01.pdf)、[NTSB DCA19LA134](https://data.ntsb.gov/Docket/Document/docBLOB?ID=10016489&FileExtension=pdf&FileName=DCA19LA134+-+Ops+HP+Group+Factual+-+FINAL-Rel.pdf)、[華沙 1993](https://rvs-bi.de/publications/Incidents/DOCS/ComAndRep/Warsaw/warsaw-report.html)）；方向舵只有[飛行員論壇](https://www.pprune.org/tech-log/379520-rudder-limit-based-airspeed.html)引用手冊。逐項列在 `src/aircraft-moves-logic.mjs` |
+| 反推滑套行程 | 0.50 m | 示意：上游模型 |
 | 地勤接點 | 外部電源在機頭下方 2.55 m 處；加油接頭在右翼；加油每分鐘最多 1250 公升 | 【單一，官方】A4 |
 | 可用燃油 | 19,050.9 kg：兩翼 12,427.8、中央 6,623.1 | 【單一，官方】E1 |
 | LEAP-1A 地面慢車危險區 | 進氣口半徑 2.9 m；排氣區自噴口向後 38.7 m | 【單一，官方】A4 |

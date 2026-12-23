@@ -25,7 +25,7 @@ float meetsLine(vec3 p,vec3 r,vec3 a,vec3 b,float radius){
 }
 float meetsAircraft(vec3 p,vec3 r){
   float h=max(meetsLine(p,r,vec3(1.8,-.1,0.),vec3(27.,.2,0.),2.),meetsLine(p,r,vec3(27.,.4,0.),vec3(34.,1.2,0.),1.1));
-  h=max(h,max(meetsLine(p,r,vec3(9.6,-2.24,5.65),vec3(13.6,-2.2,5.65),1.15),meetsLine(p,r,vec3(9.6,-2.24,-5.65),vec3(13.6,-2.2,-5.65),1.15)));
+  h=max(h,max(meetsLine(p,r,vec3(9.37,-2.24,5.76),vec3(13.36,-2.2,5.76),1.15),meetsLine(p,r,vec3(9.37,-2.24,-5.76),vec3(13.36,-2.2,-5.76),1.15)));
   float y=max(r.y,.01);vec3 w=p+r*((-.7-p.y)/y);w=p+r*((-1.25+.08*abs(w.z)-p.y)/y); // the wing rises outwards
   float z=abs(w.z),front=11.6+.53*(z-2.),back=max(18.2,16.9+.17*z);
   h=max(h,smoothstep(-.3,.3,min(min(w.x-front,back-w.x),17.4-z)));
