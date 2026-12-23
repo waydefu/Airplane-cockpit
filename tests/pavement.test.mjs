@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The drawn pavement: the published widths, all wheels on it with room to spare, paint and lamps where they belong, and
+// nothing of the baked airport in the way.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {HOLDING_POSITION,OBSTACLES,OUR_STAND,POINTS,RUNWAY,STANDS,TAXIWAY_WIDTH} from "../src/airport-logic.mjs";
+import {OUTER_WHEEL,OUTLINE,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
+import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
+import {BAKED_GROUND,LAMPS,PAINT,SLOPE,layoutPavement,pavementMesh,roomAt} from "../src/pavement-logic.mjs";
+import {SCENE_ORIGIN,clearance,fromScene,solidPoints} from "./baked-airport-kit.mjs";
+
+const layout=layoutPavement(),mesh=pavementMesh(layout),route=buildRoute();
+const near=(actual,wanted,within,what="")=>assert.ok(Math.abs(actual-wanted)<=within,what+" "+actual+" instead of "+wanted);
+const threes=a=>Array.from({length:a.length/3},(_,i)=>[a[3*i],a[3*i+1],a[3*i+2]]);
+const toLine=(p,points)=>Math.min(...points.slice(1).map((b,i)=>{
+  const a=points[i],du=b[0]-a[0],dv=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*du+(p[1]-a[1])*dv)/(du*du+dv*dv)));
+  return Math.hypot(p[0]-a[0]-t*du,p[1]-a[1]-t*dv);
+}));
+const middle=(a,b,t=.5)=>[POINTS[a].u+(POINTS[b].u-POINTS[a].u)*t,POINTS[a].v+(POINTS[b].v-POINTS[a].v)*t];
+const paint=Array.from({length:mesh.paint.position.length/2},(_,i)=>({
+  at:[mesh.paint.position[2*i],mesh.paint.position[2*i+1]],half:mesh.paint.line[4*i+2]*.05,look:mesh.paint.line[4*i+3]
+}));
+const paintTriangles=threes(mesh.paint.index);
+const inside=([a,b,c],[u,v])=>{
+  const side=(p,q)=>Math.sign((q[0]-p[0])*(v-p[1])-(q[1]-p[1])*(u-p[0])),s=[side(a,b),side(b,c),side(c,a)];
+  return !(s.includes(1)&&s.includes(-1));
+};
+/** What is painted at a place: PAINT of the triangles over it. */
+const paintedAt=(u,v)=>[...new Set(paintTriangles.filter(t=>inside(t.map(i=>paint[i].at),[u,v])).map(t=>paint[t[0]].look))];
+const blue=threes(mesh.lamps.position).slice(0,mesh.lamps.blue),green=threes(mesh.lamps.position).slice(mesh.lamps.blue);
+
+test("runway and taxiways have their published size",()=>{
+  near(roomAt(layout,1800,0),RUNWAY.width/2,1e-6);
+  near(roomAt(layout,2604,0),1,1e-6);near(roomAt(layout,1,-10),1,1e-6);
+  assert.ok(roomAt(layout,2606,0)<0&&roomAt(layout,-1,0)<0&&roomAt(layout,1800,31)<0);
+  // Where nothing widens the taxiway its middle has half the width on both sides.
+  for(const [a,b,t] of [["W jog west","W parallel",.4],["W jog east","W jog west",.5],["W bend","W jog east",.5],["W/CC","W bend",.6],["N2/CC","W/CC",.3]])
+    for(const side of [-1,1]){
+      const p=middle(a,b,t),way=Math.atan2(POINTS[b].v-POINTS[a].v,POINTS[b].u-POINTS[a].u),half=TAXIWAY_WIDTH.W/2;
+      const at=by=>[p[0]-Math.sin(way)*side*by,p[1]+Math.cos(way)*side*by];
+      assert.ok(roomAt(layout,...at(half-.1))>0,a+" is too narrow");
+      if(a!=="N2/CC"||side>0)near(roomAt(layout,...at(half+.5)),-.5,.02,a); // apron 3 lies on the other side of CC
+    }
+  const p=middle("N1/CC","N1",.6);
+  near(roomAt(layout,p[0],p[1]-TAXIWAY_WIDTH.N1/2-.5),-.5,.02,"N1");
+  assert.ok(roomAt(layout,p[0],p[1]+TAXIWAY_WIDTH.N1/2)>5,"apron 3 begins beside N1");
+});
+test("the edge closes: one line around everything and one around the grass between runway, W and CC",()=>{
+  assert.equal(layout.edge.length,2);
+  assert.ok(layout.edge.every(line=>line.closed));
+  assert.ok(roomAt(layout,700,150)<-100,"grass in the middle");
+  for(const line of [...layout.edge,...layout.marked])line.points.forEach((p,i)=>{
+    const q=line.points[i+1]||(line.closed?line.points[0]:null);
+    assert.ok(!q||Math.hypot(p[0]-q[0],p[1]-q[1])>.05,"a piece without length at "+p);
+  });
+});
+test("every wheel stays on the pavement on the whole way, never closer than 6 m to its edge",()=>{
+  const tyres=[[WHEELBASE,-.35],[WHEELBASE,.35],[0,OUTER_WHEEL],[0,-OUTER_WHEEL]];
+  let least=Infinity,on=0;
+  for(let i=0;i<route.count;i++)for(const tyre of tyres){
+    const room=roomAt(layout,...pointOf({u:route.u[i],v:route.v[i],heading:route.heading[i]},...tyre));
+    if(room>0)on++;
+    least=Math.min(least,room);
+  }
+  assert.equal(on,route.count*tyres.length,"all of them");
+  assert.ok(least>6,"least room "+least);
+});
+test("the nose wheel follows the painted line",()=>{
+  for(let i=0;i<route.count;i++)if(route.s[i]>route.pushEnd&&route.u[i]>70){
+    const nose=noseWheelOf({u:route.u[i],v:route.v[i],heading:route.heading[i]});
+    assert.ok(nose[1]<.1||toLine(nose,layout.centres[0])<.1,"at "+route.s[i]);
+  }
+});
+test("the mesh is small, faces up, and ends in a slope of 4 m",()=>{
+  const arrays=[...Object.values(mesh.surface),...Object.values(mesh.paint),mesh.lamps.position];
+  const bytes=arrays.reduce((sum,a)=>sum+a.byteLength,0),triangles=(mesh.surface.index.length+mesh.paint.index.length)/3;
+  assert.ok(bytes<=40000,bytes+" bytes");
+  assert.ok(triangles<=1800,triangles+" triangles");
+  const points=threes(mesh.surface.position);
+  let level=0,slope=0;
+  for(const [i,j,k] of threes(mesh.surface.index)){
+    const [a,b,c]=[points[i],points[j],points[k]],up=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
+    assert.ok(up>0,"face looks down at "+a);
+    if(a[1]===0&&b[1]===0&&c[1]===0)level++;else slope++;
+  }
+  assert.equal(slope,2*layout.edge.reduce((sum,line)=>sum+line.points.length,0),"a slope along every edge");
+  assert.ok(level>100);
+  for(const [u,height,v] of points){
+    assert.ok(height===0||height===-SLOPE.drop);
+    // At outer corners its own corner lies farther out, so that both sides are 4 m wide.
+    const wide=-roomAt(layout,u,v);
+    if(height)assert.ok(wide>SLOPE.width-.02&&wide<=SLOPE.width*Math.SQRT2+.02,"the slope is "+wide+" m wide at "+u+", "+v);
+  }
+  const {position,index}=mesh.paint;
+  for(const [i,j,k] of threes(index)){
+    const [a,b,c]=[i,j,k].map(n=>[position[2*n],position[2*n+1]]);
+    assert.ok((b[1]-a[1])*(c[0]-a[0])-(b[0]-a[0])*(c[1]-a[1])>0,"paint looks down at "+a);
+  }
+  assert.deepEqual(pavementMesh(layoutPavement()),mesh,"always the same");
+});
+test("paint lies on the pavement, white on the runway and yellow on the taxiways",()=>{
+  for(const {at,look} of paint){
+    assert.ok(roomAt(layout,...at)>-.02,"paint beside the pavement at "+at);
+    if(look===PAINT.white)assert.ok(Math.abs(at[1])<=RUNWAY.width/2+1e-3);
+    if(look===PAINT.doubleYellow)assert.ok(at[1]>RUNWAY.width/2-.6);
+  }
+  // Seen by the pilot the left figure comes first: 1 on the left of runway 10, 2 on the left of runway 28.
+  const figure=(from,to,side)=>paint.filter(p=>p.at[0]>from&&p.at[0]<to&&p.at[1]*side>1.5&&p.at[1]*side<12).length;
+  assert.ok(figure(53,73,-1)<figure(53,73,1),"10");
+  const end=RUNWAY.length;
+  assert.ok(figure(end-73,end-53,1)<figure(end-73,end-53,-1),"28");
+});
+test("runway paint is really there: both thresholds, the centre line, the side lines and the aiming points",()=>{
+  const L=RUNWAY.length,white=(u,v)=>assert.ok(paintedAt(u,v).includes(PAINT.white),"white at "+u+", "+v),bare=(u,v)=>assert.ok(!paintedAt(u,v).includes(PAINT.white),"bare at "+u+", "+v);
+  for(const place of [u=>u,u=>L-u]){
+    for(let i=0;i<8;i++)for(const side of [-1,1]){white(place(25),side*(2.7+3.6*i));if(i<7)bare(place(25),side*(4.5+3.6*i));bare(place(48),side*(2.7+3.6*i));}
+    white(place(420),15.75);white(place(420),-15.75);bare(place(420),8);white(place(160),12);bare(place(640),19.6);
+  }
+  for(let u=85;u<L-120;u+=60){white(u+18,0);bare(u+48,0);}
+  for(let u=5;u<L;u+=100)for(const side of [-1,1])white(u,side*29.55);
+});
+test("every painted line is drawn: two triangles for each piece, and yellow along the way of the nose wheel",()=>{
+  assert.equal(new Set(mesh.paint.index).size,paint.length,"no point without a triangle");
+  assert.ok(paintTriangles.length>=paint.length/2);
+  for(const line of layout.centres)for(let i=1;i<line.length;i++)
+    assert.ok(paintedAt((line[i][0]+line[i-1][0])/2,(line[i][1]+line[i-1][1])/2).includes(PAINT.yellow),"no centre line at "+line[i]);
+  for(const {points} of layout.marked)for(let i=1;i<points.length;i++){
+    const [a,b]=[points[i-1],points[i]],long=Math.hypot(b[0]-a[0],b[1]-a[1]);if(long<2)continue;
+    // The outside is on the left, the double line on the inside.
+    assert.ok(paintedAt((a[0]+b[0])/2-(b[1]-a[1])/long*.25,(a[1]+b[1])/2+(b[0]-a[0])/long*.25).includes(PAINT.doubleYellow),"no edge line at "+a);
+  }
+});
+test("the holding marking has its solid lines on the side of the taxiway",()=>{
+  const {from,to}=HOLDING_POSITION,long=Math.hypot(to[0]-from[0],to[1]-from[1]);
+  // Metres from the farther edge towards the runway, for paint across W.
+  const rows=paint.filter(p=>p.look===PAINT.yellow&&Math.abs(p.half)>.12&&p.at[0]<300).map(p=>
+    Math.abs((p.at[0]-from[0])*(to[1]-from[1])-(p.at[1]-from[1])*(to[0]-from[0]))/long);
+  assert.equal(rows.filter(d=>d<1.05).length,8,"two solid lines");
+  assert.ok(rows.filter(d=>d>1.1).length>200,"two broken lines");
+  assert.ok(Math.max(...rows)<2.2);
+  assert.ok(toLine(middle("W jog west","W parallel",.85),[from,to])<20);
+});
+test("blue lamps stand beside the taxiways, green ones lie in the centre lines",()=>{
+  assert.ok(blue.length>80&&green.length>150,blue.length+" and "+green.length);
+  const taxiway=layout.areas.filter(a=>!a.apron).flatMap(a=>a.faces);
+  for(const [u,,v] of blue){
+    assert.ok(!taxiway.some(face=>inside(face,[u,v])),"a blue lamp stands on the taxiway at "+u+", "+v);
+    assert.ok(v>RUNWAY.width/2,"none on the runway");
+    assert.ok(Math.min(...layout.marked.map(line=>toLine([u,v],line.points)))>LAMPS.blue.out-.05,"clear of the edge at "+u);
+  }
+  for(const [u,,v] of green)assert.ok(Math.min(...layout.centres.map(line=>toLine([u,v],line)))<.01);
+  for(const [lamps,{apart,least}] of [[blue,LAMPS.blue],[green,LAMPS.green]])lamps.forEach(([u,,v],i)=>{
+    const next=Math.min(...lamps.filter((_,k)=>k!==i).map(q=>Math.hypot(q[0]-u,q[2]-v)));
+    assert.ok(next>=least-1e-3&&next<=apart+1,"next lamp "+next+" m from "+u+", "+v);
+  });
+  for(let s=0;s<route.end;s+=2)for(const right of [-OUTER_WHEEL,OUTER_WHEEL]){
+    const [u,v]=pointOf(poseAt(route,s,{}),0,right);
+    assert.ok(blue.every(q=>Math.hypot(q[0]-u,q[2]-v)>5),"no wheel runs over a lamp");
+  }
+});
+test("the circle of the baked ground picture lies around our flight deck, and all stands inside it",()=>{
+  const [u,v]=pointOf(parkedAt(OUR_STAND),15.34);
+  near(BAKED_GROUND.u,u,1e-9);near(BAKED_GROUND.v,v,1e-9);
+  for(const stand of Object.values(STANDS))for(const corner of OUTLINE){
+    const p=pointOf(parkedAt(stand),...corner);
+    assert.ok(Math.hypot(p[0]-u,p[1]-v)<BAKED_GROUND.radius&&roomAt(layout,...p)>0,"stand "+stand.id);
+  }
+});
+test("concrete reaches from the circle to the terminal, so that it does not end on an arc",()=>{
+  const {u,v,radius}=BAKED_GROUND,[from,to,front]=OBSTACLES.find(o=>o.id==="terminal piers").box;
+  for(let a=0;a<=180;a++)assert.ok(roomAt(layout,u+(radius+3)*Math.cos(a*Math.PI/180),v+(radius+3)*Math.sin(a*Math.PI/180))>3,a+" degrees");
+  for(let x=from;x<=to;x+=5)for(let y=440;y<=front;y+=5)assert.ok(roomAt(layout,x,y)>0,"no concrete at "+x+", "+y);
+});
+test("the scene of the baked airport has its origin where the runway frame puts it",()=>{
+  assert.deepEqual(fromScene(0,-4,0).map(x=>x+0),[SCENE_ORIGIN.u,SCENE_ORIGIN.v,0]);
+});
+
+// What the baked airport still puts in the way, metres of the way from and to. OPEN POINT: the terminal and parked aircraft
+// of the invented layout stand on the real taxiway W. When the layout is rebuilt this test fails, because the stretch is
+// clear; then empty the list, and from then on the whole way has to be clear.
+const STILL_IN_THE_WAY=[[508,806]];
+test("nothing baked comes within 7 m of the aircraft, except on the stretches known to be blocked",()=>{
+  const solids=solidPoints(),room=s=>clearance(solids,poseAt(route,s,{})),listed=s=>STILL_IN_THE_WAY.some(([from,to])=>s>=from&&s<=to);
+  assert.ok(solids.size>200,"the baked airport is read");
+  for(let s=0;s<=route.end;s+=2)if(!listed(s))assert.ok(room(s)>=7,room(s).toFixed(1)+" m at "+s);
+  for(const [from,to] of STILL_IN_THE_WAY)for(const s of [from,(from+to)/2,to])
+    assert.ok(room(s)<7,"clear now at "+s+": take the stretch off the list");
+});
