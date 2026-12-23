@@ -38,7 +38,7 @@ VV = (np.arange(N) + .5) / N; LE = 90 * (.35 * VV + .65 * VV * VV) * R; LA = VV 
 def apart(el, w): return round(el + float(w), 1), round(max(el - float(w), min(el, -1.7)), 1) # below that the red is gone
 def table(f, el, z=None, ex=None):
     F = FIELDS[f]; k = look(f, el); hz = F['haze']; t, xx = light_at(el, F['deck'], hz); th = angle(LE[:, None], LA[None], el); up = LE[:, None, None]; js = {}; ss = lambda a, b, x: (lambda q: q * q * (3 - 2 * q))(np.clip((x - a) / (b - a), 0, 1))
-    t0 = t[0] * k['hole']; t1 = grade(t[1], k['grey']); t2 = t[2]; t3 = grade(t[3], k['grey'])
+    t0 = t[0] * k['hole'] * (1 + .45 * ss(60, 150, th)[..., None] * ss(10, 30, el)); t1 = grade(t[1], k['grey']); t2 = t[2]; t3 = grade(t[3], k['grey'])
     if k['narrow'] > 0: # the glow in the haze round a low sun: a small one, as in clean air
         g = (1 - k['narrow'] * ss(4, 13, th) * (1 - ss(32, 75, th)))[..., None]; t0 = t0 * g; t1 = t1 * g
     if k['glow'] > 0: # the strip of light over the place where the sun went down

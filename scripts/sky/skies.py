@@ -31,8 +31,8 @@ OPEN = {-12: dict(key=.05, gamma=1.3, film=.5),
  -1: dict(key=.20, gamma=1.56, film=.85, flat=.35, sat=1.3, sunmore=4.6, fall=.45, warm=2.6, hole=.62, wb=(1.08, .95, 1.03), knee=(.55, .5)),
  .5: dict(key=.20, gamma=1.55, film=.85, flat=.35, sat=1.14, sunmore=1.75, fall=.45, warm=2.6, hole=.74, wb=(1.05, .95, 1.09), knee=(.5, .45)),
  2.4: dict(key=.22, gamma=1.5, film=.8, flat=.4, narrow=.4, sat=1.05, sunmore=1.35, fall=.35, warm=3.6, hole=.8, wb=(1.05, .955, 1.12), knee=(.45, .4)),
- 5.5: dict(key=.235, gamma=1.40, film=.65, flat=.72, sat=1.15, sunmore=1.05, fillin=1.9, warm=1.6, narrow=.66, hole=.80, grey=.2, wb=(1.05, .96, 1.10), knee=(.34, .30)),
- 13: dict(key=.31, gamma=1.42, film=.55, fillin=1.6, flat=.74, narrow=.5, hole=.74, grey=.32, sat=1.08, wb=(1.03, .975, 1.04), knee=(.5, .42)),
+ 5.5: dict(key=0.24, gamma=1.40, film=.65, flat=0.9, sat=1.35, sunmore=1.05, fillin=2.4, warm=1.6, narrow=0.72, hole=1.0, grey=.2, wb=(1.05, .96, 1.10), knee=(.34, .30)),
+ 13: dict(key=.29, gamma=1.42, film=.55, fillin=2.1, flat=.88, narrow=.78, hole=.88, grey=.32, sat=1.25, wb=(1.03, .975, 1.04), knee=(.38, .32)),
  38: dict(key=.35, gamma=1.46, film=.5, flat=.76, hole=.62, grey=.4, sat=1.1, sunmore=1.25, wb=(1.03, 1, .95), knee=(1., .6)),
  85: dict(key=.385, gamma=1.46, film=.5, flat=.76, hole=.62, grey=.4, sat=1.1, sunmore=1.25, wb=(1.03, 1, .95), knee=(1., .6))}
 SHUT = {-8: dict(key=.045, gamma=1.25, film=.5, flat=.95, grey=.72, wb=(1.02, .98, 1.03)),
@@ -40,7 +40,7 @@ SHUT = {-8: dict(key=.045, gamma=1.25, film=.5, flat=.95, grey=.72, wb=(1.02, .9
  3: dict(key=.30, gamma=1.35, film=.5, flat=.95, grey=.72, sat=.9, wb=(1.02, 1, .98)),
  38: dict(key=.42, gamma=1.40, film=.5, flat=.96, grey=.8, wb=(1.01, 1, .98)),
  85: dict(key=.42, gamma=1.40, film=.5, flat=.96, grey=.8, wb=(1.01, 1, .98))}
-SMALL_GLOW = {5.5: dict(key=.23, narrow=.65, knee=(.38, .28)), 13: dict(key=.29, narrow=.5, knee=(.55, .4)), 2.4: dict(narrow=.55)}
+SMALL_GLOW = {5.5: dict(key=.23, narrow=.65, knee=(.36, .28), sat=1.18, wb=(1.07, .93, 1.10)), 13: dict(key=.29, narrow=.6, knee=(.5, .4), sat=1.12), 2.4: dict(narrow=.55)}
 CHANGES = {'clear': SMALL_GLOW, 'few': SMALL_GLOW, 'scattered': SMALL_GLOW} # field -> {height of the sun: numbers that differ from the table above}
 def look(field, el):
     base = dict(flat=.5, hole=1., grey=0., sat=1., wb=(1, 1, 1), sunmore=1., fillin=1., film=1., keep=.6, fall=0., warm=0., narrow=0., glow=0., knee=(.6, .5)); L = SHUT if field == 'grey' else OPEN

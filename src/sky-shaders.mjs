@@ -106,7 +106,7 @@ uniform vec3 uMoonDir,uMoonX,uMoonY;uniform float uMoon;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
 float n2(vec2 p){vec2 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(h2(i),h2(i+vec2(1,0)),q.x),mix(h2(i+vec2(0,1)),h2(i+1.),q.x),q.y);}
 vec3 moon(vec3 d,float cm){
-  vec2 p=vec2(dot(d,uMoonX),dot(d,uMoonY))/.0072;float r=dot(p,p);vec3 c=vec3(.55,.66,.9)*(.045*exp(-(1.-cm)*900.)+.012*exp(-(1.-cm)*60.));
+  vec2 p=vec2(dot(d,uMoonX),dot(d,uMoonY))/.0072;float r=dot(p,p);vec3 c=vec3(.55,.66,.9)*(.045*exp(-(1.-cm)*900.)+.026*exp(-(1.-cm)*50.));
   if(r<1.1&&cm>0.){vec3 m=vec3(p,sqrt(max(0.,1.-r)));float lit=smoothstep(-.08,.35,dot(m,vec3(-.72,.42,.55))),mare=.66+.40*n2(p*1.9+3.)+.16*n2(p*7.);
     c+=vec3(1.,.96,.88)*(lit*mare*1.5*smoothstep(1.06,.94,r));}
   return c*uMoon;
@@ -130,12 +130,12 @@ void main(){
   #ifdef LAYER
   Light la=lightIn(uColours,q);Cloud a=lowCloud(uThrough,uLight,uFill,la,d,uTurn,uDeck,uMove.xy,TILED);
   #ifdef NIGHT
-  a.colour+=vec3(.55,.66,.9)*(uMoon*(.030*exp(-(1.-cm)*40.)));
+  a.colour+=vec3(.55,.66,.9)*(uMoon*(.007+(.045+.22*a.through)*exp(-(1.-cm)*26.))); // thin rims before the moon are the brightest
   #endif
   #ifdef FADE
   Light lb=lightIn(uColours2,q);Cloud b=lowCloud(uThrough2,uLight2,uFill2,lb,d,uTurn2,uDeck2,uMove2.xy,0.);
   #ifdef NIGHT
-  b.colour+=vec3(.55,.66,.9)*(uMoon*(.030*exp(-(1.-cm)*40.)));
+  b.colour+=vec3(.55,.66,.9)*(uMoon*(.007+(.045+.22*b.through)*exp(-(1.-cm)*26.)));
   #endif
   a.through=pow(max(a.through,.002),1.-uFade);b.through=pow(max(b.through,.002),uFade);
   c=c*b.through+(1.-b.through)*b.colour;
