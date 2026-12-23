@@ -123,8 +123,8 @@ export const ITEMS=Object.freeze({
       loops:{flaps:{sample:"flaps",gain:.35,place:[.35,1],fade:[.3,.4],hear:s=>on(flapsMoving(s)||slatsMoving(s))}}}
   },
   // The unit runs as long as it stands there connected, whether or not the aircraft uses its power.
-  gpu:{now:{loops:{gpu:{sample:"gpu",gain:.3,bus:"ambient",place:[1,1],from:"gpu",fade:[2,2],hear:s=>on(s.externalConnected)}}},
-    before:{loops:{gpu:{sample:"oldGpu",gain:.3,bus:"ambient",place:[1,1],from:"gpu",fade:[2,2],hear:s=>on(s.externalConnected)}}}},
+  gpu:{now:{loops:{gpu:{sample:"gpu",gain:.3,bus:"ambient",place:[1.8,1],from:"gpu",fade:[2,2],hear:s=>on(s.externalConnected)}}},
+    before:{loops:{gpu:{sample:"oldGpu",gain:.3,bus:"ambient",place:[1.8,1],from:"gpu",fade:[2,2],hear:s=>on(s.externalConnected)}}}},
   rain:{now:{loops:{rain:{sample:"rain",gain:.6,bus:"ambient"}}},before:{loops:{rain:{sample:"oldRain",gain:.6,bus:"ambient"}}}},
 
   button:{

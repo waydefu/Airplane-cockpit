@@ -7,8 +7,11 @@ export const decibels=db=>10**(db/20);
 const clamp01=v=>Math.min(1,Math.max(0,Number(v)||0));
 
 // ---- the end of the chain ----
-/** The browser's compressor. A knee of 0 leaves everything below the threshold exactly as it is. */
-export const LIMITER=Object.freeze({threshold:-8,knee:0,ratio:12,attack:.003,release:.25}); // dB, dB, 1, seconds, seconds
+/**
+ * The browser's compressor. A knee of 0 leaves everything below the threshold exactly as it is. The threshold is as high as
+ * the peaks of the speech files, so that a voice alone neither gets quieter nor takes a warning down with it.
+ */
+export const LIMITER=Object.freeze({threshold:-2,knee:0,ratio:12,attack:.003,release:.25}); // dB, dB, 1, seconds, seconds
 /**
  * The gain that the compressor adds by itself: the Web Audio specification takes the gain of its curve for a signal at
  * full scale, inverts it and raises it to the power of 0.6. What follows must take it away again.
@@ -61,28 +64,29 @@ export const hull=opening=>({
 /**
  * at: position. ref: metres at which it has the level that audio-items.mjs gives it. faces: -1 it is loudest ahead of it, 1 behind it;
  * back: dB and cutoff on the other side. pan: its side as heard inside through the structure; hull: it is heard inside only
- * through the skin and what is open. Without `at` it is all around.
+ * through the skin and what is open. Without `at` it is all around. level: how much louder it is outside than in the table; 1.4
+ * of it make up for the panner, which gives each ear 3 dB less of a sound in the middle. rolloff: see ROLLOFF.
  */
-const engine=(z,pan)=>({at:[9.04,-2.3,z],ref:28,faces:-1,back:[-9,3500],pan}),jet=z=>({at:[13.51,-2.3,z],ref:30,faces:1,back:[-4,5000],hull:true});
+const engine=(z,pan)=>({at:[9.04,-2.3,z],ref:28,level:1.6,faces:-1,back:[-9,3500],pan}),jet=z=>({at:[13.51,-2.3,z],ref:30,level:1.6,faces:1,back:[-4,5000],hull:true});
 export const SOURCES=Object.freeze({
   engine1:engine(5.63,-.3),engine2:engine(-5.63,.3), // what comes out of the inlet: fan, shaft, starter
   jet1:jet(5.63),jet2:jet(-5.63),
-  apu:{at:[34.9,1.9,0],ref:22,faces:1,back:[-6,4000],level:1.8},
-  gpu:{at:[-5.6,-3,-4.7],ref:14,hull:true},
+  apu:{at:[34.9,1.9,0],ref:22,level:3.4,rolloff:.5,faces:1,back:[-3,6000]}, // stands out from the wind even in the first view, 72 m away on an upright phone
+  gpu:{at:[-5.6,-3,-4.7],ref:14,level:1.4,hull:true},
   apron:{hull:true}
 });
 const NEAR=5,ROLLOFF=.7,ASIDE=.8,BEHIND=-3; // metres; less than 1/distance, because machines are large and phones small; pan; dB behind the back
 /** Where the first outside view stands, until the camera tells: position and the point it looks at. */
 export const FIRST_EAR=Object.freeze([-14,-1.2,13,6,-1.2,0]);
 /** The way from a source to an ear outside: [x, y, z, and the point it looks at]. */
-function throughAir({at,ref,level=1,faces=0,back=[0,CLEAR]},ear){
+function throughAir({at,ref,level=1,rolloff=ROLLOFF,faces=0,back=[0,CLEAR]},ear){
   if(!at)return {gain:level,cutoff:CLEAR,pan:0};
   const x=at[0]-ear[0],y=at[1]-ear[1],z=at[2]-ear[2],distance=Math.max(.01,Math.hypot(x,y,z)),level2=Math.max(.01,Math.hypot(x,z));
   const lookX=ear[3]-ear[0],lookZ=ear[5]-ear[2],look=Math.max(.01,Math.hypot(lookX,lookZ));
   const ahead=(x*lookX+z*lookZ)/(level2*look),right=(z*lookX-x*lookZ)/(level2*look);
   const shade=faces?(1+faces*x/distance)/2:0; // 0 in front of the opening, 1 on the other side
   return {
-    gain:level*(ref/Math.max(NEAR,distance))**ROLLOFF*decibels(shade*back[0]+Math.max(0,-ahead)*BEHIND),
+    gain:level*(ref/Math.max(NEAR,distance))**rolloff*decibels(shade*back[0]+Math.max(0,-ahead)*BEHIND),
     cutoff:CLEAR*(back[1]/CLEAR)**shade,pan:ASIDE*right
   };
 }

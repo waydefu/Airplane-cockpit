@@ -40,8 +40,9 @@ const WEATHER=Object.freeze({
   rain:{wind:1,gust:.8,apron:.5,rain:1},
   fog:{wind:.25,gust:.1,apron:.6,rain:0}
 });
-// [inside, outside] before the way through the airframe. The drops strike the windshield itself; outside they are far away.
-const AMBIENT_PLACE=Object.freeze({wind:[1.2,1.2],gust:[1.3,1.3],apron:[1.8,1.8],rain:[1,.6]});
+// [inside, outside] before the way through the airframe. More inside: the wind strikes the skin itself, and a cold flight deck
+// should not seem broken on a phone. The drops strike the windshield; outside they are far away.
+const AMBIENT_PLACE=Object.freeze({wind:[2.1,1.2],gust:[2.3,1.3],apron:[3.2,1.8],rain:[1,.6]});
 /** Levels of the weather beds for weather, local time and place; Songshan's apron is quiet at night. */
 export function ambientLevels(weather,hours=12,place=0){
   const w=WEATHER[weather]||WEATHER.clear,h=((Number(hours)||0)%24+24)%24,levels={};

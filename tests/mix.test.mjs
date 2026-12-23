@@ -16,7 +16,11 @@ test("the ceiling leaves quiet sound alone, never bends back and never reaches f
 });
 test("the gain that the compressor adds by itself is known",()=>{
   assert.equal(LIMITER.knee,0,"with a knee the curve and its make-up gain would be others");
-  assert.ok(Math.abs(db(makeUp())-4.4)<.01);assert.equal(makeUp({threshold:0,ratio:12}),1);
+  assert.ok(Math.abs(db(makeUp({threshold:-8,ratio:12}))-4.4)<.01);assert.ok(Math.abs(db(makeUp())-1.1)<.01);assert.equal(makeUp({threshold:0,ratio:12}),1);
+});
+test("one voice at the peak of its file passes the limiter as it is",()=>{
+  const loudest=10**(-1.4/20); // the highest peak of public/audio/atc and chatter; most are at -2 dBFS
+  assert.ok(db(loudest)-LIMITER.threshold<=.6+1e-9);assert.ok(Math.abs(db(ceiling(loudest)/loudest))<.2);
 });
 test("the background steps back while somebody speaks and returns gently",()=>{
   assert.equal(levelAt([],5),1,"nobody speaks: nothing changes");assert.deepEqual(duckPlan([],5,5),[],"a stop without speech changes nothing");
@@ -74,6 +78,11 @@ test("the six outside views sound different, by distance and direction",()=>{
       assert.ok(Object.keys(SOURCES).some(n=>Math.abs(db(heard[a][n].gain/heard[b][n].gain))>2||Math.abs(heard[a][n].pan-heard[b][n].pan)>.3),a+" and "+b);
     for(const ways of Object.values(heard))for(const {gain,cutoff,pan} of Object.values(ways)){assert.ok(gain>.05&&gain<4);assert.ok(cutoff>=2000&&cutoff<=20000);assert.ok(Math.abs(pan)<=.8);}
   }
+});
+test("in the first outside view of an upright phone the machines are not lost",()=>{
+  const ear=[];writeOutsidePose(ear,"outFrontLeft",.46);
+  for(const name of ["engine1","engine2","jet1","jet2"])assert.ok(db(wayTo(name,ear.slice(0,6)).gain)>-5,name);
+  const apu=wayTo("apu",ear.slice(0,6));assert.ok(apu.gain>1&&apu.cutoff>5000,"the APU is 72 m away and still louder than in the table");
 });
 test("a listener right at a source gets no infinite level",()=>{
   for(const name of Object.keys(SOURCES)){const at=SOURCES[name].at||[0,0,0],way=wayTo(name,[...at,...at]);for(const v of Object.values(way))assert.ok(Number.isFinite(v)&&Math.abs(v)<=20000);assert.ok(way.gain<8);}

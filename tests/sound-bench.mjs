@@ -38,10 +38,10 @@ export async function record({createAudio,baseUrl,seconds,rate=48000,every=.25,b
 export async function allReady(audio,names){while(!names.every(n=>audio.costs.get(n)?.bytes))await wait(50);}
 /**
  * How two recordings differ, one of which comes later by up to `most` samples: gain of the later one over all and in the
- * quietest and the loudest tenth of a second, and the largest difference of two samples.
+ * quietest and the loudest tenth of a second, and the largest difference of two samples. from: where half a second is not silent.
  */
-export function difference(a,b,most=1200){
-  const from=Math.floor(a.length/2),n=24000;let best=0,lag=0;
+export function difference(a,b,{most=1200,from=Math.floor(a.length/2)}={}){
+  const n=24000;let best=0,lag=0;
   for(let d=0;d<=most;d++){let sum=0;for(let i=from;i<from+n;i+=3)sum+=a[i]*b[i+d];if(sum>best){best=sum;lag=d;}}
   const gain=(i0,i1)=>{let ab=0,aa=0;for(let i=i0;i<i1;i++){ab+=a[i]*b[i+lag];aa+=a[i]*a[i];}return [ab/aa,aa];};
   const end=b.length-lag,pieces=[];for(let i=48000;i+4800<=end;i+=4800)pieces.push(gain(i,i+4800)); // the first second fades in

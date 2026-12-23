@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Browser regression for the sound, as numbers: nobody can listen here. With the browser's own compressor and decoder it checks that
-// the loudest possible moment does not overdrive, that quiet sound passes unchanged, how far speech lowers the background, that doors
-// and views are heard, and that preparing the long loops never stops the page for long.
+// the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that
+// doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
 import assert from "node:assert/strict";
 import {browser,errors,open,url} from "./browser-kit.mjs";
 const page=await open({viewport:{width:393,height:851}}),db=v=>20*Math.log10(v);
@@ -77,6 +77,24 @@ try{
   for(const part of ["gain","quietest","loudest"])assert.ok(Math.abs(db(same[part]))<.1,"the limiter changes ordinary sound: "+part+" "+db(same[part])); // nobody hears a tenth of a decibel
   assert.ok(same.worst<same.peak*.012);
 
+  // ---- so does a voice, with every volume control at its highest ----
+  const voices=await inPage(async({bench,createAudio,sim,baseUrl,rms})=>{
+    const out={};
+    for(const [file,bus,background] of [["chatter/r-jetpack-2.mp3","chatter"],["chatter/r-ufo-2.mp3","chatter"],["atc/clearance-2.mp3","atc"],["chatter/r-ufo-2.mp3","chatter",true]]){
+      const bytes=await(await fetch(baseUrl+file)).arrayBuffer();let end=0;
+      const [plain,limited]=await Promise.all([true,false].map(direct=>bench.record({createAudio,baseUrl,seconds:8,direct,
+        begin:a=>{const s=sim.initialState();if(background)for(const e of s.engines)Object.assign(e,{phase:"idle",n1:20.1,n2:70.2});else for(const b of ["cockpit","ambient"])a.setVolume(b,0);a.sync(s);},
+        ready:async(a,ctx)=>{const source=ctx.createBufferSource();source.buffer=await ctx.decodeAudioData(bytes.slice(0));source.connect(a.bus(bus));source.start(1);end=Math.min(7.9,1+source.buffer.duration)*48000;},
+        step:(t,a)=>{if(t===.75)a.speech(end/48000-t,bus);}}))),a=plain.channels[0],b=limited.channels[0];let from=48000;
+      for(let i=from;i+24000<end;i+=4800)if(rms(a,i,i+24000)>rms(a,from,from+24000))from=i;
+      const {lag}=bench.difference(a,b,{from});let least=1;for(let i=48000;i+960<end;i+=960){const before=rms(a,i,i+960);if(before>.01)least=Math.min(least,rms(b,i+lag,i+lag+960)/before);}
+      out[file+(background?" with both engines":"")]={peak:plain.peak,all:rms(b,48000+lag,end+lag)/rms(a,48000,end),least};
+    }
+    return out;
+  });
+  console.log("voices, peak dBFS and what the limiter takes away in dB (all, most in 20 ms): "+Object.entries(voices).map(([n,v])=>n+" "+[v.peak,v.all,v.least].map(x=>db(x).toFixed(1)).join("/")).join(", "));
+  for(const [name,{peak,all,least}] of Object.entries(voices)){assert.ok(db(peak)>-4,name+" is not loud enough for this");assert.ok(db(all)>-.2&&db(least)>-1.5,"the limiter lowers a voice: "+name);}
+
   // ---- speech lowers the background, then it comes back ----
   const duck=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
     const run=speak=>{
@@ -108,6 +126,21 @@ try{
   assert.equal(views.toSorted((a,b)=>b[1][0]+b[1][1]-a[1][0]-a[1][1])[0][0],"outEngine");
   assert.ok(places.outFront[1]>places.outFront[0]+1,"seen from the front, engine 1 is on the right");
   assert.ok(new Set(views.map(([,v])=>v.map(x=>Math.round(x)).join())).size>=5,"the views sound alike");
+  // Seen first, on an upright phone and in clear weather. Above 300 Hz: that is about what the speaker of a phone plays.
+  const first=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
+    const {writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),ear=[];writeOutsidePose(ear,"outFrontLeft",.46);
+    const above=data=>{const k=Math.exp(-2*Math.PI*300/48000);let from=data;for(let n=0;n<4;n++){const to=new Float32Array(data.length);for(let i=1;i<data.length;i++)to[i]=k*(to[i-1]+from[i]-from[i-1]);from=to;}return from;};
+    const run=async(change,inside)=>{
+      const s=sim.initialState();s.externalConnected=false;change?.(s);
+      const {channels}=await bench.record({createAudio,baseUrl,seconds:4,begin:a=>{if(change)a.setVolume("ambient",0);if(!inside)a.setPlace("outside",ear.slice(0,6));a.setWeather("clear");a.sync(s);}});
+      return Math.max(...channels.map(d=>db(rms(above(d),96000,192000))));
+    };
+    return {weather:await run(),apu:await run(s=>Object.assign(s,{apuMaster:true,apuAvailable:true,apuN:100})),
+      engines:await run(s=>{for(const e of s.engines)Object.assign(e,{phase:"idle",n1:20.1,n2:70.2,running:true});}),cold:await run(null,true)};
+  });
+  console.log("first outside view, upright phone, above 300 Hz: "+Object.entries(first).map(([n,v])=>n+" "+v.toFixed(1)).join(", ")+" dBFS (cold: weather inside)");
+  assert.ok(first.apu>first.weather+4,"the APU is lost in the wind");assert.ok(first.engines>first.apu+4);assert.ok(first.cold>first.weather-12,"a cold flight deck is silent");
+
   assert.deepEqual(errors,[]);
   console.log("sound: all checks passed");
 }finally{await browser.close();}
