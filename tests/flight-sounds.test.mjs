@@ -55,8 +55,8 @@ test("the background gets louder in the right order, but never too loud",()=>{
   assert.ok(by.idle<by.taxi&&by.taxi<by["thrust set"]&&by["thrust set"]<by["140 kt"]&&by["gear up"]<by["just off"]&&by.flare<by.approach&&by.approach<by.reverse&&by["60 kt"]<by["touched down"]);
   for(const [name,state] of STAGES)for(const ear of [0,2])assert.ok(bed(state,ear)<=-15.4,name);
   assert.ok(by["140 kt"]-by.idle>3.5);
-  // Over the wing the idling aircraft is recorded at -21.1 LUFS, and 0.1 dB may be lost: so -16 is never passed.
-  for(const [name,state] of STAGES)assert.ok(bed(state,EARS.cabin)<=-16.2,name+" in the cabin");
+  // Over the wing the recording is up to 1.1 dB louder than calculated, so that it stays below -16.
+  for(const [name,state] of STAGES)assert.ok(bed(state,EARS.cabin)<=-17.2,name+" in the cabin");
   for(let r=0,last=-22;r<60;r+=.5){const l=compressed(r,-22,.45,-15.5);assert.ok(l>=last&&l-last<.25&&l<=-15.5);last=l;}
   for(const [name,state] of STAGES){const now=bed(state);assert.ok(now+20*Math.log10(speechLevel(now))<=-27.9,name+": a voice has 7 dB more than the rest");}
 });

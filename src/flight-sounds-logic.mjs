@@ -52,12 +52,13 @@ const REFERENCE=1.6; // the level that the sources of mix-logic.mjs have at thei
 export const EARS=Object.freeze({inside:0,outside:1,cabin:2});
 /**
  * real: dB(A) of the parked aircraft with both engines at idle; ours: what that is here in LUFS, as measured in the browser; slope: how much of a
- * real step is kept; top: never louder than this, LUFS. Outside both depend on the place, see idleOutside().
+ * real step is kept; top: never louder than this, LUFS; over the wing 1.3 dB
+ * below the limit of -16, because the loops of the engines themselves get louder with thrust as well, as recorded. Outside both depend on the place, see idleOutside().
  */
 const EAR=Object.freeze([
   {real:62,ours:-22,slope:.45,top:-15.5},
   {real:85,ours:-18,slope:.45,top:-10.5},
-  {real:64,ours:-21.1,slope:.38,top:-16.3}
+  {real:64,ours:-21.1,slope:.38,top:-17.3}
 ]);
 
 // ---- layers ----
