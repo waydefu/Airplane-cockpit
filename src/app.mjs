@@ -266,7 +266,9 @@ for(const {id,index,step,button} of panelButtons)button.addEventListener("click"
 document.querySelectorAll("[data-adjust]").forEach(b=>bindStepper(b,()=>adjust(b.dataset.adjust,Number(b.dataset.delta))));
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{sheet.close();void setView(b.dataset.view);refresh();}));
 document.querySelectorAll("[data-sheet],#sheetClose").forEach(b=>b.addEventListener("click",refresh));
-document.querySelectorAll("[data-time]").forEach(b=>b.addEventListener("click",()=>setTime(b.dataset.time==="now"?Math.round(taipeiHours(new Date())*4)/4%24:Number(b.dataset.time))));
+document.querySelectorAll("[data-time]").forEach(b=>b.addEventListener("click",()=>{
+  setTime(b.dataset.time==="now"?Math.round(taipeiHours(new Date())*4)/4%24:Number(b.dataset.time));if(b.dataset.with)setWeather(b.dataset.with); // some skies need an hour and a weather
+}));
 qs("timeRange").addEventListener("input",e=>setTime(Number(e.target.value),{save:false}));
 qs("timeRange").addEventListener("change",()=>saveSettings(settings));
 document.querySelectorAll("[data-weather]").forEach(b=>b.addEventListener("click",()=>setWeather(b.dataset.weather)));

@@ -8,8 +8,9 @@ import {smallPicture,soon} from "./small-pictures.mjs";
 import * as L from "./environment-logic.mjs";
 import {aimFloodlights,createApron,createOutsideLight,outsideGroundUniforms} from "./environment-outside.mjs";
 import {createLand} from "./land.mjs";
+import {createSky} from "./sky.mjs";
 import {placeStand} from "./stand-logic.mjs";
-import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS,STAR_VS,STAR_FS,RAIN_VS,RAIN_FS,SPLASH_VS,SPLASH_FS,PANE_VS,PANE_FS} from "./environment-shaders.mjs";
+import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS,RAIN_VS,RAIN_FS,SPLASH_VS,SPLASH_FS,PANE_VS,PANE_FS} from "./environment-shaders.mjs";
 
 const {RAD,PANO,STAND,clamp,smooth}=L;
 /** The one switch: real ground and sea (land.mjs), or the three pictures of the horizon that take over when it cannot be had. */
@@ -23,12 +24,12 @@ const EYE=STAND.eyeHeight,GROUND=STAND.groundY,FRONT=128,REAR=32,RINGS=96;
 /** textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen. */
 export function createEnvironment({renderer,tier="phone",textures:pictures,progress,onGroup=()=>{},realGround=REAL_GROUND}={}){
   const scene=new THREE.Scene();scene.matrixAutoUpdate=false;
-  const skyData=new Float32Array(L.SKY_W*L.SKY_H*4),skyHalf=new Uint16Array(skyData.length);
+  const skyData=new Float32Array(L.SKY_W*L.SKY_H*4),dayData=new Float32Array(skyData.length),skyHalf=new Uint16Array(skyData.length);
   const skyTex=new THREE.DataTexture(skyHalf,L.SKY_W,L.SKY_H,THREE.RGBAFormat,THREE.HalfFloatType);skyTex.minFilter=skyTex.magFilter=THREE.LinearFilter;
   const pixel=(r,g,b,a,srgb)=>{const t=new THREE.DataTexture(new Uint8Array([r,g,b,a]),1,1);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;};
   const stub={grey:pixel(120,120,116,90,true),lit:pixel(70,250,70,255),black:pixel(0,0,0,255),none:pixel(0,0,0,0)};
   const v3=()=>({value:new THREE.Vector3()}),v1=(x=0)=>({value:x});
-  const shared={uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uGlow:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uSkyGain:v1(1),uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex}};
+  const shared={uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex}};
   const extra={uLevelSun:v1(1),uTime:v1(),uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1(),uOutside:v1()};
   const make=(vs,fs,uniforms={},o={})=>new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:{...shared,...uniforms},...o});
   const owned=new Set(),keep=x=>{owned.add(x);return x;},textures=new Set([skyTex,...Object.values(stub)]);
@@ -50,19 +51,10 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   let groundOut=null,apron=null,apronBusy=false; // the same two materials for the outside views, made on first use
   const half=FRONT/2,ground=[add(polar(0,half),groundDry,1,"ground-left"),add(polar(half,FRONT),groundDry,1,"ground-right"),add(polar(FRONT,FRONT+REAR),groundDry,1,"ground-rear")];
 
-  // ---- sky dome with cloud rows matching the baked layout
-  const moonDir=new THREE.Vector3(...L.directionFromBearing(L.MOON.bearing,L.MOON.elevation)),moonX=moonDir.clone().cross(new THREE.Vector3(0,1,0)).normalize(),moonY=moonX.clone().cross(moonDir);
-  const skyU={uClouds:{value:stub.none},uCloudSun:v3(),uCloudAmb:v3(),uMoonDir:{value:moonDir},uMoonX:{value:moonX},uMoonY:{value:moonY},uMoon:v1(),uCloudFade:v1(1),uCloudDrift:v1()};
-  const dome=L.skyDome(Array.from({length:(FRONT+REAR)/2+1},(_,i)=>sectorU(i*2)),26);
-  add(buffer(dome.position,dome.uv,dome.index),make(SKY_VS,SKY_FS,skyU,{side:THREE.DoubleSide,depthWrite:false}),2,"sky").frustumCulled=false;
-  // ---- stars
-  const starU={uStars:v1(),uPix:extra.uPix};let stars;
-  {
-    const n=700,p=[],s=[];let q=1;const r=()=>(q=q*16807%2147483647)/2147483647;
-    for(let i=0;i<n;i++){const y=.05+.92*r(),a=r()*6.2832,h=Math.sqrt(1-y*y);p.push(Math.cos(a)*h,y,Math.sin(a)*h);s.push(r()**3.2);}
-    const g=keep(new THREE.BufferGeometry());g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));g.setAttribute("size",new THREE.Float32BufferAttribute(s,1));
-    stars=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:STAR_VS,fragmentShader:STAR_FS,uniforms:starU,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}))),2.5,"stars");stars.frustumCulled=false;stars.visible=false;
-  }
+  // ---- the sky: a plain one until the clouds of sky.mjs have come
+  const plainSky=add(new THREE.BoxGeometry(2,2,2),make(SKY_VS,SKY_FS,{},{side:THREE.BackSide,depthWrite:false}),2,"plain-sky");plainSky.frustumCulled=false;
+  const sky=createSky({renderer,put,pictures,progress,tier,pixelSize:extra.uPix,compile:onGroup,onLight:()=>relight(),onChange(){pending=true;}});
+  const moonAt=L.directionFromBearing(L.MOON.bearing,L.MOON.elevation),toWorld=(e,n)=>{const w=L.enuToWorld(e,n,0);return [w[0],w[2]];};
 
   // ---- everything beyond the airport's own picture
   const paved={x:0,z:0,height:0,shown:true};
@@ -70,34 +62,49 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const cityShow=v1(1),land=realGround?createLand({renderer,scene,shared,time:extra.uTime,tier,paved,place(index){const p=placeStand(index);paved.height=p.apron;return p;},onChange:landChanged}):null;
 
   const outsideLight=createOutsideLight();let outsideUniforms=null,light=null;
-  let hours=10,weather="clear",time=0,drifted=0,idle=0,disposed=false,pending=true,interior=null,moving=true;
-  let points=null,wetPoints=null,rain=null,splash=null,panes=null,paneData=null,movers=[],cloudWanted="",cloudHeld="",cloudBusy=false,files=null,signal,eager=false;
+  let hours=10,weather="clear",time=0,idle=0,disposed=false,pending=true,interior=null,moving=true;
+  let points=null,wetPoints=null,rain=null,splash=null,panes=null,paneData=null,movers=[],files=null,signal,eager=false;
   const base=new URL("../public/assets/rcss/",import.meta.url);
+  let day=null,behind=[0,0]; // what computeSky() found for the hour; how far fog and clouds are left behind in the climb
   const colour=(t,c,k)=>t.value.set(c[0]*k,c[1]*k,c[2]*k);
 
   function relight(){
-    const w=L.weatherParams(weather),sky=L.computeSky(hours,skyData),sun=sky.sunColor,el=sky.sun.elevation,dir=sky.sun.direction;
-    for(let i=0;i<skyData.length;i++)skyHalf[i]=THREE.DataUtils.toHalfFloat(skyData[i]);skyTex.needsUpdate=true;
-    const e=L.exposureFor(hours,weather),lamp=L.lampFactor(hours),night=1-smooth(-9,-1,el),o=w.overcast;
+    if(disposed)return;
+    if(day?.hours!==hours)day={hours,...L.computeSky(hours,dayData)};
+    const w=L.weatherAt(weather,behind),{sun:{elevation:el,direction:dir},sunColor:sun}=day,e=L.exposureFor(hours,w),lamp=L.lampFactor(hours),night=1-smooth(-9,-1,el),o=w.overcast;
     shared.uKey.value.set(...L.keyWeights(hours));shared.uSunDir.value.set(...dir);const h=Math.hypot(dir[0],dir[2])||1;shared.uSunAz.value.set(dir[0]/h,dir[2]/h);
-    shared.uSkyGain.value=e;colour(shared.uSun,sun,e*w.sun/Math.PI);extra.uLevelSun.value=L.groundSunScale(hours);
-    const tint=[.95,1,1.06],moon=[.0085,.0115,.0185],rise=Math.sin(Math.max(el,0)*RAD),amb=sky.ambient.map((x,c)=>(x*1.45*w.ambient+sun[c]*w.sun*(.05+.10*rise)*[1,.97,.90][c])*e/Math.PI); // sky plus light bounced off the ground
+    extra.uLevelSun.value=L.groundSunScale(hours);
+    const tint=[.95,1,1.06],moon=[.0085,.0115,.0185],rise=Math.sin(Math.max(el,0)*RAD);
+    let amb=day.ambient.map((x,c)=>(x*1.45*w.ambient+sun[c]*w.sun*(.05+.10*rise)*[1,.97,.90][c])*e/Math.PI); // sky plus light bounced off the ground
     const grey=L.luma(amb)*1.15+L.luma(sun)*Math.max(.12,rise)*e/Math.PI*.42;
-    for(let c=0;c<3;c++)amb[c]=amb[c]*(1-o)+grey*tint[c]*o+moon[c]*night;
-    shared.uAmb.value.set(...amb);shared.uOver.value=o;colour(shared.uOverCol,tint,grey*(weather==="rain"?.62:1)+.0030*night);
-    colour(shared.uGlow,weather==="clear"?[.034,.033,.043]:[.075,.063,.054],night*(weather==="fog"?1.7:1));
+    for(let c=0;c<3;c++)amb[c]=amb[c]*(1-o)+grey*tint[c]*o;
+    // The picture of the sky gives the hue of the light, so that both belong together; how much there is stays the calculation above.
+    const own=sky.light(),direct=own&&L.luma(own.sun)>.004?L.hueOf(own.sun,sun,.75):sun;if(own)amb=L.hueOf(own.ambient,amb,.75);
+    for(let c=0;c<3;c++)amb[c]+=moon[c]*night;
+    colour(shared.uSun,direct,e*w.sun/Math.PI);shared.uAmb.value.set(...amb);shared.uOver.value=o;colour(shared.uOverCol,tint,grey*(weather==="rain"?.62:1)+.0030*night);
+    if(own)own.air(L.SKY_W,skyData);else plainAir(e,o,night);
+    for(let i=0;i<skyData.length;i++)skyHalf[i]=THREE.DataUtils.toHalfFloat(skyData[i]);skyTex.needsUpdate=true;
     const b=3/w.visibility;shared.uBeta.value.set(b*.86,b,b*1.22);
-    const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(lamp,low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3:weather==="rain"?1:0;
+    const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(lamp,low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
     shared.uWet.value=w.wet;extra.uRain.value=w.rain;
-    // Clouds stay lit a little after the ground has lost the sun.
-    const late=smooth(-5,1,el)*(1-smooth(1,9,el)),k=e*w.sun*(weather==="cloudy"?.62:.36),q=1-late*.3;
-    skyU.uCloudSun.value.set((sun[0]*q+late*5.2)*k,(sun[1]*q+late*1.75)*k,(sun[2]*q+late*.95)*k);
-    skyU.uCloudAmb.value.set(amb[0]*1.25+.010*night,amb[1]*1.18+.009*night,amb[2]*1.05+.010*night);
-    skyU.uMoon.value=o>.8?0:night*(1-o);starU.uStars.value=night*(1-o)*(weather==="cloudy"?.35:1.1);stars.visible=starU.uStars.value>.02;skyU.uCloudFade.value=o>.8?.5-.4*night:1;
     layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
-    if(points){points.visible=true;wetPoints.visible=w.wet>0&&extra.uOn.value>.05;}
-    weatherParts(w);interior=L.interiorLight(hours,weather);pending=true;
-    const kind=weather==="clear"?"fair":"broken";if(kind!==cloudWanted){cloudWanted=kind;useClouds();}
+    const covered=o>.1||behind[1]>.6&&L.weatherParams(weather).overcast>.1;
+    if(points){points.visible=!(covered&&(weather==="fog"?Math.max(...behind):behind[1])>.9);wetPoints.visible=points.visible&&w.wet>0&&extra.uOn.value>.05;}
+    weatherParts(w);interior=L.interiorLight(hours,w);
+    if(own){interior.ambientColor=L.hueOf(own.ambient,interior.ambientColor,.5);if(!interior.isNight&&L.luma(own.sun)>.004)interior.sunColor=L.hueOf(own.sun,interior.sunColor,.5);}
+    pending=true;
+  }
+  /** The air as long as there is no picture of the sky: the calculated one, grey under clouds, with the light of the city at night. */
+  function plainAir(e,o,night){
+    const over=shared.uOverCol.value.toArray(),glow=(weather==="clear"?[.034,.033,.043]:[.075,.063,.054]).map(x=>x*night*(weather==="fog"?1.7:1));
+    for(let j=0,i=0;j<L.SKY_H;j++){const up=Math.sin((j/(L.SKY_H-1))**2*Math.PI/2);
+      for(let k=0;k<L.SKY_W;k++,i+=4){for(let c=0;c<3;c++)skyData[i+c]=dayData[i+c]*e*(1-o)+over[c]*(.80+.34*up)*o+glow[c]*(.10+Math.exp(-up*7));skyData[i+3]=1;}}
+  }
+  /** Tells the sky what is wanted; it answers with relight() whenever its light has changed. */
+  function tellSky(){
+    if(day?.hours!==hours)day={hours,...L.computeSky(hours,dayData)};
+    const el=day.sun.elevation,night=1-smooth(-9,-1,el),o=L.weatherParams(weather).overcast;
+    sky.set({weather,elevation:el,toSun:day.sun.direction,toWorld,moonAt,moon:o>.1?0:night*(1-o),stars:night*(o>.1?0:weather==="broken"?.7:1.1)});relight();
   }
   function layGround(w){const set=outsideUniforms?groundOut:null,m=w.wet>0?set?.wet||groundWet:set?.dry||groundDry;for(const part of ground)part.material=m;}
   function setOutside(options){
@@ -121,20 +128,6 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     apronBusy=true;
     void group("apron",[["apron"]],([picture])=>apron.show(picture),{again:fetchApron,priority:PRIORITY.near,whole:true}).then(done=>{apronBusy=done;});
   }
-  async function useClouds(){
-    if(!files||cloudBusy)return; // one request at a time; the loop below picks up a change made meanwhile
-    cloudBusy=true;
-    while(!disposed&&cloudHeld!==cloudWanted){
-      const kind=cloudWanted,ok=await group("clouds",[["clouds-"+kind,true]],([t])=>{
-        const old=skyU.uClouds.value;skyU.uClouds.value=t;cloudHeld=kind;
-        // Only one cloud map stays in GPU memory. Its large mipmaps are no longer wanted either.
-        if(old!==stub.none){const name=old.name.slice(5);made.delete(name);plans.delete(name);for(const j of late)if(j.t===old)late.delete(j);textures.delete(old);old.dispose();}
-      },{again:useClouds});
-      if(!ok)break;
-    }
-    cloudBusy=false;
-    if(cloudHeld===cloudWanted&&broken.delete("clouds"))progress.done("clouds"); // the ones that failed are no longer wanted
-  }
 
   // ---- weather parts are only built when first needed
   const pattern=(data,w,h,format)=>{const t=new THREE.DataTexture(data,w,h,format);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;textures.add(t);return t;};
@@ -147,9 +140,9 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       const n=240,s=new Float32Array(n*2);for(let i=0;i<n*2;i++)s[i]=r();const g=keep(new THREE.BufferGeometry());g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(n*3),3));g.setAttribute("seed",new THREE.BufferAttribute(s,2));
       splash=put(new THREE.Points(g,keep(make(SPLASH_VS,SPLASH_FS,{uTime:extra.uTime,uPix:extra.uPix},{transparent:true,depthWrite:false}))),5,"splash");splash.frustumCulled=false;
     }
-    if(rain)rain.visible=splash.visible=w.rain>0;
+    if(rain)rain.visible=splash.visible=w.rain>.02;
     if(w.rain&&paneData&&!panes){panes=add(buffer(paneData.position,paneData.uv),make(PANE_VS,PANE_FS,{uDrops:{value:dropTexture()},uTime:extra.uTime},{transparent:true,depthWrite:false,side:THREE.DoubleSide}),7,"windscreen-drops");panes.frustumCulled=false;}
-    if(panes)panes.visible=w.rain>0&&!outsideUniforms;
+    if(panes)panes.visible=w.rain>.02&&!outsideUniforms;
   }
   function dropTexture(){
     const S=512,d=new Uint8Array(S*S*4),r=random(4321);for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=128;
@@ -164,8 +157,6 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const broken=new Set();let stale=false; // groups that failed; whether the list of files belongs to an older version of the site
   const list=new URL("manifest.json",base);
   const file=name=>{if(!files.files[name])throw new DownloadError("清單裡沒有 "+name);return openFile(new URL(name,base),{bytes:files.files[name],sha256:files.sha256?.[name],what:"窗外素材"});};
-  // Clouds change with the weather. Old and new texture share one file object, so that one is kept (about 1 MB each).
-  const release=(name,f)=>{if(!name.startsWith("clouds-"))f.release();};
   // plan: what the group needs of each file, for the progress display.
   async function texture(name,wrap,plan,{priority,whole}){
     if(made.has(name))return made.get(name);
@@ -181,7 +172,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     if(disposed){t.dispose();throw Error("disposed");}
     t.wrapS=wrap?THREE.RepeatWrapping:THREE.ClampToEdgeWrapping;t.wrapT=THREE.ClampToEdgeWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=t.mipmaps?.length>1?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;
     t.anisotropy=anisotropy();t.name="rcss:"+name;textures.add(t);t.needsUpdate=true;await pictures.upload(t);
-    if(small)late.add({name,f,t});else release(name,f);
+    if(small)late.add({f,t});else f.release();
     made.set(name,t);return t;
   }
   /**
@@ -210,13 +201,13 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const results=await Promise.allSettled([...late].map(async j=>{
       const bytes=await j.f.whole({priority:PRIORITY.rest,signal});if(!late.has(j))return;
       await pictures.sharpen([j.t],bytes);pending=true;
-      if(late.delete(j))release(j.name,j.f);else j.t.dispose(); // replaced by other clouds during the last step
+      if(late.delete(j))j.f.release();else j.t.dispose(); // the pictures of the horizon were dropped during the last step
     }));
     sharpening=false;if(disposed)return;
     const bad=results.find(r=>r.status==="rejected");
     if(bad?.reason.damaged)progress.offer("outside-sharp","有新版本");
     else if(bad)progress.fail("outside-sharp",bad.reason,sharpen);
-    else await sharpen(); // the weather may have asked for other clouds meanwhile
+    else await sharpen(); // the pictures of the horizon may have come meanwhile
   }
   let airport=null;
   async function loadAirport(plan){
@@ -295,7 +286,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   function showCity(){if(cityPicture)for(const part of cityPicture)part.visible=!horizonPictures&&cityShow.value>0;}
   /** Resolves when every group has either arrived or failed; progress knows which, and how to try again. */
   async function load(cancel){
-    signal=cancel;const all=[land?"city":"horizon","airport","ground","clouds"];if(land&&landState==="off")void loadLand();for(const id of all)progress.start(id);
+    signal=cancel;void sky.load(signal);const all=[land?"city":"horizon","airport","ground"];if(land&&landState==="off")void loadLand();for(const id of all)progress.start(id);
     try{files=await readList(list,signal);}
     catch(error){if(!disposed)all.forEach((id,i)=>progress.fail(id,error,i?undefined:()=>load(cancel)));return;}
     if(disposed)return;
@@ -306,21 +297,22 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       group("airport",[["airport"],["airport-color"],["airport-night"],["aircraft-color"],["aircraft-night"]],([data,ac,an,pc,pn])=>{
         buildObjects(data,{airport:[ac,an],aircraft:[pc,pn]});airport=null;relight();}),
       group("ground",[["ground-color",true],["ground-light",true],["ground-night",true],["mirror",true]],([color,light,night,mirror])=>{
-        groundU.uColor.value=color;groundU.uLight.value=light;groundU.uNight.value=night;groundU.uMirror.value=mirror;}),
-      useClouds()
+        groundU.uColor.value=color;groundU.uLight.value=light;groundU.uNight.value=night;groundU.uMirror.value=mirror;})
     ]);
     settled=true;if(!disposed)await sharpen();
   }
-  relight();
+  tellSky();
   return {
     scene,load,
-    setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;relight();},
-    setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;relight();},
-    setTier(id){tier=id;land?.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture&&t.anisotropy!==a){t.anisotropy=a;t.needsUpdate=true;}pending=true;},
+    setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;tellSky();},
+    setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;tellSky();},
+    setTier(id){tier=id;land?.setTier(id);sky.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture&&t.anisotropy!==a){t.anisotropy=a;t.needsUpdate=true;}pending=true;},
     /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling. */
-    setAmbientMotion(on){moving=!!on;pending=true;},
+    setAmbientMotion(on){moving=!!on;sky.setMotion(moving);pending=true;},
     update(dt,camera){
-      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;if(moving){moveTraffic(step);skyU.uCloudDrift.value=L.cloudDrift(drifted+=step);}
+      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;if(moving)moveTraffic(step);
+      if(sky.update(step,camera,GROUND))pending=true;plainSky.visible=!sky.shown;
+      const now=sky.behind;if(now.some((x,i)=>x!==behind[i]&&(Math.abs(x-behind[i])>.04||x===0||x===1))){behind=now;relight();}
       if(land&&camera){
         const {x,y,z}=camera.position,show=1-smooth(CITY_FROM,CITY_TO,Math.hypot(x,y,z));if(show!==cityShow.value){cityShow.value=show;showCity();}
         const low=y-GROUND<PAVED_TO||!land.ready;if(low!==paved.shown){paved.shown=low;for(const part of ground)part.visible=low;}
@@ -331,11 +323,13 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       }
       extra.uPix.value=Math.max(.7,renderer.domElement.height/900)*clamp(60/(camera?.fov||60),.75,1.6);
       // Rain animates every frame; otherwise the parked scene only needs about 30 updates a second.
-      const need=pending||extra.uRain.value>0||moving&&movers.length>0&&idle>=.0325;
+      const need=pending||extra.uRain.value>.02||moving&&movers.length>0&&idle>=.0325;
       if(need){pending=false;idle=0;}return need;
     },
     /** What the real ground is doing, for tests and measurements; null without it. */
     get ground(){return land&&{state:landState,settled:land.settled,bytes:land.bytes,...land.status};},
+    /** What the sky shows, for tests and measurements. */
+    get sky(){return sky.info;},
     getInteriorLight:()=>interior,
     /** Light for the outside views in the exposure of the scene; one reused object. Fields: createOutsideLight(). */
     getOutsideLight:()=>light,
@@ -343,6 +337,6 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     setOutside,
     // headingDeg is magnetic because the flight-deck instruments show it; the scene itself is laid out in true bearings.
     info:Object.freeze({headingDeg:L.magneticHeading(STAND.trueHeadingDeg),trueHeadingDeg:STAND.trueHeadingDeg,elevationFt:STAND.elevationFt,icao:STAND.icao,presets:L.TIME_PRESETS,weathers:Object.freeze(Object.keys(L.WEATHERS))}),
-    dispose(){if(disposed)return;disposed=true;land?.dispose();for(const x of owned)x.dispose();for(const t of textures)t.dispose();scene.clear();}
+    dispose(){if(disposed)return;disposed=true;land?.dispose();sky.dispose();for(const x of owned)x.dispose();for(const t of textures)t.dispose();scene.clear();}
   };
 }

@@ -10,13 +10,11 @@ const f=(x,d=5)=>x.toFixed(d);
 /** Light, sky and air as every part of the scenery sees them; the uniforms are `shared` in environment.mjs. */
 export const SCENERY_PARS=/*glsl*/`
 precision highp float;
-uniform vec3 uKey,uSun,uAmb,uSunDir,uBeta,uOverCol,uGlow;uniform vec2 uSunAz;uniform float uSkyGain,uOver,uLamp,uWet;uniform sampler2D uSky;
+uniform vec3 uKey,uSun,uAmb,uSunDir,uBeta,uOverCol;uniform vec2 uSunAz;uniform float uOver,uLamp,uWet;uniform sampler2D uSky;
 vec3 skyAt(vec3 d){
   float h=max(length(d.xz),1e-4),c=clamp(dot(d.xz,uSunAz)/h,-1.,1.),e=max(d.y,0.);
   vec2 uv=vec2(sqrt(acos(c)*${f(1/Math.PI)}),sqrt(asin(min(e,1.))*${f(2/Math.PI)}));
-  vec3 s=textureLod(uSky,uv*${f((L.SKY_W-1)/L.SKY_W)}+${f(.5/L.SKY_W)},0.).rgb*uSkyGain;
-  s=mix(s,uOverCol*(.80+.34*e),uOver);
-  return s+uGlow*(.10+exp(-e*7.));
+  return textureLod(uSky,uv*${f((L.SKY_W-1)/L.SKY_W)}+${f(.5/L.SKY_W)},0.).rgb;
 }
 vec3 fogged(vec3 c,vec3 fogCol,float dist){vec3 t=exp(-uBeta*dist);return c*t+fogCol*(1.-t);}`;
 export const FINISH=/*glsl*/`
@@ -98,30 +96,16 @@ void main(){
   gl_FragColor=vec4(fogged(c,vFog,dist),1.);${FINISH}
 }`;
 
+/** A sky without clouds, until the pictures of sky.mjs have come. */
 export const SKY_VS=/*glsl*/`
-varying vec3 vDir;varying vec2 vUv;uniform float uCloudDrift;
-void main(){vDir=position;vUv=vec2(uv.x-uCloudDrift,uv.y);vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.999995,p.w);}`;
+varying vec3 vDir;
+void main(){vDir=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.999995,p.w);}`;
 export const SKY_FS=/*glsl*/`${SCENERY_PARS}
-varying vec3 vDir;varying vec2 vUv;uniform sampler2D uClouds;uniform vec3 uCloudSun,uCloudAmb,uMoonDir,uMoonX,uMoonY;uniform float uMoon,uCloudFade;
-float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
-float n2(vec2 p){vec2 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(h2(i),h2(i+vec2(1,0)),q.x),mix(h2(i+vec2(0,1)),h2(i+1.),q.x),q.y);}
+varying vec3 vDir;
 void main(){
-  vec3 d=normalize(vDir);vec3 c=skyAt(d);float cs=dot(d,uSunDir);
-  c+=uSun*(smoothstep(.999962,.999978,cs)*max(0.,1.-uOver*1.5)*60.);
-  if(uMoon>0.){
-    float cm=dot(d,uMoonDir);if(cm>.985){
-      vec2 p=vec2(dot(d,uMoonX),dot(d,uMoonY))/.0072;float r=dot(p,p);c+=vec3(.55,.66,.9)*(uMoon*.055*exp(-(1.-cm)*900.));
-      if(r<1.1){vec3 m=vec3(p,sqrt(max(0.,1.-r)));float lit=smoothstep(-.08,.35,dot(m,vec3(-.72,.42,.55)));
-        float mare=.66+.40*n2(p*1.9+3.)+.16*n2(p*7.);c+=vec3(1.,.96,.88)*(uMoon*lit*mare*.95*smoothstep(1.06,.94,r));}
-    }
-  }
-  vec4 k=texture2D(uClouds,vUv);
-  float a=k.a*uCloudFade,e=max(d.y,0.),haze=exp(-e*13.)*(.75-.35*uOver);
-  vec3 lit=uCloudSun*(dot(k.rgb,uKey)*1.35)+uCloudAmb*(.62+.38*k.g);
-  lit=mix(lit,uOverCol*(.62+.62*k.g),uOver*.9);
-  c=mix(c,mix(lit,c,haze),a);
+  vec3 d=normalize(vDir);vec3 c=skyAt(d)+uSun*(smoothstep(.999962,.999978,dot(d,uSunDir))*max(0.,1.-uOver*1.5)*60.);
   gl_FragColor=vec4(c,1.);${FINISH}
-  gl_FragColor.rgb+=(h2(gl_FragCoord.xy)-.5)/255.; // hides 8-bit banding in smooth skies
+  gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy,vec2(127.1,311.7)))*43758.5)-.5)/255.; // hides 8-bit banding in smooth skies
 }`;
 
 // info: size, kind (see build script), phase.
@@ -144,9 +128,6 @@ void main(){
 }`;
 export const POINT_FS=/*glsl*/`precision mediump float;varying vec3 vColor;varying float vSoft;uniform highp float uMirrored;
 void main(){vec2 p=gl_PointCoord*2.-1.;if(uMirrored>.5)p.x*=3.2;float r=dot(p,p);if(r>1.)discard;float q=1.-r,g=q*q*q*mix(.55,.20,vSoft)+q*q*q*q*q*q*vSoft*.35+(1.-smoothstep(0.,mix(.16,.02,vSoft),r))*1.25;gl_FragColor=vec4(vColor*g*(uMirrored>.5?.30:1.),1.);}`;
-
-export const STAR_VS=/*glsl*/`attribute float size;varying float vA;uniform float uPix;void main(){vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.99999,p.w);gl_PointSize=(1.1+size*1.1)*uPix;vA=(.25+.75*size)*smoothstep(.06,.5,position.y);}`;
-export const STAR_FS=/*glsl*/`precision mediump float;varying float vA;uniform float uStars;void main(){vec2 p=gl_PointCoord*2.-1.;float g=max(0.,1.-dot(p,p));gl_FragColor=vec4(vec3(.85,.92,1.)*g*vA*uStars,1.);}`;
 
 export const RAIN_VS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vCol;void main(){vUv=uv;vCol=skyAt(normalize(vec3(position.x,3.,position.z)))+uLamp*vec3(.05,.045,.036);gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`;

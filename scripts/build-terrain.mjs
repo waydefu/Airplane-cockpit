@@ -9,7 +9,7 @@
  * Real data: elevation only (Tilezen/Mapzen Terrain Tiles on AWS Open Data; here SRTM, GMTED2010 and
  * ETOPO1, i.e. USGS/NASA/NOAA public domain data). Parked aircraft geometry and base texture: FlightGear
  * A320-family (GPL-2.0), read from public/assets/a320/flightgear-source.tar.gz, with the airline livery
- * painted out. Everything else (buildings, airport layout, vehicles, trees, clouds, textures) is generated
+ * painted out. Everything else (buildings, airport layout, vehicles, trees, textures) is generated
  * below and is illustrative: it is not a survey of the airport or of the city.
  *
  * The city around the field (--only city) is drawn in front of the real ground of scripts/build-land.mjs. The pictures with
@@ -833,7 +833,6 @@ const JOBS={
         const f=trace(SF,0,0,EYE,dx,dy,dz,9000,false),ft=f?hit.t:9000;if(trace(SN,0,0,EYE,dx,dy,dz,ft,false)||f){if(!(hit.t<ft))trace(SF,0,0,EYE,dx,dy,dz,9000,false);const hx=dx*hit.t,hy=dy*hit.t,hz=EYE+dz*hit.t,nx=hit.nx,ny=hit.ny,nz=hit.nz;shadeHit(hx,hy,hz);const r=o.r,q=o.g,b=o.b;let a0=o.er,a1=o.eg,a2=o.eb;if(hx*hx+hy*hy<4e5){lampLight(hx,hy,hz,nx,ny,nz,N3,false);a0+=r*N3[0]*.6;a1+=q*N3[1]*.6;a2+=b*N3[2]*.6;}c++;er+=a0;eg+=a1;eb+=a2;}}
       const k=(y*W+x)*4;out[k]=l2s(er/n);out[k+1]=l2s(eg/n);out[k+2]=l2s(eb/n);out[k+3]=Math.round(255*c/n);}
   },
-  clouds({W,H,out,kind},x0,x1){cloudColumns(W,H,out,kind,x0,x1);},
   /** The apron around the aircraft for the outside views: rgb surface, a = share of the sky seen past our own aircraft. */
   apron({W,H,out,open},y0,y1){
     const {x,z,width,depth}=L.APRON_PATCH,at=(px,py)=>fr(-(x+px*width/W),-(z+py*depth/H));
@@ -873,83 +872,7 @@ function shadeTerrain(a,b,d,light,tl){
   if(h>60&&d<13000&&hash(a/70|0,b/70|0,146)<.006)glow(WARM,.8);
 }
 
-// ------------------------------------------------------------------ clouds: ray-marched once, relit later
-let N3D=null;const NN=64;
-function noise3(){if(N3D)return N3D;N3D=new Float32Array(NN*NN*NN);const pts=(f,s)=>{const m=NN/f;return (x,y,z)=>{const i=Math.floor(x/m),j=Math.floor(y/m),k=Math.floor(z/m);let b=9;for(let c=-1;c<2;c++)for(let q=-1;q<2;q++)for(let p=-1;p<2;p++){const I=((i+p)%f+f)%f,J=((j+q)%f+f)%f,K=((k+c)%f+f)%f,X=(i+p+hash(I+K*31,J,s))*m,Y=(j+q+hash(I,J+K*31,s+1))*m,Z=(k+c+hash(I+K*17,J+K*7,s+2))*m,d=(x-X)**2+(y-Y)**2+(z-Z)**2;if(d<b*m*m)b=d/m/m;}return 1-Math.min(1,Math.sqrt(b));};};
-  const a=pts(4,200),b=pts(8,210),c=pts(16,220);for(let z=0;z<NN;z++)for(let y=0;y<NN;y++)for(let x=0;x<NN;x++)N3D[(z*NN+y)*NN+x]=a(x,y,z)*.6+b(x,y,z)*.28+c(x,y,z)*.12;return N3D;}
-function n3(x,y,z){const T=N3D;x=(x%NN+NN)%NN;y=(y%NN+NN)%NN;z=(z%NN+NN)%NN;const i=x|0,j=y|0,k=z|0,a=x-i,b=y-j,c=z-k,I=(i+1)%NN,J=(j+1)%NN,K=(k+1)%NN,q=(p,r,s)=>T[(s*NN+r)*NN+p];return lerp(lerp(lerp(q(i,j,k),q(I,j,k),a),lerp(q(i,J,k),q(I,J,k),a),b),lerp(lerp(q(i,j,K),q(I,j,K),a),lerp(q(i,J,K),q(I,J,K),a),b),c);}
-const DECK=[{base:1100,top:3300,cover:.40,scale:1/4300,dens:.022},{base:950,top:2000,cover:.63,scale:1/2300,dens:.0075}];
-function density(a,b,z,K){
-  const D=DECK[K],h=(z-D.base)/(D.top-D.base);if(h<=0||h>=1)return 0;
-  const big=fbm(a*D.scale,b*D.scale,4,K?181:171),group=vnoise(a*D.scale*.21,b*D.scale*.21,K?182:172);
-  const c=big+(group-.5)*(K?.22:.40)-(1-D.cover);if(c<=0)return 0;
-  let tall=clamp(c*2.6);
-  if(!K){ // single clouds are domes with towers; a height that simply follows c makes each of them a cone with a peak
-    const q=clamp(c*9),tower=vnoise(a/900,b/900,173)*.65+vnoise(a/330,b/330,174)*.35;
-    tall=Math.sqrt(q*(2-q))*(.2+.35*tower+clamp(c*1.5));
-  }
-  const shape=smooth(0,K?.10:.06,h)*(1-smooth(tall*.72,tall+.06,h));if(shape<=0)return 0;
-  const w=n3(a*.0115,b*.0115,z*.0135),f=n3(a*.043+9,b*.043,z*.05),t=n3(a*.15,b*.15+20,z*.16);
-  const base=clamp(c*4.6)*shape,er=(1-w)*.80+(1-f)*.46+(1-t)*.20-.34,x=(base-er*(1-.35*base))/(1-.5*er);
-  return x>0?Math.min(1,x*3.2)*D.dens:0;
-}
-/**
- * One ray through a cloud layer: out = light of the three sun positions (not divided by the coverage) and what is left of
- * the ray. Long steps through clear air; at a cloud it goes back one of them and on in steps of about a texel, or the
- * outline would show the step length as a comb. start (0..1) shifts the steps, so neighbouring rays do not line up.
- */
-const CLOUD_RAYS=4;
-function cloudRay(th,el,K,start,out){
-  const D=DECK[K],ce=Math.cos(el),dx=Math.cos(th)*ce,dy=Math.sin(th)*ce,dz=Math.sin(el);let T=1;out[0]=out[1]=out[2]=0;out[3]=1;
-  if(el<=.004)return;
-  const Rr=6371000,q=Rr*dz,far=h=>-q+Math.sqrt(q*q+2*Rr*h+h*h),t0=far(D.base),t1=Math.min(far(D.top),t0+26000,95000); // to a spherical shell
-  if(t0<90000){
-    const up=t=>dz*t+t*t*ce*ce/(2*Rr),long=t=>100+t*.004;let t=t0+start*30,empty=9;
-    while(t<t1&&T>.012){
-      const fine=clamp(t*.0024,24,120),px=dx*t,py=dy*t,pz=up(t),d=density(px,py,pz,K);
-      if(d<=0){if(++empty>4)t+=long(t);else t+=fine;continue;}
-      if(empty>4){empty=0;t=Math.max(t0,t-long(t)+fine*start);continue;} // back to the last clear place
-      empty=0;const a=T*(1-Math.exp(-d*fine));
-      // Light from the open sky above: the small folds show also where the sun does not reach.
-      let above=0;for(let j=0,l=40;j<4;j++,l*=2)above+=density(px,py,pz+l,K)*l;const sky=Math.exp(-above*.42);
-      for(let c=0;c<3;c++){
-        const v=KEYS[c];let od=0;for(let j=0,l=45;j<6;j++,l*=1.75)od+=density(px+v[0]*l,py+v[1]*l,pz+v[2]*l,K)*l*.75;
-        const cosT=dx*v[0]+dy*v[1]+dz*v[2],ph=.78+.55*Math.max(0,cosT)**6;
-        out[c]+=a*(K?ph*(Math.exp(-od)*.55+Math.exp(-od*.20)*.36+Math.exp(-od*.05)*.15)+sky*.10
-          :ph*(Math.exp(-od)*.62+Math.exp(-od*.22)*.34+Math.exp(-od*.05)*.12)*(1-.4*Math.exp(-d*160))+sky*.22);
-      }
-      T*=Math.exp(-d*fine);t+=fine;
-    }
-  }
-  if(!K&&T>.02){ // thin high streaks
-    const t=-q+Math.sqrt(q*q+2*Rr*9500+9500*9500),px=dx*t,py=dy*t,w=fbm(px*.00011+py*.00004,py*.00034-px*.00008,5,191),m=smooth(.52,.86,w)*.42*(.5+.5*fbm(px*.0011,py*.0024,3,192))*smooth(.01,.10,el);
-    for(let c=0;c<3;c++)out[c]+=T*m*.95;T*=1-m;}
-  out[3]=T;
-}
-function cloudColumns(W,H,out,K,x0,x1){
-  noise3();const ray=[0,0,0,0],s=[0,0,0,0];
-  for(let x=x0;x<x1;x++)for(let y=0;y<H;y++){
-    s.fill(0);
-    for(let n=0;n<CLOUD_RAYS;n++){ // one ray in each quarter of the texel
-      const u=x+((n&1)+hash(x,y,n*3+301))/2,v=y+((n>>1)+hash(x,y,n*3+302))/2;
-      cloudRay((L.cloudRel(u/W)+58)*RAD,L.cloudElevation(v/H),K,hash(x,y,n*3+303),ray);for(let c=0;c<4;c++)s[c]+=ray[c]/CLOUD_RAYS;
-    }
-    const k=(y*W+x)*4,al=1-s[3],fade=smooth(.004,.03,L.cloudElevation((y+.5)/H));
-    out[k+3]=Math.round(255*al*fade);if(al>.002)for(let c=0;c<3;c++)out[k+c]=Math.round(255*clamp(s[c]/al/1.35));
-  }
-}
-/** High up a texel is several times taller than wide. Each row is softened sideways to the same measure, or streaks get teeth. */
-function evenRows(px,W,H){
-  const row=new Float32Array(W*4),step=(y,d)=>L.cloudElevation((y+.5-d/2)/H)-L.cloudElevation((y+.5+d/2)/H);
-  for(let y=0;y<H;y++){
-    const el=L.cloudElevation((y+.5)/H),wide=Math.min(41,step(y,1)/(2*Math.PI/W*Math.max(.02,Math.cos(el)))),reach=Math.ceil(wide/2-.5);if(wide<=1)continue;
-    for(let x=0;x<W;x++){const a=px[(y*W+x)*4+3];row[x*4+3]=a;for(let c=0;c<3;c++)row[x*4+c]=px[(y*W+x)*4+c]*a;}
-    for(let x=0;x<W;x++){
-      const s=[0,0,0,0];for(let i=-reach;i<=reach;i++){const k=Math.min(1,wide/2+.5-Math.abs(i)),j=((x+i+W)%W)*4;for(let c=0;c<4;c++)s[c]+=row[j+c]*k;}
-      for(let c=0;c<3;c++)px[(y*W+x)*4+c]=s[3]?Math.round(s[c]/s[3]):0;px[(y*W+x)*4+3]=Math.round(s[3]/wide);
-    }
-  }
-}
+// ------------------------------------------------------------------ pictures
 /** Spread colour into empty texels so filtering and block compression have no dark fringe. */
 function dilate(px,W,H,alpha,passes){
   const known=new Uint8Array(W*H);for(let i=0;i<W*H;i++)known[i]=alpha[i*4+3]>6?1:0;
@@ -1067,7 +990,6 @@ if(!isMainThread){
     const W=2048/S,H=2048/S,open={W:256/S,H:256/S,data:RAW(W*H/64)},d=RAW(W*H*4);
     await run("apronOpen",{W:open.W,H:open.H,out:open.data,rays:draft?24:144},open.H,8);await run("apron",{W,H,out:d,open},H,16);await emit("apron",d,W,H,{q:215,alpha:true});
   }
-  if(want("clouds"))for(const kind of [0,1]){const W=4096/S,H=512/S,d=RAW(W*H*4);await run("clouds",{W,H,out:d,kind},W,16);evenRows(d,W,H);dilate(d,W,H,d,14);await emit(kind?"clouds-broken":"clouds-fair",d,W,H,{srgb:false,uastc:true,rdo:2.2,alpha:true});}
   if(want("atlas")){
     await emit("airport-color",ATLAS.day.data,ATLAS.day.w,ATLAS.day.h,{q:225,alpha:true});await emit("airport-night",ATLAS.night.data,ATLAS.night.w,ATLAS.night.h,{q:190});
     await emit("aircraft-color",PATLAS.day.data,PATLAS.day.w,PATLAS.day.h,{q:225,alpha:true});

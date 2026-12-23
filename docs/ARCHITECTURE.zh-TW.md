@@ -43,6 +43,17 @@
 
 `*-logic.mjs`、`controls*.mjs`、`sim.mjs` 不使用 three.js 和 DOM，所以能直接用 Node 測試。依賴方向是「規則 → 控制器表 → 登記表 → 模擬器與介面」，不可反向，否則會形成循環引用。
 
+### 天空
+
+- 雲與天色是事先慢慢算好的，手機只查圖，不在每個像素裡走進雲中。做法：`scripts/sky/` 產生自創的雲層，算出三張灰階圖（透過多少天空、陽光、天光），再依太陽高度算出五張 64×64 的顏色表。同一片雲因此能用在一天裡的不同時刻，顏色與亮度由表決定。
+- 哪個天氣、哪個太陽高度用哪一片雲，只在 `sky-logic.mjs` 的 `cloudsFor` 決定；每一片雲可用的太陽高度與檔案寫在 `public/assets/sky/sky.json`。
+- 場景的光也來自同一份表：霧與遠山的顏色、天光與陽光的色調、玻璃與水面的反射。亮度沿用 `environment-logic.mjs` 原本的計算，讓座艙與地面不必重新調整。
+- 天空的著色器直接輸出最後的顏色，不經過 three.js 的色調映射。其他物件仍用 ACES，所以表裡另有一份換算過的顏色給它們用；改曝光時兩邊要一起看。
+- 先用小圖，再換清晰圖；換天氣或時刻時交叉淡入（使用者選的 3 秒、時間自然經過的 60 秒、減少動態效果時 1.2 秒）。一次最多留兩片雲。
+- 飄動：雲跟著風走，走到一片圖的盡頭之前，換成同一片雲的鏡像。風向與風速在 `CLOUD_WIND`。
+- 離地飛行：雲底以下改用可以重複的雲塊（每塊 25.6 公里），進雲時眼前變白，出雲後從上方看同一片雲。網頁還沒有飛行，目前只有測試會走到這裡。
+- 只畫一個方塊。需要月亮、淡入或雲塊時，才換成對應的著色器；沒有用到的功能不花時間。
+
 ### 真實地面
 
 - 開關只有一個：`environment.mjs` 的 `REAL_GROUND`。設為 `false` 就完全回到舊的全景圖。
@@ -112,6 +123,7 @@
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
 | `sun-lid-logic.mjs` | 只給日光計算看的遮板，補上模型沒有封起來的地方 |
 | `environment-logic.mjs`、`environment.mjs`、`environment-shaders.mjs` | 太陽、天氣等計算；窗外場景；它的著色器 |
+| `sky-logic.mjs`、`sky.mjs`、`sky-shaders.mjs` | 天空：哪個天氣與時刻用哪一片雲、顏色表的混合、風；下載、替換與繪製；它的著色器 |
 | `region-logic.mjs`、`ground-height-logic.mjs` | 經緯度、區域公尺與機場公尺之間的換算，地球曲率；某一點的地面高度，機場內只用公布的標高 |
 | `land-tiles-logic.mjs`、`land-pack-logic.mjs`、`land-code-logic.mjs` | 真實地面：要畫、要抓、可釋放哪些塊；讀取塊檔並拒絕損壞的檔案；高度與類別的壓縮 |
 | `land-surface-logic.mjs`、`land-detail-logic.mjs` | 在背景執行：每塊的網格高度、簡化誤差、坡向與地表比例；近處的樹冠、屋頂、街道與路燈圖樣 |
@@ -304,7 +316,8 @@
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
-| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變機場、市區示意圖或雲；`--only city` 只做市區 |
+| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變機場或市區示意圖；`--only city` 只做市區 |
+| `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |
 | `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效 |
 | `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞 |

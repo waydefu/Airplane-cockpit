@@ -24,6 +24,7 @@
 | public/assets/rcss/ 山形（pano-*，真實地面失敗時才用） | SRTM、GMTED2010、ETOPO1，公有領域，經 Terrain Tiles on AWS 取得。 |
 | public/assets/rcss/ 停放飛機 | FlightGear A320-family，GPL-2.0；航空公司名稱與標誌已移除。 |
 | public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、衛星影像或照片。 |
+| public/assets/sky/ | 本專案自行產生的雲與天空，GPL-2.0-only；`scripts/sky/` 即為完整對應來源。沒有使用照片、衛星影像、天氣資料或別人的程式；大氣計算的方法來自公開文獻，程式自撰。 |
 | public/scenery/taiwan/ 高程，臺北市、新北市、基隆市 | 內政部 2026 年版 20 公尺 DTM（https://data.gov.tw/dataset/178729 ），採政府資料開放授權條款－第1版。條款第三條第二項：衍生物也要照附件「顯名聲明」的格式署名，未署名視為自始未取得授權；署名寫在該目錄 NOTICE.txt、index.json 與網頁的「授權與來源」，三處都不能刪。第四條第二項：與 CC BY 4.0 相容，依 CC BY 4.0 利用即符合本條款；與 GPL-2.0 並存的依據因此和下一列的 CC BY 4.0 相同。條款於 2026-12-23 重新打開核對。原始檔由專案所有人從政府網站下載，沒有放進儲存庫。這不是法律意見。 |
 | public/scenery/taiwan/ 高程，其他地區 | SRTM（空白處含 GMTED2010、ETOPO1），公有領域，經 Terrain Tiles on AWS 取得。實際使用的來源以該目錄 NOTICE.txt 與 index.json 為準。 |
 | public/scenery/taiwan/ 顏色、土地類別、海陸與河道 | ESA WorldCover 2020、2021 的 Sentinel-2 年度合成圖與 2021 v200 土地類別，CC BY 4.0，須署名並註明修改。自由軟體基金會列 CC BY 4.0 與 GPL 相容（2026-12-22 首次查閱；同日第二次與 12-23 都無法開啟，公開前再確認一次）。 |
@@ -85,6 +86,17 @@ GitHub Actions 下載後先以 git hash-object 逐項比對，再提交到功能
 | public/scenery/taiwan/*.land、index.json、NOTICE.txt | 27 個地面塊檔與清單，由 scripts/build-land.mjs 產生。index.json 與 NOTICE.txt 的雜湊在 scripts/verify-assets.sh；各塊檔的 SHA-256 在 index.json，同一支腳本逐一核對。 |
 | public/assets/rcss/city-*.ktx2 | 原本遠山圖裡的市區、樹木與停放飛機，去掉山與地面後另存三張。由 scripts/build-terrain.mjs 產生，GPL-2.0；只用高度資料判斷哪些樓房被山擋住。 |
 | public/assets/rcss/manifest.json、NOTICE.txt | 補上這三張圖。 |
+
+## 2026-12-23 天空，待人工複核
+
+沒有加入新的資料來源或程式套件。
+
+| 檔案 | 內容 |
+| --- | --- |
+| public/assets/sky/* | 六片雲與一層高雲的灰階圖、顏色表、清單 sky.json 與 NOTICE.txt，由 scripts/sky/build.sh 產生。sky.json 與 NOTICE.txt 的雜湊在 scripts/verify-assets.sh；其他檔案的 SHA-256 在 sky.json，同一支腳本逐一核對。 |
+| public/assets/rcss/clouds-fair.ktx2、clouds-broken.ktx2 | 移除，由上列檔案取代。 |
+
+製作時看過幾張天空照片，只用來比較雲的大小、疏密與明暗；照片沒有放進儲存庫，也沒有任何一部分成為素材。
 
 ## 風險與限制
 

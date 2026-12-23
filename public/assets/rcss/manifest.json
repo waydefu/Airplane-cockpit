@@ -76,20 +76,6 @@
    "bytes": 37913,
    "gpuBytes": 349712
   },
-  "clouds-fair": {
-   "width": 4096,
-   "height": 512,
-   "format": "UASTC",
-   "bytes": 1005192,
-   "gpuBytes": 2796304
-  },
-  "clouds-broken": {
-   "width": 4096,
-   "height": 512,
-   "format": "UASTC",
-   "bytes": 1075601,
-   "gpuBytes": 2796304
-  },
   "airport-color": {
    "width": 2048,
    "height": 1152,
@@ -157,8 +143,6 @@
   "city-color.ktx2": 261440,
   "city-light.ktx2": 322830,
   "city-night.ktx2": 248885,
-  "clouds-broken.ktx2": 1075601,
-  "clouds-fair.ktx2": 1005192,
   "ground-color.ktx2": 1936835,
   "ground-light.ktx2": 1234364,
   "ground-night.ktx2": 68545,
@@ -177,8 +161,6 @@
   "city-color.ktx2": "2f8ba97fc8abf1a9db4702a19764566424480e388b3c8c7892d3ee4b2b8d6b56",
   "city-light.ktx2": "7cdaed9e3a8cea500f731fdfe4a0008b1cb40d1f567bf7e19fea7b7c4b93fae6",
   "city-night.ktx2": "99634d8eadd04fd79b751c60bd5515a49606685d10e6749e77db99f18c14ac9d",
-  "clouds-broken.ktx2": "3fb50096ca5e933ce6b11f4ee5adef5db341f567978a29362750d5ca0907c0f7",
-  "clouds-fair.ktx2": "d470cd4139e5faec52c07aaacc39f94f028bf9e02d3be1f89474dad336dab2f6",
   "ground-color.ktx2": "cbdbdad3031b0f145eccbcbb54b0377f5b2c11630c8c95c3ac5087dd10051451",
   "ground-light.ktx2": "94f74471db911d55e611a1651ff6faa1854b003bcfe990ae13769c68be517908",
   "ground-night.ktx2": "d39e4506fe8f88fc9962693429d035bb9db79b2b4334fb5aed4ca6c4fdf6846b",
@@ -187,6 +169,6 @@
   "pano-light.ktx2": "1c841e63aa425fb996f7d5421a66677a70c3a369198e98c113927597eddf75f7",
   "pano-night.ktx2": "a2f38c827238ef8b20b9ec19394064e55d7a038a595bd19c71dbda655472c579"
  },
- "downloadBytes": 11111526,
- "textureBytes": 63967248
+ "downloadBytes": 9030733,
+ "textureBytes": 58374640
 }

@@ -5,7 +5,7 @@ import {startServer} from "./net-server.mjs";
 import fs from "node:fs";
 import {PARTS} from "../src/code.mjs";
 import {stateOf} from "./browser-kit.mjs";
-const ASSET=/\.(glb|bin|ktx2|gz|land)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$/;
+const ASSET=/\.(glb|bin|ktx2|gz|land|avif|webp|sky)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$|assets\/sky\//;
 const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 const text=(page,id)=>page.locator("#"+id).textContent();
 const hidden=(page,id)=>page.waitForFunction(id=>document.getElementById(id).hidden,id,{timeout:90000,polling:200});
@@ -13,12 +13,14 @@ const reach=(page,...wanted)=>page.waitForFunction(w=>w.includes(document.queryS
 const read=name=>JSON.parse(fs.readFileSync(new URL("../public/assets/"+name,import.meta.url)));
 /** Bytes of everything that comes without being asked for: all but the outside views, the pictures that replace the real ground when it fails, and the ground itself (groundBytes). */
 const CONTENT=(()=>{const {files}=read("rcss/manifest.json"),size=name=>fs.statSync(new URL("../public/assets/a320/"+name,import.meta.url)).size;
-  return size("cockpit.opt.glb")+size("cockpit.surface.bin.gz")+size("surface-detail.bin.gz")+Object.entries(files).filter(([name])=>!/^(apron|pano-|clouds-(broken|overcast))/.test(name)).reduce((sum,[,bytes])=>sum+bytes,0);})();
+  return size("cockpit.opt.glb")+size("cockpit.surface.bin.gz")+size("surface-detail.bin.gz")+Object.entries(files).filter(([name])=>!/^(apron|pano-)/.test(name)).reduce((sum,[,bytes])=>sum+bytes,0);})();
 const ONLY_OUTSIDE={test:path=>/assets\/(aircraft|ground)\/|apron/.test(path)||PARTS.outside.some(name=>path==="src/"+name)};
 /** Modules of the page itself: the browser fetches them before any program runs; index.html tells when one is missing. */
 const ownModule=path=>/src\/[a-z-]+\.mjs$/.test(path)&&!Object.values(PARTS).flat().includes(path.split("/").pop());
 /** Files of the real ground that were asked for; which ones depends on where the eye is. */
 const groundBytes=server=>[...new Set(server.log.map(e=>e.path).filter(path=>path.endsWith(".land")))].reduce((sum,path)=>sum+fs.statSync(new URL("../"+path,import.meta.url)).size,0);
+/** The same for the sky: which files depends on hour and weather. */
+const skyBytes=server=>[...new Set(server.log.map(e=>e.path).filter(path=>/assets\/sky\/.*\.(avif|webp|sky)$/.test(path)))].reduce((sum,path)=>sum+fs.statSync(new URL("../"+path,import.meta.url)).size,0);
 const loaded=server=>server.log.filter(e=>ASSET.test(e.path)).reduce((sum,e)=>sum+e.sent,0);
 
 export function networkParts(browser){
@@ -110,14 +112,14 @@ export function networkParts(browser){
     "network:weather":()=>visit({},async(page,server)=>{
       const weather=id=>page.evaluate(id=>document.querySelector(`[data-weather=${id}]`).click(),id),asked=re=>server.log.some(e=>re.test(e.path));
       await limit(page,900e3,70);await enter(page,server);await reach(page,"ready");
-      const clouds=()=>page.waitForFunction(()=>[...document.querySelectorAll("#partsList div")].some(d=>d.firstChild.textContent==="雲"&&/^正常/.test(d.lastChild.textContent)),null,{timeout:60000,polling:100});
-      await page.locator("[data-sheet=settings]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/clouds-broken/));
+      const clouds=()=>page.waitForFunction(()=>[...document.querySelectorAll("#partsList div")].some(d=>d.firstChild.textContent==="天空與雲"&&/^正常/.test(d.lastChild.textContent)),null,{timeout:60000,polling:100});
+      await page.locator("[data-sheet=settings]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/sky\/closed-t/));
       await weather("clear");await page.waitForTimeout(300);await clouds();await page.locator("#sheetClose").tap();await limit(page,0);
       await settled(page);assert.doesNotMatch(await text(page,"netText"),failed);await expectComplete(page);
       // Failed clouds are forgotten as soon as nobody wants them any more.
-      server.fault=({path})=>/clouds-broken/.test(path)?404:null;await page.evaluate(async()=>{for(const k of await caches.keys())if(/clouds-broken/.test(k))await caches.delete(k);});
+      server.fault=({path})=>/sky\/closed/.test(path)?404:null;await page.evaluate(async()=>{for(const k of await caches.keys())if(/sky\/closed/.test(k))await caches.delete(k);});
       await page.reload();await page.locator("#enterButton").tap();await reach(page,"ready");await expectComplete(page);
-      await weather("cloudy");await page.locator("#netButton").waitFor({state:"visible",timeout:20000});assert.match(await text(page,"netText"),/沒有載入成功：雲/);
+      await weather("cloudy");await page.locator("#netButton").waitFor({state:"visible",timeout:20000});assert.match(await text(page,"netText"),/沒有載入成功：天空與雲/);
       await weather("clear");await hidden(page,"netStatus");
     }),
     // Files that never come: the cockpit opens, says what is missing and why, and the button brings it.
@@ -203,7 +205,7 @@ export function networkParts(browser){
       server.fault=()=>null;await page.locator("#netButton").tap();
       await page.waitForFunction(()=>document.querySelector("#netStatus").hidden||/^清晰圖片/.test(document.querySelector("#netText").textContent),null,{timeout:60000,polling:200});const outside=seconds();
       await expectComplete(page);console.log("cockpit",open.toFixed(1),"s, outside",outside.toFixed(1),"s, everything",seconds().toFixed(1),"s");
-      const total=loaded(server),content=CONTENT+groundBytes(server);assert.ok(total<content+200e3,"nothing is fetched twice: "+total+" of "+content);
+      const total=loaded(server),content=CONTENT+groundBytes(server)+skyBytes(server);assert.ok(total<content+200e3,"nothing is fetched twice: "+total+" of "+content);
       assert.ok(!server.log.some(e=>/pano-/.test(e.path)),"the pictures of the horizon are only for when the ground fails");
       // A reload finds everything in the browser store.
       await limit(page,0);

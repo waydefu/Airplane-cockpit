@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Which sky belongs to a weather and a height of the sun, how its colours are read and blended, how the clouds move and when
+// one set of pictures gives way to the next. No "three", so that node can test it. Lengths km, angles degrees.
+// The weather is made up; the height and bearing of the sun come from outside.
+
+export const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x;
+export const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+
+/** Ground fog is a layer of its own, seen from above like a closed one. Underside and top, km above the airport. */
+export const FOG_SLAB=Object.freeze([.02,.30]);
+/** Heights of the sun between which a kind of cloud is shown. */
+export const EVENING=2.6,BLUE_HOUR=-2.8,NIGHT=-9;
+/** Weather and sun are two separate choices: every weather has a sky for every hour. */
+export function cloudsFor(weather,elevation){
+  if(weather==="clear")return elevation>=EVENING?"fair":elevation>=BLUE_HOUR?"layers":"streaks";
+  if(weather==="broken")return elevation>=EVENING?"broken":"burning";
+  return "closed";
+}
+/** Which picture of the sunlight fits: {field, light}. fields: those of the list of files. */
+export function skyFor(weather,elevation,fields){
+  const field=cloudsFor(weather,elevation),lights=Object.keys(fields[field].light),{split}=fields[field];
+  return {field,light:lights.length>1?(elevation>=split?"high":"side"):lights[0]};
+}
+
+/**
+ * What is shown for weather, sun and height of the eye (km): {field, light, mood, bare, near}.
+ * bare: the low clouds cannot be seen as forms, so their pictures are not needed. near: the layer for looks from above and
+ * from inside. above: whether the eye was above the layer before, so that a level flight along its top does not flicker.
+ */
+export function skyState(weather,elevation,eye,fields,above=false){
+  const low=skyFor(weather,elevation,fields),slab=fields[low.field].slab,over=eye>slab[1]-(above?.1:0);
+  const near={field:low.field,slab,sheet:weather==="fog"&&eye<slab[0]+.1?FOG_SLAB:slab};
+  // Over a closed layer the sky is the one of a clear day. Its own clouds lie below and are seen from above.
+  if(low.field==="closed"&&over)return {...skyFor("clear",elevation,fields),mood:"clear",bare:true,above:true,near};
+  const inFog=weather==="fog"&&eye<FOG_SLAB[1];
+  return {...low,mood:weather==="fog"&&!inFog?"cloudy":weather,bare:inFog,above:over,near};
+}
+export const sameSky=(a,b)=>!!a&&!!b&&a.field===b.field&&a.light===b.light&&a.mood===b.mood&&a.bare===b.bare;
+
+/** What the weather does to the colours of the closed layer. */
+export const MOOD=Object.freeze({
+  clear:Object.freeze({light:1,forms:1,grey:0}),broken:Object.freeze({light:1,forms:1,grey:0}),cloudy:Object.freeze({light:1,forms:1,grey:0}),
+  rain:Object.freeze({light:.60,forms:.85,grey:.45}),
+  fog:Object.freeze({light:.92,forms:0,grey:.55}) // no form from the ground
+});
+
+// ---- colours: files FIELD+HEIGHT.sky, one for each of some heights of the sun
+export const TABLE=Object.freeze({size:64,tables:5,air:32});
+const COUNT=TABLE.tables*TABLE.size*TABLE.size*3,AIR=TABLE.air*TABLE.air*3;
+export function fromHalf(h){const e=h>>10&31,m=h&1023,s=h&0x8000?-1:1;return e===0?s*m*2**-24:e===31?s*Infinity:s*(1+m/1024)*2**(e-15);}
+let halves=null;
+const halfTable=()=>{if(!halves){halves=new Float32Array(65536);for(let i=0;i<65536;i++)halves[i]=fromHalf(i);}return halves;};
+/** The unpacked bytes of a file: {colours, air}. They are half floats as steps from neighbour to neighbour, high bytes first. */
+export function readColours(bytes){
+  if(bytes.length!==2*(COUNT+AIR))throw new Error("天空顏色表格式不符");
+  const table=halfTable(),part=(from,n,planes,w)=>{
+    const out=new Float32Array(n),v=new Uint16Array(n),per=w*w;
+    for(let i=0;i<n;i++)v[i]=bytes[from+i]<<8|bytes[from+n+i];
+    for(let p=0;p<planes*3;p++)for(let y=0;y<w;y++)for(let x=0;x<w;x++){const i=p*per+y*w+x;v[i]+=x?v[i-1]:y?v[i-w]:0;} // wraps at 65536 like the steps
+    for(let p=0;p<planes;p++)for(let c=0;c<3;c++)for(let i=0;i<per;i++)out[(p*per+i)*3+c]=table[v[(p*3+c)*per+i]];
+    return out;
+  };
+  return {colours:part(0,COUNT,TABLE.tables,TABLE.size),air:part(2*COUNT,AIR,1,TABLE.air)};
+}
+/** The two entries of `nodes` (sorted by el) around a height of the sun: {a, b, t}; ready(node) false: as if it were not there. */
+export function nodesAround(nodes,elevation,ready=()=>true){
+  const have=nodes.filter(ready);if(!have.length)return null;
+  let b=have.findIndex(n=>n.el>=elevation);if(b<0)b=have.length-1;
+  const a=b&&have[b].el>elevation?b-1:b,span=have[b].el-have[a].el;
+  return {a:have[a],b:have[b],t:span?clamp((elevation-have[a].el)/span):0};
+}
+const mix=(p,q,t)=>Array.isArray(p)?p.map((x,i)=>x+(q[i]-x)*t):p+(q-p)*t;
+/** How the picture is developed and how much light the scene gets between two nodes. */
+export const developBetween=({a,b,t})=>Object.fromEntries(["gamma","keep","film","disc","ambient","sun"].map(k=>[k,mix(a[k],b[k],t)]));
+
+const luma=(d,i)=>d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722;
+/**
+ * Colours for the graphics card: RGBA rows, each table with its edge rows doubled. pairs: {a, b, t} with .data of readColours().
+ * mood: see MOOD. thicker: how much of the layer the eye cannot see as forms.
+ */
+export function paintColours({a,b,t},mood,out=new Float32Array(TABLE.size*(TABLE.size+2)*TABLE.tables*4)){
+  const S=TABLE.size,p=a.data.colours,q=b.data.colours,{light,forms,grey}=mood;let mean=null;
+  if(forms<1){ // the average cloud, for weather without forms
+    mean=[0,0,0];let n=0;for(let y=8;y<40;y+=4)for(let x=0;x<S;x+=4){for(let c=0;c<3;c++){const g=k=>{const i=((k*S+y)*S+x)*3+c;return p[i]+(q[i]-p[i])*t;};mean[c]+=g(1)+g(2)*.72+g(3)*.6;}n++;}
+    mean=mean.map(x=>x/n);
+  }
+  for(let k=0;k<TABLE.tables;k++)for(let r=0;r<S+2;r++){
+    const y=clamp(r-1,0,S-1);
+    for(let x=0;x<S;x++){
+      const i=((k*S+y)*S+x)*3,o=((k*(S+2)+r)*S+x)*4;
+      for(let c=0;c<3;c++)out[o+c]=p[i+c]+(q[i+c]-p[i+c])*t;
+      if(mean){ // k 0, 1, 4 carry the even light, 2 and 3 (sun and sky in the forms) go
+        const even=k===2||k===3?0:.88+.20*(y/S);for(let c=0;c<3;c++)out[o+c]=out[o+c]*forms+mean[c]*even*(1-forms);
+      }
+      if(grey){const l=luma(out,o);for(let c=0;c<3;c++)out[o+c]+=(l-out[o+c])*grey;}
+      if(light!==1)for(let c=0;c<3;c++)out[o+c]*=light;
+      out[o+3]=1;
+    }
+  }
+  return out;
+}
+/** The light of the air in all directions for the rest of the scenery: size x size, RGBA, laid out as skyAt() reads it. */
+export function paintAir({a,b,t},mood,size,out=new Float32Array(size*size*4)){
+  const N=TABLE.air,p=a.data.air,q=b.data.air,at=(x,y,c)=>{const i=(y*N+x)*3+c;return p[i]+(q[i]-p[i])*t;};let mean=null;
+  if(mood.forms<1){mean=[0,0,0];for(let y=2;y<24;y+=3)for(let x=0;x<N;x+=4)for(let c=0;c<3;c++)mean[c]+=at(x,y,c)/64;}
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const u=i/(size-1)*(N-1),v=j/(size-1)*(N-1),x=Math.min(u|0,N-2),y=Math.min(v|0,N-2),f=u-x,g=v-y,o=(j*size+i)*4;
+    for(let c=0;c<3;c++)out[o+c]=(at(x,y,c)*(1-f)+at(x+1,y,c)*f)*(1-g)+(at(x,y+1,c)*(1-f)+at(x+1,y+1,c)*f)*g;
+    if(mean)for(let c=0;c<3;c++)out[o+c]=out[o+c]*mood.forms+mean[c]*(1-mood.forms);
+    if(mood.grey){const l=luma(out,o);for(let c=0;c<3;c++)out[o+c]+=(l-out[o+c])*mood.grey;}
+    for(let c=0;c<3;c++)out[o+c]*=mood.light;
+    out[o+3]=1;
+  }
+  return out;
+}
+
+// ---- movement
+/** The wind of the scene (090 degrees, as the radio reports it), as fast as it may be at the height of the clouds. 示意. */
+export const CLOUD_WIND=Object.freeze({from:90,low:.007,high:.011}); // km/s
+/** So far may a picture be moved from where it was made, as a share of the height of its layer; beyond, clouds overhead are drawn out. */
+export const REACH=.42;
+/** Seconds: change of the clouds in the course of time; after a choice of the user; without motion. */
+export const CHANGE=Object.freeze({slow:60,asked:3,plain:1.2});
+/** East and north of the way of the clouds in `seconds`, km. */
+export function windWay(seconds,speed){const a=(CLOUD_WIND.from+180)*Math.PI/180;return [Math.sin(a)*speed*seconds,Math.cos(a)*speed*seconds];}
+/** Ground directions of a picture, as the shader has them: v along `turn`, and to its side. */
+export const inPicture=([x,z],[tx,tz],side)=>[x*tx+z*tz,(-x*tz+z*tx)*side];
+/** Way from the place a picture was made for, seen in it: what the clouds moved less what the eye moved (both km, world x and z). */
+export function movedIn(cloud,eye,turn,side){return inPicture([cloud[0]-eye[0],cloud[1]-eye[1]],turn,side);}
+/** Pieces of the layer repeat, so a long way can be cut back without anything to be seen. */
+export const cutBack=(way,size)=>way-size*Math.round(way/size);
+
+/** The high cloud has only its one picture: it comes along with the aircraft before it would be drawn out. */
+export const held=(way,reach)=>{const d=Math.hypot(...way),k=d>1e-6?reach*Math.tanh(d/reach)/d:1;return way.map(x=>x*k);};
+/** Degrees by which the sun may leave the middle of the picture before the clouds are lit wrongly. A high sun may go farther. */
+export const turnAllowed=elevation=>20/Math.max(.25,Math.cos(elevation*Math.PI/180));
+
+// ---- in and above the clouds. slab: underside and top of the layer, km above the airport
+/** open: how far the layer overhead has gone; top: the layer seen from above; inside: cloud right around the eye. */
+export function nearLayer(eye,[base,top]){
+  return {open:smooth(base-.02,top-.02,eye),top:smooth(top-.06,top+.16,eye),inside:smooth(base-.12,base+.05,eye)*(1-smooth(top,top+.18,eye))};
+}
+/** Flying: the picture made for one place is no longer enough, and pieces of the layer take over. */
+export const flies=(eye,speed)=>eye>.12||speed>.045;
+/** How far the pieces have taken over, for a way of so many km from where the picture was made. */
+export const tiledFor=(eye,way,deck)=>Math.max(smooth(.25,REACH,way/deck),smooth(.35,.7,eye/deck));
+/** 0 below and 1 above the weather: how far rain, fog and lack of sunlight are left behind. */
+export const leftBehind=(eye,weather,[base,top])=>weather==="fog"?smooth(.10,FOG_SLAB[1]+.05,eye):smooth(base,top,eye);
+/** Metres one can see. */
+export const clearAbove=(visibility,behind)=>visibility*Math.exp(Math.log(Math.max(1,38000/visibility))*behind);
+
+/** Local time at which the sun passes a height, by halving; sunAt(hours) gives its elevation. evening: on the way down. */
+export function hourOfSun(sunAt,elevation,evening){
+  let a=evening?12:0,b=evening?24:12;
+  for(let i=0;i<40;i++){const m=(a+b)/2;if((sunAt(m)>elevation)===evening)a=m;else b=m;}
+  return (a+b)/2;
+}
