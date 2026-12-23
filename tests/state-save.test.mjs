@@ -19,7 +19,7 @@ const save = (state, more) => store(packSave({state, guideDone: false, seat: "ca
 const reopen = state => openSave(save(state), VIEWS);
 /** The state without what is deliberately not kept. */
 const parts = s => {
-  const {sweep, last, ...kept} = structuredClone(s);
+  const {sweep, last, airframe, ...kept} = structuredClone(s);
   for (const stay of Object.values(kept.ground.services)) stay.wait = "";
   return kept;
 };
@@ -182,7 +182,7 @@ test("parts that contradict each other are dropped together", () => {
   const engine = save(fly(16)); engine.state.engineMasters[1] = false; // burning with ENG MASTER off
   const one = openSave(engine, VIEWS);
   assert.deepEqual(one.dropped, [".engines.1"]); assert.equal(one.state.engines[1].phase, "off"); assert.equal(one.state.engines[1].n2, 0);
-  const apu = save(fly(11)); apu.state.apuMaster = false;
+  const apu = save(fly(11)); apu.state.apu.master = false;
   assert.deepEqual(openSave(apu, VIEWS).dropped, [".apu"]); assert.equal(openSave(apu, VIEWS).state.apuAvailable, false);
   // Without the crew's cable the button cannot stay ON, and the APU cannot run without any power.
   const cable = save(fly(5)); delete cable.state.ground.services.power;
@@ -192,7 +192,7 @@ test("parts that contradict each other are dropped together", () => {
 });
 test("what was running goes on from where it was", () => {
   const cases = {
-    "APU start": [s => s.apuStarting && s.apuSeconds > 3, s => s.apuAvailable, 9],
+    "APU start": [s => s.apuStarting && s.apuSeconds > 3, s => s.apuAvailable, 66],
     "engine start": [s => s.engines[1].phase === "lit" && s.engines[1].n2 > 40, s => s.engines[1].phase === "idle", 60],
     "crew at work": [s => s.ground.services.clearance?.phase === "arriving", s => s.ground.startClearance, 40]
   };
@@ -231,10 +231,10 @@ test("a cold aircraft is nothing to go on with", () => {
 });
 test("procedures end; idling engines, a dry crank and waiting vehicles are none", () => {
   const s = fly(30);
-  // The guide is done long before the alignment.
-  assert.deepEqual(runningProcedures(s).map(({id, text}) => [id, text]).slice(0, 2), [["apu", "APU 停轉中"], ["inertial", "慣性系統校準中"]]);
-  assert.ok(runningProcedures(s).every(({left, share}) => (left === null || left > 0) && (share === null || share >= 0 && share < 1)));
-  pass(s, 290);
+  // The guide is done long before the alignment and the APU, which cools down for two minutes and runs down for 50 s.
+  assert.deepEqual(runningProcedures(s).map(({id, text}) => [id, text]).slice(0, 2), [["apu", "APU 冷卻運轉中"], ["inertial", "慣性系統校準中"]]);
+  assert.ok(runningProcedures(s).every(({left, share}) => left === null || left > 0 && share >= 0 && share < 1));
+  pass(s, 175);
   assert.ok(needsTick(s), "engines warm up"); assert.deepEqual(runningProcedures(s), []);
   const crank = dryCrank(); assert.deepEqual(runningProcedures(crank), []); assert.ok(needsTick(crank));
   assert.equal(whatText(crank, null), "外部電源供電、2 號引擎由起動機帶動、不點火");

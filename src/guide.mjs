@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Pure UI logic: the next step of the simplified ground demo, clock texts and the frame-rate verdict.
 import {generatorOnline, hasAc} from "./electrical-logic.mjs";
-import {APU_START_SECONDS, apuSpoolingDown, apuStartPercent} from "./apu-logic.mjs";
+import {apuStartPercent, apuTooFast} from "./apu-logic.mjs";
 import {START_ORDER, engineRunning, engineStarting, faultText, starterRefusal} from "./engine-logic.mjs";
 import {serviceStatus} from "./ground-panel-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
 import {controlById} from "./controls.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {pumpsOff} from "./fuel-logic.mjs";
-import {IR_NAV, countdown, irSecondsLeft} from "./inertial-logic.mjs";
+import {IR_NAV, irSecondsLeft} from "./inertial-logic.mjs";
 import {START_CHECKS, openStartCheck} from "./start-checks-logic.mjs";
+import {countdown} from "./timing-logic.mjs";
 // Button texts come from the control registry.
 export {legend, stateText} from "./controls.mjs";
 
@@ -73,11 +74,11 @@ export const STEPS = Object.freeze([
     short: "IR 3 → NAV", why: "第三組是備援。", done: s => s.ir[2] === IR_NAV},
   {id: "APUMasterBtn", text: "打開 APU 主開關",
     short: "APU 主開關", why: "APU 是機尾的小渦輪，能供電也能供氣。", done: until(s => s.apuMaster)},
-  {id: "APUStartBtn", text: "啟動 APU，約需 8 秒",
-    short: "啟動 APU", why: "啟動引擎要用它的壓縮空氣。", share: s => apuSpoolingDown(s) ? 1 - s.apuN / 100 : null,
-    done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuSpoolingDown(s) ? "APU 停轉中，停妥後才能再啟動" : ""},
+  {id: "APUStartBtn", text: "啟動 APU，約需 1 分鐘",
+    short: "啟動 APU", why: "啟動引擎要用它的壓縮空氣。", share: s => apuTooFast(s) ? 1 - s.apuN / 100 : null,
+    done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuTooFast(s) ? "APU 停轉中，轉慢之後才能再啟動" : ""},
   {id: "APUBleedBtn", text: "接通 APU 引氣，提供啟動引擎的壓縮空氣",
-    short: "APU 引氣", why: "起動機靠這股空氣轉動引擎。", share: s => s.apuStarting ? s.apuSeconds / APU_START_SECONDS : null,
+    short: "APU 引氣", why: "起動機靠這股空氣轉動引擎。", share: s => s.apuStarting ? apuStartPercent(s) / 100 : null,
     done: until(s => s.apuBleed), wait: s => s.apuAvailable ? "" : "APU 啟動中，" + apuStartPercent(s) + "%"},
   {id: PUMP_BUTTONS[0], text: "打開六個燃油泵",
     short: "六個燃油泵", why: "燃油泵把油從油箱送往引擎。", done: until(s => !pumpsOff(s).length),

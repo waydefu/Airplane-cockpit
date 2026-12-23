@@ -3,7 +3,7 @@
 // about a saved flight. Pure rules. An engine at idle, a dry crank, which goes on until somebody ends it, or a
 // vehicle that only waits for the user is not a procedure. Neither is the standby instrument finding the horizon: it takes
 // 90 seconds and nobody waits for it.
-import {APU_START_SECONDS, apuSpoolingDown} from "./apu-logic.mjs";
+import {apuProcesses} from "./apu-cycle-logic.mjs";
 import {cargoPumpNeeded, doorsChanging} from "./doors-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {engineStarting} from "./engine-logic.mjs";
@@ -22,6 +22,7 @@ const working = (s, service, stay) => !!stay && !settled(service, stay) && (stay
 /** The starter turns the engine without fuel and ignition. */
 export const dryCranking = (s, i) => s.engines[i].phase === "motoring" && !s.engines[i].fuelArmed;
 
+const APU_TEXT = {start: "APU 啟動中", cooldown: "APU 冷卻運轉中", spoolDown: "APU 停轉中"};
 /** The unit that takes longest: [seconds left, share done], or null when none is aligning. */
 function alignment(s) {
   const unit = s.inertial.reduce((longest, next) => inertialLeft(next) > inertialLeft(longest) ? next : longest), left = inertialLeft(unit);
@@ -38,8 +39,7 @@ export function runningProcedures(s) {
     if (engineStarting(s, i) && !dryCranking(s, i)) add("engine" + (i + 1), i + 1 + " 號引擎啟動中");
     else if (s.engines[i].phase === "stopping") add("engine" + (i + 1), i + 1 + " 號引擎停轉中");
   }
-  if (s.apuStarting) add("apu", "APU 啟動中", APU_START_SECONDS - s.apuSeconds, s.apuSeconds / APU_START_SECONDS);
-  else if (apuSpoolingDown(s)) add("apu", "APU 停轉中", null, 1 - s.apuN / 100);
+  for (const {id, remaining, share} of apuProcesses(s.apu)) if (APU_TEXT[id]) add("apu", APU_TEXT[id], remaining, share);
   const aligning = alignment(s);
   if (aligning) add("inertial", "慣性系統校準中", ...aligning);
   for (const service of SERVICES) {

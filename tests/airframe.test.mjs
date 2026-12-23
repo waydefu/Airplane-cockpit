@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {FOOT,KNOT} from "../src/air-logic.mjs";
-import {writeAirframe} from "../src/airframe-logic.mjs";
+import {parkedAirframe,writeAirframe} from "../src/airframe-logic.mjs";
 import {flightData,flightModes} from "../src/flight-data-logic.mjs";
 import {initialMotion,stopTakeoff} from "../src/motion-logic.mjs";
 import {initialState} from "../src/sim.mjs";
@@ -11,7 +11,7 @@ import {takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
 import {rolling,until} from "./motion-kit.mjs";
 
 const DEGREE=Math.PI/180,near=(a,b,most,what)=>assert.ok(Math.abs(a-b)<=most,what+": "+a+" is not "+b);
-const parkedParts=()=>({gear:[1,1,1],compression:[1,1,1],wheelSpeed:[0,0,0],noseWheel:0,stabiliser:0,elevator:[0,0],aileron:[0,0],rudder:0,reverser:[0,0]});
+const parkedParts=parkedAirframe;
 /** A state with this motion and both engines running, or those of `engines`. */
 function state(motion,engines=[true,true]){
   const s={...initialState(),motion:{...initialMotion(),...motion}};
