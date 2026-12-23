@@ -3,8 +3,8 @@
 // Pages are laid out on a 512 x 512 grid. No three.js, no DOM: testable in node.
 // The one table of colours for everything that is shown on glass. They are calmer than pure screen colours, as on photographs
 // of the real units; each has one meaning. materials.mjs adds what the glass and the time of day do to them.
-export const COLORS=Object.freeze({bg:"#0c0f11",off:"#07090a",well:"#050708",white:"#dce0de",green:"#5ad272",cyan:"#66c6de",amber:"#e8a03c",
-red:"#e8543f",yellow:"#e8d65a",magenta:"#d77bdb",sky:"#2f74a0",ground:"#74492a",grey:"#434a51",dim:"#98a1a6",
+export const COLORS=Object.freeze({bg:"#0c0f11",off:"#07090a",well:"#050708",white:"#e4e8e6",green:"#5ad272",cyan:"#66c6de",amber:"#e8a03c",
+red:"#ec6250",yellow:"#e8d65a",magenta:"#d77bdb",sky:"#2b6a93",ground:"#70462a",grey:"#434a51",dim:"#98a1a6",
 scale:"#c3c9cb",frame:"#6a7279",plate:"#30363b",needle:"#8fe6a0",segment:"#e0ab4a",clock:"#d9d5c6"});
 /** Widths on the 512 grid. From frame over scale and letters to needle: the more it matters, the stronger. */
 export const LINES=Object.freeze({tick:1.5,frame:1.7,scale:1.9,symbol:2.4,arc:2.6,reference:3.6,needle:4});
@@ -23,10 +23,20 @@ R:"06 00 30 41 42 33 03|23 46",S:"41 30 10 01 02 13 33 44 45 36 16 05",T:"00 40|
 W:"00 16 22 36 40",X:"00 46|40 06",Y:"00 23 40|23 26",Z:"00 40 06 46",
 "-":"03 43","+":"03 43|21 25","/":"06 40",".":"26 26",":":"22 22|25 25","<":"30 03 36",">":"10 43 16","(":"30 21 25 36",")":"10 21 25 16",
 "%":"06 40|00 10 11 01 00|35 45 46 36 35","°":"10 20 31 22 12 01 10","=":"02 42|04 44","·":"23 23"};
-const shade=(hex,k)=>"#"+[1,3,5].map(i=>Math.min(255,Math.round(parseInt(hex.slice(i,i+2),16)*k)).toString(16).padStart(2,"0")).join("");
+const shades=new Map(),shade=(hex,k)=>{
+  const key=hex+k;let s=shades.get(key);
+  if(!s)shades.set(key,s="#"+[1,3,5].map(i=>Math.min(255,Math.round(parseInt(hex.slice(i,i+2),16)*k)).toString(16).padStart(2,"0")).join(""));
+  return s;
+};
 const strokes=new Map(Object.entries(GLYPHS).map(([k,v])=>[k,v.split("|").map(l=>l.split(" ").map(p=>[+p[0],+p[1]]))]));
 export const canWrite=text=>[...text].every(ch=>ch===" "||strokes.has(ch));
 const ADVANCE=5.9;
+/** Seven segments in a figure 10 wide and 20 high: a top, b and c right, d bottom, e and f left, g middle. */
+export const SEGMENTS=Object.freeze({0:"abcdef",1:"bc",2:"abdeg",3:"abcdg",4:"bcfg",5:"acdfg",6:"acdefg",7:"abc",8:"abcdefg",9:"abcdfg"});
+const SEGMENT_STEP=14,HALF=.95,NIB=.35,BARS=Object.fromEntries(Object.entries({a:[1,1,9,1],b:[9,1,9,10],c:[9,10,9,19],d:[1,19,9,19],e:[1,10,1,19],f:[1,1,1,10],g:[1,10,9,10]}).map(([name,[x0,y0,x1,y1]])=>{
+  const flat=y0===y1,point=(along,across)=>flat?[along,y0+across]:[x0+across,along],from=(flat?x0:y0)+NIB,to=(flat?x1:y1)-NIB;
+  return [name,[point(from,0),point(from+HALF,-HALF),point(to-HALF,-HALF),point(to,0),point(to-HALF,HALF),point(from+HALF,HALF)]];
+}));
 export function textWidth(text,size){
   if(!text.length)return 0;
   const small=Math.max(0,text.length-1-decimalAt(text));
@@ -39,8 +49,15 @@ export function createPen(c,trace){
     for(let i=0;i<pts.length;i+=2)i?c.lineTo(pts[i],pts[i+1]):c.moveTo(pts[i],pts[i+1]);
     c.stroke();
   };
+  /** Many separate marks [x1,y1,x2,y2] of one kind, drawn in one go. */
+  const marks=(color,width,list)=>{
+    if(!list.length)return;
+    c.strokeStyle=color;c.lineWidth=width;c.beginPath();
+    for(const [x1,y1,x2,y2] of list){c.moveTo(x1,y1);c.lineTo(x2,y2);}
+    c.stroke();
+  };
   // y is the vertical centre of the capitals; align 0 left, .5 centre, 1 right.
-  const text=(value,x,y,size,color,align=0,weight=color===COLORS.red?.17:.155)=>{ // red is the darkest colour, so it is the boldest
+  const text=(value,x,y,size,color,align=0,weight=color===COLORS.red?.175:.165)=>{ // red is the darkest colour, so it is the boldest
     value=String(value);trace?.push({text:value,color});
     const point=decimalAt(value),foot=y+size/2,cap=c.lineCap;
     let k=size/6,x0=x-textWidth(value,size)*align;
@@ -56,6 +73,26 @@ export function createPen(c,trace){
     }
     c.stroke();c.lineCap=cap;
   };
+  /**
+   * Figures of seven segments, as in the small windows; the segments that are not lit can just be seen. x: the middle, or
+   * the left edge with align 0; y: the middle of the height. A point or a colon stands in the gap between two figures.
+   */
+  const segments=(value,x,y,height,color,align=.5)=>{
+    trace?.push({text:value,color});
+    const k=height/20,figures=[...value].filter(ch=>SEGMENTS[ch]).length,gaps=value.length-figures;
+    let at=x-(figures*SEGMENT_STEP-4+gaps*3)*k*align;const lit=[],rest=[],dots=[];
+    for(const ch of value){
+      if(ch==="."||ch===":"){for(const v of ch==="."?[9.2]:[-4,4])dots.push([at-2.2*k,y+v*k]);at+=3*k;continue;}
+      for(const [name,bar] of Object.entries(BARS))(SEGMENTS[ch]?.includes(name)?lit:rest).push(bar.map(([u,v])=>[at+u*k,y+(v-10)*k]));
+      at+=SEGMENT_STEP*k;
+    }
+    for(const [list,fill] of [[rest,shade(color,.11)],[lit,color]]){
+      c.fillStyle=fill;c.beginPath();
+      for(const bar of list){bar.forEach(([u,v],i)=>i?c.lineTo(u,v):c.moveTo(u,v));c.closePath();}
+      c.fill();
+    }
+    for(const [u,v] of dots)c.fillRect(u-.9*k,v-.9*k,1.8*k,1.8*k);
+  };
   /** Pointer: round ends, brighter and stronger than all scales. */
   const needle=(x1,y1,x2,y2,width=LINES.needle)=>{const cap=c.lineCap;c.lineCap="round";line(COLORS.needle,width,x1,y1,x2,y2);c.lineCap=cap;};
   /** Fixed yellow mark of one or more lines [x1,y1,x2,y2]. It has a dark rim, to stand out from what moves behind it. */
@@ -68,7 +105,7 @@ export function createPen(c,trace){
   };
   const zh=(value,x,y,size,color,align="left")=>{
     trace?.push({text:value,color});
-    c.font="500 "+size+"px B612,\"Noto Sans TC\",\"PingFang TC\",\"Microsoft JhengHei\",\"Noto Sans CJK TC\",sans-serif";
+    c.font="600 "+size+"px B612,\"Noto Sans TC\",\"PingFang TC\",\"Microsoft JhengHei\",\"Noto Sans CJK TC\",sans-serif";
     c.textAlign=align;c.textBaseline="middle";c.fillStyle=color;c.fillText(value,x,y);
   };
   const box=(x,y,w,h,color,width=LINES.frame,fill)=>{
@@ -83,7 +120,7 @@ export function createPen(c,trace){
   const arc=(x,y,r,a,b,color,width=2)=>{c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.arc(x,y,r,a,b);c.stroke();};
   const clip=(x,y,w,h,draw)=>{c.save();c.beginPath();c.rect(x,y,w,h);c.clip();draw();c.restore();};
   const mark=(x=256,align=.5)=>text("DEMO · NOT FOR FLIGHT",x,501,8.5,COLORS.dim,align,.14);
-  return {c,line,text,needle,reference,half,zh,box,poly,arc,clip,mark};
+  return {c,line,marks,text,segments,needle,reference,half,zh,box,poly,arc,clip,mark};
 }
 
 /** A framed box with a name and rows of [value, unit, colour]. */

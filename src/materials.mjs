@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import {ROOM_SIZE,DETAIL_SIZE,DETAIL_LAYERS,readSidecar,sliceRoom,detailLayer,detailLevels,DETAIL_BYTES,ROOM_BYTES,
   computeLight,SUN_MAP,sunMatrix,SUN_VERTEX,SUN_FRAGMENT,VERTEX_PARS,VERTEX_MAIN,FRAGMENT_PARS,FRAGMENT_ALBEDO,FRAGMENT_MAIN,
-  SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,LAMP_FRAGMENT,screenRim,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
+  SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,LAMP_PARS,LAMP_FRAGMENT,screenRim,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
 import {sunLid} from "./sun-lid-logic.mjs";
 import {openFile,readList,fetchKept,DownloadError,PRIORITY} from "./download.mjs";
 import {gunzip} from "./model-pack-logic.mjs";
@@ -224,7 +224,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
       if(!m?.isMeshBasicMaterial||m.name!=="lamp"&&m.name!=="figures")return;
       chain(m,m.userData.fcu?"sfa":"sfl",shader=>{
         const f=(m.userData.fcu?"#define SF_AMBER\n":"")+shader.fragmentShader;
-        shader.fragmentShader=swap(swap(f,"#include <common>","#include <common>\nuniform float uSfDim;"),"#include <opaque_fragment>","#include <opaque_fragment>"+LAMP_FRAGMENT);
+        shader.fragmentShader=swap(swap(f,"#include <common>","#include <common>"+LAMP_PARS),"#include <opaque_fragment>","#include <opaque_fragment>"+LAMP_FRAGMENT);
       });
     });
   }
