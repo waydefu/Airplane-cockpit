@@ -76,12 +76,14 @@ const SOUTH = 90 * RAD, NORTHWARD = -90 * RAD;
 const stand = (id, at, heading, boarding, more) => published(id, at, {heading, headingSource: "chart", boarding, ...more});
 /**
  * Where the nose wheel stops, and which way the nose points. Ours is 88; the others matter for the room beside us.
- * boarding: "bridge" or "apron"; the chart draws bridges at stands 4 to 11 only. What the tractor needs to know, 示意:
- * serviceRoad, v of the northern and the southern edge of the road along the apron, and tugPark, where it stands afterwards.
+ * boarding: "bridge" or "apron"; the chart draws bridges at stands 4 to 11 only.
+ * What the tractor needs to know: noseRoad, v of the northern and the southern edge of the road between the noses of 86 to 90
+ * and of 72 to 74, from which ground vehicles come (measured on the airport's layout plan of 2016, good to 2 m), and tugPark,
+ * where the middle of the tractor stands beside that road after its work, 示意. Behind this stand there is no road.
  */
 export const STANDS = byId([
   stand("86", "250401.36N 1213315.10E", SOUTH, "apron"), stand("87", "250401.42N 1213313.46E", SOUTH, "apron"),
-  stand("88", "250401.47N 1213311.92E", SOUTH, "apron", {serviceRoad: [211.5, 222.5], tugPark: {u: 1398, v: 236}}),
+  stand("88", "250401.47N 1213311.92E", SOUTH, "apron", {noseRoad: [286, 294], tugPark: {u: 1379, v: 298.2}}),
   stand("89", "250401.53N 1213310.36E", SOUTH, "apron"), stand("90", "250401.57N 1213308.81E", SOUTH, "apron"),
   stand("72", "250400.22N 1213314.55E", NORTHWARD, "apron"), stand("73", "250400.39N 1213312.54E", NORTHWARD, "apron"),
   stand("74", "250400.46N 1213309.89E", NORTHWARD, "apron")

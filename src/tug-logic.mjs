@@ -6,8 +6,11 @@
 //
 // Order of the work with a bar: bar on the aircraft, then on the tractor; off the tractor, then off the aircraft (Bristol Airport
 // BRS-OSI-GO-017; Changi, ground operations safety manual 10.3.2). After that the tractor takes the bar behind it and waits to
-// the side of the headset person until the aircraft taxies (Changi 6.4.3, items 20 to 22). Then it leaves the apron at a right
-// angle (Songshan, apron safety rules 4.6.3 (1)). 示意: how the seconds of timing-logic.mjs are shared out.
+// the side of the headset person until the aircraft taxies (Changi 6.4.3, items 20 to 22). Then all of them go back through
+// the empty stand to the nose road, from which they came: after a departure vehicles and equipment leave the stand (Songshan,
+// apron safety rules 4.6.3 (11)), and between stand and road the tractor drives at a right angle (4.6.3 (1)). No road lies
+// behind the stand. 示意: how the seconds of timing-logic.mjs are shared out, and that the bar stays on the tractor: the same
+// rule sends it to a storage area, but no source shows where that is.
 import {tugKindOf} from "./airport-logic.mjs";
 import {travelled, within} from "./ground-path-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
@@ -20,8 +23,10 @@ const {cos, sin} = Math;
 /** What happens to the bar, as [from, to] in seconds of the stage. The people of tug-crew-logic.mjs work to these times. */
 export const COUPLING = Object.freeze({pushOn: [19, 25], creep: 44.5, pinIn: 53, wheelsUp: [54, 56]});
 export const UNCOUPLING = Object.freeze({wheelsDown: [5, 7], pinOut: 9, pullOff: [22, 27], hooked: 43.2, clear: 75.5, wave: [75.5, 83]});
-/** The tractor leaves while the aircraft, far away by then, covers these metres of its route: at most about 9 km/h. 示意 */
-const LEAVES = [105, 260];               // after the end of the push-back
+/** The tractor leaves while the aircraft, far away by then, covers these metres of its route: at most about 10 km/h. 示意 */
+const LEAVES = [105, 575];               // after the end of the push-back
+/** The traffic of the nose road is held from this many metres before it to this many behind it, 示意. */
+const ROAD_ROOM = {before: 20, behind: 2};
 /** While the tractor lets go and waits, it and its people are in front of the aircraft: up to these metres of the route, 示意. */
 const AHEAD = 45;
 
@@ -56,7 +61,7 @@ export const newTugPlace = kind => ({
   steer: 0, rearSteer: 0,                // radians of the front and of the rear wheels, clockwise from above
   rolled: 0,                             // metres rolled forward since it stood ready; backwards counts as less
   beacon: false,
-  needsRoad: false,                      // it is about to cross the service road, or on it: the traffic has to wait
+  needsRoad: false,                      // it is on the nose road or about to drive onto it: the traffic has to wait
   gate: 0, lift: 0,                      // of a cradle: 1 = shut around the nose wheels, and metres that it is raised
   // End at the axle of the nose wheels, heading towards the pin; wheels 1 = down. null: this tractor has no bar.
   bar: kind === "bar" ? {u: 0, v: 0, heading: 0, wheels: 1, rolled: 0} : null
@@ -113,12 +118,19 @@ function uncoupling(ways, {uncoupling: drives}, seconds, out) {
     barOnNose(ways, pushEnd, BAR_ROOM * share(seconds, UNCOUPLING.pullOff), share(seconds, UNCOUPLING.wheelsDown), out);
   if (seconds >= drives[0].at) onWay(drive.way, driven(seconds - drive.at, drive.to, drive.top), drive.rolledBefore, out);
 }
-/** Waits until the aircraft has left, then crosses the road. The metres of the aircraft lead it: they are all that a saved flight keeps. */
-function leaving({toPark, route, road}, drives, way, out) {
+/**
+ * Waits until the aircraft has left, then goes back to the nose road. The metres of the aircraft lead it: they are all that a
+ * saved flight keeps.
+ */
+function leaving({toPark, route}, drives, way, out) {
   const done = within(way - route.pushEnd, LEAVES);
   onWay(toPark, toPark.metres * travelled(done), drives.rolledAtWait, out);
   out.beacon = done < 1;
-  out.needsRoad = done > 0 && out.bar.v < road[1];
+}
+/** It crosses the nose road to the aircraft and stands on it while it connects; on the way back it crosses it again. */
+function onNoseRoad({route, road: [north, south]}, way, out) {
+  const {before, behind} = ROAD_ROOM, end = out.v + TUG.length / 2; // while pushing its rear, on the way back its front
+  return way > route.pushEnd ? end > north - before && out.bar.v < south + behind : end > north - behind;
 }
 
 const BEFORE = ["parked", "clearing", "askPushback"];
@@ -131,13 +143,13 @@ function barPlan(stand) {
     place(stage, seconds, way, out) {
       const waits = BEFORE.includes(stage);
       out.beacon = !waits;
-      out.needsRoad = false;
       if (waits) coupling(ways, drives, 0, out);
       else if (stage === "coupling") coupling(ways, drives, seconds, out);
       else if (stage === "pushback" || stage === "pushed") pushing(ways, way, out);
       else if (stage === "uncoupling") uncoupling(ways, drives, seconds, out);
       else leaving(ways, drives, way, out);
       out.rearSteer = -out.steer;
+      out.needsRoad = !waits && onNoseRoad(ways, way, out);
       return out;
     },
     placeCrew: crewBeside(ways.route, BAR_CREW)

@@ -20,7 +20,9 @@ import {RECORDED,RECORDED_PLAN} from "./tug-record.mjs";
 
 /** The limits of the airports, written out here so that a wrong number in the rules is found: T2 and T3 in docs/REFERENCES.zh-TW.md. */
 const TOWING_LIMIT=5/3.6,TRIAL_STOP=8;
-const PLAN=tugPlan(OUR_STAND),{place:placeTug,placeCrew:placeTugCrew}=PLAN,SERVICE_ROAD=OUR_STAND.serviceRoad;
+/** Northern and southern edge of the road between the noses, measured on the layout plan of 2016 to 2 m. No other road is near. */
+const NOSE_ROAD=[286,294];
+const PLAN=tugPlan(OUR_STAND),{place:placeTug,placeCrew:placeTugCrew}=PLAN;
 const newTugPlace=()=>newPlaceOf(PLAN.kind);
 const {route,limits}=ourRoute(),{pushEnd}=route,DEGREE=Math.PI/180;
 const seconds=id=>STAGES.find(stage=>stage.id===id).seconds,{coupling:COUPLE,uncoupling:UNCOUPLE}=PLAN.seconds,ASK=seconds("askTaxi");
@@ -37,7 +39,7 @@ function* moments(step=.1){
   yield* driven("pushback",0,pushEnd,.25,step);
   yield* timed("uncoupling",UNCOUPLE,pushEnd);
   yield* timed("askTaxi",ASK,pushEnd);
-  yield* driven("taxi",pushEnd,pushEnd+320,.3,step);
+  yield* driven("taxi",pushEnd,pushEnd+1100,.3,step);
 }
 /** The aircraft as fast as it may go. */
 function* driven(stage,from,to,accelerate,step){
@@ -56,15 +58,23 @@ const tractorShape=tug=>boxAt(tug,TUG.length,TUG.width),barLine=({bar})=>[[bar.u
 const outfit=tug=>[tractorShape(tug),boxAt({u:(barLine(tug)[0][0]+barLine(tug)[1][0])/2,v:(barLine(tug)[0][1]+barLine(tug)[1][1])/2,heading:tug.bar.heading},TUG.bar,.3)];
 const enginesOf=pose=>[-1,1].map(side=>boxAt({...pose,u:pointOf(pose,4.07,side*ENGINE.z)[0],v:pointOf(pose,4.07,side*ENGINE.z)[1]},4.5,2.6));
 const WAY=[...moments()];
-/** The other vehicles of the stand where they wait. */
-const VEHICLE_BOXES=Object.entries(VEHICLES).filter(([id])=>id!=="tug").map(([id,{path,size}])=>[id,boxAt(onStand(...path[0]),size[0],size[1])]);
+/** The aircraft on the other stands: all may be occupied. */
+const OTHERS=Object.values(STANDS).filter(({id})=>id!=="88").map(stand=>aircraftAt(parkedAt(stand)));
+/**
+ * Where vehicles wait beside the nose road: they move there in ground-layout.mjs together with the rebuilt airport, which has
+ * that road. x, z, degrees as there. Until then the train for the forward hold stands where the tractor waits afterwards.
+ */
+const BESIDE_ROAD={stairs:[-3.2,21.4,0],catering:[-3.3,-33.5,0],loaderForward:[13.6,-29.4,180],tractorForward:[-6.5,-19.6,90],cartForward:[-6.5,-22.9,90],gpu:[-5.6,-4.7,200]};
+/** The other vehicles of the stand where they wait, now and then. */
+const VEHICLE_BOXES=[...Object.entries(VEHICLES).filter(([id])=>!["tug","tractorForward","cartForward"].includes(id)).map(([id,{path}])=>[id,path[0]]),
+  ...Object.entries(BESIDE_ROAD)].map(([id,place])=>[id,boxAt(onStand(...place),...VEHICLES[id].size)]);
 
 test("a stand has one plan; a kind without rules or a stand without a route gets none",()=>{
   assert.equal(tugPlan(OUR_STAND),PLAN);assert.deepEqual([PLAN.kind,COUPLE,UNCOUPLE],["bar",134,83]);
   assert.throws(()=>tugPlan({...OUR_STAND,boarding:"bridge"}),/cradle/);
-  // Even with a road and a parking place of its own: it would get the tractor of stand 88.
-  const {serviceRoad,tugPark}=OUR_STAND;
-  for(const stand of Object.values(STANDS).filter(({id})=>id!=="88"))assert.throws(()=>tugPlan({...stand,serviceRoad,tugPark}),RegExp("no route yet .* "+stand.id+"$"));
+  // Even with the road and a parking place of its own: it would get the tractor of stand 88.
+  const {noseRoad,tugPark}=OUR_STAND;
+  for(const stand of Object.values(STANDS).filter(({id})=>id!=="88"))assert.throws(()=>tugPlan({...stand,noseRoad,tugPark}),RegExp("no route yet .* "+stand.id+"$"));
   const {bar,...tug}=newPlaceOf("bar"),{bar:none,...other}=newPlaceOf("cradle");
   assert.equal(none,null);assert.ok(bar);assert.deepEqual({...other,kind:"bar"},tug,"the same shape for both");
 });
@@ -77,17 +87,49 @@ test("on stand 88 everything is where it was when it was written down",()=>{
 });
 test("on stand 88 road, beacon, reserved ground and the parts of the other kind are what they were too",()=>{
   const {kind,ahead,road,needsRoad,beaconUntil,ground}=RECORDED_PLAN,taxi=metres=>tugAt({stage:"taxi",t:0,way:pushEnd+metres});
-  assert.deepEqual([PLAN.kind,PLAN.ahead,OUR_STAND.serviceRoad],[kind,ahead,road]);
-  for(const now of WAY){
-    const {gate,lift,needsRoad:asks,...tug}=tugAt(now);assert.deepEqual([tug.kind,gate,lift],[kind,0,0]);
-    if(now.stage!=="taxi")assert.equal(asks,false,now.stage);
-  }
-  assert.deepEqual([-.02,.02].map(d=>taxi(needsRoad[0]+d).needsRoad),[false,true]);assert.deepEqual([-.02,.02].map(d=>taxi(needsRoad[1]+d).needsRoad),[true,false]);
+  assert.deepEqual([PLAN.kind,PLAN.ahead,OUR_STAND.noseRoad],[kind,ahead,road]);assert.deepEqual(road,NOSE_ROAD);
+  for(const now of WAY){const {gate,lift,kind:is}=tugAt(now);assert.deepEqual([is,gate,lift],[kind,0,0]);}
+  // Asked for from the beginning of the coupling, and given back twice: when the tractor has pushed itself off it, and when it is across.
+  const changes=[];let last=false;
+  for(const now of WAY){const {needsRoad:asks}=tugAt(now);if(asks!==last)changes.push([now.stage,now.stage==="coupling"?now.t:0]);last=asks;}
+  assert.deepEqual(changes,[["coupling",0],["pushback",0],["taxi",0],["taxi",0]]);
+  needsRoad.forEach((way,i)=>assert.deepEqual([-.02,.02].map(d=>tugAt({stage:i?"taxi":"pushback",t:0,way:way+d}).needsRoad),i===1?[false,true]:[true,false],"road "+way));
   assert.deepEqual([-.02,.02].map(d=>taxi(beaconUntil+d).beacon),[true,false]);
   for(const [stage,way,count,u,v,runway] of ground){
     const out=ownReservation({departure:{stage},motion:{...aircraftOf(way),way}});
     assert.deepEqual([out.count,out.runway],[count,runway],stage);assert.ok(Math.abs(out.u.at(-1)-u)+Math.abs(out.v.at(-1)-v)<1e-6,stage);
   }
+});
+test("the push-back crosses no road; on foot only the left watcher crosses the nose road, while its traffic is held",()=>{
+  for(let way=0;way<=pushEnd;way+=.5)for(const [,v] of aircraftAt(aircraftOf(way)))assert.ok(v<NOSE_ROAD[0]-5,"aircraft at "+way);
+  // On foot only the left watcher crosses it, once, while the traffic is held and the tractor stands; everybody else stays 1 m off.
+  let onFoot=0;const [north,south]=NOSE_ROAD;
+  for(const now of WAY)for(const who of TUG_CREW){
+    const {v,walking}=personAt(who,now),where=who+" "+now.stage+" "+now.t+" "+now.way;
+    if(v<north-1)continue;
+    assert.ok(who==="leftWatcher"&&(BEFORE.includes(now.stage)||now.stage==="coupling"),"at the road "+where);
+    if(v>south+2.5){if(!walking)continue;}else onFoot+=now.dt;
+    const tug=tugAt(now),next=tugAt({...now,t:now.t+.1});
+    assert.ok(walking&&tug.needsRoad&&between([tug.u,tug.v],[next.u,next.v])<1e-9,"crosses in the traffic "+where);
+  }
+  assert.ok(onFoot>5&&onFoot<15,"on foot over the road for "+onFoot);
+});
+test("between stand and nose road the tractor drives at a right angle, and turns only beyond the middle of the road",()=>{
+  // The largest angle, in degrees, to the straight way over the road: while a part of it is over one edge or over the middle, or on the road.
+  const most={},[north,south]=NOSE_ROAD,lines={stand:[north,north],middle:[290,290],road:[north,south]};
+  for(const now of moments(.05)){
+    if(BEFORE.includes(now.stage))continue;
+    const tug=tugAt(now);
+    outfit(tug).forEach((shape,i)=>{
+      const vs=shape.map(p=>p[1]),far=Math.max(...vs),near=Math.min(...vs),name=now.stage+(i?" bar ":" tractor ");
+      const angle=Math.abs(Math.abs(wrap([tug,tug.bar][i].heading))-Math.PI/2)/DEGREE;
+      for(const [line,[from,to]] of Object.entries(lines))if(far>from&&near<to)most[name+line]=Math.max(most[name+line]??0,angle);
+    });
+  }
+  const limits={"coupling tractor stand":.1,"coupling tractor middle":.1,"coupling tractor road":40,"pushback tractor stand":.1,"pushback tractor road":.1,
+    "taxi tractor stand":.1,"taxi tractor middle":1.5,"taxi tractor road":46,"taxi bar stand":8.5,"taxi bar middle":8.5,"taxi bar road":43};
+  assert.deepEqual(Object.keys(most).sort(),Object.keys(limits).sort());
+  for(const [name,limit] of Object.entries(limits))assert.ok(most[name]<=limit,name+": "+most[name]);
 });
 test("the tractor connects only to a braked aircraft: without the brake it stands still before the pin, however long",()=>{
   const at=t=>[tugAt({stage:"coupling",t,way:0}),...TUG_CREW.map(who=>personAt(who,{stage:"coupling",t,way:0}))],still=at(PLAN.brakeUntil);
@@ -181,49 +223,73 @@ test("on the way to the aircraft it stops 8 m before the nose and waits until th
   assert.ok(stands>10,"stands for "+stands);
   assert.equal(wrongInPush(tugAt({stage:"coupling",t:COUPLE,way:0}),0),"");
 });
-test("tractor and bar stay clear of the aircraft, its engines, the other stands, the vehicles and the road",()=>{
-  const others=Object.values(STANDS).filter(({id})=>id!=="88").map(stand=>aircraftAt(parkedAt(stand)));
-  let nearest=99,arriving=99,after=99;const hit=new Set();
+test("tractor and bar stay clear of the aircraft, its engines, the other stands and the vehicles",()=>{
+  let nearest=99,atRoad=99,after=99;const hit=new Set();
   for(const now of WAY.filter((_,i)=>i%5===0)){
     const tug=tugAt(now),shapes=outfit(tug),pose=aircraftOf(now.way),ours=aircraftAt(pose),where=now.stage+" "+now.t+" "+now.way;
     assert.ok(apart(shapes[0],ours)>=.5,"aircraft "+where);
     if(now.stage==="taxi")for(const shape of shapes)after=Math.min(after,apart(shape,ours));
     for(const engine of enginesOf(pose))assert.ok(shapes.every(shape=>apart(shape,engine)>5));
-    const other=Math.min(...others.flatMap(o=>shapes.map(shape=>apart(shape,o))));
-    if(BEFORE.includes(now.stage)||now.stage==="coupling")arriving=Math.min(arriving,other);else nearest=Math.min(nearest,other);
+    const other=Math.min(...OTHERS.flatMap(o=>shapes.map(shape=>apart(shape,o))));
+    if(BEFORE.includes(now.stage)||now.stage==="coupling"||tug.v>NOSE_ROAD[0]-10)atRoad=Math.min(atRoad,other);else nearest=Math.min(nearest,other);
     for(const [id,box] of VEHICLE_BOXES)for(const shape of shapes){const d=apart(shape,box);assert.ok(d>.8,id+" "+d+" "+where);}
     for(const [x,z] of CONES)if(shapes.some(shape=>toShape([onStand(x,z).u,onStand(x,z).v],shape)<.3))hit.add(x+","+z);
   }
-  // At its first stop, 8 m before our nose, it has to be that near to the aircraft on stand 73.
-  assert.ok(nearest>=20&&arriving>=18.5,"other aircraft "+[nearest,arriving]);assert.ok(after>=5,"the wing that passes "+after);
+  // Beside the nose road it cannot be farther from the aircraft on stand 73: it turns there onto our centre line and off it.
+  assert.ok(nearest>=20&&atRoad>=17.5,"other aircraft "+[nearest,atRoad]);assert.ok(after>=5,"the wing that passes "+after);
   assert.deepEqual([...hit],["-4.6,0","36.4,0"],"cones that have to go: one before it comes, one before the push-back");
 });
-test("it takes the bar behind it, is in its waiting place in time, and leaves forwards at a right angle to the road",()=>{
+test("it takes the bar behind it, is in its waiting place in time, and goes back over the nose road",()=>{
   const waiting=tugAt({stage:"uncoupling",t:UNCOUPLE,way:pushEnd}),drives=tugDrives(tugWays(OUR_STAND));
   for(const list of Object.values(drives))if(Array.isArray(list))list.forEach((drive,i)=>assert.ok(!i||drive.at-list[i-1].until>=.8,"a moment to change direction: "+i));
   assert.ok(drives.uncoupling.at(-1).until<=UNCOUPLING.clear&&UNCOUPLING.wave[1]-UNCOUPLING.wave[0]>=7&&UNCOUPLING.wave[1]<=UNCOUPLE,"the aircraft waits no longer for it");
-  let reverse=0,before=null,onRoad=0,free=0;
+  let reverse=0,before=null,onRoad=0,free=0,notice=0;const [north,south]=NOSE_ROAD;
   for(const now of WAY){
-    const tug=tugAt(now),shapes=outfit(tug).flat(),south=Math.max(...shapes.map(p=>p[1])),north=Math.min(...shapes.map(p=>p[1])),after=["uncoupling","askTaxi","taxi"].includes(now.stage);
+    const tug=tugAt(now),shapes=outfit(tug),points=shapes.flat(),far=Math.max(...points.map(p=>p[1])),near=Math.min(...points.map(p=>p[1])),after=["uncoupling","askTaxi","taxi"].includes(now.stage);
+    const where=now.stage+" "+now.t+" "+now.way;
     if(before&&after)reverse+=Math.max(0,before.rolled-tug.rolled);
-    if(after&&south>SERVICE_ROAD[0]&&north<SERVICE_ROAD[1]){
-      assert.equal(tug.needsRoad,true);onRoad+=now.dt;
-      assert.ok(Math.abs(wrap(tug.heading-Math.PI/2))<1*DEGREE,"crosses at "+tug.heading/DEGREE);
-      const {u,v,heading}=aircraftOf(now.way),tail=pointOf({u,v,heading},-20);
-      assert.ok(between(tail,[tug.u,tug.v])>40,"the aircraft has left");
+    // Whoever works before our aircraft or drives home and is on the road has asked for it.
+    if(!BEFORE.includes(now.stage)&&(shapes.some(shape=>shape.some(p=>p[1]>north&&p[1]<south))||far>south&&near<north))assert.equal(tug.needsRoad,true,"on the road "+where);
+    if(now.stage==="taxi"&&far<north&&tug.needsRoad)notice+=now.dt;
+    if(now.stage==="taxi"&&far>north&&near<south){
+      onRoad+=now.dt;
+      assert.ok(between(pointOf(aircraftOf(now.way),-20),[tug.u,tug.v])>40,"the aircraft has left");
     }
-    if(after&&now.stage!=="taxi"){assert.equal(tug.needsRoad,false);assert.ok(south<SERVICE_ROAD[0]);}
-    if(!free&&now.stage==="uncoupling"&&Math.min(...outfit(tug)[0].map(p=>p[1]))>aircraftOf(pushEnd).v+SPAN/2+5)free=now.t;
-    assert.equal(tug.beacon,!BEFORE.includes(now.stage)&&now.way<pushEnd+260,now.stage+" "+now.way);
+    if(after&&now.stage!=="taxi"){assert.equal(tug.needsRoad,false);assert.ok(far<north-50,"far from the road "+where);}
+    if(!free&&now.stage==="uncoupling"&&Math.min(...shapes[0].map(p=>p[1]))>aircraftOf(pushEnd).v+SPAN/2+5)free=now.t;
+    assert.equal(tug.beacon,!BEFORE.includes(now.stage)&&now.way<pushEnd+RECORDED_PLAN.beaconUntil,where);
     before=tug;
   }
-  assert.ok(reverse<20,"backwards "+reverse);assert.ok(onRoad>5&&onRoad<13,"on the road "+onRoad);assert.ok(free<=UNCOUPLING.clear,"clear of the wing at "+free);
-  const parked=tugAt({stage:"holding",t:0,way:route.hold});
-  assert.ok(Math.min(...outfit(parked).flat().map(p=>p[1]))>SERVICE_ROAD[1]+1);assert.deepEqual([parked.beacon,parked.needsRoad],[false,false]);
+  assert.ok(reverse<20,"backwards "+reverse);assert.ok(onRoad>5&&onRoad<25,"on the road "+onRoad);assert.ok(notice>=6,"notice for the traffic "+notice);
+  assert.ok(free<=UNCOUPLING.clear,"clear of the wing at "+free);
+  const parked=tugAt({stage:"holding",t:0,way:route.hold}),edge=Math.min(...outfit(parked).flat().map(p=>p[1]));
+  assert.ok(edge>south+1&&edge<south+4,"stands beside the road "+edge);assert.deepEqual([parked.beacon,parked.needsRoad],[false,false]);
   assert.deepEqual(parked,tugAt({stage:"over",t:0,way:route.end}));
+  // It comes from there too: before the push-back it stands ready on the same side.
+  const ready=tugAt({stage:"parked",t:0,way:0});assert.ok(Math.min(...tractorShape(ready).map(p=>p[1]))>south+.8&&between([ready.u,ready.v],[parked.u,parked.v])<6);
   assert.ok(apart(tractorShape(waiting),aircraftAt(aircraftOf(pushEnd)))>5);
   // The bar folds less than the 90 degrees that its makers allow.
   assert.ok(WAY.filter(({stage})=>stage==="taxi").every(now=>Math.abs(wrap(tugAt(now).bar.heading-tugAt(now).heading))<61*DEGREE));
+});
+test("the people go back to the nose road and wait there, clear of the parked neighbours, the vehicles and the cones",()=>{
+  const start={stage:"askTaxi",t:ASK,way:pushEnd};
+  for(const who of TUG_CREW){
+    let nearest=99;
+    for(const now of WAY.filter(({stage},i)=>stage==="taxi"&&i%3===0)){
+      const p=personAt(who,now),at=[p.u,p.v],where=who+" at "+now.way;nearest=Math.min(nearest,...OTHERS.map(o=>toShape(at,o)));
+      for(const [id,box] of VEHICLE_BOXES)assert.ok(toShape(at,box)>2,id+" "+where);
+      for(const [x,z] of CONES)assert.ok(between(at,[onStand(x,z).u,onStand(x,z).v])>1,"cone "+where);
+    }
+    const first=personAt(who,start),last=personAt(who,{stage:"taxi",t:0,way:pushEnd+1050}),there=personAt(who,{stage:"holding",t:0,way:route.hold});
+    assert.ok(nearest>=8,who+" "+nearest+" m from another aircraft");assert.equal(last.walking,false,who+" is there before the aircraft holds");
+    assert.deepEqual(last,there);assert.deepEqual(there,personAt(who,{stage:"over",t:0,way:route.end}));
+    assert.ok(there.v<NOSE_ROAD[0]-1&&there.v>NOSE_ROAD[0]-3&&between([there.u,there.v],[first.u,first.v])>70,who+" waits beside the road at "+there.v);
+  }
+  const at=(who,stage)=>{const {u,v}=personAt(who,{stage,t:0,way:stage==="parked"?0:route.hold});return [u,v];};
+  assert.ok(between(at("rightWatcher","parked"),at("rightWatcher","holding"))<1e-6,"the right watcher came from there");
+  // The left one is the marshaller: he begins beside his place in the rebuilt ground-crew-logic.mjs, on the same side of the road.
+  const {u,v}=onStand(-17.2,3.2),begins=at("leftWatcher","parked");
+  assert.ok(v>NOSE_ROAD[1]&&begins[1]>NOSE_ROAD[1]+2&&between(begins,[u,v])<3,"left watcher "+begins);
 });
 test("the jet of the aircraft that leaves does not reach the tractor or the people",()=>{
   for(const now of WAY.filter(({stage},i)=>stage==="taxi"&&i%5===0)){
@@ -257,7 +323,7 @@ test("people walk, turn in place, and nobody comes near a moving tractor or an e
     assert.ok(fastest>.8&&fastest<=1.6,who+" walks "+fastest);assert.ok(toTug>=2,who+" "+toTug+" m from a moving tractor");
     assert.ok(pushTug>=4&&toBar>=3.5,who+" while pushing: "+[pushTug,toBar]);
     const end=personAt(who,{stage:"askTaxi",t:ASK,way:pushEnd}),pose=aircraftOf(pushEnd);
-    assert.ok(Math.abs((end.v-pose.v)*Math.cos(pose.heading)-(end.u-pose.u)*Math.sin(pose.heading))>=CLEAR_OF_TAXI);assert.ok(end.v<SERVICE_ROAD[0]-1,"not on the road");
+    assert.ok(Math.abs((end.v-pose.v)*Math.cos(pose.heading)-(end.u-pose.u)*Math.sin(pose.heading))>=CLEAR_OF_TAXI);
   }
   for(const [who,side] of [["leftWatcher",-1],["rightWatcher",1]]){
     const p=personAt(who,{stage:"pushback",t:0,way:70});assert.ok(between([p.u,p.v],pointOf(aircraftOf(70),-3.6,side*(SPAN/2+1)))<.01);
@@ -276,11 +342,15 @@ test("nothing and nobody jumps in a real departure, stage after stage, and nobod
   });
   for(const id of ["clearing","askPushback","coupling","pushback","uncoupling","askTaxi","taxi"])assert.ok(seen.has(id),id);
 });
-test("while a stopped push-back stands, nobody walks on the spot",()=>{
+test("while the aircraft is stopped on its way, nobody walks on the spot",()=>{
   const flight=readyToLeave(),{s}=flight,walking=()=>TUG_CREW.map(who=>placeTugCrew(who,s.departure.stage,s.departure.seconds,s.motion.way,s.motion.groundSpeed,newPersonPlace()).walking);
   startDeparture(s);until(flight,atStage("pushback"),400);wait(flight,60);assert.deepEqual(walking(),[true,true,true]);
   haltTaxi(s);wait(flight,20);assert.equal(s.motion.groundSpeed,0);assert.deepEqual(walking(),[false,false,false]);
   resumeTaxi(s);wait(flight,5);assert.deepEqual(walking(),[true,true,true]);
+  // The same on their way home.
+  until(flight,()=>s.motion.way>pushEnd+250,1200);assert.deepEqual(walking(),[true,true,true]);
+  haltTaxi(s);wait(flight,40);assert.equal(s.motion.groundSpeed,0);assert.deepEqual(walking(),[false,false,false]);
+  resumeTaxi(s);wait(flight,20);assert.deepEqual(walking(),[true,true,true]);
 });
 /** First second from which the tractor stands still with its pin in the bar, and first second in which it moves again. */
 function holdsBar(stage,way,from,to){
@@ -312,10 +382,10 @@ test("the ground on which the tractor and its people work belongs to our aircraf
   const out=newReservation();
   for(const now of WAY.filter(({stage},i)=>stage!=="parked"&&stage!=="taxi"&&i%5===0)){
     ownReservation({departure:{stage:now.stage},motion:{...aircraftOf(now.way),way:now.way}},out);
-    // A corner of the tractor sticks out by .6 m where it stands ready, at the head of the stand, far from the service road.
-    const room=BEFORE.includes(now.stage)||now.stage==="coupling"?.7:0,inside=([u,v],more)=>assert.ok(isReserved(out,u,v,more),"not ours: "+[now.stage,now.t,now.way,u,v]);
-    for(const point of outfit(tugAt(now)).flat())inside(point,room);
-    for(const who of TUG_CREW){const p=personAt(who,now);inside([p.u,p.v],0);}
+    const tug=tugAt(now),inside=([u,v])=>assert.ok(isReserved(out,u,v),"not ours: "+[now.stage,now.t,now.way,u,v]);
+    // Where it stands ready it is beyond the nose road; from there on it has asked for that road.
+    for(const point of outfit(tug).flat())if(point[1]<NOSE_ROAD[0])inside(point);else assert.ok(tug.needsRoad||BEFORE.includes(now.stage)&&point[1]>NOSE_ROAD[1]+1);
+    for(const who of TUG_CREW){const p=personAt(who,now);inside([p.u,p.v]);}
   }
   const waiting={departure:{stage:"afterStart"},motion:{...aircraftOf(pushEnd),way:pushEnd}},far=aircraftOf(pushEnd+100);
   for(const who of TUG_CREW){const p=personAt(who,{stage:"afterStart",t:0,way:pushEnd});assert.ok(isReserved(ownReservation(waiting,out),p.u,p.v));}

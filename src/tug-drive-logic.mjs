@@ -132,25 +132,24 @@ export const TRIAL_ROOM = 8;
 /** Metres before the pin where it stops once more; the rest is a creep. */
 export const CREEP = .5;
 
-// It stands across the head of the stand and is in line with the aircraft before its first stop.
-const ARRIVAL = [[33, -7.5], [33, 0, 4, EASE], [COUPLED, 0]];
+// It waits on the far side of the nose road, along it, turns while it drives onto the road, and is in line with the aircraft
+// before the middle of the road: it enters the stand at a right angle.
+const ARRIVAL = [[35.2, -8.4], [35.2, 0, 4, EASE], [COUPLED, 0]];
 // Turning round on the spot in three moves: back round a corner, forward round the same corner, back to the bar.
 const TURN_AT = COUPLED + 6, TURN_RADIUS = 4, BESIDE = 5.2;
 const TURN_BACK = [[COUPLED, 0], [TURN_AT, 0, TURN_RADIUS, EASE], [TURN_AT, BESIDE]];
 const TURN_ON = [[TURN_AT, BESIDE], [TURN_AT, 0, TURN_RADIUS, EASE], [TURN_AT + BESIDE, 0]];
 const TO_BAR = [[TURN_AT + BESIDE, 0], [COUPLED + BAR_ROOM, 0]];
-// With the bar behind it to the side of the headset person: clear of the wing tip that will pass, and of the service road.
+// With the bar behind it to the side of the headset person: clear of the wing tip that will pass.
 const WAIT = [39.9, 25], TOW_RADIUS = 5.5;
 const TO_WAIT = [[COUPLED + BAR_ROOM, 0], [31, 0, TOW_RADIUS, EASE], [31, WAIT[1], TOW_RADIUS, EASE], WAIT];
 /**
- * Across the service road at a right angle to the end of the stand, which is empty now. There is no room for a quarter turn
- * before the road, so it swings out to the other side first, where the aircraft was. park: tugPark of the stand, runway frame.
+ * Back to the nose road down the middle of the stand, which is empty now: as far as possible from both neighbours. The rule of
+ * Songshan, 4.6.3 (1), names the red line beside the stand instead; that one is close to an occupied neighbour. It leaves the
+ * stand at a right angle to the road and turns in behind the middle of the road. stand: a row of STANDS, runway frame.
  */
-const SWING = 13.3;
-function toPark(u, v, heading, park) {
-  const first = v + (park.u + SWING - u) * Math.tan(heading); // straight on as far as here
-  return [[u, v], [park.u + SWING, first, 5, EASE], [park.u, first - SWING, 5, EASE], [park.u, park.v]];
-}
+const toPark = (u, v, heading, {u: middle, tugPark: park}) =>
+  [[u, v], [middle, v + (middle - u) * Math.tan(heading), TOW_RADIUS, EASE], [middle, park.v, TOW_RADIUS, EASE], [park.u, park.v]];
 
 /** Metres along a way where the front of the tractor is TRIAL_ROOM from the nose of the aircraft at `pose`. */
 function trialStop(way, pose) {
@@ -165,11 +164,11 @@ function trialStop(way, pose) {
 /**
  * Every way of the tractor beside the aircraft that leaves `from`, a row of STANDS: push (its table follows the metres of the
  * aircraft), and arrival, turnBack, turnOn, toBar, toWait and toPark (metres of its own middle). stand, pushed: where the
- * aircraft is then; road: serviceRoad of the stand. ourRoute() begins at OUR_STAND, so every other stand is refused.
+ * aircraft is then; road: noseRoad of the stand. ourRoute() begins at OUR_STAND, so every other stand is refused.
  */
 export function tugWays(from) {
   if (from.id !== OUR_STAND.id) throw Error("there is no route yet for the push-back from stand " + from.id);
-  const {route} = ourRoute(), {serviceRoad: road, tugPark} = from;
+  const {route} = ourRoute(), {noseRoad: road} = from;
   const stand = poseAt(route, 0, {}), pushed = poseAt(route, route.pushEnd, {});
   const placed = (points, pose) => points.map(([ahead, left, ...corner]) => [...pointOf(pose, ahead, -left), ...corner]);
   const ways = {route, road, stand, pushed, arrival: buildWay(TUG, placed(ARRIVAL, stand), {after: stand.heading + Math.PI})};
@@ -185,6 +184,6 @@ export function tugWays(from) {
   add("toBar", placed(TO_BAR, pushed), {backwards: true});
   add("toWait", placed(TO_WAIT, pushed), {barHeading: pushed.heading, barRolled: BAR_ROOM});
   const {toWait} = ways;
-  add("toPark", toPark(lastOf(toWait, "u"), lastOf(toWait, "v"), after, tugPark), {barHeading: lastOf(toWait, "bar"), barRolled: lastOf(toWait, "barRolled")});
+  add("toPark", toPark(lastOf(toWait, "u"), lastOf(toWait, "v"), after, from), {barHeading: lastOf(toWait, "bar"), barRolled: lastOf(toWait, "barRolled")});
   return Object.freeze(ways);
 }
