@@ -142,9 +142,9 @@ export const KNOWN_PARTS = Object.freeze([...Object.keys(RULES), ...GROUPED, ...
 
 // ---- writing and reading ----
 /** What goes into the storage. */
-export function packSave({state, guideDone, seat, outside}, at) {
+export function packSave({state, guideDone, endSeen, seat, outside}, at) {
   const kept = Object.fromEntries(Object.entries(state).filter(([key]) => !NOT_KEPT.includes(key)));
-  return {v: VERSION, at, state: kept, guide: {done: guideDone}, seat, outside};
+  return {v: VERSION, at, state: kept, guide: {done: guideDone, told: endSeen}, seat, outside};
 }
 
 /** {state, dropped: paths of the parts that could not be believed}, or null when there is no state at all. */
@@ -162,14 +162,15 @@ export function restoreState(raw) {
 
 /**
  * Reads a save. views: {inside, outside} with the names of the views there are.
- * Returns {at, state, dropped, guideDone, seat, outside}, or null when it cannot be used.
+ * Returns {at, state, dropped, guideDone, endSeen, seat, outside}, or null when it cannot be used.
  */
 export function openSave(raw, views) {
   if (raw === null || typeof raw !== "object" || raw.v !== VERSION || !Number.isFinite(raw.at) || raw.at <= 0) return null;
   const restored = restoreState(raw.state);
   if (!restored) return null;
+  const guide = record(raw.guide), guideDone = guide.done === true;
   return {
-    ...restored, at: raw.at, guideDone: record(raw.guide).done === true,
+    ...restored, at: raw.at, guideDone, endSeen: guideDone && guide.told !== false, // a save from before it was kept: do not repeat the end
     seat: views.inside.includes(raw.seat) ? raw.seat : null, outside: views.outside.includes(raw.outside) ? raw.outside : null
   };
 }

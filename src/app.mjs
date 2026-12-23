@@ -3,20 +3,25 @@
 import {initialState,operate,selectPosition,adjustFcu,turnControl,advance,needsTick,readouts,hasAc,requestService,operateDoor,operateTablet} from "./sim.mjs";
 import {controlById,ENCODER_BY_TARGET} from "./controls.mjs";
 import {buildControlPanel,refreshControlPanel} from "./control-panel.mjs";
+import {bindRange,bindSlides,showRange} from "./panel-slide.mjs";
+import {createCoach} from "./coach.mjs";
+import {isHere,tabOf} from "./coach-logic.mjs";
+import {createGuideMark} from "./guide-mark.mjs";
 import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
 import {createGripPanel} from "./grip-panel.mjs";
 import {doorStatus} from "./ground-panel-logic.mjs";
-import {nextStep,clockText,taipeiHours,benchmarkVerdict} from "./guide.mjs";
+import {nextStep,stepList,clockText,isDark,taipeiHours,benchmarkVerdict} from "./guide.mjs";
 import {qs,toast,createSheet,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
 import {views} from "./views.mjs";
 import {outsideViews} from "./views-outside.mjs";
 import {positionsOf,roomOf,withinRoom} from "./grip-logic.mjs";
 import {createProgress} from "./progress-logic.mjs";
 import {createLoading} from "./loading.mjs";
-import {downloads,DownloadError,PRIORITY} from "./download.mjs";
+import {downloads} from "./download.mjs";
 import {importCode} from "./code.mjs";
 import {watchGraphics} from "./graphics-watch.mjs";
 import {createSubtitle} from "./subtitle.mjs";
+import {createSounds} from "./sounds.mjs";
 import {createKeeper} from "./state-save.mjs";
 import {openSave,packSave} from "./state-save-logic.mjs";
 import {offerResume,endOffer} from "./start-screen.mjs";
@@ -24,7 +29,7 @@ import {runningProcedures} from "./procedures-logic.mjs";
 import {createAwake} from "./awake.mjs";
 import {createLayers,elementLayer} from "./layers.mjs";
 const settings=loadSettings();
-let state=initialState(),viewer=null,audio=null,atc=null,chatter=null,started=false,busy=false,soundBusy=false,soundTrouble=null,chatterBusy=false,guiding=false; // guiding: a step of the guide is waiting for the user
+let state=initialState(),viewer=null,started=false,busy=false,guiding=false; // guiding: a step of the guide is waiting for the user
 let cockpitGone=false; // the GPU lost it while it was being built
 // Without a 3D view nobody else hears that it can be built again.
 const graphics=watchGraphics(qs("world"),{onBack:()=>{if(started&&!viewer&&!busy&&!codeBroken)void begin();}});
@@ -33,32 +38,53 @@ let place="inside",seat="captain",outsideView="outFrontLeft"; // where the camer
 // The outside view that the user asked for and has not left. It outlives everything on the way there: a download, a lost
 // graphics context, a 3D view that is built again and a new page. Choosing an inside view or a failure for good ends it.
 let wish=null,asked=0;
-let part=null,guideDone=false; // the outside part on show; the guide has been completed
-const panelButtons=buildControlPanel(qs("systemTabs"),qs("systemPanels"));
+let part=null,guideDone=false,endSeen=false; // the outside part on show; the guide has been completed, and its last words were put away
+let pressed=null,listFrom=null; // the control or service touched last, for the tick of the guide; where the list of steps was opened from
+let selected=null,opened=null; // the control selected in the 3D cockpit; the page of the panel that is open
+const {entries:panelButtons,slides}=buildControlPanel(qs("systemTabs"),qs("systemPanels"));
+qs("systemTabs").append(qs("guideTab"));qs("systemPanels").append(qs("panelHint")); // after the systems
 const groundButtons=buildGroundPanel(qs("serviceList"),qs("doorList"));
 buildViewMap(qs("viewMap"),views);buildViewMap(qs("outsideMap"),outsideViews);
-const subtitle=createSubtitle({onStop:()=>atc?.stop()});
+const subtitle=createSubtitle({onStop:()=>sounds.stopSpeech()});
 const progress=createProgress(),loading=createLoading({progress,downloads,onApply:retry});
-const sheet=createSheet({onChange:(name,insets)=>{if(name)viewer?.select(null);viewer?.setInsets?.(insets);loading.render();}});
+const sounds=createSounds({settings,progress,subtitle,getState:()=>state,getPlace:()=>place,isFresh:()=>freshCode,
+  getFacts:()=>({state,inside:place==="inside",bare:!qs("showButton").hidden,loading:!viewer||busy||progress.loading.length>0,guideStep:guiding})});
+/** Two controls or a panel and the bar do not fit into the picture of a phone. */
+const isSmall=matchMedia("(max-aspect-ratio:1/1),(max-height:520px)");
 // The control selected in the 3D cockpit: the bar and the finger on the control do the same.
 const grip=createGripPanel({slot:qs("gripSlot"),onTurn:turnSelected,onPosition:(id,index)=>choose(id,index,grip.say),onClose:()=>viewer?.select(null),onBack:()=>viewer?.goBack()});
-const uncover=()=>viewer?.keepClear(grip.box());
-const onGrip={turn:turnSelected,tag:grip.tag,closer:grip.offerBack,resized:uncover,select(id){grip.show(id,state);uncover();}};
+const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onAway:step=>void showMarked(step)});
+const sheet=createSheet({onChange:sheetChanged});
+const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext:bringNext,onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
+/** A panel has been opened or closed, shows another page, or has another height; the phone may have been turned. */
+function sheetChanged(name){
+  if(name&&name!==opened)viewer?.select(null);
+  opened=name;if(!isListOpen())listFrom=null;
+  refresh();frame();loading.render();
+}
+/** Centres the 3D view in what the interface leaves free, and keeps the control that the guide points to in it. */
+function frame(){viewer?.setInsets(mark.frame(sheet.insets()));}
+/** Turns the head until the selected control lies beside the bar, the strip of the guide and the panel. */
+function uncover(){if(selected)viewer?.keepClear([grip.box(),coach.box()],sheet.cover());}
+const onGrip={turn:turnSelected,tag:grip.tag,closer:grip.offerBack,resized(){grip.resized();uncover();},
+  select(id){selected=id;if(id&&sheet.current&&isSmall.matches)sheet.close();grip.show(id,state);uncover();mark.settle();},
+  // The picture has moved. By hand, the ring of the guide goes; otherwise it is put where its control is now.
+  moved(how){if(how==="hand")mark.hide();else if(how==="view")frame();else mark.settle();}};
 function setText(el,text){if(el.textContent!==text)el.textContent=text;}
 function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);c.toggle("is-busy",!!busy);}
 function refresh(){
   const r=readouts(state),step=settings.coach&&!guideDone?nextStep(state):null;
-  if(settings.coach&&!guideDone&&!step){guideDone=true;toast("逐步引導完成。可以到機外看看，或重設為冷艙再走一次");}
+  if(settings.coach&&!step)guideDone=true;
   guiding=!!step;
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
   lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT/.test(r.ir));const idle=r.engines.includes("慢車");lamp("lampEngines",idle,!idle&&r.engines!=="OFF");
-  refreshControlPanel(panelButtons,state,step&&!step.waiting?step.id:null,step?.position);
+  refreshControlPanel(panelButtons,state,step&&!step.waiting?step.id:null,step?.position);showSteps();
   refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
   refreshPart();grip.refresh(state);
-  qs("coach").hidden=!started||!step||sheet.current!==null||!qs("partCard").hidden;qs("coach").disabled=!!step?.waiting;
-  if(step){setText(qs("coachCount"),(step.index+1)+"/"+step.total);setText(qs("coachText"),step.text);}
-  setText(qs("coachToggle"),settings.coach?"關閉逐步引導":"顯示逐步引導");
+  if(started&&settings.coach)coach.update(step,sheet.at,pressed,!endSeen);else coach.clear();
+  pressed=null;mark.follow(step);
+  setText(qs("coachToggle"),guideOn()?"關閉逐步引導":"顯示逐步引導");
   setText(qs("panelHint"),hasAc(state)?"按鍵沒有亮燈代表正常或自動，這是 A320 的暗座艙設計。":"目前沒有交流電，螢幕、慣性系統與 FCU 無法使用。");
   viewer?.updateDisplays();
 }
@@ -72,19 +98,19 @@ function refreshPart(){
 }
 function showPart(next){part=next;refresh();}
 // What a later visit goes on with. Until the cockpit is open, or the user does something, a resumed aircraft stands still.
-const flight=()=>({state,guideDone,seat,outside:wish}),keeper=createKeeper({read:flight}),VIEW_NAMES={inside:Object.keys(views),outside:Object.keys(outsideViews)};
+const flight=()=>({state,guideDone,endSeen,seat,outside:wish}),keeper=createKeeper({read:flight}),VIEW_NAMES={inside:Object.keys(views),outside:Object.keys(outsideViews)};
 let waiting=false;
-function goOnWith(saved){state=saved.state;guideDone=saved.guideDone;seat=saved.seat||seat;wish=saved.outside;markChoice("view",seat);makeRoom();waiting=true;keeper.changed();}
+function goOnWith(saved){state=saved.state;({guideDone,endSeen}=saved);seat=saved.seat||seat;wish=saved.outside;markChoice("view",seat);makeRoom();waiting=true;keeper.changed();}
 // Every state change goes through here so sound, 3D feedback and the panel never disagree.
 function change(run,byItself=false){
   if(!byItself)waiting=false;
   const before=structuredClone(state),message=run();
   keeper.changed(byItself);
-  audio?.sync(state,before);refresh();
+  sounds.audio?.sync(state,before);refresh();
   return message;
 }
 function move(name,dir,run,tell=message=>toast((controlById(name)?.label||name)+"："+message)){
-  audio?.press?.(name);viewer?.press?.(name,dir);
+  pressed=name;sounds.audio?.press?.(name);viewer?.press?.(name,dir);
   tell(change(run));
 }
 const act=(name,dir=1)=>move(name,dir,()=>operate(state,name,dir));
@@ -101,32 +127,90 @@ function turnSelected(name,steps){
 const turn=(name,step)=>{const {position,positions}=controlById(name),to=position(state)+step;if(positions[to])choose(name,to);};
 function adjust(target,delta){
   const {id}=ENCODER_BY_TARGET[target];
-  audio?.press?.(id);viewer?.press?.(id,Math.sign(delta));
+  sounds.audio?.press?.(id);viewer?.press?.(id,Math.sign(delta));
   toast("FCU："+change(()=>adjustFcu(state,target,delta)));
 }
 const inform=run=>toast(change(run));
 /**
- * Shows where something is done: a control in its view and panel, the ground panel, or just a view. On an upright phone
- * the view may be too narrow for the control: the head turns to it once the panel is there and says how much is free.
+ * Shows where a row of a tablet is done: a control in its view and panel, the ground panel, or just a view. On an upright
+ * phone the view may be too narrow for the control: the head turns to it once the panel is there and says how much is free.
  */
 function guideTo({id,view,service}){
-  if(service)sheet.open("ground");
-  else{void setView(view||controlById(id).views[0]);if(id){sheet.open("systems");sheet.selectTab(controlById(id).group);viewer?.bringIn(id);}}
+  if(service){sheet.open("ground");sheet.selectPart("services");}
+  else{
+    void setView(view||controlById(id).views[0]);
+    if(id){
+      sheet.open("systems");sheet.selectTab(tabOf({id}));sheet.bring(document.querySelector(`[data-control="${id}"]`));
+      viewer?.bringIn(id,mark.freePart());
+    }
+  }
   refresh();
 }
 /** A tablet in the cockpit was touched, see viewer-screens.mjs. */
 function useTablet({touch,go,title}){if(go){guideTo(go);toast("平板："+title);}else inform(()=>operateTablet(state,touch));}
 /** In a view that is there for reading, the interface makes room: styles.css .is-reading. */
 function makeRoom(){qs("simulator").classList.toggle("is-reading",place==="inside"&&!!views[seat].across);}
-/** Goes to a view of either place. The first outside view has to load its model; until then the present view stays. */
-async function setView(id){
+// ---- the guide ----
+/** Shows where the present step is done, from wherever the user is: in the open panel and in the 3D view. */
+function goToStep(){
+  const step=settings.coach&&nextStep(state);if(!step||step.waiting)return;
+  if(step.service){sheet.open("ground");sheet.selectPart("services");}
+  else{
+    if(sheet.current!==null||!viewer||busy){sheet.open("systems");sheet.selectTab(tabOf(step));}
+    if(viewer)void showMarked(step);
+  }
+  refresh();bringNext(step);
+}
+/**
+ * Shows a control in the 3D view, with a ring around it. If it stands in a crowd the picture comes closer, in the same way
+ * as to a finger: 退回, "back" and two quick taps lead to the usual picture of the view.
+ */
+async function showMarked(step){
+  const turn=asked,closer=await mark.closer(step);
+  if(turn!==asked)return; // another view was chosen meanwhile
+  await setView(step.view,{closer});
+  if(place!=="inside"||asked!==turn+1)return;
+  mark.show(step);frame();
+  if(closer)grip.offerBack(mark.spot()); // not over the control
+}
+/** Scrolls the open page to the highlighted control, if this step is done there. */
+function bringNext(step=nextStep(state)){
+  const target=step&&isHere(step,sheet.at)&&document.querySelector(".is-next");if(target)sheet.bring(target);
+}
+const guideOn=()=>settings.coach&&!(guideDone&&endSeen);
+/** Begins again, from what the aircraft needs now. */
+function restartGuide(){guideDone=endSeen=false;coach.clear();mark.hide();}
+/** After the last step: to the wing, whose flaps have just moved, or only away with the strip. */
+function endGuide(look){endSeen=true;keeper.changed();if(look){sheet.close();void setView("outWing");}refresh();frame();}
+const isListOpen=()=>sheet.current==="systems"&&sheet.at.tab==="guide";
+/** The list of all steps, and back to where the user was. */
+function toggleSteps(){
+  const {page,tab}=sheet.at;
+  if(!isListOpen()){sheet.open("systems");sheet.selectTab("guide");listFrom={page,tab};return;}
+  const from=listFrom||{page:null};
+  if(from.tab&&from.tab!=="guide")sheet.selectTab(from.tab);
+  if(from.page)sheet.open(from.page);else sheet.close();
+}
+function showSteps(){
+  const list=qs("stepList");if(!list.offsetParent)return;
+  stepList(state).forEach(({text,done,now},i)=>{
+    const line=list.children[i]||list.appendChild(document.createElement("li"));
+    setText(line,text);line.classList.toggle("is-done",done);line.classList.toggle("is-now",now);
+    line.setAttribute("aria-label",text+(done?"，已完成":now?"，現在這一步":""));
+  });
+}
+/**
+ * Goes to a view of either place. The first outside view has to load its model; until then the present view stays.
+ * closer: the pose {p, t, f} of the same inside view closer to something, see guide-mark.mjs.
+ */
+async function setView(id,{closer=null}={}){
   const outside=id in outsideViews;
-  showPart(null);
+  showPart(null);mark.hide();frame();
   if(outside&&(!viewer||busy)){toast("3D 駕駛艙載入後才能看機外");return;}
   const turn=++asked;wish=outside?id:null;if(!outside)seat=id;
   makeRoom();
   markChoice("view",id);
-  try{await viewer?.setView(id);}
+  try{await viewer?.setView(id,{closer});}
   catch(error){ // the small status tells what is missing and offers to try again
     console.warn("機外視角無法使用",error);if(turn!==asked)return;
     markChoice("view",place==="outside"?outsideView:seat);
@@ -137,79 +221,16 @@ async function setView(id){
 function placeChanged(next,view){
   if(view){outsideView=view;markChoice("view",view);}
   if(next===place)return;
-  place=next;makeRoom();audio?.setPlace(next);showViewsOf(next);showPart(null);
-  setText(qs("placeButton"),next==="outside"?"回座艙":"看機外");
+  place=next;mark.hide();makeRoom();sounds.audio?.setPlace(next);showViewsOf(next);showPart(null);
+  setText(qs("placeText"),next==="outside"?"回座艙":"看機外");
 }
 function setTime(hours,{save=true}={}){
-  settings.time=hours;qs("timeRange").value=String(hours);qs("timeReadout").textContent=clockText(hours);
-  viewer?.setTime?.(hours);audio?.setTime?.(hours);if(save)saveSettings(settings);
+  settings.time=hours;qs("timeRange").value=String(hours);showRange(qs("timeRange"));qs("simulator").dataset.light=isDark(hours)?"night":"day";qs("timeReadout").textContent=clockText(hours);
+  viewer?.setTime?.(hours);sounds.audio?.setTime?.(hours);if(save)saveSettings(settings);
 }
-function setWeather(id){settings.weather=id;markChoice("weather",id);viewer?.setWeather?.(id);audio?.setWeather?.(id);listRadio();saveSettings(settings);}
+function setWeather(id){settings.weather=id;markChoice("weather",id);viewer?.setWeather?.(id);sounds.setWeather(id);saveSettings(settings);}
 function setTier(id){settings.tier=id;markChoice("tier",id);viewer?.setTier?.(id);saveSettings(settings);}
 
-/** Sound and the radio demo. The retry button calls it again for what could not be fetched. */
-async function startAudio(){
-  if(soundBusy)return;soundBusy=true;soundTrouble=null;
-  if(progress.get("sound"))progress.start("sound");
-  let note="";
-  if(audio)await audio.retry();
-  else try{
-    const {createAudio}=await importCode("sound",{fresh:freshCode});
-    audio=createAudio({baseUrl:new URL("./public/audio/",document.baseURI).href,
-      fetchBytes:(url,options)=>downloads.fetchBytes(url,{...options,priority:PRIORITY.scenery}),onFailures:()=>tellSound()});
-    for(const [bus,volume] of Object.entries(settings.volume))audio.setVolume(bus,volume);
-    await audio.unlock();
-    audio.setWeather?.(settings.weather);audio.setTime?.(settings.time);audio.setPlace(place);audio.sync(state,initialState());
-  }catch(error){
-    audio=null;console.warn("音效無法使用",error);
-    if(error instanceof DownloadError)soundTrouble=error;
-    else{note="無法啟動（"+error.message+"）";toast("這個瀏覽器無法播放聲音，其他功能不受影響。");}
-  }
-  // Subtitles work without sound, so the radio demo does not depend on the step above; sound may also arrive later.
-  if(!atc)try{
-    const {createAtc}=await importCode("radio",{fresh:freshCode});
-    atc=createAtc({audio:{get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock()},
-      fetch:async(url,{signal})=>new Response(await downloads.fetchBytes(url,{signal,priority:PRIORITY.asked})),
-      onSubtitle:subtitle.show,onWaiting:subtitle.wait,onEnd:()=>{subtitle.hide();listRadio();}});
-    listRadio();
-  }catch(error){
-    soundTrouble||=error;console.warn("塔台示範無法使用",error);
-    qs("atcList").textContent="塔台示範沒有載入成功，可按畫面上方的「重試」。";
-  }
-  soundBusy=false;tellSound(note);
-}
-/** A missing program part counts first, then the recordings that did not come. */
-function tellSound(note=""){
-  if(soundBusy)return;
-  const failed=[...audio?.failures.values()||[]],error=soundTrouble||failed[0]&&new Error(failed.length+" 個聲音沒有載入成功。"+failed[0].message);
-  if(error)progress.fail("sound",error,startAudio);else progress.done("sound",note||progress.get("sound")?.note);
-}
-/** Random radio exchanges and announcements: last of all, once the cockpit and everything else has arrived. */
-async function startChatter(){
-  if(chatter||chatterBusy)return;chatterBusy=true;
-  try{
-    const {createChatter}=await importCode("chatter",{fresh:freshCode});
-    chatter=createChatter({holder:qs("chatterPanel"),settings,save:()=>saveSettings(settings),player:atc.player,getAudio:()=>audio,notify:toast,
-      getFacts:()=>({state,inside:place==="inside",bare:!qs("showButton").hidden,loading:!viewer||busy||progress.loading.length>0,guideStep:guiding})});
-    progress.done("chatter");chatterBusy=false;
-  }catch(error){console.warn("隨機對話無法使用",error);progress.fail("chatter",error,()=>{chatterBusy=false;void startChatter();});}
-}
-// Weather-bound broadcasts are only offered when they agree with the view outside.
-function listRadio(playing=atc?.playing){
-  if(!atc)return;
-  const list=qs("atcList");list.textContent="";
-  for(const scenario of atc.scenarios){
-    if(scenario.weather&&scenario.weather!==settings.weather&&playing!==scenario.id)continue;
-    const button=document.createElement("button"),words=document.createElement("span"),note=document.createElement("em"),tail=document.createElement("small"),active=playing===scenario.id;
-    button.type="button";words.textContent=scenario.title;note.textContent=scenario.description;words.append(note);
-    tail.textContent=active?"停止":"播放";button.append(words,tail);button.classList.toggle("is-playing",active);
-    button.addEventListener("click",()=>{
-      if(active)atc.stop();
-      else{atc.start(scenario.id);listRadio(scenario.id);}
-    });
-    list.append(button);
-  }
-}
 async function begin(){
   if(busy)return;busy=true;
   for(let again=false;;again=true)try{await openCockpit();break;}
@@ -236,7 +257,7 @@ function contextBack(gone){
 }
 /** To the outside view that something came in the way of. */
 function goOn(){if(viewer&&wish)void setView(wish);}
-function closeViewer(){if(viewer){viewer.dispose();viewer=null;placeChanged("inside");grip.show(null);grip.offerBack(null);}}
+function closeViewer(){mark.hide();if(viewer){viewer.dispose();viewer=null;selected=null;placeChanged("inside");grip.show(null);grip.offerBack(null);}}
 async function openCockpit(){
   closeViewer();
   progress.clear();progress.start("code",{total:1});loading.state("loading","正在連線");
@@ -245,7 +266,7 @@ async function openCockpit(){
   if(graphics.lost)throw new Error("GPU 渲染中斷");
   viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside,getView:()=>seat,settings,
     onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:contextBack});
-  viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
+  frame();viewer.setHaptics?.(settings.haptic);
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
   if(!settings.marksSeen){settings.marksSeen=true;saveSettings(settings);}
@@ -263,7 +284,7 @@ function retry(){
 function start(){
   started=true;endOffer();qs("manualModal").hidden=true;qs("simulator").inert=false;
   qs("enterButton").textContent="返回駕駛艙";
-  void begin();void startAudio();
+  refresh();void begin();void sounds.start();
 }
 function showStats(s){
   if(settings.fps&&Number.isFinite(s.fps))setText(qs("fpsReadout"),Math.round(s.fps)+" FPS");
@@ -290,30 +311,27 @@ qs("manualButton").addEventListener("click",()=>openGate("manualModal","enterBut
 qs("aboutButton").addEventListener("click",()=>openGate("aboutModal","closeAbout"));
 qs("closeAbout").addEventListener("click",()=>closeGate("aboutModal","aboutButton"));
 qs("retryButton").addEventListener("click",retry);
-qs("systemsButton").addEventListener("click",()=>{sheet.open("systems");refresh();});
-qs("resetButton").addEventListener("click",()=>{guideDone=false;change(()=>{state=initialState();});toast("已重設為冷艙");});
-qs("coachToggle").addEventListener("click",()=>{settings.coach=!settings.coach;guideDone=false;saveSettings(settings);refresh();});
-qs("coach").addEventListener("click",()=>{
-  const step=nextStep(state);if(!step||step.waiting)return;
-  guideTo(step);
-  document.querySelector(".is-next")?.scrollIntoView({block:"nearest"});
-});
-for(const {kind,id,button} of groundButtons)button.addEventListener("click",()=>inform(()=>kind==="service"?requestService(state,id):operateDoor(state,id)));
+qs("systemsButton").addEventListener("click",()=>sheet.open("systems"));
+qs("resetButton").addEventListener("click",()=>{restartGuide();change(()=>{state=initialState();});toast("已重設為冷艙");});
+qs("coachToggle").addEventListener("click",()=>{settings.coach=!guideOn();restartGuide();saveSettings(settings);refresh();frame();});
+for(const {kind,id,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>kind==="service"?requestService(state,id):operateDoor(state,id));});
 qs("partAction").addEventListener("click",()=>inform(()=>operateDoor(state,part.door)));
 qs("placeButton").addEventListener("click",()=>void setView(place==="outside"?seat:outsideView));
 document.querySelectorAll("[data-place]").forEach(b=>b.addEventListener("click",()=>showViewsOf(b.dataset.place)));
 for(const {id,index,step,button} of panelButtons)button.addEventListener("click",()=>step?turn(id,step):index===undefined?act(id):choose(id,index));
+bindSlides(slides,{getAt:id=>controlById(id).position?.(state)??0,onPosition:choose,
+  onSteps:(id,steps)=>{const {target,step}=controlById(id);adjust(target,step*steps);}});
+document.querySelectorAll("input[type=range]").forEach(bindRange); // before the listeners below
 document.querySelectorAll("[data-adjust]").forEach(b=>bindStepper(b,()=>adjust(b.dataset.adjust,Number(b.dataset.delta))));
-document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{sheet.close();void setView(b.dataset.view);refresh();}));
-document.querySelectorAll("[data-sheet],#sheetClose").forEach(b=>b.addEventListener("click",refresh));
+document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{sheet.close();void setView(b.dataset.view);frame();refresh();}));
 document.querySelectorAll("[data-time]").forEach(b=>b.addEventListener("click",()=>setTime(b.dataset.time==="now"?Math.round(taipeiHours(new Date())*4)/4%24:Number(b.dataset.time))));
 qs("timeRange").addEventListener("input",e=>setTime(Number(e.target.value),{save:false}));
 qs("timeRange").addEventListener("change",()=>saveSettings(settings));
 document.querySelectorAll("[data-weather]").forEach(b=>b.addEventListener("click",()=>setWeather(b.dataset.weather)));
 document.querySelectorAll("[data-tier]").forEach(b=>b.addEventListener("click",()=>setTier(b.dataset.tier)));
 document.querySelectorAll("[data-volume]").forEach(input=>{
-  const bus=input.dataset.volume;input.value=String(settings.volume[bus]);
-  input.addEventListener("input",()=>{settings.volume[bus]=Number(input.value);audio?.setVolume(bus,settings.volume[bus]);});
+  const bus=input.dataset.volume;input.value=String(settings.volume[bus]);showRange(input);
+  input.addEventListener("input",()=>{settings.volume[bus]=Number(input.value);sounds.audio?.setVolume(bus,settings.volume[bus]);});
   input.addEventListener("change",()=>saveSettings(settings));
 });
 qs("fpsToggle").checked=settings.fps;qs("fpsReadout").hidden=!settings.fps;
@@ -345,6 +363,7 @@ const layers=createLayers({inCockpit:()=>started,onHint(){keeper.write();toast("
   elementLayer(qs("aboutModal"),qs("closeAbout")),elementLayer(qs("manualModal"),qs("enterButton"),()=>started),
   elementLayer(document.querySelector(".grip-bar"),document.querySelector(".grip-close")), // the selected control
   elementLayer(document.querySelector(".grip-back"),document.querySelector(".grip-back")), // the picture came closer to a control
+  {isOpen:()=>isListOpen()&&!!listFrom?.page,close:toggleSteps}, // the list of steps, opened over a page of the panel
   elementLayer(qs("sidePanel"),qs("sheetClose")),
   elementLayer(qs("showButton"),qs("showButton")), // the hidden interface
   {isOpen:()=>!qs("partCard").hidden,close:()=>showPart(null)}]});
@@ -356,10 +375,9 @@ setInterval(()=>{
   if(!waiting&&needsTick(state))change(()=>{finished=advance(state,elapsed);},true);
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(finished)toast(state.last);
-  if(chatter)chatter.tick(elapsed);
-  else if(atc&&!chatterBusy&&!busy&&viewer&&!progress.loading.length)void startChatter();
+  sounds.tick(elapsed,!busy&&viewer&&!progress.loading.length);
 },250);
-document.addEventListener("visibilitychange",()=>{if(document.hidden)atc?.stop();});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)sounds.stopSpeech();});
 const back=openSave(takeKept(),VIEW_NAMES);
 if(back){goOnWith(back);freshCode=true;}
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);makeRoom();

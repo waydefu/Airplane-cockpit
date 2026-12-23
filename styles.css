@@ -1,105 +1,208 @@
 /* Airplane-cockpit: original site styles — GPL-2.0-only. B612 font: SIL OFL 1.1 (public/fonts/OFL.txt)
    Performance: nothing here may use backdrop-filter, blend modes or full-screen overlays above the canvas.
    --dock-bg and --sheet-bg must stay slightly translucent: behind fully opaque layers Chromium skips drawing the
-   covered part of the canvas, and gets it upside down, which leaves a black hole in the visible part. */
+   covered part of the canvas, and gets it upside down, which leaves a black hole in the visible part.
+
+   The look is built from three materials, all lit from above (docs/ARCHITECTURE.zh-TW.md, 介面的外觀):
+   paint  --plate, --plate-hi     the panels of the aircraft; only controls of the aircraft stand on it
+   glass  --glass                 black, for everything that shows a value or a lamp
+   case   --night, --sheet, --cap the simulator's own interface
+   Colours: --act is what to do next, --engraved is chosen, --green normal or done, --amber a caution. */
 @font-face{font-family:B612;font-weight:400;font-display:swap;src:url(./public/fonts/b612-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:B612;font-weight:700;font-display:swap;src:url(./public/fonts/b612-latin-700-normal.woff2) format("woff2")}
-:root{color-scheme:dark;--night:#0b131c;--plate:#43586c;--plate-deep:#2b3a4a;--sheet:#172330;--sheet-bg:rgb(23 35 48/.985);--dock-bg:rgb(11 19 28/.985);--engraved:#eef3f6;--soft:#a9bac8;--line:#33475a;--amber:#ffb143;--green:#5fe08f;--blue:#62c8ff;
-  --rail:0px;--dock:64px;--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px);
-  font-family:B612,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;font-size:16px;line-height:1.55}
+:root{color-scheme:dark;
+  --night:#10161c;--sheet:#182027;--sheet-bg:rgb(24 32 39/.985);--dock-bg:rgb(13 18 23/.985);--glass:#06090c;--glass-hi:#0f1419;
+  --plate:#435562;--plate-hi:#4d606e;--plate-deep:#28323b;--cap:#36424d;
+  --engraved:#f1f4f5;--soft:#a9b6c1;--state:#dde5ea;--line:#323d47;--act:#8bd8ff;--act-deep:#74caf5;--ink:#071b27;
+  --amber:#ffb143;--green:#62e08f;--blue:#62c8ff;
+  /* Edges: raised above its ground, sunk into it, and a sheet of the case above the 3D picture. */
+  --raised:inset 0 1px 0 rgb(255 255 255/.16),inset 0 -1px 0 rgb(0 0 0/.3),0 1px 2px rgb(0 0 0/.5);
+  --sunk:inset 0 1px 3px rgb(0 0 0/.85),0 1px 0 rgb(255 255 255/.1);
+  --slab:inset 0 1px 0 rgb(255 255 255/.12),0 0 0 1px rgb(0 0 0/.5),0 3px 9px rgb(0 0 0/.35);
+  /* Sizes of type: engraved names, notes, text, what matters most in a box, figures. */
+  --t-mark:12px;--t-note:13px;--t-text:14px;--t-lead:16px;--t-figure:22px;
+  --r-cap:6px;--r-box:10px;--quick:.09s ease-out;--calm:.18s cubic-bezier(.2,.7,.3,1);
+  --rail:0px;--dock:64px;--sheet-h:min(49dvh,400px);--sheet-now:0px;--coach:0px;--korry:54px;
+  --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px);
+  font-family:B612,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;font-size:16px;line-height:1.55;font-variant-numeric:tabular-nums}
+/* After dark the paint is darker and its names are lit from within; the case is dimmer. Set by setTime() in app.mjs. */
+.deck[data-light=night]{--plate:#26313a;--plate-hi:#2e3a44;--plate-deep:#222a32;--cap:#2d3740;--sheet:#12181e;--sheet-bg:rgb(18 24 30/.985);--dock-bg:rgb(9 13 17/.985);--engraved:#f3ecdd;--name-light:0 0 7px rgb(255 226 170/.4)}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overscroll-behavior:none}
 body{background:var(--night);color:var(--engraved);-webkit-tap-highlight-color:transparent}
+.deck{color:var(--engraved)}
 h1,h2,h3,p,dl,dd{margin:0}
 button,input,output{font:inherit;color:inherit}
-button{cursor:pointer;touch-action:manipulation}
-a{color:var(--blue)}
+button{cursor:pointer;touch-action:manipulation;border:0;padding:0;background:none;border-radius:var(--r-cap)}
+a{color:var(--act)}
 [hidden]{display:none!important}
-:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 h1[tabindex]:focus{outline:none}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
-.deck{position:fixed;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none}
+/* ---- the parts that everything is made of ---- */
+/* A slab of the case above the 3D picture. */
+.round,.place,.show,.toast,.card,.coach,.subtitle,.net,.grip-bar,.grip-back,.grip-tag{background:linear-gradient(#1c252d,var(--night) 70%);border-radius:var(--r-box);box-shadow:var(--slab)}
+/* A cap of the case that can be pressed: it sinks and the light on its upper edge goes. */
+.map button,.map-outside button,.quiet,.net button,.subtitle button,.list small,.grip-keys button{background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised);border-radius:var(--r-cap)}
+.round,.place,.show,.map button,.map-outside button,.quiet,.solid,.net button,.subtitle button,.grip-keys button,.grip-back,#coachGo,.dock button,.tabs button{transition:transform var(--quick),box-shadow var(--quick),background-color var(--quick)}
+.round:active,.place:active,.show:active,.map button:active,.map-outside button:active,.quiet:active,.solid:active,.net button:active,.subtitle button:active,.grip-keys button:active,.grip-back:active,#coachGo:active{transform:translateY(1px);box-shadow:var(--sunk)}
+/* The one thing to do next. */
+.solid,#coachGo{background:linear-gradient(var(--act),var(--act-deep));color:var(--ink);font-weight:700;border-radius:var(--r-cap);box-shadow:inset 0 1px 0 rgb(255 255 255/.6),inset 0 -2px 0 rgb(0 45 75/.35),0 1px 3px rgb(0 0 0/.6)}
+.solid{min-height:52px;font-size:17px;padding:0 24px}
+.quiet{flex:1;min-height:44px;font-size:var(--t-text);padding:0 8px}
+/* One of several: a groove, and in it a painted tile on the page that is open, a light cap on a value that is chosen. */
+.segment,.choices,.tabs{background:rgb(5 8 11/.6);box-shadow:var(--sunk);border-radius:8px}
+.segment button,.choices button{min-height:44px;font-size:var(--t-text);color:var(--soft);white-space:nowrap;border-radius:7px}
+.choices .is-current,.map .is-current,.map-outside .is-current{background:linear-gradient(#fff,#d3dade);color:#10161c;font-weight:700;box-shadow:0 1px 3px rgb(0 0 0/.8)}
+.segment .is-current,.tabs [aria-selected=true]{background:linear-gradient(var(--plate-hi),var(--plate));color:var(--engraved);font-weight:700;box-shadow:var(--raised)}
+.choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+.choices button{min-height:46px}
+
+/* Nothing in here may enlarge the page: the 3D view fills it, and there two fingers mean something else. The pages before
+   and beside it (.gate) can be enlarged. */
+.deck{position:fixed;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:pan-x pan-y}
 #world{display:block;width:100%;height:100%;touch-action:none}
 
+/* ---- above the 3D picture ---- */
 .topline{position:absolute;top:calc(8px + var(--safe-t));left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r) + var(--rail));display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;pointer-events:none}
 .topline>*{pointer-events:auto}
-.status{display:flex;background:var(--night);border-radius:8px;padding:0 4px;margin-right:auto;pointer-events:none}
-.lamp{display:grid;padding:5px 7px;line-height:1.25}
-.lamp b{font-weight:400;font-size:12px;color:var(--soft)}
-.lamp i{font-style:normal;font-weight:700;font-size:13px;color:var(--soft);white-space:nowrap}
-.lamp.is-live i{color:var(--green)}
-.lamp.is-busy i{color:var(--amber)}
-.fps{background:var(--night);border-radius:8px;padding:9px 10px;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none}
-.round{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--night)}
+/* The state of the aircraft: a window of glass, like the readouts of the panel. */
+.status,.fps{background:linear-gradient(var(--glass-hi),var(--glass) 60%);border-radius:8px;box-shadow:inset 0 0 0 1px #29333c,0 0 0 1px rgb(0 0 0/.6),0 3px 9px rgb(0 0 0/.35);pointer-events:none}
+.status{display:flex;padding:0 4px;margin-right:auto}
+.lamp{display:grid;padding:4px 8px;line-height:1.3;position:relative}
+.lamp+.lamp:before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:1px;background:#29333c}
+.lamp b{font-weight:400;font-size:var(--t-mark);color:var(--soft)}
+.lamp i{font-style:normal;font-weight:700;font-size:13px;color:var(--state);white-space:nowrap}
+.lamp.is-live i{color:var(--green);text-shadow:0 0 8px rgb(98 224 143/.45)}
+.lamp.is-busy i{color:var(--amber);text-shadow:0 0 8px rgb(255 177 67/.45)}
+.fps{padding:9px 10px;font-size:13px;font-weight:700}
+.round{flex:none;width:44px;height:44px;display:grid;place-items:center}
 /* Upright, the longest readouts need the whole width: the buttons go below them, beside the one for the place. */
 @media(max-width:480px){
   .status{flex:1 0 100%;justify-content:space-between}
-  .lamp{padding:5px}
+  .lamp{padding:4px 6px}
   .lamp i{font-size:12px}
 }
-.place{position:absolute;left:calc(10px + var(--safe-l));top:calc(60px + var(--safe-t));min-height:44px;border:0;border-radius:8px;background:var(--night);color:var(--amber);font-size:14px;font-weight:700;padding:0 14px}
-.show{position:absolute;right:calc(12px + var(--safe-r));top:calc(12px + var(--safe-t));min-height:44px;border:0;border-radius:8px;background:var(--night);padding:0 16px;font-size:14px}
+.place{position:absolute;left:calc(10px + var(--safe-l));top:calc(60px + var(--safe-t));display:flex;align-items:center;gap:7px;min-height:44px;font-size:var(--t-text);font-weight:700;padding:0 14px 0 10px}
+.place svg{width:20px;height:20px;color:var(--soft)}
+.show{position:absolute;right:calc(12px + var(--safe-r));top:calc(12px + var(--safe-t));min-height:44px;padding:0 16px;font-size:var(--t-text)}
 
-.dock{position:absolute;left:0;right:0;bottom:0;height:calc(var(--dock) + var(--safe-b));padding:0 calc(4px + var(--safe-r)) var(--safe-b) calc(4px + var(--safe-l));display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--dock-bg);z-index:3}
-.dock button{display:grid;justify-items:center;align-content:center;gap:2px;border:0;background:none;color:var(--soft);font-size:13px;line-height:1.3;position:relative}
-.dock button[aria-expanded=true]{color:var(--engraved)}
-.dock button[aria-expanded=true]:before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--amber)}
+.dock{position:absolute;left:0;right:0;bottom:0;height:calc(var(--dock) + var(--safe-b));padding:0 calc(4px + var(--safe-r)) var(--safe-b) calc(4px + var(--safe-l));display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--dock-bg);box-shadow:inset 0 1px 0 rgb(255 255 255/.09);z-index:3}
+.dock button{display:grid;justify-items:center;align-content:center;gap:2px;color:var(--soft);font-size:13px;line-height:1.3;position:relative}
+.dock button:active{transform:translateY(1px)}
+.dock button[aria-expanded=true]{color:var(--engraved);font-weight:700}
+.dock [aria-expanded=true] svg{fill:rgb(255 255 255/.13)}
+.dock button:before{content:"";position:absolute;top:0;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--engraved);box-shadow:0 0 8px rgb(255 255 255/.5);transform:scaleX(0);transition:transform var(--calm)}
+.dock button[aria-expanded=true]:before{transform:none}
 
-.sheet{position:absolute;left:0;right:0;bottom:calc(var(--dock) + var(--safe-b));max-height:min(46dvh,400px);overflow-y:auto;overscroll-behavior:contain;background:var(--sheet-bg);border-radius:16px 16px 0 0;padding:0 calc(16px + var(--safe-r)) 16px calc(16px + var(--safe-l));z-index:2;contain:content;scrollbar-width:thin;scrollbar-color:var(--plate) transparent}
-.sheet.is-opening{animation:rise .2s ease-out}
+/* ---- the panel ---- */
+.sheet{position:absolute;left:0;right:0;bottom:calc(var(--dock) + var(--safe-b));max-height:var(--sheet-h);overflow-y:auto;overscroll-behavior:contain;background:var(--sheet-bg);box-shadow:inset 0 1px 0 rgb(255 255 255/.16);border-radius:14px 14px 0 0;--end:16px;padding:0 calc(16px + var(--safe-r)) var(--end) calc(16px + var(--safe-l));z-index:2;contain:content;scrollbar-width:thin;scrollbar-color:var(--plate) transparent}
+.sheet.is-opening{animation:rise var(--calm)}
 @keyframes rise{from{transform:translateY(24px);opacity:0}}
-.sheet-head{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:var(--sheet);z-index:1;margin:0 -6px 4px 0;padding-top:6px}
-.sheet-head h2{font-size:18px;font-weight:700}
-.sheet-head .round{background:none}
-/* Two or three exclusive choices in the head of a sheet. */
-.segment{display:flex;margin:0 auto 0 16px}
-.segment button{min-height:44px;min-width:64px;border:0;border-bottom:3px solid var(--line);background:none;color:var(--soft);font-size:14px}
-.segment .is-current{color:var(--engraved);border-color:var(--amber);font-weight:700}
-.sheet h3{font-size:14px;font-weight:700;margin:18px 0 8px}
-.hint{font-size:13px;color:var(--soft);margin-top:12px;overflow-wrap:anywhere}
+.sheet-head{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:var(--sheet);z-index:1;margin:1px -6px 6px 0;padding-top:6px}
+.sheet-head h2{font-size:18px;font-weight:700;white-space:nowrap}
+.sheet-head .round{background:none;box-shadow:none;color:var(--soft)}
+/* Two or more exclusive choices in the head of a sheet. */
+.segment{display:flex;margin:0 auto 0 12px}
+.segment button{min-width:50px;padding:0 9px}
+.sheet h3{font-size:var(--t-text);font-weight:700;margin:16px 0 8px}
+.hint{font-size:var(--t-note);color:var(--soft);margin-top:12px;overflow-wrap:anywhere}
+[data-page=ground]>.hint{margin-top:6px}
 
 /* The view picker is laid out like the flight deck itself: overhead on top, pedestal below. */
 .map{display:grid;gap:6px;grid-template-columns:1fr 1fr 1.25fr 1fr;grid-template-areas:"oh oh pw ap" "fc fc fc fc" "mn mn mn mn" "cp mc pd fo" "tl ov af tr"}
 /* The outside views around the aircraft as seen from above, nose up. Taipei's terminal is on its right. */
 .map-outside{display:grid;gap:6px;grid-template-columns:1fr 84px 1fr;grid-template-areas:"fr fr fr" "fl pl tm" "en pl tm" "wg pl tm" "tl tl tl"}
-.map-outside svg{grid-area:pl;width:84px;height:0;min-height:100%;stroke:var(--soft);stroke-width:1.2}
-.map button,.map-outside button{white-space:nowrap;min-height:48px;border:0;border-radius:6px;background:var(--plate-deep);font-size:14px;padding:4px;line-height:1.3}
-.map button.is-current,.map-outside button.is-current{background:var(--engraved);color:var(--night);font-weight:700}
+.map-outside svg{grid-area:pl;width:84px;height:0;min-height:100%;stroke:var(--soft);stroke-width:1.2;fill:rgb(255 255 255/.05)}
+.map button,.map-outside button{white-space:nowrap;min-height:48px;font-size:var(--t-text);padding:4px;line-height:1.3}
 
-.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;margin-bottom:10px}
-.tabs button{min-height:44px;min-width:0;border:0;border-bottom:3px solid var(--line);background:none;color:var(--soft);font-size:13px;padding:0;white-space:nowrap}
-.tabs [aria-selected=true]{color:var(--engraved);border-color:var(--amber);font-weight:700}
+/* "系統" has no title line: its tabs take two rows, with the close button and the one for the next leaf at their end. */
+.sheet[data-open=systems]{--end:10px;padding:0 calc(10px + var(--safe-r)) var(--end) calc(10px + var(--safe-l))}
+.sheet[data-open=systems] .sheet-head{height:0;margin:0;padding:0;z-index:2}.sheet[data-open=systems] .sheet-head h2{display:none}
+.sheet[data-open=systems] .sheet-head .round{position:absolute;top:3px;right:0}
+.tabs-bar{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:1fr 46px;align-items:end;gap:4px;padding:4px 0 7px;background:var(--sheet)}
+#leafNext{height:44px;color:var(--engraved);font-size:var(--t-text);font-weight:700;white-space:nowrap}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr) 1.36fr 1fr} /* the fifth has a long name */
+.tabs button{min-height:44px;min-width:0;color:var(--soft);font-size:13px;line-height:1.2;word-break:keep-all}
+/* A plate is as high as its controls need. The leaves of a tab lie side by side, the edge of the next one shows. Each fits
+   on a phone, see panel-pages-logic.mjs. */
+.leaves{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+.leaves::-webkit-scrollbar{display:none}
+.leaves>.plate{flex:0 0 min(100% - 20px,440px);align-content:space-evenly;scroll-snap-align:start}
+.leaves>.plate:only-child{flex-basis:100%}
+.sheet[data-open=systems] #panelHint{margin-top:8px}
+.steps-list{columns:2;column-gap:6px;margin:7px 0 0;padding:0;list-style:none;font-size:var(--t-note);line-height:19px;color:var(--soft);counter-reset:step}
+.steps-list li{counter-increment:step;white-space:nowrap;break-inside:avoid;overflow:hidden;text-overflow:ellipsis}
+.steps-list li:before{content:counter(step);display:inline-block;width:20px;text-align:right;margin-right:6px}
+.steps-list .is-done:before{content:"✓";color:var(--green)}.steps-list .is-now{color:var(--act);font-weight:700}
+/* Upright the panel is as high as the plate, and the tabs stay where they are: below it, next to the thumb. */
+@media(max-aspect-ratio:1/1){
+  .sheet[data-open=systems]{--end:0px;display:flex;flex-direction:column;max-height:max(var(--sheet-h),min(352px,62dvh));padding-top:10px}
+  [data-page=systems]{display:flex;flex-direction:column}
+  .tabs-bar{order:1;top:auto;bottom:0;padding:7px 0 5px}
+  .sheet[data-open=systems] .sheet-head{order:2;top:auto;bottom:0}.sheet[data-open=systems] .sheet-head .round{top:auto;bottom:49px}
+  .sheet[data-open=systems] .more-below{order:1;flex:none;bottom:100px}
+}
+.more-below{position:sticky;bottom:calc(-1*var(--end));z-index:1;display:flex;justify-content:center;align-items:flex-end;gap:4px;height:36px;margin:-36px -10px 0;padding-bottom:3px;font-size:var(--t-mark);line-height:18px;
+  background:linear-gradient(transparent,var(--sheet) 62%);color:var(--engraved);pointer-events:none}
+.more-below svg{width:18px;height:18px}
 
-/* Panel plate and push-buttons: same visual language as the 3D overhead panel. */
-.plate{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 8px;background:var(--plate);border-radius:6px;padding:14px 10px 12px}
-.korry{display:grid;align-content:start;justify-items:center;gap:6px;border:0;background:none;padding:0;min-width:0}
-.korry span{font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
-.korry i{width:min(64px,100%);aspect-ratio:1.12;border-radius:5px;background:#0a0d11;border:3px solid #20272f;display:grid;align-items:end;justify-items:center;padding-bottom:5px;font-style:normal;font-weight:700;font-size:13px;line-height:1;transition:transform .07s}
-.korry:active i{transform:translateY(2px) scale(.97)}
-.korry small{font-size:12px;color:#d5dfe7;white-space:nowrap}
-.korry [data-tone=white]{color:#fff}.korry [data-tone=blue]{color:var(--blue)}.korry [data-tone=green]{color:var(--green)}.korry [data-tone=amber]{color:var(--amber)}
-.korry.is-next i{border-color:var(--amber);animation:next 1.6s ease-in-out infinite}
-@keyframes next{50%{opacity:.55}}
-/* A cover over the button that is not simulated: the ends of its frame. */
-.korry.has-cover i{box-shadow:-5px 0 0 -1px #161c23,5px 0 0 -1px #161c23}
+/* ---- the hardware: a painted plate, four quarter-turn fasteners, engraved names ---- */
+.plate{--screw:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Ccircle cx='4.5' cy='4.5' r='4.5' fill='%23182026'/%3E%3Ccircle cx='4.5' cy='4.3' r='3.5' fill='%238d9aa4'/%3E%3Cpath d='M2.4 5.7l4.2-2.8' stroke='%23202a31' stroke-width='1.3'/%3E%3C/svg%3E");
+  display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px;border-radius:var(--r-cap);padding:11px 8px 8px;
+  background:var(--screw) 3px 3px/7px 7px no-repeat,var(--screw) calc(100% - 3px) 3px/7px 7px no-repeat,var(--screw) 3px calc(100% - 3px)/7px 7px no-repeat,var(--screw) calc(100% - 3px) calc(100% - 3px)/7px 7px no-repeat,linear-gradient(var(--plate-hi),var(--plate) 55%);
+  box-shadow:inset 0 1px 0 rgb(255 255 255/.22),inset 0 -1px 0 rgb(0 0 0/.4),inset 1px 0 0 rgb(255 255 255/.06),0 1px 3px rgb(0 0 0/.6)}
+.plate.five{grid-template-columns:repeat(5,1fr)}
+/* Up to three, five or six controls stand better in three columns. */
+.plate:not(:has(>:nth-child(4))),.plate:has(>:nth-child(5)):not(:has(>:nth-child(7))){grid-template-columns:repeat(3,1fr)}
+.korry>span,.control .title,.name span{text-shadow:var(--name-light,0 -1px 0 rgb(0 0 0/.3))}
+.korry>span,.control .title{font-size:var(--t-mark);font-weight:700;line-height:1.2;letter-spacing:.02em;white-space:nowrap}
+/* A push-button: the well in the plate, the cap in it, and the lamps behind the cap. Without light it is black. */
+.korry{display:grid;align-content:start;justify-items:center;gap:5px;min-width:0}
+.korry i{position:relative;display:grid;width:min(var(--korry),100%);aspect-ratio:1.12;padding:3px;border-radius:5px;background:#080b0e;box-shadow:0 -1px 0 rgb(0 0 0/.45),0 1px 0 rgb(255 255 255/.28),0 0 0 1px #1b2329;font-style:normal}
+.korry b{display:grid;justify-items:center;align-items:end;padding:5px 0;border-radius:3px;background:radial-gradient(ellipse at 50% var(--lamp,80%),var(--shine,transparent),transparent 68%),linear-gradient(#3a444c,#20272d 14%,#151a1f 55%,#0d1013);
+  box-shadow:inset 0 1px 0 rgb(255 255 255/.26),inset 1px 0 0 rgb(255 255 255/.07),inset -1px 0 0 rgb(255 255 255/.04),inset 0 -2px 0 #050708,0 2px 2px #000;transition:transform var(--quick),box-shadow var(--quick)}
+.korry em{font-style:normal;font-weight:700;font-size:13px;line-height:15px;letter-spacing:.02em;color:var(--lit);text-shadow:0 0 9px var(--shine)}
+.korry:active b{transform:translateY(2px) scale(.965);box-shadow:inset 0 2px 3px #000,inset 0 0 0 1px rgb(255 255 255/.05)}
+.korry small{font-size:var(--t-mark);line-height:1.25;color:var(--state);white-space:nowrap}
+.korry [data-tone=white]{--lit:#fff;--frame:rgb(255 255 255/.6);--shine:rgb(255 255 255/.3)}.korry [data-tone=blue]{--lit:var(--blue);--frame:rgb(98 200 255/.75);--shine:rgb(70 170 255/.42)}
+/* The lower lamp has a frame, as on the panel in the 3D cockpit. */
+.korry :is([data-tone=white],[data-tone=blue]) em{border:1px solid var(--frame);border-radius:2px;padding:1px 4px 0;line-height:1.05}
+/* Lamps of the upper half: available, and a caution. */
+.korry [data-tone=green],.korry [data-tone=amber]{--lamp:28%}.korry [data-tone=green] b,.korry [data-tone=amber] b{align-items:start}
+.korry [data-tone=green]{--lit:var(--green);--shine:rgb(60 220 120/.36)}.korry [data-tone=amber]{--lit:var(--amber);--shine:rgb(255 150 30/.4)}
+/* A guard over the button that is not simulated: its hinge and its two sides, standing open. */
+.has-cover i:before{content:"";position:absolute;inset:-2px -7px 4px;border:solid #0f1419;border-width:3px 4px 0;border-radius:4px 4px 1px 1px;box-shadow:0 -1px 0 rgb(255 255 255/.2),1px 0 0 rgb(255 255 255/.12),0 2px 2px rgb(0 0 0/.4)}
+/* What the guide asks for: a ring that breathes a few times and then stays. */
+.korry.is-next i:after,.body.is-next i:after,.name.is-next span:after{content:"";position:absolute;inset:-5px;border:3px solid var(--act);border-radius:9px;box-shadow:0 0 10px rgb(100 200 255/.5);pointer-events:none;animation:next 1.5s ease-in-out 8}
+@keyframes next{50%{opacity:.4}}
+
 /* Knobs, switches and levers. The drawing shows where the control stands, the names around it set a position. This is
-   painted hardware: nothing here lights up. --above and --below: space around the middle of a knob, from the script. */
-.plate.mixed{grid-template-columns:repeat(3,1fr);align-items:start} /* no taller than what is drawn: empty plate is not a button */
-.control{position:relative;min-width:0;padding-bottom:22px;font-size:12px;text-align:center}
-.control .title{display:block;height:20px;font-weight:700;line-height:1.2;white-space:nowrap}
-.control button{border:0;background:none;padding:0;min-width:44px;min-height:44px}
-.control small{position:absolute;left:0;right:0;bottom:0;font-size:12px;line-height:1.5;color:#d5dfe7;white-space:nowrap}
+   painted hardware: nothing here lights up. --above and --below: space around the middle of a knob, from the script.
+   The fills are defined at the top of index.html. */
+.plate.mixed{grid-template-columns:repeat(3,1fr)!important;align-items:start} /* no taller than what is drawn: empty plate is not a button */
+.control{position:relative;min-width:0;padding-bottom:22px;font-size:var(--t-mark);text-align:center}
+.control .title{display:block;height:20px}
+/* A finger that starts on one of these moves it and never the page (panel-slide.mjs). */
+.control button{min-width:44px;min-height:44px;touch-action:none}
+.control small{position:absolute;left:0;right:0;bottom:0;font-size:var(--t-mark);line-height:1.5;color:var(--state);white-space:nowrap}
 .control i{display:block}.control svg{display:block;margin:auto;overflow:visible;stroke-width:0}
 .control .turns,.control .stem{transition:transform .14s ease-out}
-.control .body.is-next,.name.is-next span{outline:3px solid var(--amber);outline-offset:3px}
-.base{fill:#1b222a}.collar{fill:#56626d}.stem{fill:#87929c}.grip{fill:#98a4ae}.grip.dark{fill:#10161c;stroke:#8a96a0;stroke-width:1.2}
-.grip.ribbed{fill:none;stroke:#76828d;stroke-width:5;stroke-dasharray:3 1.6}
-.groove{fill:none;stroke:#1b222a;stroke-width:4.6}.mark{fill:none;stroke:#fff;stroke-width:2}.mark-fill{fill:#eef3f6}
-.scale{fill:none;stroke:#dfe6eb;stroke-width:1.5}
-.control .name{font-size:12px;font-weight:700;line-height:1.15;color:#d5dfe7}
-.name span{display:inline-block;border-radius:4px;padding:3px}
-.name[aria-pressed=true] span{background:var(--engraved);color:var(--night)}
+.control.is-held .turns,.control.is-held .stem{transition:none}.is-held .grip{filter:brightness(1.2)}
+.control .body:active .turns{filter:brightness(1.2)}
+.control i{position:relative}.body.is-next i:after{inset:-4px;border-radius:12px}:is(.dial,.dimmer,.encoder) .body.is-next i:after{border-radius:50%}
+.cast{fill:url(#cast)}.base{fill:url(#well) #1b222a}.collar{fill:url(#metal) #56626d}.stem{fill:url(#rod) #87929c}.grip{fill:url(#rod) #98a4ae}.grip.dark{fill:#12181d;stroke:#8a96a0;stroke-width:1.2}
+.grip.ball{fill:url(#ball) #c3cbd1}.grip.top{fill:url(#metal) #98a4ae}
+.grip.ribbed{fill:none;stroke:#27313a;stroke-width:5;stroke-dasharray:2.2 1.5}.rim{fill:#8b98a3}
+.shade{fill:url(#shade)}
+.groove{fill:none;stroke:#141a1f;stroke-width:4.6}.mark{fill:none;stroke:#fff;stroke-width:2.2}.mark-fill{fill:#f1f4f5}
+.scale{fill:none;stroke:#e6ecef;stroke-width:1.5}
+.control .name{font-size:var(--t-mark);font-weight:700;line-height:1.15;color:var(--state)}
+.name span{position:relative;display:inline-block;border-radius:4px;padding:3px 4px;margin:0 -1px;transition:background-color var(--quick)}
+/* The position in use stands in a window, white on black: readable in the sun, and not mistaken for a lamp. */
+.name[aria-pressed=true] span{background:#0a0e12;color:#fff;box-shadow:0 1px 0 rgb(255 255 255/.25),inset 0 1px 2px #000;text-shadow:none}
+.name.is-next span:after{border-radius:7px;inset:-4px}
 .dial{height:calc(var(--above) + var(--below) + 42px)}
 .dial .body{display:block;width:60px;height:60px;margin:calc(var(--above) - 30px) auto 0}
 .dial .name{position:absolute;top:calc(var(--above) - 2px + var(--y));width:calc(50% + 4px);height:44px}
@@ -109,168 +212,284 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .dial.one-way .body{margin-left:-4px}
 .dial .name[data-column=top]{left:2px;width:48px}.dial .name[data-column=beside]{left:50px;width:auto;padding-left:6px;text-align:left}
 .track .face{display:flex;justify-content:center;margin:0 -4px}
+/* A lever with many positions: its name and state are beside it. */
+.track.tall{display:grid;grid-template-columns:auto auto;justify-content:center;column-gap:10px;padding:0;text-align:right}
+.tall .body{position:relative}.tall small{inset:20px calc(100% + 6px) auto auto}.tall .face{grid-column:2}
 .track .names{display:grid;grid-auto-rows:44px;min-width:56px}.track .name{text-align:left}
-.dimmer .steps,.encoder .steps{display:flex;justify-content:center;gap:2px}
+.dimmer .steps,.encoder .steps{display:flex;justify-content:center;gap:4px}
 .dimmer .body,.encoder .body{display:block;width:60px;height:60px;margin:auto}
-.control .step{flex:1;max-width:52px;font-size:22px;line-height:1;border-radius:6px;background:var(--night);touch-action:manipulation}
-.control .step:active{background:var(--plate-deep)}.step[aria-disabled=true]{color:#6d8092}
-.level{display:block;margin:-10px 0 4px;font-size:13px;line-height:1.3;font-variant-numeric:tabular-nums}
-.encoder output{display:block;background:#0a0d11;color:var(--amber);border-radius:4px;font-size:21px;font-weight:700;line-height:38px;margin-bottom:8px;font-variant-numeric:tabular-nums}
-.encoder output[data-dark=true]{color:transparent}
-.encoder .steps{margin-top:8px}.encoder .step{touch-action:none}
+/* − and + are ours, not the aircraft's: caps of the case. */
+.control .step{flex:1;max-width:52px;font-size:22px;line-height:1;background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised)}
+.control .step:active{transform:translateY(1px);box-shadow:var(--sunk)}.step[aria-disabled=true]{color:#7e8d99}
+.level{display:block;margin:-6px 0 0;font-size:13px;line-height:1.3}
+/* The window over a knob of the FCU shows the selected value, never what the aircraft does. */
+.encoder output{display:block;background:linear-gradient(#020303,var(--glass-hi));box-shadow:inset 0 2px 4px #000,0 1px 0 rgb(255 255 255/.28),0 0 0 1px #1b2329;color:var(--amber);text-shadow:0 0 10px rgb(255 150 30/.5);border-radius:4px;font-size:var(--t-figure);font-weight:700;line-height:38px;margin-bottom:8px}
+.encoder output[data-dark=true]{color:transparent;text-shadow:none}
+.encoder .steps{margin-top:8px}
 
-.row{display:flex;gap:8px;margin-top:12px}
-.quiet{flex:1;min-height:44px;border:1px solid var(--line);border-radius:8px;background:none;font-size:14px}
-.solid{min-height:52px;border:0;border-radius:8px;background:var(--amber);color:#1b1205;font-weight:700;font-size:17px;padding:0 24px}
-.choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
-.choices button{min-height:46px;border:0;border-radius:6px;background:var(--plate-deep);font-size:14px;padding:0 2px}
-.choices .is-current{background:var(--engraved);color:var(--night);font-weight:700}
-.slider{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:14px;margin-top:6px}
-.slider output{font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
-.slider input{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--amber);touch-action:pan-y}
-.switch{display:flex;justify-content:space-between;align-items:center;min-height:48px;font-size:14px;cursor:pointer}
-.switch input{width:24px;height:24px;accent-color:var(--amber)}
-.bench{display:grid;gap:8px;margin-top:4px}.bench p{font-size:14px;white-space:pre-line}.bench .solid{font-size:15px;min-height:48px}
+/* ---- pages of the case ---- */
+.row{display:flex;gap:8px}
+.slider{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:var(--t-text);margin-top:6px}
+.slider output{font-weight:700;font-size:var(--t-figure);line-height:1.2}
+/* A fader: its groove is light up to where it stands. --at (0 to 1) comes from showRange() in panel-slide.mjs. */
+.slider input{grid-column:1/-1;width:100%;height:44px;margin:0;touch-action:pan-y;appearance:none;-webkit-appearance:none;background:none;--groove:linear-gradient(var(--soft),var(--soft)) 0/calc(12px + (100% - 24px)*var(--at,.5)) no-repeat var(--glass);--cap-face:linear-gradient(90deg,transparent 45%,#10161c 45% 55%,transparent 55%) 0 50%/100% 16px no-repeat,linear-gradient(#fff,#b9c3ca)}
+.slider input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--groove);box-shadow:var(--sunk)}
+.slider input::-moz-range-track{height:8px;border-radius:4px;background:var(--groove);box-shadow:var(--sunk)}
+.slider input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:24px;height:30px;margin-top:-11px;border-radius:5px;background:var(--cap-face);box-shadow:inset 0 -2px 0 rgb(0 0 0/.25),0 2px 4px rgb(0 0 0/.7)}
+.slider input::-moz-range-thumb{width:24px;height:30px;border:0;border-radius:5px;background:var(--cap-face);box-shadow:inset 0 -2px 0 rgb(0 0 0/.25),0 2px 4px rgb(0 0 0/.7)}
+.level-row{grid-template-columns:7.6em 1fr;margin:0}.level-row input{grid-column:auto}
+.switch{display:flex;justify-content:space-between;align-items:center;min-height:48px;font-size:var(--t-text);cursor:pointer}
+.switch input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;margin:0;border-radius:15px;background:var(--glass);box-shadow:var(--sunk);cursor:pointer;transition:background-color var(--calm)}
+.switch input:before{content:"";display:block;width:24px;height:24px;margin:3px;border-radius:50%;background:linear-gradient(#a9b6c1,#6f7d88);box-shadow:0 1px 3px #000;transition:transform var(--calm)}
+.switch input:checked{background:var(--engraved)}.switch input:checked:before{transform:translateX(20px);background:linear-gradient(#46535e,#1a2228)}
+.bench{display:grid;gap:8px;margin-top:4px}.bench p{font-size:var(--t-text);white-space:pre-line}.bench .quiet{min-height:48px;font-weight:700}
 .list{display:grid}
-.list>button,.list>a{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;min-height:50px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--engraved);font-size:15px;padding:8px 2px;text-decoration:none}
-.list span{min-width:0}.list em{display:block;font-style:normal;font-size:13px;line-height:1.45;color:var(--soft);margin-top:2px}
-.list small{color:var(--soft);font-size:13px;flex:none}
-.list .is-playing{color:var(--amber)}
+.list>button,.list>a{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;min-height:50px;border-radius:0;border-bottom:1px solid var(--line);color:var(--engraved);font-size:15px;padding:8px 2px;text-decoration:none}
+.list>:last-child{border-bottom:0}
+.list>button:active,.list>a:active{background:rgb(255 255 255/.06)}
+.list span{min-width:0}.list em{display:block;font-style:normal;font-size:var(--t-note);line-height:1.45;color:var(--soft);margin-top:2px}
+.list small{flex:none;font-size:var(--t-note);line-height:30px;padding:0 11px;color:var(--act);font-weight:700}
+.list small:empty,.list [aria-disabled=true] small{background:none;box-shadow:none;color:var(--soft);font-weight:400;padding:0}
+/* A row that leads to another page. */
+.list>a:after,.list>button:not(:has(small)):after{content:"";flex:none;width:8px;height:8px;margin-right:6px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.list .is-playing{color:var(--act)}
 .list em[data-tone=green]{color:var(--green)}.list em[data-tone=amber]{color:var(--amber)}
 .list [aria-disabled=true]{cursor:default}
-.list .is-next{outline:3px solid var(--amber);outline-offset:-3px;padding-inline:8px}
-.list button:not([aria-disabled=true])[data-service] small,.list button:not([aria-disabled=true])[data-door] small{color:var(--amber);font-size:14px}
-.parts{display:grid;gap:4px;font-size:13px}
+.list .is-next{outline:3px solid var(--act);outline-offset:-3px;border-radius:var(--r-cap);padding-inline:9px}
+#doorList{grid-template-columns:1fr 1fr;column-gap:16px}
+.parts{display:grid;gap:4px;margin-top:14px;font-size:var(--t-note)}
 .parts div{display:grid;grid-template-columns:8.5em 1fr;gap:8px}.parts dt{color:var(--soft)}.parts dd{overflow-wrap:anywhere}
 .parts [data-state=failed]{color:var(--amber)}
 
-.notes{position:absolute;left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r));bottom:calc(var(--dock) + var(--safe-b) + 10px);display:grid;gap:8px;justify-items:center;pointer-events:none;z-index:1}
-.toast{background:var(--night);border-radius:8px;padding:8px 14px;font-size:14px;max-width:min(100%,460px);opacity:0;transition:opacity .2s}
-.toast.is-on{opacity:1}
-.card{pointer-events:auto;display:grid;gap:4px;width:min(100%,460px);background:var(--night);border-radius:8px;padding:10px 14px;font-size:14px}
-.card strong{font-size:16px}.card .quiet{margin-top:6px}
-.coach{pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:48px;max-width:100%;border:0;border-radius:8px;background:var(--night);padding:6px 14px;font-size:14px;text-align:left}
-.coach span{color:var(--soft);white-space:nowrap}.coach strong{font-weight:700}.coach em{font-style:normal;color:var(--amber);white-space:nowrap}
-.coach:disabled{cursor:default}.coach:disabled em{display:none}.coach:disabled strong{font-weight:400}
-.deck.sheet-open .notes{bottom:calc(var(--dock) + var(--safe-b) + min(46dvh,400px) + 10px)}
-/* The control selected in the 3D cockpit (src/grip-panel.mjs): above the coach, which keeps its place. */
+/* ---- notes above the picture, and the guide ---- */
+.notes{position:absolute;left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r));bottom:calc(var(--dock) + var(--safe-b) + 10px);display:grid;gap:8px;justify-items:center;pointer-events:none;z-index:2}
+.toast{padding:8px 14px;font-size:var(--t-text);max-width:min(100%,460px);opacity:0;transform:translateY(4px);transition:opacity var(--calm),transform var(--calm)}
+.toast.is-on{opacity:1;transform:none}
+.card{pointer-events:auto;display:grid;gap:4px;width:min(100%,460px);padding:10px 14px;font-size:var(--t-text)}
+.card strong{font-size:var(--t-lead)}.card .quiet{margin-top:6px}
+/* The guide keeps this place above whatever is open. Its height hardly changes, so nothing around it jumps. */
+.coach{pointer-events:auto;display:grid;grid-template:"count words go" 1fr "fold words go" 1fr/52px 1fr auto;align-items:center;width:min(100%,460px);min-height:96px;padding:3px 8px 3px 0;font-size:var(--t-text)}
+.coach button{min-height:44px}
+#coachCount{grid-area:count;color:var(--act);font-size:var(--t-text);font-weight:700;line-height:1.15}
+#coachCount:after{content:"步驟";display:block;font-size:var(--t-mark);font-weight:400;color:var(--soft)}
+#coachFold{grid-area:fold;display:grid;place-items:center;color:var(--soft)}#coachFold svg{width:20px;height:20px}
+#coachWords{grid-area:words;min-width:0;padding:4px 6px 4px 9px;line-height:1.35;border-left:1px solid var(--line)}
+#coachText{display:block;font-size:15px}
+#coachText span,#coachPlace{display:inline-block}
+#coachWords p{font-size:var(--t-mark);color:var(--soft);margin-top:3px}
+#coachWhere{color:var(--engraved)!important}
+/* The name of the control as it stands on the plate. */
+#coachLabel{display:inline-block;border-radius:3px;padding:0 5px;background:linear-gradient(var(--plate-hi),var(--plate));box-shadow:var(--raised);letter-spacing:.02em;white-space:nowrap}
+#coachPlace{font-style:normal;color:var(--soft)}#coachPlace:before{content:"・"}
+#coachGo{grid-area:go;min-width:62px;min-height:48px!important;padding:0 7px}
+#coachGo:disabled{display:none}
+/* The control is highlighted on the open page already: that is what to press. */
+.is-here #coachGo{background:linear-gradient(var(--cap),var(--plate-deep));color:var(--act);box-shadow:var(--raised)}
+/* The answer to the last action stands in the strip, for as long as the note would. Nothing lies over the picture then. */
+#coachSaid{display:none;color:var(--state)!important}
+.toast.is-on+.coach #coachSaid{display:block}.toast.is-on+.coach #coachWhy{display:none}
+.toast:has(+.coach:not([hidden],.is-folded)){position:absolute;clip-path:inset(50%)}
+.coach .bar{width:100%;margin-top:7px}
+.coach.is-done #coachText{color:var(--green)}.coach.is-done #coachText:before{content:"✓ ";font-size:18px}
+.coach.is-folded{width:auto;min-height:44px;padding:0 6px;grid-template:"count"/auto;justify-self:start}
+.is-folded>:not(#coachCount){display:none!important}.is-folded #coachCount{padding:0 8px}
+.is-folded #coachCount:after{content:"引導";display:inline;margin-left:8px;font-size:14px;color:var(--engraved)}
+.coach.is-folded.is-done #coachCount:before{content:"✓ ";color:var(--green)}
+/* Around the control in the 3D cockpit that the guide points to (guide-mark.mjs). */
+.guide-mark{position:absolute;left:0;top:0;border:3px solid var(--act);border-radius:12px;pointer-events:none;box-shadow:0 0 0 2px rgb(11 19 28/.7),inset 0 0 0 2px rgb(11 19 28/.5);animation:mark .9s ease-in-out 3}
+@keyframes mark{50%{opacity:.35}}
+.deck.is-clean .guide-mark{display:none}
+/* The control selected in the 3D cockpit (src/grip-panel.mjs): a bar above the strip of the guide, which keeps its place.
+   Its keys are caps of the case and its window is glass, like the window over a knob of the FCU in the panel. */
 .grip-slot{display:contents}
-.grip-bar{pointer-events:auto;width:min(100%,340px);background:var(--night);border-radius:8px;padding:2px 8px 8px}
-.grip-head{display:flex;align-items:center;gap:8px;padding-left:4px;font-size:14px}
-.grip-head strong{color:var(--blue);white-space:nowrap}
+.grip-bar{pointer-events:auto;width:min(100%,340px);padding:0 8px 8px}
+.grip-head{display:flex;align-items:center;gap:8px;padding-left:4px;font-size:var(--t-text)}
+.grip-head strong{white-space:nowrap}
 .grip-head span{color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.grip-close{margin-left:auto;flex:none;width:44px;height:44px;border:0;background:none;font-size:16px}
+.grip-close{margin-left:auto;flex:none;width:44px;height:44px;margin-right:-6px;color:var(--soft);font-size:16px}
 .grip-keys{display:flex;gap:4px}
-.grip-keys button{flex:1 1 44px;min-width:44px;height:48px;padding:0 2px;border:0;border-radius:6px;background:var(--plate-deep);font-size:15px;font-weight:700;touch-action:none}
-.grip-keys button:active{background:var(--plate)}
-.grip-keys button[aria-pressed=true]{background:var(--engraved);color:var(--night)}
-.grip-keys output{flex:1.4 1 64px;background:#0a0d11;color:var(--amber);border-radius:4px;text-align:center;font-size:22px;font-weight:700;line-height:48px;font-variant-numeric:tabular-nums}
-.grip-bar p{font-size:13px;line-height:1.4;color:var(--soft);padding:6px 4px 0;min-height:24px}
-.grip-back{pointer-events:auto;min-height:48px;min-width:96px;border:0;border-radius:8px;background:var(--night);color:var(--blue);font-size:14px;font-weight:700;padding:0 20px}
+.grip-keys button{flex:1 1 44px;min-width:44px;height:48px;padding:0 2px;font-size:15px;font-weight:700;touch-action:none}
+/* The position in use: a light cap, as everywhere else. */
+.grip-keys button[aria-pressed=true]{background:linear-gradient(#fff,#d3dade);color:#10161c;box-shadow:0 1px 3px rgb(0 0 0/.8)}
+.grip-keys output{flex:1.4 1 64px;background:linear-gradient(#020303,var(--glass-hi));box-shadow:inset 0 2px 4px #000,0 0 0 1px #29333c;color:var(--amber);text-shadow:0 0 10px rgb(255 150 30/.5);border-radius:4px;text-align:center;font-size:var(--t-figure);font-weight:700;line-height:48px}
+.grip-bar p{font-size:var(--t-note);line-height:1.4;color:var(--soft);padding:6px 4px 0;min-height:24px}
+.grip-back{pointer-events:auto;min-height:48px;min-width:96px;font-size:var(--t-text);font-weight:700;padding:0 20px}
 .grip-back.is-behind{display:none}
-.grip-tag{position:absolute;left:0;top:0;z-index:4;pointer-events:none;background:var(--night);border-radius:8px;padding:6px 12px;font-size:15px;font-weight:700;white-space:nowrap}
-.subtitle{position:absolute;top:var(--below-net,calc(112px + var(--safe-t)));left:50%;transform:translateX(-50%);width:min(calc(100% - 20px - var(--rail)),520px);display:flex;align-items:flex-start;gap:10px;background:var(--night);border-radius:8px;padding:10px 10px 10px 14px;pointer-events:none}
+.grip-tag{position:absolute;left:0;top:0;z-index:4;pointer-events:none;padding:6px 12px;font-size:15px;font-weight:700;white-space:nowrap}
+.deck.sheet-open .notes{bottom:calc(var(--dock) + var(--safe-b) + var(--sheet-now) + 10px)}
+/* Little is left above an open panel: a subtitle takes the place of the reason. */
+.deck.sheet-open:has(#subtitle:not([hidden])) #coachWhy{display:none}
+/* What is still arriving, and below it who speaks: between the button to the outside and the strip of the guide. */
+.above{position:absolute;top:calc(112px + var(--safe-t));bottom:calc(var(--dock) + var(--safe-b) + var(--sheet-now) + var(--coach) + 18px);left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r) + var(--rail));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.subtitle{flex:0 1 auto;min-height:44px;overflow:hidden;width:min(100%,520px);display:flex;align-items:flex-start;gap:10px;padding:10px 10px 10px 14px;pointer-events:none}
 .subtitle>div{flex:1;min-width:0}
-.subtitle small{display:block;font-size:12px;color:var(--soft)}.subtitle i{font-style:normal;font-size:12px;color:var(--soft);margin-left:8px}
-.subtitle button{flex:none;min-width:56px;min-height:44px;border:0;border-radius:8px;background:var(--plate-deep);font-size:14px;pointer-events:auto}
-.subtitle b{font-size:13px;color:var(--green)}.subtitle b[data-who^=pilot],.subtitle b[data-who=father],.subtitle b[data-who=daughter]{color:var(--blue)}.subtitle b[data-who=system],.subtitle b[data-who=atis]{color:var(--soft)}
-.subtitle p{font-size:15px}.subtitle p[lang=en],#subtitleWait{font-size:13px;color:var(--soft)}
-/* Views for reading, the tablets: subtitles below the glass instead of over it. The place of the messages is taken then,
-   so these go to the top, and the guide waits until the subtitle is gone. */
-.is-reading:not(.sheet-open) .subtitle{top:auto;bottom:calc(var(--dock) + 10px + var(--safe-b))}
-.is-reading:not(.sheet-open) .subtitle:not([hidden])~.notes{top:var(--below-net,calc(112px + var(--safe-t)));bottom:auto}
-.is-reading:not(.sheet-open) .subtitle:not([hidden])~.notes .coach{display:none}
+.subtitle small{display:block;font-size:var(--t-mark);color:var(--soft)}.subtitle i{font-style:normal;font-size:var(--t-mark);color:var(--soft);margin-left:8px}
+.subtitle button{flex:none;min-width:56px;min-height:44px;font-size:var(--t-text);pointer-events:auto}
+.subtitle b{font-size:var(--t-note);color:var(--green)}.subtitle b[data-who^=pilot],.subtitle b[data-who=father],.subtitle b[data-who=daughter]{color:var(--blue)}.subtitle b[data-who=system],.subtitle b[data-who=atis]{color:var(--soft)}
+.subtitle p{font-size:15px}.subtitle p[lang=en],#subtitleWait{font-size:var(--t-note);color:var(--soft)}
 /* Random radio exchanges and announcements: why nothing comes now beside the button, then what was played last. */
 .chatter .hint{margin:0}.chatter-now{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;margin-top:8px}
 .chatter .quiet{min-width:112px}
-.source{border-top:1px solid var(--line);margin-top:10px;font-size:13px;line-height:1.55;color:var(--soft)}
-.source summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;color:var(--engraved);cursor:pointer}
-.source summary:after{content:"說明與來源";flex:none;color:var(--amber);font-size:13px}.source[open] summary:after{content:"收起"}
+.source{border-top:1px solid var(--line);margin-top:10px;font-size:var(--t-note);line-height:1.55;color:var(--soft)}
+.source summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--t-text);color:var(--engraved);cursor:pointer}
+.source summary:after{content:"說明與來源";flex:none;color:var(--act);font-size:var(--t-note)}.source[open] summary:after{content:"收起"}
 .source p{margin-top:6px;overflow-wrap:anywhere}.source b{color:var(--engraved)}.source a{display:inline-block;padding:5px 0;color:var(--engraved);text-underline-offset:3px}
 
-/* What is still arriving. Below the button to the outside, where neither controls nor the coach are. */
-.net{position:absolute;top:calc(112px + var(--safe-t));left:calc(10px + var(--safe-l));max-width:min(calc(100% - 20px - var(--rail)),400px);display:flex;align-items:center;gap:10px;background:var(--night);border-radius:8px;padding:0 0 0 12px;pointer-events:none}
-.net p{font-size:13px;line-height:1.4;color:var(--soft);padding:6px 12px 6px 0;font-variant-numeric:tabular-nums}
-.net button{flex:none;min-width:64px;min-height:44px;border:0;border-radius:8px;background:var(--plate-deep);color:var(--amber);font-size:14px;font-weight:700;pointer-events:auto}
+.net{flex:none;align-self:flex-start;max-width:min(100%,400px);display:flex;align-items:center;gap:10px;padding:0 0 0 12px;pointer-events:none}
+.net p{font-size:var(--t-note);line-height:1.4;color:var(--soft);padding:6px 12px 6px 0}
+.net button{flex:none;min-width:64px;min-height:44px;color:var(--act);font-size:var(--t-text);font-weight:700;pointer-events:auto}
 
 /* Dock and system panel stay usable while the cockpit is loading. */
-.loading{position:absolute;inset:0 0 calc(var(--dock) + var(--safe-b)) 0;display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;background:var(--night);text-align:center;z-index:1}
-.loading strong{font-size:20px}.loading p{font-size:14px;color:var(--soft);max-width:32em}
-.loading .numbers{display:grid;min-height:3.2em;font-variant-numeric:tabular-nums}.loading .numbers b{color:var(--engraved);font-weight:400}
-.loading .ahead{font-size:13px}
+.loading{position:absolute;inset:0 0 calc(var(--dock) + var(--safe-b) + var(--coach)) 0;display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;background:radial-gradient(ellipse 90% 60% at 50% 45%,#1b242c,var(--night));text-align:center;z-index:1}
+.loading strong{font-size:20px}.loading p{font-size:var(--t-text);color:var(--soft);max-width:32em}
+.loading .numbers{display:grid;min-height:3.2em}.loading .numbers b{color:var(--engraved);font-weight:400}
+.loading .ahead{font-size:var(--t-note)}
 .loading .quiet{flex:none;padding:0 20px}
 .deck.sheet-open .loading .quiet,.deck.sheet-open .loading .ahead,.loading[data-phase=error] .quiet,.loading[data-phase=error] .ahead,.loading[data-phase=error] .numbers{display:none}
-.deck.sheet-open .loading[data-phase=loading]{bottom:calc(var(--dock) + var(--safe-b) + min(46dvh,400px))}
+.deck.sheet-open .loading{bottom:calc(var(--dock) + var(--safe-b) + var(--sheet-now) + var(--coach))}
 .loading[data-phase=ready],.loading[data-phase=idle]{display:none}
-.loading[data-phase=error]{inset:auto 0 0 0;bottom:calc(var(--dock) + var(--safe-b));background:var(--sheet-bg);z-index:1}
+.loading[data-phase=error]{top:auto;background:var(--sheet-bg)}
 .loading[data-phase=error] .bar{display:none}
-.bar{width:min(280px,70vw);height:6px;border-radius:3px;background:var(--plate-deep);overflow:hidden}
-.bar i{display:block;height:100%;background:var(--amber);transform-origin:left;transform:scaleX(0);transition:transform .2s}
+.bar{width:min(280px,70vw);height:8px;border-radius:4px;background:var(--glass);box-shadow:var(--sunk);overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(#fff,#b9c3ca);transform-origin:left;transform:scaleX(0);transition:transform .2s}
 
-.gate{position:fixed;inset:0;z-index:10;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--night) center/cover}
+/* ---- the pages before and beside the cockpit ---- */
+.gate{position:fixed;inset:0;z-index:10;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--night)}
 /* In the middle when there is room, otherwise it scrolls and fades out above the foot. --end: the empty space at its end. */
-.gate-body{--end:20px;overflow-y:auto;max-height:100%;padding:calc(28px + var(--safe-t)) calc(22px + var(--safe-r)) var(--end) calc(22px + var(--safe-l));width:min(100%,680px);margin:auto;mask-image:linear-gradient(#000 calc(100% - var(--end)),transparent)}
-.gate h1{font-size:clamp(28px,8vw,46px);line-height:1.2;font-weight:700;text-wrap:balance}
+.gate-body{--end:20px;position:relative;overflow-y:auto;max-height:100%;padding:calc(28px + var(--safe-t)) calc(22px + var(--safe-r)) var(--end) calc(22px + var(--safe-l));width:min(100%,680px);margin:auto;mask-image:linear-gradient(#000 calc(100% - var(--end)),transparent)}
+.gate-body:has(.gate-hero){margin:0 auto}
+/* The first thing to see is the aircraft as it waits: the overhead panel in the dark, and ground power available. */
+.gate-hero{--korry:84px;--plate:#141b21;--plate-hi:#222c34;--name-light:none;color:#8f9ca6;height:clamp(150px,25dvh,230px);margin:calc(-28px - var(--safe-t)) -22px 6px;padding-top:var(--safe-t);display:grid;overflow:hidden;--fade:linear-gradient(#000 62%,transparent),linear-gradient(90deg,var(--left,#000),#000 45%,#000 60%,var(--right,#000));-webkit-mask-image:var(--fade);mask-image:var(--fade);-webkit-mask-composite:source-in;mask-composite:intersect}
+@media(min-width:681px){.gate-hero{--left:transparent;--right:transparent}}
+.gate-hero .plate{grid-template-columns:repeat(4,112px)!important;justify-content:center;align-content:center;padding:8px 0 22px;border-radius:0;background:radial-gradient(circle at calc(50% + 59px) 48%,rgb(60 220 120/.2),transparent 110px),linear-gradient(var(--plate-hi),var(--plate))}
+.gate-hero .korry{gap:8px}.gate-hero .korry>span{font-size:14px}.gate-hero em{font-size:18px;line-height:22px}
+.gate h1{font-size:clamp(28px,8vw,44px);line-height:1.2;font-weight:700;text-wrap:balance}
 .gate p{margin-top:14px}
 .gate .lead{font-size:17px;max-width:30em}
-.moves{margin-top:24px;display:grid;gap:14px}
-.moves div{display:grid;grid-template-columns:4.5em 1fr;gap:12px}
-.moves dt{font-weight:700;color:var(--amber)}
+.moves{margin-top:20px;display:grid;gap:12px}
+.moves div{display:grid;grid-template-columns:24px 3.4em 1fr;gap:12px}
+.moves svg{color:var(--soft)}
+.moves dt{font-weight:700}
 .moves .mouse{display:none}
-.gate .truth{margin-top:24px;font-size:14px;color:var(--soft)}
+.moves dd{color:var(--state)}
+.gate .truth{margin-top:22px;font-size:var(--t-text);color:var(--soft)}
 .gate .list{margin-top:18px}
 .gate-foot{padding:14px calc(22px + var(--safe-r)) calc(14px + var(--safe-b)) calc(22px + var(--safe-l));width:min(100%,680px);margin:0 auto;display:grid;gap:4px}
-.gate-foot p{font-size:13px;color:var(--soft);margin-top:4px;text-align:center}
+.gate-foot p{font-size:var(--t-note);color:var(--soft);margin-top:4px;text-align:center}
 /* The offer to go on with the last flight: the likelier of the two buttons is the filled one and comes first. */
-.gate-foot.has-offer{gap:10px}.gate-foot .resume{font-size:14px;line-height:1.5}.gate-foot .resume p{margin:0;text-align:left;font-size:14px}
+.gate-foot.has-offer{gap:10px}.gate-foot .resume{font-size:var(--t-text);line-height:1.5}.gate-foot .resume p{margin:0;text-align:left;font-size:var(--t-text)}
 .gate-foot.has-offer .quiet{order:1;min-height:48px;font-size:15px}.gate-foot.has-offer>p{order:2;margin:0}
 /* Whoever comes back knows how to look around, and finds it again under 操作指南. What this page is stays in sight. */
 @media(max-height:380px),(max-aspect-ratio:1/1) and (max-height:760px){.gate:has(.has-offer) .moves{display:none}.gate:has(.has-offer) .truth{margin-top:12px}}
-.noscript{position:fixed;inset:0 0 auto;padding:14px;background:#7a2d24;z-index:20}.noscript.waiting{background:var(--sheet-bg)}.noscript .quiet{margin-left:12px;padding:0 20px;background:var(--night)}
+.noscript{position:fixed;inset:0 0 auto;padding:14px;background:#7a2d24;z-index:20}.noscript.waiting{background:var(--sheet-bg)}.noscript .quiet{margin-left:12px;padding:0 20px}
 .deck.is-clean .topline,.deck.is-clean .place,.deck.is-clean .dock,.deck.is-clean .sheet,.deck.is-clean .coach,.deck.is-clean .card,.deck.is-clean .net{display:none}
 
 @media(hover:hover) and (pointer:fine){
   .moves .touch{display:none}.moves .mouse{display:block}
-  .dock button:hover,.tabs button:hover{color:var(--engraved)}
-  .map button:not(.is-current):hover,.map-outside button:not(.is-current):hover,.choices button:not(.is-current):hover,.round:hover,.show:hover{background:var(--plate)}
-  .quiet:hover,.list>button:hover,.list>a:hover{color:var(--amber)}
+  .dock button:hover,.tabs button:hover,.segment button:not(.is-current):hover,.choices button:not(.is-current):hover,.sheet-head .round:hover{color:var(--engraved)}
+  .map button:not(.is-current):hover,.map-outside button:not(.is-current):hover,.quiet:hover,.topline .round:hover,.place:hover,.show:hover,.grip-keys button:not([aria-pressed=true]):hover,.grip-back:hover{background:var(--cap)}
+  .list>button:hover,.list>a:hover{background:rgb(255 255 255/.04)}
 }
+/* A small phone upright: the text of the first page still fits below the picture. */
+@media(max-aspect-ratio:1/1) and (max-height:780px){
+  .gate-hero{--korry:68px;height:136px}.gate-hero em{font-size:16px}.gate-hero .plate{padding-bottom:4px}
+  .gate p{margin-top:10px}.moves,.gate .truth{margin-top:14px}.moves{gap:8px}
+}
+/* Room for larger push-buttons. */
+@media(min-height:800px),(min-aspect-ratio:1/1) and (min-height:390px){:root{--korry:62px}}
 /* Landscape phones and desktop: the dock becomes a rail under the right thumb, the sheet a column beside it. */
 @media(min-aspect-ratio:1/1){
-  :root{--rail:76px;--dock:0px;--sheet-w:min(340px,44vw)}
-  .dock{left:auto;top:0;height:auto;width:calc(var(--rail) + var(--safe-r));padding:calc(4px + var(--safe-t)) var(--safe-r) calc(4px + var(--safe-b)) 0;grid-auto-flow:row;grid-auto-columns:auto;grid-auto-rows:minmax(0,96px);align-content:center}
-  .dock button[aria-expanded=true]:before{top:18%;bottom:18%;left:0;right:auto;width:3px;height:auto;border-radius:0 3px 3px 0}
-  .sheet{left:auto;right:calc(var(--rail) + var(--safe-r));top:0;bottom:0;width:var(--sheet-w);max-height:none;border-radius:0;padding:0 14px calc(14px + var(--safe-b))}
+  :root{--rail:76px;--dock:0px;--sheet-w:min(360px,46vw);--sheet-h:auto}
+  .dock{left:auto;top:0;height:auto;width:calc(var(--rail) + var(--safe-r));padding:calc(4px + var(--safe-t)) var(--safe-r) calc(4px + var(--safe-b)) 0;grid-auto-flow:row;grid-auto-columns:auto;grid-auto-rows:minmax(0,96px);align-content:center;box-shadow:inset 1px 0 0 rgb(255 255 255/.09)}
+  .dock button:before{top:22%;bottom:22%;left:0;right:auto;width:3px;height:auto;border-radius:0 3px 3px 0;transform:scaleY(0)}
+  .sheet{left:auto;right:calc(var(--rail) + var(--safe-r));top:0;bottom:0;width:var(--sheet-w);max-height:none;border-radius:0;box-shadow:inset 1px 0 0 rgb(255 255 255/.12);--end:calc(14px + var(--safe-b));padding:0 14px var(--end)}
   .sheet.is-opening{animation-name:slide}
   .sheet-head .round svg{transform:rotate(-90deg)}
-  .plate{grid-template-columns:repeat(3,1fr)}
   .notes{right:calc(var(--rail) + var(--safe-r) + 10px);bottom:calc(10px + var(--safe-b))}
   .grip-bar,.grip-back{justify-self:end}
-  .deck.sheet-open .notes,.deck.sheet-open .topline{right:calc(var(--rail) + var(--safe-r) + var(--sheet-w) + 10px)}
+  .above{top:calc(60px + var(--safe-t));bottom:calc(var(--coach) + 18px);left:calc(124px + var(--safe-l))} /* beside the button to the outside */
+  .deck.sheet-open :is(.notes,.topline,.above){right:calc(var(--rail) + var(--safe-r) + var(--sheet-w) + 10px)}
   .deck.sheet-open .notes{bottom:calc(10px + var(--safe-b))}
-  .subtitle{top:var(--below-net,calc(8px + var(--safe-t)));left:calc((100% - var(--rail))/2)}
-  .deck.sheet-open .subtitle{left:calc((100% - var(--rail) - var(--sheet-w))/2);width:min(calc(100% - var(--rail) - var(--sheet-w) - 20px),520px)}
-  /* Beside the glass: half the free width without half the tablet, which is as large as the height or the width allows. */
-  .is-reading:not(.sheet-open) .subtitle:not([hidden])~.notes{top:calc(60px + var(--safe-t));left:auto;width:calc((100vw - var(--rail) - var(--safe-r))/2 - min(52.5dvh,29.4vw) - 16px)}
-  .loading[data-phase=loading]{right:calc(var(--rail) + var(--safe-r));bottom:0}
-  .deck.sheet-open .loading[data-phase=loading]{right:calc(var(--rail) + var(--safe-r) + var(--sheet-w));bottom:0}
-  .loading[data-phase=error]{right:calc(var(--rail) + var(--safe-r));bottom:0}
+  .loading{right:calc(var(--rail) + var(--safe-r));bottom:var(--coach)}
+  .deck.sheet-open .loading{right:calc(var(--rail) + var(--safe-r) + var(--sheet-w));bottom:var(--coach)}
 }
+/* Enough height for all leaves of a tab at once. */
+@media(min-aspect-ratio:1/1) and (min-height:600px){.leaves{display:grid}}
+/* A phone on its side below the bars of the browser: what is not a control gives way, and at the very last some height of
+   the tabs. */
+@media(min-aspect-ratio:1/1) and (max-height:345px){
+  .sheet[data-open=systems]{--end:0px!important}.plate{--screw:none;padding:2px 8px}.leaves~#panelHint{display:none}
+  .steps-list{line-height:17px;margin-top:3px}
+}
+@media(min-aspect-ratio:1/1) and (max-height:322px){
+  .tabs button{min-height:36px}.tabs-bar{padding:3px 0 4px}#leafNext{height:36px}.sheet[data-open=systems] .sheet-head .round{top:0;height:38px}
+}
+/* On a phone the buttons at the top would cover what the panel below them is about. They return when it is closed. */
+@media(max-aspect-ratio:1/1),(max-height:520px){
+  .deck.sheet-open .topline .round,.deck.sheet-open .place{display:none}
+  .deck.sheet-open .above{top:calc(60px + var(--safe-t));left:calc(10px + var(--safe-l))}
+}
+/* On its side a phone has more room beside things than below them. */
+@media(min-aspect-ratio:1/1) and (max-height:520px){
+  .subtitle{padding-block:5px}.subtitle small{display:inline;margin-right:8px}
+  /* The bar of a selected control stands beside the strip of the guide, which keeps its place at the left for that. */
+  .deck:not(.sheet-open) .notes{grid-template-columns:minmax(0,460px) min(340px,43%);justify-content:space-between;align-items:end}
+  .deck:not(.sheet-open) .notes>:not(.grip-slot){grid-column:1;justify-self:start}
+  .deck:not(.sheet-open) .grip-slot{display:grid;grid-area:1/2/span 3;align-self:end}
+}
+@media(min-aspect-ratio:1/1) and (max-height:340px){.net:not([hidden])+.subtitle :is(small,[lang=en]){display:none}}
+/* Little is left between the status and the panel of a small phone. A subtitle needs it: everything else is said shorter. */
+@media(max-aspect-ratio:1/1) and (max-height:780px){
+  .deck.sheet-open:has(#subtitle:not([hidden])){
+    .coach{min-height:56px;grid-template:"count words go"/52px 1fr auto}
+    #coachFold,#coachWhere,#coachWhy{display:none}
+    #coachSaid{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .subtitle :is(small,i,[lang=en]),.net:has(button[hidden]){display:none}
+  }
+}
+/* On the smallest the note about a missing part waits until nobody speaks. */
+@media(max-aspect-ratio:1/1) and (max-height:700px){.deck.sheet-open .net:has(+#subtitle:not([hidden])){display:none}}
 @keyframes slide{from{transform:translateX(24px);opacity:0}}
 @media(min-aspect-ratio:1/1) and (max-height:520px){
-  .subtitle{top:var(--below-net,calc(60px + var(--safe-t)))}
-  /* A tablet fills the height: a low and broad subtitle below it, the readouts in one column beside it. */
-  .is-reading:not(.sheet-open) .subtitle{bottom:calc(6px + var(--safe-b));width:calc(100% - 20px - var(--rail) - var(--safe-r) - var(--safe-l));padding:4px 4px 4px 12px;font-size:14px;line-height:1.4}
-  .is-reading:not(.sheet-open) .subtitle :is(small,p[lang=en],#subtitleWait){display:inline;margin-right:8px}
-  .is-reading:not(.sheet-open) .subtitle p{font-size:inherit}.is-reading:not(.sheet-open) .subtitle p[lang=en]{font-size:12px}
-  .is-reading .topline{align-items:flex-start}.is-reading .status{flex-direction:column}
-  .is-reading .lamp{padding:3px 7px}.is-reading .place{top:calc(168px + var(--safe-t))}
   .loading{gap:8px;padding:12px 24px}
   .gate-body{--end:8px;padding-top:calc(16px + var(--safe-t));width:min(100%,820px)}
-  .gate h1{font-size:26px}.gate .lead{font-size:15px;margin-top:6px}.moves{margin-top:12px;gap:6px;font-size:14px}.gate .truth{margin-top:10px;font-size:13px}
+  .gate-body{position:static}
+  .gate-hero{--korry:62px;position:absolute;top:0;right:0;width:290px;height:128px;margin:0;padding:0;--right:#000;--left:transparent}
+  .gate-hero em{font-size:15px}.gate-hero .korry>span{font-size:12px}
+  .gate-hero .plate{grid-template-columns:repeat(4,84px)!important;justify-content:end;margin-right:calc(-30px + var(--safe-r));background:radial-gradient(circle at calc(100% - 132px) 45%,rgb(60 220 120/.2),transparent 100px),linear-gradient(var(--plate-hi),var(--plate))}
+  .gate h1{font-size:26px}.gate .lead{font-size:15px;margin-top:6px;max-width:27em}.moves{margin-top:12px;gap:5px;font-size:14px}.moves svg{width:20px;height:20px}.gate .truth{margin-top:10px;font-size:13px}
   .gate-foot{grid-template-columns:auto 1fr;align-items:center;gap:18px;width:min(100%,820px);padding-top:8px;padding-bottom:calc(8px + var(--safe-b))}
   .gate-foot p{margin:0;text-align:left}
   .gate-foot.has-offer{grid-template-columns:1fr auto auto;gap:6px 12px}.gate-foot .resume{line-height:1.35}
   .gate-foot.has-offer button{white-space:nowrap}.gate-foot.has-offer .solid{order:1}.gate-foot.has-offer .quiet{padding:0 18px}.gate-foot.has-offer>p{grid-column:1/-1}
 }
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* ---- views for reading, the tablets: nothing may lie over the glass ---- */
+/* Upright there is room below the tablet: subtitles stand there. The place of the messages is taken then, so these go to
+   the top, and the guide waits until the subtitle is gone. */
+.is-reading:not(.sheet-open) .above{bottom:calc(var(--dock) + 10px + var(--safe-b))}
+.is-reading:not(.sheet-open) .subtitle{margin-top:auto}
+.is-reading:not(.sheet-open):has(#subtitle:not([hidden])) .coach{display:none}
+.is-reading:not(.sheet-open):has(#subtitle:not([hidden])) .notes{top:calc(112px + var(--safe-t));bottom:auto}
+.is-reading:not(.sheet-open):has(#subtitle:not([hidden])):has(#netStatus:not([hidden])) .notes{top:calc(164px + var(--safe-t))}
+@media(min-aspect-ratio:1/1){
+  /* Beside the glass: half the free width without half the tablet, which is as large as the height or the width allows. */
+  .is-reading{--beside:calc((100vw - var(--rail) - var(--safe-r))/2 - min(52.5dvh,29.4vw) - 16px)}
+  .is-reading:not(.sheet-open) .above{bottom:calc(10px + var(--safe-b));left:calc(10px + var(--safe-l))}
+  .is-reading:not(.sheet-open) .net{max-width:var(--beside);margin-top:52px;flex-wrap:wrap}
+  .is-reading:not(.sheet-open):not(:has(.grip-bar:not([hidden]))) .notes{left:auto;width:var(--beside)}
+  .is-reading:not(.sheet-open):not(:has(.grip-bar:not([hidden]))) .coach:not(.is-folded){width:100%;padding:0 8px 8px;grid-template:"count fold" 44px "words words" auto "go go" auto/1fr 52px}
+  .is-reading:not(.sheet-open):not(:has(.grip-bar:not([hidden]))) .coach:not(.is-folded) #coachWords{border-left:0;padding:0 2px 8px}
+  .is-reading:not(.sheet-open):not(:has(.grip-bar:not([hidden]))) .coach :is(#coachWhy,#coachPlace){display:none}
+  .is-reading:not(.sheet-open):has(#subtitle:not([hidden])) .notes{top:calc(60px + var(--safe-t))!important;bottom:auto}
+}
+@media(min-aspect-ratio:1/1) and (max-height:520px){
+  /* A tablet fills the height: a low and broad subtitle below it, the readouts in one column beside it. */
+  .is-reading:not(.sheet-open) .above{bottom:calc(6px + var(--safe-b))}
+  .is-reading:not(.sheet-open) .subtitle{width:100%;min-height:0;padding:4px 4px 4px 12px;font-size:var(--t-text);line-height:1.4}
+  .is-reading:not(.sheet-open) .subtitle :is(small,p[lang=en],#subtitleWait){display:inline;margin-right:8px}
+  .is-reading:not(.sheet-open) .subtitle p{font-size:inherit}.is-reading:not(.sheet-open) .subtitle p[lang=en]{font-size:var(--t-mark)}
+  .is-reading .topline{align-items:flex-start}.is-reading .status{flex-direction:column}
+  .is-reading .lamp{padding:3px 7px}.is-reading .lamp+.lamp:before{display:none}.is-reading .place{top:calc(168px + var(--safe-t))}
+  .is-reading:not(.sheet-open) .net{margin-top:calc(220px - 60px)}
+}
+@media(prefers-reduced-motion:reduce){*,:before,:after{animation:none!important;transition:none!important}}

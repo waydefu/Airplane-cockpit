@@ -7,14 +7,15 @@ import {createLook} from "./look.mjs";
 import {MOVING_PX} from "./gesture-logic.mjs";
 import {views,writePose,createTransition,POSE_SIZE,TRANSITION_MS} from "./views.mjs";
 import {writeOutsidePose} from "./views-outside.mjs";
-
+const NOWHERE={x:-1e4,y:-1e4}; // no finger is on the picture
 /**
  * near and far: the camera of the flight deck and the one of the outside world. They share one projection apart from
  * their depth limits. mayMove(): false makes changes of view instant. onChange() asks for a new picture. onCloser(spot
  * | null): the picture has come closer to a control, which stays at that spot of the page, or is back at its usual
- * distance; back() and home() lead back.
+ * distance; back() and home() lead back. onMoved(how): the picture inside goes somewhere else. "hand": the user moves it;
+ * "view": to the usual picture of a view, or back to where it was; "turn": by itself, to a control or beside a panel.
  */
-export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,onCloser}){
+export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,onCloser,onMoved}){
   const pose=new Float64Array(POSE_SIZE),wanted=new Float64Array(POSE_SIZE),transition=createTransition();
   const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   let width=1,height=1,insideView="",outsideView=null,held=false; // outsideView: id, or null while inside; held: the user may not move it
@@ -48,17 +49,18 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,
     // One undamped step uses up what is left of a drag, otherwise it would push the camera off the next view.
     orbit.enableDamping=false;orbit.update();orbit.enableDamping=!reducedMotion.matches;
   }
-  function moveTo(instant){
+  function moveTo(instant,how="turn"){
     const jump=instant||reducedMotion.matches||!mayMove();
     transition.start(pose,wanted,jump?0:TRANSITION_MS);
     if(jump)finish();else onChange();
+    if(!outsideView)onMoved(how);
   }
   function choose(){orbit.enabled=!held&&!!outsideView;}
   function usualDistance(){if(farther){farther=null;onCloser(null);}}
   /** The user has moved the picture. Zoomed out again by hand, there is nothing left to go back from. */
-  function moved(){if(farther&&pose[6]>=farther[6])usualDistance();apply();}
+  function moved(){if(farther&&pose[6]>=farther[6])usualDistance();apply();if(!outsideView)onMoved("hand");}
   /** Turns the head and zooms; the eye stays. */
-  function turnTo(target){look.stop();wanted.set(target.subarray(0,7));moveTo(false);}
+  function turnTo(target,how){look.stop();wanted.set(target.subarray(0,7));moveTo(false,how);}
   return {
     get outside(){return outsideView!==null;},
     target:orbit.target,look,
@@ -70,17 +72,22 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,
     get moving(){return transition.active||look.speed>MOVING_PX;},
     /** A press or the wheel: what moves by itself stands still. */
     halt(){finish();look.stop();},
-    turnTo,
+    turnTo:target=>turnTo(target),
     /** The same, coming closer: back() returns to the present pose. */
     comeCloser(target,spot){farther||=Float64Array.from(pose);onCloser(spot);turnTo(target);},
-    back(){const to=farther;usualDistance();if(to)turnTo(to);},
+    back(){const to=farther;usualDistance();if(to)turnTo(to,"view");},
     /** Back to the picture this inside view starts with. */
     home(){this.showInside(insideView);},
-    /** Goes to an inside view. Coming from outside, the picture is cut: a flight would go through the skin. */
-    showInside(id,{instant=false}={}){
+    /**
+     * Goes to an inside view. Coming from outside, the picture is cut: a flight would go through the skin. closer: a pose
+     * {p, t, f} from the same place, closer to something; back() and home() lead to the usual picture of the view.
+     */
+    showInside(id,{instant=false,closer=null}={}){
       if(!transition.active)stop();
       const cut=outsideView!==null;outsideView=null;insideView=id;usualDistance();choose();
-      writePose(wanted,id,width/height);moveTo(instant||cut);
+      writePose(wanted,id,width/height);
+      if(closer){farther=Float64Array.from(wanted);writePose(wanted,closer);onCloser(NOWHERE);}
+      moveTo(instant||cut,"view");
     },
     showOutside(id){
       if(!transition.active)stop();

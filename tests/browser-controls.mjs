@@ -112,15 +112,15 @@ const panelFaults=page=>page.evaluate(async()=>{
     tab.click();const plate=document.querySelector(`[data-panel="${tab.dataset.tab}"]`);
     for(const el of plate.querySelectorAll("button")){
       const r=box(el),what=[tab.dataset.tab,el.dataset.control||el.dataset.turn||el.dataset.adjust,el.textContent].join(" ");
-      if(r.width<44||r.height<44)bad.push(what+": smaller than 44 px");
+      if(r.width<43.99||r.height<43.99)bad.push(what+": smaller than 44 px, "+r.width+" x "+r.height); // rounding, while the panel rises
       if(el.matches(".korry")&&r.bottom-box(el.lastElementChild).bottom>2)bad.push(what+": "+round(r.bottom-box(el.lastElementChild).bottom)+" px of empty plate press it");
     }
     for(const control of plate.querySelectorAll(".control:has(.name)")){
       const words=[...control.querySelectorAll(".name span")],knob=control.matches(".dial")&&control.querySelector(".body .base");
       for(const [i,word] of words.entries()){
         const name=word.parentElement,what=[tab.dataset.tab,name.dataset.control,word.textContent].join(" ");
-        name.scrollIntoView({block:"center"});
-        const w=box(word),[x,y]=middle(w),edge=Math.min(w.left-box(plate).left,box(plate).right-w.right);
+        name.scrollIntoView({block:"center",inline:"center"});
+        const w=box(word),[x,y]=middle(w),leaf=box(name.closest(".plate")),edge=Math.min(w.left-leaf.left,leaf.right-w.right);
         if(edge<8)bad.push(what+": "+round(edge)+" px from the edge of the plate");
         // A finger that lands a little beside the middle of the word still means this word.
         for(const [dx,dy] of [[0,0],[-6,-13],[6,-13],[-6,13],[6,13]])

@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// What the strip of the guide says besides the step itself: where the control is, and whether the user has just done
+// what was asked. Pure rules; the steps are in guide.mjs, the strip is drawn by coach.mjs.
+import {CONTROL_GROUPS, controlById} from "./controls.mjs";
+import {STEPS} from "./guide.mjs";
+
+/** Where a control sits in the cockpit, by the view that shows it best. */
+const PLACES = Object.freeze({power: "頂板", apu: "頂板", overhead: "頂板", fcu: "遮光罩", main: "主儀表板", pedestal: "中央操縱台", aftPedestal: "中央操縱台"});
+const VERBS = Object.freeze({button: "按", knob: "轉", handle: "轉", dimmer: "轉", encoder: "轉", switch: "撥", lever: "推"});
+
+export const tabOf = step => step.service ? null : controlById(step.id).group;
+/** Is the page of the panel open on which this step is done? `panel` is {page, tab, part} of what is open, page null if nothing. */
+export const isHere = (step, panel) => step.service ? panel.page === "ground" && panel.part === "services"
+  : panel.page === "systems" && panel.tab === tabOf(step);
+
+/** {verb, goal, place} around the name of the control: 轉 [IR 1] 到 NAV・頂板・「慣性」分頁. */
+export function whereTexts(step, panel) {
+  if (step.service) return {verb: "按", goal: "", place: isHere(step, panel) ? "就在這一頁" : "「地勤」面板"};
+  const title = CONTROL_GROUPS.find(g => g.id === tabOf(step)).title;
+  return {
+    verb: VERBS[controlById(step.id).motion.kind], goal: step.goal && "到 " + step.goal,
+    place: PLACES[step.view] + (isHere(step, panel) ? "・就在這一頁" : panel.page ? "・「" + title + "」分頁" : "")
+  };
+}
+
+/** What is said once it is done. The crew has only been told; an engine that was switched on is not running yet. */
+export const doneText = step => step.service ? "已通知地勤：" + step.label : "完成：" + step.label + (step.goal && " → " + step.goal);
+
+/** Where lines may break: after a comma, a phrase longer than a line anywhere. The spaces around Latin words stay with them. */
+export const phrases = text => text.split(/(?<=[，、。：])/);
+
+/** The last words, once there is no step left. */
+export const END = Object.freeze({index: STEPS.length - 1, total: STEPS.length, text: "逐步引導完成", why: "可以到機外看襟翼。想再走一次，到「系統」的「引導」分頁重設為冷艙。"});
+
+const target = step => step.service || step.id;
+const sameTask = (a, b) => a.index === b.index && target(a) === target(b) && a.position === b.position;
+/**
+ * Has the user just done what `before` asked for? `pressed` is the id of the control or service touched since then. A step
+ * that only gave way to something else, because a switch was set back, is not done.
+ */
+export function achieved(before, after, pressed) {
+  if (!before || before.waiting) return false;
+  if (!after || after.index > before.index) return true;
+  return after.index === before.index && pressed === target(before) && (after.waiting || !sameTask(before, after));
+}

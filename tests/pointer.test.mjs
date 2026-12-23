@@ -105,14 +105,23 @@ test("outside only taps are read; the picture is moved by OrbitControls",()=>{
   h.element.fire("pointerdown",1,100,200,900);h.world.outside=false;h.element.fire("pointerup",1,100,200,950);assert.equal(h.names(),"","the place has changed in between");
 });
 test("the head turns away when the selected control lies behind the bar",()=>{
-  const h=setup({...at("hdg_sel"),state:initialState(),canvas:{top:50},places:{clear:(id,s,box)=>box.top<500?[id,box.top]:null}});h.pointer.keepClear({left:0,right:400,top:350,bottom:500});assert.equal(h.names(),"","nothing is selected");
-  tap(h,200,400);h.names();h.pointer.keepClear({left:0,right:400,top:600,bottom:700});assert.equal(h.names(),"");
-  h.pointer.keepClear({left:0,right:400,top:350,bottom:500});assert.deepEqual(h.log,[["turnTo",["hdg_sel",300]]]);
+  const h=setup({...at("hdg_sel"),state:initialState(),canvas:{top:50},places:{clear:(id,s,[bar,strip],p,size,free)=>bar.top<500?[id,bar.top,strip.top,free]:null}}),bar=top=>({left:0,right:400,top,bottom:top+150}),strip={left:0,right:400,top:750,bottom:850},cover={right:0,bottom:60};
+  h.pointer.keepClear([bar(350),strip],cover);assert.equal(h.names(),"","nothing is selected");
+  tap(h,200,400);h.names();h.pointer.keepClear([bar(600),strip],cover);assert.equal(h.names(),"");
+  h.pointer.keepClear([bar(350),null,strip],cover);assert.deepEqual(h.log,[["turnTo",["hdg_sel",300,700,{left:0,top:0,right:400,bottom:740}]]],"measured on the canvas; what is hidden covers nothing");
   const goal=h.world.goal=Float64Array.from(h.pose),seen=setup({...at("hdg_sel"),state:initialState(),places:{clear:(id,s,box,pose)=>[pose===seen.world.goal]}});
-  tap(seen,200,400);seen.names();seen.world.goal=goal;seen.pointer.keepClear({left:0,right:400,top:350,bottom:500});
+  tap(seen,200,400);seen.names();seen.world.goal=goal;seen.pointer.keepClear([bar(350)],cover);
   assert.deepEqual(seen.log,[["turnTo",[true]]],"while the picture still moves, what counts is where it will be");
 });
 test("the head turns to a control that somebody is led to, and not without need",()=>{
-  const h=setup({places:{clear:(id,s,box,pose)=>id==="BeaconLtSwtch"?[id,box,pose===h.pose]:null}});
-  h.pointer.bringIn("BatteryBtn1");assert.equal(h.names(),"");h.pointer.bringIn("BeaconLtSwtch");assert.deepEqual(h.log,[["turnTo",["BeaconLtSwtch",null,true]]],"nothing gets selected");
+  const h=setup({places:{clear:(id,s,box,pose,size,free)=>id==="BeaconLtSwtch"?[id,box,pose===h.pose,free]:null}}),free={left:0,top:50,right:400,bottom:300};
+  h.pointer.bringIn("BatteryBtn1",free);assert.equal(h.names(),"");h.pointer.bringIn("BeaconLtSwtch",free);assert.deepEqual(h.log,[["turnTo",["BeaconLtSwtch",null,true,free]]],"nothing gets selected");
+});
+test("the picture is in hand while a finger is down and while a control is selected",()=>{
+  const h=setup({...at("hdg_sel"),state:initialState()});assert.equal(h.pointer.inHand,false);
+  h.element.fire("pointerdown",1,200,400,0);assert.equal(h.pointer.inHand,true,"a finger is down");
+  h.element.fire("pointerup",1,200,400,50);assert.equal(h.pointer.inHand,true,"the control is selected");
+  h.pointer.select(null);assert.equal(h.pointer.inHand,false);
+  h.element.fire("pointerdown",1,100,100,900);h.element.fire("pointermove",1,180,100,950);assert.equal(h.pointer.inHand,true,"looking around");
+  h.element.fire("pointerup",1,180,100,1000);assert.equal(h.pointer.inHand,false);
 });

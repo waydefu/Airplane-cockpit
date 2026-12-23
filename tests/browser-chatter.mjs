@@ -2,7 +2,7 @@
 // Browser regression: random radio exchanges and crew announcements, their labels and sources, and when they keep quiet.
 // SMOKE_LAYOUT=desktop|phone|landscape runs one layout; SMOKE_PARTS=quiet,piece,cabin,limits a subset. SHOTS=DIR keeps pictures.
 import assert from "node:assert/strict";
-import {browser,errors,LAYOUTS,enter,expectReady,open,press,sheet,skip,system,text,url} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,enter,expectReady,open,part,press,sheet,skip,system,text,url} from "./browser-kit.mjs";
 import {PIECES,heading} from "../src/chatter-scripts.mjs";
 
 const SIZES={...LAYOUTS,landscape:{viewport:{width:915,height:412},isMobile:true,hasTouch:true},narrow:{viewport:{width:360,height:740},isMobile:true,hasTouch:true}};
@@ -48,10 +48,10 @@ const parts={
     assert.deepEqual(sounds(asked),[],"no sound is fetched before a piece begins");
     await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
     await sheet(page,"radio");await skip(page,1);assert.match(await text(page,"chatterStatus"),/逐步引導/);
-    await sheet(page,"systems");await press(page,"#coachToggle");await skip(page,LONG);
+    await system(page,"guide");await press(page,"#coachToggle");await skip(page,LONG);
     await sheet(page,"radio");assert.match(await text(page,"chatterStatus"),/沒有電/);
     await system(page,"elec");await press(page,'[data-control="ExtPwrBtn"]');
-    await sheet(page,"radio");
+    await part(page,"radio","atc");
     await page.locator("#atcList button",{hasText:"航路許可"}).click();await shown(page,"示範");
     await skip(page,LONG);assert.match(await text(page,"subtitleWho"),/^示範/);assert.equal(await text(page,"subtitleTag"),"");
     assert.deepEqual(sounds(asked),[],"a tower scenario is never interrupted");
@@ -59,7 +59,7 @@ const parts={
     // Now everything allows it; the scenario leaves at least 20 quiet seconds behind.
     await skip(page,5);assert.equal(await visible(page,"subtitle"),false);
     await skip(page,LONG);await shown(page,"合成語音");assert.ok(sounds(asked).length>=2);
-    await press(page,'[data-chatter="off"]');await gone(page);
+    await part(page,"radio","chatter");await press(page,'[data-chatter="off"]');await gone(page);
     await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);assert.match(await text(page,"chatterStatus"),/已關閉/);
     const kept=await page.evaluate(()=>JSON.parse(localStorage.getItem("a320-settings-v1")).chatter);assert.equal(kept,"off");
     await page.close();
@@ -67,7 +67,7 @@ const parts={
   // The button plays at once. Labels, weak proof, the silence before a reply, and the card with all sources.
   async piece(size,name){
     const piece=find("r-gator"),{page}=await visit(size,{next:piece.id});
-    await sheet(page,"radio");await press(page,"#chatterNow");
+    await part(page,"radio","chatter");await press(page,"#chatterNow");
     await shown(page,"sitting on the taxiway");
     assert.equal(await text(page,"subtitleTag"),heading(piece));assert.equal(await text(page,"subtitleWho"),"機組");
     assert.equal(await text(page,"subtitleWeak"),"證據較弱，僅見於 WSB-TV");assert.match(await text(page,"subtitleZh"),/短吻鱷/);
@@ -75,7 +75,7 @@ const parts={
     await shown(page,"等待回覆…");await expectFits(page);await press(page,"#sheetClose");await picture(page,name+"-radio-wait");
     assert.equal(await visible(page,"subtitleZh"),true,"the last sentence stays during the silence");
     await press(page,"#subtitleStop");await gone(page);await page.waitForTimeout(3500);assert.equal(await visible(page,"subtitle"),false,"a reply that was stopped must not come");
-    await sheet(page,"radio");await press(page,"#chatterCard summary");await picture(page,name+"-radio-card");
+    await part(page,"radio","chatter");await press(page,"#chatterCard summary");await picture(page,name+"-radio-card");
     const card=await text(page,"chatterCard");
     for(const part of [piece.title,"真實通話重現・合成語音",piece.date,piece.place,piece.cuts,piece.weak,"證據較弱","不是原始錄音"])assert.ok(card.includes(part),part);
     const links=await page.locator("#chatterCard a").evaluateAll(list=>list.map(a=>[a.href,a.target,a.rel]));
@@ -85,7 +85,7 @@ const parts={
   // An announcement plays through, with its chime.
   async cabin(size,name){
     const piece=find("c-ground-crew"),{page,asked}=await visit(size,{next:piece.id});
-    await sheet(page,"radio");await press(page,"#chatterNow");await press(page,"#sheetClose");
+    await part(page,"radio","chatter");await press(page,"#chatterNow");await press(page,"#sheetClose");
     await shown(page,"示範・機長");assert.equal(await text(page,"subtitleTag"),heading(piece));assert.match(await text(page,"subtitleTag"),/^原創/);
     await expectFits(page);await picture(page,name+"-cabin");
     await page.waitForFunction(()=>document.querySelector("#subtitle").hidden,null,{timeout:40000});
@@ -117,7 +117,7 @@ const parts={
     // Hiding the interface clears the view: what came by itself ends and nothing new comes. What the user asked for goes on.
     await skip(page,LONG);await shown(page,"合成語音");await press(page,"#sheetClose");
     await press(page,"#hideButton");await gone(page);await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
-    await press(page,"#showButton");await sheet(page,"radio");await press(page,"#chatterNow");await shown(page,"合成語音");
+    await press(page,"#showButton");await part(page,"radio","chatter");await press(page,"#chatterNow");await shown(page,"合成語音");
     const running=await text(page,"subtitleTag");await press(page,"#sheetClose");await press(page,"#hideButton");
     await page.waitForTimeout(800);assert.equal(await visible(page,"subtitle"),true);assert.equal(await text(page,"subtitleTag"),running);
     await page.close();
@@ -138,7 +138,7 @@ async function missing(){
   for(const e of expected)errors.splice(errors.indexOf(e),1);
 }
 try{
-  for(const name of wanted)for(const [part,run] of Object.entries(parts))if(!only||only.includes(part)){await run(SIZES[name],name);console.log("ok",name,part);}
+  for(const name of wanted)for(const [title,run] of Object.entries(parts))if(!only||only.includes(title)){await run(SIZES[name],name);console.log("ok",name,title);}
   if((!only||only.includes("missing"))&&wanted.includes("desktop")){await missing();console.log("ok missing");}
   assert.deepEqual(errors,[]);
 }finally{await browser.close();}

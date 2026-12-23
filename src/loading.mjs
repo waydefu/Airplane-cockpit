@@ -56,12 +56,6 @@ export function createLoading({progress,downloads,onApply}){
     if(busy&&!timer)timer=setInterval(render,POLL_MS);
     else if(!busy&&timer){clearInterval(timer);timer=0;}
   }
-  // Subtitles go below the status. Its height depends on the text and the width of the screen.
-  const box=qs("netStatus");
-  new ResizeObserver(()=>{
-    const style=box.parentElement.style;
-    if(box.offsetHeight)style.setProperty("--below-net",box.offsetTop+box.offsetHeight+8+"px");else style.removeProperty("--below-net");
-  }).observe(box);
   progress.onChange=render;
   // automatic: nobody pressed the button, so nothing may happen but the download itself.
   const retry=automatic=>{for(const part of progress.failed)void part.retry?.(automatic);render();};

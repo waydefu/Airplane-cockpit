@@ -28,3 +28,13 @@ test("every picture of the documents is used, and every picture that is used exi
   const used=new Set(["README.md",...filesIn("docs/",/\.md$/)].flatMap(f=>[...read(f).matchAll(/images\/([\w-]+\.jpg)/g)].map(m=>m[1])));
   assert.deepEqual([...used].sort(),fs.readdirSync(new URL("docs/images/",root)).sort());
 });
+test("text can be read in bright sunlight: at least 4.5 to 1, by day and after dark",()=>{
+  const css=read("styles.css"),block=start=>Object.fromEntries([...css.slice(css.indexOf(start)).split("}")[0].matchAll(/(--[\w-]+):(#[0-9a-f]{6})/g)].map(m=>[m[1],m[2]]));
+  const day=block(":root{"),night={...day,...block(".deck[data-light=night]{")};
+  const light=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+  const contrast=(a,b)=>{const [low,high]=[light(a),light(b)].sort((x,y)=>x-y);return (high+.05)/(low+.05);};
+  const ON={"--plate-hi":["--engraved","--state"],"--plate":["--engraved","--state"],"--cap":["--engraved","--act"],"--sheet":["--engraved","--soft","--act","--green","--amber"],
+    "--night":["--engraved","--soft","--act","--green"],"--glass-hi":["--engraved","--soft","--state","--green","--amber","--blue"],"--act-deep":["--ink"]};
+  for(const [name,colours] of Object.entries({day,night}))for(const [ground,texts] of Object.entries(ON))for(const text of texts)
+    assert.ok(contrast(colours[ground],colours[text])>=4.5,name+": "+text+" on "+ground+" is "+contrast(colours[ground],colours[text]).toFixed(1));
+});

@@ -3,7 +3,7 @@
 // SMOKE_PARTS=fallback,desktop,scenery,mobile,landscape,network runs a subset; default is all of them, one after another.
 // network:slow and so on run one case of tests/browser-network.mjs.
 import assert from "node:assert/strict";
-import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,system,view,modelPoint} from "./browser-kit.mjs";
+import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,part,system,view,modelPoint} from "./browser-kit.mjs";
 import {networkParts} from "./browser-network.mjs";
 const wantedParts=process.env.SMOKE_PARTS?.split(",");
 const MODEL="**/public/assets/a320/cockpit*.glb";
@@ -128,10 +128,10 @@ const parts={
     assert.ok(Number(held)>=253,"press and hold should repeat, got "+held);
     assert.ok(Number(await text(page,"speedReadout"))-Number(held)<=2);
     // Guide and dialogs.
-    await sheet(page,"settings");await press(page,"#manualButton");
+    await part(page,"settings","about");await press(page,"#manualButton");
     assert.equal(await page.locator("#manualModal").isVisible(),true);
     await press(page,"#enterButton");assert.equal(await phase(page),"ready");
-    await sheet(page,"systems");await press(page,"#resetButton");await press(page,"#sheetClose");
+    await system(page,"guide");await press(page,"#resetButton");await press(page,"#sheetClose");
     assert.equal(await text(page,"coachText"),"接通 1 號電池");
     // Real mesh/raycast path, not just duplicate HTML buttons.
     await view(page,"power");
@@ -154,7 +154,7 @@ const parts={
     // Dragging turns the head at a fixed eye. It points where to look, so the knob moves the other way; with the
     // setting the picture follows the pointer. The knob must be found in exactly that place.
     for(const [way,before,after] of [[-1,"001","002"],[1,"002","003"]]){
-      if(way>0){await sheet(page,"settings");await page.locator("#lookGrabToggle").check();}
+      if(way>0){await part(page,"settings","touch");await page.locator("#lookGrabToggle").check();}
       await view(page,"fcu");await page.waitForTimeout(700);
       const start=await modelPoint(page,"fcu","hdg_sel"),dx=130,dy=-90;
       await page.mouse.move(start.x,start.y);await page.mouse.down();
@@ -168,7 +168,7 @@ const parts={
       assert.equal(await text(page,"headingReadout"),after,way>0?"the picture must follow the pointer":"dragging right must look right");
     }
     // Radio demo: labelled as a demonstration, only shows weather broadcasts that match the scene, and can be stopped.
-    await sheet(page,"radio");
+    await part(page,"radio","atc");
     assert.equal(await page.locator("#atcList button",{hasText:"ATIS"}).count(),1);
     const radio=page.locator("#atcList button",{hasText:"無線電測試"});
     await radio.click();await page.locator("#subtitle").waitFor({state:"visible",timeout:15000});

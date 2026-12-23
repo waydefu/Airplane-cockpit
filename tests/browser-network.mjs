@@ -31,7 +31,7 @@ export function networkParts(browser){
   /** Opens the diagnostics and returns them as {name: state}. */
   async function diagnostics(page){
     if(await page.locator("[data-sheet=settings]").getAttribute("aria-expanded")!=="true")await page.locator("[data-sheet=settings]").tap();
-    await page.waitForTimeout(700);
+    await page.locator("[data-show-part=about]").tap();await page.waitForTimeout(700);
     const list=await page.locator("#partsList div").evaluateAll(rows=>Object.fromEntries(rows.map(r=>[r.firstChild.textContent,r.lastChild.textContent])));
     await page.locator("#sheetClose").tap();return list;
   }
@@ -109,7 +109,7 @@ export function networkParts(browser){
       const weather=id=>page.evaluate(id=>document.querySelector(`[data-weather=${id}]`).click(),id),asked=re=>server.log.some(e=>re.test(e.path));
       await limit(page,900e3,70);await enter(page,server);await reach(page,"ready");
       const clouds=()=>page.waitForFunction(()=>[...document.querySelectorAll("#partsList div")].some(d=>d.firstChild.textContent==="雲"&&/^正常/.test(d.lastChild.textContent)),null,{timeout:60000,polling:100});
-      await page.locator("[data-sheet=settings]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/clouds-broken/));
+      await page.locator("[data-sheet=settings]").tap();await page.locator("[data-show-part=about]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/clouds-broken/));
       await weather("clear");await page.waitForTimeout(300);await clouds();await page.locator("#sheetClose").tap();await limit(page,0);
       await settled(page);assert.doesNotMatch(await text(page,"netText"),failed);await expectComplete(page);
       // Failed clouds are forgotten as soon as nobody wants them any more.
