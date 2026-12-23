@@ -221,7 +221,7 @@ async function setView(id,{closer=null}={}){
 function placeChanged(next,view){
   if(view){outsideView=view;markChoice("view",view);}
   if(next===place)return;
-  place=next;mark.hide();makeRoom();sounds.audio?.setPlace(next);showViewsOf(next);showPart(null);
+  place=next;mark.hide();makeRoom();sounds.audio?.setPlace(next,viewer?.eye);showViewsOf(next);showPart(null);
   setText(qs("placeText"),next==="outside"?"回座艙":"看機外");
 }
 function setTime(hours,{save=true}={}){
@@ -375,6 +375,7 @@ setInterval(()=>{
   if(!waiting&&needsTick(state))change(()=>{finished=advance(state,elapsed);},true);
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(finished)toast(state.last);
+  if(place==="outside")sounds.audio?.setEar(viewer?.eye);
   sounds.tick(elapsed,!busy&&viewer&&!progress.loading.length);
 },250);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)sounds.stopSpeech();});

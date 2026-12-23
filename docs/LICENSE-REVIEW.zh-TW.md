@@ -17,7 +17,8 @@
 | cockpit.surface.bin.gz／.json、surface-detail.bin.gz／.json | 由本專案腳本從上列 GPL-2.0 模型以光線追蹤計算產生，未使用照片或第三方貼圖，授權為 GPL-2.0-only；細節紋理於瀏覽器內以程式產生。 |
 | public/assets/aircraft/ | 由對應來源包內的 FlightGear A320-family 機身與 LEAP-1A 模型，以 scripts/build-aircraft.mjs 產生，GPL-2.0。上游的註冊編號、廠商標誌與航空公司圖樣已移除，改用本專案自訂、不代表任何航空公司的塗裝。 |
 | public/assets/ground/ | 車輛、人員與貼圖由本專案腳本產生，GPL-2.0-only；腳本即為完整對應來源。字樣以文泉驛正黑與 Liberation Sans 轉成圖形，未散布字型檔。 |
-| public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；逐檔來源見該目錄 sources.json。上游整包以 GPL-2.0 發布，沒有另外註明原始錄音者，因此本專案也只能追溯到上游。引擎錄音是 CFM56，不是 LEAP-1A。風聲、機坪、雨聲、電動液壓泵與電源車由瀏覽器合成。 |
+| public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；逐檔來源見該目錄 sources.json。上游整包以 GPL-2.0 發布，沒有另外註明原始錄音者，因此本專案也只能追溯到上游。引擎錄音是 CFM56，不是 LEAP-1A；LEAP-1A 的轉速音由瀏覽器依公開轉速資料合成。風聲、機坪、雨聲、空調氣流、電源車、APU 起動與手柄滑動也是合成。 |
+| public/assets/a320/flightgear-audio-source.tar.gz | 第二個對應來源包：同一上游修訂的 5 個未修改 WAV，附授權全文、修訂編號與上游版權說明，GPL-2.0。原來源包沒有這 5 個檔；機外模型綁定原包的雜湊，因此另成一包。站內可下載。 |
 | public/audio/atc/ | 自撰腳本，以 Piper 離線合成。使用的語音模型訓練資料為公有領域或 CC0，模型與合成程式均未散布；見該目錄 NOTICE.txt。 |
 | public/audio/chatter/ 語音 | 以 Piper 離線合成，模型與合成程式均未散布，沒有使用任何錄音。語音資料為公有領域或 CC0，見該目錄 NOTICE.txt。 |
 | public/audio/chatter/ 無線電台詞 | **不屬於本專案的 GPL 範圍**：新聞報導引述的真實通話短句，逐段列出出處，本專案不主張權利。中文翻譯、說明與機組廣播為自撰，GPL-2.0-only。 |
@@ -44,6 +45,7 @@
 | cockpit.glb | b9f584c21f00fba72e31aeb08a2a521fd44c14a7 |
 | cockpit-manifest.json | e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3 |
 | flightgear-source.tar.gz | d327b3b21c7d6ccbe7f50bf3fcf292f1d897260a |
+| flightgear-audio-source.tar.gz | 3554784ecd1a0a06efc45a4b6e639953c60d44f4（2026-12-22 增加，由本專案自上游修訂打包） |
 | LICENSE.txt | 23cb790338e191e29205d6f4123882c0583ef8eb |
 | NOTICE.txt | 7c9de627abb6757981c239f39f36dc02eed4b915（本專案增補修改聲明後的現行版本） |
 

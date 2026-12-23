@@ -34,7 +34,7 @@ export function createSounds({settings,progress,subtitle,getState,getPlace,getFa
     // Subtitles work without sound, so the radio demo does not depend on the step above; sound may also arrive later.
     if(!atc)try{
       const {createAtc}=await importCode("radio",{fresh:isFresh()});
-      atc=createAtc({audio:{get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock()},
+      atc=createAtc({audio:{get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock(),speech:(...line)=>audio?.speech(...line)},
         fetch:async(url,{signal})=>new Response(await downloads.fetchBytes(url,{signal,priority:PRIORITY.asked})),
         onSubtitle:subtitle.show,onWaiting:subtitle.wait,onEnd:()=>{subtitle.hide();listRadio();}});
       listRadio();
