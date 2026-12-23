@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import {DEPARTURE_OBSTACLES,HOLDING_POSITION,OUR_STAND,POINTS,RUNWAY,STANDS,parsePosition,toRunwayFrame,trueBearing} from "../src/airport-logic.mjs";
+import {DEPARTURE_OBSTACLES,HOLDING_POSITION,OUR_STAND,POINTS,RUNWAY,STANDS,parsePosition,toRunwayFrame,trueBearing,tugKindOf} from "../src/airport-logic.mjs";
 import {LENGTH,NOSE_OVERHANG,OUTER_WHEEL,OUTLINE,SPAN,TRACK,TURNING_RADII,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
 
 const near=(actual,wanted,within,what="")=>assert.ok(Math.abs(actual-wanted)<=within,what+" "+actual+" instead of "+wanted);
@@ -59,4 +59,11 @@ test("the outline has the published size and turns on the published circles",()=
 });
 test("the published obstacles stand beyond the end of the runway",()=>{
   for(const o of DEPARTURE_OBSTACLES)assert.ok(o.u>RUNWAY.length+200&&o.top>10,o.id);
+});
+test("a stand with a bridge gets the tractor without a tow bar, every other one that with a bar",()=>{
+  for(const stand of Object.values(STANDS)){
+    assert.equal(stand.boarding,+stand.id>=4&&+stand.id<=11?"bridge":"apron",stand.id);
+    assert.equal(tugKindOf(stand),stand.boarding==="bridge"?"cradle":"bar",stand.id);
+  }
+  assert.equal(tugKindOf(OUR_STAND),"bar");assert.equal(tugKindOf({boarding:"bridge"}),"cradle");
 });

@@ -153,7 +153,7 @@
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
 | `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
 | `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；後推與滑行的路線、速度上限（網頁尚未使用） |
-| `tug-drive-logic.mjs`、`tug-logic.mjs`、`tug-crew-logic.mjs` | 航機拖車與拖桿的尺寸、互相牽引的規則、每一段路；依階段、秒數與已走的距離算出兩者的位置；耳機員與兩位翼尖人員的走位（網頁尚未使用） |
+| `tug-drive-logic.mjs`、`tug-logic.mjs`、`tug-crew-logic.mjs` | 航機拖車與拖桿的尺寸、互相牽引的規則、每一段路；每個機位一份計畫 `tugPlan(機位)`，依階段、秒數與已走的距離算出兩者的位置；耳機員與兩位翼尖人員的走位（網頁尚未使用） |
 | `pavement-logic.mjs` | 跑道、滑行道 W、CC、N1、3 號停機坪與航廈前混凝土（範圍為示意）的鋪面：外形、標線、燈位、四周的斜坡。`BAKED_GROUND` 圓內由烘焙的地面圖負責（網頁尚未使用） |
 | `motion-logic.mjs`、`departure-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；這些階段給使用者看的文字（網頁尚未使用） |
 | `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 移動時的倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段（網頁只用來列出進行中的程序與讀存檔） |
@@ -351,11 +351,11 @@
 3. `state.motion` 的 `u`、`v` 是兩組主輪中間的位置，座標定義在 `airport-logic.mjs`；`departure-texts.mjs` 的 `NOTES` 說明哪些是示意，要顯示給使用者。
 4. 按下後推後，就不能再呼叫地勤車輛、接電源線或開門：先問 `standRefusal()`，有理由就停用並顯示理由。`onStand()` 不夠，因為等待許可與接推機車時它仍為真。規則本身也會把闖入的車輛請走，或讓飛機停下並由 `stopReason()` 說明原因；`openNeeds()` 列出目前在等什麼。
 5. 滑行用飛機自己的推力：引擎先加速，推力超過重量的 4 % 才會動，煞車由規則操作。慢車以上的 EGT 由 `engine-logic.mjs` 依 N1 計算（示意）。
-6. 路線表第一次使用時計算一次，請在按下按鈕前先呼叫 `ourRoute()`。
-7. 後推時啟動引擎：由推機車固定飛機，停留煞車必須放開；`start-checks-logic.mjs` 已依 `s.departure.tug` 判斷。後推完成後，使用者設定停留煞車、兩具引擎都在運轉，推機車才脫離。
+6. 路線表與推機車的計畫第一次使用時計算一次（約 60 毫秒），請在載入時先呼叫 `tugPlan(OUR_STAND)`，它也會建好 `ourRoute()`。推機車的種類只由 `airport-logic.mjs` 的 `tugKindOf()` 決定，別處不得寫機位號碼。目前只有拖桿車的規則；空橋機位的無拖桿車還沒有。88 號以外的機位還沒有後推路線，要求計畫會直接報錯。
+7. 停留煞車設定好，推機車才會來接。它開來的途中放開煞車，它會照常開到插銷前 0.5 公尺，停在那裡等（計畫的 `brakeUntil`，接桿第 44.5 秒），再設定才接上。過了這一秒就不再要求煞車，使用者可以先放開。所以耳機員那句「準備後推，請放開停留煞車」（`CREW.coupling`）只能在這一秒之後說，預定在接桿階段的最後。後推時啟動引擎：由推機車固定飛機，停留煞車必須放開；`start-checks-logic.mjs` 已依 `s.departure.tug` 判斷。後推完成後，使用者設定停留煞車、兩具引擎都在運轉，推機車才脫離。
 8. 起飛示範中，停留煞車、減速板與襟翼手柄由示範程式操作，FCU 速度旋鈕也鎖住，因為程式不照它飛（`HELD_CONTROLS`）。移動任何控制器前先問 `departure-logic.mjs` 的 `heldText()`，有文字就不移動並顯示它。規則每一步都會把前三項放回，所以畫面與動作不會不一致。ENG MASTER 不在其中：關掉它就是引擎失效。
    - 地面擾流板：動作只把 `s.groundSpoilers` 設為 1，`flight-controls-logic.mjs` 依液壓與供電移動面板；升力與阻力依面板的實際角度計算。
-9. 收起落架、推機車接上與脫離的秒數讀 `timing-logic.mjs` 的 `TIMES`。其他真實時間接上時也一樣，不可留兩份。
+9. 收起落架的秒數讀 `timing-logic.mjs` 的 `TIMES`；推機車接上與脫離的秒數依機位而不同，讀 `stageSeconds(s)`（88 號位的值也來自 `TIMES`）。其他真實時間接上時也一樣，不可留兩份。
 10. 三組慣導校準完成才能離開停機位，起飛前再查一次；校準中移動飛機會重新開始校準。`advanceInertial()` 讀 `state.motion.groundSpeed`，沒有 `motion` 時當成停著。
 11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
 12. 到達跑道並且一切就緒後，10 秒自動起飛；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。

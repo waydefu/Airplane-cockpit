@@ -73,16 +73,25 @@ export const POINTS = byId([
 export const HOLDING_POSITION = Object.freeze({id: "W", from: [263, 92.2], to: [232.4, 160], source: "chart"});
 
 const SOUTH = 90 * RAD, NORTHWARD = -90 * RAD;
-const stand = (id, at, heading) => published(id, at, {heading, headingSource: "chart"});
-/** Where the nose wheel stops, and which way the nose points. Ours is 88; the others matter for the room beside us. */
+const stand = (id, at, heading, boarding, more) => published(id, at, {heading, headingSource: "chart", boarding, ...more});
+/**
+ * Where the nose wheel stops, and which way the nose points. Ours is 88; the others matter for the room beside us.
+ * boarding: "bridge" or "apron"; the chart draws bridges at stands 4 to 11 only. What the tractor needs to know, 示意:
+ * serviceRoad, v of the northern and the southern edge of the road along the apron, and tugPark, where it stands afterwards.
+ */
 export const STANDS = byId([
-  stand("86", "250401.36N 1213315.10E", SOUTH), stand("87", "250401.42N 1213313.46E", SOUTH),
-  stand("88", "250401.47N 1213311.92E", SOUTH), stand("89", "250401.53N 1213310.36E", SOUTH),
-  stand("90", "250401.57N 1213308.81E", SOUTH),
-  stand("72", "250400.22N 1213314.55E", NORTHWARD), stand("73", "250400.39N 1213312.54E", NORTHWARD),
-  stand("74", "250400.46N 1213309.89E", NORTHWARD)
+  stand("86", "250401.36N 1213315.10E", SOUTH, "apron"), stand("87", "250401.42N 1213313.46E", SOUTH, "apron"),
+  stand("88", "250401.47N 1213311.92E", SOUTH, "apron", {serviceRoad: [211.5, 222.5], tugPark: {u: 1398, v: 236}}),
+  stand("89", "250401.53N 1213310.36E", SOUTH, "apron"), stand("90", "250401.57N 1213308.81E", SOUTH, "apron"),
+  stand("72", "250400.22N 1213314.55E", NORTHWARD, "apron"), stand("73", "250400.39N 1213312.54E", NORTHWARD, "apron"),
+  stand("74", "250400.46N 1213309.89E", NORTHWARD, "apron")
 ]);
 export const OUR_STAND = STANDS["88"];
+/**
+ * The tractor that pushes back from a stand: "cradle", without a tow bar, where there is a bridge, otherwise "bar". 示意: which
+ * one Songshan uses is not published. Nothing else decides this.
+ */
+export const tugKindOf = ({boarding}) => boarding === "bridge" ? "cradle" : "bar";
 
 /** What stands closest to the tow route: buildings as boxes [u from, u to, v from, v to], the fence as a line. */
 export const OBSTACLES = Object.freeze([

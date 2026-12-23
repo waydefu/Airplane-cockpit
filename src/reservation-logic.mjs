@@ -4,10 +4,11 @@
 //
 // A reservation is {count, u, v, radius, runway}: a line of `count` points with everything within `radius` metres of it, and
 // the runway with its strip when `runway` is true.
-import {RUNWAY} from "./airport-logic.mjs";
+import {OUR_STAND, RUNWAY} from "./airport-logic.mjs";
 import {OUTLINE} from "./aircraft-size-logic.mjs";
 import {routeGoal} from "./motion-logic.mjs";
 import {ourRoute, poseAt} from "./tow-route-logic.mjs";
+import {tugPlan} from "./tug-logic.mjs";
 
 const MARGIN = 15;                             // metres around the outline
 const STEP = 5;                                // metres between two points of the line
@@ -18,8 +19,7 @@ const RUNWAY_SIDE = RUNWAY.width / 2 + MARGIN; // from the centre line, 示意
 
 // How far the way is ours in each stage, before the aircraft moves: whoever is there has to have time to leave.
 const PUSH = ["clearing", "askPushback", "coupling", "pushback"], TAXI = ["askTaxi", "taxi"], RUNWAY_FROM = ["liningUp", "lineUp", "takeoff", "over"];
-// While the tractor lets go and waits, it and its people are in front of the aircraft: metres of the route ahead of it, 示意.
-const BESIDE_US = ["uncoupling", "afterStart"], CREW_AHEAD = 45;
+const BESIDE_US = ["uncoupling", "afterStart"]; // the tractor lets go and waits in front of the aircraft
 const goalOf = stage => PUSH.includes(stage) ? "pushEnd" : TAXI.includes(stage) ? "hold" : stage === "liningUp" ? "lineUp" : "";
 
 const pose = {};
@@ -27,7 +27,7 @@ export const newReservation = () => ({count: 0, u: [], v: [], radius: RADIUS, ru
 /** Fills `out`, the same one each time, from where the aircraft is now. */
 export function ownReservation(s, out = newReservation()) {
   const m = s.motion, {stage} = s.departure, goal = goalOf(stage);
-  const end = goal ? routeGoal(goal) : BESIDE_US.includes(stage) ? m.way + CREW_AHEAD : 0;
+  const end = goal ? routeGoal(goal) : BESIDE_US.includes(stage) ? m.way + tugPlan(OUR_STAND).ahead : 0;
   const put = (u, v) => {
     out.u[out.count] = u;
     out.v[out.count++] = v;

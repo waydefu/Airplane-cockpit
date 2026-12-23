@@ -51,7 +51,10 @@ export const BUTTONS = Object.freeze({
   reject: "放棄起飛", again: "再飛一次起飛", stand: "回到停機位"
 });
 
-/** What the person with the headset says to the flight deck, by stage; the first and the last at the end of their stage. */
+/**
+ * What the person with the headset says to the flight deck, by stage; the first and the last at the end of their stage. The first
+ * one asks for the release of the parking brake: never before brakeUntil of the plan of tug-logic.mjs, which needs the brake set.
+ */
 export const CREW = Object.freeze({
   coupling: "準備後推，請放開停留煞車",
   pushed: "後推完成，請設定停留煞車",

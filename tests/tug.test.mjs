@@ -4,23 +4,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {NOSE_OVERHANG,SPAN,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
-import {STANDS} from "../src/airport-logic.mjs";
+import {OUR_STAND,STANDS} from "../src/airport-logic.mjs";
 import {skip} from "../src/clock-logic.mjs";
 import {haltTaxi,resumeTaxi,startDeparture,STAGES} from "../src/departure-logic.mjs";
 import {restoreDeparture} from "../src/departure-save-logic.mjs";
 import {CONES,ENGINE,VEHICLES,inDangerArea} from "../src/ground-layout.mjs";
 import {isReserved,newReservation,ownReservation} from "../src/reservation-logic.mjs";
 import {ourRoute,poseAt} from "../src/tow-route-logic.mjs";
-import {CLEAR_OF_TAXI,TUG_CREW,newPersonPlace,placeTugCrew} from "../src/tug-crew-logic.mjs";
-import {BAR_ROOM,SERVICE_ROAD,TUG,wrap} from "../src/tug-drive-logic.mjs";
-import {COUPLING,UNCOUPLING,newTugPlace,placeTug,tugDrives} from "../src/tug-logic.mjs";
+import {CLEAR_OF_TAXI,TUG_CREW,newPersonPlace} from "../src/tug-crew-logic.mjs";
+import {BAR_ROOM,CREEP,TUG,buildWay,tugWays,wrap} from "../src/tug-drive-logic.mjs";
+import {COUPLING,UNCOUPLING,newTugPlace as newPlaceOf,tugDrives,tugPlan} from "../src/tug-logic.mjs";
 import {atStage,moving,readyToLeave,stepsOf,until,wait} from "./motion-kit.mjs";
 import {aircraftAt,apart,boxAt,onStand,toLine,toShape} from "./tug-kit.mjs";
+import {RECORDED,RECORDED_PLAN} from "./tug-record.mjs";
 
 /** The limits of the airports, written out here so that a wrong number in the rules is found: T2 and T3 in docs/REFERENCES.zh-TW.md. */
 const TOWING_LIMIT=5/3.6,TRIAL_STOP=8;
+const PLAN=tugPlan(OUR_STAND),{place:placeTug,placeCrew:placeTugCrew}=PLAN,SERVICE_ROAD=OUR_STAND.serviceRoad;
+const newTugPlace=()=>newPlaceOf(PLAN.kind);
 const {route,limits}=ourRoute(),{pushEnd}=route,DEGREE=Math.PI/180;
-const seconds=id=>STAGES.find(stage=>stage.id===id).seconds,COUPLE=seconds("coupling"),UNCOUPLE=seconds("uncoupling"),ASK=seconds("askTaxi");
+const seconds=id=>STAGES.find(stage=>stage.id===id).seconds,{coupling:COUPLE,uncoupling:UNCOUPLE}=PLAN.seconds,ASK=seconds("askTaxi");
 /** Before the coupling: the stand may take any time to get clear, so this is longer than all the work of the coupling. */
 const CLEARING=150,BEFORE=["parked","clearing","askPushback"];
 const aircraftOf=way=>poseAt(route,way,{});
@@ -56,6 +59,48 @@ const WAY=[...moments()];
 /** The other vehicles of the stand where they wait. */
 const VEHICLE_BOXES=Object.entries(VEHICLES).filter(([id])=>id!=="tug").map(([id,{path,size}])=>[id,boxAt(onStand(...path[0]),size[0],size[1])]);
 
+test("a stand has one plan; a kind without rules or a stand without a route gets none",()=>{
+  assert.equal(tugPlan(OUR_STAND),PLAN);assert.deepEqual([PLAN.kind,COUPLE,UNCOUPLE],["bar",134,83]);
+  assert.throws(()=>tugPlan({...OUR_STAND,boarding:"bridge"}),/cradle/);
+  // Even with a road and a parking place of its own: it would get the tractor of stand 88.
+  const {serviceRoad,tugPark}=OUR_STAND;
+  for(const stand of Object.values(STANDS).filter(({id})=>id!=="88"))assert.throws(()=>tugPlan({...stand,serviceRoad,tugPark}),RegExp("no route yet .* "+stand.id+"$"));
+  const {bar,...tug}=newPlaceOf("bar"),{bar:none,...other}=newPlaceOf("cradle");
+  assert.equal(none,null);assert.ok(bar);assert.deepEqual({...other,kind:"bar"},tug,"the same shape for both");
+});
+test("on stand 88 everything is where it was when it was written down",()=>{
+  for(const [stage,t,way,...numbers] of RECORDED){
+    const {u,v,heading,steer,rolled,bar}=tugAt({stage,t,way}),people=TUG_CREW.map(who=>personAt(who,{stage,t,way}));
+    const now=[u,v,heading,steer,rolled,bar.u,bar.v,bar.heading,bar.wheels,bar.rolled,...people.flatMap(p=>[p.u,p.v,p.heading])];
+    assert.equal(now.length,numbers.length);now.forEach((x,i)=>assert.ok(Math.abs(x-numbers[i])<=1e-6,[stage,t,way,"number",i,x,numbers[i]].join(" ")));
+  }
+});
+test("on stand 88 road, beacon, reserved ground and the parts of the other kind are what they were too",()=>{
+  const {kind,ahead,road,needsRoad,beaconUntil,ground}=RECORDED_PLAN,taxi=metres=>tugAt({stage:"taxi",t:0,way:pushEnd+metres});
+  assert.deepEqual([PLAN.kind,PLAN.ahead,OUR_STAND.serviceRoad],[kind,ahead,road]);
+  for(const now of WAY){
+    const {gate,lift,needsRoad:asks,...tug}=tugAt(now);assert.deepEqual([tug.kind,gate,lift],[kind,0,0]);
+    if(now.stage!=="taxi")assert.equal(asks,false,now.stage);
+  }
+  assert.deepEqual([-.02,.02].map(d=>taxi(needsRoad[0]+d).needsRoad),[false,true]);assert.deepEqual([-.02,.02].map(d=>taxi(needsRoad[1]+d).needsRoad),[true,false]);
+  assert.deepEqual([-.02,.02].map(d=>taxi(beaconUntil+d).beacon),[true,false]);
+  for(const [stage,way,count,u,v,runway] of ground){
+    const out=ownReservation({departure:{stage},motion:{...aircraftOf(way),way}});
+    assert.deepEqual([out.count,out.runway],[count,runway],stage);assert.ok(Math.abs(out.u.at(-1)-u)+Math.abs(out.v.at(-1)-v)<1e-6,stage);
+  }
+});
+test("the tractor connects only to a braked aircraft: without the brake it stands still before the pin, however long",()=>{
+  const at=t=>[tugAt({stage:"coupling",t,way:0}),...TUG_CREW.map(who=>personAt(who,{stage:"coupling",t,way:0}))],still=at(PLAN.brakeUntil);
+  assert.deepEqual(at(PLAN.brakeUntil-.5),still,"nothing is stopped in the middle of a move");assert.ok(still.slice(1).every(p=>!p.walking));
+  assert.ok(PLAN.brakeUntil<COUPLING.pinIn&&Math.abs(between(pinOfTractor(still[0]),pinOfBar(still[0]))-CREEP)<.001);
+  const flight=readyToLeave(),{s}=flight,now=()=>tugAt({stage:s.departure.stage,t:s.departure.seconds,way:s.motion.way});
+  startDeparture(s);until(flight,atStage("coupling"),400);s.parkingBrake=false;wait(flight,300);assert.deepEqual(now(),still[0]);
+  s.parkingBrake=true;wait(flight,10);assert.ok(between(pinOfTractor(now()),pinOfBar(now()))<.001,"goes on as soon as it is set");
+});
+test("a way fits the sizes that are handed in: with fixed rear wheels the front ones turn more",()=>{
+  const most=size=>Math.max(...buildWay(size,[[0,0],[20,0,7.5,1.5],[20,20]]).steer);
+  assert.ok(Math.abs(Math.tan(most(TUG))-1.08/7.5)<1e-9);assert.ok(Math.abs(Math.tan(most({pivot:3.66}))-3.66/7.5)<1e-9);
+});
 /** What is wrong with a tractor at this moment of the push-back; "" if nothing is. */
 function wrongInPush(tug,way){
   const pose=aircraftOf(way),angle=(a,b)=>Math.abs(wrap(a-b))/DEGREE,nose=noseWheelOf(pose);
@@ -104,7 +149,7 @@ test("tractor and bar roll where their wheels point and never slip sideways",()=
         assert.ok(Math.abs(x*Math.cos(h)+y*Math.sin(h)-(tug.bar.rolled-before.bar.rolled))<.002,"small wheels, "+where);
       }
     }
-    assert.ok(Math.abs(tug.steer)<22*DEGREE);before=tug;
+    assert.ok(Math.abs(tug.steer)<22*DEGREE);assert.equal(tug.rearSteer,-tug.steer);before=tug;
   }
 });
 test("nothing jumps: within the stages and from one to the next, with the speeds that are allowed",()=>{
@@ -154,7 +199,7 @@ test("tractor and bar stay clear of the aircraft, its engines, the other stands,
   assert.deepEqual([...hit],["-4.6,0","36.4,0"],"cones that have to go: one before it comes, one before the push-back");
 });
 test("it takes the bar behind it, is in its waiting place in time, and leaves forwards at a right angle to the road",()=>{
-  const waiting=tugAt({stage:"uncoupling",t:UNCOUPLE,way:pushEnd}),drives=tugDrives();
+  const waiting=tugAt({stage:"uncoupling",t:UNCOUPLE,way:pushEnd}),drives=tugDrives(tugWays(OUR_STAND));
   for(const list of Object.values(drives))if(Array.isArray(list))list.forEach((drive,i)=>assert.ok(!i||drive.at-list[i-1].until>=.8,"a moment to change direction: "+i));
   assert.ok(drives.uncoupling.at(-1).until<=UNCOUPLING.clear&&UNCOUPLING.wave[1]-UNCOUPLING.wave[0]>=7&&UNCOUPLING.wave[1]<=UNCOUPLE,"the aircraft waits no longer for it");
   let reverse=0,before=null,onRoad=0,free=0;

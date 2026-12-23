@@ -8,7 +8,7 @@
 import {OUTLINE, WHEELBASE} from "./aircraft-size-logic.mjs";
 import {makePath, travelled, within} from "./ground-path-logic.mjs";
 import {poseAt} from "./tow-route-logic.mjs";
-import {tugWays, wrap} from "./tug-drive-logic.mjs";
+import {wrap} from "./tug-drive-logic.mjs";
 
 const RAD = Math.PI / 180, {cos, sin} = Math;
 const TURN_SECONDS = .8;                 // to turn round when somebody sets out and when he has arrived
@@ -90,14 +90,16 @@ const WAITING_DUTIES = everybody(UNCOUPLING_DUTIES, stays);
 // The crew in the cockpit has seen the pin and asks for the taxi clearance: now the last one goes too.
 const CLEARING_DUTIES = {...WAITING_DUTIES, headset: duty(WAVES, 120, [0, 9.2, 90, [WAVES[0], SAFE]])};
 const TAXI_DUTIES = {...WAITING_DUTIES, headset: stays(CLEARING_DUTIES.headset)};
-const DUTIES = Object.freeze({
+/** Duties by stage beside a tractor with a tow bar; in every later stage those of "taxi". */
+export const BAR_CREW = Object.freeze({
   parked: READY_DUTIES, clearing: READY_DUTIES, askPushback: READY_DUTIES, coupling: COUPLING_DUTIES,
-  pushback: PUSH_DUTIES, pushed: PUSH_DUTIES, uncoupling: UNCOUPLING_DUTIES, afterStart: WAITING_DUTIES, askTaxi: CLEARING_DUTIES
+  pushback: PUSH_DUTIES, pushed: PUSH_DUTIES, uncoupling: UNCOUPLING_DUTIES, afterStart: WAITING_DUTIES, askTaxi: CLEARING_DUTIES,
+  taxi: TAXI_DUTIES
 });
-/** The people that placeTugCrew() knows. */
+/** The people that placeCrew() of a plan knows. */
 export const TUG_CREW = Object.freeze(Object.keys(COUPLING_DUTIES));
 /**
- * What placeTugCrew writes into. walked: metres in this stage, for the steps; in the push-back those of the aircraft. walking:
+ * What placeCrew() writes into. walked: metres in this stage, for the steps; in the push-back those of the aircraft. walking:
  * whether the person walks now.
  */
 export const newPersonPlace = () => ({u: 0, v: 0, heading: 0, walked: 0, walking: false});
@@ -124,12 +126,12 @@ function onDuty({place, facing, walks}, seconds, out) {
   }
 }
 /**
- * Places one person of TUG_CREW. stage, seconds: of s.departure; way, groundSpeed: of s.motion; out: see newPersonPlace().
- * During the push-back everybody walks along with the aircraft and stands when it stands. Makes no list or object.
+ * placeCrew() of a plan of tug-logic.mjs, for a route and the duties beside its kind of tractor. It places one person of
+ * TUG_CREW. stage, seconds: of s.departure; way, groundSpeed: of s.motion; out: see newPersonPlace(). During the push-back
+ * everybody walks along with the aircraft and stands when it stands. Makes no list or object.
  */
-export function placeTugCrew(who, stage, seconds, way, groundSpeed, out) {
-  const {route} = tugWays();
-  onDuty((DUTIES[stage] ?? TAXI_DUTIES)[who], seconds, out);
+export const crewBeside = (route, duties) => (who, stage, seconds, way, groundSpeed, out) => {
+  onDuty((duties[stage] ?? duties.taxi)[who], seconds, out);
   poseAt(route, Math.min(way, route.pushEnd), pose);      // the aircraft leaves without them
   const ahead = spot[0], right = spot[1], c = cos(pose.heading), s = sin(pose.heading);
   out.u = pose.u + c * ahead - s * right;
@@ -138,4 +140,4 @@ export function placeTugCrew(who, stage, seconds, way, groundSpeed, out) {
   if (stage === "pushback" || stage === "pushed") out.walked = way;
   if (stage === "pushback") out.walking = groundSpeed > 0;
   return out;
-}
+};
