@@ -3,8 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {HOLDING_POSITION,OBSTACLES,OUR_STAND,POINTS,RUNWAY,STANDS,TAXIWAY_WIDTH} from "../src/airport-logic.mjs";
-import {MAX_STEERING,MAX_TAKEOFF_MASS,NOSE_OVERHANG,OUTER_WHEEL,OUTLINE,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
-import {SHEAR_PIN,TAXI_SPEEDS,TOW_SPEEDS,buildRoute,drawbarPull,largestTurn,ourRoute,poseAt,reachIn,speedLimits} from "../src/tow-route-logic.mjs";
+import {MAX_STEERING,MAX_TAKEOFF_MASS,NOSE_OVERHANG,OUTER_WHEEL,OUTLINE,SPAN,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
+import {SHEAR_PIN,TAXI_SPEEDS,TOW_SPEEDS,TURNING,buildRoute,drawbarPull,largestTurn,ourRoute,poseAt,reachIn,speedLimits} from "../src/tow-route-logic.mjs";
 
 const route=buildRoute(),limits=speedLimits(route),DEGREE=Math.PI/180;
 const poses=Array.from({length:route.count},(_,i)=>({s:route.s[i],u:route.u[i],v:route.v[i],heading:route.heading[i],noseWheel:route.noseWheel[i]}));
@@ -96,6 +96,25 @@ test("the speeds allow every turn and every stop",()=>{
     const pull=drawbarPull(MAX_TAKEOFF_MASS,engines,backwards);
     assert.ok(pull>0&&pull<SHEAR_PIN,"pull "+pull);
   }
+  // Two engines of the LEAP-1A at idle push against the tractor with 825 daN each.
+  assert.ok(Math.abs(drawbarPull(MAX_TAKEOFF_MASS,2,true)-67200)<100&&Math.abs(drawbarPull(MAX_TAKEOFF_MASS,2,true)-drawbarPull(MAX_TAKEOFF_MASS,0,true)-16500)<1e-6);
+});
+test("the push-back is slower in the turn, so that the people at the wing tips can walk along, and changes its speed smoothly",()=>{
+  const turns=i=>Math.abs(route.noseWheel[i])>TURNING,far=SPAN/2+1,last=pushed.length-1;
+  let v=0,seconds=0,fastest=0,slow=0;
+  for(let i=1;i<=last;i++){
+    const metres=route.s[i]-route.s[i-1],next=Math.min(limits[i],Math.sqrt(v*v+2*TOW_SPEEDS.accelerate*metres)),needed=2*metres/(v+next);
+    assert.ok(next<=(turns(i)?TOW_SPEEDS.turn:TOW_SPEEDS.push)+1e-9);
+    assert.ok((next-v)/needed<=TOW_SPEEDS.accelerate+1e-9&&(v-next)/needed<=TOW_SPEEDS.brake+1e-9,"jerk at "+route.s[i]);
+    // One metre outside each wing tip, whose outermost point lies 3.6 m behind the main wheels.
+    for(const side of [-far,far]){
+      const [a,b]=[i-1,i].map(k=>pointOf(poses[k],-3.6,side));fastest=Math.max(fastest,Math.hypot(b[0]-a[0],b[1]-a[1])/metres*next);
+    }
+    if(turns(i))slow+=metres;
+    v=next;seconds+=needed;
+  }
+  assert.ok(fastest>1.4&&fastest<=1.6,"walks "+fastest);assert.ok(slow>45&&slow<49,"metres of turning "+slow);
+  assert.ok(Math.abs(seconds-123)<=1,"seconds "+seconds); // the motion itself needs about 2 s more for its steps: departure.test.mjs
 });
 test("the length of each part, its angles and its ends are those of the plan",()=>{
   const near=(a,b,by)=>assert.ok(Math.abs(a-b)<=by,a+" instead of "+b),most=list=>Math.max(...list.map(p=>Math.abs(p.noseWheel)))/DEGREE;
