@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-2.0-only
 // Remakes docs/images from the running website: start the static server first, then
-//   SMOKE_URL=http://127.0.0.1:8000/ node scripts/take-screenshots.mjs [desktop|night|phone ...]
+//   SMOKE_URL=http://127.0.0.1:8000/ node scripts/take-screenshots.mjs [desktop|night|tablet|phone ...]
 // Needs Playwright like the browser tests. Software rendering is enough for pictures, it says nothing about speed.
 import {fileURLToPath} from "node:url";
 import {browser,LAYOUTS,enter,expectReady,sheet,system,skip,controlIn} from "../tests/browser-kit.mjs";
@@ -25,9 +25,10 @@ const shoot=async(page,name)=>{await page.waitForTimeout(3500);await page.screen
 async function power(page){
   for(const [tab,id] of [["elec","BatteryBtn1"],["elec","BatteryBtn2"],["elec","ExtPwrBtn"]])await press(page,tab,id);
   await system(page,"irs");for(const n of [1,2,3])await page.locator(controlIn(`IR${n}ModeKnb`,1)).click();
+  await skip(page,335); // the alignment, or every display would show its flags
 }
 async function startEngines(page){
-  await press(page,"apu","APUMasterBtn");await press(page,"apu","APUStartBtn");await skip(page,12);await press(page,"apu","APUBleedBtn");
+  await press(page,"apu","APUMasterBtn");await press(page,"apu","APUStartBtn");await skip(page,67);await press(page,"apu","APUBleedBtn");
   await call(page,"clearance");await skip(page,30);
   await page.evaluate(()=>document.querySelector('[data-control="BeaconLtSwtch"]').click());
   await press(page,"eng","eng_mode",2);await press(page,"eng","Rcutoff");await skip(page,80);
@@ -50,6 +51,11 @@ const sets={
     await sheet(page,"scene");await page.locator('[data-time="21"]').click();
     await press(page,"exterior","NavLogoLtSwtch",1);await press(page,"exterior","WingLtSwtch");await press(page,"exterior","StrobeLtSwtch",2);
     await go(page,"outFrontLeft");await close(page);await shoot(page,"outside-night");await page.close();
+  },
+  async tablet(){
+    const page=await enter(sharp("desktop"),{tier:"high"});await expectReady(page);await power(page);await skip(page,95);
+    await go(page,"tablet");await close(page);await page.waitForTimeout(800);
+    await page.mouse.click(600,420);await shoot(page,"tablet-checklist");await page.close();
   },
   async phone(){
     const page=await enter(sharp("phone"),{coach:true,tier:"medium"});await expectReady(page);

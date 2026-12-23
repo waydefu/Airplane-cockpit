@@ -4,7 +4,10 @@
 //   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,mistakes (default: both)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,text,stateOf,controlIn,skip} from "./browser-kit.mjs";
+import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
+import {controlById} from "../src/controls.mjs";
+import {initialState} from "../src/sim.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,ledPoint} from "./browser-kit.mjs";
 
 const told=page=>text(page,"targetInfo");
 const rowOf=(page,id)=>page.locator(`[data-service="${id}"] em`);
@@ -18,28 +21,51 @@ async function until(page,test,what,seconds=200){
   for(let t=0;t<seconds;t+=5){if(await test())return;await skip(page,5);}
   assert.fail(what+" did not happen within "+seconds+" s");
 }
-/** Presses the guide's button, then the one it highlights. Returns the number of steps taken. */
-async function followGuide(page){
-  let taken=0;
+// An upright phone shows less to the sides than these buttons lie apart: the guide has to turn the head to them.
+const BY_HAND=[...PUMP_BUTTONS,"BeaconLtSwtch"];
+/** Puts the panel away and presses the real button in the cockpit. */
+async function pressInCockpit(page,id){
+  const {views:[view],label}=controlById(id),{x,y,turned}=await ledPoint(page,view,id,initialState());
+  await page.locator("#sheetClose").click();await page.waitForTimeout(700);
+  assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,[x,y]),"world",label+" cannot be reached at "+Math.round(x)+", "+Math.round(y));
+  await page.touchscreen.tap(x,y);await page.waitForTimeout(300);assert.ok((await told(page)).startsWith(label+"："),label+": "+await told(page));
+  return turned;
+}
+/**
+ * Presses the guide's button, then the one it highlights. byHand: some of them in the cockpit instead. Returns the number
+ * of steps taken. waited: gets the words of the guide and the state of the alignment whenever there is nothing to do.
+ */
+async function followGuide(page,{byHand=false,waited=[]}={}){
+  let taken=0;const turned=[];
   for(let waits=0;waits<60;){
     if(await page.locator("#sidePanel").isVisible())await page.locator("#sheetClose").click();
-    if(!await page.locator("#coach").isVisible())return taken;
+    if(!await page.locator("#coach").isVisible()){
+      if(byHand)for(const id of ["LFuelTank1Btn","BeaconLtSwtch"])assert.ok(turned.includes(id),"the head should have turned to "+id);
+      return taken;
+    }
     const words=await text(page,"coachText");
-    if(await page.locator("#coach").isDisabled()){waits++;await skip(page,6);continue;}
+    if(await page.locator("#coach").isDisabled()){waits++;waited.push(words+" / "+await text(page,"irsReadout"));await skip(page,6);continue;}
     await page.locator("#coach").click();
     const next=page.locator(".is-next");
     assert.equal(await next.count(),1,words+": exactly one highlighted button");
-    await next.click();taken++;
+    const id=byHand&&await next.getAttribute("data-control");
+    if(BY_HAND.includes(id)){if(await pressInCockpit(page,id))turned.push(id);}else await next.click();
+    taken++;
     assert.ok(!/尚未|不能|拒絕/.test(await told(page)),words+": "+await told(page));
   }
   assert.fail("the guide keeps waiting: "+await text(page,"coachText"));
 }
 const parts={
-  async guide(page){
-    const taken=await followGuide(page);
+  async guide(page,layout){
+    const waited=[],taken=await followGuide(page,{byHand:layout==="phone",waited});
     assert.equal(taken,STEPS.length+5); // one step asks for all six fuel pumps
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
-    assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING/.test(t)),true);
+    assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING|冷卻/.test(t)),true);
+    // The units went on aligning meanwhile. Nobody had to wait for them, and they are not called ready before they are.
+    assert.ok(waited.some(words=>/^APU 啟動中.*校準 \d:\d\d$/.test(words)),"the APU was started during the alignment: "+waited);
+    assert.ok(!waited.some(words=>/慣性/.test(words)),"nothing waits for the alignment: "+waited);
+    const [,minutes,seconds]=(await text(page,"irsReadout")).match(/^校準 (\d):(\d\d)$/)||[];
+    if(minutes)await skip(page,Number(minutes)*60+Number(seconds));assert.equal(await text(page,"irsReadout"),"3/3 NAV");
     await until(page,async()=>await stateOf(page,"FlapsLever")==="1","flaps in position",60);
     // Doors stay shut while engines run.
     await sheet(page,"ground");await page.locator('[data-door="cargoFwd"]').click();assert.match(await told(page),/引擎運轉中/);
@@ -67,7 +93,7 @@ const parts={
     await skip(page,20);const flaps=()=>stateOf(page,"FlapsLever");
     assert.equal(await flaps(),"1（未到位）");
     // The APU is switched off in the middle of a start.
-    await set(page,"apu","APUMasterBtn");await set(page,"apu","APUStartBtn");await skip(page,10);await set(page,"apu","APUBleedBtn");await skip(page,3);
+    await set(page,"apu","APUMasterBtn");await set(page,"apu","APUStartBtn");await skip(page,67);await set(page,"apu","APUBleedBtn");await skip(page,3);
     await set(page,"eng","Rcutoff");await skip(page,15);assert.match(await text(page,"enginesReadout"),/^N2 /);
     await set(page,"apu","APUMasterBtn");await skip(page,10);await system(page,"eng");
     assert.equal(await stateOf(page,"Rcutoff"),"啟動失敗");
@@ -83,7 +109,7 @@ const wanted=process.env.SMOKE_PARTS?.split(",")||Object.keys(parts);
 try{
   for(const layout of wantedLayouts())for(const name of wanted){
     const begun=Date.now(),page=await enter(LAYOUTS[layout],{coach:name==="guide"});
-    await expectReady(page);await parts[name](page);await page.close();
+    await expectReady(page);await parts[name](page,layout);await page.close();
     console.log(layout,name,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
   }
   assert.deepEqual(errors,[],"browser page errors");

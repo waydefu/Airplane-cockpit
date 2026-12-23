@@ -14,7 +14,7 @@
 
 - 機外六個視角：全機外型、會轉的風扇、會動的襟翼與艙門；點任何部位會說明它是什麼。
 - 地勤：外部電源、登機梯、行李、加油、空廚，以及開車前的淨空確認。
-- 3D 駕駛艙：九個視角，可直接點按 3D 面板上的開關與旋鈕，有按壓動畫、燈號、聲音與震動。
+- 3D 駕駛艙：十三個視角，可直接操作 3D 面板：按鈕點一下，旋鈕與手柄先選取再滑動，有按壓動畫、燈號、聲音與震動。
 - 電力、APU、引氣、引擎啟動到慢車、液壓、襟翼與擾流板、燃油、艙門、內外燈光、ADIRS 與 FCU 目標值的簡化邏輯，附逐步引導。
 - PFD、ND、E/WD、SD、MCDU 自行繪製；沒有模擬的數值顯示琥珀色 XX。
 - 松山機場窗外場景：真實高度資料的山形、日夜變化、晴雲雨霧。
@@ -40,7 +40,8 @@
 | sim.mjs | 飛機系統狀態，唯一的狀態來源 |
 | viewer*.mjs、performance.mjs | 渲染生命週期；畫質分級、60 幀上限、動態解析度、幀率測試 |
 | views.mjs、look.mjs、look-logic.mjs | 固定視角；從座位上轉頭與縮放 |
-| interaction.mjs | 3D 控制器點選 |
+| interaction.mjs | 辨認手指下的 3D 控制器 |
+| pointer.mjs、gesture-logic.mjs、grip*.mjs、aim-logic.mjs、markers.mjs | 每根手指的用途；選取後的滑動與操作列；太擠時拉近 |
 | displays.mjs、displays-logic.mjs | 航電畫面 |
 | feedback.mjs、feedback-logic.mjs | 按鍵動畫、燈號、背光、震動 |
 | materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |
@@ -49,7 +50,7 @@
 | audio*.mjs、mix-logic.mjs、atc.mjs、speech*.mjs、chatter*.mjs | 音效；塔台示範；語音播放；隨機對話與機組廣播 |
 | download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |
 | code.mjs | 匯入座艙、機外、聲音的程式前，先把檔案取齊 |
-| cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs | 先用小圖打開座艙，再換上清晰圖片；圖片解碼 |
+| cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs、model-pack-logic.mjs | 先用小圖打開座艙，再換上清晰圖片；圖片解碼；模型外形的還原 |
 | loading.mjs、progress-logic.mjs | 載入畫面、下載狀態、診斷清單 |
 
 完整的模組表與「如何新增控制器、視角、系統、地勤服務」見[架構指南](docs/ARCHITECTURE.zh-TW.md)。`scripts/` 內是離線產生素材的程式，網站本身不需要執行它們。

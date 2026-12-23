@@ -5,12 +5,10 @@
 // Adding a sound: a line in scripts/build-audio.sh or a sound in audio-beds.mjs, and a row here or in audio-items.mjs.
 // tests/audio.test.mjs compares the tables with public/audio/a320/sources.json.
 import {hasAc,hasDc} from "./electrical-logic.mjs";
-import {APU_START_SECONDS,APU_SPOOL_DOWN_SECONDS as APU_STOP_SECONDS} from "./apu-logic.mjs";
+import {apuSpeedSettles,stepApu} from "./apu-cycle-logic.mjs";
 import {ITEMS,PUT_BACK} from "./audio-items.mjs";
 import {controlById} from "./controls.mjs";
 
-// The simulator's own durations, so one schedule per phase stays in step with the simulated speed.
-export {APU_START_SECONDS,APU_STOP_SECONDS};
 /** What was never changed. */
 const KEPT=Object.freeze({
   samples:{chime:{file:"chime.mp3"}},
@@ -64,6 +62,10 @@ export function clickFor(id){
 }
 
 export const clamp01=v=>Math.min(1,Math.max(0,Number(v)||0));
+const APU_SOUND={off:"off",waiting:"start",starting:"start",available:"run",cooling:"run",stopping:"stop"};
+export {apuSpeedSettles};
+/** The speed of an APU, 0..1, this many seconds later if nobody touches it. */
+export const apuLater=(unit,seconds)=>stepApu(unit,seconds,unit.powered).n/100;
 /** Audible APU speed for simulated N 0..1: slow on the starter, then accelerating. */
 export function apuSpeed(progress){const p=clamp01(progress);return .3*p+.7*p*p*(3-2*p);}
 export const apuRate=n=>.22+.78*apuSpeed(n);
@@ -76,8 +78,9 @@ export function readAudioState(s,out={}){
   out.belts=!!s.seatbelts;
   out.lights=Object.values(s.lights||{}); // positions 0–1 of the brightness knobs
   out.master=!!s.apuMaster;
-  out.apu=s.apuAvailable?"run":s.apuStarting?"start":s.apuN>0?"stop":"off";
-  out.apuN=out.apu==="run"?1:clamp01(s.apuN/100);
+  out.unit=s.apu; // the whole APU: it also says how the speed goes on
+  out.apu=APU_SOUND[s.apu.phase];if(out.apu==="start"&&s.apuN===0)out.apu="off"; // the flap opens, nothing turns yet
+  out.apuN=clamp01(s.apuN/100);
   return out;
 }
 /** Calls emit(name of CLICKS) for every one-shot caused by going from `a` to `b`. */

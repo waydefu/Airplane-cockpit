@@ -159,33 +159,3 @@ export function createPicker({THREE,renderer,model,meta,getState}){
     dispose(){if(buffer)gl.deleteBuffer(buffer);buffer=null;target.dispose();materials.forEach(m=>m.dispose());}
   };
 }
-
-const TAP_MS=550,TAP_SLOP={touch:10,other:7}; // CSS pixels a finger or mouse may slip
-/**
- * Tells taps from drags and pinches. onDown(place, pointerType) runs on the press and may return null to ignore it;
- * onTap(place, whatOnDownReturned, shiftKey) runs on the release. place: {x, y, width, height} within the element.
- */
-export function createTapDetector(element,{onDown,onTap}){
-  const pointers=new Set();let gesture=false,down=null;
-  const placeOf=e=>{const box=element.getBoundingClientRect();return {x:e.clientX-box.left,y:e.clientY-box.top,width:box.width,height:box.height};};
-  const press=e=>{
-    pointers.add(e.pointerId);
-    if(pointers.size!==1){gesture=true;down=null;return;}
-    gesture=false;down=null;
-    if(e.button!==0)return;
-    const token=onDown(placeOf(e),e.pointerType);
-    if(token!==null)down={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,token};
-  };
-  const cancel=e=>{pointers.delete(e.pointerId);down=null;gesture=true;};
-  const release=e=>{
-    pointers.delete(e.pointerId);
-    const start=down;down=null;
-    if(gesture||!start||start.id!==e.pointerId)return;
-    // Event timestamps, not the clock: a busy main thread must not turn a tap into a long press.
-    if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>(TAP_SLOP[e.pointerType]||TAP_SLOP.other)||e.timeStamp-start.time>TAP_MS)return;
-    onTap(placeOf(e),start.token,e.shiftKey);
-  };
-  const events={pointerdown:press,pointerup:release,pointercancel:cancel,lostpointercapture:cancel};
-  for(const [name,run] of Object.entries(events))element.addEventListener(name,run);
-  return {dispose(){for(const [name,run] of Object.entries(events))element.removeEventListener(name,run);}};
-}

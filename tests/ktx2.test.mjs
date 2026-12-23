@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {zstdDecompressSync} from "node:zlib";
-import {readLevels,smallCut,cutLevels,glbLayout,composeGlb,SMALL_LEVEL,KTX2_HEAD} from "../src/ktx2-logic.mjs";
+import {readLevels,smallCut,cutLevels,glbLayout,unpackGlb,SMALL_LEVEL,KTX2_HEAD} from "../src/ktx2-logic.mjs";
 const read=name=>new Uint8Array(fs.readFileSync(new URL("../public/assets/"+name,import.meta.url)));
 const u32=(b,o)=>new DataView(b.buffer,b.byteOffset).getUint32(o,true),u64=(b,o)=>Number(new DataView(b.buffer,b.byteOffset).getBigUint64(o,true));
 
@@ -28,14 +28,17 @@ test("nonsense is refused",()=>{
   assert.throws(()=>readLevels(whole.subarray(0,60),whole.length));assert.throws(()=>readLevels(whole,1000),/檔頭/);
   assert.throws(()=>glbLayout(whole),/GLB/);
 });
-test("the small cockpit model has the audited geometry, small pictures and less than half of the bytes",()=>{
-  const whole=read("a320/cockpit.opt.glb"),layout=glbLayout(whole),pictures=layout.images.map(({from,length})=>{
-    const file=whole.subarray(from,from+length),{drop,end}=smallCut(readLevels(file,length));return cutLevels(file,drop,end);});
-  const glb=composeGlb(whole,layout,pictures),small=glbLayout(glb);
-  assert.ok(glb.length<whole.length*.4);assert.equal(u32(glb,8),glb.length);
-  assert.deepEqual(glb.subarray(small.bin,small.bin+layout.geometryEnd-layout.bin),whole.subarray(layout.bin,layout.geometryEnd));
+test("the small cockpit model has the whole geometry, small pictures and a third of the bytes",async()=>{
+  const whole=read("a320/cockpit.opt.glb"),layout=glbLayout(whole),part=({from,length})=>whole.subarray(from,from+length);
+  const pictures=layout.images.map(image=>{const file=part(image),{drop,end}=smallCut(readLevels(file,file.length));return cutLevels(file,drop,end);});
+  const download=layout.geometryEnd+pictures.reduce((n,p)=>n+p.length,0);assert.ok(download<3.5e6,download+" bytes");
+  const full=await unpackGlb(whole),large=glbLayout(full),glb=await unpackGlb(whole,pictures),small=glbLayout(glb);
+  assert.equal(u32(glb,8),glb.length);assert.equal(small.packed,undefined,"an ordinary file");
+  assert.deepEqual(glb.subarray(small.bin,small.geometryEnd),full.subarray(large.bin,large.geometryEnd));
   small.images.forEach((image,i)=>assert.deepEqual(glb.subarray(image.from,image.from+image.length),pictures[i]));
+  large.images.forEach((image,i)=>assert.deepEqual(full.subarray(image.from,image.from+image.length),part(layout.images[i])));
   assert.equal(small.bin%4,0);assert.ok(small.images.every(i=>(i.from-small.bin)%8===0));
   const rest=j=>({...j,images:0,buffers:0,bufferViews:j.bufferViews.slice(0,-layout.images.length)});
-  assert.deepEqual(rest(small.json),rest(layout.json),"nothing else differs");
+  assert.deepEqual(rest(small.json),rest(large.json),"nothing else differs");
+  assert.equal(await unpackGlb(glb),glb,"an ordinary file stays as it is");
 });

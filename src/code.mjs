@@ -10,9 +10,12 @@ const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"
  * tests/code.test.mjs compares these lists with the source.
  */
 export const PARTS=Object.freeze({
-  cockpit:modules(`viewer viewer-camera viewer-light viewer-outside viewer-surfaces cockpit-model small-pictures textures ktx2-logic look
-    interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
+  cockpit:modules(`viewer viewer-camera viewer-light viewer-outside viewer-surfaces cockpit-model small-pictures textures ktx2-logic model-pack-logic look
+    pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
+    sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
+    panel-names-logic tablet-logic tablet-kit-logic tablet-checklist-logic tablet-ground-logic tablet-departure-logic
+    tablet-about-logic
     environment environment-outside environment-shaders`),
   outside:modules(`outside outside-material outside-shadow aircraft aircraft-lamps aircraft-lights aircraft-logic aircraft-names
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-path-logic ground-people

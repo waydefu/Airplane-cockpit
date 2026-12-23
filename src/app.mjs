@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Start-up and wiring. Interface parts live in ui.mjs, rendering in viewer.mjs, aircraft state in sim.mjs.
-import {initialState,operate,selectPosition,adjustFcu,advance,needsTick,readouts,hasAc,requestService,operateDoor} from "./sim.mjs";
+import {initialState,operate,selectPosition,adjustFcu,turnControl,advance,needsTick,readouts,hasAc,requestService,operateDoor,operateTablet} from "./sim.mjs";
+import {restoreApu} from "./apu-logic.mjs";
 import {controlById,ENCODER_BY_TARGET} from "./controls.mjs";
 import {buildControlPanel,refreshControlPanel} from "./control-panel.mjs";
 import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
+import {createGripPanel} from "./grip-panel.mjs";
 import {doorStatus} from "./ground-panel-logic.mjs";
-import {nextStep,clockText,taipeiHours,benchmarkVerdict} from "./guide.mjs";
+import {nextStep,closingText,clockText,taipeiHours,benchmarkVerdict} from "./guide.mjs";
 import {qs,toast,createSheet,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
 import {views} from "./views.mjs";
 import {outsideViews} from "./views-outside.mjs";
+import {positionsOf,roomOf,withinRoom} from "./grip-logic.mjs";
 import {createProgress} from "./progress-logic.mjs";
 import {createLoading} from "./loading.mjs";
 import {downloads,DownloadError,PRIORITY} from "./download.mjs";
@@ -27,23 +30,27 @@ const groundButtons=buildGroundPanel(qs("serviceList"),qs("doorList"));
 buildViewMap(qs("viewMap"),views);buildViewMap(qs("outsideMap"),outsideViews);
 const subtitle=createSubtitle({onStop:()=>atc?.stop()});
 const progress=createProgress(),loading=createLoading({progress,downloads,onApply:retry});
-const sheet=createSheet({onChange:(_name,insets)=>{viewer?.setInsets?.(insets);loading.render();}});
+const sheet=createSheet({onChange:(name,insets)=>{if(name)viewer?.select(null);viewer?.setInsets?.(insets);loading.render();}});
+// The control selected in the 3D cockpit: the bar and the finger on the control do the same.
+const grip=createGripPanel({slot:qs("gripSlot"),onTurn:turnSelected,onPosition:(id,index)=>choose(id,index,grip.say),onClose:()=>viewer?.select(null),onBack:()=>viewer?.goBack()});
+const uncover=()=>viewer?.keepClear(grip.box());
+const onGrip={turn:turnSelected,tag:grip.tag,closer:grip.offerBack,resized:uncover,select(id){grip.show(id,state);uncover();}};
 function setText(el,text){if(el.textContent!==text)el.textContent=text;}
 function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);c.toggle("is-busy",!!busy);}
 function refresh(){
   const r=readouts(state),step=settings.coach&&!guideDone?nextStep(state):null;
-  if(settings.coach&&!guideDone&&!step){guideDone=true;toast("逐步引導完成。可以到機外看看，或重設為冷艙再走一次");}
+  if(settings.coach&&!guideDone&&!step){guideDone=true;toast(closingText(state));}
   guiding=!!step;
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
-  lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT/.test(r.ir));const idle=r.engines.includes("慢車");lamp("lampEngines",idle,!idle&&r.engines!=="OFF");
+  lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT|校準/.test(r.ir));const idle=r.engines.includes("慢車");lamp("lampEngines",idle,!idle&&r.engines!=="OFF");
   refreshControlPanel(panelButtons,state,step&&!step.waiting?step.id:null,step?.position);
   refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
-  refreshPart();
+  refreshPart();grip.refresh(state);
   qs("coach").hidden=!started||!step||sheet.current!==null||!qs("partCard").hidden;qs("coach").disabled=!!step?.waiting;
   if(step){setText(qs("coachCount"),(step.index+1)+"/"+step.total);setText(qs("coachText"),step.text);}
   setText(qs("coachToggle"),settings.coach?"關閉逐步引導":"顯示逐步引導");
-  setText(qs("panelHint"),hasAc(state)?"按鍵沒有亮燈代表正常或自動，這是 A320 的暗座艙設計。":"目前沒有交流電，螢幕、慣性系統與 FCU 無法使用。");
+  setText(qs("panelHint"),hasAc(state)?"按鍵沒有亮燈代表正常或自動，這是 A320 的暗座艙設計。":"目前沒有交流電，螢幕與 FCU 無法使用。");
   viewer?.updateDisplays();
 }
 /** The card about the outside part that was tapped; a door can be opened and closed from there. */
@@ -61,15 +68,19 @@ function change(run){
   audio?.sync(state,before);refresh();
   return message;
 }
-function move(name,dir,run){
+function move(name,dir,run,tell=message=>toast((controlById(name)?.label||name)+"："+message)){
   audio?.press?.(name);viewer?.press?.(name,dir);
-  toast((controlById(name)?.label||name)+"："+change(run));
+  tell(change(run));
 }
 const act=(name,dir=1)=>move(name,dir,()=>operate(state,name,dir));
 /** Sets a control with several positions straight to one of them. */
-function choose(name,index){
-  const now=controlById(name).position(state);
-  if(index!==now)move(name,Math.sign(index-now),()=>selectPosition(state,name,index));
+function choose(name,index,tell){
+  const now=positionsOf(controlById(name)).position(state);
+  if(index!==now)move(name,Math.sign(index-now),()=>selectPosition(state,name,index),tell);
+}
+function turnSelected(name,steps){
+  if(withinRoom(steps,roomOf(controlById(name).grip,state)))move(name,Math.sign(steps),()=>turnControl(state,name,steps),grip.say);
+  else grip.say("已經到底");
 }
 /** One level up or down, as far as the end stop. */
 const turn=(name,step)=>{const {position,positions}=controlById(name),to=position(state)+step;if(positions[to])choose(name,to);};
@@ -79,6 +90,17 @@ function adjust(target,delta){
   toast("FCU："+change(()=>adjustFcu(state,target,delta)));
 }
 const inform=run=>toast(change(run));
+/**
+ * Shows where something is done: a control in its view and panel, the ground panel, or just a view. On an upright phone
+ * the view may be too narrow for the control: the head turns to it once the panel is there and says how much is free.
+ */
+function guideTo({id,view,service}){
+  if(service)sheet.open("ground");
+  else{void setView(view||controlById(id).views[0]);if(id){sheet.open("systems");sheet.selectTab(controlById(id).group);viewer?.bringIn(id);}}
+  refresh();
+}
+/** A tablet in the cockpit was touched, see viewer-screens.mjs. */
+function useTablet({touch,go,title}){if(go){guideTo(go);toast("平板："+title);}else inform(()=>operateTablet(state,touch));}
 /** Goes to a view of either place. The first outside view has to load its model; until then the present view stays. */
 async function setView(id){
   const outside=id in outsideViews;
@@ -187,17 +209,18 @@ async function begin(){
 }
 /** To the outside view that something came in the way of. */
 function goOn(){if(viewer&&wish)void setView(wish);}
-function closeViewer(){if(viewer){viewer.dispose();viewer=null;placeChanged("inside");}}
+function closeViewer(){if(viewer){viewer.dispose();viewer=null;placeChanged("inside");grip.show(null);grip.offerBack(null);}}
 async function openCockpit(){
   closeViewer();
   progress.clear();progress.start("code",{total:1});loading.state("loading","正在連線");
   const {createViewer}=await importCode("cockpit",{fresh:freshCode,onProgress:(received,total)=>progress.start("code",{total,received})});
   progress.done("code");
   viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside,getView:()=>seat,settings,
-    onFrame:showStats,onPlace:placeChanged,onPart:showPart,askView:id=>void setView(id),onRestored:goOn});
+    onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:goOn});
   viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
+  if(!settings.marksSeen){settings.marksSeen=true;saveSettings(settings);}
   refresh();toast("點座艙裡的按鈕就能操作");
 }
 async function importOutside(){
@@ -244,9 +267,7 @@ qs("resetButton").addEventListener("click",()=>{guideDone=false;change(()=>{stat
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!settings.coach;guideDone=false;saveSettings(settings);refresh();});
 qs("coach").addEventListener("click",()=>{
   const step=nextStep(state);if(!step||step.waiting)return;
-  if(step.service)sheet.open("ground");
-  else{void setView(step.view);sheet.open("systems");sheet.selectTab(controlById(step.id).group);}
-  refresh();
+  guideTo(step);
   document.querySelector(".is-next")?.scrollIntoView({block:"nearest"});
 });
 for(const {kind,id,button} of groundButtons)button.addEventListener("click",()=>inform(()=>kind==="service"?requestService(state,id):operateDoor(state,id)));
@@ -284,7 +305,8 @@ qs("fullscreenButton").addEventListener("click",()=>{
 });
 document.addEventListener("keydown",e=>{
   if(e.key!=="Escape")return;
-  if(!qs("aboutModal").hidden)qs("closeAbout").click();else sheet.close();
+  if(!qs("aboutModal").hidden)qs("closeAbout").click();
+  else if(sheet.current)sheet.close();else viewer?.select(null);
 });
 let lastTick=performance.now();
 setInterval(()=>{
@@ -300,7 +322,8 @@ setInterval(()=>{
 document.addEventListener("visibilitychange",()=>{if(document.hidden)atc?.stop();});
 const kept=takeKept();
 if(kept){
-  state={...state,...kept.state};seat=kept.seat;wish=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
+  state={...state,...kept.state};if(!kept.state.apu)restoreApu(state,kept.state); // kept by an older version
+  seat=kept.seat;wish=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
   freshCode=true;
 }
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);

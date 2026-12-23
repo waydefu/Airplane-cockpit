@@ -3,6 +3,7 @@
 // One cache per file version, named after the audited hash. It is a convenience only: without it (private mode, full
 // disk, plain http) everything still works, and what comes out of it is checked by download.mjs like fresh data.
 const PREFIX="a320/",STEP_MS=1000,STEPS=3,MISSES=3;
+const RETIRED=["a320/cockpit.surface.bin"].map(name=>PREFIX+name+"/"); // files that no longer exist under this name
 /** Counts three steps instead of one long wait: while the page builds the cockpit no timer runs, and an answer that came meanwhile must win. */
 const answerOf=(promise,stepMs)=>{
   let timer=0,steps=0;const late=new Promise((_,reject)=>{timer=setInterval(()=>{if(++steps>=STEPS)reject(Object.assign(new Error("沒有回應"),{late:true}));},stepMs);});
@@ -15,13 +16,13 @@ export function createStore(caches=browserCaches(),{stepMs=STEP_MS}={}){
   const opened=new Map();let listing=null,missed=[],problem=caches?null:"這個瀏覽器或連線方式不提供";
   // A busy phone may answer late once in a while. Then this one part is not kept; only a browser that never answers is left alone.
   const giveUp=error=>{if(error?.late&&missed.length<MISSES)return;problem=error?.name==="QuotaExceededError"?"空間不足":error?.message||String(error);};
-  // Opening a version also removes the older ones of the same file.
+  // Opening a version also removes the older ones of the same file, and what nobody will ask for again.
   function open(name,hash){
     const id=PREFIX+name+"/"+hash;
     if(!opened.has(id)){
       listing||=Promise.resolve(caches.keys()).finally(()=>{listing=null;}); // many files are opened at the same moment
       const names=listing,made=answerOf((async()=>{
-        for(const other of await names)if(other!==id&&other.startsWith(PREFIX+name+"/"))await caches.delete(other);
+        for(const other of await names)if(other!==id&&[PREFIX+name+"/",...RETIRED].some(old=>other.startsWith(old)))await caches.delete(other);
         return caches.open(id);
       })(),stepMs).then(cache=>{missed=[];return cache;},error=>{
         opened.delete(id);if(listing===names)listing=null; // whoever comes next asks again

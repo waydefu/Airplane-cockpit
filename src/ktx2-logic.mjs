@@ -2,6 +2,7 @@
 // Coarse pictures first. A KTX2 file stores its smallest mipmap first, so its beginning, with a corrected header, is a
 // valid smaller picture. The same trick turns the beginning of each picture inside cockpit.opt.glb into a small cockpit
 // model. Nothing in the audited files changes; only the order in which their bytes are fetched. Tested in Node.
+import {PACKED,gunzip,unpackGeometry} from "./model-pack-logic.mjs";
 const MAGIC=[0xab,0x4b,0x54,0x58,0x20,0x32,0x30,0xbb,0x0d,0x0a,0x1a,0x0a];
 const WIDTH=20,HEIGHT=24,LAYERS=32,FACES=36,LEVELS=40,SCHEME=44,SGD_OFFSET=64,SGD_LENGTH=72,INDEX=80,ENTRY=24;
 const BASIS_LZ=1,SGD_HEADER=20,SGD_IMAGE=20;
@@ -56,7 +57,8 @@ export function glbJsonEnd(bytes){
   return 20+v.getUint32(12,true);
 }
 /**
- * Where geometry and pictures lie in the file: {json, bin, geometryEnd, images:[{index,name,from,length,until}]}.
+ * Where geometry and pictures lie in the file: {json, bin, geometryEnd, images:[{index,name,from,length,until}], packed}.
+ * packed: {from, length} of the geometry in the files of scripts/glb.mjs, which model-pack-logic.mjs unpacks.
  * until: where the next picture begins; the few bytes of padding before it are not worth a request of their own.
  * null when the pictures are not KTX2 files at the end; then the model can only be used as a whole.
  */
@@ -69,11 +71,13 @@ export function glbLayout(bytes){
   const images=json.images.map((image,index)=>({index,name:image.name||"",from:bin+(views[image.bufferView].byteOffset||0),length:views[image.bufferView].byteLength}));
   const starts=[...images.map(i=>i.from),view(bytes).getUint32(8,true)];
   for(const i of images)i.until=Math.min(...starts.filter(s=>s>i.from));
-  return images.some(i=>i.from<bin+geometryEnd)?null:{json,bin,geometryEnd:bin+geometryEnd,images};
+  const packed=views[json.extensions?.[PACKED]?.bufferView];
+  return images.some(i=>i.from<bin+geometryEnd)?null:{json,bin,geometryEnd:bin+geometryEnd,images,
+    packed:packed&&{from:bin+packed.byteOffset,length:packed.byteLength}};
 }
-/** Puts geometry and the given picture files (by image index) together to a complete GLB. */
-export function composeGlb(bytes,{json,bin,geometryEnd},pictures){
-  const copy=structuredClone(json),pad=n=>n+7&~7;let at=pad(geometryEnd-bin);const places=[];
+/** Puts unpacked geometry (see model-pack-logic.mjs) and picture files (by image index) together to an ordinary GLB file. */
+export function composeGlb({json,length,write},pictures){
+  const copy=structuredClone(json),pad=n=>n+7&~7;let at=pad(length);const places=[];
   copy.images.forEach((image,i)=>{const v=copy.bufferViews[image.bufferView];v.byteOffset=at;v.byteLength=pictures[i].length;places.push(at);at=pad(at+pictures[i].length);});
   copy.buffers[0].byteLength=at;
   const text=new TextEncoder().encode(JSON.stringify(copy)),jsonLength=pad(text.length+4)-4; // keeps the data on multiples of 8
@@ -81,6 +85,12 @@ export function composeGlb(bytes,{json,bin,geometryEnd},pictures){
   v.setUint32(0,GLB,true);v.setUint32(4,2,true);v.setUint32(8,out.length,true);
   v.setUint32(12,jsonLength,true);v.setUint32(16,JSON_CHUNK,true);out.fill(0x20,20,20+jsonLength);out.set(text,20);
   v.setUint32(start-8,at,true);v.setUint32(start-4,BIN_CHUNK,true);
-  out.set(bytes.subarray(bin,geometryEnd),start);places.forEach((p,i)=>out.set(pictures[i],start+p));
+  write(out.subarray(start,start+length));places.forEach((p,i)=>out.set(pictures[i],start+p));
   return out;
+}
+/** The ordinary GLB file for a packed one, with its own pictures or the given ones. Any other file comes back as it is. */
+export async function unpackGlb(bytes,pictures,layout=glbLayout(bytes)){
+  if(!layout?.packed)return bytes;
+  const part=({from,length})=>bytes.subarray(from,from+length);
+  return composeGlb(unpackGeometry(await gunzip(part(layout.packed))),pictures||layout.images.map(part));
 }

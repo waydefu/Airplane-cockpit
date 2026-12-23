@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import {initialState,operate,advance} from "../src/sim.mjs";
 import {legend,stateText,nextStep,STEPS,clockText,taipeiHours,benchmarkVerdict} from "../src/guide.mjs";
 import {follow} from "./aircraft-kit.mjs";
@@ -32,6 +33,7 @@ test("stored settings are validated",()=>{
   assert.deepEqual(sanitize(null),sanitize(DEFAULTS));
   const s=sanitize({tier:"ultra",time:99,weather:"snow",fps:"yes",volume:{master:-3,atc:"x",cockpit:.2}});
   assert.equal(s.tier,"auto");assert.equal(s.time,23.99);assert.equal(s.weather,"clear");assert.equal(s.fps,false);
+  assert.equal(s.marksSeen,false);assert.equal(sanitize({marksSeen:"yes"}).marksSeen,false);assert.equal(sanitize({marksSeen:true}).marksSeen,true);
   assert.deepEqual(s.volume,{master:0,cockpit:.2,ambient:.6,atc:.9,chatter:.6});
 });
 test("benchmark verdict does not flatter",()=>{
@@ -39,4 +41,9 @@ test("benchmark verdict does not flatter",()=>{
   assert.equal(benchmarkVerdict({samples:1200,avgFps:59.8,p1Fps:55}),"穩定 60 幀");
   assert.equal(benchmarkVerdict({samples:1200,avgFps:59,p1Fps:30}),"接近 60 幀，偶爾掉幀");
   assert.equal(benchmarkVerdict({samples:1200,avgFps:40,p1Fps:30}),"未達 60 幀");
+});
+test("the bar of the selected control shares no class name with what the panels draw",()=>{
+  const read=name=>fs.readFileSync(new URL("../src/"+name,import.meta.url),"utf8"),words=text=>new Set([...text.matchAll(/class="([^"$]+)"|(?:element|el)\("\w+", ?"([^"]+)"/g)].flatMap(m=>(m[1]||m[2]).split(" ")));
+  const own=words(read("grip-panel.mjs")),others=words(["control-panel.mjs","ground-panel.mjs"].map(read).join(""));
+  assert.ok(own.has("grip-bar")&&others.has("grip"));assert.deepEqual([...own].filter(name=>others.has(name)),[],"the style sheet would size both");
 });

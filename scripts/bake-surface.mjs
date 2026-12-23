@@ -21,7 +21,9 @@ import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {Worker,isMainThread,parentPort,workerData} from "node:worker_threads";
+import {gzipSync} from "node:zlib";
 import {packClass} from "../src/materials-logic.mjs";
+import {unpackGlb} from "../src/ktx2-logic.mjs";
 import {buildBvh,trace} from "./raytrace.mjs";
 
 // Millimetre details use the texture's own painted shading; this reaches further.
@@ -267,8 +269,8 @@ async function main(){
   const args=process.argv.slice(2),option=(name,fallback)=>args.includes("--"+name)?args[args.indexOf("--"+name)+1]:fallback;
   if(!process.env.A320_TOOLS)throw new Error("Set A320_TOOLS to a directory containing node_modules");
   const require=createRequire(path.join(path.resolve(process.env.A320_TOOLS),"index.js"));
-  const {MeshoptEncoder,MeshoptDecoder}=await import(pathToFileURL(require.resolve("meshoptimizer")).href),sharp=require("sharp");
-  await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready]);
+  const {MeshoptDecoder}=await import(pathToFileURL(require.resolve("meshoptimizer")).href),sharp=require("sharp");
+  await MeshoptDecoder.ready;
   const {CONTROL_MOTION,ownerOf,axisFor,isLampUv,KNOWN_LAMPS}=await import("../src/feedback-logic.mjs");
   const OUTDIR=path.resolve(option("out",ASSETS)),RAYS=Number(option("rays",128)),THREADS=Math.max(1,Number(option("threads",2))),SECONDS=Number(option("seconds",0));
   const started=Date.now(),say=(...x)=>console.log(((Date.now()-started)/1000).toFixed(1)+"s",...x);
@@ -276,7 +278,7 @@ async function main(){
   const modelBytes=fs.readFileSync(path.join(ASSETS,"cockpit.opt.glb")),modelHash=sha256(modelBytes);
   const meta=JSON.parse(fs.readFileSync(path.join(ASSETS,"cockpit.opt.json"),"utf8"));
   if(meta.sha256!==modelHash)throw new Error("cockpit.opt.json does not describe this cockpit.opt.glb (being rebuilt?)");
-  const all=readGlb(modelBytes,MeshoptDecoder).primitives,prims=all.filter(p=>p.mode!=="BLEND");
+  const all=readGlb(Buffer.from((await unpackGlb(modelBytes)).buffer),MeshoptDecoder).primitives,prims=all.filter(p=>p.mode!=="BLEND");
   const source=readGlb(fs.readFileSync(path.join(ASSETS,"cockpit.glb")),MeshoptDecoder),images={};
   for(const i of source.json.images){
     const v=source.json.bufferViews[i.bufferView],{data,info}=await sharp(source.bin.subarray(v.byteOffset||0,(v.byteOffset||0)+v.byteLength)).ensureAlpha().raw().toBuffer({resolveWithObject:true});
@@ -635,8 +637,7 @@ async function main(){
 
   // ---- write
   // Fewer steps than a byte allows: interpolation hides them and the download shrinks by a third.
-  const steps=(v,n)=>Math.round(Math.max(0,Math.min(1,v))*n)*255/n,byte=v=>steps(v,255),blobs=[],meshes=[];let offset=0,vertices=0;
-  const put=bytes=>{const range={byteOffset:offset,byteLength:bytes.length};blobs.push(Buffer.from(bytes));offset+=bytes.length;const pad=(4-offset%4)%4;if(pad){blobs.push(Buffer.alloc(pad));offset+=pad;}return range;};
+  const steps=(v,n)=>Math.round(Math.max(0,Math.min(1,v))*n)*255/n,byte=v=>steps(v,255),planes=Array.from({length:8},()=>[]),meshes=[];let vertices=0;
   // The window direction varies slowly in space. Corners within 2.5 cm that face the same way share
   // one, which averages the noise of many small parts away and halves the size of this attribute.
   const SKY=[-.75,.62,0]; // middle of the windscreen: what a point that sees no window leans towards
@@ -657,11 +658,13 @@ async function main(){
     }
     // A code must not be interpolated: every triangle has one.
     for(let i=0;i<p.index.length;i+=3)if(B[p.index[i]*4+3]!==B[p.index[i+1]*4+3]||B[p.index[i]*4+3]!==B[p.index[i+2]*4+3])throw new Error(p.name+": a triangle mixes detail classes");
-    meshes.push({name:p.name,primitive:p.primitive,count:n,surfaceA:put(MeshoptEncoder.encodeGltfBuffer(A,n,4,"ATTRIBUTES")),surfaceB:put(MeshoptEncoder.encodeGltfBuffer(B,n,4,"ATTRIBUTES"))});
+    meshes.push({name:p.name,primitive:p.primitive,count:n});
+    for(let c=0;c<4;c++){planes[c].push(A.filter((_,i)=>i%4===c));planes[c+4].push(B.filter((_,i)=>i%4===c));}
   }
-  const bin=Buffer.concat(blobs);
-  const json={version:1,modelHash,sha256:sha256(bin),bytes:bin.length,gpuBytes:vertices*8,vertices,
-    encoding:"EXT_meshopt_compression ATTRIBUTES, 4 bytes per vertex, no filter; meshopt vertex stream version 0",
+  // Equal bytes lie together this way, which gzip shortens far better than whole vertices.
+  const bin=gzipSync(Buffer.concat(planes.flat()),{level:9});
+  const json={version:2,modelHash,sha256:sha256(bin),bytes:bin.length,gpuBytes:vertices*8,vertices,
+    encoding:"gzip; 8 bytes per vertex, all first bytes of all meshes in the order below, then all second bytes, and so on",
     steps:{ambientOcclusion:64,windowVisibility:128,windowDirection:32},
     attributes:{surfaceA:["ambientOcclusion","windowVisibility","roughness","metalness"],surfaceB:["windowDirectionX","windowDirectionY","windowDirectionZ","detailClass+8*paintStep, see unpackClass() in src/materials-logic.mjs"]},
     aoReachMetres:AO_REACH,bounceAlbedo:.21,raysPerCorner:RAYS,
@@ -671,7 +674,7 @@ async function main(){
     sources:[{what:"geometry, part names and texture colours",from:"cockpit.opt.glb, cockpit.opt.json and cockpit.glb of this repository",licence:"GPL-2.0"},
       {what:"occlusion, window light and material values",from:"computed by scripts/bake-surface.mjs; no photograph, scan or third-party texture is an input",licence:"GPL-2.0-only"}]};
   fs.mkdirSync(OUTDIR,{recursive:true});
-  fs.writeFileSync(path.join(OUTDIR,"cockpit.surface.bin"),bin);fs.writeFileSync(path.join(OUTDIR,"cockpit.surface.json"),JSON.stringify(json)+"\n");
+  fs.writeFileSync(path.join(OUTDIR,"cockpit.surface.bin.gz"),bin);fs.writeFileSync(path.join(OUTDIR,"cockpit.surface.json"),JSON.stringify(json)+"\n");
   say("wrote",bin.length,"bytes for",vertices,"vertices,",vertices*8,"bytes in GPU memory");
   if(args.includes("--debug")){
     const dir=path.resolve(option("debug"));fs.mkdirSync(dir,{recursive:true});

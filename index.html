@@ -65,6 +65,7 @@
     <div id="subtitle" class="subtitle" hidden><div aria-live="polite"><small id="subtitleTag"></small><b id="subtitleWho"></b><i id="subtitleWeak"></i><p id="subtitleZh"></p><p id="subtitleEn" lang="en"></p><p id="subtitleWait"></p></div><button id="subtitleStop" type="button">停止</button></div>
 
     <div class="notes">
+      <div id="gripSlot" class="grip-slot"></div><!-- Filled by src/grip-panel.mjs. -->
       <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
       <button id="coach" class="coach" type="button" hidden><span id="coachCount"></span><strong id="coachText"></strong><em>帶我去</em></button>
       <div id="targetInfo" class="toast" role="status" aria-live="polite"></div>
@@ -73,7 +74,7 @@
     <div id="loadStatus" data-phase="idle" class="loading" role="status">
       <strong id="loadTitle">準備中</strong><div class="bar" aria-hidden="true"><i id="loadBar"></i></div><p id="loadMessage"></p>
       <p class="numbers" aria-live="off"><span id="loadNumbers"></span><b id="loadLeft"></b></p>
-      <p class="ahead">全部約 28 MB。網路慢時，座艙先用較小的圖片打開，清晰的圖片和機場隨後補上。</p>
+      <p class="ahead">全部約 20 MB。網路慢時，座艙先用較小的圖片打開，清晰的圖片和機場隨後補上。</p>
       <button id="systemsButton" class="quiet" type="button">先用系統面板</button>
       <button id="retryButton" class="solid" type="button" hidden>重新載入 3D 駕駛艙</button>
     </div>
@@ -160,7 +161,7 @@
       <p class="lead">飛機停在松山機場，全機斷電。替它接上電源、請地勤淨空，再把兩具引擎啟動起來。</p>
       <dl class="moves">
         <div><dt>看四周</dt><dd class="touch">單指拖曳，雙指縮放</dd><dd class="mouse">按住滑鼠拖曳，滾輪縮放</dd></div>
-        <div><dt>按開關</dt><dd class="touch">直接點座艙裡的按鈕，或用「系統」面板</dd><dd class="mouse">直接點座艙裡的按鈕，或用「系統」面板。旋鈕按住 Shift 點擊可反轉</dd></div>
+        <div><dt>按開關</dt><dd class="touch">點一下按鈕就會動。旋鈕與手柄先點一下，再滑動或按 − ＋；也可用「系統」面板</dd><dd class="mouse">點一下按鈕就會動。旋鈕與手柄先點一下，再拖曳、滾滾輪或按 − ＋；也可用「系統」面板</dd></div>
         <div><dt>走出去</dt><dd>按「看機外」繞著飛機看，點任何部位會說明它是什麼；「地勤」可以叫車、開艙門</dd></div>
         <div><dt>換場景</dt><dd>切換時間與天氣，也能聽塔台示範</dd></div>
       </dl>
@@ -168,7 +169,7 @@
     </div>
     <div class="gate-foot">
       <button id="enterButton" class="solid" type="button">進入駕駛艙</button>
-      <p>首次需下載約 <b id="downloadSize">28</b> MB，建議使用 Wi-Fi。進入後會播放聲音。第一次看機外再下載約 <b id="outsideSize">7</b> MB。</p>
+      <p>首次需下載約 <b id="downloadSize">20</b> MB，建議使用 Wi-Fi。進入後會播放聲音。第一次看機外再下載約 <b id="outsideSize">5</b> MB。</p>
     </div>
   </section>
 

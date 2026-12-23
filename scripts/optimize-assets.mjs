@@ -19,10 +19,10 @@ import path from "node:path";
 import zlib from "node:zlib";
 import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
-import {execFile} from "node:child_process";
-import {promisify} from "node:util";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {CONTROLS,controlOfPart} from "../src/controls.mjs";
+import {createGlb} from "./glb.mjs";
+import {createPictures} from "./pictures.mjs";
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const ASSETS=path.join(ROOT,"public/assets/a320");
@@ -32,11 +32,10 @@ if(!process.env.A320_TOOLS)throw new Error("Set A320_TOOLS to a directory contai
 const require=createRequire(path.join(path.resolve(process.env.A320_TOOLS),"index.js"));
 const KTX=process.env.KTX_BIN||"ktx";
 const CACHE=process.env.A320_CACHE||path.join(os.tmpdir(),"a320-ktx-cache");
-const {MeshoptEncoder,MeshoptDecoder,MeshoptSimplifier}=await import(pathToFileURL(require.resolve("meshoptimizer")).href);
+const {MeshoptEncoder,MeshoptSimplifier}=await import(pathToFileURL(require.resolve("meshoptimizer")).href);
 const {Earcut}=await import(pathToFileURL(path.join(path.dirname(require.resolve("three")),"../src/extras/Earcut.js")).href);
 const sharp=require("sharp");
-await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready,MeshoptSimplifier.ready]);
-const run=promisify(execFile);
+await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready]);
 const SOURCE_BLOB="b9f584c21f00fba72e31aeb08a2a521fd44c14a7";
 
 // ---------------------------------------------------------------- policy
@@ -60,15 +59,20 @@ const ZONE={
 // How much turning a normal or sliding a UV counts, in metres of position error
 // per unit. Zones seen from close by keep their shading more strictly.
 const UV_WEIGHT=1,normalWeight=limit=>limit<=0.0003?0.3:0.1;
-// UASTC keeps lettering and dark leather clean. Measured on the base level:
-// fd_other 49 dB PSNR against 37 dB with ETC1S, for 11 MB more GPU memory.
-// "rdo" trades quality for download size only. With several
-// threads its result is not reproducible, hence --uastc-rdo-m.
-const TEXTURE_RDO={"fd_main.png":1,"fd_other.png":1,"fd_leather.png":2,"carpet2.png":2};
 // These images are used by a few small stickers, lamps and foils only (14 by 14
 // texels in one case). The used regions are packed into one small texture.
 const ATLAS="small-parts.png",ATLAS_SIZE=[1024,512],GUTTER=12;
 const ATLASED=new Set(["Pedestal_low.png","Radio.jpg","ECAM.png","checklist.png","dcdu.png","glare_sw.png"]);
+// UASTC keeps lettering and dark leather clean. Measured on the base level:
+// fd_other 49 dB PSNR against 37 dB with ETC1S, for 11 MB more GPU memory.
+// These settings trade quality for download size only, see scripts/pictures.mjs. Measured over the
+// whole picture: 49 and 50 dB for the panels, 54 dB for the button legends, 45 dB for the grain of the leather.
+// fd_glare is not listed: its alpha channel cuts out the printed frames and letters, whose straight edges
+// get notches as soon as blocks are repeated (105 KB less, but visible from close by). The legends and stickers get no loss
+// from the encoder itself, which roughens their edges more than repeated blocks do.
+const TEXTURE_LOSS={"fd_main.png":{rdo:.25},"fd_other.png":{rdo:.25},"fd_buttons.png":{errorPerByte:10},[ATLAS]:{errorPerByte:10},
+  "fd_leather.png":{rdo:1},"carpet2.png":{rdo:1}};
+const NO_LOSS={errorPerByte:0};
 const DISPLAYS=new Set(["pfd1.screen","pfd2.screen","ND.screen","ND_R.screen","uecam.screen","lecam.screen","mcdu1.screen","mcdu2.screen"]);
 // FCU window lettering and dashes, master warning/caution, and glass.
 const FCU_WINDOW=/^(fcu_labels|(alt|fpa|hdg|hdg2|lvlch|mach|spd|trk|trk2|vs)\.ind(\.\d+)?|(lat|spd|vs)\.dash|(lat|spd|ver)\.fmgc)$/;
@@ -441,69 +445,38 @@ function optimize(g){
 
 // ---------------------------------------------------------------- output
 
-const gltf={asset:{version:"2.0",generator:"Airplane-cockpit optimize-assets.mjs",copyright:"FlightGear A320-family contributors, GPL-2.0; modified, see NOTICE.txt"},
-  extensionsUsed:["KHR_mesh_quantization","KHR_texture_basisu","EXT_meshopt_compression"],
-  extensionsRequired:["KHR_mesh_quantization","KHR_texture_basisu","EXT_meshopt_compression"],
-  scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],materials:[],textures:[],images:[],
-  samplers:[{magFilter:9729,minFilter:9987,wrapS:10497,wrapT:10497}],accessors:[],bufferViews:[],buffers:[]};
-const chunksOut=[];let offset=0,rawOffset=0;
-function put(bytes){
-  const start=offset;chunksOut.push(Buffer.from(bytes));offset+=bytes.length;
-  const pad=(4-offset%4)%4;if(pad){chunksOut.push(Buffer.alloc(pad));offset+=pad;}
-  return start;
-}
-function meshoptView(data,count,stride,mode,filter,target){
-  const encoded=MeshoptEncoder.encodeGltfBuffer(data,count,stride,mode);
-  const byteOffset=put(encoded),byteLength=count*stride;
-  gltf.bufferViews.push({buffer:1,byteOffset:rawOffset,byteLength,...(mode==="ATTRIBUTES"?{byteStride:stride}:{}),target,
-    extensions:{EXT_meshopt_compression:{buffer:0,byteOffset,byteLength:encoded.length,byteStride:stride,count,mode,...(filter?{filter}:{})}}});
-  rawOffset+=Math.ceil(byteLength/4)*4;
-  const decoded=new Uint8Array(byteLength);
-  MeshoptDecoder.decodeGltfBuffer(decoded,count,stride,encoded,mode,filter);
-  return {view:gltf.bufferViews.length-1,decoded};
-}
-const accessor=a=>gltf.accessors.push(a)-1;
+const glb=createGlb({MeshoptEncoder,generator:"Airplane-cockpit optimize-assets.mjs",copyright:"FlightGear A320-family contributors, GPL-2.0; modified, see NOTICE.txt"}),{gltf}=glb;
+gltf.samplers=[{magFilter:9729,minFilter:9987,wrapS:10497,wrapT:10497}];
+// 16 bits for the largest number of each position (0.03 mm at 1 m), the same rounding in all meshes, so that neighbours
+// still meet. All results are whole multiples of POSITION_STEP. Coarser steps save little and let printed lines flicker.
+const POSITION_STEP=2**-19,REPEAT_STEP=2**-16;
+const rounded=(position,n)=>Int32Array.from(new Int32Array(MeshoptEncoder.encodeFilterExp(position,n,12,16,"SharedVector").slice().buffer),v=>Math.round((v<<8>>8)*2**(v>>24)/POSITION_STEP));
 let gpuVertexBytes=0;
 function writePrimitive(g,mat){
-  const attributes={},n=g.count;
-  let stride=12;
-  // Shared-exponent float32: about 0.03 mm steps at 1 m, no node transform needed.
-  let {view,decoded}=meshoptView(MeshoptEncoder.encodeFilterExp(g.position,n,12,16,"SharedVector"),n,12,"ATTRIBUTES","EXPONENTIAL",34962);
-  const p=new Float32Array(decoded.buffer),min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
-  for(let i=0;i<p.length;i++){min[i%3]=Math.min(min[i%3],p[i]);max[i%3]=Math.max(max[i%3],p[i]);}
-  attributes.POSITION=accessor({bufferView:view,componentType:5126,count:n,type:"VEC3",min,max});
-  const n4=new Float32Array(n*4);for(let i=0;i<n;i++){const v=g.normal.subarray(i*3,i*3+3),l=Math.hypot(...v)||1;n4[i*4]=v[0]/l;n4[i*4+1]=v[1]/l;n4[i*4+2]=v[2]/l;}
-  ({view}=meshoptView(MeshoptEncoder.encodeFilterOct(n4,n,4,8),n,4,"ATTRIBUTES","OCTAHEDRAL",34962));
-  attributes.NORMAL=accessor({bufferView:view,componentType:5120,normalized:true,count:n,type:"VEC3"});stride+=4;
+  const attributes={},n=g.count;let stride=12;
+  attributes.POSITION=glb.accessor(rounded(g.position,n),3,{step:POSITION_STEP,bounds:true});
+  const {min,max}=gltf.accessors[attributes.POSITION];
+  const unit=new Float32Array(n*4);for(let i=0;i<n;i++){const v=g.normal.subarray(i*3,i*3+3),l=Math.hypot(...v)||1;for(let k=0;k<3;k++)unit[i*4+k]=v[k]/l;}
+  const oct=new Int8Array(MeshoptEncoder.encodeFilterOct(unit,n,4,8).buffer);
+  attributes.NORMAL=glb.accessor(Int8Array.from({length:n*2},(_,i)=>oct[(i>>1)*4+(i&1)]),4,{used:3,oct:true,normalized:true});stride+=4;
   if(mat.texture||mat.display){
-    let inside=true;for(const v of g.uv)if(v<0||v>1)inside=false;
-    if(inside){
-      const u=new Uint16Array(n*2);for(let i=0;i<u.length;i++)u[i]=Math.round(g.uv[i]*65535);
-      ({view}=meshoptView(new Uint8Array(u.buffer),n,4,"ATTRIBUTES",undefined,34962));
-      attributes.TEXCOORD_0=accessor({bufferView:view,componentType:5123,normalized:true,count:n,type:"VEC2"});stride+=4;
-    }else{
-      ({view}=meshoptView(new Uint8Array(g.uv.buffer),n,8,"ATTRIBUTES",undefined,34962));
-      attributes.TEXCOORD_0=accessor({bufferView:view,componentType:5126,count:n,type:"VEC2"});stride+=8;
-    }
+    const inside=g.uv.every(v=>v>=0&&v<=1);
+    attributes.TEXCOORD_0=inside?glb.accessor(Uint16Array.from(g.uv,v=>Math.round(v*65535)),2,{normalized:true})
+      :glb.accessor(Int32Array.from(g.uv,v=>Math.round(v/REPEAT_STEP)),2,{step:REPEAT_STEP}); // a picture that repeats
+    stride+=inside?4:8;
   }
   if(g.color){
     const c=new Uint8Array(n*4).fill(255);for(let i=0;i<n;i++)for(let k=0;k<3;k++)c[i*4+k]=Math.round(g.color[i*3+k]*255);
-    ({view}=meshoptView(c,n,4,"ATTRIBUTES",undefined,34962));
-    attributes.COLOR_0=accessor({bufferView:view,componentType:5121,normalized:true,count:n,type:"VEC4"});stride+=4;
+    attributes.COLOR_0=glb.accessor(c,4,{normalized:true});stride+=4;
   }
-  const small=n<=65535,index=small?new Uint16Array(g.index):g.index,size=small?2:4;
-  ({view}=meshoptView(new Uint8Array(index.buffer,index.byteOffset,index.byteLength),index.length,size,"TRIANGLES",undefined,34963));
+  const index=n<=65535?new Uint16Array(g.index):g.index;
   gpuVertexBytes+=n*stride+index.byteLength;
-  return {primitive:{attributes,indices:accessor({bufferView:view,componentType:small?5123:5125,count:index.length,type:"SCALAR"}),material:writeMaterial(mat)},min,max};
+  return {primitive:{attributes,indices:glb.accessor(index,1,{index:true}),material:writeMaterial(mat)},min,max};
 }
-const usedImages=new Map();
+const usedImages=[]; // pictures are encoded at the end, when it is known which materials use them
 function writeTexture(name){
-  if(!usedImages.has(name)){
-    usedImages.set(name,gltf.textures.length);
-    gltf.textures.push({sampler:0,extensions:{KHR_texture_basisu:{source:gltf.images.length}}});
-    gltf.images.push({name,mimeType:"image/ktx2"});
-  }
-  return usedImages.get(name);
+  if(!usedImages.includes(name))usedImages.push(name);
+  return usedImages.indexOf(name);
 }
 const writtenMaterials=new Map();
 function writeMaterial(m){
@@ -598,45 +571,30 @@ for(const {id} of CONTROLS){
 
 // ---------------------------------------------------------------- texture encoding
 
-fs.mkdirSync(CACHE,{recursive:true});
+const encode=createPictures({ktx:KTX,cache:CACHE,draft:DRAFT});
 async function encodeTexture(image){
   const opaque=image.minAlpha===255||![...materials.values()].some(m=>m.texture===image.name&&m.mode!=="OPAQUE"&&writtenMaterials.has(m.key));
   const {width,height}=image;
   let picture=sharp(image.data,{raw:{width,height,channels:4}});
   if(opaque)picture=picture.removeAlpha();
-  const png=await picture.png({compressionLevel:1}).toBuffer(),rdo=TEXTURE_RDO[image.name];
-  const cli=["create","--format",opaque?"R8G8B8_SRGB":"R8G8B8A8_SRGB","--assign-tf","srgb","--assign-primaries","bt709","--generate-mipmap","--testrun",
-    "--encode","uastc","--uastc-quality",DRAFT?"0":"2",...(rdo&&!DRAFT?["--uastc-rdo","--uastc-rdo-m","--uastc-rdo-l",String(rdo)]:[]),"--zstd",DRAFT?"3":"19"];
-  const id=sha256(JSON.stringify([sha256(png),cli])).slice(0,24),cached=path.join(CACHE,id+".ktx2");
-  if(!fs.existsSync(cached)){
-    const input=path.join(CACHE,id+".png"),temp=path.join(CACHE,id+".tmp.ktx2");
-    fs.writeFileSync(input,png);
-    await run(KTX,[...cli,input,temp],{env:{...process.env,LD_LIBRARY_PATH:[path.join(path.dirname(KTX),"../lib"),process.env.LD_LIBRARY_PATH||""].join(":")}});
-    fs.rmSync(input);fs.renameSync(temp,cached);
-  }
+  const bytes=await encode({png:await picture.png({compressionLevel:1}).toBuffer(),alpha:!opaque,...(TEXTURE_LOSS[image.name]||NO_LOSS)});
   // GPU size after transcoding to ASTC 4x4 (or BC7), 16 bytes a block, including mipmaps.
   let gpu=0;
   for(let w=width,h=height;;w=Math.max(1,w>>1),h=Math.max(1,h>>1)){gpu+=Math.ceil(w/4)*Math.ceil(h/4)*16;if(w===1&&h===1)break;}
-  return {bytes:fs.readFileSync(cached),gpu,opaque,size:[width,height]};
+  return {bytes,gpu,opaque,size:[width,height]};
 }
 let textureBytes=0;const textureReport=[];
-for(const image of gltf.images){
-  const t=await encodeTexture(images.find(i=>i.name===image.name));
-  gltf.bufferViews.push({buffer:0,byteOffset:put(t.bytes),byteLength:t.bytes.length});
-  image.bufferView=gltf.bufferViews.length-1;textureBytes+=t.gpu;
-  textureReport.push([image.name,t.size.join("x"),t.opaque?"RGB":"RGBA",(t.bytes.length/1e6).toFixed(2)+" MB file",(t.gpu/1e6).toFixed(2)+" MB GPU"]);
+const encoded=await Promise.all(usedImages.map(name=>encodeTexture(images.find(i=>i.name===name))));
+for(const [i,name] of usedImages.entries()){
+  const t=encoded[i];
+  gltf.textures[glb.texture(t.bytes,name)].sampler=0;textureBytes+=t.gpu;
+  textureReport.push([name,t.size.join("x"),t.opaque?"RGB":"RGBA",(t.bytes.length/1e6).toFixed(2)+" MB file",(t.gpu/1e6).toFixed(2)+" MB GPU"]);
 }
-gltf.buffers=[{byteLength:offset},{byteLength:rawOffset,extensions:{EXT_meshopt_compression:{fallback:true}}}];
-const json=Buffer.from(JSON.stringify(gltf)),jsonPad=(4-json.length%4)%4,body=Buffer.concat(chunksOut);
-const header=Buffer.alloc(20);
-header.writeUInt32LE(0x46546c67,0);header.writeUInt32LE(2,4);header.writeUInt32LE(20+json.length+jsonPad+8+body.length,8);
-header.writeUInt32LE(json.length+jsonPad,12);header.writeUInt32LE(0x4e4f534a,16);
-const binHeader=Buffer.alloc(8);binHeader.writeUInt32LE(body.length,0);binHeader.writeUInt32LE(0x004e4942,4);
-const glb=Buffer.concat([header,json,Buffer.alloc(jsonPad,32),binHeader,body]);
-const meta={sourceSha256:sha256(sourceBytes),sha256:sha256(glb),bytes:glb.length,axes,parts,statics,
+const file=await glb.finish();
+const meta={sourceSha256:sha256(sourceBytes),sha256:sha256(file),bytes:file.length,axes,parts,statics,
   stats:{triangles,meshes:gltf.meshes.length,materials:gltf.materials.length,textures:gltf.textures.length,textureBytes,geometryBytes:gpuVertexBytes,sourceTriangles,sourceMeshes:src.nodes.length}};
 fs.mkdirSync(OUT,{recursive:true});
-for(const [name,data] of [["cockpit.opt.glb",glb],["cockpit.opt.json",JSON.stringify(meta)+"\n"]]){
+for(const [name,data] of [["cockpit.opt.glb",file],["cockpit.opt.json",JSON.stringify(meta)+"\n"]]){
   const target=path.join(OUT,name),temp=target+".tmp-"+process.pid;
   fs.writeFileSync(temp,data);fs.renameSync(temp,target);
 }
@@ -644,4 +602,4 @@ console.table(report);console.table(textureReport);
 console.log("Dropped variants/duplicates:",[...new Set(dropped)].join(" "));
 console.log("Concave polygons triangulated again:",JSON.stringify(repair));
 console.log("Discarded fully transparent triangles:",clearTriangles);
-console.log(JSON.stringify(meta.stats),"glb MB",(glb.length/1e6).toFixed(2),"sha256",meta.sha256);
+console.log(JSON.stringify(meta.stats),"glb MB",(file.length/1e6).toFixed(2),"sha256",meta.sha256);

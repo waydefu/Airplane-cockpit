@@ -32,6 +32,12 @@
 | T1 | [eAIP RCSS AD 2 臺北／松山](https://ais.caa.gov.tw/eaip/)，AIRAC AIP AMDT 05/26，2026-10-29 生效 | 中華民國交通部民用航空局 | 頁面未見開放授權聲明，視為保留所有權利 | 事實參考與連結；**不得複製航圖**，且不可用於實際飛航 |
 | N1 | WMM2025 世界磁場模型，經 [pygeomag](https://pypi.org/project/pygeomag/) 計算 | NOAA NCEI／英國地質調查局 | 模型屬公共領域 | 計算結果可用 |
 | W1 | [Taipei Songshan Airport](https://en.wikipedia.org/wiki/Taipei_Songshan_Airport) | 維基百科 | CC BY-SA 4.0 | 次要事實參考；不複製文字 |
+| I1 | [ICAO 引擎排放資料庫](https://www.easa.europa.eu/en/domains/environment/icao-aircraft-engine-emissions-databank)，LEAP-1A26，編號 20CM089；數值取自 OpenAP 的整理 | EASA 代 ICAO 發布 | 未另行確認 | 事實參考 |
+| O1 | [OpenAP](https://github.com/junzis/openap) 與其 WRAP 統計（A320、A320neo 的 ADS-B 實際飛行範圍、阻力係數） | 荷蘭台夫特理工大學 | LGPL-3.0 | **只作事實參考**；不複製程式 |
+| B1 | Bartel、Young，Simplified Thrust and Fuel Consumption Models for Modern Two-Shaft Turbofan Engines，J. Aircraft 45（2008） | AIAA | 保留所有權利 | 公式作事實參考；經 O1 的整理取得，未讀原文 |
+| U2 | [14 CFR 25.109 Accelerate-stop distance](https://www.law.cornell.edu/cfr/text/14/25.109) | 美國聯邦法規 | 公共領域 | 事實參考 |
+| U3 | AC 00-65 Change 1，Towbar and Towbarless Movement of Aircraft，2010-11-08 | 美國 FAA | 公共領域 | 事實參考 |
+| M1 | [AO-2016-046](https://atsb.gov.au/node/8011) A320 機尾觸地調查 | 澳洲 ATSB | 未另行確認 | 事實參考與連結；數值取自網頁搜尋摘要 |
 
 查過但**沒有取得可用內容**：SKYbrary 的 dark cockpit 頁面（只回傳驗證頁）、Airbus 的 IRS Alignment 影片頁（只有簡介，沒有數據）、Airbus A330neo 座艙 PDF（檔案無法讀取）。
 
@@ -274,12 +280,153 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 
 程式採用的範圍：簡短複誦 0.6–1.4 秒；要看一下或寫完 1.8–4.8 秒；管制員簡單回答 1.2–3.8 秒；要查詢或協調 2.4–7 秒，上限 8 秒。後兩項與各範圍的上緣是自行判斷。少數真實通話的停頓依報導的描述，寫在 `chatter-radio.mjs` 的 `pauseSource`。真實通話的出處逐段列在 `public/audio/chatter/NOTICE.txt`。
 
+## 9. 真實時間（`timing-logic.mjs`）
+
+程式裡的真實時間只放在 `src/timing-logic.mjs`，每一項都有數值、單位、可信度與來源代號。**接到模擬器的只有慣導、APU 與備用儀表**，網頁上其他的等待時間仍是舊的示意值。只取事實，沒有複製文字或圖。**沒有找到任何 A320neo／LEAP 的 FCOM 或 AMM 原文**；電腦自檢時間只有模擬器或無法引用的非官方資料。
+
+可信度在本節沿用研究筆記的分級：**高**（廠商或主管機關的公開資料，已重新核對）、**中**（直接量測、非官方整理或模擬器引用的實測資料，但有型號、版本或獨立性的疑問）、**低**與**低–中**（只有模擬器、論壇、學習卡，或來源互相矛盾）、**示意**（沒有來源，本專案自己選的值）。
+
+### 來源
+
+F1、F2、F3、A4 見上方來源清單。本節的 F2 另含 [A32NX 新手指南的啟動程序](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-beginner-guide/starting-the-aircraft/)（警告電腦約 50 秒）與 [APU 面板頁](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/apu/)。
+
+第三方網站上傳的手冊一律不引用。公開來源給出相同數值時引用公開來源；公開來源沒有、或數值不同時，保留原數值，標 **示意**、來源代號 UNOFFICIAL，不附連結與文件名稱。
+
+| 代號 | 內容 | 備註 |
+| --- | --- | --- |
+| R2 | [FlyByWire aircraft](https://github.com/flybywiresim/aircraft) 的 APU 與 ADIRS 程式與 APS3200 資料（同 F3 的專案） | 模擬器；GPL-3.0，只作事實參考 |
+| R6 | [EASA／DGAC AD F-2004-117 R1](https://ad.easa.europa.eu/blob/easa_ad_2005_4752_F20041171tb.pdf/AD_F-2004-117R1_1) | 官方 |
+| R7 | [FlightGlobal，2016-02，CFM 談 50 秒啟動](https://www.flightglobal.com/cfm-claims-50-second-start-up-time-for-a320neo-engine/119550.article) | 廠商公開發言 |
+| R8 | [AviationHunt，LEAP-1A 啟動與關車](https://www.aviationhunt.com/?p=8653) | 非官方 |
+| R9 | [學習卡，CEO／NEO 引擎對照](https://brainscape.com/flashcards/engines-7192182/packs/11601526) | 非官方 |
+| R10 | [部落格，引用 DSC-21-10-50](https://avistory.tistory.com/entry/PACK-and-ENGINE-STARTING-SYSTEM-DSC-21-10-50-P-210) | 非官方，未寫引擎型號 |
+| R11 | [DLR，A320 起落架阻力](https://elib.dlr.de/214681/1/deiler-fezans-2025-modeling-of-the-a320-landing-gear-drag-during-their-extension-and-retraction.pdf) | 影片與飛行數據 |
+| R12 | [HAW Hamburg 論文，過站時間量測](https://www.fzt.haw-hamburg.de/pers/Scholz/arbeiten/TextRico.pdf)，表 A.4–A.23 | 影片平均，多為 A319、737，不是 A320neo |
+| SIM | 模擬器的行為，研究筆記沒有指明版本 | 一律視為低 |
+| STUDY | 學習文件，研究筆記沒有指明出處 | 一律視為低 |
+| OWN | 沒有來源，本專案自選 | 示意 |
+| UNOFFICIAL | 網路上可見的非官方資料，無法引用，僅供示意 | 示意 |
+
+A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，各公司實際時間不同）。
+
+### 衝突
+
+保留表中數值，以下是公開來源的不同說法（F1、F3 為上方列出的修訂）。
+
+| 項目 | 本表 | 公開來源的說法 |
+| --- | --- | --- |
+| 慣導對準時間算式 | 依緯度，松山 331 秒 | F3 相同；F1 用另一條二次式 |
+| 姿態可用 | 30 秒 | F3 28 秒；F1 20–25 秒 |
+| 航向可用 | 300 秒 | F3 在剩餘時間少於 120 秒時（松山約 211 秒） |
+| ON BAT 燈 | 2 秒後亮 5 秒 | F3 10.5 秒後亮 5.5 秒；F1 立即亮 5 秒 |
+| 快速對準 | 30 秒 | F3 180 秒 |
+| 顯示器自檢 | 15 秒 | F3 預設 15 秒；F1 35–40 秒 |
+| 警告電腦自檢 | 50 秒 | F2 約 50 秒；F3 程式 5 秒 |
+| FMGC 自檢 | 120 秒 | F3 30 秒 |
+| FCU 自檢 | 10 秒 | F3 4 秒 |
+| APU 進氣門打開 | 20 秒 | F3 6–12 秒；F1 12 秒 |
+| APU 引氣後冷卻 | 120 秒 | F1、F3（APS3200）120 秒；F2 寫 60 秒 |
+
+MCDU 自檢沒有找到公開數值。
+
+### 只能當示意的項目（低、低–中、示意）
+
+- 慣導：`alignAtEquator`、`alignFormulaMaxLatitude`、`alignHighLatitude`、`alignPolarMinLatitude`、`alignPolar`、`attitudeValid`、`airDataValid`、`headingValid`、`onBatDelay`、`onBatLamp`、`fastAlign`、`fastAlignWindow`。對準中移動飛機就重新開始，也是示意（沒有真實的門檻與時間）。
+- 電腦：`displayTest`、`displayOffKeeps`、`warningComputerTest`、`mcduTest`、`guidanceComputerTest`、`fcuTest`、`standbyTest`。其他電腦斷電多久都重新自檢，是示意。
+- APU：`apuSelfTest`、`apuFlapOpen`、`apuCooldown`、`apuSpoolDown`、`apuStopN`、`apuFlapCloseN`、`apuFlapClose`。冷卻中再開 MASTER 就繼續運轉、沒有電時進氣門停在原位、停轉中重新啟動時轉速繼續依停轉曲線下降直到啟動曲線超過它，是示意。
+- 引擎：`engineFuelOnAt`、`engineIgnitionN2Min`、`engineIgnitionN2Max`、`engineLightOffAt`、`ignitionOffN2`、`ignitionOffAt`、`coldMotoring`、`engineSpinDown`、`engineStopped`、`engineNoAirAbort`、`egtCoolingTau`、`oilWarmingTau`。啟動總長之內的各個時間點都不可靠。
+- 引氣、液壓、操縱面、艙門、起落架：`ductPressure`、`apuBleedValve`、`crossBleedValve`、`packReopen`、`hydraulicPressureUp`、`ptuAfterCargoDoor`、`slatsToOne`、`slatsToFull`、`flapsToFull`、`spoilerTravel`、`surfaceDroop`、`surfaceRecover`、`doorTravel`、`cargoDoorTravel`、`gearRetract`。
+- 地勤：`clearanceArrive`、`clearanceWork`、`clearanceLeave`。
+
+### 不模擬
+
+油量、CIDS、RMP、VHF、AEVC 的通電自檢，熱引擎的啟動前冷轉，以及兩具啟動的固定間隔（沒有這樣的秒數）。
+
+## 10. 後推、滑行與起飛（規則已寫好，網頁還不能使用）
+
+程式在 `airport-logic`、`tow-route-logic`、`motion-logic`、`flight-logic`、`takeoff-*-logic`、`engine-power-logic`、`departure-*-logic`、`reservation-logic`。**不是性能資料，不可用於飛行。**
+
+### 機場位置
+
+| 項目 | 數據 | 可信度 |
+| --- | --- | --- |
+| 停機位、滑行道中心線點、跑道頭、障礙物 | 採 AD 2.8、2.10、2.12 的座標；第 05/26、06/26（2026-12-24 生效）與 01/27 版相同 | 【單一，官方】T1 |
+| N2／CC 交點 | 表列 25°00′03.02″N，離兩條滑行道 7 km 以上，應為 25°04′03.02″N 的筆誤 | 依相鄰點推定；測試會檢查 |
+| W 與 WH／W 兩點 | 表列座標在航圖畫出的中心線、邊線與燈以南約 7 m；路線依航圖 | 【衝突】T1 表與圖 |
+| W 的轉角、等待點標線、圍籬與建築 | 由航圖量得，與已公布的點擬合後誤差約 3 m 以內 | 【單一，官方】T1，量測 |
+| 滑行道寬度 | N1 30 m；CC、W 23 m | 【單一，官方】T1 |
+| 鋪面外形：W 靠跑道處的寬闊區、CC 靠跑道與 W 的轉角、3 號停機坪；CC 的等待點標線 | 由航圖量得，誤差約 3 m 以內。3 號停機坪的東界是我們自己切的 | 【單一，官方】T1，量測；東界為**示意** |
+| 跑道標線的位置：跑道頭線條、10／28、瞄準點、著陸區、中心線 | 由航圖量得；線寬與數字的大小、筆畫沒有公布 | 位置【單一，官方】T1，量測；大小為**示意** |
+| 滑行道燈 | 邊燈藍色；W、CC、N1 有中心線燈（綠色）。間距沒有公布，直線取約 30 m 與 15 m，彎道較密，和航圖上的燈位相近 | 有無與邊燈顏色【單一，官方】T1；間距與高度為**示意** |
+| 可用起飛滑跑距離、加速停止距離、最小爬升率 | 2605 m、2656 m；跑道 10 離場 7 % 至 4000 ft | 【單一，官方】T1 |
+
+### 後推與滑行
+
+| 項目 | 數據 | 可信度 |
+| --- | --- | --- |
+| 前輪轉向與轉彎半徑 | 上限 75°；12 組半徑用來檢查外形。實際路線最多用到約 25° | 【單一，官方】A4 |
+| 與鄰機的距離 | 翼尖最近約 7.4 m（87 號，停妥時就是這個距離）；離建築至少 12 m、圍籬 31 m | 由 T1、A4 計算 |
+| 開始移動的阻力 | 重量的 4 %；每具慢車引擎 750 daN；拖桿安全銷 9425 daN | 【單一，官方】A4 |
+| 後推速度 | 1.2 m/s，加減速 0.25／0.3 m/s² | **示意**。U3 只說不應快過步行人員 |
+| 滑行速度 | 直線最快 8 m/s、彎道 4 m/s、轉彎側向加速度 0.4 m/s²、加速 0.3、煞車 0.4 m/s² | **示意** |
+| 滑行推力 | 依重量、滾動阻力 0.015 與想要的加速度算出，不超過實際推力；64 t 時 N1 最高約 36 % | 由上列數值計算，**示意** |
+| 後推方向 | T1 建議推到約 45°，讓飛機以自己的動力離開。我們推到與 N1 平行，滑行就從中心線開始；從 45° 起步機頭會先偏出中心線約 9 m | 程序不同，**示意** |
+| 脫離後的步驟 | ENG MODE NORM、APU BLEED 關、APU 關、襟翼 1–3、NOSE 燈 TAXI。規則要求全部完成才滑行 | 次序為常見程序，**示意** |
+| 離場前的燃油與高度 | 停機位至少 1,500 公斤、起飛前至少 1,000 公斤；到跑道約用 140 公斤（計算值），等待時每分鐘約 10 公斤。FCU 高度要高於示範結束的 3,000 呎 | **示意** |
+| 預先占用的地面 | 主輪路線兩側 35 m（外形再加 15 m），到下一個停止點；進入跑道後加上整條跑道 | **示意** |
+| 推機車接上、脫離 | 31 + 103 秒、83 秒；塔台回覆 10 秒；後推後停穩 5 秒 | 前者【單一】R12（第 9 節）；其餘為**示意** |
+
+### 起飛
+
+| 項目 | 數據 | 可信度 |
+| --- | --- | --- |
+| 額定推力、慢車推力 | 每具 12,064 daN、750 daN | 【單一，官方】L1；A4 |
+| 起飛 N1 | 84 % | **示意**：只有模擬飛行玩家轉述 |
+| 推力與 N1 的關係、加速快慢、N2 與 N1 的關係 | 採 F1 的 LEAP-1A26 資料 | 【單一】F1；最後幾 % 放慢為**示意** |
+| 推力隨速度與高度減少 | 採 B1 的公式，旁通比 11.1 | 【單一】B1、I1 |
+| 燃油流量 | 推力 100、85、30 % 時每具 3100、2556、878 kg/h | 【單一，官方】I1 |
+| 阻力係數、起落架與襟翼阻力 | 0.017、0.038（升力平方項）、0.017 | 【單一】O1 |
+| 升力係數、最大升力、滾動阻力 0.015 | 使離地速度落在 O1 的統計範圍 | **示意** |
+| V1、VR、V2、收襟翼速度 | 由上列最大升力與 CS-25 的餘裕算出；V1 比 VR 小 3 節，濕跑道小 12 節 | **示意，不是 Airbus 數字** |
+| 重量 | 不含燃油 58 t，加上實際油量 | **示意** |
+| 減推力 | 72 t 以下 78 %；更重或濕跑道用全推力；爬升 75 % | **示意** |
+| 抬頭速率 | 每秒 3° | 【單一，Airbus】[Safety first](https://safetyfirst.airbus.com/tailstrike-avoidance/)，取自搜尋摘要，未讀到原文；最多抬到 10.5° 是**示意** |
+| 機尾觸地 | 起落架壓縮時 11.7°，完全伸展時 13.5° | 【單一，官方】M1 |
+| 煞車 | 乾跑道總減速度最多 10 ft/s²（A4）；濕跑道依 U2 (c) 200 psi 的公式乘 0.8 | 【單一，官方】；反應時間為**示意**，不計反推力 |
+| 地面擾流板 | 放棄起飛時升到 50°，全程 1.4 秒；對升力與阻力的效果依實際角度 | 時間【單一】F1；角度與效果沒有來源，為**示意** |
+| 慢車以上的 EGT | 慢車 520 °C 到起飛 N1 84 % 的 850 °C，中間為直線 | **示意** |
+| 天氣 | 晴、多雲：乾跑道，3000 ft 結束；雨：濕跑道，450 m 入雲結束；霧：濕跑道，60 m 結束 | **示意** |
+| 風、溫度、QNH | 090° 4 節、18 °C、1015，與示範 ATIS 相同；只檢查過這個天氣，所以不能選其他天氣 | **示意** |
+| 單具引擎失效 | V1 前停下；V1 後由示範程式把另一具推到全推力，保持 V2 到 V2+10 節，1500 ft 起收襟翼，仍爬升到 3000 ft；不模擬偏航 | **示意** |
+| 單具引擎失效的檢查 | 乾跑道在盡頭前達 35 ft，濕跑道達 15 ft；收起落架後爬升率大於 2.4 %，最後一段大於 1.2 % | 門檻採 CS-25.113、25.121；結果由 `tests/takeoff-trouble.test.mjs` 檢查 |
+| 最大升力 | 升力不超過上列最大升力係數；示範把攻角限制在失速速度 1.05 倍以上 | **示意** |
+| 最長時間 | 起飛開始 10 分鐘後一律結束示範 | **示意** |
+| 航跡 | 沿跑道方向直線爬升到 3000 ft，不是公布的離場程序 | **示意** |
+
+以 64、72、77、79 t 計算，離地距離約 1.35–1.75 km、35 ft 在跑道內、爬升率與加速度都在 O1 的 A320 統計範圍內；64 t 的離地速度比該範圍低，因為飛機較輕。結果由 `tests/takeoff.test.mjs` 檢查。
+
+## 11. 手機上的操作手勢
+
+只參考做法，沒有使用這些產品的圖文或程式，也沒有實際執行這些 App。
+
+| 做法 | 依據 | 可信度 |
+| --- | --- | --- |
+| 旋鈕先點選、再轉動 | Aerofly FS 官方教學：[C172 觸控操作](https://www.aerofly.com/aircraft-tutorials/c172_cockpit/) | 【單一】 |
+| 手柄也要先選取，拖曳一律看四周 | 使用者抱怨看四周時誤觸：[Aerofly 論壇](https://www.aerofly.com/community/forum/index.php?thread%2F29111-why-is-there-an-option-to-manually-disable-cockpit-interaction%2F=)、[Infinite Flight 論壇](https://community.infiniteflight.com/t/high-possibility-of-crashing-the-new-a321neo/1305151) | 個別使用者的說法 |
+| 點兩下空白處回到起始畫面 | [X-Plane Mobile 手冊](https://www.x-plane.com/manuals/mobile/)、[Aerofly 論壇](https://www.aerofly.com/community/forum/index.php?thread%2F22154-camera-views%2F=) | 【確認】 |
+| 放開才動作，移開就取消 | [WCAG 2.2 指標取消](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html) | 標準文件 |
+| 太擠的按鈕先拉近 | [Apple 手勢指引](https://developer.apple.com/tutorials/data/design/human-interface-guidelines/gestures.md)、[Shift 研究](https://projects.csail.mit.edu/hci-reading/papers/chi2007-vogel.pdf) | 【確認】 |
+| 觸控目標大小 | [Google 建議 48 dp](https://support.google.com/accessibility/android/answer/7101858)、[WCAG 2.2 最低 24 px](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) | 標準文件 |
+
+100 ms 名牌、每格 14 與 28 px、鄰居 32 px 內先拉近、拉近後 56 px 等數值是本專案的設計判斷，沒有真機資料。
+
 ## 尚未查證
 
 - EXT PWR 的 ON 燈顏色、地平線顏色、ELEC 頁 EXT PWR 標題顏色：來源衝突。
 - E/WD 是否有 EXT PWR 備忘。
-- 顯示器自檢時間、APU 冷卻時間、FCU 冷啟動初始值。
+- FCU 冷啟動初始值。顯示器自檢與 APU 冷卻時間只有模擬器的資料，見第 9 節。
 - FCU 數字的實際顏色、各燈的實際亮度與色度。
 - 控制器的實際操作力、行程與轉角（目前只有模型動畫值）。
 - ADIRS 對準時間的 Airbus 原始數據。
+- A320neo 的實際起飛 N1、V 速度、起落架收放時間，以及松山 88 號停機位的實際後推做法。
 - 本文件沒有以實機、訓練模擬機或 Airbus 手冊驗證。

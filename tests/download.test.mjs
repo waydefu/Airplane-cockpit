@@ -157,8 +157,8 @@ test("cancelling leaves nothing running",()=>withServer({fault:()=>"stall"},asyn
   for(const r of runs)await assert.rejects(r,{name:"AbortError"});
   await assert.rejects(d.download(url,{bytes:size,signal:abort.signal}),{name:"AbortError"});
 }));
-test("finished parts survive a reload, older versions do not",()=>withServer({fault:({from})=>from>=PART_MIN?404:null},async(server,url)=>{
-  const caches=memoryCaches();caches.all.set("a320/a/file.bin/old",new Map());caches.all.set("other site",new Map());
+test("finished parts survive a reload, older versions and files that are gone do not",()=>withServer({fault:({from})=>from>=PART_MIN?404:null},async(server,url)=>{
+  const caches=memoryCaches();caches.all.set("a320/a/file.bin/old",new Map());caches.all.set("a320/a320/cockpit.surface.bin/old",new Map());caches.all.set("other site",new Map());
   await assert.rejects(createDownloads({store:createStore(caches),...quick}).download(url,{bytes:size,sha256}));
   while(!caches.all.get("a320/a/file.bin/"+sha256)?.size||server.log.length<3)await new Promise(r=>setTimeout(r,5));
   assert.deepEqual([...caches.all.keys()].sort(),["a320/a/file.bin/"+sha256,"other site"]);

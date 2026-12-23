@@ -22,6 +22,9 @@ export function busSource(s, side) {
 }
 export const busSources = s => ({ac1: busSource(s, 0), ac2: busSource(s, 1)});
 
+/** The aircraft feeds itself, so the ground may take its cable away. */
+export const ownPower = s => generatorOnline(s, 0) || generatorOnline(s, 1) || s.busTie && apuGeneratorOnline(s);
+
 export function hasAc(s) {
   return busSource(s, 0) !== "" || busSource(s, 1) !== "";
 }
@@ -30,6 +33,12 @@ export function hasAc(s) {
 export function hasDc(s) {
   return s.batteries.some(Boolean) || hasAc(s);
 }
+
+/**
+ * Volts at the terminals of battery `i`, whatever its button says. 示意: 28 while a transformer charges it, less when it
+ * has to feed the aircraft on its own. The normal range of the real windows is 25 to 31 V, see REFERENCES.
+ */
+export const batteryVolts = (s, i) => !s.batteries[i] ? 25.9 : hasAc(s) ? 28 : 25.4;
 
 export function toggleBattery(s, index) {
   s.batteries[index] = !s.batteries[index];

@@ -13,7 +13,7 @@ const reach=(page,...wanted)=>page.waitForFunction(w=>w.includes(document.queryS
 const read=name=>JSON.parse(fs.readFileSync(new URL("../public/assets/"+name,import.meta.url)));
 /** Bytes of everything that comes without being asked for: all but the outside views. */
 const CONTENT=(()=>{const {files}=read("rcss/manifest.json"),size=name=>fs.statSync(new URL("../public/assets/a320/"+name,import.meta.url)).size;
-  return size("cockpit.opt.glb")+size("cockpit.surface.bin")+size("surface-detail.bin.gz")+Object.entries(files).filter(([name])=>name!=="apron.ktx2"&&!/clouds-(broken|overcast)/.test(name)).reduce((sum,[,bytes])=>sum+bytes,0);})();
+  return size("cockpit.opt.glb")+size("cockpit.surface.bin.gz")+size("surface-detail.bin.gz")+Object.entries(files).filter(([name])=>name!=="apron.ktx2"&&!/clouds-(broken|overcast)/.test(name)).reduce((sum,[,bytes])=>sum+bytes,0);})();
 const ONLY_OUTSIDE={test:path=>/assets\/(aircraft|ground)\/|apron/.test(path)||PARTS.outside.some(name=>path==="src/"+name)};
 /** Modules of the page itself: the browser fetches them before any program runs; index.html tells when one is missing. */
 const ownModule=path=>/src\/[a-z-]+\.mjs$/.test(path)&&!Object.values(PARTS).flat().includes(path.split("/").pop());
@@ -134,7 +134,7 @@ export function networkParts(browser){
       const [status,subtitle]=await Promise.all(["#netStatus","#subtitle"].map(s=>page.locator(s).boundingBox()));assert.ok(subtitle.y>=status.y+status.height,"the subtitles cover the status");
       await page.evaluate(()=>{document.querySelector("#subtitle").hidden=true;});
       await page.setViewportSize({width:412,height:915});
-      const list=await diagnostics(page);assert.match(list["座艙材質與陰影"],/失敗：伺服器回應 404（cockpit\.surface\.bin）/);assert.match(list["地面"],/^失敗：伺服器回應 404/);
+      const list=await diagnostics(page);assert.match(list["座艙材質與陰影"],/失敗：伺服器回應 404（cockpit\.surface\.bin\.gz）/);assert.match(list["地面"],/^失敗：伺服器回應 404/);
       assert.equal(await page.locator("#world").getAttribute("data-surfaces"),"none");
       await page.locator("[data-sheet=systems]").tap();await page.locator('[data-control="BatteryBtn1"]').tap();await page.locator("#sheetClose").tap();
       await page.locator("[data-sheet=views]").tap();await page.locator("[data-view=overhead]").tap();
@@ -193,7 +193,7 @@ export function networkParts(browser){
       await page.locator("#systemsButton").tap();await page.locator('[data-control="BatteryBtn1"]').tap();assert.equal(await stateOf(page,"BatteryBtn1"),"自動","usable while loading");await page.locator("#sheetClose").tap();
       await page.waitForFunction(()=>/已收到 [\d.]+／[\d.]+ MB，每秒 \d/.test(document.querySelector("#loadNumbers").textContent)&&/還要/.test(document.querySelector("#loadLeft").textContent),null,{timeout:40000});
       await reach(page,"ready");const open=seconds(),before=loaded(server);
-      assert.ok(before<9.5e6,"opens before the large pictures arrive, after "+before);
+      assert.ok(before<7.5e6,"opens before the large pictures arrive, after "+before);
       assert.match(await text(page,"netText"),/下載中/);
       await page.waitForFunction(()=>document.querySelector("#netStatus").hidden||/沒有載入成功/.test(document.querySelector("#netText").textContent),null,{timeout:60000,polling:200});
       // A failure is said at once, not after minutes of other downloads.
@@ -222,9 +222,9 @@ export function networkParts(browser){
       await limit(page,50e3);await reach(page,"ready");
       assert.ok(!server.log.some(e=>ONLY_OUTSIDE.test(e.path)),"not before it is asked for");
       await limit(page,500e3);const arrived=countArrivals(page,/(aircraft|ground)\.glb/);await page.locator("#placeButton").tap();const began=Date.now();
-      await page.waitForFunction(()=>/機外的飛機.*下載中/.test(document.querySelector("#netText").textContent)&&/／[56]\.\d MB/.test(document.querySelector("#netNumbers").textContent),null,{timeout:30000,polling:50});
+      await page.waitForFunction(()=>/機外的飛機.*下載中/.test(document.querySelector("#netText").textContent)&&/／[34]\.\d MB/.test(document.querySelector("#netNumbers").textContent),null,{timeout:30000,polling:50});
       await outsideShown(page);const {asked,others}=arrived;
-      console.log("outside view after",((Date.now()-began)/1000).toFixed(1),"s,",(asked/1e6).toFixed(1),"MB, other downloads meanwhile",(others/1e6).toFixed(1),"MB");assert.ok(asked>5.9e6);
+      console.log("outside view after",((Date.now()-began)/1000).toFixed(1),"s,",(asked/1e6).toFixed(1),"MB, other downloads meanwhile",(others/1e6).toFixed(1),"MB");assert.ok(asked>4.1e6);
       assert.ok(others<asked/2,"what is asked for goes first: "+others);
       // The apron can wait for what every view shows. The status says that there is more to come.
       assert.match(await text(page,"netText"),/清晰圖片下載中$/);await limit(page,1.5e6);await settled(page);

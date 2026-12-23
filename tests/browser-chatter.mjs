@@ -105,7 +105,7 @@ const parts={
       const timer=setInterval(()=>{if(!$("#subtitle").hidden)return;clearInterval(timer);clearTimeout(late);$("#chatterNow").click();done($("#targetInfo").textContent);},20);
     }));
     assert.match(told,/啟動 APU/);assert.equal(await visible(page,"subtitle"),false);await sheet(page,"radio");
-    await skip(page,20);await press(page,"#chatterNow");await shown(page,"合成語音");
+    await skip(page,90);await press(page,"#chatterNow");await shown(page,"合成語音");
     await page.evaluate(()=>{Object.defineProperty(document,"hidden",{value:true,configurable:true});document.dispatchEvent(new Event("visibilitychange"));});await gone(page);
     await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
     // A phone freezes the page: ten minutes pass without one tick, then it is visible again. None of that time counts.
