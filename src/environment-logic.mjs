@@ -24,6 +24,11 @@ export function enuToRunway(e,n){
   const s=Math.sin(STAND.runwayBearing*RAD),c=Math.cos(STAND.runwayBearing*RAD);
   return [e*s+n*c,e*c-n*s];
 }
+/** [u,v,heading] of a vehicle in the frame of src/airport-logic.mjs to [x,z,rotation about y] in the cockpit world, for a model that faces -x. */
+export function runwayPose([u,v,heading],out){
+  const [e,n]=runwayToEnu(u-STAND.runwayLength/2-STAND.along,v-STAND.right),w=enuToWorld(e,n,0);
+  out[0]=w[0];out[1]=w[2];out[2]=(STAND.trueHeadingDeg-STAND.runwayBearing)*RAD-heading;return out;
+}
 const origin=runwayToEnu(STAND.along,STAND.right);
 export const STAND_LAT=STAND.runwayCentre.lat+origin[1]/M_LAT;
 export const STAND_LON=STAND.runwayCentre.lon+origin[0]/M_LON;

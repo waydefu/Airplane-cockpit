@@ -23,7 +23,7 @@
 | public/audio/chatter/ 無線電台詞 | **不屬於本專案的 GPL 範圍**：新聞報導引述的真實通話短句，逐段列出出處，本專案不主張權利。中文翻譯、說明與機組廣播為自撰，GPL-2.0-only。 |
 | public/assets/rcss/ 山形 | SRTM、GMTED2010、ETOPO1，公有領域，經 Terrain Tiles on AWS 取得。 |
 | public/assets/rcss/ 停放飛機 | FlightGear A320-family，GPL-2.0；航空公司名稱與標誌已移除。 |
-| public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、衛星影像或照片。 |
+| public/assets/rcss/ 其餘 | 本專案自行產生，GPL-2.0-only。未使用 OpenStreetMap、衛星影像或照片；機場配置只取用公開圖面的位置數值，未複製圖面。 |
 | public/fonts/ B612 | SIL OFL 1.1，授權全文見 public/fonts/OFL.txt。 |
 | Basis Universal 貼圖解碼器 | Apache-2.0，執行時由固定版本 CDN 載入，本專案不散布；見下方風險。 |
 | 真機照片、手冊、微軟模擬器畫面 | 只作事實與外觀觀察，未複製文字、圖片、貼圖、模型或程式。 |

@@ -9,9 +9,10 @@
  * Real data: elevation only (Tilezen/Mapzen Terrain Tiles on AWS Open Data; here SRTM, GMTED2010 and
  * ETOPO1, i.e. USGS/NASA/NOAA public domain data). Parked aircraft geometry and base texture: FlightGear
  * A320-family (GPL-2.0), read from public/assets/a320/flightgear-source.tar.gz, with the airline livery
- * painted out. Stands, taxiway centre lines, the outline of the terminal and its bridges come from src/airport-logic.mjs,
- * the outlines of some hangars from the same chart. Everything else (heights and looks of buildings, roads, vehicles, trees,
- * clouds, textures) is generated below and is illustrative: it is not a survey of the airport or of the city.
+ * painted out. Stands, taxiway centre lines, service roads, the outline of the terminal and its bridges come from
+ * src/airport-logic.mjs, other buildings, the fence and the land side from scripts/airport-plan.mjs. Both name their sources.
+ * Everything else (heights and looks of buildings, vehicles, trees, clouds, textures, the city) is generated below and is
+ * illustrative: it is not a survey of the airport or of the city.
  *
  * Method: a small CPU ray tracer (BVH over triangles, boxes and foliage ellipsoids, plus a height field)
  * bakes everything that is expensive at run time. Each surface stores how much direct sun it receives at
@@ -27,6 +28,7 @@ import {gzipSync} from "node:zlib";
 import {Worker,isMainThread,parentPort,workerData} from "node:worker_threads";
 import * as L from "../src/environment-logic.mjs";
 import * as RCSS from "../src/airport-logic.mjs";
+import * as PLAN from "./airport-plan.mjs";
 import {noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
 import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
 
@@ -163,6 +165,7 @@ async function loadTerrain(sharp,cache){
 let T1,T2,LT1,LT2; // heights and light (am,noon,pm,sky) grids
 const bil=(g,G,a,b,ch=1,o=0)=>{const c=(G.n-1)/2;let x=clamp(a/G.step+c,0,G.n-1.001),y=clamp(b/G.step+c,0,G.n-1.001);const i=x|0,j=y|0,u=x-i,v=y-j,k=(j*G.n+i)*ch+o,r=G.n*ch;return (g[k]*(1-u)+g[k+ch]*u)*(1-v)+(g[k+r]*(1-u)+g[k+r+ch]*u)*v;};
 const LIM=G1.step*(G1.n-1)/2;
+function heightOfLand(a,b){return height(a,b);}
 function height(a,b){const m=Math.max(Math.abs(a),Math.abs(b));if(m>=LIM)return bil(T2,G2,a,b);const h=bil(T1,G1,a,b);if(m<LIM*.86)return h;return lerp(h,bil(T2,G2,a,b),smooth(LIM*.86,LIM,m));}
 function terrainLight(a,b,out){const m=Math.max(Math.abs(a),Math.abs(b));for(let c=0;c<4;c++)out[c]=m<LIM*.97?bil(LT1,G1,a,b,4,c):bil(LT2,G2,a,b,4,c);}
 /** Sun visibility and sky view for every height sample (rows j0..j1). */
@@ -190,9 +193,13 @@ const T101=ll(121.5649,25.0336),A0=L.STAND.along,B0=L.STAND.right; // stand offs
 const table=(u,v)=>[u-1302.5-A0,v-B0]; // from the runway frame of src/airport-logic.mjs, whose axes are the same
 /** How far south the apron reaches at a: to the wall of the terminal, or beside it to a line of our own choice between the hangars. */
 export const wallAt=a=>{const u=a+1302.5+A0;return table(0,RCSS.terminalFront(u)??(u<1010?553:u<1300?600:u<1680?690:560))[1];};
-// The land side (yard, trees, road, city) begins behind the terminal: its rows are counted from here.
-const SOUTH=184;
-const inAirport=(a,b,south=505+SOUTH)=>{const u=a+A0,v=b+B0;return u>-1560&&u<1560&&v>-190&&v<(u>1080||u<-900?250:south);};
+const inside=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const [a,b]=P[i],[A,B]=P[j];if(b>y!==B>y&&x<a+(y-b)*(A-a)/(B-b))c=!c;}return c;};
+/** An outline in the baker frame, with the box around it. */
+const area=outline=>{const P=outline.map(p=>table(...p)),x=P.map(p=>p[0]),y=P.map(p=>p[1]),box=[Math.min(...x),Math.max(...x),Math.min(...y),Math.max(...y)];
+  return {P,has:(a,b)=>a>=box[0]&&a<=box[1]&&b>=box[2]&&b<=box[3]&&inside(P,a,b)};};
+const GROUNDS=area(PLAN.GROUNDS),GROUNDS_RING=[...GROUNDS.P,GROUNDS.P[0]],inAirport=GROUNDS.has;
+/** Whether the city may build here: outside the fence, with a street before it. The first houses beside W stand in the mesh. */
+export const forCity=(a,b,pad=b+B0>0&&a<table(1000,0)[0]?30:10)=>!inAirport(a,b)&&segDist(GROUNDS_RING,a,b)>pad;
 
 // ------------------------------------------------------------------ ground surfaces
 // Fills g: r,g,b albedo (linear), w wet gloss 0..1, e night glow.
@@ -209,6 +216,7 @@ const WAYS=(()=>{
   const {POINTS:P,TAXIWAY_WIDTH:W}=RCSS,route=buildRoute(),o={},track=[];
   for(let s=route.pushEnd;s<=route.end;s+=2.5){poseAt(route,s,o);const [u,v]=noseWheelOf(o);if(v>30&&u<P["N1/CC"].u+60)track.push(table(u,v));}
   line(track,W.CC/2);line([P["N1/CC"],P.N1].map(p=>table(p.u,p.v)),W.N1/2);
+  for(const lane of PLAN.LANES)if(lane.width)line(lane.line.map(p=>table(...p)),lane.width/2);
   return {grid,size};
 })();
 const way={d:0,edge:0};
@@ -219,19 +227,24 @@ function taxiway(a,b){
     const dx=X-x,dy=Y-y,t=clamp(((a-x)*dx+(b-y)*dy)/(dx*dx+dy*dy)),d=Math.hypot(a-x-dx*t,b-y-dy*t);way.d=Math.min(way.d,d);way.edge=Math.min(way.edge,d-half);}
   return way;
 }
-// Taxilanes: N1 for stands 86 to 90, and for the gates W, whose line goes on to the east for stands 72 to 74.
+// Taxilanes that are only a line on the concrete: N1 for stands 86 to 90, W for the gates and 21 to 28, E and N2 for the others.
 const [LANE_A,LANE_B]=table(RCSS.POINTS["W/CC"].u,RCSS.POINTS["W/CC"].v),[BEND_A,BEND_B]=table(RCSS.POINTS["W bend"].u,RCSS.POINTS["W bend"].v),N1_B=table(0,RCSS.POINTS["N1/CC"].v)[1];
-const laneAt=a=>LANE_B+Math.max(0,LANE_A-a)*(BEND_B-LANE_B)/(LANE_A-BEND_A);
+const LINES=PLAN.LANES.filter(l=>!l.width).map(({id,line})=>({id,P:line.map(p=>table(...p))})),[LINE_E,LINE_N2]=["E","N2"].map(id=>LINES.find(l=>l.id===id).P);
+const along=(P,a)=>{for(let i=1;i<P.length;i++){const [x,y]=P[i-1],[X,Y]=P[i];if((a-x)*(a-X)<=0&&x!==X)return y+(Y-y)*(a-x)/(X-x);}return P.at(-1)[1];};
+/** Where the taxilane W, or east of CC the taxilane E, runs at a. */
+const laneAt=a=>a>LANE_A?along(LINE_E,a):LANE_B+(LANE_A-a)*(BEND_B-LANE_B)/(LANE_A-BEND_A);
 const LEAD_TURN=26,EYE_AHEAD=15.34; // radius from the taxilane to a stand; the flight-deck origin is that far ahead of the main wheels
 // Stands: where the flight-deck origin comes to rest, heading in the baker frame (radians), number, length of the straight lead-in.
 const heading=deg=>(deg-L.STAND.runwayBearing)*RAD;
 const placed=(s,lane)=>{const [a,b]=table(...pointOf(parkedAt(s),EYE_AHEAD));return {a,b,h:s.heading,no:s.id,lead:Math.abs(b-lane(a))-LEAD_TURN};};
 export const GATES=Object.fromEntries(Object.values(RCSS.BRIDGE_STANDS).map(s=>[s.id,placed(s,laneAt)]));
-export const REMOTE=Object.fromEntries(Object.values(RCSS.STANDS).map(s=>[s.id,placed(s,s.heading>0?()=>N1_B:()=>LANE_B)]));
+export const REMOTE=Object.fromEntries(Object.values(RCSS.STANDS).map(s=>[s.id,placed(s,s.heading>0?()=>N1_B:laneAt)]));
+export const OTHERS=Object.fromEntries(PLAN.OTHER_STANDS.map(s=>[s.id,placed(s,s.lane==="N2"?a=>along(LINE_N2,a):laneAt)]));
 // Stands with an aircraft, 示意. 9 is free: from there our own aircraft is to be pushed back one day. 4, 7 and 11 are free for room.
 export const PARKED={5:0,6:1,8:2,10:0,72:1,90:2}; // stand: colour of the fin
-const STANDS=[...Object.values(GATES),...Object.values(REMOTE)];
+const STANDS=[...Object.values(GATES),...Object.values(REMOTE),...Object.values(OTHERS)];
 for(const s of STANDS)s.tight=STANDS.some(q=>q!==s&&Math.hypot(q.a-s.a,q.b-s.b)<43); // no room for a hatched box between the wings
+for(const s of STANDS)s.small=STANDS.some(q=>q!==s&&Math.abs(q.h-s.h)<.5&&Math.hypot(q.a-s.a,q.b-s.b)<37); // nor for the outline of an A320
 /**
  * Our own parked aircraft. The pictures of ground, ground light and apron are laid out around it, or they would be blurred just
  * where it stands. Whoever draws them must place them there: "groundAround" in the manifest. The panorama keeps the origin.
@@ -242,25 +255,20 @@ const ownAt=(F,R)=>[OWN.a+Math.cos(OWN.h)*F-Math.sin(OWN.h)*R,OWN.b+Math.sin(OWN
 // It begins at the centre line of N1, which is not quite parallel to anything here: so no wedge of grass or shoulder is left.
 const APRON={a0:-400,a1:560},[N1_A,N1_END]=table(RCSS.POINTS.N1.u,RCSS.POINTS.N1.v);
 const CC_A=table(RCSS.POINTS["N1/CC"].u,0)[0],n1At=a=>N1_B+(a-CC_A)*(N1_END-N1_B)/(N1_A-CC_A);
-const onApron=(a,b)=>a>APRON.a0&&a<APRON.a1&&b>=n1At(a)&&b<wallAt(a)+1&&(a>CC_A-11+(b-N1_B)*(LANE_A-CC_A)/(LANE_B-N1_B)||b>laneAt(a));
-// Roads of the moving vehicles in src/environment.mjs: behind stands 72 to 74, and between N1 and stands 86 to 90.
-const ROAD={b:68,a0:-330,a1:66},NORTH_ROAD={b:-83,half:5.5,a0:-436,a1:436};
-/**
- * Roads of the apron before the terminal, as centre lines, 示意: one along the wall under the fixed bridges, 11 m before it, and one
- * from there between stands 4 and 5 and behind stand 5 over the taxilane to the road behind stands 72 to 74.
- */
-const ROAD_HALF=4.05,FRONT_ROAD=11;
-export const APRON_ROADS=[
-  [[1012,589],[1050,591],[1062,580.4],[1146,574.5],[1367.8,563.8],[1469,558]],
-  [[1469,558],[1469,549],[1458,531],[1458,456],[1432.5,456],[1432.5,368]]
-].map(line=>line.map(p=>table(...p)));
-const onRoad={d:0,s:0};
-/** Distance to the centre line of the nearest of these roads, and metres along it. */
-function apronRoad(a,b){
-  onRoad.d=1e9;if(b<ROAD.b-5)return onRoad;
-  for(const line of APRON_ROADS)for(let i=1,s=0;i<line.length;i++){const [x,y]=line[i-1],[X,Y]=line[i],dx=X-x,dy=Y-y,l=Math.hypot(dx,dy),t=clamp(((a-x)*dx+(b-y)*dy)/(l*l)),d=Math.hypot(a-x-dx*t,b-y-dy*t);if(d<onRoad.d){onRoad.d=d;onRoad.s=s+t*l;}s+=l;}
-  return onRoad;
+const APRON_2=area(PLAN.APRON_2),ISLANDS=PLAN.ISLANDS.map(i=>area(i.outline));
+const onApron=(a,b)=>APRON_2.has(a,b)||a>APRON.a0&&a<APRON.a1&&b>=n1At(a)&&b<wallAt(a)+1&&(a>CC_A-11+(b-N1_B)*(LANE_A-CC_A)/(LANE_B-N1_B)||b>laneAt(a));
+/** Finds the nearest of some roads: metres to its edge (negative on it), to its middle and along it. */
+export function roadFinder(rows){
+  const cells=new Map(),size=32,reach=16,found={edge:0,d:0,half:0,s:0};
+  for(const {width,line} of rows){const P=line.map(p=>table(...p));for(let i=1,s=0;i<P.length;i++){const [[x,y],[X,Y]]=[P[i-1],P[i]],r=width/2+reach,l=Math.hypot(X-x,Y-y),row=[x,y,X,Y,width/2,s,l];s+=l;
+    for(let q=Math.floor((Math.min(y,Y)-r)/size);q<=(Math.max(y,Y)+r)/size;q++)for(let p=Math.floor((Math.min(x,X)-r)/size);p<=(Math.max(x,X)+r)/size;p++){const k=p+","+q;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(row);}}}
+  return (a,b)=>{
+    found.edge=found.d=1e9;
+    for(const [x,y,X,Y,half,s,l] of cells.get(Math.floor(a/size)+","+Math.floor(b/size))||[]){const dx=X-x,dy=Y-y,t=clamp(((a-x)*dx+(b-y)*dy)/(l*l)),d=Math.hypot(a-x-dx*t,b-y-dy*t);if(d-half<found.edge){found.edge=d-half;found.d=d;found.half=half;found.s=s+t*l;}}
+    return found;
+  };
 }
+const apronRoad=roadFinder(Object.values(RCSS.ROADS)),besideRoad=roadFinder(PLAN.ROADS_BESIDE);
 // White boxes for ground equipment, to the right of the noses at stands 5, 6 and 7: [a from, to, metres before the wall from, to]. 示意
 const EQUIPMENT=[[40,54,17.5,34],[-30,-14,17.5,34],[-94,-82,17.5,34]];
 const DIG={"0":"0x7b6f","1":"0x2492","2":"0x73e7","3":"0x73cf","4":"0x5bc9","5":"0x79cf","6":"0x79ef","7":"0x7249","8":"0x7bef","9":"0x7bcf"};
@@ -315,14 +323,15 @@ export function groundAt(a,b){
     return;
   }
   // --- roads: lines are painted at the end, the surface only where there is no concrete
-  const rb=b-ROAD.b,main=a>ROAD.a0&&a<ROAD.a1&&Math.abs(rb)<4.2,{d:ra,s:along}=apronRoad(a,b),side=ra<ROAD_HALF+.15,north=a>NORTH_ROAD.a0&&a<NORTH_ROAD.a1&&Math.abs(b-NORTH_ROAD.b)<NORTH_ROAD.half;
-  const apron=onApron(a,b),{d:td,edge}=taxiway(a,b);
-  if(!apron&&!main&&!north&&edge>=5)return groundBeside(a,b,v);
-  if(north||!apron&&edge>0){asphalt(a,b,north?.074:edge>0&&!main?.058:.085);}else concrete(a,b);
+  const {edge:re,d:ra,half:rh,s:along}=apronRoad(a,b),road=re<.15,island=!road&&ISLANDS.some(i=>i.has(a,b));
+  const apron=!island&&onApron(a,b),{d:td,edge}=taxiway(a,b);
+  if(island)return grass(a,b);
+  if(!apron&&!road&&edge>=5)return groundBeside(a,b);
+  if(!apron&&edge>0)asphalt(a,b,road?.085:.058);else concrete(a,b);
   // --- taxiway lines
   let yl=td<.09?1:0;const tl=Math.abs(td-3.8);if(tl<1.1)mul(.86+.13*tl/1.1);
   if(!apron&&edge>-.42&&edge<.42&&Math.abs(edge)>.12)yl=1;
-  if(a>LANE_A&&a<230&&Math.abs(b-LANE_B)<.12)yl=1;
+  if(LINES.some(l=>segDist(l.P,a,b)<.12))yl=1;
   if(yl)paint(YEL,worn(a,b,.9));
   if(apron){
     // White parking boxes for ground equipment and the edge of the movement area.
@@ -343,34 +352,56 @@ export function groundAt(a,b){
       if(line)paint(YEL,worn(a,b,.92));
       // Red equipment clearance envelope (approximate wing/fuselage outline) and hatched keep-clear box.
       const wing=F<-9&&F>-29?19.5:F>=-9&&F<4?lerp(19.5,5,smooth(-9,1,F)):6.5,near=Math.abs(ar-wing);
-      if(F<4.5&&F>-43&&near<.14)paint(RED,worn(a,b,.85));
+      if(!s.small&&F<4.5&&F>-43&&near<.14)paint(RED,worn(a,b,.85));
       if(F>4.4&&F<4.6&&ar<5)paint(RED,.8);
-      if(!s.tight&&ra>5&&ar>20.5&&ar<24&&F>-10&&F<4&&!(wall<40&&EQUIPMENT.some(q=>a>q[0]-2&&a<q[1]+2))){const e=Math.min(ar-20.5,24-ar,F+10,4-F);if(e<.12)paint(WHT,.8);else if((((F+R)%1.6)+1.6)%1.6<.16)paint(WHT,.55);}
+      if(!s.tight&&re>1&&ar>20.5&&ar<24&&F>-10&&F<4&&!(wall<40&&EQUIPMENT.some(q=>a>q[0]-2&&a<q[1]+2))){const e=Math.min(ar-20.5,24-ar,F+10,4-F);if(e<.12)paint(WHT,.8);else if((((F+R)%1.6)+1.6)%1.6<.16)paint(WHT,.55);}
     }
-    if(wall>16.6&&wall<16.8&&RCSS.terminalFront(a+1302.5+A0)&&!side)paint(RED,.8);
+    if(wall>16.6&&wall<16.8&&RCSS.terminalFront(a+1302.5+A0)&&!road)paint(RED,.8);
     if(wall<1.2){set([.26,.255,.24],.2);mul(.9+.2*vnoise(a,b,83));}
+    helicopters(a,b);
   }
-  // Service road behind the stands, and the roads before the terminal.
-  if((main||side&&apron)&&edge>0){const own=side&&!(main&&a<65),q=own?ra:Math.abs(rb),s=own?along:a;
-    if(Math.abs(q-4.05)<.14)paint(WHT,worn(a,b,.85));if(q<.10&&((s%6)+6)%6<3)paint(WHT,worn(a,b,.85));if(q<4&&Math.abs(q-1.9)<.55)mul(.90);
-    if(main&&STANDS.some(p=>p.h<0&&Math.abs(a-p.a)<3)&&((b%1.2)+1.2)%1.2<.55)paint(WHT,.7);} // crossing over a lead-in line
+  // Edges and middle of the roads; across a taxiway or its line only short pieces of the edges, as on a crossing.
+  if(road){
+    const cross=edge<=0||LINES.some(l=>segDist(l.P,a,b)<14),side=Math.abs(ra-rh+.1);
+    if(side<.14&&(!cross||((along%2)+2)%2<1))paint(WHT,worn(a,b,.85));if(!cross&&ra<.10&&((along%6)+6)%6<3)paint(WHT,worn(a,b,.85));
+    if(ra<rh&&Math.abs(ra-1.9)<.55)mul(.90);
+  }
 }
-/** Everything that is neither runway, taxiway, road nor apron; v from the runway centre line. */
-function groundBeside(a,b,v){
+/** Circles of the helicopter stands with the line that joins them, and the pad. */
+function helicopters(a,b){
+  const u=a+1302.5+A0,v=b+B0;if(u<640||u>780||v>335)return;
+  const {HELIPAD:H}=PLAN,x=Math.abs(u-H.u),y=Math.abs(v-H.v),far=Math.max(x,y);
+  if(far<H.width/2){set([.30,.295,.28],.3);if(far>H.width/2-.8||x>2.6&&x<3.8&&y<5||x<2.7&&y<.6)paint(WHT,.85);return;}
+  let line=1e9;
+  for(const s of PLAN.HELICOPTER_STANDS){const d=Math.hypot(u-s.u,v-s.v);line=Math.min(line,Math.abs(d-s.radius));if(d>s.radius)line=Math.min(line,segDist([[s.u,s.v],[711,s.v<300?s.v+4:268]],u,v));}
+  if(v>206)line=Math.min(line,segDist([[708,206],[712.6,317]],u,v));
+  if(line<.12)paint(YEL,worn(a,b,.9));
+}
+// What is paved on the land side: around the hangar and the cargo sheds in the west, before and beside the terminal, and up to the hangars in the east.
+const PAVED=[[[800,500],[945,470],[1012,466],[1012,690],[930,630],[885,590],[835,569],[800,560]],
+  [[1012,560],[1600,555],[1982,555],[1982,640],[1700,780],[1530,824.5],[1230,870],[1152,827],[1100,756],[1012,690]],
+  [[1520,-120],[1660,-120],[1660,-250],[1520,-250]],[[1015,-256],[1300,-271],[1520,-280],[1520,-205],[1015,-205]]].map(area);
+const ISLAND=area(PLAN.FORECOURT.island),PLANTED=PLAN.FORECOURT.blocks.map(area),MAIN=RCSS.TERMINAL.find(t=>t.id==="terminal 1");
+/** Everything that is neither runway, taxiway, road nor apron. */
+function groundBeside(a,b){
   if(inAirport(a,b)){
-    // Landside and service area south of the apron.
-    if(b>=wallAt(a)-2&&a>-420&&a<620){
-      const y=b-SOUTH,yard=y<186;
-      if(yard){asphalt(a,b,.085);const q=((a%2.8)+2.8)%2.8;if(y>168&&y<173.5&&q<.12)paint(WHT,.7);return;}
-      if(y<200){grass(a,b);return;}
-      asphalt(a,b,.09);if(Math.abs(y-203)<.12&&((a%8)+8)%8<4)paint(WHT,.7);return;
-    }
-    grass(a,b);if(Math.abs(Math.abs(v)-150)<2.6&&b<-150){asphalt(a,b,.10);}return;
+    const r=besideRoad(a,b);
+    if(r.edge<0){asphalt(a,b,.09);if(r.half>2.9&&r.d<.08&&((r.s%8)+8)%8<4||r.edge>-.35&&r.edge<-.2)paint(WHT,.7);return;}
+    if(!PAVED.some(p=>p.has(a,b))||PLANTED.some(p=>p.has(a,b)))return grass(a,b);
+    asphalt(a,b,.085);const u=a+1302.5+A0,v=b+B0;
+    if(v<560||u<1150||u>1540)return;
+    // The forecourt: a field within the loop road, its lanes, and the kerbs before the doors of terminal 1.
+    if(ISLAND.has(a,b)){const q=((a%2.8)+2.8)%2.8;if(((b%17)+17)%17<10&&q<.12)paint(WHT,.7);return;}
+    const round=segDist([...ISLAND.P,ISLAND.P[0]],a,b);if(round<.3)paint(WHT,.5);else if(Math.abs(round-PLAN.FORECOURT.roadWidth/2)<.08&&((a+b)%8+8)%8<4)paint(WHT,.7);
+    const [x,y]=MAIN.from,[X,Y]=MAIN.to,l=Math.hypot(X-x,Y-y),back=((v-y)*(X-x)-(u-x)*(Y-y))/l-MAIN.depth,{kerbs,kerbsAt}=PLAN.FORECOURT;
+    if(u>kerbsAt[0]&&u<kerbsAt[1]&&kerbs.some(([from,to])=>back>from&&back<to)){set([.30,.295,.28],.2);mul(.9+.2*vnoise(a,b,83));}
+    return;
   }
   // --- water, hills and city floor
   const rv=river(a,b);
   if(rv<78){const n=fbm(a*.02,b*.02,3,91);set([.052*(.8+.4*n),.066*(.8+.4*n),.050*(.8+.4*n)],.9);return;}
   if(rv<150){grass(a,b);mul(.9);if(Math.abs(rv-104)<2)asphalt(a,b,.1);return;}
+  if(segDist(GROUNDS_RING,a,b)<11){asphalt(a,b,.09);return;} // the street along the fence
   cityFloor(a,b);
 }
 const BLOCK={a:96,b:64,road:9,arterial:26};
@@ -397,20 +428,20 @@ function tree(s,r,a,b,z,h,clumps=5){
   for(let i=0;i<clumps;i++){const q=i/clumps*6.283+r(),d=i?w*(.35+.4*r()):0,k=i?.52+.22*r():.74;s.blob(a+Math.cos(q)*d,b+Math.sin(q)*d,z+h*(.50+.30*r())+(i?0:h*.06),w*k,h*.27*(.8+.4*r()),M.TREE,sd);}
 }
 function inWindows(a,b,pad=12){const r=relOf(a,b);return r>L.PANO.left-pad&&r<L.PANO.right+pad;}
-function buildCity(all){
+export function buildCity(all,height=heightOfLand){
   const w=BLOCK.a+BLOCK.road,h=BLOCK.b+BLOCK.road,r=rng(20260721);let count=0;
   const warp=(x,y)=>{let a=x,b=y;for(let i=0;i<4;i++){a=x-(fbm(b*.0006,a*.0002,2,101)-.5)*180;b=y-(fbm(a*.0006+9,b*.0002,2,102)-.5)*140;}return [a,b];};
   const N=Math.ceil(9500/w),J=Math.ceil(9500/h);
   for(let j=-J;j<=J;j++)for(let i=-N;i<=N;i++){
-    const [ca,cb]=warp(i*w+w/2,j*h+h/2),d=Math.hypot(ca,cb);if(d>9200||inAirport(ca,cb-20,505)||inAirport(ca,cb+25,505)||inAirport(ca+45,cb,505)||inAirport(ca-45,cb,505))continue;
-    const s=inAirport(ca,cb-20)?new Scene():all; // where the terminal stands now: left out, but the chances of all other houses stay the same
+    const [ca,cb]=warp(i*w+w/2,j*h+h/2),d=Math.hypot(ca,cb);if(d>9200)continue;
+    const nearby=d<2600,s={tree:(...x)=>{if(!nearby||forCity(x[1],x[2]))tree(all,...x);},box:(...x)=>all.box(...x)}; // at the fence each house and tree is looked at by itself
     const rv=river(ca,cb);if(rv<205)continue;
     const z=height(ca,cb);if(z>26)continue;const sl=Math.hypot(height(ca+70,cb)-z,height(ca,cb+70)-z);if(sl>14)continue;
     const park=hash(i,j,112)<.09,front=inWindows(ca,cb),dx=Math.hypot(ca-T101[0],cb-T101[1]);
     const ba=((i%6)+6)%6===0,bb=((j%7)+7)%7===0,x0=ba?BLOCK.arterial:BLOCK.road,y0=bb?BLOCK.arterial:BLOCK.road;
     if(d<2600&&front&&(park||d<1500||hash(i,j,113)<.5)){ // street trees and parks
-      for(let x=x0+6;x<w-2;x+=park?11:10){if(r()<.25)continue;const [a,b]=warp(i*w+x,j*h+y0+2);tree(s,r,a,b,z,6+4.5*r(),d<1100?6:4);}
-      if(park)for(let q=0;q<16;q++){const [a,b]=warp(i*w+x0+r()*(w-x0),j*h+y0+r()*(h-y0));tree(s,r,a,b,z,8+6*r(),5);}
+      for(let x=x0+6;x<w-2;x+=park?11:10){if(r()<.25)continue;const [a,b]=warp(i*w+x,j*h+y0+2);s.tree(r,a,b,z,6+4.5*r(),d<1100?6:4);}
+      if(park)for(let q=0;q<16;q++){const [a,b]=warp(i*w+x0+r()*(w-x0),j*h+y0+r()*(h-y0));s.tree(r,a,b,z,8+6*r(),5);}
     }
     if(park)continue;
     const xinyi=1-smooth(500,1100,dx),mid=1-smooth(900,2600,Math.hypot(ca-T101[0]*.5+400,cb-2300)),density=vnoise(i*.23,j*.23,121);
@@ -426,6 +457,7 @@ function buildCity(all){
         H=Math.min(H,cap*(.8+.2*r()));
         const hy=Math.min(depth/2-.3,tall?12:7+r()*3),cy=y0+depth*(row+.5)+(row?1:-1)*(depth/2-hy-.4)+2,[a,b]=warp(i*w+x+bw/2,j*h+cy);
         if(d>5200&&!tall&&r()<.35){x+=bw+.6;continue;}
+        if(nearby&&[-1,1].some(q=>[-1,1].some(k=>!forCity(a+q*bw/2,b+k*hy)))){x+=bw+.6;continue;}
         const sd=hash(i*97+(x|0),j*89+row,122),rot=(hash(i>>2,j>>2,123)-.5)*.10;
         s.box(a,b,bw/2-.15,hy,z-3,z+H,rot,type,sd,z);count++;
         if(d<5200){ // rooftop sheds, stair heads and tanks are what makes a Taipei roofline
@@ -511,6 +543,7 @@ const R={ // name: x,y,w,h in the atlas
   towerCab:[1024,496,512,128],towerShaft:[1792,240,128,384],panel:[1536,496,256,128],roof:[1024,624,256,256],cargoWall:[1280,624,512,256],
   busSide:[0,820,512,140],truckSide:[512,820,512,140],tugSide:[0,960,256,128],uld:[256,960,128,128],loader:[384,960,256,128],grille:[640,960,128,128],wheel:[768,960,128,128],cone:[896,960,64,128],vest:[960,960,64,128],
   gpuSide:[2048-256,1024-144,256,140],busFront:[1024,880,128,140],truckFront:[1152,880,128,140],stairs:[1280,880,256,140],cabGlass:[1536,880,128,64],lampHead:[1536,944,128,64],gateSign:[1664,880,128,140],pushFront:[1408,1024,128,64],
+  flats:[1792,624,256,256],fence:[1536,1024,512,64],
   sw:[0,1088,2048,64],redLight:[1920,240,64,64],shopfront:[1024,1024,384,64]
 };
 const SW=["#e9e9e4","#b9bcbc","#777b7d","#36393c","#17191b","#e2b21c","#c94a1c","#1d5f9e","#1f7a4d","#a81f1f","#8c7b62","#d8d2c2","#50565a","#c9ccd0","#0f2238","#f4f4f0"];
@@ -546,6 +579,11 @@ export function atlasSvg(night){
   full("panel",night?"#000":"#cbc8bd");if(!night)for(let i=0;i<4;i++){T("panel",i*64,0,2,128,"#9c998f");T("panel",0,i*32,256,1.5,"#aba89d");}
   full("roof",night?"#000":"#8d8b84");if(!night){for(let i=0;i<5;i++)for(let j=0;j<4;j++){T("roof",14+i*49,20+j*60,28,24,"#b9bbb8");T("roof",18+i*49,24+j*60,8,8,"#54585a");T("roof",30+i*49,24+j*60,8,8,"#54585a");}}
   full("cargoWall",night?"#0c0a06":"#bfc3c0");for(let i=0;i<6;i++){T("cargoWall",i*85+12,120,62,136,night?(i%2?"#d9b273":"#1a140c"):"#6f787b");if(!night)for(let k=0;k<11;k++)T("cargoWall",i*85+12,122+k*12,62,2,"#858e90");T("cargoWall",i*85+16,40,54,26,night?(i%3?"#caa262":"#1c160d"):"#4c5b61");}if(!night)T("cargoWall",0,96,512,10,"#2d5e8e");
+  // Houses of the town, two kinds side by side: five floors with balconies, grilles and shops below. The fence: 24 m of it, a post every 3 m.
+  for(const [x,wall,dark] of [[0,"#b9b2a2","#8d8778"],[128,"#a3a39d","#7d7f7c"]]){T("flats",x,0,128,256,night?"#060504":wall);
+    for(let k=0;k<5;k++)for(let i=0;i<4;i++){const y=8+k*49,q=hash(i+x,k,77),shop=k===4;T("flats",x+4+i*31,y+(shop?6:10),shop?28:25,shop?40:24,night?(q>(shop?.35:.55)?(q>.8?"#ffe9c0":"#c79a5a"):"#0c0a08"):shop?["#7c3a32","#3f5f7a","#8a7a3a","#50565a"][q*4|0]:q>.5?"#4a5458":"#5e686a");
+      if(!night&&!shop){T("flats",x+4+i*31,y+34,25,9,q>.3?dark:"#c6c3ba");if(q>.6)T("flats",x+12+i*31,y+36,9,6,"#e0dfd8");}}}
+  full("fence",night?"#040404":"#6d7772");if(!night){for(let i=0;i<64;i++)T("fence",i*8,8,1.5,56,"#838d87");for(let k=0;k<3;k++)T("fence",0,8+k*22,512,2,"#4c5551");T("fence",0,0,512,7,"#99a19c");}for(let i=0;i<8;i++)T("fence",i*64,0,5,64,night?"#080808":"#aeb4b0");
   // vehicles
   full("busSide",night?"#050505":"#e6e8e6");T("busSide",0,84,512,14,night?"#050505":"#2473b8");T("busSide",0,98,512,30,night?"#050505":"#d6d9d8");T("busSide",12,22,488,54,night?"#d8dfe0":"#2b3438");for(let i=0;i<8;i++)T("busSide",12+i*61,22,4,54,night?"#111":"#dfe1df");T("busSide",130,18,56,108,night?"#aeb6b8":"#3a464b");T("busSide",330,18,56,108,night?"#aeb6b8":"#3a464b");
   full("truckSide",night?"#050505":"#e8e8e4");T("truckSide",0,60,512,18,night?"#050505":"#d0a21a");if(!night){text("truckSide",150,44,36,"JET A-1","#1c1c1c");T("truckSide",0,122,512,18,"#4a4d4f");for(let i=0;i<9;i++)T("truckSide",i*60,0,2,122,"#c2c3bf");}
@@ -700,7 +738,7 @@ function gse(m){
     dolly(load=true){m.glow=.3;m.box(-1.6,1.6,-1.15,1.15,.42,.56,{all:sw(2)});wheels([-1.1,1.1],.95,.22,.16);m.box(1.6,2.6,-.05,.05,.35,.45,{all:sw(3)});if(load)m.box(-1.5,1.5,-1.08,1.08,.58,2.18,{all:"uld",top:sw(13)},[0,.35,0]);},
     belt(){m.glow=.4;m.box(-3.4,1.4,-.9,.9,.4,1.0,{side:"loader",all:sw(5)});m.box(.5,1.4,-.85,-.1,1.0,1.9,{all:"cabGlass",top:sw(15)},[.2,.05,.05]);wheels([-2.4,.6],.8,.36);m.quad([-4.2,.75,.75],[3.2,.75,2.9],[3.2,.05,2.9],[-4.2,.05,.75],sw(3));m.quad([-4.2,.75,.5],[3.2,.75,2.65],[3.2,.75,2.9],[-4.2,.75,.75],sw(11));m.quad([3.2,.05,2.65],[-4.2,.05,.5],[-4.2,.05,.75],[3.2,.05,2.9],sw(11));},
     fuel(){m.glow=1;m.box(1.9,4.2,-1.2,1.2,.6,2.7,{side:"truckFront",front:"truckFront",all:sw(15)},[.35,0,.08]);m.box(-4.4,1.7,-1.22,1.22,.95,2.95,{side:"truckSide",all:sw(0)},[.1,.1,.18]);m.box(-4.3,3.6,-.7,.7,.5,.95,{all:sw(3)});wheels([-3.4,-2.2,3.0],1.05,.5,.34);m.box(2.7,3.0,-.5,.5,2.7,2.86,{all:"redLight"});},
-    bus(){m.glow=1;m.box(-6.4,6.4,-1.45,1.45,.35,3.05,{side:"busSide",front:"busFront",back:"busFront",all:sw(0)},[.12,.08,.06],3.2);wheels([-4.3,4.3],1.3,.48,.32);m.box(-3,2,-.9,.9,3.05,3.35,{all:sw(1)});},
+    bus(){m.glow=1;m.box(-6.4,6.4,-1.45,1.45,.35,2.86,{side:"busSide",front:"busFront",back:"busFront",all:sw(0)},[.12,.08,.06],3.2);wheels([-4.3,4.3],1.3,.48,.32);m.box(-3,2,-.9,.9,2.86,3.05,{all:sw(1)});},
     pushback(){m.glow=.8;m.box(-3.4,3.4,-1.35,1.35,.45,1.25,{side:"tugSide",front:"pushFront",back:"pushFront",all:sw(0)},[.1,.1,.06]);m.box(-3.0,.9,-1.0,1.0,1.25,1.42,{all:sw(11)});m.box(1.4,2.9,-1.1,1.1,1.25,2.15,{all:"cabGlass",top:sw(5)},[.35,.12,.1]);wheels([-2.2,2.2],1.2,.55,.42);m.box(1.9,2.2,-.4,.4,2.15,2.3,{all:"redLight"});m.box(-6.8,-3.4,-.09,.09,.55,.73,{all:sw(9)});},
     gpu(){m.glow=.5;m.box(-1.5,1.5,-.8,.8,.45,1.75,{side:"gpuSide",front:"gpuSide",back:"gpuSide",all:sw(0)},[.05,.05,.03]);wheels([-1,1],.7,.28,.18);m.box(1.5,2.6,-.05,.05,.5,.6,{all:sw(3)});m.cyl(-1.1,.45,1.75,2.15,.06,.06,sw(3),6);},
     stairs(){m.glow=.4;m.box(-3.6,1.6,-1.0,1.0,.4,.95,{all:sw(0)});m.quad([-3.2,1.0,.9],[1.8,1.0,3.8],[1.8,1.0,4.9],[-3.2,1.0,1.9],"stairs",2,1);m.quad([1.8,-1.0,3.8],[-3.2,-1.0,.9],[-3.2,-1.0,1.9],[1.8,-1.0,4.9],"stairs",2,1);m.quad([-3.2,-1,.9],[-3.2,1,.9],[1.8,1,3.8],[1.8,-1,3.8],"stairs",1,2);m.box(1.8,3.0,-1.0,1.0,3.62,3.8,{all:sw(1)});for(const y of [-.8,.8]){m.box(1.7,1.85,y-.07,y+.07,.9,3.65,{all:sw(1)});m.box(2.7,2.85,y-.07,y+.07,.4,3.65,{all:sw(1)});m.quad([1.8,y,.95],[2.8,y,3.5],[2.8,y,3.62],[1.8,y,1.07],sw(1));}m.box(1.7,2.85,-.9,.9,2.1,2.2,{all:sw(1)});for(const y of [-1,1])m.box(1.8,3.0,y-.03,y+.03,3.8,4.85,{all:sw(1)});wheels([-2.6,.9],.85,.36);},
@@ -709,9 +747,16 @@ function gse(m){
     pickup(){m.glow=.8;m.box(-2.4,2.4,-.95,.95,.42,1.05,{side:sw(5),all:sw(5),front:"grille"},[.05,.03,.03]);m.box(-.5,1.3,-.88,.88,1.05,1.78,{all:"cabGlass",top:sw(5)},[.45,.15,.1]);wheels([-1.55,1.55],.88,.38,.24);m.box(.1,.35,-.55,.55,1.78,1.92,{all:"redLight"});}
   };
 }
-// Between the road behind stands 72 to 74 and the taxilane, clear of the wing tips, and in front of the terminal. 示意
+/** The models that drive about, all in one mesh, and which triangles belong to which. */
+export function buildMovers(){
+  const mesh=new Mesh(),cars=gse(mesh),parts=[];
+  for(const [name,build] of [["pickup",()=>cars.pickup()],["bus",()=>cars.bus()],["train",()=>{cars.tug();for(let i=0;i<3;i++){mesh.at(-3.9-i*3.9,0);cars.dolly(i!==1);}}],["fuel",()=>cars.fuel()]]){mesh.at(0,0);const start=mesh.i.length;build();parts.push({name,start,count:mesh.i.length-start});}
+  return {mesh,parts};
+}
+// Between stands 71 to 74 and the taxilane E, on the islands beside the road that crosses it, and in front of the terminal, clear of
+// the wing tips and of the roads. 示意
 // The bay of the front between bridges 6 and 5 at u 1414.2 to 1424.9 stays free up to the road, for a door for vehicles.
-export const MASTS=[[12,98,26],[78.5,98,26],[137,98,26],[205,98,26],[275,98,26],...[-277,-144,-72,74].map(a=>[a,wallAt(a)-3,26])];
+export const MASTS=[...[[1374.5,382],[1440,378],[1490.6,370],[1567.5,344],[1652,316],[1050,592]].map(p=>[...table(...p),26]),...[-144,-72,74].map(a=>[a,wallAt(a)-3,26])];
 // Pieces of the terminal: where the west end of the front lies, the direction along it, metres; high: the bays with a raised part and the sign. 示意
 const SECTIONS=RCSS.TERMINAL.map(({id,from,to,depth})=>{const [a,b]=table(...from),[x,y]=table(...to),length=Math.hypot(x-a,y-b);
   return {a,b,rot:Math.atan2(y-b,x-a),length,depth,bays:Math.max(1,Math.round(length/11.7)),top:id==="terminal 1 end"?12:19,high:id==="terminal 1"?[10,18]:[0,0]};});
@@ -780,19 +825,41 @@ export function buildAirport(near,far,air){
   row(42,22,"stairs",180);row(46,22,"stairs",181);row(50.2,23,"pushback",178);row(-28,23,"bus",180);row(-23.5,21,"belt",179);row(-19.5,21,"belt",181);
   for(let i=0;i<2;i++){row(-91.5,19.5+i*3.9,"dolly",0,i%2===0);row(-87.5,19.5+i*3.9,"dolly",1,i%3!==0);}
   {const s=REMOTE[72];by(s,"gpu",5.4,9.5,190);by(s,"belt",-13.9,6.4,-86);by(s,"stairs",1.6,-6.2,92);by(s,"person",3,7,0);by(s,"person",-12,9,0);by(s,"pickup",9,-12,100);by(s,"cone",-9,-19.5,0);}
-  // --- buildings beside W, outlines from the chart, heights and looks 示意
-  m.glow=.8;for(const [id,h,front] of [["fire station",7,"cargoWall"],["hangar",14,"hangarDoor"]]){const [u0,u1,v0,v1]=RCSS.OBSTACLES.find(o=>o.id===id).box;m.at(...table((u0+u1)/2,(v0+v1)/2));const x=(u1-u0)/2,y=(v1-v0)/2;m.box(-x,x,-y,y,0,h,{side2:front,all:"hangarWall",top:"roof"},[0,0,0],5,1);}
+  // --- all other buildings, tanks, the fence and the arrester bed: few faces each, they are only ever seen from a distance
+  /** Upright walls round an outline [u,v], and a flat roof. */
+  const house=(outline,height,wall,roof="roof")=>{
+    let P=outline.map(p=>table(...p));if(P.reduce((s,[x,y],i)=>{const [X,Y]=P[(i+1)%P.length];return s+x*Y-X*y;},0)>0)P.reverse();
+    m.at(0,0);P.forEach((p,i)=>{const q=P[(i+1)%P.length],l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.max(1,Math.round(l/34)),at=k=>[lerp(p[0],q[0],k/n),lerp(p[1],q[1],k/n)],part=wall==="flats"?[(i%2)/2,0,(i%2)/2+.5,1]:[0,0,Math.min(1,Math.max(.17,l/n/34)),1];
+      for(let k=0;k<n;k++)m.quad([...at(k),0],[...at(k+1),0],[...at(k+1),height],[...at(k),height],wall,1,1,part);});
+    const left=P.map((p,i)=>m.vert([...p,height],[0,0,1],...m.uvOf(roof,...[0,1].map(k=>(p[k]-Math.min(...P.map(q=>q[k])))/(Math.max(...P.map(q=>q[k]))-Math.min(...P.map(q=>q[k])))))));
+    const turn=(i,j,k)=>{const [a,b,c]=[i,j,k].map(n=>m.v[n]);return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);};
+    while(left.length>2){const n=left.length,i=left.findIndex((_,i)=>{const [a,b,c]=[left[(i+n-1)%n],left[i],left[(i+1)%n]];return turn(a,b,c)<0&&!left.some(p=>p!==a&&p!==b&&p!==c&&turn(a,b,p)<=0&&turn(b,c,p)<=0&&turn(c,a,p)<=0);});
+      if(i<0)throw Error("roof");m.tri(left[(i+n-1)%n],left[i],left[(i+1)%n]);left.splice(i,1);}
+  };
+  m.glow=.8;for(const {height,wall,outline} of PLAN.BUILDINGS)house(outline,height,wall);
+  for(const [u,v,r] of PLAN.TANKS.places){m.at(...table(u,v));m.cyl(0,0,0,PLAN.TANKS.height,r,r,sw(0),14);}
+  for(const [x,y,rot,length,depth,h] of HANGARS){m.at(x,y,rot);const X=length/2,Z=h*1.4,n=Math.max(1,Math.round(length/40));
+    m.quad([length,0,0],[0,0,0],[0,0,h],[length,0,h],"hangarDoor",n,1);m.quad([length,0,h],[0,0,h],[X,0,Z],[X,0,Z],"hangarWall");m.quad([0,0,0],[0,depth,0],[0,depth,h],[0,0,h],"hangarWall",2,1);m.quad([length,depth,0],[length,0,0],[length,0,h],[length,depth,h],"hangarWall",2,1);
+    m.quad([0,depth,0],[length,depth,0],[length,depth,h],[0,depth,h],"hangarWall");m.quad([0,depth,h],[length,depth,h],[X,depth,Z],[X,depth,Z],"hangarWall");m.quad([X,0,Z],[0,0,h],[0,depth,h],[X,depth,Z],"hangarWall",1,2);m.quad([length,0,h],[X,0,Z],[X,depth,Z],[length,depth,h],"hangarWall",1,2);}
+  m.at(0,0);m.glow=.3;
+  for(const {line,height} of PLAN.FENCES)for(let i=1;i<line.length;i++){let [p,q]=[line[i-1],line[i]].map(p=>table(...p));const l=Math.hypot(q[0]-p[0],q[1]-p[1]),x=(p[0]+q[0])/2,y=(p[1]+q[1])/2;
+    if(!inAirport(x-(q[1]-p[1])/l,y+(q[0]-p[0])/l))[p,q]=[q,p]; // it shows its side towards the airport
+    for(let k=0,n=Math.ceil(l/40);k<n;k++){const [a,b]=[k/n,(k+1)/n].map(t=>[lerp(p[0],q[0],t),lerp(p[1],q[1],t)]);m.quad([...a,0],[...b,0],[...b,height],[...a,height],"fence",1,1,[0,0,Math.min(1,l/n/24),1]);}}
+  {const {from,to,width,height}=PLAN.ARRESTER,[a,b]=table(from,-width/2);m.at(a,b);m.box(0,to-from,0,width,0,height,{all:sw(13)},[0,0,0],30,1);}
+  // The first houses of the town behind the fence beside W, 示意: whoever taxis there sees them from 70 m.
+  {const r=rng(77),line=PLAN.FENCES.find(f=>f.id==="south-west").line.filter(([u,v])=>u>=-60&&v>140&&u<1100);
+    for(let i=1,x=6;i<line.length;i++){const [p,q]=[table(...line[i-1]),table(...line[i])],l=Math.hypot(q[0]-p[0],q[1]-p[1]);
+      for(;;){const w=11+6*r(),d=10+3*r(),h=13+4*(r()*3|0);if(x+w>l)break;const rot=Math.atan2(q[1]-p[1],q[0]-p[0]),k=(r()*2|0)/2;m.at(lerp(p[0],q[0],x/l),lerp(p[1],q[1],x/l),rot);const y=15+2*r(),uv=[k,0,k+.5,Math.min(1,h/17)];m.glow=.6+.4*r();
+        if([[0,y-4],[w,y-4],[0,y+d],[w,y+d]].every(([s,t])=>{const [a,b]=m.pt([s,t,0]);return forCity(a,b,9);})){m.quad([w,y,0],[0,y,0],[0,y,h],[w,y,h],"flats",1,1,uv);m.quad([0,y,0],[0,y+d,0],[0,y+d,h],[0,y,h],"flats",1,1,uv);m.quad([w,y+d,0],[w,y,0],[w,y,h],[w,y+d,h],"flats",1,1,uv);m.quad([0,y+d,h],[w,y+d,h],[w,y,h],[0,y,h],"roof");}
+        x+=w+(r()<.2?7:.4);}
+      x=Math.max(4,x-l);}}
   // --- floodlight masts
   for(const [a,b,h] of MASTS){const n=near;n.group=3;n.glow=3;n.at(a,b,0);n.cyl(0,0,0,h,.34,.16,sw(13),8,true,6);n.box(-1.9,1.9,-.35,.35,h-.4,h,{all:sw(2)});n.box(-1.9,1.9,-1.0,-.35,h-.5,h+.25,{side2:"lampHead",all:sw(2)},[0,0,0],1,1,true);n.box(-.7,.7,-.7,.7,0,1,{all:sw(5)});}
   // --- control tower on the north side of the runway, where the chart draws it; how it looks and how high it is, is 示意
   m=near;m.group=3;m.glow=1;
-  m.at(...TOWER);m.box(-15,15,-10,10,0,9,{all:"cargoWall",top:"roof"},[0,0,0],8,1);m.cyl(0,0,9,42,4.2,3.6,"towerShaft",16,false,6);m.cyl(0,0,42,44.5,3.6,7.2,sw(11),16,false);m.cyl(0,0,44.5,46,7.2,7.2,sw(0),16,true);m.cyl(0,0,46,50.2,6.0,7.0,"towerCab",16,false);m.cyl(0,0,50.2,51.2,7.6,7.4,sw(0),16,true);m.cyl(0,0,51.2,60,.18,.08,sw(9),6,true);m.cyl(2.5,1,51.2,54,.9,.9,sw(15),10,true);m.box(-.4,.4,-.4,.4,60,60.7,{all:"redLight"});
-  // --- far objects (only in the panorama): hangars and sheds east of the terminal, boundary wall, vehicles
+  m.at(...TOWER);m.cyl(0,0,8,42,4.2,3.6,"towerShaft",16,false,6);m.cyl(0,0,42,44.5,3.6,7.2,sw(11),16,false);m.cyl(0,0,44.5,46,7.2,7.2,sw(0),16,true);m.cyl(0,0,46,50.2,6.0,7.0,"towerCab",16,false);m.cyl(0,0,50.2,51.2,7.6,7.4,sw(0),16,true);m.cyl(0,0,51.2,60,.18,.08,sw(9),6,true);m.cyl(2.5,1,51.2,54,.9,.9,sw(15),10,true);m.box(-.4,.4,-.4,.4,60,60.7,{all:"redLight"});
+  // --- far objects (only in the picture of the horizon): vehicles between the hangars
   m=far;m.group=5;
-  for(const [x,y,rot,length,depth,h] of HANGARS){m.at(x,y,rot);m.glow=.8;m.box(0,length,0,depth,0,h,{side2:"hangarDoor",all:"hangarWall"},[0,0,0],12,3);const X=length/2,Z=h*1.4;
-    m.quad([X,0,Z],[0,0,h],[0,depth,h],[X,depth,Z],"hangarWall",4,6);m.quad([length,0,h],[X,0,Z],[X,depth,Z],[length,depth,h],"hangarWall",4,6);m.quad([length,0,h],[0,0,h],[X,0,Z],[X,0,Z],"hangarWall");}
-  m.at(...table(1467,620),-.06);m.glow=1;m.box(-22,22,-13,13,0,9.5,{side2:"cargoWall",all:"hangarWall",top:"roof"},[0,0,0],14,2);
-  for(let x=-420;x<150;x+=3){m.at(x,198+SOUTH);m.quad([3,0,0],[0,0,0],[0,0,2.5],[3,0,2.5],sw(12));} // boundary wall
   for(let k=0;k<6;k++){m.at(...table(1690+k*16,508-k*4+(k%2)*5),.3*k);gse(m)[["bus","fuel","stairs","belt","pushback","fuel"][k]]();}
   // --- aircraft
   const plane=(mesh,s,fin,lod,stretch=0)=>{const A=air[lod],base=mesh.pv.length;const ch=Math.cos(s.h),sh=Math.sin(s.h);
@@ -807,9 +874,9 @@ export function buildAirport(near,far,air){
 /** Trees and shrubs on the airport boundary, traced into the panorama. */
 function boundaryTrees(s){
   const r=rng(909);
-  for(let a=-520;a<900;a+=6.2){if(a>160&&a<310)continue;const b=211+SOUTH+r()*6;if(r()<.88)tree(s,r,a+r()*3,b,0,3.6+r()*(vnoise(a*.02,3,151)>.55?6.5:2.6),9);}
-  for(let a=-900;a<1500;a+=13)if(r()<.8)tree(s,r,a+r()*8,-505+r()*8,0,6+r()*5,6);
-  for(let a=70;a<150;a+=9)if(r()<.7)tree(s,r,a,192+SOUTH+r()*2,0,4+r()*2.4,8);
+  // Behind the fence in the north, and around the forecourt.
+  const row=(line,step,out,high)=>{for(let i=1,x=0;i<line.length;i++){const [p,q]=[table(...line[i-1]),table(...line[i])],l=Math.hypot(q[0]-p[0],q[1]-p[1]);for(;x<l;x+=step){const a=lerp(p[0],q[0],x/l)+(q[1]-p[1])/l*out,b=lerp(p[1],q[1],x/l)-(q[0]-p[0])/l*out;if(r()<.8&&!inAirport(a,b)===out>0)tree(s,r,a+r()*4,b,0,high+r()*5,6);}x-=l;}};
+  for(const id of ["north","east"])row(PLAN.FENCES.find(f=>f.id===id).line.filter(([,v])=>v<=0),13,8,6);row(PLAN.FORECOURT.island,16,-4,4);
   for(let k=0;k<90;k++){const b=-470+r()*620,a=1520+r()*90;tree(s,r,a,b,0,7+r()*6,5);}
 }
 
@@ -842,7 +909,7 @@ const LAMPS=[];
   for(const [a,b,h] of MASTS)for(const s of [-1,1])add(a+s*1.4,b-1.2,h-.4,1150,[1,.90,.74],.75);
   for(const S of SECTIONS)for(let i=0;i<S.bays;i++){const x=(i+.5)*S.length/S.bays,at=y=>[S.a+Math.cos(S.rot)*x+Math.sin(S.rot)*y,S.b+Math.sin(S.rot)*x-Math.cos(S.rot)*y];add(...at(1.4),8,26,[1,.80,.52],1);add(...at(1.1),4.1,14,[1,.86,.62],0);}
   for(const [x,y,rot,length,,h] of HANGARS)add(x+Math.cos(rot)*length/2,y+Math.sin(rot)*length/2-2,h*.75,240,[1,.86,.62],1);add(...table(1467,604),8.5,60,[1,.82,.56],1);
-  for(const x of [-250,-180,-110,-40,20,90,150,210])add(x,203+SOUTH,9,90,[1,.58,.22],0);}
+  for(const u of [1180,1230,1280,1330,1380])for(const v of [700,798])add(...table(u,v),9,90,[1,.58,.22],0);} // along the loop road
 function lampLight(px,py,pz,nx,ny,nz,out,shadow=true){
   out[0]=out[1]=out[2]=0;const e=.03;
   for(const L0 of LAMPS){const dx=L0.p[0]-px,dy=L0.p[1]-py,dz=L0.p[2]-pz,d2=dx*dx+dy*dy+dz*dz;if(d2>90000)continue;const d=Math.sqrt(d2),f=(nx*dx+ny*dy+nz*dz)/d;if(f<=0)continue;
@@ -1143,7 +1210,7 @@ if(!isMainThread){
     const w=1024,h=1280,small=await sharp(Buffer.from(PATLAS.night.data),{raw:{width:PLANE.w,height:PLANE.h,channels:4}}).resize(w,h).raw().toBuffer();await emit("aircraft-night",small,w,h,{q:120});
   }
   if(want("mesh")){
-    const movers=new Mesh(),mg=gse(movers),starts=[];for(const [name,build] of [["pickup",()=>mg.pickup()],["bus",()=>mg.bus()],["train",()=>{mg.tug();for(let i=0;i<3;i++){movers.at(-3.9-i*3.9,0);mg.dolly(i!==1);}}],["fuel",()=>mg.fuel()]]){movers.at(0,0);const t=movers.i.length;build();starts.push({name,start:t,count:movers.i.length-t});}
+    const {mesh:movers,parts:starts}=buildMovers();
     movers.pv=[];movers.pi=[];movers.pg=[];const mv=meshArrays(movers).airport;
     const chunks=[],json={version:1,attribution:"Elevation: USGS/NASA SRTM and USGS GMTED2010, NOAA ETOPO1 (public domain) via Tilezen Terrain Tiles. Aircraft: FlightGear A320-family contributors, GPL-2.0.",buffers:{},meshes:{}};let off=0;
     const push=(name,arr)=>{const pad=(4-off%4)%4;if(pad){chunks.push(Buffer.alloc(pad));off+=pad;}const b=Buffer.from(arr.buffer,arr.byteOffset,arr.byteLength);json.buffers[name]={offset:off,length:arr.length,type:arr.constructor.name};chunks.push(b);off+=b.length;};

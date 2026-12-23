@@ -2,9 +2,11 @@
 // The layout that scripts/build-terrain.mjs bakes, against the way our aircraft takes. Needs no built pictures.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {APRON_ROADS, GATES, GROUND_AROUND, MASTS, Mesh, OWN, PARKED, REMOTE, atlasSvg, buildAirport, g, groundAt, groundPoint, wallAt} from "../scripts/build-terrain.mjs";
-import {BRIDGES, BRIDGE_STANDS, OBSTACLES, OUR_STAND, POINTS, STANDS, TAXIWAY_WIDTH, TERMINAL, terminalFront} from "../src/airport-logic.mjs";
+import {GATES, GROUND_AROUND, MASTS, Mesh, OWN, PARKED, REMOTE, atlasSvg, buildAirport, g, groundAt, groundPoint, wallAt} from "../scripts/build-terrain.mjs";
+import {BRIDGES, BRIDGE_STANDS, OBSTACLES, OUR_STAND, POINTS, ROADS, STANDS, TAXIWAY_WIDTH, TERMINAL, terminalFront} from "../src/airport-logic.mjs";
 import {NOSE_OVERHANG, OUTER_WHEEL, OUTLINE, SPAN, WHEELBASE, noseWheelOf, parkedAt, pointOf} from "../src/aircraft-size-logic.mjs";
+import {ROADS_BESIDE} from "../scripts/airport-plan.mjs";
+import {facesOf, solids} from "./solid-kit.mjs";
 import {PANO, groundRings, panoU} from "../src/environment-logic.mjs";
 import {buildRoute, poseAt} from "../src/tow-route-logic.mjs";
 
@@ -31,8 +33,8 @@ function room(outline, [x, y]) {
   return inside ? 0 : least;
 }
 
-test("the airport stays as small as the one it replaces, and in three draws", () => {
-  assert.ok(near.i.length / 3 <= 18588 && near.v.length <= 31841, `${near.i.length / 3} triangles, ${near.v.length} vertices`);
+test("the airport has no more triangles than the first one, hardly more corners, and three draws", () => {
+  assert.ok(near.i.length / 3 <= 18588 && near.v.length <= 34000, `${near.i.length / 3} triangles, ${near.v.length} vertices`);
   assert.deepEqual([...new Set(near.groups)].sort(), [1, 2, 3]);
 });
 test("nothing baked stands within 7 m of our aircraft on the whole way to the runway", () => {
@@ -177,12 +179,23 @@ test("stand 9 is free, and so is the way of an aircraft that is pushed back from
   const box = [[nose, -4], [nose, 24], [nose + 14, 24], [nose + 14, -4]].map(([ahead, right]) => pointOf(stand, ahead, right));
   for (const p of [...others, ...bridges]) assert.ok(room(box, p) > 1, `${p} where the tractor waits`);
 });
-test("the roads before the terminal are free, up to the 3.1 m that vehicles there may be high", () => {
-  const points = [...corners(near, () => true), ...corners(far, () => true)].filter(p => p[2] > .2 && p[2] < 3.1);
-  for (const line of APRON_ROADS) {
-    const road = line.map(([a, b]) => [a + U, b + V]);
-    for (const p of points) assert.ok(toLine(p, road) > 4.5, `${p} on a road`);
-    for (const [id, stand] of Object.entries(BRIDGE_STANDS)) for (const p of outlineAt(parkedAt(stand))) assert.ok(toLine(p, road) > 4.05 + 2, `stand ${id}`);
+test("no road is blocked, up to the 3.1 m that vehicles before the terminal may be high", () => {
+  // Whole faces, not corners: a wall across a road has no corner on it. The roads that nobody uses count too, for the fence.
+  const standing = solids([near, far].flatMap(mesh => [...facesOf(mesh, U, V), ...facesOf(mesh, U, V, mesh.pv, mesh.pi)]), .2, 3.1);
+  for (const {id, width, line} of [...Object.values(ROADS), ...ROADS_BESIDE]) for (let i = 1; i < line.length; i++) {
+    const {metres, at} = standing([line[i - 1], line[i]], width / 2 + 2);
+    assert.ok(metres > width / 2 + .5, `${at} stands on the road ${id}, ${metres.toFixed(1)} m from its middle`);
+  }
+  for (const {id, width, line} of Object.values(ROADS)) {
+    for (const [a, b] of MASTS) assert.ok(toLine([a + U, b + V], line) > width / 2 + 1.5, `a mast at ${a + U}, ${b + V} beside the road ${id}`);
+    for (const stand of [...Object.values(BRIDGE_STANDS), ...Object.values(STANDS)]) for (const p of outlineAt(parkedAt(stand))) assert.ok(toLine(p, line) > width / 2 + 1, `stand ${stand.id}, road ${id}`);
+  }
+});
+test("a push-back from stand 88 crosses no road", () => {
+  const route = buildRoute(), pose = {};
+  for (let s = 0; s <= route.pushEnd; s += 2) {
+    const outline = outlineAt(poseAt(route, s, pose));
+    for (const {id, width, line} of Object.values(ROADS)) for (const p of outline) assert.ok(toLine(p, line) > width / 2 + 3, `${s} m, road ${id}`);
   }
 });
 test("concrete reaches from W to the wall of the terminal", () => {
@@ -241,7 +254,7 @@ const CHART_BRIDGES = {                    // middle of the wide end at the wall
 const CHART_TERMINAL = {                   // corners: front west, front east, and the back where it is measured
   "terminal 2 west": [[1025, 604.9], null, null, [1029.8, 676.2]],
   "terminal 2": [[1068.6, 591.4], [1149.1, 585.8], [1153.1, 667.9], null],
-  "terminal 1": [[1147.9, 588.6], [1370.3, 575.1], null, [1153.1, 667.9]],
+  "terminal 1": [[1147.9, 588.6], [1370.3, 575.1], [1375.8, 662.6], null],   // the back of its westernmost part lies 7 m before this line
   "terminal 1 east": [[1370.3, 575.1], [1495.5, 567.9], [1496.7, 598.1], null],
   "terminal 1 end": [null, [1516.1, 566.8], [1516.5, 574.4], null]
 };
@@ -280,13 +293,13 @@ test("every bridge has its place and its arms from the chart, in the table and i
 });
 test("terminal, hangars and control tower stand where the chart draws them", () => {
   assert.deepEqual(TERMINAL.map(row => row.id), Object.keys(CHART_TERMINAL));
-  const ground = mesh => corners(mesh, () => true).filter(p => p[2] < .1), foot = ground(near), shed = ground(far);
+  const foot = corners(near, () => true).filter(p => p[2] < .1);
   TERMINAL.forEach(({id}, k) => CHART_TERMINAL[id].forEach((p, c) => {
     if (!p) return;
     assert.ok(apart(buildings[k][c], onChart(p)) < 3, `corner ${c} of ${id}: ${buildings[k][c]}`);
     assert.ok(nearest(foot, onChart(p)) < 3, `corner ${c} of ${id} in the mesh`);
   }));
-  CHART_HANGARS.forEach((hangar, k) => hangar.forEach((p, c) => assert.ok(nearest(shed, onChart(p)) < 3, `corner ${c} of hangar ${k}`)));
+  CHART_HANGARS.forEach((hangar, k) => hangar.forEach((p, c) => assert.ok(nearest(foot, onChart(p)) < 3, `corner ${c} of hangar ${k}`)));
   const high = corners(near, () => true).filter(p => p[2] > 40), tower = onChart([1220.9, -233.9]);
   assert.ok(high.length > 100);
   for (const p of high) assert.ok(apart(p, tower) < 8, `${p} is not the tower`);
@@ -323,20 +336,20 @@ test("each bridge shows the number of its own stand", () => {
     }
   }
 });
-test("yellow lines lead into stands 4 to 11, white edges run along the roads before the terminal", () => {
+test("yellow lines lead into stands 4 to 11, white edges run along the roads", () => {
   for (const [id, stand] of Object.entries(BRIDGE_STANDS)) {
     let yellow = 0, all = 0;
     for (let back = 2; back < GATES[id].lead - 8; back += .5) { all++; if (isYellow(colourAt(...pointOf(parkedAt(stand), EYE_AHEAD - back)))) yellow++; }
     assert.ok(all > 30 && yellow > .75 * all, `stand ${id}: ${yellow} of ${all}`);
   }
-  for (const line of APRON_ROADS) for (let i = 1; i < line.length; i++) {
+  for (const {width, line} of [ROADS.nose, ROADS.inner, ROADS.outer]) for (let i = 1; i < line.length; i++) {
     const [[a, b], [c, d]] = [line[i - 1], line[i]], length = Math.hypot(c - a, d - b), x = (c - a) / length, y = (d - b) / length;
     if (length < 30) continue;
     for (const side of [-1, 1]) {
       let edge = 0, beside = 0, all = 0;
       for (let s = 8; s < length - 8; s += .5) {
-        const at = across => light(colourAt(a + x * s - y * across * side + U, b + y * s + x * across * side + V));
-        all++; edge += at(4.05); beside += at(3.4);
+        const at = across => light(colourAt(a + x * s - y * across * side, b + y * s + x * across * side));
+        all++; edge += at(width / 2 - .1); beside += at(width / 2 - .7);
       }
       assert.ok(edge > 1.4 * beside, `side ${side} of part ${i}: ${edge / all} beside ${beside / all}`);
     }
@@ -347,7 +360,8 @@ test("one bay of the front stays free up to the road, for a door for vehicles", 
   for (const [u, v] of points) assert.ok(u < 1414.2 || u > 1424.8 || v < 555 || v > terminalFront(u) - .1, `${u}, ${v} before the door`);
   for (const [a, b] of MASTS) if (b + V > 480) {
     assert.ok(a + U < 1412 || a + U > 1427, "a mast before the door");
-    assert.ok(terminalFront(a + U) - b - V < 5, "a mast between the wall and the road, not beyond the road");
+    const at = [a + U, b + V], {width, line} = ROADS.inner;
+    assert.ok(at[1] < terminalFront(at[0]) && at[1] > line.find(p => p[0] >= at[0])[1] && toLine(at, line) > width / 2 + 1.5, "a mast between the wall and the road, not beyond the road");
   }
 });
 
@@ -359,14 +373,16 @@ test("the ground picture has pavement under every wheel on the whole way, and gr
     for (const wheel of [[WHEELBASE, 0], [0, OUTER_WHEEL], [0, -OUTER_WHEEL]]) {
       const [u, v] = pointOf(pose, ...wheel), c = colourAt(u, v);
       assert.ok(!isGrass(c), `grass at way ${s} m`);
-      if (Math.hypot(u - around.u, v - around.v) < 120 && Math.abs(v - 217) > 6) concrete.push(light(c));   // the road crosses at v 217
+      if (Math.hypot(u - around.u, v - around.v) < 120) concrete.push(light(c));
     }
   }
   concrete.sort((a, b) => a - b);
   assert.ok(concrete[concrete.length >> 1] > .17 && concrete[concrete.length >> 3] > .1, "concrete around the stand, not asphalt");
-  let grass = 0;
-  for (let u = 700; u < 1100; u += 10) for (let v = 60; v < 340; v += 10) if (isGrass(colourAt(u, v))) grass++;
-  assert.ok(grass > .8 * 40 * 28, `only ${grass} of ${40 * 28}`);
+  let grass = 0, all = 0;
+  // Between the runway and apron 2, between the runway and W, and south of W before the fence.
+  for (const [u0, u1, v0, v1] of [[800, 1190, 50, 160], [330, 580, 45, 130], [560, 700, 400, 440]])
+    for (let u = u0; u < u1; u += 10) for (let v = v0; v < v1; v += 10) { all++; if (isGrass(colourAt(u, v))) grass++; }
+  assert.ok(grass > .85 * all, `only ${grass} of ${all}`);
 });
 test("a yellow line leads the nose wheel to the runway", () => {
   const route = buildRoute(), pose = {};let yellow = 0, all = 0;
