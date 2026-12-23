@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Who flies the take-off demonstration: from what the instruments show, how far to move thrust, pitch, brakes, gear and
-// flaps, and what the pilots say. Pure rules. It is no autopilot and imitates none; the page must call it 自動示範.
+// flaps, and what the pilots say. Pure rules. The page may call it a simulated autopilot (示範程式模擬自動駕駛), never a certified
+// automatic flight system: it works on the forces of our own model, not on the laws of the real one.
 import {FOOT, GRAVITY, KNOT, indicated} from "./air-logic.mjs";
 import {balance, flightPath, highestIncidence} from "./flight-logic.mjs";
 import {thrustShare} from "./engine-power-logic.mjs";
@@ -42,7 +43,7 @@ export const TAKEOFF_PHASES = Object.freeze(["roll", "rotate", "climb", "acceler
 /** The controls in the cockpit that the demonstration keeps in its own hands until the aircraft stands or the picture does. */
 export const HELD_CONTROLS = Object.freeze(["ParkBrk", "SpdBrk", "FlapsLever"]);
 
-/** The controls for this moment: {thrust share, pitchRate, brakes, spoilers, gearDown, flapLever}. `body` as in flight-logic.mjs. */
+/** The controls for this moment: {thrust share, pitchRate, brakes, spoilers: asked for, gearDown, flapLever}. `body` as in flight-logic.mjs. */
 export function fly(m, body, n1) {
   const plan = m.plan, speed = indicated(m.airspeed, body.air) / KNOT;
   const controls = {thrust: 0, pitchRate: 0, brakes: 0, spoilers: false, gearDown: true, flapLever: plan.flaps};

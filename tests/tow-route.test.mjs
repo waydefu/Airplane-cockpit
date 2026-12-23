@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The way behind the tractor: wheels on the pavement, wings clear of everything, turns that the aircraft can make.
+// The way from the stand to the runway: wheels on the pavement, wings clear of everything, turns that the aircraft can make.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {HOLDING_POSITION,OBSTACLES,OUR_STAND,POINTS,RUNWAY,STANDS,TAXIWAY_WIDTH} from "../src/airport-logic.mjs";
 import {MAX_STEERING,MAX_TAKEOFF_MASS,NOSE_OVERHANG,OUTER_WHEEL,OUTLINE,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
-import {SHEAR_PIN,TOW_SPEEDS,buildRoute,drawbarPull,poseAt,speedLimits} from "../src/tow-route-logic.mjs";
+import {SHEAR_PIN,TAXI_SPEEDS,TOW_SPEEDS,buildRoute,drawbarPull,largestTurn,ourRoute,poseAt,reachIn,speedLimits} from "../src/tow-route-logic.mjs";
 
 const route=buildRoute(),limits=speedLimits(route),DEGREE=Math.PI/180;
 const poses=Array.from({length:route.count},(_,i)=>({s:route.s[i],u:route.u[i],v:route.v[i],heading:route.heading[i],noseWheel:route.noseWheel[i]}));
@@ -86,13 +86,34 @@ test("the nose stops before the holding marking",()=>{
 test("the speeds allow every turn and every stop",()=>{
   for(let i=0;i<route.count;i++){
     const speed=limits[i],pushing=route.s[i]<=route.pushEnd;
-    assert.ok(speed>0&&speed<=(pushing?TOW_SPEEDS.push:TOW_SPEEDS.tow));
-    if(!pushing)assert.ok(speed*speed*Math.abs(Math.sin(route.noseWheel[i]))/WHEELBASE<=TOW_SPEEDS.sideways+1e-9);
-    if(i)assert.ok((limits[i-1]**2-speed**2)/2/(route.s[i]-route.s[i-1])<=TOW_SPEEDS.brake+1e-9);
+    assert.ok(speed>0&&speed<=(pushing?TOW_SPEEDS.push:TAXI_SPEEDS.straight));
+    const curve=Math.abs(Math.sin(route.noseWheel[i]))/WHEELBASE;
+    if(!pushing)assert.ok(speed*speed*curve<=TAXI_SPEEDS.sideways+1e-9&&(curve<=.004||speed<=TAXI_SPEEDS.turn));
+    if(i)assert.ok((limits[i-1]**2-speed**2)/2/(route.s[i]-route.s[i-1])<=(route.s[i-1]<route.pushEnd?TOW_SPEEDS:TAXI_SPEEDS).brake+1e-9);
   }
   // The heaviest aircraft on a towbar with both engines at idle.
   for(const engines of [0,1,2])for(const backwards of [true,false]){
     const pull=drawbarPull(MAX_TAKEOFF_MASS,engines,backwards);
     assert.ok(pull>0&&pull<SHEAR_PIN,"pull "+pull);
   }
+});
+test("the length of each part, its angles and its ends are those of the plan",()=>{
+  const near=(a,b,by)=>assert.ok(Math.abs(a-b)<=by,a+" instead of "+b),most=list=>Math.max(...list.map(p=>Math.abs(p.noseWheel)))/DEGREE;
+  near(route.pushEnd,128.6,.1);near(route.hold-route.pushEnd,1512,1);near(route.end-route.hold,432,1);
+  assert.ok(most(pushed)<=25.15&&most(towed)<=24.15);
+  const [push,hold,end]=[route.pushEnd,route.hold,route.end].map(s=>poseAt(route,s,{}));
+  near(push.u,1455,.1);near(push.v,184.5,.1);near(hold.u,266.3,.6);near(hold.v,134.6,.6);near(end.u,117.4,.1);assert.ok(Math.abs(end.v)<.01);
+  near((end.heading-push.heading)/DEGREE,180.4,.5);
+  assert.equal(ourRoute(),ourRoute());assert.deepEqual(ourRoute().route,route);
+});
+test("looking ahead finds the largest angle and stops at the goal",()=>{
+  const brute=(from,to)=>Math.max(...poses.filter(p=>p.s>=from-.5&&p.s<=to).map(p=>Math.abs(p.noseWheel)));
+  for(let s=0;s<route.end-60;s+=13){
+    const found=largestTurn(route,s,s+40);assert.ok(Math.abs(found-brute(s,s+40))<1e-9||found>=brute(s+.5,s+40),"at "+s);
+    // Stepped in fine steps of time instead of rows.
+    let at=s,v=2;for(let t=0;t<4;t+=.005){v=Math.min(limits[Math.min(route.count-1,poses.findIndex(p=>p.s>at))],v+TAXI_SPEEDS.accelerate*.005);at+=v*.005;}
+    const reached=reachIn(route,limits,s,2,route.end,4);
+    if(s>route.pushEnd&&limits[poses.findIndex(p=>p.s>s)]>2)assert.ok(Math.abs(reached-at)<.6,"at "+s+": "+reached+" and "+at);
+  }
+  assert.equal(reachIn(route,limits,route.hold-3,8,route.hold,4),route.hold);
 });
