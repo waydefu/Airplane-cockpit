@@ -245,6 +245,7 @@
 ### 手指按在哪裡，就由誰動
 
 - 從控制器開始的手指只動那個控制器，頁面不捲動（`styles.css` 對 `.control button` 設 `touch-action: none`）；從旁邊開始才捲動。告示燈按鍵不能滑，所以從它開始也可以捲動。
+- 滑動時由 `panel-slide.mjs` 對 `touchmove` 呼叫 `preventDefault()`。少了它，瀏覽器會在放開後滑行，緊接著的那一下點擊就不見了。
 - 橫向滑桿（時間、音量）只聽左右方向：上下滑過它會捲動頁面，數值不變，也不會先跳一下再跳回來。點一下會直接設到那裡。
 - `.deck` 設 `touch-action: pan-x pan-y`，兩指不會放大整個網頁。入口與說明頁不在其中，仍可放大閱讀。
 
@@ -289,6 +290,8 @@
 5. `audio.mjs` 只負責播放，通常不必改。先跑 `node --test tests/*.test.mjs`，再跑 `node tests/browser-sound.mjs`：它用瀏覽器算出最大聲時有沒有破音，以及準備聲音要花多久。
 
 **改回某一種聲音**：每一筆都有 `now` 與 `before`。把它的代號加進同一檔的 `PUT_BACK`，執行 `bash scripts/build-audio.sh`，錄音也會照以前的方式剪。
+
+**聲音跟著網頁走**：網頁隱藏時 `audio.mjs` 會停住整個聲音環境，回來時依當下的狀態重新套用；塔台示範則直接停止。接著上次時，`sounds.mjs` 用讀回的狀態開始播放。繪圖環境遺失只重建 3D 畫面，聲音環境不重建，位置回到座艙內。`browser-sound.mjs` 的最後一段檢查這三種情形。
 
 **限幅**：從 −2 dBFS 開始作用，也就是語音檔的最高點，所以單獨一段語音不會被壓小；再高的部分由後面的圓滑上限接住。瀏覽器的壓縮器會自己加上增益（−2 dB 時約 1.1 dB），`makeUp()` 算出這個值再扣掉，所以平常的聲音不會變大。
 
@@ -400,6 +403,7 @@ SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
 SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四周不誤觸、太擠先拉近、操作列、靜止時不重畫
+node tests/browser-sound.mjs                                            # 音量、破音、準備時間；接著上次、隱藏網頁與顯示卡重設之後的聲音
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 ```
 
