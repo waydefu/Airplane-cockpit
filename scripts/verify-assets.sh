@@ -23,6 +23,9 @@ check ../ground/ground.glb 3f1656fdf487120f51b3cb11998cb7c30f59f456
 check ../ground/ground.json f2bace1151624607d58fa3760beb8ce090a607a6
 check ../ground/NOTICE.txt 1a99b84de93d48da2a16563834b35632028ad0f1
 check ../rcss/apron.ktx2 ad4ba064c85ee6c0c34d444e4c85fa164b54e259
+# The ground around Songshan, from public data by scripts/build-land.mjs; index.json holds the checksum of every other file.
+check ../../scenery/taiwan/index.json b4142c4abaae29a7c70cd17be36601782eacd39c
+check ../../scenery/taiwan/NOTICE.txt da8349a115bc580e5dfb2a9785f047d526a6b2cb
 # The derived model must name the audited source it was made from and describe the model next to it.
 node --input-type=module -e '
 import fs from "node:fs";
@@ -33,6 +36,8 @@ const meta=JSON.parse(fs.readFileSync(dir+"cockpit.opt.json","utf8")),fail=m=>{c
 if(meta.sourceSha256!==sha("cockpit.glb"))fail("cockpit.opt.json names another source model");
 if(meta.sha256!==sha("cockpit.opt.glb")||meta.bytes!==fs.statSync(dir+"cockpit.opt.glb").size)fail("cockpit.opt.json describes another model");
 for(const f of ["cockpit.surface.json","surface-detail.json"])if(JSON.parse(fs.readFileSync(dir+f,"utf8")).modelHash!==meta.sha256)fail(f+" was made for another model, run its script again");
+const land="public/scenery/taiwan/",list=JSON.parse(fs.readFileSync(land+"index.json","utf8")).packs;
+for(const p of list)if(createHash("sha256").update(fs.readFileSync(land+p.file)).digest("hex")!==p.sha256)fail("scenery file "+p.file);
 // A control may be registered before the model is rebuilt with it as a moving part, but the mark must not go stale.
 for(const {id,awaitsModel=false} of CONTROLS)if(awaitsModel===!!(meta.axes[id]&&meta.parts.some(p=>p.control===id)))fail(awaitsModel?"control "+id+" is in the model, remove awaitsModel":"control "+id+" is missing, run scripts/optimize-assets.mjs again");
 '

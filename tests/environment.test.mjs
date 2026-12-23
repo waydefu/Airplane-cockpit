@@ -87,10 +87,21 @@ test("built assets match their manifest and stay inside the budget",()=>{
   const m=JSON.parse(fs.readFileSync(new URL("manifest.json",root)));assert.equal(m.draft,false);let total=0;
   for(const [name,size] of Object.entries(m.files)){assert.equal(fs.statSync(new URL(name,root)).size,size,name);total+=size;}
   assert.deepEqual(m.sha256,Object.fromEntries(Object.keys(m.files).map(name=>[name,createHash("sha256").update(fs.readFileSync(new URL(name,root))).digest("hex")])),"the page refuses files that differ from these hashes");
-  assert.ok(total<=10*1024*1024,"download "+total);const outside=m.textures.apron.gpuBytes; // loaded with the first outside view only
-  assert.ok(m.textureBytes-outside<=45*1024*1024,"textures "+m.textureBytes);assert.ok(outside<=6*1024*1024);
+  // The pictures of the horizon are only fetched when the real ground cannot be had, and then take the place of the city.
+  const instead=Object.keys(m.textures).filter(name=>name.startsWith("pano-")),sum=of=>instead.reduce((s,name)=>s+of(m.textures[name]),0);assert.equal(instead.length,3);
+  assert.ok(total-sum(t=>t.bytes)<=9.5*1024*1024,"download "+total);const outside=m.textures.apron.gpuBytes; // loaded with the first outside view only
+  assert.ok(m.textureBytes-outside-sum(t=>t.gpuBytes)<=45*1024*1024,"textures "+m.textureBytes);assert.ok(outside<=6*1024*1024);
   for(const [name,t] of Object.entries(m.textures)){assert.ok(m.files[name+".ktx2"],name);assert.ok(t.width<=8192&&t.height<=8192&&t.width%4===0&&t.height%4===0);}
   assert.equal(m.stand.trueHeadingDeg,L.STAND.trueHeadingDeg);assert.deepEqual(m.stand.runwayCentre,{...L.STAND.runwayCentre},"rebuild assets after moving the stand");
   assert.ok(fs.existsSync(new URL("NOTICE.txt",root)));
   assert.ok(m.elevationSources.every(s=>/^(srtm|gmted|etopo1)\//.test(s)),"only public domain elevation sources");
+});
+test("the pictures come out the same no matter which worker makes which part",()=>{
+  // With one row of random numbers for each worker, a second build gave other files than the first.
+  const text=fs.readFileSync(new URL("../scripts/build-terrain.mjs",import.meta.url),"utf8"),line=start=>text.split("\n").find(l=>l.startsWith(start));
+  const make=new Function([line("function rng("),line("let chance="),line("const R01="),line("const seedFor="),"return {R01,seedFor};"].join("\n")),row=(w,job,from)=>{w.seedFor(job,from);return [w.R01(),w.R01(),w.R01()];};
+  const one=make(),two=make();row(two,"pano",0);row(two,"city",64);
+  assert.deepEqual(row(one,"city",128),row(two,"city",128));
+  assert.equal(new Set([["city",0],["city",64],["city",128],["pano",0],["pano",64]].map(([job,from])=>row(one,job,from).join())).size,5);
+  assert.match(text,/parentPort\.on\("message",\(\{job,args,a,b\}\)=>\{seedFor\(job,a\);JOBS\[job\]\(args,a,b\);/);assert.doesNotMatch(text,/Math\.random/);
 });

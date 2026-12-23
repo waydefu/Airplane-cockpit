@@ -1,0 +1,50 @@
+臺北松山周圍的地面：來源、授權與限制
+Ground around Taipei Songshan: sources, licences and limits
+
+These files are written by scripts/build-land.mjs, this one included, from public data. They are for illustration only:
+not a survey, not an aeronautical chart, not for navigation or training credit.
+
+1. 高程 Heights
+   內政部 2026 年版全臺灣 20 公尺網格數值地形模型 DTM
+   https://data.gov.tw/dataset/178729
+   授權／Licence: 政府資料開放授權條款－第1版（Open Government Data License, version 1.0）
+   內政部，2026，2026年版全臺灣20公尺網格數值地形模型DTM資料。此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
+   範圍／Area: 臺北市、新北市、基隆市，含同一圖幅內的鄰縣市邊緣
+   使用的檔案／Files used: 421 幅，內容 SHA-256 ec36538f59b020c7c34168ab2821aacaeccdc3812786289106b1a0192b1e5c4d, 分幅_基隆市20MDEM(2026), 分幅_新北市20MDEM(2026), 分幅_臺北市20MDEM(2026)
+   變更／Changes: 與其他高程資料在邊緣平順相接；重新投影、取樣到各級網格；清除海面、壓低平地河面並使水面平整、壓平機場、除去最細的起伏、量化與壓縮
+
+1a. 高程，上列資料沒有涵蓋的地方 Heights where the data above end
+   SRTM 1 Arc-Second，空缺處為 GMTED2010 與 ETOPO1，經 Terrain Tiles（AWS Open Data）
+   https://registry.opendata.aws/terrain-tiles/
+   授權／Licence: 公有領域（美國政府資料）
+   SRTM (NASA/NGA/USGS) and GMTED2010 terrain data courtesy of the U.S. Geological Survey. ETOPO1: U.S. National Oceanic and Atmospheric Administration (NOAA), https://doi.org/10.7289/V5C8276M. Terrain Tiles by Mapzen/Tilezen, hosted on AWS Open Data.
+   範圍／Area: 上列以外的範圍，在邊緣約 400 公尺內平順相接
+   使用的檔案／Files used: etopo1/ETOPO1_Bed_g.tif, gmted/10N090E_20101117_gmted_mea075.tif, gmted/10N120E_20101117_gmted_mea075.tif, srtm/N23E119.tif, srtm/N23E120.tif, srtm/N23E121.tif, srtm/N24E120.tif, srtm/N24E121.tif, srtm/N24E122.tif, srtm/N24E123.tif, srtm/N25E119.tif, srtm/N25E121.tif, srtm/N25E122.tif, srtm/N25E123.tif, srtm/N26E119.tif, srtm/N26E120.tif
+   變更／Changes: 重新投影、取樣到各級網格；清除海面、除去孤立的錯誤尖峰與坑洞、壓低市區屋頂高度與平地河面並使水面平整、壓平機場、除去最細的起伏、量化與壓縮
+
+2. 土地類別、海岸與河道 Land classes, coast and rivers
+   ESA WorldCover 10 m 2021 v200
+   https://esa-worldcover.org/en/data-access
+   授權／Licence: CC BY 4.0
+   © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. https://doi.org/10.5281/zenodo.7254221
+   變更／Changes: 重新投影、合併類別、分出海與內陸水面、降低解析度
+
+3. 地表顏色 Colours of the ground
+   ESA WorldCover Sentinel-2 RGBNIR 年度合成圖 2020、2021
+   https://esa-worldcover.org/en/data-access
+   授權／Licence: CC BY 4.0
+   © ESA WorldCover project 2020, 2021 / Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium. https://doi.org/10.5281/zenodo.5571936 https://doi.org/10.5281/zenodo.7254221
+   變更／Changes: 兩年中取較清澈者合併、填滿水面、調整明暗、降低解析度與壓縮
+
+4. 機場 Airport
+   Threshold positions and elevations: Taiwan eAIP, RCSS AD 2.12, https://ais.caa.gov.tw/eaip/ (facts only). The outline of
+   the level area around the runway is our own choice, and so is the straight slope between the two thresholds.
+
+5. 不是真實的部分 Not real
+   Where the heights are SRTM, roofs, trees and radar noise are taken off the plain by rule, not by
+   survey. The finest roughness of all heights is smoothed. Rivers and lakes are made level, and two reservoirs, whose
+   water is uneven in the sources, got one level each (scripts/land/taiwan.json). Places that cannot be seen between
+   the airport and 3000 ft after take-off are kept only roughly. No OpenStreetMap or Google data were used.
+
+The scripts and this selection of data: GPL-2.0-only, licence text in public/assets/a320/LICENSE.txt. The data above keep
+the terms named there, which allow this use with attribution.

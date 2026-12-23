@@ -73,7 +73,7 @@
     <div id="loadStatus" data-phase="idle" class="loading" role="status">
       <strong id="loadTitle">準備中</strong><div class="bar" aria-hidden="true"><i id="loadBar"></i></div><p id="loadMessage"></p>
       <p class="numbers" aria-live="off"><span id="loadNumbers"></span><b id="loadLeft"></b></p>
-      <p class="ahead">全部約 20 MB。網路慢時，座艙先用較小的圖片打開，清晰的圖片和機場隨後補上。</p>
+      <p class="ahead">全部約 23 MB。網路慢時，座艙先用較小的圖片打開，清晰的圖片和機場隨後補上。</p>
       <button id="systemsButton" class="quiet" type="button">先用系統面板</button>
       <button id="retryButton" class="solid" type="button" hidden>重新載入 3D 駕駛艙</button>
     </div>
@@ -112,7 +112,7 @@
         <div class="choices" role="group" aria-label="時段"><button type="button" data-time="6">清晨</button><button type="button" data-time="12">正午</button><button type="button" data-time="18.6">黃昏</button><button type="button" data-time="21">夜間</button><button type="button" data-time="now">現在</button></div>
         <h3>天氣</h3>
         <div class="choices" role="group" aria-label="天氣"><button type="button" data-weather="clear">晴朗</button><button type="button" data-weather="cloudy">多雲</button><button type="button" data-weather="rain">下雨</button><button type="button" data-weather="fog">起霧</button></div>
-        <p class="hint">山形取自真實高度資料；機場與市區建築是示意，並非實景測繪。</p>
+        <p class="hint">山形、河流與海岸取自公開的高度與衛星資料；機場與市區建築是示意，並非實景測繪。</p>
       </div>
 
       <div class="page" data-page="radio" hidden>
@@ -168,7 +168,7 @@
     </div>
     <div class="gate-foot">
       <button id="enterButton" class="solid" type="button">進入駕駛艙</button>
-      <p>首次需下載約 <b id="downloadSize">20</b> MB，建議使用 Wi-Fi。進入後會播放聲音。第一次看機外再下載約 <b id="outsideSize">5</b> MB。</p>
+      <p>首次需下載約 <b id="downloadSize">23</b> MB，建議使用 Wi-Fi。進入後會播放聲音。第一次看機外再下載約 <b id="outsideSize">5</b> MB。</p>
     </div>
   </section>
 
@@ -177,9 +177,10 @@
       <h1 id="aboutTitle">授權與來源</h1>
       <p>駕駛艙與機外模型、材質與音效來自 <a href="https://github.com/legoboyvdlp/A320-family" target="_blank" rel="noopener noreferrer">FlightGear A320-family</a>，採 GPL-2.0 授權；轉換版本來自 <a href="https://github.com/radebit/flight-simulator" target="_blank" rel="noopener noreferrer">radebit/flight-simulator</a> 標示為 GPL-2.0 的資產。本站再經合併與壓縮，修改紀錄與原始資料可在下方取得。</p>
       <p>機外塗裝、地勤人員與車輛由本專案自行製作，不代表任何航空公司。引擎錄音取自 CFM56，不是 neo 的 LEAP-1A。</p>
-      <p>介面字型 B612 採 SIL OFL 1.1。地形、語音等其他素材的來源與授權見授權審查文件。</p>
+      <p>窗外地面：臺北市、新北市、基隆市的高度為內政部，2026，2026年版全臺灣20公尺網格數值地形模型DTM資料，此開放資料依<a href="https://data.gov.tw/license" target="_blank" rel="noopener noreferrer">政府資料開放授權條款</a>（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之；其餘地區的高度為 SRTM（NASA／NGA／USGS），空缺處用 GMTED2010（USGS）與 ETOPO1（NOAA），經 Terrain Tiles 取得；兩者均經修改。顏色與土地類別為 © ESA WorldCover project 2020、2021，含 Copernicus Sentinel 資料，CC BY 4.0，經修改。</p>
+      <p>介面字型 B612 採 SIL OFL 1.1。語音等其他素材的來源與授權見授權審查文件。</p>
       <p>本專案並非 Airbus、FlightGear 或 FlyByWire 官方產品，也不是經認證的飛行訓練設備。</p>
-      <div class="list"><a href="./docs/LICENSE-REVIEW.zh-TW.md" target="_blank" rel="noopener noreferrer">授權審查文件</a><a href="./LICENSE" target="_blank" rel="noopener noreferrer">GPL-2.0 授權全文</a><a href="./public/assets/a320/NOTICE.txt" target="_blank" rel="noopener noreferrer">駕駛艙模型署名與修改紀錄</a><a href="./public/assets/aircraft/NOTICE.txt" target="_blank" rel="noopener noreferrer">機外模型署名與修改紀錄</a><a href="./public/audio/chatter/NOTICE.txt" target="_blank" rel="noopener noreferrer">真實通話的出處與語音署名</a><a href="./public/assets/a320/flightgear-source.tar.gz">下載對應原始資料</a><a href="https://github.com/waydefu/Airplane-cockpit" target="_blank" rel="noopener noreferrer">專案原始碼</a></div>
+      <div class="list"><a href="./docs/LICENSE-REVIEW.zh-TW.md" target="_blank" rel="noopener noreferrer">授權審查文件</a><a href="./LICENSE" target="_blank" rel="noopener noreferrer">GPL-2.0 授權全文</a><a href="./public/assets/a320/NOTICE.txt" target="_blank" rel="noopener noreferrer">駕駛艙模型署名與修改紀錄</a><a href="./public/assets/aircraft/NOTICE.txt" target="_blank" rel="noopener noreferrer">機外模型署名與修改紀錄</a><a href="./public/scenery/taiwan/NOTICE.txt" target="_blank" rel="noopener noreferrer">地面資料署名與修改紀錄</a><a href="./public/audio/chatter/NOTICE.txt" target="_blank" rel="noopener noreferrer">真實通話的出處與語音署名</a><a href="./public/assets/a320/flightgear-source.tar.gz">下載對應原始資料</a><a href="https://github.com/waydefu/Airplane-cockpit" target="_blank" rel="noopener noreferrer">專案原始碼</a></div>
     </div>
     <div class="gate-foot"><button id="closeAbout" class="solid" type="button">返回駕駛艙</button></div>
   </section>

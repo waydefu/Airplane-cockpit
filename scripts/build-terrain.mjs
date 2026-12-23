@@ -12,6 +12,9 @@
  * painted out. Everything else (buildings, airport layout, vehicles, trees, clouds, textures) is generated
  * below and is illustrative: it is not a survey of the airport or of the city.
  *
+ * The city around the field (--only city) is drawn in front of the real ground of scripts/build-land.mjs. The pictures with
+ * hills (pano) are only shown when that ground cannot be loaded.
+ *
  * Method: a small CPU ray tracer (BVH over triangles, boxes and foliage ellipsoids, plus a height field)
  * bakes everything that is expensive at run time. Each surface stores how much direct sun it receives at
  * three sun positions (R,G,B) and its sky visibility (A), so one shader relights it at any hour.
@@ -743,7 +746,10 @@ function shadeHit(px,py,pz){
   texel(A.night,u,v,tx4);const k=s.seed[i];o.er=s2l[tx4[0]]*k;o.eg=s2l[tx4[1]]*k;o.eb=s2l[tx4[2]]*k;
 }
 const blocked=(ox,oy,oz,dx,dy,dz,far,own=true)=>trace(SN,ox,oy,oz,dx,dy,dz,far,true)||own&&trace(SO,ox,oy,oz,dx,dy,dz,far,true)||trace(SF,ox,oy,oz,dx,dy,dz,far,true);
-const R01=rng(4242);
+let chance=rng(4242);
+const R01=()=>chance();
+/** Every piece of work starts its own row of numbers: which worker gets it, and how many there are, must not change a picture. */
+const seedFor=(job,from)=>{let n=4242+from*7919;for(const c of job)n=Math.imul(n^c.charCodeAt(0),16777619);chance=rng(n);};
 /** Sun keys, sky visibility with one-bounce fill, for a point with normal n. */
 function lightAt(px,py,pz,nx,ny,nz,sun,sky,far,out,own=true){
   const e=.02+Math.hypot(px,py)*1.5e-4;px+=nx*e;py+=ny*e;pz+=nz*e;
@@ -801,8 +807,8 @@ const JOBS={
       lightAt(x+nx*e,y+ny*e,z+nz*e,nx,ny,nz,sun,sky,60,L4);lampLight(x+nx*e,y+ny*e,z+nz*e,nx,ny,nz,N3);
       for(let c=0;c<4;c++)day[i*4+c]=Math.round(clamp(L4[c])*255);const hl=.05*L4[3];for(let c=0;c<3;c++)night[i*4+c]=Math.round(255*Math.sqrt(clamp((N3[c]+hl*WHITEISH[c])/1.6)));night[i*4+3]=Math.round(clamp(v[k+8]/4)*255);}
   },
-  /** Everything from 185 m to the horizon, as seen from the stand. */
-  pano({W,H,color,light,glowOut,nx:SX,ny:SY},x0,x1){
+  /** Everything from 185 m to the horizon, as seen from the stand. objects: only what stands on the ground, without the ground and the hills themselves. */
+  pano({W,H,color,light,glowOut,nx:SX,ny:SY,objects=false},x0,x1){
     const {elMin,elMax,ground}=L.PANO,D=[];for(let d=ground;d<69000;d*=1.0032)D.push(d);const maxEl=new Float32Array(D.length),near=.5;
     const acc=new Float64Array(H*13),tl=[0,0,0,0];
     for(let x=x0;x<x1;x++){acc.fill(0);
@@ -814,7 +820,7 @@ const JOBS={
           const limit=Math.min(dist/ce,16000,dz<0?EYE/-dz:1e9);let ok=false,hx=0,hy=0,hz=0,dd=0;
           if(trace(SF,0,0,EYE,dx,dy,dz,limit,false)&&hit.t>near){dd=hit.t;hx=dx*dd;hy=dy*dd;hz=EYE+dz*dd;const nx=hit.nx,ny=hit.ny,nz=hit.nz;shadeHit(hx,hy,hz);const er=o.er,eg=o.eg,eb=o.eb;
             const city=dd>900;lightFar(hx,hy,hz,nx,ny,nz,city?1:2,city?3:5,L4);if(dd<620){lampLight(hx,hy,hz,nx,ny,nz,N3,dd<420);o.er=er+o.r*N3[0]*.8;o.eg=eg+o.g*N3[1]*.8;o.eb=eb+o.b*N3[2]*.8;}ok=true;}
-          else if(ter>=0){dd=dist;hx=dd*ca;hy=dd*sa;shadeTerrain(hx,hy,dd,L4,tl);ok=true;}
+          else if(ter>=0&&!objects){dd=dist;hx=dd*ca;hy=dd*sa;shadeTerrain(hx,hy,dd,L4,tl);ok=true;}
           if(!ok)continue;const q=y*13;acc[q]+=1;acc[q+1]+=o.r;acc[q+2]+=o.g;acc[q+3]+=o.b;for(let c=0;c<4;c++)acc[q+4+c]+=L4[c];acc[q+8]+=o.er;acc[q+9]+=o.eg;acc[q+10]+=o.eb;acc[q+11]+=Math.log2(Math.max(dd,100)/100);
         }}
       const n=SX*SY;for(let y=0;y<H;y++){const q=y*13,k=(y*W+x)*4,c=acc[q];color[k+3]=Math.round(255*c/n);if(!c)continue;
@@ -1003,7 +1009,7 @@ function addMesh(scene,v,tris,mat){for(let t=0;t<tris.length;t+=3){const [a,b,c]
 
 if(!isMainThread){
   ({SN,SF,SO,ATLAS,PATLAS,T1,T2,LT1,LT2,ringR,sectorA}=workerData.ctx);
-  parentPort.on("message",({job,args,a,b})=>{JOBS[job](args,a,b);parentPort.postMessage(1);});
+  parentPort.on("message",({job,args,a,b})=>{seedFor(job,a);JOBS[job](args,a,b);parentPort.postMessage(1);});
 }else if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const opt=n=>{const i=process.argv.indexOf("--"+n);return i<0?null:process.argv[i+1]||true;};
   const draft=process.argv.includes("--draft"),only=opt("only")?.split(","),want=n=>!only||only.includes(n);
@@ -1045,6 +1051,13 @@ if(!isMainThread){
     const W=8192/S,H=384/S,color=RAW(W*H*4),light=RAW(W*H*4),glowOut=RAW(W*H*4);await run("pano",{W,H,color,light,glowOut,nx:draft?1:4,ny:draft?2:4},W,32);
     dilate(light,W,H,color,24);dilate(glowOut,W,H,color,1);dilate(color,W,H,color,3);
     await emit("pano-color",color,W,H,{q:235,alpha:true});await emit("pano-light",light,W,H,{srgb:false,uastc:true,rdo:1.6,alpha:true});await emit("pano-night",glowOut,W,H,{q:200,alpha:true});
+  }
+  // The same view with nothing but buildings, trees and aircraft: it stands in front of the real ground (src/land.mjs), which
+  // has no buildings of its own yet. Smaller files than the whole panorama: no hills, and light in the coarser format.
+  if(want("city")){
+    const W=8192/S,H=384/S,color=RAW(W*H*4),light=RAW(W*H*4),glowOut=RAW(W*H*4);await run("pano",{W,H,color,light,glowOut,nx:draft?1:4,ny:draft?2:4,objects:true},W,32);
+    dilate(light,W,H,color,3);dilate(glowOut,W,H,color,1);dilate(color,W,H,color,3);
+    await emit("city-color",color,W,H,{q:200,alpha:true});await emit("city-light",light,W,H,{srgb:false,q:150,alpha:true});await emit("city-night",glowOut,W,H,{q:170,alpha:true});
   }
   if(want("ground")){const W=8192/S,H=1024/S,d=RAW(W*H*4);await run("groundColor",{W,H,out:d},H,4);await emit("ground-color",d,W,H,{q:215,alpha:true});}
   if(want("groundlight")){const W=4096/S,H=512/S,d=RAW(W*H*4),e=RAW(W*H);await run("groundLight",{W,H,out:d,sun:draft?1:4,sky:draft?8:20},H,2);await emit("ground-light",d,W,H,{srgb:false,uastc:true,rdo:1.4,alpha:true});

@@ -95,3 +95,21 @@ jobs:
         env:
           SMOKE_LAYOUT: ${{ matrix.layout }}
         run: node tests/${{ matrix.test }}.mjs
+  # The real ground: its files, the way up to 3000 ft without holes, a lost graphics context, and the fallback.
+  ground:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser automation
+        run: npm install --no-save --no-package-lock playwright@1.57.0
+      - name: Start static file server
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/a320-http.log 2>&1 &
+          sleep 2
+          curl --fail http://127.0.0.1:8000/index.html >/dev/null
+      - name: Fetch and draw the ground
+        run: node tests/browser-land.mjs

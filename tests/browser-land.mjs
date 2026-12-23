@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Fetches the real ground in a browser: worker, transcoder, upload to the graphics card, and what happens when a file fails.
+// Then draws it on the way from the stand to 3000 ft while its files arrive late, and counts the points without ground: the
+// sea lies below all land and would hide a missing tile, so it is left out there.
+//   SMOKE_CHANNEL=chromium SMOKE_URL=http://127.0.0.1:8000/ node tests/browser-land.mjs
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+const url=process.env.SMOKE_URL||"http://127.0.0.1:8000/";
+const errors=[];
+/** A page with the scenery alone, without the cockpit. Everything that nothing covers is pure magenta. */
+const setUp=async()=>{
+  const load=name=>import(new URL("src/"+name,document.baseURI)),THREE=await import("three"),L=await load("environment-logic.mjs");
+  const {createEnvironment}=await load("environment.mjs"),{createTextures}=await load("textures.mjs"),{createProgress}=await load("progress-logic.mjs");
+  const canvas=document.createElement("canvas"),renderer=new THREE.WebGLRenderer({canvas});renderer.autoClear=false;renderer.setPixelRatio(1);renderer.setSize(320,200);renderer.setClearColor(0xff00ff);
+  const camera=new THREE.PerspectiveCamera(50,1.6,1,60000),progress=createProgress(),env=createEnvironment({renderer,tier:"low",textures:createTextures({renderer,workers:1}),progress});
+  /** metres along runway 10 from its threshold and above the apron; down: degrees */
+  const look=(along,height,bearing,down)=>{
+    const [e,n]=L.runwayToEnu(along-1302.5-L.STAND.along,-L.STAND.right);camera.position.set(...L.enuToWorld(e,n,height));
+    const d=L.directionFromBearing(bearing,-down),{x,y,z}=camera.position;camera.lookAt(x+d[0],y+d[1],z+d[2]);camera.updateMatrixWorld();
+  };
+  const step=dt=>{const need=env.update(dt,camera);renderer.clear();renderer.render(env.scene,camera);return need;};
+  const holes=()=>{
+    const gl=renderer.getContext(),all=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,all);
+    let count=0;for(let k=0;k<all.length;k+=4)if(all[k]===255&&!all[k+1]&&all[k+2]===255)count++;return count;
+  };
+  /** Points of the picture without ground, for views that show land only: nothing else is drawn meanwhile. */
+  const bare=()=>{
+    const others=env.scene.children.filter(o=>o.material&&!o.name.startsWith("env:land"));for(const o of others)o.material.visible=false;
+    renderer.clear();renderer.render(env.scene,camera);const count=holes();for(const o of others)o.material.visible=true;return count;
+  };
+  const until=async(test,what,ms=60000)=>{const end=performance.now()+ms;while(!test()){if(performance.now()>end)throw Error("waited too long for "+what);step(.05);await new Promise(r=>setTimeout(r,20));}};
+  Object.assign(globalThis,{T:{THREE,env,camera,look,step,holes,bare,until,progress,renderer}});void env.load(new AbortController().signal);
+};
+async function drawing(){
+  const page=await browser.newPage();page.on("pageerror",e=>errors.push(e.message));
+  page.on("console",m=>{if(/THREE\.WebGLProgram|GL_INVALID/.test(m.text()))errors.push(m.text().slice(0,300));});
+  let list=true,asked=0,late=0;
+  await page.route("**/taiwan/index.json",route=>list?route.fulfill({status:404,body:""}):route.continue());
+  await page.route("**/*.land",async route=>{asked++;if(late++%3)await new Promise(r=>setTimeout(r,900));await route.continue();});
+  await page.goto(url,{waitUntil:"domcontentloaded"});await page.evaluate(setUp);
+  // Without the list of the ground the pictures of the horizon step in; it is said, and can be tried again.
+  const without=await page.evaluate(async()=>{
+    T.look(1362,8,60,0);await T.until(()=>T.progress.get("horizon")?.state==="failed"&&T.env.scene.getObjectByName("env:panorama-left"),"the pictures of the horizon");
+    return {state:T.env.ground.state,reason:T.progress.get("horizon").reason,city:T.env.scene.getObjectByName("env:city-left")?.visible};
+  });
+  console.log(without);assert.equal(without.state,"failed");assert.match(without.reason,/404/);assert.notEqual(without.city,true,"the city is drawn twice");
+  list=false;
+  const flight=await page.evaluate(async()=>{
+    T.progress.get("horizon").retry();await T.until(()=>T.env.ground.tiles>0,"the first ground");
+    const names=()=>T.env.scene.children.filter(o=>o.visible).map(o=>o.name),result={bare:[],triangles:0,tiles:0,early:T.env.ground.wanted,memory:0,both:names().some(n=>/panorama/.test(n)),looks:0};
+    // 90 m/s in steps of a tenth of a second, faster than the files arrive, turning the head all the time.
+    for(let i=0;i<=1200;i++){
+      const k=i/1200;T.look(1362+9*i,12+900*k,92+i*3.7,40);T.env.update(.1,T.camera);
+      if(i%3===0){
+        const {tiles,triangles,memory}=T.env.ground,n=T.bare();result.memory=Math.max(result.memory,memory);result.looks++;result.triangles=Math.max(result.triangles,triangles);result.tiles=Math.max(result.tiles,tiles);if(n)result.bare.push([i,n]);
+      }
+      if(i%2===0)await new Promise(r=>setTimeout(r,4));
+    }
+    await T.until(()=>T.env.ground.state==="ready","all ground");result.panorama=!!T.env.scene.getObjectByName("env:panorama-left");
+    // Would the test notice? One tile less, and no tile at all.
+    const land=T.env.scene.children.filter(o=>/env:land/.test(o.name)&&o.visible),near=land.sort((a,b)=>b.geometry.index.count-a.geometry.index.count)[0].geometry;
+    T.step(0);const tile=near.getAttribute("aTile"),x=tile.getX(0);tile.setX(0,1e6);tile.clearUpdateRanges();tile.needsUpdate=true;result.oneLess=T.bare();tile.setX(0,x);tile.needsUpdate=true;
+    result.again=T.bare();for(const o of land)o.material.visible=false;result.without=T.bare();for(const o of land)o.material.visible=true;
+    return {...result,ground:T.env.ground,rest:T.holes()};
+  });
+  console.log(flight);assert.ok(flight.without>60000&&flight.oneLess>200,"the test does not see holes");assert.equal(flight.again,0);assert.deepEqual(flight.bare,[],"holes in the ground");
+  assert.ok(flight.early>0,"everything was there before the flight began");assert.equal(flight.both,false,"pictures of the horizon in front of the real hills");assert.equal(flight.panorama,false);
+  assert.ok(flight.triangles<=50000,String(flight.triangles));assert.equal(flight.ground.problem,null);assert.ok(flight.ground.held<=flight.ground.layers);
+  assert.ok(flight.ground.bytes<22.5e6&&flight.ground.memory<10.5e6,"memory: "+flight.ground.bytes+" and "+flight.ground.memory);
+  // Another picture quality keeps the ground, and a jump of the camera brings the ground of the new place while the eye stands still.
+  const change=await page.evaluate(async()=>{
+    const result={bare:[],shown:[]},{chooseTiles,createCatalogue}=await import(new URL("src/land-tiles-logic.mjs",document.baseURI)),{LAND_TIERS,LAYERS}=await import(new URL("src/land-mesh-logic.mjs",document.baseURI));
+    const {placeStand}=await import(new URL("src/stand-logic.mjs",document.baseURI)),index=await (await fetch(new URL("public/scenery/taiwan/index.json",document.baseURI))).json(),catalogue=createCatalogue(index),spot=placeStand(index);
+    for(const tier of ["medium","high","low"]){
+      T.env.setTier(tier);
+      for(let i=0;i<400;i++){T.env.update(1/60,T.camera);const n=T.bare();if(n||!T.env.ground.tiles)result.bare.push([tier,i,n]);if(i>3&&T.env.ground.settled)break;await new Promise(r=>setTimeout(r,4));}
+    }
+    // There and back as well: then the graphics card is full of the ground of the other place.
+    for(const [along,height] of [[1362,9],[13000,914],[1362,9],[13000,914],[6500,300]]){
+      T.look(along,height,92,30);T.env.update(.05,T.camera);const settled=T.env.ground.settled;await T.until(()=>T.env.ground.settled,"the ground after a jump");
+      const {x,y,z}=T.camera.position,eye={x:spot.x+x*spot.east[0]+z*spot.east[1],y:spot.y+x*spot.east[1]-z*spot.east[0],height:y+spot.height};
+      result.shown.push([settled,T.env.ground.shown,chooseTiles(catalogue,{eye,ready:()=>true,factor:LAND_TIERS.low.split,limit:LAYERS}).draw.length]);
+    }
+    return {...result,ground:T.env.ground};
+  });
+  console.log(change);assert.deepEqual(change.bare,[],"the ground vanished with another picture quality");
+  for(const [settled,shown,due] of change.shown){assert.equal(settled,false,"done before it looked");assert.ok(Math.abs(shown-due)<=6,`${shown} tiles in the picture instead of ${due}`);}
+  // The graphics context is lost and comes back: the ground as well, from memory.
+  const before=asked,again=await page.evaluate(async()=>{
+    const gl=T.renderer.getContext(),early=gl.getError(),look=()=>{T.step(0);T.bare();const a=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    T.look(6500,150,20,8);await T.until(()=>T.env.ground.settled,"the ground near the hills");const picture=look();
+    const lost=T.renderer.getContext().getExtension("WEBGL_lose_context");lost.loseContext();await new Promise(r=>setTimeout(r,300));lost.restoreContext();
+    await new Promise(r=>setTimeout(r,300));await T.until(()=>T.env.ground.settled,"the ground after a lost context");T.step(0);
+    const holes=T.holes(),now=look();let other=0;for(let i=0;i<now.length;i+=4)if(Math.abs(now[i+1]-picture[i+1])>12)other++;
+    return {holes,held:T.env.ground.held,early,error:gl.getError(),other:other/now.length*4};
+  });
+  console.log(again);assert.equal(again.holes,0);assert.ok(again.held>20);assert.deepEqual([again.early,again.error],[0,0]);assert.ok(again.other<.03,"another picture after a lost context: "+again.other);assert.equal(asked,before,"fetched again");
+  await page.evaluate(()=>T.env.dispose());await page.close();
+}
+/** The coarsest file comes last and another one fails: the hills are drawn, not the pictures of them, and the failure is told. */
+async function lateHills(){
+  const page=await browser.newPage();page.on("pageerror",e=>errors.push(e.message));let broken=true;
+  await page.route("**/taiwan/base.*.land",async route=>{await new Promise(r=>setTimeout(r,3000));await route.continue();});
+  await page.route("**/taiwan/middle-1-9-3.*.land",route=>broken?route.fulfill({status:404,body:""}):route.continue());
+  await page.goto(url,{waitUntil:"domcontentloaded"});await page.evaluate(setUp);
+  const late=await page.evaluate(async()=>{
+    T.look(1362,8,60,0);let pictures=0;const has=()=>{if(T.env.scene.getObjectByName("env:panorama-left"))pictures++;return T.env.ground.state==="failed"&&T.env.ground.tiles>0;};
+    await T.until(has,"the failure");for(let i=0;i<60;i++){T.step(.05);has();await new Promise(r=>setTimeout(r,20));}
+    return {pictures,reason:T.progress.get("horizon").reason,ground:T.env.ground};
+  });
+  console.log(late);assert.equal(late.pictures,0,"the pictures of the horizon stand in front of the real hills");assert.match(late.reason,/404/);assert.equal(late.ground.lost,false);
+  broken=false;await page.evaluate(async()=>{T.progress.get("horizon").retry();await T.until(()=>T.env.ground.state==="ready","the missing file");T.env.dispose();});await page.close();
+}
+const browser=await chromium.launch({channel:process.env.SMOKE_CHANNEL??"chrome",headless:true,args:["--use-gl=angle","--use-angle=swiftshader","--enable-webgl"]});
+try{
+  const page=await browser.newPage();page.on("pageerror",e=>errors.push(e.message));
+  let broken=null,refused=0;
+  await page.route("**/*.land",async route=>{
+    if(!broken||!route.request().url().endsWith(broken))return route.continue();
+    refused++;await route.fulfill({status:404,body:""});
+  });
+  await page.goto(url,{waitUntil:"domcontentloaded"});
+  broken=await page.evaluate(async()=>{
+    const store=await import(new URL("src/land-store.mjs",document.baseURI)),tiles=await import(new URL("src/land-tiles-logic.mjs",document.baseURI));
+    const gl=document.createElement("canvas").getContext("webgl2"),format=store.chooseFormat(name=>!!gl.getExtension(name));
+    Object.assign(globalThis,{land:await store.openLand({format}),tiles,gl});return land.index.packs.at(-1).file;
+  });
+  const result=await page.evaluate(async()=>{
+    const all=[...land.catalogue.land.keys()],start=performance.now(),have=[];let most=0;
+    // Taken over one after the other, as the graphics card does it. Only few wait for that at the same time.
+    globalThis.collect=async keys=>{
+      const left=new Set(keys),got=[];land.want(keys);
+      for(;;){
+        most=Math.max(most,land.status.unpacked);let any=false;
+        for(const key of left){const t=land.tile(key);if(t){got.push(t);left.delete(key);land.release(key);any=true;}}
+        if(!any&&!land.status.busy)return got;
+        await new Promise(r=>setTimeout(r,20));
+      }
+    };
+    have.push(...await collect(all));
+    const {format}=land,texture=gl.createTexture(),levels=9;gl.bindTexture(gl.TEXTURE_2D_ARRAY,texture);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,levels,format.texture,256,256,8);
+    const sizes=new Set();
+    have.slice(0,8).forEach((t,layer)=>t.mips.forEach((data,mip)=>{const s=256>>mip;sizes.add(mip+":"+data.length);
+      if(format.id==="rgba")gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,mip,0,0,layer,s,s,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      else gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY,mip,0,0,layer,s,s,1,format.texture,data);}));
+    return {format:format.id,seconds:(performance.now()-start)/1000,all:all.length,have:have.length,most,memory:land.status.memory,sizes:[...sizes],error:gl.getError(),status:land.status};
+  });
+  console.log(result);
+  assert.equal(result.error,0,"the graphics card refused a picture");assert.ok(refused>0);
+  assert.match(result.status.problem,/404/);assert.ok(result.have<result.all&&result.have>result.all*.8,"the other files came");assert.ok(result.most<=100,result.most+" tiles unpacked at once");
+  broken=null;
+  const after=await page.evaluate(async()=>{
+    const all=[...land.catalogue.land.keys()],before=(await collect([all[0]]))[0];
+    land.retry();const have=await collect(all),again=(await collect([all[0]]))[0];
+    return {have:have.length,all:all.length,same:before.mesh.every((h,i)=>h===again.mesh[i])&&again.mips[0].length===before.mips[0].length,status:land.status};
+  });
+  console.log(after);
+  assert.equal(after.have,after.all);assert.equal(after.status.problem,null);assert.equal(after.status.received,after.status.total);assert.ok(after.same,"a released tile comes back from memory");
+  await page.close();await drawing();await lateHills();
+  assert.deepEqual(errors,[]);
+}finally{await browser.close();}
