@@ -11,7 +11,8 @@ import {engineRunning} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
 import {FLAP_DEGREES, SLAT_DEGREES, flapsInPlace, slatsInPlace} from "./flight-controls-logic.mjs";
 import {crewAtStand, requestService} from "./ground-logic.mjs";
-import {IR_NAV} from "./inertial-logic.mjs";
+import {IR_NAV, countdown, irAligning, irNavigates} from "./inertial-logic.mjs";
+import {inertialLeft} from "./inertial-cycle-logic.mjs";
 import {arrivedAt, beginTakeoff, haltTow, initialMotion, placeOnRunway, stopTakeoff, towTo, underTow} from "./motion-logic.mjs";
 import {TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
@@ -25,15 +26,20 @@ export const NOTES = Object.freeze({
   path: "航跡為示意，不是公布的離場程序。"
 });
 
-// What is needed: open(s) says whether it is missing; text and control (with its position) say what the user can do about it.
+// What is needed: open(s) says whether it is missing; text, which may be a function of the state, and control (with its
+// position) say what the user can do about it. Without a control there is only waiting.
 const need = (open, text, control, position) => Object.freeze({open, text, control, position});
 const cableAtNose = s => s.externalConnected || Boolean(s.ground.services.power);
 const NEEDS = {
   power: need(s => !hasAc(s) || s.externalPower && !s.apuAvailable && !engineRunning(s, 0) && !engineRunning(s, 1),
     "飛機還沒有自己的電力，請先啟動 APU", "APUMasterBtn"),
   external: need(s => s.externalPower, "還在使用外部電源，請關閉 EXT PWR", "ExtPwrBtn"),
-  // All three units have to be aligned before the aircraft moves. So far the state only knows their selectors.
-  irs: [1, 2, 3].map(n => need(s => s.ir[n - 1] !== IR_NAV, n + " 號慣性系統還沒有轉到 NAV", "IR" + n + "ModeKnb", IR_NAV)),
+  // All three units have to be aligned before the aircraft moves: movement would start the alignment again.
+  irs: [1, 2, 3].flatMap(n => [
+    need(s => s.ir[n - 1] !== IR_NAV, n + " 號慣性系統還沒有轉到 NAV", "IR" + n + "ModeKnb", IR_NAV),
+    need(s => s.ir[n - 1] === IR_NAV && !irNavigates(s, n - 1), 
+      s => n + " 號慣性系統" + (irAligning(s, n - 1) ? "校準中，還要 " + countdown(inertialLeft(s.inertial[n - 1])) : "沒有電源"))
+  ]),
   beacon: need(s => !s.beacon, "防撞燈還沒打開", "BeaconLtSwtch"),
   engines: [1, 0].map(i => need(s => !engineRunning(s, i), i + 1 + " 號引擎還沒有穩定運轉", i ? "Rcutoff" : "Lcutoff")),
   flaps: need(s => !TAKEOFF_FLAPS.includes(s.flapLever), "襟翼手柄不在起飛位置（1 到 3）", "FlapsLever", 1),
@@ -47,7 +53,8 @@ const NEEDS = {
 const TO_LEAVE = [NEEDS.power, NEEDS.external, ...NEEDS.irs, NEEDS.beacon];
 const TO_FLY = [...NEEDS.engines, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.doors, NEEDS.beacon];
 const CLEAR_STAND = [NEEDS.power, NEEDS.external, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.clearance];
-const missing = (s, list) => list.filter(item => item.open(s)).map(({text, control, position}) => ({text, control, position}));
+const missing = (s, list) => list.filter(item => item.open(s))
+  .map(({text, control, position}) => ({text: typeof text === "function" ? text(s) : text, control, position}));
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
 // The tractor drives up and is coupled; is uncoupled and drives off.

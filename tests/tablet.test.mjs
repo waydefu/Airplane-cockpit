@@ -2,7 +2,7 @@
 // The tablets: they run without the aircraft, tick only what is so, and any page can be missing.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {initialState,operate,operateTablet,requestService,selectPosition} from "../src/sim.mjs";
+import {advance,initialState,operate,operateTablet,requestService,selectPosition} from "../src/sim.mjs";
 import {controlById} from "../src/controls.mjs";
 import {views,writePose,POSE_SIZE} from "../src/views.mjs";
 import {NOTE,NOTE_ROOM,ROWS} from "../src/tablet-kit-logic.mjs";
@@ -57,17 +57,22 @@ test("the checklist ticks what is so, and takes a tick back",()=>{
   const s=awake();
   assert.deepEqual(ticks(s,0),{"電池 1、2":false,"備用儀表":false,"交流電":false,"慣性系統":false,"停留煞車":true});
   press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb");assert.equal(ticks(s,0)["慣性系統"],false,"selectors without power are not a working system");
-  press(s,"BatteryBtn1","BatteryBtn2","ExtPwrBtn");run(s,91);
+  press(s,"BatteryBtn1","BatteryBtn2","ExtPwrBtn");run(s,330);assert.equal(ticks(s,0)["慣性系統"],false,"still aligning");run(s,1);
   assert.deepEqual(Object.values(ticks(s,0)),[true,true,true,true,true]);
   press(s,"ExtPwrBtn","BatteryBtn2");
-  assert.deepEqual(ticks(s,0),{"電池 1、2":false,"備用儀表":true,"交流電":false,"慣性系統":false,"停留煞車":true});
+  assert.deepEqual(ticks(s,0),{"電池 1、2":false,"備用儀表":true,"交流電":false,"慣性系統":true,"停留煞車":true},"one battery keeps the units aligned");
+  press(s,"BatteryBtn1");assert.equal(ticks(s,0)["慣性系統"],false);press(s,"BatteryBtn1");assert.equal(ticks(s,0)["慣性系統"],false,"they begin again");
 });
 test("the inertial row counts NAV only and leads to the selector that is missing",()=>{
   const s=awake(),row=()=>show(s,"checklist",0).rows.find(r=>r.label==="慣性系統"),state=()=>[row().value,row().done,row().go.id];
   press(s,"BatteryBtn1","BatteryBtn2","ExtPwrBtn");assert.deepEqual(state(),["0／3 在 NAV",false,"IR1ModeKnb"]);
   selectPosition(s,"IR1ModeKnb",1);selectPosition(s,"IR2ModeKnb",2);selectPosition(s,"IR3ModeKnb",1);
   assert.deepEqual(state(),["2／3 在 NAV",false,"IR2ModeKnb"],"ATT gives no navigation");
-  selectPosition(s,"IR2ModeKnb",1);assert.deepEqual(state(),["3／3 在 NAV",true,"IR1ModeKnb"]);
+  selectPosition(s,"IR2ModeKnb",1);const texts=[];
+  for(let t=0;t<331;t+=.25){assert.deepEqual([row().done,row().go.id],[false,"IR1ModeKnb"]);if(texts.at(-1)!==row().value)texts.push(row().value);advance(s,.25);}
+  assert.deepEqual(texts,[...[6,5,4,3,2].map(n=>"校準中，約 "+n+" 分鐘"),...[60,50,40,30,20,10].map(n=>"校準中，約 "+n+" 秒")],"the tablet is painted eleven times, not 331");
+  assert.deepEqual(state(),["3／3 已校準",true,"IR1ModeKnb"]);
+  press(s,"BatteryBtn1","BatteryBtn2","ExtPwrBtn");assert.deepEqual(state(),["等待供電",false,"IR1ModeKnb"]);
 });
 test("nothing after the start is ticked before the engines run",()=>{
   const s=awake(onGroundPower());assert.ok(!Object.values(ticks(s,2)).some(Boolean));

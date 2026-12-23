@@ -8,7 +8,7 @@ import {serviceById} from "./ground-services.mjs";
 import {controlById} from "./controls.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {pumpsOff} from "./fuel-logic.mjs";
-import {IR_NAV} from "./inertial-logic.mjs";
+import {IR_NAV, countdown, irSecondsLeft} from "./inertial-logic.mjs";
 import {START_CHECKS, openStartCheck} from "./start-checks-logic.mjs";
 // Button texts come from the control registry.
 export {legend, stateText} from "./controls.mjs";
@@ -65,11 +65,11 @@ export const STEPS = Object.freeze([
     detour: s => !s.busTie ? {id: "BusTieBtn", text: "把 BUS TIE 恢復 AUTO，外部電源才送得進來", why: "它把各組電路接在一起。"}
       : !s.externalConnected && !s.ground.services.power ? {service: "power", text: "請地勤接上外部電源線", why: "電源線已經拔除，EXT PWR 沒有電可用。"} : null,
     wait: s => s.externalConnected || !s.ground.services.power ? "" : serviceStatus(s, "power").text},
-  {id: "IR1ModeKnb", position: IR_NAV, text: "把 1 號慣性系統轉到 NAV",
+  {id: "IR1ModeKnb", position: IR_NAV, text: "把 1 號慣性系統轉到 NAV，開始校準",
     short: "IR 1 → NAV", why: "機長的螢幕靠它顯示姿態與航向。", done: s => s.ir[0] === IR_NAV},
   {id: "IR2ModeKnb", position: IR_NAV, text: "把 2 號慣性系統轉到 NAV",
     short: "IR 2 → NAV", why: "副駕駛的螢幕用這一組。", done: s => s.ir[1] === IR_NAV},
-  {id: "IR3ModeKnb", position: IR_NAV, text: "把 3 號慣性系統轉到 NAV",
+  {id: "IR3ModeKnb", position: IR_NAV, text: "把 3 號慣性系統轉到 NAV，校準時先做別的",
     short: "IR 3 → NAV", why: "第三組是備援。", done: s => s.ir[2] === IR_NAV},
   {id: "APUMasterBtn", text: "打開 APU 主開關",
     short: "APU 主開關", why: "APU 是機尾的小渦輪，能供電也能供氣。", done: until(s => s.apuMaster)},
@@ -126,6 +126,11 @@ export function stepList(s) {
   return STEPS.map((step, i) => ({text: step.short, done: i < now, now: i === now}));
 }
 
+/** What goes on by itself when there is no step left, or "". */
+export function closingText(s) {
+  const left = irSecondsLeft(s);
+  return left ? "慣性系統還要校準 " + countdown(left) + "。" : "";
+}
 /** After dark, when the panel is drawn darker with its names lit. The same hours as isNight() of environment-logic.mjs. */
 export const isDark=hours=>hours<5.25||hours>=19;
 export function clockText(hours){

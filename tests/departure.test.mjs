@@ -43,12 +43,17 @@ test("what is missing is named with the control that helps",()=>{
   const ids=openNeeds(s).map(n=>n.control);
   assert.deepEqual(ids,["APUMasterBtn","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","BeaconLtSwtch"]);
   for(const {needs=[]} of STAGES)for(const {text,control,position} of needs){
-    assert.ok(text.length>5);
+    const words=typeof text==="function"?text(s):text;assert.equal(typeof words,"string");assert.ok(words.length>5);
     if(control)assert.ok(controlById(control),control);
     if(position!==undefined)assert.ok(controlById(control).positions[position],control+" "+position);
   }
   const attitude=readyToLeave().s;selectPosition(attitude,"IR2ModeKnb",2);
   assert.deepEqual(openNeeds(attitude).map(n=>n.control),["IR2ModeKnb"],"attitude alone does not lead to the runway");
+  // NAV alone is not enough either: it says how long the alignment still takes, and that nothing has to be pressed.
+  selectPosition(attitude,"IR2ModeKnb",1);wait({...flight,s:attitude},60);
+  assert.deepEqual(openNeeds(attitude),[{text:"2 號慣性系統校準中，還要 4:31",control:undefined,position:undefined}]);
+  assert.equal(startDeparture(attitude),"還不能後推與牽引：2 號慣性系統校準中，還要 4:31");
+  wait({...flight,s:attitude},270.75);assert.equal(openNeeds(attitude).length,1);wait({...flight,s:attitude},.25);assert.deepEqual(openNeeds(attitude),[]);
   const ready=readyToLeave().s;operate(ready,"ExtPwrBtn");
   assert.ok(ready.externalConnected?openNeeds(ready).some(n=>n.control==="ExtPwrBtn"):!openNeeds(ready).length);
 });
