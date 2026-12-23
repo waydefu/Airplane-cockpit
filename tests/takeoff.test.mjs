@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {KNOT,FOOT} from "../src/air-logic.mjs";
 import {DEPARTURE_OBSTACLES,RUNWAY} from "../src/airport-logic.mjs";
-import {newClock,passFrame,skip} from "../src/clock-logic.mjs";
+import {newClock,passFrame,setGoal,skip} from "../src/clock-logic.mjs";
 import {initialMotion,stopTakeoff} from "../src/motion-logic.mjs";
 import {advance,initialState,operate} from "../src/sim.mjs";
 import {CALLS} from "../src/takeoff-program-logic.mjs";
@@ -92,12 +92,12 @@ test("an engine that stops before V1 ends the roll, after V1 the other one carri
 });
 test("the same take-off is the same, at any speed of time, in any picture rate and after loading",()=>{
   const plain=x=>JSON.parse(JSON.stringify(x)),whole=rolling(70000);skip(whole.clock,100,stepsOf(whole));
-  for(const [factor,frame] of [[1,1/60],[4,1/30],[2,1/144]]){
-    const flight=rolling(70000),steps=stepsOf(flight);flight.clock.factor=factor;
+  for(const [factor,frame] of [[1,1/60],[4,1/30],[2,1/144],[16,1/60]]){
+    const flight=rolling(70000),steps=stepsOf(flight);setGoal(flight.clock,factor,true);
     while(flight.clock.ticks<5000)passFrame(flight.clock,frame,steps);
     // Saved in the middle of the roll and loaded into a fresh page.
     const loaded={...plain({s:flight.s,clock:flight.clock}),told:flight.told},rest=stepsOf(loaded);
-    loaded.clock.factor=1;loaded.clock.owed=0;
+    setGoal(loaded.clock,1,true);loaded.clock.owed=0;
     skip(loaded.clock,(whole.clock.ticks-loaded.clock.ticks)/100,rest);
     assert.equal(loaded.clock.ticks,whole.clock.ticks);
     assert.deepEqual(loaded.s,plain(whole.s),factor+" times");assert.deepEqual(loaded.told,whole.told);
