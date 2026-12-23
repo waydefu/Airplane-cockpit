@@ -11,7 +11,9 @@ import {adjustFcu, advance, initialState, needsTick, operate, operateDoor, opera
 import {nextStep} from "../src/guide.mjs";
 import {runningProcedures} from "../src/procedures-logic.mjs";
 import {KNOWN_PARTS, VERSION, isCold, isRecent, openSave, packSave, restoreState, whatText, whenText} from "../src/state-save-logic.mjs";
+import {startDeparture} from "../src/departure-logic.mjs";
 import {follow, withApuBleed} from "./aircraft-kit.mjs";
+import {moving, readyWithApu, wait} from "./motion-kit.mjs";
 
 const VIEWS = {inside: ["captain", "fcu"], outside: ["outWing"]}, AT = Date.UTC(2026, 11, 22, 8);
 const store = raw => JSON.parse(JSON.stringify(raw)); // what the browser's storage does to it
@@ -261,4 +263,20 @@ test("each visit of a service is one procedure from the call to the end, without
     assert.ok(first >= 0 && last > first && last < seen.length - 1, id);
     assert.ok(seen.slice(first, last + 1).every(Boolean), id + ": a wait would end too early");
   }
+});
+test("a departure is saved without loss at every moment and stands after the visit", () => {
+  const flight = readyWithApu(), {s} = flight, stages = new Set(); let most = 0;
+  assert.match(startDeparture(s), /./);
+  for (let t = 0; t < 1800 && s.departure.stage !== "over"; t += 5) {
+    wait(flight, 5); stages.add(s.departure.stage); most = Math.max(most, s.engines[0].n2);
+    const {state, dropped} = reopen(s);
+    assert.deepEqual(dropped, [], s.departure.stage);
+    assert.equal(state.motion.groundSpeed, 0); assert.equal(state.departure.held, s.departure.stage !== "parked");
+    assert.deepEqual(state.inertial, s.inertial); assert.deepEqual(state.apu, s.apu);
+    if (["lineUp", "takeoff", "over"].includes(s.departure.stage)) assert.ok(state.engines.every(({phase}) => phase === "idle"), "back at the beginning of the runway");
+    else assert.deepEqual(state.engines, s.engines);
+    assert.equal(state.departure.stage, ["takeoff", "over"].includes(s.departure.stage) ? "lineUp" : s.departure.stage);
+    const again = moving(state); wait(again, 60); assert.notEqual(again.s.departure.stage, "takeoff", "never by itself");
+  }
+  assert.equal(s.departure.stage, "over"); assert.ok(stages.size >= 10, [...stages].join()); assert.ok(most > 100);
 });

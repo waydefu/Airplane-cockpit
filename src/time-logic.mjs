@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // How fast time may run: what the user chose, what limits it, and waiting for one thing to be done. Pure rules.
 //
-// A limit is {most, why}; why is "" (nothing to speed up), "turning", "runway", "radio" or "starting".
+// A limit is {most, why}; why is "" (nothing to speed up), "turning", "runway", "radio" or "starting", and from
+// departure-time-logic.mjs also "taxiing" or "climbing". The words are LIMIT_TEXT in departure-texts.mjs.
 // The procedures that run by themselves come as a list [{id, text, left, share}]: a fixed name, a short sentence (zh-TW),
 // the simulated seconds left (null: not known) and the share done, 0 to 1 (null: not known). One that waits for the user is
 // not in the list: so waiting for it ends there.

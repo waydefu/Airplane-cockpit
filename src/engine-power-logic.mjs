@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The LEAP-1A26 above idle: how fast it speeds up, what it burns and how hard it pushes. Pure rules.
 // engine-logic.mjs starts and stops the engine; an engine whose phase is "idle" runs, and this module moves it from there.
-// Nothing calls it before the take-off is built. The exhaust temperature above idle is not worked out yet.
+// Taxiing and the take-off call it. The exhaust temperature follows from N1 in engine-logic.mjs.
 //
 // [T] type data sheet of the engine: 12,064 daN for take-off. [I] ICAO engine emissions databank, 20CM089.
 // [A] Airbus, Aircraft Characteristics 5-8-0. [GPL] FlightGear A320-family, Engines/leap-1a26_1.xml. 示意 marks our own choice.

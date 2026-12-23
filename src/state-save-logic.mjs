@@ -15,6 +15,7 @@ import {busSources, hasDc} from "./electrical-logic.mjs";
 import {restoreApu} from "./apu-logic.mjs";
 import {CROSS_BLEED_POSITIONS, SUPPLY_PSI} from "./bleed-logic.mjs";
 import {CONTROLS} from "./controls.mjs";
+import {restoreDeparture} from "./departure-save-logic.mjs";
 import {DOOR_IDS} from "./doors-logic.mjs";
 import {IDLE_N1, IDLE_N2, engineRunning, newEngine} from "./engine-logic.mjs";
 import {LANDING_POSITIONS, NAV_LOGO_POSITIONS, NOSE_POSITIONS, STROBE_POSITIONS, WIPER_POSITIONS} from "./exterior-lights-logic.mjs";
@@ -36,14 +37,15 @@ const range = (min, max) => v => Number.isFinite(v) && v >= min && v <= max;
 const whole = (min, max) => v => Number.isInteger(v) && v >= min && v <= max;
 const oneOf = list => v => list.includes(v);
 const positionOf = list => whole(0, list.length - 1);
-const share = range(0, 1), percent = range(0, 100), seconds = range(0, 1e9);
+const share = range(0, 1), seconds = range(0, 1e9);
 const twice = rule => [rule, rule];
 const each = (ids, rule) => Object.fromEntries(ids.map(id => [id, rule]));
 
 const SD_PAGES = ["", ...CONTROLS.filter(c => c.group === "ecam").map(c => c.panelLabel)];
 const PHASES = ["off", "motoring", "lit", "idle", "stopping"], FAULTS = ["", "NO_AIR", "AIR_LOST", "NO_POWER", "NO_FUEL"];
 const ENGINE = {
-  phase: oneOf(PHASES), n1: percent, n2: percent, egt: range(-60, 1200), ff: range(0, 5000), oilPsi: range(0, 200), oilTemp: range(-60, 200),
+  phase: oneOf(PHASES), n1: range(0, 120), n2: range(0, 120), // more than 100 % in the take-off
+  egt: range(-60, 1200), ff: range(0, 5000), oilPsi: range(0, 200), oilTemp: range(-60, 200),
   startValve: bool, starterTurning: bool, fuelArmed: bool, igniter: oneOf(["", "A", "B", "AB"]), fault: oneOf(FAULTS), starts: whole(0, 1e6), seconds
 };
 /** Parts of the state that mean something each on its own. The groups below belong together and are taken or dropped so. */
@@ -56,7 +58,7 @@ const RULES = {
     bluePump: bool, yellowElecPump: bool, ptu: bool, ptuRunning: bool, ptuHold: range(0, 600)
   },
   flapLever: positionOf(FLAP_POSITIONS), slats: range(0, SLAT_DEGREES.at(-1)), flaps: range(0, FLAP_DEGREES.at(-1)),
-  speedBrakeLever: share, spoilers: SPOILERS.map(panel => range(0, panel.speedBrake)), aileronDroop: share, elevatorDroop: share,
+  speedBrakeLever: share, spoilers: SPOILERS.map(() => range(0, 50)), aileronDroop: share, elevatorDroop: share,
   fuel: {
     kg: TANK_CAPACITY_KG.map(limit => range(0, limit)), pumps: PUMP_TANK.map(() => bool),
     crossfeed: bool, centreManual: bool, used: twice(range(0, 1e6))
@@ -77,8 +79,6 @@ const RULES = {
 };
 /** Not kept: which way the next tap goes, the last sentence, and the moving parts, which writeAirframe() works out again. */
 const NOT_KEPT = ["sweep", "last", "airframe"];
-/** Nothing changes these yet. */
-const AT_REST = ["motion", "departure", "groundSpoilers"];
 
 const record = v => v !== null && typeof v === "object" ? v : {};
 /** `raw` where the rule allows it, otherwise `base`. Adds the paths of what was dropped to `dropped`; a part that is not there yet, in an older save, is no loss. */
@@ -131,8 +131,8 @@ function takeGround(s, raw, dropped) {
   s.externalConnected = s.ground.services.power?.phase === "active"; // the cable lies as long as its crew says so
 }
 /** The modules of these parts read them themselves. apuMaster and the others only repeat what s.apu says. */
-const BY_THEIR_MODULE = ["apu", "apuMaster", "apuStarting", "apuAvailable", "apuSeconds", "apuN", "apuBleed", "inertial"];
-const GROUPED = [...BY_THEIR_MODULE, ...AT_REST, "engines", "engineMasters", "manualStarts", "ground", "externalConnected"];
+const BY_THEIR_MODULE = ["apu", "apuMaster", "apuStarting", "apuAvailable", "apuSeconds", "apuN", "apuBleed", "inertial", "motion", "departure", "groundSpoilers"];
+const GROUPED = [...BY_THEIR_MODULE, "engines", "engineMasters", "manualStarts", "ground", "externalConnected"];
 /** Every part of the state that this module knows about; the test compares this with initialState(). */
 export const KNOWN_PARTS = Object.freeze([...Object.keys(RULES), ...GROUPED, ...NOT_KEPT]);
 
@@ -152,6 +152,7 @@ export function restoreState(raw) {
   for (const i of [0, 1]) takeEngine(s, raw, i, dropped);
   takeGround(s, raw, dropped);
   restoreInertial(s, raw.inertial, dropped); // needs the selectors
+  restoreDeparture(s, raw, dropped); // needs the flap lever
   settle(s); // what one dropped part means for the others, for example an APU without any power
   s.last = initialState().last;
   return {state: s, dropped};
