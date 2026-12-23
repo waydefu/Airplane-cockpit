@@ -13,9 +13,10 @@ export const PARTS=Object.freeze({
   cockpit:modules(`viewer viewer-camera viewer-light viewer-outside viewer-surfaces viewer-backdrop cockpit-model small-pictures textures ktx2-logic model-pack-logic look
     gpu-only picture-levels picture-levels-logic outlook-logic ambient-logic
     pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
-    displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
+    displays-sd-engine-logic displays-sd-power-logic flight-data-logic scene-frame-logic performance feedback feedback-logic materials materials-logic
     sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
-    panel-names-logic tablet-logic tablet-kit-logic tablet-checklist-logic tablet-ground-logic tablet-about-logic
+    panel-names-logic tablet-logic tablet-kit-logic tablet-checklist-logic tablet-ground-logic tablet-departure-logic
+    tablet-about-logic
     environment environment-outside environment-shaders`),
   outside:modules(`outside outside-material outside-shadow aircraft aircraft-lamps aircraft-lights aircraft-logic aircraft-names
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-path-logic ground-people

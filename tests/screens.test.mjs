@@ -9,6 +9,8 @@ import {CONTROLS} from "../src/controls.mjs";
 import {batteryVolts,hasAc,hasDc} from "../src/electrical-logic.mjs";
 import {displayKind} from "../src/interaction.mjs";
 import {COLORS,canWrite} from "../src/displays-pen-logic.mjs";
+import {flightData} from "../src/flight-data-logic.mjs";
+import {takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
 import {ISIS_INIT_SECONDS,isisReady} from "../src/standby-logic.mjs";
 import {LIFT,SCREENS,SHEET,createWindows,paintScreen,screenChanged,screenText} from "../src/screens-logic.mjs";
 import {TABLETS} from "../src/tablet-logic.mjs";
@@ -16,7 +18,7 @@ import {liftPane,packCells,paneArrays,paneHit,paneNormal} from "../src/glass-log
 import {partText} from "../src/panel-names-logic.mjs";
 import {press,run,withBothEngines} from "./aircraft-kit.mjs";
 
-const scene={elevationFt:18,timeText:"06:30",localText:"14:30"};
+const scene={timeText:"06:30",localText:"14:30"};
 const cold=()=>({...initialState(),scene});
 const with_=(...ids)=>{const s=cold();press(s,...ids);return s;};
 const BATTERIES=["BatteryBtn1","BatteryBtn2"];
@@ -96,7 +98,7 @@ test("the standby instrument needs 90 seconds from the first battery on, and sta
   assert.deepEqual(paint("isis",s),["SPD","ATT","ALT","INIT 90 S"]);
   run(s,30);press(s,"BatteryBtn2");run(s,59);assert.equal(isisReady(s),false);assert.match(screenText(row("isis"),s),/還要 1 秒/);
   run(s,1);assert.ok(isisReady(s));assert.equal(needsTick(s),false,"nothing left to wait for");
-  assert.ok(paint("isis",s).includes("20"),"altitude 18 ft on a scale of 20 ft");
+  assert.ok(paint("isis",s).includes("20"),"altitude 13 ft on a scale of 20 ft");
   press(s,"ExtPwrBtn",...BATTERIES);assert.ok(isisReady(s),"AC power feeds DC as well");
   press(s,"ExtPwrBtn");assert.equal(s.standby.isisSeconds,0);assert.deepEqual(paint("isis",s),[]);
   press(s,"BatteryBtn1");advance(s,ISIS_INIT_SECONDS/2);assert.equal(isisReady(s),false);
@@ -106,7 +108,11 @@ test("the standby instrument shows no selected target and no invented setting",(
   const words=paint("isis",s);
   for(const v of ["211","123","7000","070"])assert.ok(!words.includes(v),v);
   assert.ok(words.includes("XX"));
-  assert.ok(paint("isis",{...s,scene:undefined}).includes("ALT"),"no altitude without a source");
+  assert.deepEqual(paint("isis",{...s,scene:undefined}),words,"the scene has no say");
+  for(const [name,flag] of [["height","ALT"],["airspeed","SPD"],["pitch","ATT"]])assert.ok(paint("isis",{...s,motion:{...s.motion,[name]:NaN}}).includes(flag),flag);
+  Object.assign(s.motion,{phase:"climb",height:600,airspeed:90,groundSpeed:88,pitch:.2,seconds:60,plan:takeoffPlan(64000)});
+  const now=flightData(s);assert.ok(paint("isis",s).includes(String(Math.round(now.alt/20)*20)));
+  assert.match(screenText(row("isis"),s),new RegExp("機頭向上 11.5 度，速度 "+Math.round(now.ias)+" 節，高度 "+Math.round(now.alt/10)*10+" 呎"));
 });
 test("the clock shows UTC as printed on its glass, the time of the system display",()=>{
   const s=with_(...BATTERIES);
@@ -118,7 +124,7 @@ test("a window is painted again exactly when something it shows has changed",()=
   const s=cold(),seen=new Map(SCREENS.map(r=>[r,[]])),before=new Map();
   for(let step=0;step<3000;step++){
     if(rnd(3))operate(s,CONTROLS[rnd(CONTROLS.length)].id);else advance(s,rnd(60)/4);
-    if(rnd(20)===0)s.scene={...scene,elevationFt:rnd(90)};
+    if(rnd(20)===0)Object.assign(s.motion,{height:rnd(9000)/10,airspeed:rnd(1000)/10,pitch:rnd(30)/100,roll:rnd(9)/100});
     for(const r of SCREENS){
       const now=JSON.stringify(paint(r.id,s)),changed=screenChanged(r,s,seen.get(r));
       if(now!==before.get(r))assert.ok(changed,r.id+" missed a change at step "+step);
@@ -129,7 +135,7 @@ test("a window is painted again exactly when something it shows has changed",()=
   all.beacon=!all.beacon;all.speed++;for(const r of SCREENS)assert.equal(screenChanged(r,all,seen.get(r)),false,r.id);
 });
 test("only characters that the stroke letters know, or Chinese",()=>{
-  for(const s of [cold(),with_(...BATTERIES),with_(...BATTERIES,"ExtPwrBtn"),{...withBothEngines(),scene:{...scene,elevationFt:-40}}])
+  for(const s of [cold(),with_(...BATTERIES),with_(...BATTERIES,"ExtPwrBtn"),(()=>{const s=withBothEngines();s.motion.height=-16;return s;})()])
     for(const r of SCREENS)for(const w of paint(r.id,s))assert.ok(canWrite(w)||/[\u4e00-\u9fff]/.test(w),r.id+": "+w);
   assert.ok(COLORS.dim);
 });

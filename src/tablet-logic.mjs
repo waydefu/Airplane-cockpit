@@ -5,12 +5,13 @@
 import {createPen} from "./displays-pen-logic.mjs";
 import {CHECKLIST_PAGE} from "./tablet-checklist-logic.mjs";
 import {GROUND_PAGE} from "./tablet-ground-logic.mjs";
+import {DEPARTURE_PAGE} from "./tablet-departure-logic.mjs";
 import {ABOUT_PAGE} from "./tablet-about-logic.mjs";
 import {TABLET, paintAsleep, paintTablet, touchAt} from "./tablet-kit-logic.mjs";
 import {TABLETS_ON} from "./tablet-rules-logic.mjs";
 
 export {TABLET} from "./tablet-kit-logic.mjs";
-export const ALL_PAGES = Object.freeze([CHECKLIST_PAGE, GROUND_PAGE, ABOUT_PAGE]);
+export const ALL_PAGES = Object.freeze([CHECKLIST_PAGE, GROUND_PAGE, DEPARTURE_PAGE, ABOUT_PAGE]);
 export const PAGES = Object.freeze(ALL_PAGES.filter(page => page.on));
 
 /** The glass of both tablets in the model, seen from the seat beside them; corners see glass-logic.mjs. */
