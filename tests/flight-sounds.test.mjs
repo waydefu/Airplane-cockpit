@@ -71,6 +71,20 @@ test("every layer has its sound, its place and its loop for inside and outside",
   }
   assert.equal(clickAt("chime",EARS.cabin),1);assert.ok(clickAt("button",EARS.cabin)<.2);assert.ok(loudnessAt("avionics",LOOPS.avionics,EARS.cabin)<.5*LOOPS.avionics.place[0]);
 });
+test("a phone can play the blows: between 300 and 800 Hz they are as strong as what goes on around them, or stronger",()=>{
+  // The background there, dB of full scale in 40 ms, as recorded from the program: taxi, flare and gear.
+  for(const [name,strength,around] of [["joint",1,-30.4],["touchMain",impactOf(1.2),-28.4],["touchNose",impactOf(1),-27.6],["lock0",1,-25.6],["doors",1,-25.6],["unlock",1,-25.6]]){
+    const rate=48000,out=new Float64Array(rate*.3);
+    for(const [sample,[deck],speed,late] of HITS[name].parts){
+      if(deck<-90)continue;const steps=flightSoundSteps(sample);let r;do r=steps.next();while(!r.done);const {data}=r.value;
+      for(let i=0;i<out.length;i++){const at=(i/rate-late)*24000*speed;if(at>=0&&at<data.length-1)out[i]+=strength*10**(deck/20)*data[Math.floor(at)];}
+    }
+    let most=0;for(let from=0;from<rate*.08;from+=240){let sum=0;
+      for(let hertz=300;hertz<=800;hertz+=25){let c=0,q=0;for(let i=0;i<1920;i++){const w=2*Math.PI*hertz*i/rate,v=out[from+i];c+=v*Math.cos(w);q+=v*Math.sin(w);}sum+=2*(c*c+q*q)/1920**2;}
+      most=Math.max(most,sum);}
+    assert.ok(10*Math.log10(most)>=around-.5,name+": "+(10*Math.log10(most)).toFixed(1)+" dB in "+around);
+  }
+});
 test("the calculated sounds have one loudness, no clip and no seam",()=>{
   for(const name of Object.keys(FLIGHT_SOUNDS)){
     const steps=flightSoundSteps(name);let r;do r=steps.next();while(!r.done);
@@ -111,7 +125,7 @@ test("joints are heard once for every slab, at any number of pictures a second",
 test("when time runs faster some are left out, but never more than a few a second and none that is not there",()=>{
   for(const [v,runway] of [[7,false],[70,true]])for(const hurry of [1,2,4,16]){
     const {heard}=hear(steady(v,runway),{hurry,seconds:Math.min(10,1600/v/hurry),fps:60}),seconds=Math.min(10,1600/v/hurry);
-    assert.ok(heard.length/seconds<=9,v+" m/s, "+hurry+" times: "+heard.length/seconds);
+    const blows=heard.filter(h=>h.sample!=="thump").length/seconds;assert.ok(blows<=9,v+" m/s, "+hurry+" times: "+blows);
   }
   const f=readFlight(at({v:8,runway:false})),all=new Set(roadHits(f,0,300).map(h=>h.sound+h.wheel+h.at.toFixed(3)));
   for(const hurry of [2,8,16])for(const h of roadHits(f,0,300,hurry))assert.ok(all.has(h.sound+h.wheel+h.at.toFixed(3)));

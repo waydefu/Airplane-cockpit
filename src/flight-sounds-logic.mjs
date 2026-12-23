@@ -224,22 +224,23 @@ export function flightEvents(a,b,emit){
 /**
  * What a single sound is made of: parts [sample, peak [flight deck, outside, cabin] in dB of full scale, rate, seconds later], where it
  * comes from outside, and its side, left negative. 示意. -99: not heard there.
+ * "thump" is what a phone can play of a blow: without it engines and wind covered joints, locks and the touchdown completely.
  */
 export const HITS=Object.freeze({
-  joint:{parts:[["joint",[-17,-36,-28],1.15,0]],main:[["joint",[-27,-32,-18],.92,0]],from:"gear"},
-  lamp:{parts:[["joint",[-25,-99,-36],1.7,0]]},
+  joint:{parts:[["joint",[-17,-36,-28],1.15,0],["thump",[-12.5,-99,-24],1.1,.002]],main:[["joint",[-27,-32,-18],.92,0],["thump",[-18,-99,-13.5],.9,.002]],from:"gear"},
+  lamp:{parts:[["joint",[-25,-99,-36],1.7,0],["thump",[-15,-99,-28],1.35,.001]]},
   creak:{parts:[["creak",[-36,-99,-24],1,0]]},
-  touchMain:{parts:[["impact",[-8,-12,-5.5],1,0],["rattle",[-20,-99,-15],1,.03],["creak",[-34,-99,-24],.9,.35],["creak",[-99,-99,-27],1.1,.62]],from:"gear"},
-  touchNose:{parts:[["impact",[-10,-20,-19],1.3,0],["rattle",[-19,-99,-24],1.1,.025]],from:"nose"},
+  touchMain:{parts:[["impact",[-8,-12,-5.5],1,0],["thump",[-5,-99,-5],.85,.004],["thump",[-5.5,-99,-5.5],.97,.024],["rattle",[-12,-99,-10],1,.03],["creak",[-34,-99,-24],.9,.35],["creak",[-99,-99,-27],1.1,.62]],from:"gear"},
+  touchNose:{parts:[["impact",[-10,-20,-19],1.3,0],["thump",[-5,-99,-15],1,.003],["thump",[-6,-99,-16],1.12,.02],["rattle",[-12,-99,-20],1.1,.025]],from:"nose"},
   screech:{parts:[["screech",[-34,-12,-24],1,0]],from:"gear"},
   splash:{parts:[["splash",[-30,-14,-22],1,0]],from:"gear"},
-  strutOut:{parts:[["knock",[-24,-30,-18],.85,.1]],from:"gear",side:-.25},
-  strutOut2:{parts:[["knock",[-25,-31,-18],.9,.19]],from:"gear",side:.25},
-  unlock:{parts:[["knock",[-19,-28,-17],1.1,0],["lock",[-25,-34,-23],1,.12]],from:"gear"},
-  lock0:{parts:[["lock",[-15,-30,-25],1,0]],from:"nose"},
-  lock1:{parts:[["lock",[-24,-30,-15],.86,0]],from:"gear",side:-.3},
-  lock2:{parts:[["lock",[-24,-30,-15],.9,0]],from:"gear",side:.3},
-  doors:{parts:[["knock",[-19,-30,-18],.95,0]],from:"gear"},
+  strutOut:{parts:[["knock",[-24,-30,-18],.85,.1],["thump",[-15,-99,-9.5],.8,.102]],from:"gear",side:-.25},
+  strutOut2:{parts:[["knock",[-25,-31,-18],.9,.19],["thump",[-16,-99,-9.5],.84,.192]],from:"gear",side:.25},
+  unlock:{parts:[["knock",[-19,-28,-17],1.1,0],["thump",[-6,-99,-7],1.1,.002],["lock",[-25,-34,-23],1,.12]],from:"gear"},
+  lock0:{parts:[["lock",[-11,-30,-22],1,0],["thump",[-7,-99,-18],1.2,.001]],from:"nose"},
+  lock1:{parts:[["lock",[-20,-30,-13],.86,0],["thump",[-15,-99,-9],1,.001]],from:"gear",side:-.3},
+  lock2:{parts:[["lock",[-20,-30,-13],.9,0],["thump",[-15,-99,-9],1.05,.001]],from:"gear",side:.3},
+  doors:{parts:[["knock",[-19,-30,-18],.95,0],["thump",[-6,-99,-7],.9,.002]],from:"gear"},
   jerk:{parts:[["knock",[-20,-30,-26],.8,0]],from:"nose"},
   settle:{parts:[["knock",[-27,-38,-29],.7,0],["creak",[-41,-99,-29],.85,.3]],from:"nose"}
 });

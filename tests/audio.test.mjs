@@ -427,7 +427,7 @@ test("the moving aircraft: its sounds are made when it moves, joints are laid on
   while(!audio.costs.get("splash")?.bytes)await new Promise(r=>setTimeout(r,20));
   assert.equal(fetched.length,files,"none of them is downloaded");
   for(let i=0;i<120;i++){ctx.currentTime+=1/60;s.motion.way+=8/60;audio.move(s);}
-  const hits=nodes.filter(n=>n.live&&n.started?.[0]>1/60&&n.started.length===1);assert.ok(hits.length>=4&&hits.length<=9,"joints of two seconds: "+hits.length);
+  const hits=nodes.filter(n=>n.live&&n.started?.[0]>1/60&&n.started.length===1);assert.ok(hits.length>=8&&hits.length<=18&&hits.length%2===0,"joints of two seconds, two parts each: "+hits.length/2);
   assert.ok(hits.every(n=>n.started[0]<=ctx.currentTime+.35),"at most a moment ahead");
   const quiet=audio.bed;for(const e of s.engines)Object.assign(e,{n1:76,n2:102});Object.assign(s.motion,{phase:"roll",groundSpeed:70,airspeed:70,u:900,v:0});ctx.currentTime+=1;audio.move(s);
   assert.ok(audio.bed>quiet+3);

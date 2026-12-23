@@ -147,6 +147,8 @@ const SHOT=Object.freeze({
   joint:{seconds:.36,*make(out,rnd){strike(out,0,[[62,1,.05],[118,.5,.035],[340,.28,.016],[610,.12,.01]],rnd,.004);yield* burst(out,rnd,.18,[.004,.03],0,["band",420,.8]);}},
   // A strut at its stop, a gear door: heavy, short, metal around it.
   knock:{seconds:.5,*make(out,rnd){strike(out,0,[[84,1,.06],[151,.55,.04],[330,.4,.03],[725,.2,.018]],rnd,.002);yield* burst(out,rnd,.2,[.002,.025],0,["band",700,.7]);}},
+  // What a blow leaves for the loudspeaker of a phone: floor and panels, without the deep part. It goes together with one of the others.
+  thump:{seconds:.4,*make(out,rnd){strike(out,0,[[318,1,.055],[447,.8,.045],[596,.6,.036],[871,.42,.026],[1240,.26,.018]],rnd,.004);yield* burst(out,rnd,.42,[.004,.05],0,["band",640,.6]);}},
   // The hook of a lock snaps in.
   lock:{seconds:.42,*make(out,rnd){strike(out,0,[[112,.8,.045],[405,.6,.03],[980,.36,.02],[1630,.2,.012]],rnd,.001);
     strike(out,.045,[[150,.5,.03],[720,.3,.02],[1310,.16,.012]],rnd,.001);yield* burst(out,rnd,.14,[.001,.012],0,["high",900],["low",4200]);}},
