@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Surface data, procedural micro-detail, light model and shader text for the flight deck. No three.js, no DOM.
+import {SCREEN} from "./glass-light-logic.mjs";
 export const DETAIL=Object.freeze({none:0,paint:1,plastic:2,leather:3,fabric:4,metal:5,glass:6});
 
 // ---- sidecar ----------------------------------------------------------------------------------------------------
@@ -179,9 +180,9 @@ const tinted=(color,keep,level,out)=>{const l=Math.max(1e-4,luma(color));for(let
 /**
  * Radiances the shader multiplies with the baked visibilities. All arrays are reused.
  * sky and ground: what the windows show; sun: direct beam; cabin: light bounced inside; room: brightness of the cabin
- * in reflections; glow: screens in reflections.
+ * in reflections; glow: screens in reflections; dim: how far displays are turned down, 0 by day.
  */
-export function createLight(){return {sky:[0,0,0],ground:[0,0,0],sun:[0,0,0],cabin:[0,0,0],room:[0,0,0],glow:[0,0,0],direction:[0,1,0],toe:0};}
+export function createLight(){return {sky:[0,0,0],ground:[0,0,0],sun:[0,0,0],cabin:[0,0,0],room:[0,0,0],glow:[0,0,0],direction:[0,1,0],toe:0,dim:0};}
 export function computeLight(l,out=createLight()){
   const {sunDirection=[.4,.8,.4],sunColor=[1,.95,.88],sunIntensity=3,skyColor=[.72,.84,1],groundColor=[.34,.33,.31],skyIntensity=2.5,night=false,panel=0,flood=0,dome=0,displays}=l||{};
   const d=Math.hypot(...sunDirection)||1;for(let i=0;i<3;i++)out.direction[i]=sunDirection[i]/d;
@@ -203,6 +204,7 @@ export function computeLight(l,out=createLight()){
     out.cabin[i]=day*LIGHT.bounce+[1,.96,.88][i]*(inside*.12+(night?.004:0))+out.glow[i]*.10+[1,.62,.3][i]*panel*.003; // what screens and lit legends scatter
     out.room[i]=day*LIGHT.room+[1,.96,.88][i]*(inside*4+panel*.05);
   }
+  out.dim=SCREEN.dim*(1-smooth(.2,2,skyIntensity));
   out.toe=LIGHT.toe*Math.min(1,luma(out.sky)/.6+dome+flood);
   return out;
 }
@@ -216,7 +218,7 @@ export const LIGHT={sky:.65,ground:.8,lowSun:.5,cloud:.62,sun:.53,bounce:.65,roo
 export const WINDOW_GAIN=6.4,WINDOW_FADE=9;
 /** Mirror images are held back: the outside is drawn darker than daylight really is, and so must its reflection be. */
 export const MIRROR_GAIN=3;
-export const PAINT_GREY=.56;
+export const PAINT_GREY=.56,PRINT_GREY=.3;
 
 // ---- shaders -----------------------------------------------------------------------------------------------------
 // What each class does with its tile: tiles per metre, slope, cavity, roughness change (also of the broad smears).
@@ -274,7 +276,7 @@ diffuseColor.rgb=min(diffuseColor.rgb*vSfC.w,vec3(.95));
 float sfLevel=dot(sfN,uSfSunDir);
 float sfRough=vSfA.z,sfAo=vSfA.x,sfOpen=vSfA.y,sfGrain=1.;
 { // The source model paints its panels far bluer than photographs of the aircraft show. Saturated print (green lines,
-// red labels, blue legends) is above the threshold and stays as it is.
+// red labels, blue legends) is above the threshold and only loses its last purity.
 float top=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)),chroma=(top-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b)))/(top+1e-4);
 float grey=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
 #ifdef SF_COLOUR
@@ -284,6 +286,7 @@ sfGrain=smoothstep(.10,.30,chroma);sfRough=mix(.46,sfRough,sfGrain); // bare met
 diffuseColor.rgb=mix(diffuseColor.rgb,grey*SF_NEUTRAL,SF_COLOUR);
 #else
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),${f(PAINT_GREY)}*(1.-smoothstep(.70,.88,chroma))*step(diffuseColor.r,diffuseColor.b));
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),${f(PRINT_GREY)}*smoothstep(.72,.9,chroma)); // printed colours are never pure
 #endif
 diffuseColor.rgb*=1.-.36*min(grey,1.)*min(grey,1.); // no paint, print or plastic reflects everything
 }
@@ -365,15 +368,4 @@ c*=toneMappingExposure;
 float p=max(c.r,max(c.g,c.b))+1e-5,k=p/(p+uSfToe),q=p*k,x=max(q-.42,0.);
 return c*(k*(min(q,.42)+.58*x/(x+.58))/q);
 }`;
-export const SCREEN_VERTEX_PARS="\nvarying vec3 vSfN,vSfP;";
-export const SCREEN_VERTEX_MAIN="\nvSfN=mat3(modelMatrix)*normal;vSfP=(modelMatrix*vec4(transformed,1.)).xyz;";
-export const SCREEN_FRAGMENT_PARS="\nvarying vec3 vSfN,vSfP;uniform vec3 uSfSky,uSfGround,uSfRoom;uniform float uSfScreen;uniform mediump samplerCube uSfCube;";
-/** Highest linear light a reflection may add to a screen; black symbology backgrounds stay near black. */
-export const SCREEN_LIMIT=.022;
-export const SCREEN_FRAGMENT_MAIN=`
-{
-vec3 n=normalize(vSfN),v=normalize(cameraPosition-vSfP);float c=dot(n,v);if(c<0.){n=-n;c=-c;}
-vec4 r=textureLod(uSfCube,reflect(-v,n),.6);float k=1.-c;k*=k;
-vec3 add=((r.r*uSfSky+r.g*uSfGround)*.5+r.b*uSfRoom)*((.012+.25*k*k*(1.-c))*uSfScreen);
-gl_FragColor.rgb+=min(add,vec3(${f(SCREEN_LIMIT)}));
-}`;
+export {SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,SCREEN_LIMIT,LAMP_FRAGMENT,screenRim} from "./glass-light-logic.mjs";

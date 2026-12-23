@@ -2,7 +2,7 @@
 // System display pages ELEC, APU and BLEED.
 import {busSource, generatorOnline} from "./electrical-logic.mjs";
 import {apuBleedOpen, crossBleedOpen, engineBleedOpen, packFlowing} from "./bleed-logic.mjs";
-import {COLORS as C, gauge, perEngine, valueBox, valve} from "./displays-pen-logic.mjs";
+import {COLORS as C, LINES, gauge, perEngine, valueBox, valve} from "./displays-pen-logic.mjs";
 
 const LIVE = C.green, WIRE = 2.8;
 
@@ -28,7 +28,7 @@ function paintElec(p, m) {
   const live1 = m.ac1 !== "", live2 = m.ac2 !== "";
   const wire = (...points) => line(LIVE, WIRE, ...points);
   const bus = (name, x, y, w, live = true) => {
-    box(x - w / 2, y - 10, w, 20, null, 0, "#39434c");
+    box(x - w / 2, y - 10, w, 20, null, 0, C.plate);
     text(name, x, y, 14, live ? C.green : C.amber, .5);
   };
   // Wires first, the boxes cover their ends. DC of a dead side comes from the other one through DC BAT.
@@ -115,7 +115,7 @@ function paintApu(p, m) {
     line(LIVE, WIRE, bleedX, 60, bleedX, 46);
     poly([bleedX, 34, bleedX - 7, 46, bleedX + 7, 46], null, LIVE, 2.5);
   }
-  line(C.white, 2.6, 40, 192, 40, 176, 472, 176, 472, 192);
+  line(C.scale, LINES.frame, 40, 192, 40, 176, 472, 176, 472, 192);
   gauge(p, 150, 252, 46, m.speed, m.speed / 120, .89);
   gauge(p, 150, 362, 46, null, 0);
   for (const [name, unit, y] of [["N", "%", 252], ["EGT", "°C", 362]]) {
@@ -135,13 +135,13 @@ export const APU_PAGE = Object.freeze({
 function paintBleed(p, m) {
   const {line, text, poly, zh} = p, ductY = 262, x = {1: 128, 2: 384}, apuX = 210;
   const supplied = i => m["psi" + i] >= 4;
-  const pipe = (i, ...points) => line(supplied(i) ? LIVE : C.grey, WIRE, ...points);
+  const pipe = (i, ...points) => line(supplied(i) ? LIVE : C.frame, WIRE, ...points);
   text("PACK 1", x[1], 58, 13, C.white, .5);
   text("PACK 2", x[2], 58, 13, C.white, .5);
   for (const i of [1, 2]) {
     const flowing = m["pack" + i], at = x[i];
     // Pack with its flow valve; the outlet temperature is not simulated.
-    p.box(at - 44, 72, 88, 62, flowing ? C.green : C.grey, 2.4);
+    p.box(at - 44, 72, 88, 62, flowing ? C.green : C.frame, LINES.scale);
     text("XX", at - 4, 92, 14, C.amber, 1);
     text("°C", at + 4, 92, 11, C.cyan);
     zh(flowing ? "送風中" : "停止", at, 118, 14, flowing ? C.green : C.amber, "center");
@@ -152,7 +152,7 @@ function paintBleed(p, m) {
     pipe(i, at, ductY, at, 296);
     valueBox(p, at - 44, 286, 88, "BLEED", [[m["psi" + i], "PSI", supplied(i) ? C.green : C.amber]]);
     valve(p, at, 346, m["engine" + i], m["engine" + i] || m["button" + i] ? C.green : C.amber);
-    line(m["engine" + i] ? LIVE : C.grey, WIRE, at, 358, at, 382);
+    line(m["engine" + i] ? LIVE : C.frame, WIRE, at, 358, at, 382);
     text("ENG " + i, at, 398, 15, m["turning" + i] ? C.white : C.amber, .5);
   }
   // Left duct, cross-bleed valve, right duct.
@@ -160,9 +160,9 @@ function paintBleed(p, m) {
   pipe(2, 306, ductY, x[2], ductY);
   valve(p, 294, ductY, m.cross, C.green, "horizontal");
   text("X BLEED", 294, 236, 11, C.white, .5);
-  line(m.apu ? LIVE : C.grey, WIRE, apuX, ductY, apuX, 306);
+  line(m.apu ? LIVE : C.frame, WIRE, apuX, ductY, apuX, 306);
   valve(p, apuX, 318, m.apu);
-  line(m.apu ? LIVE : C.grey, WIRE, apuX, 330, apuX, 350);
+  line(m.apu ? LIVE : C.frame, WIRE, apuX, 330, apuX, 350);
   text("APU", apuX, 366, 14, C.white, .5);
   poly([246, ductY, 238, ductY + 14, 254, ductY + 14], null, C.green, 2.2);
   text("GND", 246, ductY + 26, 10.5, C.white, .5);

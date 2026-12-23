@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Drawing tools shared by all display pages: colours, stroke lettering, lines, boxes, gauges and valves.
 // Pages are laid out on a 512 x 512 grid. No three.js, no DOM: testable in node.
-export const COLORS=Object.freeze({bg:"#05080b",off:"#030405",white:"#f2f4f5",green:"#25e645",cyan:"#22d3f5",amber:"#ff9a1f",
-red:"#ff2f2f",yellow:"#ffee2e",grey:"#4a545e",dim:"#7d8a94",magenta:"#ff6bea",sky:"#1b7fd0",ground:"#80461c",dark:"#141a1f"});
+// The one table of colours for everything that is shown on glass. They are calmer than pure screen colours, as on photographs
+// of the real units; each has one meaning. materials.mjs adds what the glass and the time of day do to them.
+export const COLORS=Object.freeze({bg:"#0c0f11",off:"#07090a",well:"#050708",white:"#dce0de",green:"#5ad272",cyan:"#66c6de",amber:"#e8a03c",
+red:"#e8543f",yellow:"#e8d65a",magenta:"#d77bdb",sky:"#2f74a0",ground:"#74492a",grey:"#434a51",dim:"#98a1a6",
+scale:"#c3c9cb",frame:"#6a7279",plate:"#30363b",needle:"#8fe6a0",segment:"#e0ab4a",clock:"#d9d5c6"});
+/** Widths on the 512 grid. From frame over scale and letters to needle: the more it matters, the stronger. */
+export const LINES=Object.freeze({tick:1.5,frame:1.7,scale:1.9,symbol:2.4,arc:2.6,reference:3.6,needle:4});
+/** How much smaller the figures behind the decimal point are; they stand on the same line. */
+const DECIMALS=.82,decimalAt=text=>/^\d+\.\d+$/.test(text)?text.indexOf("."):Infinity;
 // ---- Stroke lettering: original single-line glyphs on a 4 x 6 grid ("xy" pairs), so the displays
 // look the same on every device and stay sharp at any canvas size.
 const GLYPHS={
@@ -16,10 +23,16 @@ R:"06 00 30 41 42 33 03|23 46",S:"41 30 10 01 02 13 33 44 45 36 16 05",T:"00 40|
 W:"00 16 22 36 40",X:"00 46|40 06",Y:"00 23 40|23 26",Z:"00 40 06 46",
 "-":"03 43","+":"03 43|21 25","/":"06 40",".":"26 26",":":"22 22|25 25","<":"30 03 36",">":"10 43 16","(":"30 21 25 36",")":"10 21 25 16",
 "%":"06 40|00 10 11 01 00|35 45 46 36 35","°":"10 20 31 22 12 01 10","=":"02 42|04 44","·":"23 23"};
+const shade=(hex,k)=>"#"+[1,3,5].map(i=>Math.min(255,Math.round(parseInt(hex.slice(i,i+2),16)*k)).toString(16).padStart(2,"0")).join("");
 const strokes=new Map(Object.entries(GLYPHS).map(([k,v])=>[k,v.split("|").map(l=>l.split(" ").map(p=>[+p[0],+p[1]]))]));
 export const canWrite=text=>[...text].every(ch=>ch===" "||strokes.has(ch));
 const ADVANCE=5.9;
-export const textWidth=(text,size)=>text.length?(text.length*ADVANCE-1.9)*size/6:0;
+export function textWidth(text,size){
+  if(!text.length)return 0;
+  const small=Math.max(0,text.length-1-decimalAt(text));
+  return ((text.length-small)*ADVANCE+(small*ADVANCE-1.9)*(small?DECIMALS:1))*size/6;
+}
+/** Lines end square cut or as c.lineCap says; only letters and needles have round ends. */
 export function createPen(c,trace){
   const line=(color,width,...pts)=>{
     c.strokeStyle=color;c.lineWidth=width;c.beginPath();
@@ -27,25 +40,38 @@ export function createPen(c,trace){
     c.stroke();
   };
   // y is the vertical centre of the capitals; align 0 left, .5 centre, 1 right.
-  const text=(value,x,y,size,color,align=0,weight=.145)=>{
+  const text=(value,x,y,size,color,align=0,weight=color===COLORS.red?.17:.155)=>{ // red is the darkest colour, so it is the boldest
     value=String(value);trace?.push({text:value,color});
-    const k=size/6,x0=x-textWidth(value,size)*align,y0=y-size/2;
-    c.strokeStyle=color;c.lineWidth=Math.max(1.5,size*weight);c.beginPath();
+    const point=decimalAt(value),foot=y+size/2,cap=c.lineCap;
+    let k=size/6,x0=x-textWidth(value,size)*align;
+    c.strokeStyle=color;c.lineWidth=Math.max(1.6,size*weight);c.lineCap="round";c.beginPath();
     for(let i=0;i<value.length;i++){
       const g=strokes.get(value[i]);
       if(g)for(const l of g)for(let j=0;j<l.length;j++){
-        const px=x0+(i*ADVANCE+l[j][0])*k,py=y0+l[j][1]*k;
+        const px=x0+l[j][0]*k,py=foot+(l[j][1]-6)*k;
         j?c.lineTo(px+(l.length===2&&l[0]===l[1]?.01:0),py+.01):c.moveTo(px,py);
       }
+      x0+=ADVANCE*k;
+      if(i===point)k*=DECIMALS;
     }
-    c.stroke();
+    c.stroke();c.lineCap=cap;
+  };
+  /** Pointer: round ends, brighter and stronger than all scales. */
+  const needle=(x1,y1,x2,y2,width=LINES.needle)=>{const cap=c.lineCap;c.lineCap="round";line(COLORS.needle,width,x1,y1,x2,y2);c.lineCap=cap;};
+  /** Fixed yellow mark of one or more lines [x1,y1,x2,y2]. It has a dark rim, to stand out from what moves behind it. */
+  const reference=(...marks)=>{for(const m of marks)line(COLORS.well,LINES.reference+2,...m);for(const m of marks)line(COLORS.yellow,LINES.reference,...m);};
+  /** Sky and ground: lightest at the horizon (y = 0), a little darker `depth` away from it. */
+  const half=(color,x,w,depth)=>{
+    const g=c.createLinearGradient(0,0,0,depth);
+    if(g){g.addColorStop(0,shade(color,1.07));g.addColorStop(.3,color);g.addColorStop(1,shade(color,.86));}
+    c.fillStyle=g||color;c.fillRect(x,Math.min(0,3*depth),w,3*Math.abs(depth)); // no gradient: only in the tests
   };
   const zh=(value,x,y,size,color,align="left")=>{
     trace?.push({text:value,color});
-    c.font="600 "+size+"px \"Noto Sans TC\",\"PingFang TC\",\"Microsoft JhengHei\",\"Noto Sans CJK TC\",sans-serif";
+    c.font="500 "+size+"px B612,\"Noto Sans TC\",\"PingFang TC\",\"Microsoft JhengHei\",\"Noto Sans CJK TC\",sans-serif";
     c.textAlign=align;c.textBaseline="middle";c.fillStyle=color;c.fillText(value,x,y);
   };
-  const box=(x,y,w,h,color,width=2,fill)=>{
+  const box=(x,y,w,h,color,width=LINES.frame,fill)=>{
     if(fill){c.fillStyle=fill;c.fillRect(x,y,w,h);}
     if(width){c.strokeStyle=color;c.lineWidth=width;c.strokeRect(x,y,w,h);}
   };
@@ -57,13 +83,13 @@ export function createPen(c,trace){
   const arc=(x,y,r,a,b,color,width=2)=>{c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.arc(x,y,r,a,b);c.stroke();};
   const clip=(x,y,w,h,draw)=>{c.save();c.beginPath();c.rect(x,y,w,h);c.clip();draw();c.restore();};
   const mark=(x=256,align=.5)=>text("DEMO · NOT FOR FLIGHT",x,501,8.5,COLORS.dim,align,.14);
-  return {c,line,text,zh,box,poly,arc,clip,mark};
+  return {c,line,text,needle,reference,half,zh,box,poly,arc,clip,mark};
 }
 
 /** A framed box with a name and rows of [value, unit, colour]. */
 export function valueBox(p, x, y, w, name, rows, nameColor = COLORS.white) {
-  p.box(x, y, w, 20 + rows.length * 20, COLORS.grey, 2, COLORS.bg);
-  p.text(name, x + w / 2, y + 12, name.length > 6 ? 11 : 12.5, nameColor, .5);
+  p.box(x, y, w, rows.length ? 23 + rows.length * 20 : 22, COLORS.frame, LINES.frame, COLORS.bg);
+  p.text(name, x + w / 2, y + 12, name.length > 6 ? 10.5 : 12.5, nameColor, .5);
   rows.forEach(([value, unit, color], i) => {
     p.text(value, x + w * .56, y + 32 + i * 19, 13.5, color || COLORS.green, 1);
     p.text(unit, x + w * .64, y + 32 + i * 19, 10.5, COLORS.cyan);
@@ -72,16 +98,16 @@ export function valueBox(p, x, y, w, name, rows, nameColor = COLORS.white) {
 
 /** Valve: a circle with a bar along the pipe when open, across it when shut. `pipe` is "vertical" or "horizontal". */
 export function valve(p, x, y, open, color = COLORS.green, pipe = "vertical", r = 12) {
-  p.arc(x, y, r, 0, Math.PI * 2, color, 2.6);
+  p.arc(x, y, r, 0, Math.PI * 2, color, LINES.symbol);
   const alongX = (pipe === "horizontal") === open;
-  if (alongX) p.line(color, 2.6, x - r, y, x + r, y);
-  else p.line(color, 2.6, x, y - r, x, y + r);
+  if (alongX) p.line(color, LINES.arc, x - r, y, x + r, y);
+  else p.line(color, LINES.arc, x, y - r, x, y + r);
 }
 
 /** Pump: a square with a bar when it runs, a dash when it does not, "LO" when it should but cannot. */
 export function pump(p, x, y, mode, size = 24) {
   const color = mode === "run" ? COLORS.green : COLORS.amber;
-  p.box(x - size / 2, y - size / 2, size, size, color, 2.6);
+  p.box(x - size / 2, y - size / 2, size, size, color, LINES.symbol);
   if (mode === "run") p.line(color, 2.8, x, y - size / 2, x, y + size / 2);
   else if (mode === "off") p.line(color, 2.8, x - size / 4, y, x + size / 4, y);
   else p.text("LO", x, y, size * .42, color, .5);
@@ -90,13 +116,13 @@ export function pump(p, x, y, mode, size = 24) {
 /** Round gauge. `value` null draws an amber XX: the value is unknown or not simulated. */
 export function gauge(p, x, y, r, value, fraction, redFrom = 1) {
   const from = -Math.PI * 1.12, to = Math.PI * .12, at = f => from + (to - from) * Math.min(1, Math.max(0, f));
-  const known = value !== null, color = known ? COLORS.white : COLORS.amber;
-  p.arc(x, y, r, from, at(known ? redFrom : 1), color, 2.6);
+  const known = value !== null, color = known ? COLORS.scale : COLORS.amber;
+  p.arc(x, y, r, from, at(known ? redFrom : 1), color, LINES.arc);
   if (known && redFrom < 1) p.arc(x, y, r, at(redFrom), to, COLORS.red, 4);
-  for (const a of [from, to]) p.line(color, 2.6, x + Math.cos(a) * (r - 8), y + Math.sin(a) * (r - 8), x + Math.cos(a) * r, y + Math.sin(a) * r);
+  for (const a of [from, to]) p.line(color, LINES.scale, x + Math.cos(a) * (r - 8), y + Math.sin(a) * (r - 8), x + Math.cos(a) * r, y + Math.sin(a) * r);
   if (known) {
     const a = at(fraction);
-    p.line(COLORS.green, 4, x + Math.cos(a) * r * .5, y + Math.sin(a) * r * .5, x + Math.cos(a) * (r + 6), y + Math.sin(a) * (r + 6));
+    p.needle(x + Math.cos(a) * r * .5, y + Math.sin(a) * r * .5, x + Math.cos(a) * (r + 6), y + Math.sin(a) * (r + 6));
   }
   p.text(known ? value : "XX", x, y + (known ? r * .72 : 4), r > 40 ? 17 : 15, known ? COLORS.green : COLORS.amber, .5);
 }

@@ -9,7 +9,7 @@ const windowOf = (i, part, corners) => ({
   places: [{part, lift: .001, corners}],
   lit: () => true,
   fields: [["volts", s => batteryVolts(s, i)]],
-  paint(p, m) { p.text(m.volts.toFixed(1), 87, 24, 22, C.green, 1); p.text("V", 93, 26, 17, C.green); },
+  paint(p, m) { p.text(m.volts.toFixed(1), 87, 24, 22, C.green, 1); p.text("V", 94, 27.5, 13.5, C.green); },
   tell: s => batteryVolts(s, i).toFixed(1) + " V（示意數值）。直接量電池，按鍵在 OFF 也看得到；真機正常為 25 到 31 V"
 });
 

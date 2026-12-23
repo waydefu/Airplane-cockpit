@@ -37,7 +37,7 @@ export function paintScreen(c, row, s, {x, y, w, h}, trace) {
   c.save();
   c.translate(x, y); c.beginPath(); c.rect(0, 0, w, h); c.clip();
   c.fillStyle = COLORS.off; c.fillRect(0, 0, w, h);
-  c.lineJoin = "round"; c.lineCap = "round";
+  c.lineJoin = "round"; c.lineCap = "butt";
   if (row.lit(s)) row.paint(createPen(c, trace), readFields(row.fields, s));
   c.restore();
 }

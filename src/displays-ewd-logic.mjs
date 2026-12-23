@@ -8,7 +8,7 @@ import {flightModes} from "./flight-data-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
 import {TAKEOFF_PHASES} from "./takeoff-program-logic.mjs";
 import {TAKEOFF_FLAPS} from "./takeoff-speeds-logic.mjs";
-import {COLORS as C, gauge, perEngine, readFields} from "./displays-pen-logic.mjs";
+import {COLORS as C, LINES, gauge, perEngine, readFields} from "./displays-pen-logic.mjs";
 
 const X = Object.freeze({1: 132, 2: 316}), MIDDLE = 224; // columns of the two engines
 const LINE_Y = 342;                  // between engine values and memos
@@ -83,7 +83,7 @@ function engineValues(p, m) {
   for (const [name, unit, y, size, side] of [["N1", "%", 62, 15, 0], ["EGT", "°C", 160, 15, 0], ["N2", "%", 222, 14, 1], ["FF", "KG/H", 260, 14, 1]]) {
     text(name, MIDDLE, y - 7, size, C.white, .5);
     text(unit, MIDDLE, y + 11, side ? 9.5 : 11, C.cyan, .5);
-    if (side) for (const s of [-1, 1]) line(C.white, 2, MIDDLE + s * 36, y - 4, MIDDLE + s * 54, y + 3);
+    if (side) for (const s of [-1, 1]) line(C.scale, LINES.tick, MIDDLE + s * 36, y - 4, MIDDLE + s * 54, y + 3);
   }
 }
 
@@ -94,8 +94,8 @@ function slatsAndFlaps(p, m) {
   text("S", 306, 284, 12, C.white);
   text("F", 480, 284, 12, C.white);
   poly([358, y - 8, 390, y - 8, 398, y + 6, 350, y + 6], C.grey);
-  for (const degrees of new Set(SLAT_DEGREES)) if (degrees) line(C.white, 3, slatX(degrees) - 1, y + 14, slatX(degrees) + 1, y + 14);
-  for (const degrees of FLAP_DEGREES) if (degrees) line(C.white, 3, flapX(degrees) - 1, y + 14, flapX(degrees) + 1, y + 14);
+  for (const degrees of new Set(SLAT_DEGREES)) if (degrees) line(C.scale, 2.6, slatX(degrees) - 1, y + 14, slatX(degrees) + 1, y + 14);
+  for (const degrees of FLAP_DEGREES) if (degrees) line(C.scale, 2.6, flapX(degrees) - 1, y + 14, flapX(degrees) + 1, y + 14);
   const slat = slatX(m.slats), flap = flapX(m.flaps);
   if (m.slats) line(C.green, 2.4, 350, y + 4, slat, y + 4);
   if (m.flaps) line(C.green, 2.4, 398, y + 4, flap, y + 4);
@@ -109,9 +109,9 @@ function slatsAndFlaps(p, m) {
 
 function messages(p, m) {
   const {line, text, zh} = p;
-  line(C.white, 2.6, 14, LINE_Y, 290, LINE_Y);
-  line(C.white, 2.6, 342, LINE_Y, 498, LINE_Y);
-  line(C.white, 2.6, 330, 354, 330, 476);
+  line(C.scale, LINES.frame, 14, LINE_Y, 290, LINE_Y);
+  line(C.scale, LINES.frame, 342, LINE_Y, 498, LINE_Y);
+  line(C.scale, LINES.frame, 330, 354, 330, 476);
   let y = 366;
   for (const i of [1, 2]) if (m["fault" + i]) {
     text("ENG " + i + " START FAULT", 20, y, 14.5, C.amber);

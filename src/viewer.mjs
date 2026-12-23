@@ -334,7 +334,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
   function startFeedback(meta){
     try{
-      feedback=createFeedback({model,meta,getState});
+      feedback=createFeedback({model,meta,getState});call(surfaces,"applyLamps",model);
       if(haptics!==undefined)call(feedback,"setHaptics",haptics);
       if(lighting!==undefined)call(feedback,"setLighting",lighting);
       if(night!==null)call(feedback,"setNight",night);
