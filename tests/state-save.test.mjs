@@ -64,7 +64,7 @@ test("the inertial selectors come back in all three positions", () => {
   const s = fly(8); ids.forEach((id, i) => selectPosition(s, id, [2, 1, 0][i])); assert.deepEqual(s.ir, [2, 1, 0]);
   assert.deepEqual(same(s).ir, [2, 1, 0]);
   const old = save(s); old.state.ir = [true, true, false]; // from before the third position
-  assert.deepEqual(openSave(old, VIEWS).dropped, [".ir.0", ".ir.1", ".ir.2"]);
+  assert.deepEqual(openSave(old, VIEWS).dropped, [".ir.0", ".ir.1", ".ir.2", ".inertial.0", ".inertial.1"]);
 });
 test("the tablets come back awake, on the same page and part", () => {
   for (const page of PAGES) for (let part = 0; part < page.parts.length; part++) {
@@ -231,11 +231,14 @@ test("a cold aircraft is nothing to go on with", () => {
 });
 test("procedures end; idling engines, a dry crank and waiting vehicles are none", () => {
   const s = fly(30);
-  pass(s, 120);
+  // The guide is done long before the alignment.
+  assert.deepEqual(runningProcedures(s).map(({id, text}) => [id, text]).slice(0, 2), [["apu", "APU 停轉中"], ["inertial", "慣性系統校準中"]]);
+  assert.ok(runningProcedures(s).every(({left, share}) => (left === null || left > 0) && (share === null || share >= 0 && share < 1)));
+  pass(s, 290);
   assert.ok(needsTick(s), "engines warm up"); assert.deepEqual(runningProcedures(s), []);
   const crank = dryCrank(); assert.deepEqual(runningProcedures(crank), []); assert.ok(needsTick(crank));
   assert.equal(whatText(crank, null), "外部電源供電、2 號引擎由起動機帶動、不點火");
-  selectPosition(crank, "eng_mode", 2); operate(crank, "Rcutoff"); assert.deepEqual(runningProcedures(crank), ["2 號引擎啟動中"], "with fuel it is a start");
+  selectPosition(crank, "eng_mode", 2); operate(crank, "Rcutoff"); assert.deepEqual(runningProcedures(crank), [{id: "engine2", text: "2 號引擎啟動中", left: null, share: null}], "with fuel it is a start");
   const waits = initialState(); requestService(waits, "loadForward"); pass(waits, 60);
   assert.equal(waits.ground.services.loadForward.phase, "waiting"); assert.deepEqual(runningProcedures(waits), []);
 });
@@ -247,6 +250,15 @@ test("the start screen says when and what", () => {
   assert.ok(isRecent(now - 3600e3, now) && !isRecent(now - 25 * 3600e3, now) && !isRecent(now + 1e6, now));
   assert.equal(whatText(initialState(), null), "沒有供電");
   const s = fly(30, s => s.engines[1].phase === "lit");
-  assert.equal(whatText(s, nextStep(s)), "外部電源供電、2 號引擎啟動中、引導第 15／20 步");
+  assert.equal(whatText(s, nextStep(s)), "外部電源供電、2 號引擎啟動中、慣性系統校準中、引導第 15／20 步");
   assert.match(whatText(fly(30), null), /^引擎發電機供電、2 具引擎慢車/);
+});
+test("each visit of a service is one procedure from the call to the end, without a gap", () => {
+  for (const id of ["fuelling", "clearance", "catering", "stairs", "loadForward"].filter(id => SERVICES.some(service => service.id === id))) {
+    const s = fly(5), seen = []; pass(s, 340); requestService(s, id);
+    for (let t = 0; t < 400; t += .25) { advance(s, .25); seen.push(runningProcedures(s).some(entry => entry.id === id)); }
+    const first = seen.indexOf(true), last = seen.lastIndexOf(true);
+    assert.ok(first >= 0 && last > first && last < seen.length - 1, id);
+    assert.ok(seen.slice(first, last + 1).every(Boolean), id + ": a wait would end too early");
+  }
 });

@@ -15,7 +15,7 @@ const countDraws=page=>page.addInitScript(()=>{
   globalThis.drawCalls=0;const p=WebGL2RenderingContext.prototype;
   for(const name of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]){const real=p[name];p[name]=function(...a){globalThis.drawCalls++;return real.apply(this,a);};}
 });
-const [LEFT,RIGHT]=TABLETS.map(t=>t.corners),SENTENCES=["把 1 號慣性系統轉到 NAV","接通 APU 引氣，提供啟動引擎的壓縮空氣","兩具引擎都穩定了，把 ENG MODE 轉回 NORM"];
+const [LEFT,RIGHT]=TABLETS.map(t=>t.corners),SENTENCES=["把 1 號慣性系統轉到 NAV，開始校準","把 3 號慣性系統轉到 NAV，校準時先做別的","接通 APU 引氣，提供啟動引擎的壓縮空氣","兩具引擎都穩定了，把 ENG MODE 轉回 NORM"];
 /** All that can be said, as the subtitle shows it. */
 const SPOKEN=[...PIECES.map(p=>({tag:heading(p),lines:p.lines,who:l=>ROLES[l.role].label,weak:l=>weakness(p,l)})),...SCENARIOS.map(s=>({tag:"",lines:s.lines,who:l=>SPEAKERS[l.role].label,weak:()=>""}))]
   .flatMap(p=>p.lines.flatMap(l=>l.cues.map(cue=>[p.tag,p.who(l),p.weak(l),cue.zh,cue.en])));

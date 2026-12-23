@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Tablet page 檢查單: this demonstration's own simplified list, not a real one. A box is ticked by what the aircraft is
 // doing now and by nothing else, so it opens again when a system is switched off. A touch on a row leads to the control.
-import {batteryVolts, busSource, generatorOnline, hasAc} from "./electrical-logic.mjs";
+import {batteryVolts, busSource, generatorOnline, hasAc, hasDc} from "./electrical-logic.mjs";
 import {doorsClosed} from "./doors-logic.mjs";
 import {engineRunning, engineTurning} from "./engine-logic.mjs";
 import {SUPPLY_PSI} from "./bleed-logic.mjs";
 import {FLAP_POSITIONS, flapsInPlace, slatsInPlace} from "./flight-controls-logic.mjs";
 import {pumpsOff} from "./fuel-logic.mjs";
-import {IR_NAV} from "./inertial-logic.mjs";
+import {IR_NAV, irNavigates, irSecondsLeft} from "./inertial-logic.mjs";
 import {isisReady, isisSecondsLeft, isisStarting} from "./standby-logic.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 
@@ -15,6 +15,12 @@ const both = test => s => test(s, 0) && test(s, 1), either = test => s => test(s
 const SOURCE = {EXT: "外部電源", APU: "APU 發電機", GEN1: "引擎發電機", GEN2: "引擎發電機"};
 const PUMPS = PUMP_BUTTONS.length;
 const inertialOn = s => s.ir.filter(position => position === IR_NAV).length;
+/** In whole minutes, then steps of ten seconds: a countdown would paint the tablet afresh every second. */
+const roughly = seconds => seconds > 60 ? Math.ceil(seconds / 60) + " 分鐘" : Math.ceil(seconds / 10) * 10 + " 秒";
+function inertialNow(s) {
+  if (inertialOn(s) < 3) return inertialOn(s) + "／3 在 NAV" + (inertialOn(s) && !hasDc(s) ? "，等待供電" : "");
+  return !hasDc(s) ? "等待供電" : irSecondsLeft(s) ? "校準中，約 " + roughly(irSecondsLeft(s)) : "3／3 已校準";
+}
 const running = s => [0, 1].filter(i => engineRunning(s, i)).length;
 const onOff = on => on ? "開" : "關";
 
@@ -25,7 +31,7 @@ const PARTS = [
       go: s => ({id: s.batteries[0] ? "BatteryBtn2" : "BatteryBtn1"})},
     {label: "備用儀表", done: isisReady, now: s => isisReady(s) ? "正常" : isisStarting(s) ? "初始化，約 " + Math.ceil(isisSecondsLeft(s) / 10) * 10 + " 秒" : "沒有電力", go: () => ({view: "main"})},
     {label: "交流電", done: hasAc, now: s => SOURCE[busSource(s, 0) || busSource(s, 1)] || "沒有電力", go: () => ({id: "ExtPwrBtn"})},
-    {label: "慣性系統", done: s => hasAc(s) && inertialOn(s) === 3, now: s => inertialOn(s) + "／3 在 NAV" + (inertialOn(s) && !hasAc(s) ? "，等待供電" : ""),
+    {label: "慣性系統", done: s => [0, 1, 2].every(i => irNavigates(s, i)), now: inertialNow,
       go: s => ({id: "IR" + (Math.max(0, s.ir.findIndex(position => position !== IR_NAV)) + 1) + "ModeKnb"})},
     {label: "停留煞車", done: s => s.parkingBrake, now: s => s.parkingBrake ? "已設定" : "已放開", go: () => ({id: "ParkBrk"})}
   ]},

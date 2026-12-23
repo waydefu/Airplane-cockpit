@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The one table of real aircraft and ground-handling durations: value, unit, certainty and source key. Facts only; the
-// keys and the list of uncertain entries are in docs/REFERENCES.zh-TW.md section 9. Not connected to the simulator yet.
+// keys and the list of uncertain entries are in docs/REFERENCES.zh-TW.md section 9. The page
+// uses the times of the inertial units; most others still wait to be connected.
 // Certainty: 高, 中, 低–中, 低 or 示意 (no source found, our own choice). No original A320neo/LEAP FCOM or AMM was
 // read; the computer self-test times come from simulators or unofficial material. Treat 低–中, 低 and 示意 as
 // illustrative. UNOFFICIAL: material seen on the web that cannot be cited.
