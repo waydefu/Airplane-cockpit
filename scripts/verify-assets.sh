@@ -7,6 +7,8 @@ check cockpit-manifest.json e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3
 check flightgear-source.tar.gz d327b3b21c7d6ccbe7f50bf3fcf292f1d897260a
 check LICENSE.txt 23cb790338e191e29205d6f4123882c0583ef8eb
 check NOTICE.txt 7c9de627abb6757981c239f39f36dc02eed4b915
+# Five more recordings of the same upstream commit, for public/audio/a320; reviewed together with sources.json there.
+check flightgear-audio-source.tar.gz 3554784ecd1a0a06efc45a4b6e639953c60d44f4
 # Built from the files above by scripts/optimize-assets.mjs; rebuild and review before changing these.
 check cockpit.opt.glb 26a10f88c4601c7afb6687e24d7651d457d3f863
 check cockpit.opt.json e5f049831c3b0f5d7d49c84c68a93fb258eb4e48

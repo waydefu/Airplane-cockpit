@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Sounds made in the browser from noise and tones: weather, apron, electric pump and ground power unit.
-// No recording is used. Each is rendered once, off the main thread, into a loop.
-import {SYNTHESISED} from "./audio-samples.mjs";
+// Sounds made in the browser from noise and tones: wind and the distant apron, and those that audio-items.mjs can put back.
+// No recording is used. Each is rendered once, off the main thread, into a loop. For new sounds see audio-beds.mjs.
+/** `tone`: contains a steady tone, which needs another kind of seam. */
+export const SYNTHESISED=Object.freeze({
+  wind:{seconds:12.1,channels:1},gust:{seconds:8.7,channels:2},apron:{seconds:10.3,channels:1},
+  // As they were before they were improved; unused unless PUT_BACK in audio-items.mjs names them.
+  oldRain:{seconds:6.1,channels:2},oldPump:{seconds:4,channels:1,tone:true},oldGpu:{seconds:5,channels:1,tone:true}
+});
 
 const RATE=24000,LEAD=.25,FADE=.6; // Hz, seconds
 
@@ -23,7 +28,7 @@ export function fillNoise(data,seed=1){
 }
 
 /** Builds one bed on an OfflineAudioContext. noiseCache keeps the noise that all of them share. */
-export async function renderBed(name,Offline,noiseCache){
+export async function renderSynth(name,Offline,noiseCache){
   const spec=SYNTHESISED[name],length=Math.round(spec.seconds*RATE);
   const lead=Math.round(LEAD*RATE),fade=Math.round(FADE*RATE);
   const ctx=new Offline(spec.channels,lead+length+fade,RATE);
@@ -68,7 +73,7 @@ export async function renderBed(name,Offline,noiseCache){
     }else if(name==="apron"){
       const a=chain(white,out,.9,["lowpass",130],["highpass",50]);swell(a.gain.gain,1,.25);
       const b=chain(white,out,.05,["bandpass",620,3]);swell(b.gain.gain,2,.03);
-    }else if(name==="rain"){
+    }else if(name==="oldRain"){
       chain(white,out,.1,["highpass",900],["lowpass",4200]);
       // Single drops on the skin and windshield: sparse impulses through two resonances.
       const drops=ctx.createBuffer(1,lead+length+fade,RATE),d=drops.getChannelData(0);
@@ -77,11 +82,11 @@ export async function renderBed(name,Offline,noiseCache){
       for(let i=0;i<d.length;i+=1+Math.floor(-Math.log(1-random())*RATE/140))d[i]=(random()<.5?-1:1)*(.25+random()**4*2.4);
       const hits=ctx.createBufferSource();hits.buffer=drops;hits.start();
       chain(hits,out,1.6,["bandpass",2300,2.2]);chain(hits,out,1.7,["bandpass",620,3]);
-    }else if(name==="pump"){
+    }else if(name==="oldPump"){
       // Whine of the gears over the hum of the motor.
       tone(out,"sawtooth",196,.35,["lowpass",900]);tone(out,"triangle",588,.4);tone(out,"sine",1177,.16);
       chain(white,out,.12,["bandpass",1500,1.5]);
-    }else if(name==="gpu"){
+    }else if(name==="oldGpu"){
       // A diesel at constant speed: firing frequency, its half, and the fan of the radiator.
       const a=tone(out,"sawtooth",75,.55,["lowpass",420]);swell(a.gain.gain,3,.05);
       tone(out,"triangle",37.4,.5);chain(white,out,.3,["bandpass",700,.8]);chain(white,out,.8,["lowpass",140],["highpass",40]);

@@ -18,6 +18,7 @@ export function timing(clip,cues,actual){
 /**
  * onSubtitle({label,zh,en,id,role,heading,weak}), onWaiting(text) during a silence, onEnd({id,reason}) with reason
  * "completed", "stopped" or "error". audio: what audio.mjs returns, or anything less; without sound the subtitles go on.
+ * audio.speech(seconds, bus) is told of every line, so that the background steps back.
  */
 export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.random,
   fetch:load=(...a)=>globalThis.fetch(...a),setTimer=(f,ms)=>setTimeout(f,ms),clearTimer=t=>clearTimeout(t)}={}){
@@ -62,7 +63,7 @@ export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.rando
       r.release=()=>{source.disconnect();way?.release();r.source=r.release=null;};
       source.onended=()=>{r.release?.();if(!r.dead)resolve();};
       const begin=ctx.currentTime+LEAD_S;
-      source.start(begin);
+      source.start(begin);audio.speech?.(LEAD_S+buffer.duration,r.set.bus);
       // Follow the audio clock, not wall time: a suspended context also holds the subtitles.
       const next=k=>{
         show(r,line,line.cues[k]);
@@ -135,7 +136,7 @@ export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.rando
     r.abort.abort();
     r.timers.forEach(clearTimer);r.timers.clear();
     if(r.source){r.source.onended=null;try{r.source.stop();}catch{/* had not begun */}}
-    try{r.release?.();}catch{/* never connected */}
+    try{r.release?.();audio?.speech?.(0);}catch{/* never connected */}
     call(onEnd,{id:r.id,reason});
   }
   const stop=()=>{if(run)finish(run,"stopped");};

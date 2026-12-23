@@ -448,6 +448,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     setWeather(value){weather=value;call(environment,"setWeather",value);applyInteriorLight();updateDisplays();dirty=true;},
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
+    /** Outside: where the camera stands and the point it looks at, [x, y, z, x, y, z]; inside null. For the sound. */
+    get eye(){const p=outsideCamera.position,t=cameras.target;return stage.active?[p.x,p.y,p.z,t.x,t.y,t.z]:null;},
     /** The control selected for turning, or null; see onGrip. */
     select:pointer.select,keepClear:pointer.keepClear,bringIn:pointer.bringIn,
     /** From a close view back to where the user was. */
