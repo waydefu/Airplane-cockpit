@@ -187,7 +187,7 @@
 
 - **小窗**：寫 `{id, on, name, size, places, lit, fields, paint, tell}`，登記在 `screens-logic.mjs` 的 `ALL_SCREENS`，欄位說明在該檔開頭。`fields` 和系統顯示頁相同：`paint` 只能用這裡列出的值。還沒有功能的窗寫在 `screen-unbuilt-logic.mjs`，不可顯示假數字。
 - **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`，登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。
-- **位置**：角點以公尺寫在表裡，順序是乘員看到的左上、右上、右下、左下。更換座艙模型後要重新核對。平板的兩個視角選在平板的列看起來水平的位置，畫面偏上，讓逐步引導蓋不到任何一列；`tests/tablet.test.mjs` 會檢查。`tests/screens.test.mjs` 會檢查模型裡每一片螢幕玻璃都有人負責。
+- **位置**：角點以公尺寫在表裡，順序是乘員看到的左上、右上、右下、左下。更換座艙模型後要重新核對。平板的兩個視角選在平板的列看起來水平的位置，畫面偏上，讓逐步引導蓋不到任何一列；`tests/tablet.test.mjs` 會檢查。在有 `across` 的視角，網頁加上 `is-reading`（`styles.css`）：字幕改到平板下方，訊息移開，橫向手機的狀態列改成直排；`tests/browser-screens.mjs` 用每一句字幕檢查。`tests/screens.test.mjs` 會檢查模型裡每一片螢幕玻璃都有人負責。
 
 全部小窗合成一次繪製、共用一張 512×512 的圖（約 1.4 MB）；兩台平板也是一次繪製，開啟時 1024×768（約 4.2 MB，低畫質 768×576），關閉時 512×384。只有內容改變時才重畫。
 

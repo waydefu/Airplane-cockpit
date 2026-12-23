@@ -87,12 +87,15 @@ function guideTo({id,view,service}){
 }
 /** A tablet in the cockpit was touched, see viewer-screens.mjs. */
 function useTablet({touch,go,title}){if(go){guideTo(go);toast("平板："+title);}else inform(()=>operateTablet(state,touch));}
+/** In a view that is there for reading, the interface makes room: styles.css .is-reading. */
+function makeRoom(){qs("simulator").classList.toggle("is-reading",place==="inside"&&!!views[seat].across);}
 /** Goes to a view of either place. The first outside view has to load its model; until then the present view stays. */
 async function setView(id){
   const outside=id in outsideViews;
   showPart(null);
   if(outside&&(!viewer||busy)){toast("3D 駕駛艙載入後才能看機外");return;}
   const turn=++asked;wish=outside?id:null;if(!outside)seat=id;
+  makeRoom();
   markChoice("view",id);
   try{await viewer?.setView(id);}
   catch(error){ // the small status tells what is missing and offers to try again
@@ -105,7 +108,7 @@ async function setView(id){
 function placeChanged(next,view){
   if(view){outsideView=view;markChoice("view",view);}
   if(next===place)return;
-  place=next;audio?.setPlace(next);showViewsOf(next);showPart(null);
+  place=next;makeRoom();audio?.setPlace(next);showViewsOf(next);showPart(null);
   setText(qs("placeButton"),next==="outside"?"回座艙":"看機外");
 }
 function setTime(hours,{save=true}={}){
@@ -308,7 +311,7 @@ if(kept){
   state={...state,...kept.state};seat=kept.seat;wish=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
   freshCode=true;
 }
-setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);
+setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);makeRoom();
 if(kept)start();
 else{qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});}
 refresh();

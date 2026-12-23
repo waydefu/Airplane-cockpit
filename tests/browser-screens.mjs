@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The small instrument windows and the tablets in the real 3D view: what a tap on the glass answers from cold to
-// powered, the tablet's pages, the way from a row to its control, that the guide covers no row, the number of draws and
-// stillness; then the same with a broken window and a broken page.
+// powered, the tablet's pages, the way from a row to its control, that neither the guide nor a subtitle covers a row,
+// the number of draws and stillness; then the same with a broken window and a broken page.
 //   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=windows,faults (default: both)
 import assert from "node:assert/strict";
 import {SCREENS} from "../src/screens-logic.mjs";
 import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
+import {PIECES,ROLES,heading,weakness} from "../src/chatter-scripts.mjs";
+import {SCENARIOS,ROLES as SPEAKERS} from "../src/atc.mjs";
 import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,text,view} from "./browser-kit.mjs";
 
 const CAMERA_MOVE_MS=420,MAX_DRAWS={desktop:55,phone:45}; // all passes at the cheapest level; 52 and 42 when this was written
@@ -24,24 +26,39 @@ const deckPoint=(page,id,point)=>page.evaluate(async({id,point})=>{
   return {x,y,hit:document.elementFromPoint(x,y)?.id};
 },{id,point});
 const [LEFT,RIGHT]=TABLETS.map(t=>t.corners),SENTENCES=["把 1 號慣性系統轉到 NAV","接通 APU 引氣，提供啟動引擎的壓縮空氣","兩具引擎都穩定了，把 ENG MODE 轉回 NORM"];
-/** Every row, tab and arrow of a tablet that has just been chosen lies clear of the guide and of the buttons at the top. */
+/** All that can be said, as the subtitle shows it. */
+const SPOKEN=[...PIECES.map(p=>({tag:heading(p),lines:p.lines,who:l=>ROLES[l.role].label,weak:l=>weakness(p,l)})),...SCENARIOS.map(s=>({tag:"",lines:s.lines,who:l=>SPEAKERS[l.role].label,weak:()=>""}))]
+  .flatMap(p=>p.lines.flatMap(l=>l.cues.map(cue=>[p.tag,p.who(l),p.weak(l),cue.zh,cue.en])));
+/**
+ * Every row, tab and arrow of a tablet that has just been chosen lies clear of the guide, of the readouts at their
+ * longest, of the buttons at the top and of every subtitle, also while a reply is awaited and a message is on show.
+ */
 async function expectClear(page,id,corners){
   const places=[];
   for(let row=0;row<5;row++)for(const x of [50,280,512,740,985])places.push([x,218+row*110+55]);
   for(const x of [108,324,540,950])places.push([x,55]);places.push([70,164],[512,164],[954,164]);
   const points=[];for(const [x,y] of places)points.push(await deckPoint(page,id,on(corners,x/TABLET[0],y/TABLET[1])));
-  const covered=await page.evaluate(({points,sentences})=>{
-    const coach=document.querySelector("#coach"),words=document.querySelector("#coachText"),before=words.textContent,found=[];
+  const covered=await page.evaluate(({points,sentences,spoken})=>{
+    const $=id=>document.getElementById(id),found=[],put=(id,text)=>{$(id).textContent=text;$(id).hidden=!text;};
+    const coach=$("coach"),dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width;
     if(coach.hidden)return ["the guide is not shown"];
-    for(const sentence of [before,...sentences]){
-      words.textContent=sentence;
-      for(const el of [coach,...document.querySelectorAll(".topline > *, #placeButton")]){
-        const box=el.getBoundingClientRect();
-        for(const {x,y,hit} of points)if(hit!=="world"||x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom)found.push(`${el.id||el.className} covers ${Math.round(x)},${Math.round(y)}: ${sentence}`);
-      }
+    const readouts={powerReadout:"AC POWER",apuReadout:"STOPPING 45%",irsReadout:"2 NAV 1 ATT",enginesReadout:"2/2 慢車"},before={};
+    for(const [id,text] of Object.entries({...readouts,coachText:$("coachText").textContent,targetInfo:"平板已開啟（示意內容，不是航空公司的軟體）"})){before[id]=$(id).textContent;$(id).textContent=text;}
+    const check=(els,what)=>{for(const el of els){
+      const box=el.getBoundingClientRect(),name=el.id||el.className;if(!box.width)continue;
+      if(box.left<0||box.top<0||box.right>(side?dock.left:innerWidth)||box.bottom>(side?innerHeight:dock.top))found.push(name+" leaves its place: "+what);
+      for(const {x,y,hit} of points)if(hit!=="world"||x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom)found.push(`${name} covers ${Math.round(x)},${Math.round(y)}: ${what}`);
+    }};
+    for(const sentence of [before.coachText,...sentences]){$("coachText").textContent=sentence;check([coach,...document.querySelectorAll(".topline > *, #placeButton")],sentence);}
+    const box=$("subtitle"),stop=$("subtitleStop");box.hidden=false;
+    for(const words of spoken)for(const wait of ["","等待回覆…"]){
+      [...words,wait].forEach((text,i)=>put(["subtitleTag","subtitleWho","subtitleWeak","subtitleZh","subtitleEn","subtitleWait"][i],text));
+      check([box,coach,$("targetInfo")],words[3]+wait);
+      const at=stop.getBoundingClientRect();if(at.height<44||document.elementFromPoint(at.left+at.width/2,at.top+at.height/2)!==stop)found.push("the button that ends it cannot be pressed: "+words[3]);
     }
-    words.textContent=before;return found;
-  },{points,sentences:SENTENCES});
+    box.hidden=true;for(const [id,text] of Object.entries(before))$(id).textContent=text;
+    return found;
+  },{points,sentences:SENTENCES,spoken:SPOKEN});
   assert.deepEqual(covered,[],id+" at "+JSON.stringify(page.viewportSize()));
 }
 /** The brightest spot in the middle of a glass, 0 to 255; the frame of the model around and between its windows does not count. */
@@ -109,7 +126,10 @@ const parts={
     assert.equal(await page.evaluate(()=>drawCalls)-before,0,"draws while nothing changes");
     await page.emulateMedia({reducedMotion:"no-preference"});
     if(touch){ // a turned phone shows the whole tablet again; the tap finds it only there
-      await page.setViewportSize({width:914,height:411});await page.waitForTimeout(900);await expectClear(page,"tabletRight",right);
+      for(const size of [{width:851,height:393},{width:914,height:411}]){
+        await page.setViewportSize(size);await page.waitForTimeout(900);
+        await expectClear(page,"tabletRight",right);await expectClear(page,"tablet",left);
+      }
       assert.match(await tap("tabletRight",at(right,960,166)),/啟動引擎之後/);assert.match(await tap("tabletRight",at(right,64,166)),/啟動引擎之前/);
       await page.setViewportSize(options.viewport);await page.waitForTimeout(900);
     }

@@ -159,6 +159,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .subtitle button{flex:none;min-width:56px;min-height:44px;border:0;border-radius:8px;background:var(--plate-deep);font-size:14px;pointer-events:auto}
 .subtitle b{font-size:13px;color:var(--green)}.subtitle b[data-who^=pilot],.subtitle b[data-who=father],.subtitle b[data-who=daughter]{color:var(--blue)}.subtitle b[data-who=system],.subtitle b[data-who=atis]{color:var(--soft)}
 .subtitle p{font-size:15px}.subtitle p[lang=en],#subtitleWait{font-size:13px;color:var(--soft)}
+/* Views for reading, the tablets: subtitles below the glass instead of over it. The place of the messages is taken then,
+   so these go to the top, and the guide waits until the subtitle is gone. */
+.is-reading:not(.sheet-open) .subtitle{top:auto;bottom:calc(var(--dock) + 10px + var(--safe-b))}
+.is-reading:not(.sheet-open) .subtitle:not([hidden])~.notes{top:var(--below-net,calc(112px + var(--safe-t)));bottom:auto}
+.is-reading:not(.sheet-open) .subtitle:not([hidden])~.notes .coach{display:none}
 /* Random radio exchanges and announcements: why nothing comes now beside the button, then what was played last. */
 .chatter .hint{margin:0}.chatter-now{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;margin-top:8px}
 .chatter .quiet{min-width:112px}
@@ -222,6 +227,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .deck.sheet-open .notes{bottom:calc(10px + var(--safe-b))}
   .subtitle{top:var(--below-net,calc(8px + var(--safe-t)));left:calc((100% - var(--rail))/2)}
   .deck.sheet-open .subtitle{left:calc((100% - var(--rail) - var(--sheet-w))/2);width:min(calc(100% - var(--rail) - var(--sheet-w) - 20px),520px)}
+  /* Beside the glass: half the free width without half the tablet, which is as large as the height or the width allows. */
+  .is-reading:not(.sheet-open) .subtitle:not([hidden])~.notes{top:calc(60px + var(--safe-t));left:auto;width:calc((100vw - var(--rail) - var(--safe-r))/2 - min(52.5dvh,29.4vw) - 16px)}
   .loading[data-phase=loading]{right:calc(var(--rail) + var(--safe-r));bottom:0}
   .deck.sheet-open .loading[data-phase=loading]{right:calc(var(--rail) + var(--safe-r) + var(--sheet-w));bottom:0}
   .loading[data-phase=error]{right:calc(var(--rail) + var(--safe-r));bottom:0}
@@ -229,6 +236,12 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 @keyframes slide{from{transform:translateX(24px);opacity:0}}
 @media(min-aspect-ratio:1/1) and (max-height:520px){
   .subtitle{top:var(--below-net,calc(60px + var(--safe-t)))}
+  /* A tablet fills the height: a low and broad subtitle below it, the readouts in one column beside it. */
+  .is-reading:not(.sheet-open) .subtitle{bottom:calc(6px + var(--safe-b));width:calc(100% - 20px - var(--rail) - var(--safe-r) - var(--safe-l));padding:4px 4px 4px 12px;font-size:14px;line-height:1.4}
+  .is-reading:not(.sheet-open) .subtitle :is(small,p[lang=en],#subtitleWait){display:inline;margin-right:8px}
+  .is-reading:not(.sheet-open) .subtitle p{font-size:inherit}.is-reading:not(.sheet-open) .subtitle p[lang=en]{font-size:12px}
+  .is-reading .topline{align-items:flex-start}.is-reading .status{flex-direction:column}
+  .is-reading .lamp{padding:3px 7px}.is-reading .place{top:calc(168px + var(--safe-t))}
   .loading{gap:8px;padding:12px 24px}
   .gate-body{padding-top:calc(16px + var(--safe-t));padding-bottom:8px;width:min(100%,820px)}
   .gate h1{font-size:26px}.gate .lead{font-size:15px;margin-top:6px}.moves{margin-top:12px;gap:6px;font-size:14px}.gate .truth{margin-top:10px;font-size:13px}
