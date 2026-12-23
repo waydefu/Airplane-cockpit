@@ -4,7 +4,7 @@
 // States arrive about four times a second. What is drawn follows them a quarter of a second behind, so movement is
 // smooth and never shows more than has really happened. Turning fans, sweeping wipers and flashing lamps are pictures
 // of something that is on or off in the state; they run on their own clock.
-import {AIRCRAFT_PARTS,writePartPose} from "./aircraft-parts.mjs";
+import {AIRCRAFT_PARTS,APU_FLAP_OPEN,writePartPose} from "./aircraft-parts.mjs";
 import {ROLLING_RADIUS,doorsShut} from "./aircraft-gear.mjs";
 import {airframeOf,parkedAirframe} from "./aircraft-moves-logic.mjs";
 import {wiperSpeed} from "./exterior-lights-logic.mjs";
@@ -12,6 +12,7 @@ import {LAMPS} from "./aircraft-lamps.mjs";
 import {DOOR_IDS} from "./doors-logic.mjs";
 import {SPOILERS} from "./flight-controls-logic.mjs";
 
+const INTAKE=AIRCRAFT_PARTS.findIndex(p=>p.id==="ApuFlap");
 const FOLLOW=.25;            // seconds between two states, see app.mjs
 const FAN_RPM=3856;          // N1 at 100 %, EASA TCDS E.110 for the LEAP-1A; 3894 rpm is its limit of 101 %
 /** Between these N1 in percent a blurred disc takes the place of the blades, which pass faster than pictures change. */
@@ -52,6 +53,8 @@ export function createMotion({calm=false}={}){
     /** True while something is under way that changes the shadow: not fans, wipers and rolling wheels, however fast. */
     get moving(){return moving&&casts;},
     get known(){return known;},
+    /** How far the intake of the APU stands open, 0 to 1. */
+    get apuFlap(){return poses[INTAKE].angle/APU_FLAP_OPEN;},
     setState(state){
       let changed=false;casts=!known;
       for(let i=0;i<to.length;i++){

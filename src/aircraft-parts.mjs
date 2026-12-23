@@ -29,6 +29,7 @@ import {actuator,chain,poseMatrix,turnedAbout} from "./aircraft-linkage-logic.mj
 import {airframeOf,moveOf,within} from "./aircraft-moves-logic.mjs";
 
 export {ORIGIN};
+export const APU_FLAP_OPEN=-10; // degrees, 示意
 const hinge=(x1,y1,z1,x2,y2,z2)=>{
   const p=at(x1,y1,z1),q=at(x2,y2,z2),d=p.map((v,i)=>q[i]-v),l=Math.hypot(...d);
   return {pivot:p,axis:d.map(v=>v/l)};
@@ -155,7 +156,7 @@ const PARTS=[
   })),
   {id:"Rudder",name:"方向舵",text:"控制機頭左右。停機時保持在中間。",moves:["rudder"],...hinge(15.6479,.001397,3.88092,16.4401,-.000603,5.71732),pose:(s,out)=>{out.angle=within("rudder",airframeOf(s).rudder);}},
   {id:"ApuFlap",name:"APU 進氣門",text:"輔助動力單元的進氣口，APU 主開關接通時打開；打開的角度與快慢為示意。",seconds:4, // 示意
-    pivot:at(15.4039,.000173,-.508579),axis:RIGHT,pose:(s,out)=>{out.angle=s.apuMaster?-10:0;}},
+    pivot:at(15.4039,.000173,-.508579),axis:RIGHT,pose:(s,out)=>{out.angle=s.apuMaster?APU_FLAP_OPEN:0;}},
   {id:"Cargo1",with:["Cargo1.Inner"],name:DOORS.cargoFwd.name,text:CARGO_TEXT,door:"cargoFwd",
     pivot:at(-10.8477,1.87925,-.70975),axis:AFT,pose:(s,out)=>{out.angle=125*s.doors.cargoFwd;}},
   {id:"Cargo2",with:["Cargo2.Inner"],name:DOORS.cargoAft.name,text:CARGO_TEXT,door:"cargoAft",

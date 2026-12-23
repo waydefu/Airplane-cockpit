@@ -61,6 +61,8 @@ export function createOutsideStage({renderer,camera,compile,importOutside,getSta
       }
       return changed;
     },
+    /** Call right before each picture is begun: for what has to be drawn into pictures of its own. */
+    beforePicture(){outside.beforePicture(camera);},
     pick(x,y){return outside.pick(x,y,camera);},
     setTier(id){outside?.setTier(id);},
     setAmbientMotion(on){outside?.setAmbientMotion(on);},

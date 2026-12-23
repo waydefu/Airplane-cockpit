@@ -178,6 +178,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   function draw(){
     renderer.info.reset();
     for(const p of Object.values(stats.passes))p.calls=p.triangles=0;
+    if(stage.active)stage.beforePicture();
     renderer.clear();
     if(stage.active)pass("outside",stage.scene,outsideCamera,0,1);else drawInside();
     gl.depthRange(0,1);

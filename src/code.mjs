@@ -19,7 +19,7 @@ export const PARTS=Object.freeze({
     land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic`),
   outside:modules(`outside outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic aircraft-lamps aircraft-lights aircraft-logic aircraft-names
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-path-logic ground-people
-    ground-pick ground-shown-logic ground-vehicles`),
+    ground-pick ground-shown-logic ground-vehicles haze haze-logic engine-power-logic`),
   sound:modules("audio audio-samples audio-synth"),
   radio:modules("atc speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin")

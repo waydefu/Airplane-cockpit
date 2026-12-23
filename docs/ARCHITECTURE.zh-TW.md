@@ -43,6 +43,14 @@
 
 `*-logic.mjs`、`controls*.mjs`、`sim.mjs` 不使用 three.js 和 DOM，所以能直接用 Node 測試。依賴方向是「規則 → 控制器表 → 登記表 → 模擬器與介面」，不可反向，否則會形成循環引用。
 
+### 熱浪
+
+- 不畫任何霧或煙。主畫面開始之前，`haze.mjs` 先把熱空氣後面那一小塊景物用同一批材質另外畫成一張小圖（含深度），再於主畫面裡把它彎著貼回去。主畫面的繪製不會中斷，也不複製主畫面。
+- `haze-logic.mjs` 只讀實際狀態：APU 轉速與是否燃燒、進氣門畫出來的開度、引擎 N1、EGT、燃油流量、風、地面速度。`state.wind` 是 `{from: 真方位, knots}`，沒有時採塔台示範的 090/04。
+- 小圖的點數上限在 `SHARES`：中等畫質是主畫面的 18%，超過就畫得較粗；低畫質不畫。減少動態、看座艙或彎折不到約三分之一點時也不畫。
+- 小圖會把後方的飛機、地勤、機場與地面再送一次，重畫的那一張最多約多 35 萬個三角形，所以含小圖的畫面以 75 萬為上限（其餘仍為 45 萬）。省下來的方法：鏡頭不動時小圖每秒只重畫約 10 次，熱浪每秒動 30 次；鏡頭轉得快（每秒約 40 度以上）時熱浪淡出，不畫小圖。滑行時不沿用舊的小圖。
+- 彎折角度刻意放大（`MAGNIFIED`），否則在手機上看不出來。
+
 ### 真實地面
 
 - 開關只有一個：`environment.mjs` 的 `REAL_GROUND`。設為 `false` 就完全回到舊的全景圖。
@@ -127,6 +135,7 @@
 | `progress-logic.mjs`、`loading.mjs` | 每一部分的進度、失敗原因與文字；載入畫面、狀態列與診斷清單 |
 | `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；把上游模型移到公布的尺寸；固定部件的名稱與說明；燈具表 |
 | `aircraft-moves-logic.mjs`、`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs` | 每個動作的行程、來源與輸入 `state.airframe`；起落架與艙門；撐桿、連桿與致動器的幾何 |
+| `haze-logic.mjs`、`haze.mjs` | APU 與引擎後方的熱空氣：溫度、長度、被風吹的方向、彎折多少；繪製熱浪 |
 | `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
@@ -331,6 +340,7 @@ SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
+node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
 ```
 

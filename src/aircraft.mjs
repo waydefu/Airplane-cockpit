@@ -86,6 +86,8 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
     get ready(){return ready;},
     /** True while something moves that changes the shadow, see aircraft-logic.mjs; it is drawn anew once that stops. */
     get moving(){return motion.moving;},
+    /** How far the intake of the APU stands open in the picture, 0 to 1. */
+    get apuFlap(){return motion.apuFlap;},
     async load({signal,onProgress}={}){
       const meta=await readList(new URL("aircraft.json",FOLDER),signal);bytes=meta.bytes;
       const data=await download(new URL("aircraft.glb",FOLDER),{bytes:meta.bytes,sha256:meta.sha256,what:"機外模型",priority:PRIORITY.asked,signal,onProgress});
