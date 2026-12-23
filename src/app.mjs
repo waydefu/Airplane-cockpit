@@ -6,7 +6,7 @@ import {buildControlPanel,refreshControlPanel} from "./control-panel.mjs";
 import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
 import {createGripPanel} from "./grip-panel.mjs";
 import {doorStatus} from "./ground-panel-logic.mjs";
-import {nextStep,clockText,taipeiHours,benchmarkVerdict} from "./guide.mjs";
+import {nextStep,closingText,clockText,taipeiHours,benchmarkVerdict} from "./guide.mjs";
 import {qs,toast,createSheet,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
 import {views} from "./views.mjs";
 import {outsideViews} from "./views-outside.mjs";
@@ -38,18 +38,18 @@ function setText(el,text){if(el.textContent!==text)el.textContent=text;}
 function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);c.toggle("is-busy",!!busy);}
 function refresh(){
   const r=readouts(state),step=settings.coach&&!guideDone?nextStep(state):null;
-  if(settings.coach&&!guideDone&&!step){guideDone=true;toast("逐步引導完成。可以到機外看看，或重設為冷艙再走一次");}
+  if(settings.coach&&!guideDone&&!step){guideDone=true;toast(closingText(state));}
   guiding=!!step;
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
-  lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT/.test(r.ir));const idle=r.engines.includes("慢車");lamp("lampEngines",idle,!idle&&r.engines!=="OFF");
+  lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT|校準/.test(r.ir));const idle=r.engines.includes("慢車");lamp("lampEngines",idle,!idle&&r.engines!=="OFF");
   refreshControlPanel(panelButtons,state,step&&!step.waiting?step.id:null,step?.position);
   refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
   refreshPart();grip.refresh(state);
   qs("coach").hidden=!started||!step||sheet.current!==null||!qs("partCard").hidden;qs("coach").disabled=!!step?.waiting;
   if(step){setText(qs("coachCount"),(step.index+1)+"/"+step.total);setText(qs("coachText"),step.text);}
   setText(qs("coachToggle"),settings.coach?"關閉逐步引導":"顯示逐步引導");
-  setText(qs("panelHint"),hasAc(state)?"按鍵沒有亮燈代表正常或自動，這是 A320 的暗座艙設計。":"目前沒有交流電，螢幕、慣性系統與 FCU 無法使用。");
+  setText(qs("panelHint"),hasAc(state)?"按鍵沒有亮燈代表正常或自動，這是 A320 的暗座艙設計。":"目前沒有交流電，螢幕與 FCU 無法使用。");
   viewer?.updateDisplays();
 }
 /** The card about the outside part that was tapped; a door can be opened and closed from there. */

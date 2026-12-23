@@ -11,7 +11,7 @@ import {SPOILERS, advanceFlightControls, flightControlsChanging} from "./flight-
 import {advanceFuel} from "./fuel-logic.mjs";
 import {advanceGround, groundBusy, initialGround, requestDoor, requestService as callService} from "./ground-logic.mjs";
 import {advanceHydraulics, hydraulicsChanging} from "./hydraulic-logic.mjs";
-import {irReadout} from "./inertial-logic.mjs";
+import {advanceInertial, inertialChanging, initialInertial, irReadout, settleInertial} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {advanceStandby, initialStandby, isisStarting, settleStandby} from "./standby-logic.mjs";
 import {initialTablet, touchTablet} from "./tablet-rules-logic.mjs";
@@ -58,7 +58,8 @@ export function initialState() {
       used: [0, 0]                   // kg burned by each engine
     },
     doors: allDoorsClosed(), doorTargets: allDoorsClosed(), // actual and wanted: 0 closed, 1 open
-    ir: [0, 0, 0],                   // selector positions: index into IR_POSITIONS, not alignment
+    ir: [0, 0, 0],                   // selector positions: index into IR_POSITIONS
+    inertial: initialInertial(),     // actual: what the three units have got to, see inertial-logic.mjs
     beacon: false, seatbelts: false, parkingBrake: true, fd: [false, false],
     exteriorLights: {navLogo: 0, strobe: 0, wing: false, landing: [0, 0], nose: 0, turnoff: false}, // switch positions
     wipers: [0, 0],
@@ -81,6 +82,7 @@ function settle(s) {
   const told = join(settleElectrical(s), settleApu(s));
   settleFcu(s);
   settleStandby(s);
+  settleInertial(s);
   return told;
 }
 function finish(s, message) {
@@ -122,6 +124,7 @@ function step(s, seconds, tell) {
   tell(advanceGround(s, seconds));
   advanceFuel(s, seconds);
   advanceStandby(s, seconds);
+  tell(advanceInertial(s, seconds));
   tell(settle(s));
 }
 
@@ -139,7 +142,7 @@ export function advance(s, seconds) {
 /** True while anything changes by itself, so time has to be advanced. */
 export function needsTick(s) {
   return s.apuStarting || apuSpoolingDown(s) || bleedChanging(s) || engineChanging(s, 0) || engineChanging(s, 1) ||
-    hydraulicsChanging(s) || flightControlsChanging(s) || doorsChanging(s) || groundBusy(s) || isisStarting(s);
+    hydraulicsChanging(s) || flightControlsChanging(s) || doorsChanging(s) || groundBusy(s) || isisStarting(s) || inertialChanging(s);
 }
 
 function apuReadout(s) {

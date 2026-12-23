@@ -50,11 +50,11 @@
 | `sim.mjs` | 初始狀態、`operate`、`advance`、狀態摘要 |
 | `electrical-logic.mjs`、`apu-logic.mjs`、`bleed-logic.mjs`、`engine-logic.mjs` | 電力、APU、引氣、引擎的規則 |
 | `hydraulic-logic.mjs`、`flight-controls-logic.mjs`、`fuel-logic.mjs`、`doors-logic.mjs` | 液壓、襟翼與擾流板、燃油、艙門的規則 |
-| `inertial-logic.mjs` | 三組 ADIRS 旋鈕的位置，以及各位置提供哪些資料 |
+| `inertial-logic.mjs`、`inertial-cycle-logic.mjs` | 三組 ADIRS：旋鈕位置、文字、各組現在提供哪些資料；一組慣導隨時間的校準過程 |
 | `lighting-logic.mjs`、`exterior-lights-logic.mjs`、`fcu-logic.mjs` | 座艙燈光、外部燈光與雨刷、FCU 目標值的規則 |
 | `rates-logic.mjs` | 隨時間變化的共用算式 |
-| `timing-logic.mjs` | 真實時間表：每個飛機與地勤時間的數值、單位、可信度與來源代號；慣導對準的緯度算式。**尚未接到模擬器** |
-| `inertial-cycle-logic.mjs`、`apu-cycle-logic.mjs`、`system-timer-logic.mjs` | 依真實時間推進的慣導、APU、通電自檢與引擎暖機，含已完成比例與剩餘秒數。**尚未接到模擬器**，接上前模擬器仍用舊的短時間 |
+| `timing-logic.mjs` | 真實時間表：每個飛機與地勤時間的數值、單位、可信度與來源代號；慣導校準的緯度算式。模擬器只用了慣導與備用儀表的時間 |
+| `apu-cycle-logic.mjs`、`system-timer-logic.mjs` | 依真實時間推進的 APU、通電自檢與引擎暖機，含已完成比例與剩餘秒數。**尚未接到模擬器**，接上前模擬器仍用舊的短時間 |
 | `controls.mjs` | 控制器登記表與查詢函式 |
 | `controls-power.mjs`、`controls-engine.mjs`、`controls-hydraulic.mjs`、`controls-fuel.mjs` | 電力與引氣、引擎、液壓、燃油控制器的資料 |
 | `controls-flight.mjs`、`controls-lights.mjs`、`controls-exterior-lights.mjs`、`controls-ecam.mjs` | FCU 與手柄、座艙燈光、外部燈光、ECAM 按鍵的資料 |
@@ -234,11 +234,14 @@
 
 ## 真實時間的規則
 
-`timing-logic.mjs` 是唯一的時間表，`inertial-cycle-logic.mjs`、`apu-cycle-logic.mjs`、`system-timer-logic.mjs` 依它推進。這些模組已有測試，但還沒有接到網頁，所以也不會下載。目前網頁用的是舊的時間。接上時：
+`timing-logic.mjs` 是唯一的時間表，`inertial-cycle-logic.mjs`、`apu-cycle-logic.mjs`、`system-timer-logic.mjs` 依它推進。慣導已經接到網頁；另外兩個已有測試，但還沒有接上，那些時間網頁用的是舊的。
 
-1. `inertial-logic.mjs` 是網頁現在用的簡單規則（只看旋鈕，立即可用），`inertial-cycle-logic.mjs` 才有對準過程。接上後由後者提供資料，前者只留旋鈕位置與文字。`apu-logic.mjs` 與 `apu-cycle-logic.mjs` 也是同樣的關係。
+1. `inertial-cycle-logic.mjs` 管一組慣導隨時間的變化，`inertial-logic.mjs` 把三組接到旋鈕、電源與文字。`apu-logic.mjs` 還是網頁現在用的簡單規則，`apu-cycle-logic.mjs` 才有真實的過程，要照同樣的方式接上。
 2. 備用儀表已經用真實的 90 秒，寫在 `standby-logic.mjs` 的 `ISIS_INIT_SECONDS`，和 `TIMES.standbyTest` 相同；接上時改讀 `TIMES`，不可留兩份。
-3. 平板檢查單、逐步引導與起飛前的條件目前只看旋鈕在不在 NAV，要一起改成等對準完成。
+3. `s.ir` 是旋鈕，`s.inertial` 是三組慣導實際做到哪裡，只有 `inertial-logic.mjs` 寫它。`settleInertial()` 在每次操作之後都會讓慣導跟上旋鈕與電源，所以極短的斷電也不會漏掉。
+4. 畫面只問四個函式：`irAir()`（空速與高度，3 秒）、`irAttitude()`（30 秒）、`irHeading()`（300 秒）、`irNavigates()`（位置與地速，331 秒）。`irShown()` 把它們合成一個數字，左右兩側相同時共用一張貼圖。
+5. 平板檢查單與起飛前的條件要等校準完成；逐步引導只要求把旋鈕轉到 NAV，不等校準，否則使用者會卡住五分半。
+6. 儲存的航程讀回時用 `restoreInertial()`：不可能的內容、或與旋鈕不符的，那一組就重新校準。
 
 ## 飛機移動的規則
 
@@ -253,7 +256,7 @@
 7. 後推時啟動引擎：由拖車固定飛機，停留煞車必須放開。`start-checks-logic.mjs` 的停留煞車那一項要改成 `s.parkingBrake || heldByTractor(s)`，否則引導會要使用者設定煞車，拖車就停住。
 8. 起飛示範中，停留煞車、減速板與襟翼手柄由示範程式操作（`HELD_CONTROLS`）。移動任何控制器前先問 `heldText()`，有文字就不移動並顯示它。規則每一步都會把這三項放回，所以畫面與動作不會不一致。ENG MASTER 不在其中：關掉它就是引擎失效。
 9. 收起落架、拖車接上與脫離的秒數讀 `timing-logic.mjs` 的 `TIMES`。其他真實時間接上時也一樣，不可留兩份。
-10. 慣導目前只看旋鈕在不在 NAV。`inertial-cycle-logic.mjs` 接上後，`departure-logic.mjs` 的 `irs` 要改成等對準完成；對準中移動飛機會重新開始對準。
+10. 三組慣導校準完成才能離開停機位；校準中移動飛機會重新開始校準。`advanceInertial()` 讀 `state.motion.groundSpeed`，沒有 `motion` 時當成停著。
 11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
 
 ## 時間與倍率的規則

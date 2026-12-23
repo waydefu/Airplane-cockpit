@@ -25,6 +25,7 @@ const shoot=async(page,name)=>{await page.waitForTimeout(3500);await page.screen
 async function power(page){
   for(const [tab,id] of [["elec","BatteryBtn1"],["elec","BatteryBtn2"],["elec","ExtPwrBtn"]])await press(page,tab,id);
   await system(page,"irs");for(const n of [1,2,3])await page.locator(controlIn(`IR${n}ModeKnb`,1)).click();
+  await skip(page,335); // the alignment, or every display would show its flags
 }
 async function startEngines(page){
   await press(page,"apu","APUMasterBtn");await press(page,"apu","APUStartBtn");await skip(page,12);await press(page,"apu","APUBleedBtn");

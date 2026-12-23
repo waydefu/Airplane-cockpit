@@ -23,7 +23,7 @@ const deckPoint=(page,id,point)=>page.evaluate(async({id,point})=>{
   const x=rect.left+(at.x+1)*rect.width/2-(side?dock.width/2:0),y=rect.top+(1-at.y)*rect.height/2-(side?0:dock.height/2);
   return {x,y,hit:document.elementFromPoint(x,y)?.id};
 },{id,point});
-const [LEFT,RIGHT]=TABLETS.map(t=>t.corners),SENTENCES=["把 1 號慣性系統轉到 NAV","接通 APU 引氣，提供啟動引擎的壓縮空氣","兩具引擎都穩定了，把 ENG MODE 轉回 NORM"];
+const [LEFT,RIGHT]=TABLETS.map(t=>t.corners),SENTENCES=["把 1 號慣性系統轉到 NAV，開始校準","把 3 號慣性系統轉到 NAV，校準時先做別的","接通 APU 引氣，提供啟動引擎的壓縮空氣","兩具引擎都穩定了，把 ENG MODE 轉回 NORM"];
 /** Every row, tab and arrow of a tablet that has just been chosen lies clear of the guide and of the buttons at the top. */
 async function expectClear(page,id,corners){
   const places=[];

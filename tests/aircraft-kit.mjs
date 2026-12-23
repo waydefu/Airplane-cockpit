@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Aircraft states used by several system tests, reached with the same actions a user would take.
 import {initialState,operate,advance,requestService,selectPosition} from "../src/sim.mjs";
+import {INERTIAL_KNOB,newInertial,stepInertial,turnInertialKnob} from "../src/inertial-cycle-logic.mjs";
+import {LATITUDE} from "../src/inertial-logic.mjs";
 
 /** Lets time pass in steps of a quarter second, like the application does. Returns everything the user was told. */
 export function run(s,seconds){
@@ -9,6 +11,15 @@ export function run(s,seconds){
   return told;
 }
 export const press=(s,...ids)=>ids.map(id=>operate(s,id));
+
+export const IR_KNOBS=["IR1ModeKnb","IR2ModeKnb","IR3ModeKnb"];
+/** Seconds of a full alignment at Songshan. */
+export const ALIGNED=331;
+/** All three selectors at NAV, and the time that takes. */
+export function align(s){press(s,...IR_KNOBS);run(s,ALIGNED);return s;}
+/** What the three units are like this many seconds after their selectors were turned, with power all the time. */
+export const unitsAt=(positions,seconds=ALIGNED)=>positions.map(position=>
+  stepInertial(turnInertialKnob(newInertial(),INERTIAL_KNOB[position],LATITUDE),seconds,{powered:true}));
 
 /** Does what a step of the guide asks for, by pressing exactly the highlighted button. */
 export const follow=(s,step)=>step.service?requestService(s,step.service):step.position===undefined?operate(s,step.id):selectPosition(s,step.id,step.position);

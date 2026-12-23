@@ -6,7 +6,7 @@ import {advanceDeparture,initialDeparture,startDeparture,timeStops} from "../src
 import {selectFlaps} from "../src/flight-controls-logic.mjs";
 import {advanceMotion,beginTakeoff,initialMotion,placeOnRunway} from "../src/motion-logic.mjs";
 import {MASS_WITHOUT_FUEL,aircraftMass,takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
-import {press,run,withBothEngines} from "./aircraft-kit.mjs";
+import {align,run,withBothEngines} from "./aircraft-kit.mjs";
 
 /** `told` collects the ids of the calls and the sentences of new stages. */
 export function moving(s=withBothEngines()){
@@ -31,7 +31,7 @@ export const atStage=id=>s=>s.departure.stage===id;
 /** Everything the crew does before the push-back, with the controls of the cockpit. */
 export function readyToLeave(){
   const flight=moving(),{s}=flight;
-  press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb");
+  align(s);
   if(!s.beacon)operate(s,"BeaconLtSwtch");
   selectPosition(s,"FlapsLever",1);run(s,40);
   return flight;
