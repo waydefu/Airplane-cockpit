@@ -372,13 +372,14 @@
 
 | 素材 | 指令 | 何時需要 |
 | --- | --- | --- |
+| `flightgear-source.tar.gz`、`cockpit.glb` | `node scripts/clean-sources.mjs 上游的壓縮檔` | 幾乎不需要：從上游的檔案去掉授權或來源有疑問的項目，換上自繪的卡片（`draw-checklist.mjs`）。之後要重做座艙與機外模型，並手動更新 `verify-assets.sh` 的兩個雜湊 |
 | `cockpit.opt.glb`、`cockpit.opt.json` | `node scripts/optimize-assets.mjs` | 新增控制器或改變登記表順序 |
 | `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做；控制器多了位置或改變轉角時也要，因為陰影是依各個位置算的（測試不會提醒） |
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；首次約 6 分鐘，中斷後可接續 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
 | `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景 |
-| `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效 |
+| `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效；空調聲由 `scripts/synth-aircond.mjs` 計算，沒有錄音 |
 | `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞 |
 | `public/audio/chatter/*` | `node scripts/build-chatter.mjs` | 改變隨機對話或機組廣播；念法寫在 `scripts/chatter-speech.mjs`。`--only` 可只重做一段 |
 

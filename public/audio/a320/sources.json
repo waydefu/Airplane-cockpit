@@ -18,12 +18,13 @@
    "loopEnd": 4.068345
   },
   "aircond.mp3": {
-   "source": "Sounds/SASA/A320_aircond.wav",
-   "sourceSha256": "4411cd673fb939c0aa9b21a35c9b654d16d7f8520e838d828c86f6f58c9c6c90",
-   "sha256": "2bc8953fb6c26a33f5eb089043d7a5b00e5169262a9adaf0406023cdaa48b41b",
+   "source": "scripts/synth-aircond.mjs",
+   "sourceSha256": "b15e1641ee64ca63aa6a28d9d9255082930adc928c94c58dc87c0d1b1db53974",
+   "synthesised": true,
+   "sha256": "5d6c77643c7869e9a1259c8c49f705db175475751e186748f422fb28b5c0a4c7",
    "bytes": 26558,
    "kind": "loop",
-   "edits": "resample 22050 Hz; highpass=f=70,highpass=f=70; from sample 4410; 6615-sample qsin cross-fade; 0 dB; MP3 56 kbit/s mono",
+   "edits": "synthesised at 22050 Hz, no recording used; MP3 56 kbit/s mono",
    "loopStart": 0.149977,
    "loopEnd": 3.551338
   },
