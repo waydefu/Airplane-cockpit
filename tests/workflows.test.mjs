@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Keeps the checks that protect main honest: pinned actions, no write access, and one gate that waits for every browser job.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const root=new URL("../",import.meta.url),folder=new URL(".github/workflows/",root);
+const read=path=>fs.readFileSync(new URL(path,root),"utf8");
+const flows=new Map(fs.readdirSync(folder).filter(f=>/\.ya?ml$/.test(f)).map(f=>[f,read(".github/workflows/"+f)]));
+const jobsOf=text=>[...text.slice(text.search(/^jobs:/m)).matchAll(/^ {2}([\w-]+):\s*(?:#.*)?$/gm)].map(m=>m[1]);
+
+test("every action is pinned to a full commit",()=>{
+  for(const [f,text] of flows)for(const [,name] of text.matchAll(/uses:\s*(\S+)/g))assert.match(name,/@[0-9a-f]{40}$/,f+": "+name);
+});
+test("no workflow may write, except to publish the website",()=>{
+  for(const [f,text] of flows){
+    assert.match(text,/^permissions:\n {2}contents: read$/m,f);
+    const rest=f==="pages.yml"?text.replace(/^ {2}(?:pages|id-token): write$/gm,""):text;
+    assert.doesNotMatch(rest,/:\s*write\b|write-all|pull_request_target/,f);
+  }
+});
+test("browser-gate waits for every other browser job",()=>{
+  const text=flows.get("browser-smoke.yml"),needs=text.match(/^ {4}needs: \[([^\]]+)\]$/m)[1].split(",").map(s=>s.trim());
+  assert.deepEqual(needs.sort(),jobsOf(text).filter(j=>j!=="browser-gate").sort());
+});
+test("the rules of main ask only for checks that run on every pull request",()=>{
+  const rules=JSON.parse(read("governance/ruleset-main.json")).rules,asked=rules.find(r=>r.type==="required_status_checks").parameters.required_status_checks.map(c=>c.context);
+  const all=[...flows.values()].filter(t=>/^ {2}pull_request:\n(?! {4})/m.test(t)).flatMap(jobsOf);
+  for(const name of asked)assert.ok(all.includes(name),name);
+});

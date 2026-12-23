@@ -73,3 +73,5 @@
 ## 授權
 
 專案程式與模型資產為 GPL-2.0-only／GPL-2.0，完整對應來源隨網站提供。其他素材見[授權與來源審查](docs/LICENSE-REVIEW.zh-TW.md)，事實依據見[參考資料](docs/REFERENCES.zh-TW.md)，程式架構與維護方式見[架構指南](docs/ARCHITECTURE.zh-TW.md)，後續規劃見[交付門檻](docs/ROADMAP.zh-TW.md)。
+
+錯誤與建議請開 [issue](https://github.com/waydefu/Airplane-cockpit/issues/new/choose)；安全漏洞請照 [SECURITY.md](SECURITY.md) 私下回報。

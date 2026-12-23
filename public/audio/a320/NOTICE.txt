@@ -20,13 +20,18 @@ Origin: FlightGear A320-family, https://github.com/legoboyvdlp/A320-family
 Commit: fec1ecba767c8fffd145337b27012e89c01e3ade
 Licence: GNU General Public License version 2, see LICENSE.txt in this directory.
 
-These files are MODIFIED versions of the upstream WAV files: trimmed, filtered,
-level-adjusted, cross-faded into loops and re-encoded. sources.json lists, for each
-file, the upstream path, both SHA-256 values and the exact edits.
+Except aircond.mp3, these files are MODIFIED versions of the upstream WAV files: trimmed,
+filtered, level-adjusted, cross-faded into loops and re-encoded. sources.json lists, for
+each file, the upstream path, both SHA-256 values and the exact edits.
+
+aircond.mp3 (air conditioning, since 2026-12-23) is this project's own work, GPL-2.0-only. It is
+calculated by scripts/synth-aircond.mjs from noise and contains no recording. It replaces a file
+made from upstream's Sounds/SASA/A320_aircond.wav, which is marked "Licensed under GPL v3".
 
 Corresponding source: the unmodified WAVs are in ../../assets/a320/flightgear-source.tar.gz
 and ../../assets/a320/flightgear-audio-source.tar.gz, under vendor/flightgear-a320/Sounds/ in both,
-and scripts/build-audio.sh in this project's repository rebuilds every file here from them.
+and scripts/build-audio.sh in this project's repository rebuilds every file here from them
+and from scripts/synth-aircond.mjs.
 
 The engine recordings (engine-inside, engine-outside) are of a CFM56 engine, as in the
 upstream project. The application shows an A320neo with LEAP-1A engines, which sound different. The strongest

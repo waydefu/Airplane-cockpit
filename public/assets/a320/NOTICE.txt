@@ -33,11 +33,27 @@ license. Upstream's copyright notice is preserved in
   includes the retained upstream source assets and conversion script. Rebuild
   it with `npm run models:source` after changes to source assets or conversion.
 
-## Optimized flight deck (modified 2026-12-22)
+## Items left out or replaced (modified 2026-12-23)
+
+`flightgear-source.tar.gz` and `cockpit.glb` are modified versions of the files of the upstream
+conversion project, made by the Airplane-cockpit project with `scripts/clean-sources.mjs`:
+
+- Left out: `Sounds/SASA/A320_aircond.wav` and `Sounds/Cockpit/crc.wav`. Their own tags say GPL v3,
+  while upstream as a whole gives version 2 only.
+- Replaced: `Models/FlightDeck/res/checklist.png`, in the archive and in `cockpit.glb`. Upstream's
+  picture looked like a scan of a printed card and named no origin. The card shown now is drawn by
+  `scripts/draw-checklist.mjs`: own words, own arrangement, GPL-2.0-only. It is not a checklist and
+  not for flight.
+
+Everything else in the archive is unchanged, byte for byte. `CHANGES.txt` in the archive says the
+same. `cockpit.glb` was made from it by upstream's own `scripts/convert-aircraft.mjs`; apart from
+that one picture it equals the upstream file.
+
+## Optimized flight deck (modified 2026-12-22 and 2026-12-23)
 
 `cockpit.opt.glb` and `cockpit.opt.json` are a modified version of `cockpit.glb`, made by
 the Airplane-cockpit project and distributed under the same GNU General Public License
-version 2. `cockpit.glb` itself is unchanged. The changes are:
+version 2. The changes are:
 
 - Static parts are merged by material and area. Movable controls, annunciators and
   instrument screens stay separate and keep their upstream names and positions.
@@ -59,7 +75,8 @@ version 2. `cockpit.glb` itself is unchanged. The changes are:
 - The JSON file lists control axes and angles read from the upstream model XML and AC3D file.
 
 The corresponding source is `cockpit.glb`, `cockpit-manifest.json`, `flightgear-source.tar.gz` and
-the build script `scripts/optimize-assets.mjs`, which documents its tools and their versions.
+the build scripts `scripts/clean-sources.mjs`, `scripts/draw-checklist.mjs` and
+`scripts/optimize-assets.mjs`, which document their tools and versions.
 
 Redistributions of these model assets must retain the license, attribution,
 modification notices and corresponding source. The project does not imply an
@@ -67,11 +84,12 @@ endorsement by Airbus, FlightGear or Scandinavian Airlines.
 
 ## Sound assets
 
-Ten samples under `public/audio/a320/` come from the same pinned upstream repository and
+Except the air conditioning, the samples under `public/audio/a320/` come from the same pinned upstream repository and
 GPL-2.0 distribution. They are trimmed, looped and re-encoded by `scripts/build-audio.sh`;
 `public/audio/a320/sources.json` and the NOTICE there map each file to its original `Sounds/`
-path. The originals are in the downloadable source archive. Wind, apron, rain,
-electric hydraulic pump and ground power unit sounds are synthesised in the browser.
+path. The originals are in the downloadable source archive. The air conditioning is calculated by
+`scripts/synth-aircond.mjs` without a recording. Wind, apron, rain, electric hydraulic pump and
+ground power unit sounds are synthesised in the browser.
 
 ## Baked surface data
 

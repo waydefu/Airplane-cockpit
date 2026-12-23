@@ -1,0 +1,37 @@
+name: 錯誤回報
+description: 功能壞了、畫面不對，或和真機不同（不是安全漏洞）
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全漏洞請照 SECURITY.md 回報，不要寫在這裡。這裡是公開的，請先移除個資。
+  - type: input
+    id: environment
+    attributes:
+      label: 裝置與瀏覽器
+      description: 手機、平板或電腦；系統與瀏覽器版本；直向或橫向。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
+      description: 從打開網站寫起。重現不出來就寫「無法穩定重現」和發生次數。
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 預期結果與實際結果
+      description: 和真機不同時，請附公開來源的網址；不要貼手冊內容。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 診斷文字或截圖（選填）
+      description: 「設定」最下面的「診斷」，可以直接複製。
