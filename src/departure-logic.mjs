@@ -6,11 +6,11 @@
 // The user starts the push-back, the engines and does the steps after them; the aircraft then taxies to the runway and
 // begins the take-off by itself, unless it is held.
 //
-// s.departure, see initialDeparture(). Times come from timing-logic.mjs, unless marked 示意.
+// s.departure, see initialDeparture(). The times of the tractor come from tug-logic.mjs, the others are 示意.
 import {DOORS, DOOR_IDS, doorsClosed} from "./doors-logic.mjs";
 import {ANSWERS, BUTTONS, CREW, END_TEXT, HELD_TEXT, LOCKED, NEED_TEXT, STAGE_TEXT, STOP_TEXT, afterStartText, lineUpText,
   stopText, stoppedByUserText, stoppedText} from "./departure-texts.mjs";
-import {RUNWAY} from "./airport-logic.mjs";
+import {OUR_STAND, RUNWAY} from "./airport-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
@@ -24,10 +24,9 @@ import {IR_NAV, irNavigates} from "./inertial-logic.mjs";
 import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion, placeOnRunway, stopTakeoff} from "./motion-logic.mjs";
 import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
 import {END_HEIGHT, TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
-import {TIMES} from "./timing-logic.mjs";
+import {tugPlan} from "./tug-logic.mjs";
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
-const COUPLE_SECONDS = TIMES.towArrive.value + TIMES.towPrepare.value, UNCOUPLE_SECONDS = TIMES.towDisconnect.value;
 const SETTLE_SECONDS = 5;                      // after the push-back, before anybody asks for the parking brake, 示意
 const LEAST_FUEL = 1000;                       // kg, 示意: about three times what the way into the climb burns
 
@@ -73,6 +72,8 @@ const NEEDS = {
   fuel: need(s => totalFuel(s) < LEAST_FUEL, NEED_TEXT.fuel),
   engines: [1, 0].map(i => need(s => !engineRunning(s, i), NEED_TEXT.engine(i + 1), i ? "Rcutoff" : "Lcutoff")),
   brake: need(s => !s.parkingBrake, NEED_TEXT.brake, "ParkBrk", 1),
+  // Once the tractor connects, the user may release it: the chocks are in place, and the push-back is next.
+  brakeToConnect: need(s => !s.parkingBrake && s.departure.seconds <= tugPlan(OUR_STAND).brakeUntil, NEED_TEXT.brake, "ParkBrk", 1),
   modeNorm: need(s => s.engineMode !== 0, NEED_TEXT.modeNorm, "eng_mode", 1),
   bleed: need(s => s.apuBleed, NEED_TEXT.bleed, "APUBleedBtn"),
   apu: need(s => s.apuMaster, NEED_TEXT.apu, "APUMasterBtn"),
@@ -87,6 +88,9 @@ const NEEDS = {
 };
 const TO_LEAVE = [NEEDS.power, NEEDS.external, ...NEEDS.irs, NEEDS.fuel, NEEDS.beacon];
 const CLEAR_STAND = [NEEDS.power, NEEDS.external, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.clearance];
+// The parking brake is confirmed before the tractor is secured to the nose gear: Changi, ground operations safety manual, 6.4.3,
+// items 8 and 9. That the tractor does not even set out without it is our own choice, 示意.
+const TO_CALL_TUG = [NEEDS.brake, ...CLEAR_STAND], TO_CONNECT = [NEEDS.brakeToConnect, ...CLEAR_STAND];
 // In the order of the usual flow after the engine start.
 const TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu, NEEDS.flaps, NEEDS.noseLight];
 const TO_FLY = [...NEEDS.engines, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.doors, NEEDS.beacon];
@@ -113,18 +117,20 @@ function askForClearStand(s) {
 const releaseBrake = s => {s.parkingBrake = false;};
 
 /**
- * One row for each stage. seconds: how long it takes at least; goal: how far the aircraft moves in it, see routeGoal();
+ * One row for each stage. seconds: how long it takes at least, a function where the tractor decides it, see stageSeconds();
+ * holdAt(s): the seconds do not pass this second now; goal: how far the aircraft moves in it, see routeGoal();
  * enter(s): what happens at its beginning, may return a sentence that is added; during(s): what is seen to all the time;
  * ready(s): whether the next stage may follow; needs: what it waits for, mostly the business of the user; radio: the exchange
  * that belongs to it; button: the user may start what follows; auto: it follows by itself, but not while the aircraft is held.
  */
 export const STAGES = Object.freeze([
   {id: "parked", button: BUTTONS.parked, needs: TO_LEAVE},
-  {id: "clearing", during: askForClearStand, needs: CLEAR_STAND},
-  {id: "askPushback", radio: "pushback", seconds: REPLY_SECONDS, during: askForClearStand, needs: CLEAR_STAND},
+  {id: "clearing", during: askForClearStand, needs: TO_CALL_TUG},
+  {id: "askPushback", radio: "pushback", seconds: REPLY_SECONDS, during: askForClearStand, needs: TO_CALL_TUG},
   {
-    id: "coupling", seconds: COUPLE_SECONDS, during: askForClearStand, needs: CLEAR_STAND, crew: CREW.coupling,
-    enter: s => {s.departure.tug = "coming";}
+    id: "coupling", seconds: () => tugPlan(OUR_STAND).seconds.coupling, during: askForClearStand, needs: TO_CONNECT,
+    holdAt: s => NEEDS.brakeToConnect.open(s) ? tugPlan(OUR_STAND).brakeUntil : Infinity,
+    crew: CREW.coupling, enter: s => {s.departure.tug = "coming";}
   },
   {
     id: "pushback", goal: "pushEnd",
@@ -135,7 +141,10 @@ export const STAGES = Object.freeze([
   },
   // The tractor holds the aircraft until its own brake does.
   {id: "pushed", seconds: SETTLE_SECONDS, needs: [NEEDS.brake, ...NEEDS.engines], crew: CREW.pushed},
-  {id: "uncoupling", seconds: UNCOUPLE_SECONDS, needs: [NEEDS.brake], crew: CREW.uncoupling, enter: s => {s.departure.tug = "leaving";}},
+  {
+    id: "uncoupling", seconds: () => tugPlan(OUR_STAND).seconds.uncoupling, needs: [NEEDS.brake],
+    crew: CREW.uncoupling, enter: s => {s.departure.tug = "leaving";}
+  },
   {id: "afterStart", needs: TO_TAXI, enter: s => {s.departure.tug = "away";}},
   {id: "askTaxi", radio: "taxi", seconds: REPLY_SECONDS, needs: TO_TAXI},
   {id: "taxi", goal: "hold", enter: releaseBrake},
@@ -168,6 +177,11 @@ export const STAGES = Object.freeze([
 ].map(Object.freeze));
 const indexOf = id => STAGES.findIndex(stage => stage.id === id);
 export const stageOf = s => STAGES[indexOf(s.departure.stage)];
+/** How long the present stage takes at least; with the tractor that depends on the stand. */
+export function stageSeconds(s) {
+  const {seconds = 0} = stageOf(s);
+  return typeof seconds === "function" ? seconds() : seconds;
+}
 /** What this stage still waits for: [{text, control, position}]; with a control if the user has to do it. */
 export const openNeeds = s => missing(s, stageOf(s).needs || []);
 /** "" or why no vehicle, no cable and no open door may come to the aircraft now. Whoever calls one has to ask here first. */
@@ -213,8 +227,8 @@ export function advanceDeparture(s, seconds) {
   const open = (stage.needs || []).some(item => item.open(s));
   // Nobody is surprised by a take-off: the seconds before it count only while everything is ready.
   if (stage.auto && (open || d.held)) d.seconds = 0;
-  else d.seconds += seconds;
-  if (open || d.held && stage.auto || d.seconds < (stage.seconds || 0)) return "";
+  else d.seconds = Math.min(d.seconds + seconds, stage.holdAt?.(s) ?? Infinity);
+  if (open || d.held && stage.auto || d.seconds < stageSeconds(s)) return "";
   if (stage.goal && !arrivedAt(s, stage.goal) || stage.ready && !stage.ready(s)) return "";
   return enter(s, following(stage));
 }

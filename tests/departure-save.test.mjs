@@ -63,5 +63,7 @@ test("whatever stands in the storage, the aircraft is on its way or on the stand
   const {s}=loaded(first.s,raw=>{Object.assign(raw.motion,{u:9e9,v:"x",heading:null,groundSpeed:70,height:500,phase:"climb",thrust:null,halted:"no",goal:1e9});Object.assign(raw.departure,{tug:"attached",chocks:"yes",seconds:-3,stoppedByUser:false,held:7,conditions:{wet:"?"}});});
   assert.deepEqual([s.departure.tug,s.departure.chocks,s.departure.seconds,s.departure.stoppedByUser,s.departure.conditions],["away",false,0,true,initialDeparture().conditions]);
   assert.deepEqual([s.motion.groundSpeed,s.motion.height,s.motion.goal,s.motion.phase],[0,0,routeGoal("hold"),"standing"]);
-  const early=loaded(first.s,raw=>{raw.departure={stage:"askTaxi",seconds:1e9};}).s;assert.equal(early.departure.seconds,10);assert.equal(early.motion.way,routeGoal("pushEnd"));
+  const early=loaded(first.s,raw=>{raw.departure={stage:"askTaxi",seconds:1e9};}).s;assert.equal(early.departure.seconds,10);
+  for(const [stage,most] of [["coupling",134],["uncoupling",83]])assert.equal(loaded(first.s,raw=>{raw.departure={stage,seconds:1e9};}).s.departure.seconds,most);
+  assert.equal(early.motion.way,routeGoal("pushEnd"));
 });

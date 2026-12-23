@@ -2,7 +2,7 @@
 // How fast time may run while the aircraft leaves, who carries it and how far each part has got. Pure rules, asked by
 // runner.mjs through the page. The words for each `why` are LIMIT_TEXT in departure-texts.mjs.
 import {PROCEDURE_TEXT} from "./departure-texts.mjs";
-import {openNeeds, stageOf, underWay} from "./departure-logic.mjs";
+import {openNeeds, stageOf, stageSeconds, underWay} from "./departure-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {inTakeoff, routeGoal} from "./motion-logic.mjs";
 import {parkedLimits} from "./time-logic.mjs";
@@ -70,9 +70,9 @@ export function timeLimits(s, {voice = false, running = []} = {}) {
  * is empty as soon as the user has something to do. left is null where nobody knows it.
  */
 export function departureProcedures(s) {
-  const stage = stageOf(s), text = PROCEDURE_TEXT[stage.id], {seconds} = s.departure;
+  const stage = stageOf(s), text = PROCEDURE_TEXT[stage.id], {seconds} = s.departure, all = stageSeconds(s);
   if (!text || s.motion.halted && underWay(s) || openNeeds(s).some(({control}) => control)) return [];
   if (stage.goal) return [{id: stage.id, text, left: null, share: taxiShare(s)}];
-  if (!stage.seconds) return [{id: stage.id, text, left: null, share: null}];
-  return [{id: stage.id, text, left: Math.max(0, stage.seconds - seconds), share: Math.min(1, seconds / stage.seconds)}];
+  if (!all) return [{id: stage.id, text, left: null, share: null}];
+  return [{id: stage.id, text, left: Math.max(0, all - seconds), share: Math.min(1, seconds / all)}];
 }

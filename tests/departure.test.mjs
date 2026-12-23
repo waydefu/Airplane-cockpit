@@ -8,7 +8,7 @@ import {CONTROLS,controlById} from "../src/controls.mjs";
 import {passFrame,setGoal} from "../src/clock-logic.mjs";
 import {STAGES,WEATHER,advanceDeparture,haltTaxi,heldByTractor,heldText,holdTakeoff,initialDeparture,openNeeds,plannedTakeoff,rejectTakeoff,resumeTaxi,returnToStand,
   setWeather,stageOf,stageText,standRefusal,startDeparture,startTakeoff,stopReason,takeoffAgain,endText} from "../src/departure-logic.mjs";
-import {needsFrames,timeStops} from "../src/departure-time-logic.mjs";
+import {departureProcedures,needsFrames,timeStops} from "../src/departure-time-logic.mjs";
 import * as WORDS from "../src/departure-texts.mjs";
 import {WEATHERS} from "../src/environment-logic.mjs";
 import {engineRunning} from "../src/engine-logic.mjs";
@@ -17,6 +17,7 @@ import {inertialPhase} from "../src/inertial-cycle-logic.mjs";
 import {arrivedAt,driveTo,initialMotion,onStand,routeGoal} from "../src/motion-logic.mjs";
 import {openStartCheck} from "../src/start-checks-logic.mjs";
 import {initialState,operate,operateDoor,requestService,selectPosition} from "../src/sim.mjs";
+import {tugPlan} from "../src/tug-logic.mjs";
 import {alignedUnits,atStage,follower,lineUp,moving,readyToLeave,readyWithApu,stepsOf,until,wait} from "./motion-kit.mjs";
 
 const between=(value,low,high,what)=>assert.ok(value>=low&&value<=high,what+" "+value+" is not within "+low+" to "+high);
@@ -112,6 +113,27 @@ test("vehicles, open doors and the power cable are away before the tractor comes
   assert.equal(stageText(s),"後推完成：請設定停留煞車");operate(s,"ParkBrk");
   assert.match(openNeeds(s)[0].text,/2 號引擎/);wait(flight,60);
   assert.deepEqual([s.departure.stage,s.departure.tug],["pushed","attached"]);assert.ok(arrivedAt(s,"pushEnd"));
+});
+test("the tractor comes only to an aircraft with its parking brake set, and waits before it if it is released on the way",()=>{
+  const flight=readyToLeave(),{s}=flight,asksForBrake=()=>assert.deepEqual(openNeeds(s).map(n=>n.control),["ParkBrk"]);
+  operate(s,"ParkBrk");assert.equal(s.parkingBrake,false);startDeparture(s);
+  wait(flight,120);assert.deepEqual([s.departure.stage,s.departure.tug],["clearing","away"]);asksForBrake();
+  operate(s,"ParkBrk");until(flight,atStage("askPushback"),1);operate(s,"ParkBrk");
+  wait(flight,60);assert.deepEqual([s.departure.stage,s.departure.tug],["askPushback","away"]);asksForBrake();
+  operate(s,"ParkBrk");until(flight,atStage("coupling"),1);operate(s,"ParkBrk");
+  wait(flight,200);assert.deepEqual([s.departure.stage,s.departure.seconds,s.motion.way],["coupling",tugPlan(OUR_STAND).brakeUntil,0]);asksForBrake();
+  assert.deepEqual(departureProcedures(s),[],"nothing goes on by itself, so there is nothing to speed up");
+  operate(s,"ParkBrk");between(until(flight,atStage("pushback"),100),89,90,"the rest of the work");assert.equal(s.parkingBrake,false,"released for the push-back");
+});
+test("who releases the parking brake when the crew asks for it, or any time after the tractor connects, delays nothing",()=>{
+  const {brakeUntil,seconds:{coupling}}=tugPlan(OUR_STAND);assert.match(WORDS.CREW.coupling,/放開停留煞車/);
+  for(const at of [brakeUntil+.25,60,100,coupling-4,coupling-.25]){
+    const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("coupling"),400);
+    until(flight,()=>s.departure.seconds>=at,coupling);operate(s,"ParkBrk");assert.equal(s.parkingBrake,false);
+    assert.deepEqual(openNeeds(s),[],"asks for nothing at "+at);
+    const left=until(flight,atStage("pushback"),coupling);assert.ok(Math.abs(at+left-coupling)<.6,at+" + "+left);
+    wait(flight,60);assert.ok(s.motion.way>50,"moves");
+  }
 });
 test("a door, the stairs or the cable that comes back only delays the departure, and it says what it waits for",()=>{
   const disturb={
