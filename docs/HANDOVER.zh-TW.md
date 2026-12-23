@@ -75,7 +75,7 @@
 
 四個階段：第一次起飛 → 飛到台東 → 世界活起來 → 給重度玩家（Ultra、維修人員模式等）。
 
-`backup/` 分支（`controls`、`radio`、`screens`、`moving`、`times`、`size`）是 2026-12-23 01:35 的舊備份，**不要直接合併**。`radio`、`screens`、`moving`、`times`、`size` 的內容已隨 PR #43 上線。上表各項還只在工作用的臨時機器上，換到新的對話前要先推備份。
+`backup/` 分支（`controls`、`radio`、`screens`、`moving`、`times`、`size`）是 2026-12-23 01:35 的舊備份，**不要直接合併**。`radio`、`screens`、`moving`、`times`、`size` 的內容已隨 PR #43 上線。`radio` 與 `feature/a320-open-source-cockpit-zh-manual` 已完整併入 main，使用者同意刪除，但代理沒有刪除分支的權限，要由使用者刪。上表各項還只在工作用的臨時機器上，換到新的對話前要先推備份。
 
 ## 還沒解決
 
