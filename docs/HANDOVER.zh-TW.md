@@ -2,6 +2,39 @@
 
 給接手的人（或新的對話）。先讀這一份，再讀 [AGENTS.md](../AGENTS.md)（規則）、[ARCHITECTURE](ARCHITECTURE.zh-TW.md)（模組分工）、[ROADMAP](ROADMAP.zh-TW.md)（交付門檻）、[LESSONS](LESSONS.zh-TW.md)（預估時間、經驗與踩坑）。最後更新：2026-12-23。
 
+## 接手後照這個做
+
+不用猜，也不用重問使用者。照順序：
+
+1. **看 [PR #63](https://github.com/waydefu/Airplane-cockpit/pull/63) 的狀態**（順序 1 的內容，工作單 #8、#33、#35、#38）：
+   - 還開著、檢查全過：問使用者「要合併 PR #63 嗎？」。沒有明確說可以就不合併。
+   - 還開著、有紅的：看那一項的記錄找原因，在同一個分支修，修好再推。不重跑碰運氣。
+   - 已合併：照技能 `a320-release` 第 5、6 步核對網站，請使用者照 PR 說明最後一節用手機試五件事。
+2. **開順序 2 的 PR**（#25；換掉授權有疑慮的素材、倉庫規則）。已經接好也驗過，只要取兩個提交：
+
+       git fetch origin main backup/step2
+       git switch -C <這個對話指定的分支> origin/main
+       git cherry-pick f7c3460..origin/backup/step2      # 109d6b2 素材、a615c6a 規則
+       node --test tests/*.test.mjs                      # 應該是 658 項全過
+       bash scripts/verify-assets.sh
+
+   還沒做：瀏覽器測試（取完再跑 smoke 與 sound）；新的空調聲沒有人聽過，要請使用者聽。多下載的量約為零。合併後請使用者照 `docs/GITHUB-SETUP.zh-TW.md` 做設定。
+3. **做順序 3**（真實時間與倍速，#11、#12），之後照「進行中」的表往下。每一項開始前先讀 `backup/notes` 裡那一條線的筆記，再讀工作單的完成條件。
+4. 雲的修正（下面「還沒解決」第一項）是使用者最近、也最在意的意見，屬於順序 7。使用者說要提前，就提前。
+
+使用者習慣：用中文，要短、要白話，先講結果。小事自己決定；要使用者決定的只有合併、花錢、刪東西、改變已定的方向。一批做完就直接開草稿 PR。
+
+### 本機跑瀏覽器測試
+
+    ln -s /opt/node-tools/node_modules node_modules       # 雲端環境已裝好 Playwright；用完刪掉這個連結
+    python3 -m http.server 8123 --bind 127.0.0.1 &
+    SMOKE_URL=http://127.0.0.1:8123/ SMOKE_CHANNEL= SMOKE_LAYOUT=phone node tests/browser-lean.mjs
+
+- `SMOKE_CHANNEL=` 要留空，才會用內建的瀏覽器。測試會在根目錄留下 `a320-*.png`，提交前刪掉。
+- 改了操作、動畫或測試，再用 `SMOKE_FRAME_MS=250` 跑一次，和檢查機一樣慢。
+- 一次跑很多項：`backup/notes` 的 `tools/browser-pool/pool.sh`。全部約 40 項，每項一到三分鐘，四個一起跑。
+- 檢查機一輪約 30 項、15 分鐘。每推一次就全部重跑，所以先收齊失敗再一次推。
+
 ## 願景
 
 > 點開網址，用手機坐進 A320，照標準流程從冷艙飛到另一座機場，畫質向桌機看齊。
@@ -65,20 +98,20 @@
     bash scripts/verify-assets.sh
     node tests/browser-smoke.mjs      # 其他瀏覽器測試列在 ARCHITECTURE 的「測試」
 
-## 進行中（2026-12-23 23:00）
+## 進行中（2026-12-24 01:00，台灣時間）
 
 現在上線的是 PR #62 為止的內容。下面都**做好了但還沒上線**，照順序一個一個接，前一個上線後再接下一個。每項的測試結果在 [WORKLOG](WORKLOG.zh-TW.md)。
 
 | 順序 | 內容 | 工作單 | 還要做什麼 |
 | --- | --- | --- | --- |
 | 1 | 直接操作 3D 座艙、手機介面、接著上次、少占記憶體、新音效 | #8、#33、#35、#38 | 就是帶著這份文件的 PR：等自動檢查，再由使用者決定合併 |
-| 2 | 換掉授權有疑慮的空調聲與檢查單圖片；倉庫治理（AGENTS.md 模組清單、固定 Action 版本、刪除匯入流程） | #25 | 可以合成一個小 PR，照 `clean/RESULT.md` 與 `governance/REPORT.md` |
+| 2 | 換掉授權有疑慮的空調聲與檢查單圖片；倉庫治理（AGENTS.md 模組清單、固定 Action 版本、刪除匯入流程） | #25 | **已接好，在 `backup/step2`**，658 項程式測試通過；照上面第 2 步開 PR |
 | 3 | 真實時間、倍速、「等到完成」 | #11、#12 | 接上最新的 main 就能單獨開 PR |
 | 4 | 機外近看的飛機、松山真實地形、改正後的機場與周邊 | #27、#18、#32 | 接到手機介面之後，重拍手冊圖片 |
 | 5 | 起飛：會動的座艙已經能從後推飛到爬升（網址加 `?depart`，開發用） | #14 | 真正的 88 號機位、機外跟著動、「開始後推」按鈕、拖車與地勤人員 |
 | 6 | 儀表、面板、平板、教學按鈕的質感；滑行與起降的震動和聲音 | #44、#34、#35 | 接在起飛之後 |
 | 7 | 新天空與雲 | #36 | 傍晚過關；雲太密、太近、只有一種，要先改，見下面 |
-| 8 | 熱浪、雨、座艙畫面重複使用 | #27、#36、#46 | 真機量過，都可以採用；各有一項要修，見下面 |
+| 8 | 熱浪、雨、座艙畫面重複使用 | #27、#36、#46 | 真機量過，都可以採用；熱浪減弱一半、雨停著時的細水痕、重複使用在快速滑動時變慢，各要先修 |
 
 使用者同意、還沒開始的點子：#47 到 #57、#59 到 #61。使用者覺得背景工作開太多：**同時只開少數幾組，做完一組才補一組**。
 
@@ -88,19 +121,24 @@
 
 都已檢查過沒有私人資料。**不要直接 merge**：它們從較早的歷史長出來，同樣的改動會變成幾十個衝突。只取它自己的提交。
 
-| 分支 | 內容 | 只取這一段 |
-| --- | --- | --- |
-| `backup/next-pr` | 順序 1，和 PR 相同 | 不用取 |
-| `backup/clean` | 順序 2 的素材 | 最後一個提交；聲音用筆記裡的 `clean/sound-join.patch` |
-| `backup/release1` | 順序 3 | `git rebase --onto main fbb9622` |
-| `backup/surround` | 順序 4，已含新機外模型、地形與機場 | `d7f9283..`，步驟在 `surround/RESULT.md`；根目錄兩張測試截圖不要帶進來 |
-| `backup/takeoff` | 順序 5，已含順序 3 | `git rebase --onto main fbb9622` |
-| `backup/look` | 順序 6 的外觀 | `8c24191..`，衝突只在 `styles.css` |
-| `backup/senses` | 順序 6 的震動與聲音 | `5ae128e..`，要先有順序 4 和 5 |
-| `backup/sky` | 順序 7 | `5fbf3af..` |
-| `backup/haze` | 順序 8 的熱浪 | `e270ae7..` |
-| `backup/tug`、`backup/airport` | 拖車與機場的原始版本 | 內容已在 `takeoff` 與 `surround`，只供查閱 |
-| `backup/notes` | 每條線的計畫、結果、陷阱與量測工具；從 `README.md` 看起 | 只讀，不合併 |
+衝突檔案是 2026-12-24 把每一條單獨接到 PR #63 上試出來的（`git merge-tree`）。前面的順序上線後，衝突會不同，接之前再試一次。
+
+| 分支 | 內容 | 指令（先 `git fetch origin` 那個分支） | 現在會衝突的檔案 |
+| --- | --- | --- | --- |
+| `backup/next-pr` | 順序 1，和 PR #63 相同 | 不用取 | |
+| `backup/step2` | 順序 2，已接好 | `git cherry-pick f7c3460..origin/backup/step2` | 沒有 |
+| `backup/release1` | 順序 3，11 個提交 | `git switch -C work origin/backup/release1 && git rebase --onto origin/main fbb9622` | MANUAL、WORKLOG、`app.mjs`、`inertial-logic.mjs`、`styles.css`、`browser-story.mjs` |
+| `backup/surround` | 順序 4，7 個提交，已含新機外模型、地形與機場 | `git cherry-pick d7f9283..origin/backup/surround`；逐檔解法在 `surround/RESULT.md` 的「How to join」；根目錄兩張測試截圖不要帶進來 | 文件 6 份、`browser-smoke.yml`、`index.html`、`download.mjs`、`environment.mjs`、`styles.css`、`browser-network.mjs` |
+| `backup/takeoff` | 順序 5，13 個提交，已含順序 3 的 11 個 | 順序 3 上線後只取多出來的 2 個：`git cherry-pick origin/backup/release1..origin/backup/takeoff`（d012222、adb210e） | 和順序 3 相同 |
+| `backup/look` | 順序 6 的外觀，5 個提交 | 等順序 3、5 都進去再做：`git cherry-pick 8c24191..origin/backup/look` | 到那時主要是 `styles.css`，解法在 `look/RESULT.md`。現在接會有 13 個檔，多半是 `displays-*` |
+| `backup/senses` | 順序 6 的震動與聲音，5 個提交 | 等順序 4、5 都進去再做：`git cherry-pick 5ae128e..origin/backup/senses` | 現在 21 個檔，多半是 `aircraft-*`、`outside-*` 與文件 |
+| `backup/sky` | 順序 7，5 個提交 | 等順序 4 進去再做：`git cherry-pick 5fbf3af..origin/backup/sky` | 現在 16 個檔，主要是 `environment*.mjs`、`land-shaders.mjs`、`code.mjs`、`app.mjs` |
+| `backup/haze` | 順序 8 的熱浪，2 個提交 | 等順序 4 進去再做：`git cherry-pick e270ae7..origin/backup/haze` | 現在 6 個檔：`aircraft-*.mjs`、`viewer.mjs`、`code.mjs`、ARCHITECTURE、`browser-smoke.yml` |
+| `backup/clean` | 順序 2 素材的原始版本 | 不用取，內容已在 `step2` | |
+| `backup/tug`、`backup/airport` | 拖車與機場的原始版本 | 不用取，內容已在 `takeoff` 與 `surround` | |
+| `backup/notes` | 每條線的計畫、結果、陷阱與量測工具 | 只讀：`git show origin/backup/notes:README.md` | |
+
+順序 8 的雨與座艙重複使用還沒接進網頁，沒有程式分支。原始碼與結果在 `backup/notes` 的 `effects/water/` 與 `reuse/`；可直接打開的測試頁在私人雲端硬碟的 F 與 H。
 
 舊的 `backup/controls`、`radio`、`screens`、`moving`、`times`、`size`、`test-surround` 與 `feature/a320-open-source-cockpit-zh-manual` 都用不到了。使用者同意刪除其中的 `radio` 與 `feature/…`；代理沒有刪除分支的權限，要由使用者刪。
 

@@ -46,6 +46,8 @@ async function until(page,what,count,run){
 }
 const touch=!!LAYOUTS[layout].hasTouch,bar=page=>page.locator(".grip-bar"),count=page=>page.evaluate(()=>gpu.draws);
 const tap=async(page,{x,y})=>{await (touch?page.touchscreen.tap(x,y):page.mouse.click(x,y));await page.waitForTimeout(900);await arrived(page);};
+/** Something was drawn since then. Within the next pictures of the page, not within a fixed time: a slow machine needs most of a second for one. */
+const expectNew=async(page,from,what)=>{await arrived(page,0);assert.ok(await count(page)>from,what+" was not drawn");};
 /** A place on the glass of the right tablet, in the pixels of its page. */
 const onTablet=(page,px,py)=>{const [a,b,,d]=TABLETS[1].corners;return deckPoint(page,"tabletRight",a.map((v,i)=>v+(b[i]-v)*px/TABLET[0]+(d[i]-v)*py/TABLET[1]));};
 async function toView(page,place,id){await sheet(page,"views");await press(page,`[data-place="${place}"]`);await press(page,`[data-view="${id}"]`);}
@@ -61,13 +63,12 @@ try{
   await view(page,"captain");await page.waitForTimeout(1500);assert.ok(await drawn(page,2000)>0,"the outside stands still");
   // A lamp and the displays show at once.
   await view(page,"mcdu");await page.waitForTimeout(2500);await sheet(page,"systems");await page.waitForTimeout(1500);
-  const before=await page.evaluate(()=>gpu.draws);await press(page,'[data-control="ExtPwrBtn"]');await page.waitForTimeout(700);
-  assert.ok(await page.evaluate(()=>gpu.draws)>before,"a change was not drawn");
+  const before=await count(page);await press(page,'[data-control="ExtPwrBtn"]');await expectNew(page,before,"a change");
 
   // A selected knob: its ring, each step and putting it away are drawn, and nothing in between.
   await page.locator("#sheetClose").click();await view(page,"pedestal");await page.waitForTimeout(2500);assert.equal(await drawn(page,2000),0,"drawing at the pedestal");
   // A button takes half a second of the page's own time, see arrived().
-  const expectDrawn=async(what,run)=>{const from=await count(page);await run();await page.waitForTimeout(900);assert.ok(await count(page)>from,what+" was not drawn");await arrived(page,800);assert.equal(await drawn(page,1500),0,"drawing on and on after: "+what);};
+  const expectDrawn=async(what,run)=>{const from=await count(page);await run();await expectNew(page,from,what);await arrived(page,800);assert.equal(await drawn(page,1500),0,"drawing on and on after: "+what);};
   await expectDrawn("the ring",async()=>{await tap(page,await modelPoint(page,"pedestal","eng_mode"));await bar(page).waitFor({state:"visible",timeout:5000});});
   await expectDrawn("a step",async()=>{await slide(page,touch,await gripPoint(page,"pedestal","eng_mode",initialState()),1);});assert.match(await stateOf(page,"eng_mode"),/IGN/);
   await expectDrawn("putting the knob away",()=>page.locator(".grip-close").click());
@@ -78,7 +79,7 @@ try{
   await hide(true);const quiet=await page.evaluate(()=>gpu.uploads+gpu.draws);
   await press(page,'[data-control="ExtPwrBtn"]');await page.waitForTimeout(1500);
   assert.equal(await page.evaluate(()=>gpu.uploads+gpu.draws),quiet,"work for a page that nobody sees");
-  await hide(false);await page.waitForTimeout(1000);assert.ok(await page.evaluate(()=>gpu.uploads+gpu.draws)>quiet);
+  const unseen=await count(page);await hide(false);await expectNew(page,unseen,"what changed while nobody looked");
   await page.locator("#sheetClose").click();
 
   // A minute after the user has left, the large pictures of that place are gone. They return, and all of their mipmaps.
