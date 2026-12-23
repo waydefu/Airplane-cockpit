@@ -48,7 +48,8 @@ qs("systemTabs").append(qs("guideTab"));qs("systemPanels").append(qs("panelHint"
 const groundButtons=buildGroundPanel(qs("serviceList"),qs("doorList"));
 buildViewMap(qs("viewMap"),views);buildViewMap(qs("outsideMap"),outsideViews);
 const subtitle=createSubtitle({onStop:()=>sounds.stopSpeech()});
-const progress=createProgress(),loading=createLoading({progress,downloads,onApply:retry});
+const progress=createProgress(),loading=createLoading({progress,downloads,onApply:retry,
+  onStatus(){if(mark.isDisplaced())frame();}}); // the line about downloads takes room above the control that the guide points to
 const sounds=createSounds({settings,progress,subtitle,getState:()=>state,getPlace:()=>place,isFresh:()=>freshCode,
   getFacts:()=>({state,inside:place==="inside",bare:!qs("showButton").hidden,loading:!viewer||busy||progress.loading.length>0,guideStep:guiding})});
 /** Two controls or a panel and the bar do not fit into the picture of a phone. */

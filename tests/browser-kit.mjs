@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Shared by the browser tests: starting Chromium, waiting for the cockpit, opening panels and projecting controls.
+// SMOKE_FRAME_MS=250 lets every picture take at least that long, as on a busy machine: a test must not depend on fast ones.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import {TRANSITION_MS} from "../src/views.mjs";
 export const browser=await chromium.launch({
   channel:process.env.SMOKE_CHANNEL??"chrome",headless:true,
   args:["--use-gl=angle","--use-angle=swiftshader","--enable-webgl"]
 });
 export const errors=[];
+const FRAME_MS=Number(process.env.SMOKE_FRAME_MS||0);
 export const url=process.env.SMOKE_URL || "http://127.0.0.1:8000/";
 export const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 export const text=(page,id)=>page.locator("#"+id).textContent();
@@ -40,6 +43,10 @@ export async function skip(page,seconds){
 }
 export async function open(options){
   const page=await browser.newPage({deviceScaleFactor:1,...options});
+  if(FRAME_MS)await page.addInitScript(ms=>{
+    const real=requestAnimationFrame.bind(globalThis);let last=0;
+    globalThis.requestAnimationFrame=run=>real(function next(now){if(now!==last&&now-last<ms){real(next);return;}last=now;run(now);});
+  },FRAME_MS);
   const label=options.viewport.width+"x"+options.viewport.height;
   page.on("pageerror",error=>errors.push(label+": "+error.message));
   // Rejected shaders and optional parts that failed show up only here; the page itself carries on without them.
@@ -59,9 +66,22 @@ export async function sheet(page,name){
   if(await button.getAttribute("aria-expanded")!=="true")await button.click();
 }
 export async function system(page,tab){await sheet(page,"systems");await press(page,`[data-tab="${tab}"]`);}
+/**
+ * The picture is where it was going, and a press operates again instead of stopping it. The page moves things by the time
+ * of its own pictures, beginning with the next one, and some of them a tenth of a second a picture at most: on a slow
+ * machine that takes longer than any fixed time. ms: how long the movement lasts with fast pictures.
+ */
+export const arrived=(page,ms=TRANSITION_MS+100)=>page.evaluate(ms=>new Promise(done=>{
+  let count=0,last=0,gone=0;
+  requestAnimationFrame(function look(now){
+    if(++count>3)gone+=Math.min(100,now-last); // the page may leave out every other picture
+    last=now;if(count>5&&gone>ms)done();else requestAnimationFrame(look);
+  });
+}),ms);
 export async function view(page,id){
   await sheet(page,"views");await press(page,`[data-view="${id}"]`);
   assert.equal(await page.locator("#sidePanel").isVisible(),false,"choosing a view must reveal the cockpit");
+  await arrived(page);
 }
 /** Where a point of the flight deck lies on the page right after an inside view has been chosen. */
 export const deckPoint=(page,id,point)=>page.evaluate(async({id,point})=>{

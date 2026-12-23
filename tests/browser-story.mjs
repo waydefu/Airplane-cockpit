@@ -104,7 +104,8 @@ const wanted=process.env.SMOKE_PARTS?.split(",")||Object.keys(parts);
 try{
   for(const layout of wantedLayouts())for(const name of wanted){
     const begun=Date.now(),page=await enter(LAYOUTS[layout],{coach:name==="guide"});
-    await expectReady(page);await parts[name](page,layout);await page.close();
+    await expectReady(page);await page.locator("#netStatus").waitFor({state:"hidden",timeout:60000}); // until then the guide may make room for that line
+    await parts[name](page,layout);await page.close();
     console.log(layout,name,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
   }
   assert.deepEqual(errors,[],"browser page errors");

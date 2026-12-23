@@ -5,7 +5,7 @@
 // All but "cockpit" and "hands" run without the 3D view, whose model never arrives: nothing here depends on it, and it is quicker.
 import assert from "node:assert/strict";
 import {TABLET, TABLETS} from "../src/tablet-logic.mjs";
-import {browser, deckPoint, errors, LAYOUTS, controlIn, expectReady, modelPoint, open, press, sheet, skip, stateOf, system, text, url, view} from "./browser-kit.mjs";
+import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, expectReady, modelPoint, open, press, sheet, skip, stateOf, system, text, url, view} from "./browser-kit.mjs";
 
 const layout = LAYOUTS[process.env.SMOKE_LAYOUT || "phone"], pictures = process.env.SMOKE_PICTURES;
 const visible = (page, id) => page.locator("#" + id).isVisible(), eventually = (page, run, arg) => page.waitForFunction(run, arg, {timeout: 8000, polling: 50});
@@ -141,19 +141,18 @@ const parts = {
   // A control selected in the 3D cockpit, and what is done to the tablets there: closed one by one, and there again later.
   async hands() {
     const page = await visit({model: true}), here = page.url(), touch = layout.hasTouch, SETTLE = 800, last = async () => { await page.goBack(); await page.waitForTimeout(SETTLE); assert.equal(page.url(), here); };
-    const tap = async ({x, y}) => { await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); await page.waitForTimeout(SETTLE); };
+    const tap = async ({x, y}) => { await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); await page.waitForTimeout(SETTLE); await arrived(page); };
     const shown = () => page.evaluate(() => [".grip-bar", ".grip-back", "#sidePanel"].filter(s => !document.querySelector(s).hidden).join(" "));
-    const go = async id => { await view(page, id); await page.waitForTimeout(SETTLE); };
     await cold(page); await expectReady(page); await set(page, "elec", "BatteryBtn1"); await set(page, "elec", "ExtPwrBtn"); await close(page);
     // Buttons this close to each other make the picture come closer to a finger first; a mouse is precise enough.
-    await go("overhead"); const button = await modelPoint(page, "overhead", "Eng1BleedBtn"), nearer = touch ? ".grip-back" : "", both = (".grip-bar " + nearer).trim();
+    await view(page, "overhead"); const button = await modelPoint(page, "overhead", "Eng1BleedBtn"), nearer = touch ? ".grip-back" : "", both = (".grip-bar " + nearer).trim();
     const knob = !touch ? await modelPoint(page, "overhead", "XbleedKnb") : await page.evaluate(async ({x, y}) => { // where it lies once the picture is closer to the button
       const load = name => import(new URL("./src/" + name, document.baseURI).href), {createPlaces, project} = await load("aim-logic.mjs"), {writePose, POSE_SIZE} = await load("views.mjs"), {initialState} = await load("sim.mjs");
       const places = createPlaces(await (await fetch("./public/assets/a320/cockpit.opt.json")).json()), size = {width: innerWidth, height: innerHeight}, pose = writePose(new Float64Array(POSE_SIZE), "overhead", innerWidth / innerHeight), dock = document.querySelector(".dock").getBoundingClientRect();
       if (dock.height > dock.width) pose[7] = Math.round(innerWidth - dock.left) / 2; else pose[8] = Math.round(innerHeight - dock.top) / 2;
       return project(places.closer("Eng1BleedBtn", initialState(), pose, size, x, y), places.centre("XbleedKnb", initialState()), size);
     }, button);
-    const select = async () => { await go("overhead"); if (touch) { await tap(button); assert.equal(await shown(), nearer); } await tap(knob); assert.equal(await shown(), both); };
+    const select = async () => { await view(page, "overhead"); if (touch) { await tap(button); assert.equal(await shown(), nearer); } await tap(knob); assert.equal(await shown(), both); };
     await select(); await page.locator(".grip-keys button:visible").nth(2).click(); assert.equal(await stateOf(page, "XbleedKnb"), "OPEN"); await page.waitForTimeout(SETTLE);
     await last(); assert.equal(await shown(), nearer, "the bar first"); if (touch) { await last(); assert.equal(await shown(), "", "then the usual distance"); }
     assert.equal(await stateOf(page, "XbleedKnb"), "OPEN", "back undoes nothing");
@@ -166,7 +165,7 @@ const parts = {
     await last(); if (touch) await last(); assert.equal(await shown(), ""); assert.ok(await visible(page, "showButton")); await last(); assert.ok(!await visible(page, "showButton"));
     // Inertial selector, dimmer, annunciator, tablet: other than in the cold aircraft, also after a reload in front of the tablet.
     await set(page, "irs", "IR1ModeKnb", 2); await set(page, "light", "AnnunciatorLtSwtch", 0); await page.locator('[data-turn="integ_lt"]').last().click(); await close(page);
-    await go("tablet"); const [a, b, , d] = TABLETS[0].corners, glass = (px, py) => deckPoint(page, "tablet", a.map((x, i) => x + (b[i] - x) * px / TABLET[0] + (d[i] - x) * py / TABLET[1]));
+    await view(page, "tablet"); const [a, b, , d] = TABLETS[0].corners, glass = (px, py) => deckPoint(page, "tablet", a.map((x, i) => x + (b[i] - x) * px / TABLET[0] + (d[i] - x) * py / TABLET[1]));
     await tap(await glass(512, 380)); await tap(await glass(324, 55)); await tap(await glass(954, 164));
     const saved = async () => (await page.evaluate(() => { dispatchEvent(new Event("pagehide")); return JSON.parse(localStorage.getItem("a320-save")); })), before = await saved();
     assert.deepEqual(before.state.tablet, {on: true, page: "ground", part: 1}); assert.deepEqual(before.state.ir, [2, 0, 0]); assert.equal(before.state.crossBleed, 2); assert.equal(before.state.lights.panel, .8); assert.equal(before.state.annunciator, 0);

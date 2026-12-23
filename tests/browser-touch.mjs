@@ -4,7 +4,7 @@
 //   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,low,crew,waiting,hand,handSide (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
-import {browser,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers} from "./browser-kit.mjs";
+import {arrived,browser,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers} from "./browser-kit.mjs";
 
 // The last three are phones on which the browser keeps its address bar.
 const SIZES={small:[360,740],phone:[393,851],large:[412,915],smallSide:[740,360],side:[851,393],largeSide:[915,412],barred:[360,640],barredSide:[851,330],barredSmallSide:[780,304]};
@@ -20,6 +20,8 @@ const free=(page,selector)=>page.locator(selector).first().evaluate(e=>{const b=
 const overlap=(a,b)=>Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)>1;
 const go=page=>page.locator("#coachGo").tap();
 /** To the next leaf of a tab. Pages without leaves scroll instead, which is how this file fails on them. */
+/** The line about downloads has gone. Until then the control that the guide points to may have to make room for it. */
+const allThere=async page=>{await page.locator("#netStatus").waitFor({state:"hidden",timeout:60000});await arrived(page);await page.waitForTimeout(100);};
 const nextLeaf=async page=>{if(await page.locator("#leafNext:visible").count()){await page.locator("#leafNext").tap();await page.waitForTimeout(800);}else await page.locator(controlIn("FlapsLever")).scrollIntoViewIfNeeded();};
 const waitWords=(page,pattern)=>page.waitForFunction(p=>new RegExp(p).test(document.querySelector("#coachText").textContent),pattern.source,{timeout:5000});
 
@@ -254,7 +256,7 @@ const parts={
   },
   // The ring comes back by itself after something has been waited for.
   async waiting(){
-    const page=await enter(options(SIZES.phone),{coach:true}),ring=page.locator(".guide-mark");await startAt(page,13);await expectReady(page);
+    const page=await enter(options(SIZES.phone),{coach:true}),ring=page.locator(".guide-mark");await startAt(page,13);await expectReady(page);await allThere(page);
     await go(page);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);await tapAndSet(page,await middle(ring),0);
     await waitWords(page,/1 號引擎啟動中|2 號引擎啟動中/);assert.equal(await ring.isVisible(),false,"there is nothing to press");
     await skip(page,60);await waitWords(page,/^打開 ENG MASTER 1/);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);
@@ -263,7 +265,7 @@ const parts={
   },
   // With the panel closed the same button turns the 3D view: the control gets a ring, and nothing covers it.
   async cockpit(name="small"){
-    const page=await enter(options(SIZES[name]),{coach:true});await expectReady(page);
+    const page=await enter(options(SIZES[name]),{coach:true});await expectReady(page);await allThere(page);
     const ring=page.locator(".guide-mark"),covers="#coach,.status,.round,#placeButton,.dock,#sidePanel,#netStatus,#subtitle,.toast.is-on";
     const clipped=box=>box.evaluate(e=>getComputedStyle(e).clipPath!=="none");
     const isFree=async what=>{
@@ -313,6 +315,8 @@ const parts={
       },[shot,top,Math.floor(strip.y)-2]);
     };
     const inSight=async what=>{
+      // Pressed while finer pictures still arrive, the control makes room for the line about them; then it has to come back.
+      await allThere(page);
       await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);const at=await ring.boundingBox();
       for(const other of [".status","#coach",".grip-back","#sidePanel"])if(await visible(page,other))assert.ok(!overlap(at,await page.locator(other).boundingBox()),what+": "+other+" lies over the ring "+JSON.stringify(at));
     };
@@ -330,7 +334,7 @@ const parts={
   },
   // Who works in the 3D cockpit is led to the ground crew and back to the 3D cockpit, not to the panel.
   async crew(){
-    const page=await enter(options(SIZES.phone),{coach:true});await startAt(page,10);await expectReady(page);
+    const page=await enter(options(SIZES.phone),{coach:true});await startAt(page,10);await expectReady(page);await allThere(page);
     await go(page);assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(400);await page.locator(".is-next").tap();
     await waitWords(page,/^耳機員正在檢查/);await page.waitForTimeout(400);
     assert.equal(await visible(page,"#coachSaid"),false,"the same is said twice");assert.equal(await visible(page,"#coachWhy"),true);
@@ -345,7 +349,7 @@ const parts={
    * the control is after every move, and nobody takes the picture or the selected control away from a hand that uses it.
    */
   async hand(name="phone"){
-    const page=await enter(options(SIZES[name]),{coach:true});await expectReady(page);
+    const page=await enter(options(SIZES[name]),{coach:true});await expectReady(page);await allThere(page);
     const ring=page.locator(".guide-mark"),bar=page.locator(".grip-bar"),back=page.locator(".grip-back"),touch=await fingers(page),[width,height]=SIZES[name],empty=name==="phone"?[30,480]:[255,118]; // no control there in the closer picture
     const at=async()=>{await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(400);return middle(ring);};
     const tap=async point=>{await page.touchscreen.tap(...point);await page.waitForTimeout(250);};

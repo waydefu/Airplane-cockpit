@@ -26,7 +26,6 @@ async function cockpitClick(page,view,id,touch=false){
 }
 /** A knob is only selected by the click; the bar turns it. */
 async function turnInCockpit(page,view,id,by,touch=false){
-  await page.waitForTimeout(700); // a press while the picture still moves only stops it
   await cockpitClick(page,view,id,touch);await page.locator(".grip-bar").waitFor({state:"visible",timeout:5000});
   await press(page,`.grip-keys button:text-is("${by}")`);
 }
@@ -155,7 +154,7 @@ const parts={
     // setting the picture follows the pointer. The knob must be found in exactly that place.
     for(const [way,before,after] of [[-1,"001","002"],[1,"002","003"]]){
       if(way>0){await part(page,"settings","touch");await page.locator("#lookGrabToggle").check();}
-      await view(page,"fcu");await page.waitForTimeout(700);
+      await view(page,"fcu");
       const start=await modelPoint(page,"fcu","hdg_sel"),dx=130,dy=-90;
       await page.mouse.move(start.x,start.y);await page.mouse.down();
       await page.mouse.move(start.x+8,start.y); // the head begins to turn here
@@ -174,7 +173,7 @@ const parts={
     await radio.click();await page.locator("#subtitle").waitFor({state:"visible",timeout:15000});
     assert.match(await text(page,"subtitleWho"),/示範/);
     await radio.click();assert.equal(await page.locator("#subtitle").isVisible(),false);
-    await view(page,"captain");await page.waitForTimeout(600);
+    await view(page,"captain");
     await page.screenshot({path:"a320-browser-smoke.png"});
     assert.ok(["full","plain"].includes(await page.locator("#world").getAttribute("data-surfaces")),"baked surfaces are in use");
     const black=await blackShare(page);console.log("black share",black.toFixed(2));assert.ok(black<.5,"the flight deck is dark by day: "+black);
@@ -213,11 +212,11 @@ const parts={
     await page.locator('[data-adjust="heading"][data-delta="1"]').tap();
     assert.equal(await text(page,"headingReadout"),"001");
     await expectNoHoles(page);
-    await view(page,"power");await page.waitForTimeout(700);await cockpitClick(page,"power","BatteryBtn2",true);
+    await view(page,"power");await cockpitClick(page,"power","BatteryBtn2",true);
     assert.equal(await stateOf(page,"BatteryBtn2"),"自動","mobile 3D BAT2 tap");
     await view(page,"fcu");await turnInCockpit(page,"fcu","hdg_sel","＋1",true);
     assert.equal(await text(page,"headingReadout"),"002","mobile 3D FCU tap");
-    await view(page,"captain");await page.waitForTimeout(600);
+    await view(page,"captain");
     await page.screenshot({path:"a320-mobile-portrait.png"});
     await expectRoomAbove(page,[[360,740],[393,851],[412,915]]);
     await page.close();

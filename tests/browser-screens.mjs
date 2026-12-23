@@ -8,9 +8,9 @@ import {SCREENS} from "../src/screens-logic.mjs";
 import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
 import {PIECES,ROLES,heading,weakness} from "../src/chatter-scripts.mjs";
 import {SCENARIOS,ROLES as SPEAKERS} from "../src/atc.mjs";
-import {browser,deckPoint,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,tapTwice,text,view} from "./browser-kit.mjs";
+import {arrived,browser,deckPoint,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,tapTwice,text,view} from "./browser-kit.mjs";
 
-const CAMERA_MOVE_MS=420,MAX_DRAWS={desktop:55,phone:45}; // all passes at the cheapest level; 52 and 42 when this was written
+const MAX_DRAWS={desktop:55,phone:45}; // all passes at the cheapest level; 52 and 42 when this was written
 const countDraws=page=>page.addInitScript(()=>{
   globalThis.drawCalls=0;const p=WebGL2RenderingContext.prototype;
   for(const name of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]){const real=p[name];p[name]=function(...a){globalThis.drawCalls++;return real.apply(this,a);};}
@@ -71,7 +71,7 @@ function hands(page,touch){
     moved(){seat="";},
     async press(...ids){for(const id of ids)await page.evaluate(id=>document.querySelector(`[data-control="${id}"]`).click(),id);await page.waitForTimeout(700);},
     async tap(id,point,twice=false){
-      if(seat!==id){await view(page,id);seat=id;await page.waitForTimeout(CAMERA_MOVE_MS);}
+      if(seat!==id){await view(page,id);seat=id;}
       await page.evaluate(()=>{document.querySelector("#targetInfo").textContent="";});
       const {x,y,hit}=await deckPoint(page,id,point);assert.equal(hit,"world","covered or outside the picture in "+id);
       if(twice)await tapTwice(page,touch,{x,y});else if(touch)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
@@ -120,11 +120,11 @@ const parts={
     await page.emulateMedia({reducedMotion:"no-preference"});
     if(touch){ // a turned phone shows the whole tablet again; the tap finds it only there
       for(const size of [{width:851,height:393},{width:914,height:411}]){
-        await page.setViewportSize(size);await page.waitForTimeout(900);
+        await page.setViewportSize(size);await page.waitForTimeout(900);await arrived(page);
         await expectClear(page,"tabletRight",right);await expectClear(page,"tablet",left);
       }
       assert.match(await tap("tabletRight",at(right,960,166)),/啟動引擎之後/);assert.match(await tap("tabletRight",at(right,64,166)),/啟動引擎之前/);
-      await page.setViewportSize(options.viewport);await page.waitForTimeout(900);
+      await page.setViewportSize(options.viewport);await page.waitForTimeout(900);await arrived(page);
     }
     // First row of this part: fuel pumps.
     assert.match(await tap("tabletRight",at(right,400,270)),/平板：燃油泵/);moved();

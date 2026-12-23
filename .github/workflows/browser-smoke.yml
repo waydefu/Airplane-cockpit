@@ -81,7 +81,10 @@ jobs:
         layout: [desktop, phone]
         test: [browser-story, browser-outside, browser-chatter, browser-screens, browser-keep, browser-lean]
         include:
-          - {layout: landscape, test: browser-hands}
+          # Across, every control in 26 pictures alone takes eleven minutes: in halves, and the rest beside them.
+          - {layout: landscape, test: browser-hands, parts: taps, shard: 1/2}
+          - {layout: landscape, test: browser-hands, parts: taps, shard: 2/2}
+          - {layout: landscape, test: browser-hands, parts: "around,ring,crowded,bar,hidden,still"}
           - {layout: phone, test: browser-hands}
           - {layout: desktop, test: browser-hands}
           - {layout: phone, test: browser-touch} # has its own phones, upright and on their side
@@ -101,4 +104,8 @@ jobs:
       - name: Play the test in the browser
         env:
           SMOKE_LAYOUT: ${{ matrix.layout }}
-        run: node tests/${{ matrix.test }}.mjs
+          SMOKE_SHARD: ${{ matrix.shard || '1/1' }}
+          PARTS: ${{ matrix.parts }}
+        run: |
+          if [ -n "$PARTS" ]; then export SMOKE_PARTS="$PARTS"; fi # without it: all parts
+          node tests/${{ matrix.test }}.mjs

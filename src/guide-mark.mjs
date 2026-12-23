@@ -35,6 +35,8 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
     return {left:0,right:side?edge.left:box.width,top:Math.max(0,...shown(ABOVE,box).map(p=>p.bottom)),
       bottom:Math.min(side?box.height:edge.top,...shown(BELOW,box).map(p=>p.top))};
   }
+  /** The insets that bring the control of a pose into the free part. */
+  function lead(at){const shift=clearShift(at,freePart(),{x:given.right/2,y:given.bottom/2});return {right:2*shift.x,bottom:2*shift.y};}
   const cornersFor=id=>cornersOf(meta.parts.get(id),meta.axes[id]||meta.axes[id+".axis"],controlById(id).motion.angle?.(getState()));
   /** How a pose shows a control, before the picture is shifted: the ring, with the distance to the next control as `gap`. */
   function seen(id,pose){
@@ -95,8 +97,12 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
       if(height!==canvas.clientHeight){height=canvas.clientHeight;if(!step.waiting)goOn(TRANSITION_MS+60);} // on a turned phone everything has another size
       if(isBusy())return isSame&&led||(led=null,insets);
       const pose=getPose(),at=pose&&seen(step.id,pose);if(!at)return insets;
-      const shift=clearShift(at,freePart(),{x:insets.right/2,y:insets.bottom/2});
-      return led={right:2*shift.x,bottom:2*shift.y};
+      return led=lead(at);
+    },
+    /** Something above the free part has come or gone. Is the control covered now, and would frame() move it? */
+    isDisplaced(){
+      const pose=step&&getPose(),at=pose&&seen(step.id,pose);if(!at||isClear(at,{x:pose[7],y:pose[8]},freePart()))return false;
+      const to=lead(at);return Math.abs(to.right/2-pose[7])>1||Math.abs(to.bottom/2-pose[8])>1;
     },
     /**
      * The guide has gone on. A control that this picture shows as well gets the ring at once, also after something has

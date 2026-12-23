@@ -6,8 +6,8 @@ import {qs} from "./ui.mjs";
 const POLL_MS=500;
 const put=(id,text)=>{const el=qs(id);if(el.textContent!==text)el.textContent=text;};
 
-/** onApply(): build the 3D view again with what arrived late. */
-export function createLoading({progress,downloads,onApply}){
+/** onApply(): build the 3D view again with what arrived late. onStatus(): the small status has come or gone. */
+export function createLoading({progress,downloads,onApply,onStatus}){
   const estimate=createEstimate();
   let phase="idle",timer=0,action=null;
   const bar=share=>{qs("loadBar").style.transform="scaleX("+Math.min(1,Math.max(0,share))+")";};
@@ -27,10 +27,12 @@ export function createLoading({progress,downloads,onApply}){
       const sizes=progress.awaited();
       status=statusText(progress,{trouble:downloads.trouble,seconds:sizes?estimate.update(sizes.total-sizes.received,downloads.speed(),performance.now()).seconds:null});
     }
-    qs("netStatus").hidden=!status;
-    if(!status)return;
-    put("netText",status.text);put("netNumbers",status.numbers);action=status.action;
-    qs("netButton").hidden=!action;put("netButton",action==="apply"?"套用":"重試");
+    const line=qs("netStatus"),was=line.hidden;line.hidden=!status;
+    if(status){
+      put("netText",status.text);put("netNumbers",status.numbers);action=status.action;
+      qs("netButton").hidden=!action;put("netButton",action==="apply"?"套用":"重試");
+    }
+    if(line.hidden!==was)onStatus?.();
   }
   function renderDiagnostics(){
     const list=qs("partsList");

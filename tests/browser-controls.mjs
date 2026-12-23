@@ -10,10 +10,10 @@ import {answerOf} from "../src/coach-logic.mjs";
 import {roomOf} from "../src/grip-logic.mjs";
 import {initialState,operate,adjustFcu,selectPosition,turnControl} from "../src/sim.mjs";
 import {clockwise,shapeOf} from "../src/panel-shapes-logic.mjs";
-import {browser,errors,text,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,view,modelPoint,gripPoint,gripNote,slide,controlIn} from "./browser-kit.mjs";
+import {arrived,browser,errors,text,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,view,modelPoint,gripPoint,gripNote,slide,controlIn} from "./browser-kit.mjs";
 
 const wanted=part=>!process.env.SMOKE_PARTS||process.env.SMOKE_PARTS===part;
-const CAMERA_MOVE_MS=420,CLOSER="已拉近，再點一次操作",closer=[];
+const CLOSER="已拉近，再點一次操作",closer=[];
 const [shard,shards]=(process.env.SMOKE_SHARD||"1/1").split("/").map(Number);
 // Neighbours in the same view follow each other, so the camera moves as little as possible.
 const ordered=[...CONTROLS].filter(c=>!c.awaitsModel).sort((a,b)=>a.views[0].localeCompare(b.views[0]));
@@ -35,7 +35,7 @@ async function answer(page){
 /** The selected control has to stand still, then follow the bar and the finger to both sides. */
 async function moveSelected(page,control,view,state,touch){
   const said=[],expected=[],before=structuredClone(state),{grip}=control;
-  await page.locator(".grip-bar").waitFor({state:"visible",timeout:5000});
+  await page.locator(".grip-bar").waitFor({state:"visible",timeout:5000});await arrived(page); // the head turns if the bar would cover it
   said.push(await page.locator(".grip-bar strong").textContent(),await text(page,"targetInfo"));expected.push(control.label,"");
   const at=await gripPoint(page,view,control.id,state);
   if(!at.clear||at.hit!=="world")return {got:"behind the interface at "+at.x+", "+at.y,expected:"free"};
@@ -56,7 +56,7 @@ async function moveSelected(page,control,view,state,touch){
 }
 async function clickInCockpit(page,control,touch,current){
   for(const id of control.views){
-    if(current.view!==id){await view(page,id);current.view=id;await page.waitForTimeout(CAMERA_MOVE_MS);}
+    if(current.view!==id){await view(page,id);current.view=id;}
     const state=await prepare(page),p=await modelPoint(page,id,control.id,control.motion.angle?.(state));
     if(p.hit!=="world")continue; // off screen or under the interface in this layout: try the next listed view
     const tap=()=>touch?page.touchscreen.tap(p.x,p.y):page.mouse.click(p.x,p.y);
@@ -65,7 +65,7 @@ async function clickInCockpit(page,control,touch,current){
     let got=await answer(page);
     if(touch&&got===CLOSER){
       closer.push(control.label);current.view=null;
-      await page.evaluate(()=>{document.querySelector("#targetInfo").textContent="";});await page.waitForTimeout(CAMERA_MOVE_MS);
+      await page.evaluate(()=>{document.querySelector("#targetInfo").textContent="";});await arrived(page);
       await tap();got=await answer(page);
     }
     return {got,expected:answerOf(control.label,operate(state,control.id))};

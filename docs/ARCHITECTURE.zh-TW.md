@@ -411,5 +411,6 @@ SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。
+- `SMOKE_FRAME_MS=250` 讓每張畫面至少花 250 毫秒，和忙碌的檢查機一樣慢。改了操作或動畫的測試，平常速度和這個都要跑一次。畫面還在轉的時候按下去只會停住畫面，所以按之前用 `browser-kit.mjs` 的 `arrived()` 等它轉到位，不要等固定時間。
 - 瀏覽器測試在 CI 使用軟體繪圖，只能證明功能正確，**不能**代表手機幀率。
 - `tests/browser-kit.mjs` 會收集頁面錯誤、被拒絕的著色器、WebGL 錯誤與「載入失敗」的警告；任何一項都讓測試失敗。故意中斷下載的測試，要自己說明預期的那一筆。
