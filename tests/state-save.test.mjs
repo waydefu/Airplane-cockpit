@@ -11,7 +11,9 @@ import {adjustFcu, advance, initialState, needsTick, operate, operateDoor, opera
 import {nextStep} from "../src/guide.mjs";
 import {runningProcedures} from "../src/procedures-logic.mjs";
 import {KNOWN_PARTS, VERSION, isCold, isRecent, openSave, packSave, restoreState, whatText, whenText} from "../src/state-save-logic.mjs";
+import {setWeather, startDeparture} from "../src/departure-logic.mjs";
 import {follow, withApuBleed} from "./aircraft-kit.mjs";
+import {moving, readyWithApu, wait} from "./motion-kit.mjs";
 
 const VIEWS = {inside: ["captain", "fcu"], outside: ["outWing"]}, AT = Date.UTC(2026, 11, 22, 8);
 const store = raw => JSON.parse(JSON.stringify(raw)); // what the browser's storage does to it
@@ -19,7 +21,7 @@ const save = (state, more) => store(packSave({state, guideDone: false, seat: "ca
 const reopen = state => openSave(save(state), VIEWS);
 /** The state without what is deliberately not kept. */
 const parts = s => {
-  const {sweep, last, ...kept} = structuredClone(s);
+  const {sweep, last, airframe, ...kept} = structuredClone(s);
   for (const stay of Object.values(kept.ground.services)) stay.wait = "";
   return kept;
 };
@@ -64,7 +66,7 @@ test("the inertial selectors come back in all three positions", () => {
   const s = fly(8); ids.forEach((id, i) => selectPosition(s, id, [2, 1, 0][i])); assert.deepEqual(s.ir, [2, 1, 0]);
   assert.deepEqual(same(s).ir, [2, 1, 0]);
   const old = save(s); old.state.ir = [true, true, false]; // from before the third position
-  assert.deepEqual(openSave(old, VIEWS).dropped, [".ir.0", ".ir.1", ".ir.2"]);
+  assert.deepEqual(openSave(old, VIEWS).dropped, [".ir.0", ".ir.1", ".ir.2", ".inertial.0", ".inertial.1"]);
 });
 test("the tablets come back awake, on the same page and part", () => {
   for (const page of PAGES) for (let part = 0; part < page.parts.length; part++) {
@@ -182,7 +184,7 @@ test("parts that contradict each other are dropped together", () => {
   const engine = save(fly(16)); engine.state.engineMasters[1] = false; // burning with ENG MASTER off
   const one = openSave(engine, VIEWS);
   assert.deepEqual(one.dropped, [".engines.1"]); assert.equal(one.state.engines[1].phase, "off"); assert.equal(one.state.engines[1].n2, 0);
-  const apu = save(fly(11)); apu.state.apuMaster = false;
+  const apu = save(fly(11)); apu.state.apu.master = false;
   assert.deepEqual(openSave(apu, VIEWS).dropped, [".apu"]); assert.equal(openSave(apu, VIEWS).state.apuAvailable, false);
   // Without the crew's cable the button cannot stay ON, and the APU cannot run without any power.
   const cable = save(fly(5)); delete cable.state.ground.services.power;
@@ -192,7 +194,7 @@ test("parts that contradict each other are dropped together", () => {
 });
 test("what was running goes on from where it was", () => {
   const cases = {
-    "APU start": [s => s.apuStarting && s.apuSeconds > 3, s => s.apuAvailable, 9],
+    "APU start": [s => s.apuStarting && s.apuSeconds > 3, s => s.apuAvailable, 66],
     "engine start": [s => s.engines[1].phase === "lit" && s.engines[1].n2 > 40, s => s.engines[1].phase === "idle", 60],
     "crew at work": [s => s.ground.services.clearance?.phase === "arriving", s => s.ground.startClearance, 40]
   };
@@ -231,11 +233,14 @@ test("a cold aircraft is nothing to go on with", () => {
 });
 test("procedures end; idling engines, a dry crank and waiting vehicles are none", () => {
   const s = fly(30);
-  pass(s, 120);
+  // The guide is done long before the alignment and the APU, which cools down for two minutes and runs down for 50 s.
+  assert.deepEqual(runningProcedures(s).map(({id, text}) => [id, text]).slice(0, 2), [["apu", "APU 冷卻運轉中"], ["inertial", "慣性系統校準中"]]);
+  assert.ok(runningProcedures(s).every(({left, share}) => left === null || left > 0 && share >= 0 && share < 1));
+  pass(s, 175);
   assert.ok(needsTick(s), "engines warm up"); assert.deepEqual(runningProcedures(s), []);
   const crank = dryCrank(); assert.deepEqual(runningProcedures(crank), []); assert.ok(needsTick(crank));
   assert.equal(whatText(crank, null), "外部電源供電、2 號引擎由起動機帶動、不點火");
-  selectPosition(crank, "eng_mode", 2); operate(crank, "Rcutoff"); assert.deepEqual(runningProcedures(crank), ["2 號引擎啟動中"], "with fuel it is a start");
+  selectPosition(crank, "eng_mode", 2); operate(crank, "Rcutoff"); assert.deepEqual(runningProcedures(crank), [{id: "engine2", text: "2 號引擎啟動中", left: null, share: null}], "with fuel it is a start");
   const waits = initialState(); requestService(waits, "loadForward"); pass(waits, 60);
   assert.equal(waits.ground.services.loadForward.phase, "waiting"); assert.deepEqual(runningProcedures(waits), []);
 });
@@ -247,6 +252,37 @@ test("the start screen says when and what", () => {
   assert.ok(isRecent(now - 3600e3, now) && !isRecent(now - 25 * 3600e3, now) && !isRecent(now + 1e6, now));
   assert.equal(whatText(initialState(), null), "沒有供電");
   const s = fly(30, s => s.engines[1].phase === "lit");
-  assert.equal(whatText(s, nextStep(s)), "外部電源供電、2 號引擎啟動中、引導第 15／20 步");
+  assert.equal(whatText(s, nextStep(s)), "外部電源供電、2 號引擎啟動中、慣性系統校準中、引導第 15／20 步");
   assert.match(whatText(fly(30), null), /^引擎發電機供電、2 具引擎慢車/);
+});
+test("each visit of a service is one procedure from the call to the end, without a gap", () => {
+  for (const id of ["fuelling", "clearance", "catering", "stairs", "loadForward"].filter(id => SERVICES.some(service => service.id === id))) {
+    const s = fly(5), seen = []; pass(s, 340); requestService(s, id);
+    for (let t = 0; t < 400; t += .25) { advance(s, .25); seen.push(runningProcedures(s).some(entry => entry.id === id)); }
+    const first = seen.indexOf(true), last = seen.lastIndexOf(true);
+    assert.ok(first >= 0 && last > first && last < seen.length - 1, id);
+    assert.ok(seen.slice(first, last + 1).every(Boolean), id + ": a wait would end too early");
+  }
+});
+test("a departure is saved without loss at every moment and stands after the visit", () => {
+  const flight = readyWithApu(), {s} = flight, stages = new Set(); let most = 0;
+  assert.match(startDeparture(s), /./);
+  for (let t = 0; t < 1800 && s.departure.stage !== "over"; t += 5) {
+    wait(flight, 5); stages.add(s.departure.stage); most = Math.max(most, s.engines[0].n2);
+    const {state, dropped} = reopen(s);
+    assert.deepEqual(dropped, [], s.departure.stage);
+    assert.equal(state.motion.groundSpeed, 0); assert.equal(state.departure.held, s.departure.stage !== "parked");
+    assert.deepEqual(state.inertial, s.inertial); assert.deepEqual(state.apu, s.apu);
+    if (["lineUp", "takeoff", "over"].includes(s.departure.stage)) assert.ok(state.engines.every(({phase}) => phase === "idle"), "back at the beginning of the runway");
+    else assert.deepEqual(state.engines, s.engines);
+    assert.equal(state.departure.stage, ["takeoff", "over"].includes(s.departure.stage) ? "lineUp" : s.departure.stage);
+    const again = moving(state); wait(again, 60); assert.notEqual(again.s.departure.stage, "takeoff", "never by itself");
+  }
+  assert.equal(s.departure.stage, "over"); assert.ok(stages.size >= 10, [...stages].join()); assert.ok(most > 100);
+});
+test("the weather is a setting of the page, not a part of the flight",()=>{
+  const s=initialState();setWeather(s.departure,"rain");
+  assert.equal(isCold(s),true,"rain alone is nothing to go on with");
+  const saved=JSON.parse(JSON.stringify(packSave({state:s},1)));assert.equal("conditions" in saved.state.departure,false);
+  assert.deepEqual(restoreState(saved.state).dropped,[]);
 });

@@ -4,7 +4,7 @@ import {hasDc, toggleBattery, toggleExternalPower, toggleApuGenerator,
   generatorOnline, toggleGenerator, toggleBusTie} from "./electrical-logic.mjs";
 import {CROSS_BLEED_POSITIONS, packFlowing, selectCrossBleed, toggleEngineBleed, togglePack} from "./bleed-logic.mjs";
 import {toggleApuMaster, startApu, toggleApuBleed, apuStartPercent} from "./apu-logic.mjs";
-import {IR_POSITIONS, irMode, selectInertial} from "./inertial-logic.mjs";
+import {IR_POSITIONS, irStateText, selectInertial} from "./inertial-logic.mjs";
 import {NONE, OFF, ON, AVAIL, FAULT, onOff, overheadButton, multiPosition} from "./controls-kit.mjs";
 
 const battery = index => {
@@ -20,7 +20,6 @@ const battery = index => {
   };
 };
 
-const IR_STATES = {OFF: "關閉", NAV: "導航", ATT: "只有姿態"};
 const inertial = index => ({
   ...multiPosition({
     id: "IR" + (index + 1) + "ModeKnb", positions: IR_POSITIONS, position: s => s.ir[index],
@@ -28,9 +27,9 @@ const inertial = index => ({
   }),
   label: "IR " + (index + 1), group: "irs", views: ["overhead"], // as engraved beside the knob
   place: [1, [1, 3, 2][index]], // on the aircraft IR 3 sits between 1 and 2
-  help: "選擇第 " + (index + 1) + " 組慣性系統的模式：NAV 提供全部資料，ATT 沒有航向與位置；本模擬沒有對準程序。",
+  help: "選擇第 " + (index + 1) + " 組慣性系統的模式：NAV 校準約 5 分半（示意）後提供全部資料，期間飛機不能移動；ATT 沒有航向與位置。",
   sound: "switch",
-  stateText: s => s.ir[index] && irMode(s, index) === "OFF" ? "等待供電" : IR_STATES[irMode(s, index)]
+  stateText: s => irStateText(s, index)
 });
 
 export const POWER_CONTROLS = [

@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Every sentence (zh-TW) of the departure, from the stand into the climb. Words only: the rules that choose them are in
+// departure-logic.mjs, departure-time-logic.mjs and motion-logic.mjs. Seconds and metres come in as numbers.
+
+/** To be shown beside the buttons and in the manual. */
+export const NOTES = Object.freeze({
+  push: "後推約 130 公尺，直到飛機與滑行道 N1 平行；推機車的速度與等待塔台的時間為示意。",
+  taxi: "滑行由示範程式操作：速度、引擎推力與轉彎為示意。",
+  takeoff: "示範程式模擬自動駕駛：推力、煞車、起落架與航跡由程式操作，不是認證的自動飛行系統。數值為示意。",
+  path: "航跡為示意，不是公布的離場程序。"
+});
+
+/** What is going on in each stage. */
+export const STAGE_TEXT = Object.freeze({
+  parked: "停在 88 號停機位",
+  clearing: "地勤撤離車輛、關閉艙門、拔除電源線",
+  askPushback: "等待塔台許可後推",
+  coupling: "推機車接上鼻輪，移開輪擋",
+  pushback: "後推中，可以啟動引擎",
+  pushbackRunning: "後推中，兩具引擎運轉中",
+  pushed: "後推完成：請設定停留煞車",
+  pushedStart: "後推完成：請啟動引擎",
+  pushedWaiting: "後推完成，等待引擎穩定",
+  pushedReady: "後推完成，推機車準備脫離",
+  uncoupling: "推機車脫離",
+  afterStart: "準備滑行",
+  askTaxi: "等待滑行許可",
+  taxi: "停留煞車放開，滑行往 10 跑道",
+  holding: "在等待點停下，等待許可",
+  askLineUp: "等待塔台許可進入跑道",
+  liningUp: "進入跑道 10",
+  lineUp: "已對正跑道 10",
+  takeoff: "起飛中",
+  over: "示範結束"
+});
+export const afterStartText = open => open ? "準備滑行：還有 " + open + " 項" : "準備滑行：完成";
+export const lineUpText = seconds => STAGE_TEXT.lineUp + "，" + seconds + " 秒後自動起飛";
+export const HELD_TEXT = STAGE_TEXT.lineUp + "，準備好就按「開始起飛」";
+
+/** How the demonstration ended. */
+export const END_TEXT = Object.freeze({
+  height: "到達 3,000 呎，示範結束",
+  cloud: "進入雲中，示範結束",
+  thrust: "示範結束：沒有推力",
+  time: "示範結束：已經飛了 10 分鐘"
+});
+export const stoppedText = metres => metres >= 0 ? "已在跑道上停下，前方還有 " + metres + " 公尺" : "已停下，超出跑道盡頭 " + -metres + " 公尺";
+
+export const BUTTONS = Object.freeze({
+  parked: "開始後推", lineUp: "開始起飛", hold: "先停在這裡", halt: "停下", resumePush: "繼續後推", resumeTaxi: "繼續滑行",
+  reject: "放棄起飛", again: "再飛一次起飛", stand: "回到停機位"
+});
+
+/**
+ * What the person with the headset says to the flight deck, by stage; the first and the last at the end of their stage. The first
+ * one asks for the release of the parking brake: never before brakeUntil of the plan of tug-logic.mjs, which needs the brake set.
+ */
+export const CREW = Object.freeze({
+  coupling: "準備後推，請放開停留煞車",
+  pushed: "後推完成，請設定停留煞車",
+  uncoupling: "推機車已脫離，看左邊的手勢"
+});
+
+/** What is missing before it can go on. */
+export const NEED_TEXT = Object.freeze({
+  power: Object.freeze({
+    battery: "還沒有電力，請先打開電池",
+    master: "飛機還沒有自己的電力，請打開 APU MASTER",
+    start: "飛機還沒有自己的電力，請按 APU START",
+    starting: "飛機還沒有自己的電力：APU 啟動中",
+    tooFast: "飛機還沒有自己的電力：APU 還在停轉，等它慢下來再啟動",
+    apuGenerator: "APU 已可用，但沒有供電：請打開 APU GEN",
+    generator: number => number + " 號引擎運轉中，但沒有供電：請打開 GEN " + number,
+    busTie: "APU 的電力送不到匯流排：請打開 BUS TIE"
+  }),
+  external: "還在使用外部電源，請關閉 EXT PWR",
+  irsKnob: number => number + " 號慣性系統還沒有轉到 NAV",
+  irsAligning: (number, left) => number + " 號慣性系統校準中，還要 " + left,
+  irsNoPower: number => number + " 號慣性系統沒有電源",
+  beacon: "防撞燈還沒打開",
+  altitude: "FCU 高度要高於 3,000 呎，例如 5,000：後推之後不能再改（示意）",
+  fuelToLeave: "燃油少於 1,500 公斤（示意），不夠滑行與離場：請在停機位加油",
+  fuel: "燃油少於 1,000 公斤（示意），不夠離場：請在停機位加油",
+  engine: number => number + " 號引擎還沒有穩定運轉",
+  brake: "請設定停留煞車",
+  modeNorm: "請把 ENG MODE 轉回 NORM",
+  bleed: "請關閉 APU BLEED",
+  apu: "請關閉 APU MASTER",
+  flaps: "襟翼手柄不在起飛位置（1 到 3）",
+  flapsMoving: "縫翼與襟翼還沒有到位",
+  flapsPump: "縫翼或襟翼沒有液壓，不會動：請打開液壓泵",
+  flapsPressure: "縫翼或襟翼沒有液壓，不會動：等待壓力",
+  noseLight: "請把 NOSE 燈轉到 TAXI",
+  speedBrake: "減速板手柄還沒有收好",
+  spoilersMoving: "擾流板收回中",
+  spoilersPump: "擾流板沒有液壓，收不回來：請打開液壓泵",
+  spoilersPressure: "擾流板沒有液壓，收不回來：等待壓力",
+  doors: "艙門還沒有全部關閉",
+  cable: "外部電源線還沒有拔除",
+  crew: "地勤車輛還在飛機旁",
+  clearance: "地勤還沒有確認引擎周圍淨空"
+});
+
+/** Why the aircraft has to stop on its way; `who` stops is added by stopText(). */
+export const STOP_TEXT = Object.freeze({
+  door: name => name + "打開了",
+  cable: "外部電源線還接著",
+  crew: name => name + "還在飛機旁",
+  brake: "停留煞車已設定",
+  engine: number => number + " 號引擎停了"
+});
+export const stopText = (why, pushing) => why + (pushing ? "，推機車停下" : "，飛機停下");
+export const stoppedByUserText = pushing => (pushing ? "推機車已停下，可以繼續後推" : "飛機已停下，可以繼續滑行") + "或回到停機位";
+
+/** Answers to the buttons. */
+export const ANSWERS = Object.freeze({
+  notYet: (button, why) => "還不能" + button.replace("開始", "") + "：" + why,
+  haltPush: "請推機車停下", haltTaxi: "煞車，飛機停下", goOnPush: "請推機車繼續", goOnTaxi: "繼續滑行",
+  notMoving: "飛機現在沒有在移動",
+  held: "先停在跑道上，不會自動起飛",
+  reject: "放棄起飛，收油門並煞車", noReject: "現在不能放棄起飛：已達 V1，或還沒開始滑行",
+  toStand: "回到 88 號停機位",
+  lineUpLights: "，頻閃燈打開", takeoffLights: "，落地燈打開，NOSE 燈轉到 T.O"
+});
+
+/** Why the user cannot move a control now. */
+export const LOCKED = Object.freeze({
+  leaving: "飛機正要離開或已經離開停機位，不能再呼叫地勤或開門",
+  flying: "示範程式操作中，現在不能移動",
+  autopilot: "示範程式模擬自動駕駛，不能解除",
+  altitude: "離場高度在後推前設定，現在不能改（示意）",
+  ended: "示範已結束，畫面停住"
+});
+
+/** Why time may not run faster now, for each `why` of a limit; "" has nothing to speed up. */
+export const LIMIT_TEXT = Object.freeze({
+  "": "現在沒有可以加快的事", radio: "無線電通話中", starting: "引擎啟動中", turning: "轉彎中",
+  vehicles: "車輛行進中", taxiing: "滑行中", runway: "接近或在跑道上", climbing: "爬升中"
+});
+
+/** Names of what goes on by itself, for the list of procedures. */
+export const PROCEDURE_TEXT = Object.freeze({
+  clearing: "地勤撤離中", coupling: "推機車接上中", pushback: "後推中", uncoupling: "推機車脫離中",
+  taxi: "滑行往跑道 10", liningUp: "進入跑道 10", takeoff: "起飛與爬升中"
+});

@@ -66,8 +66,8 @@ const parts = {
     await everythingFits(page, false); await cold(page);
     await set(page, "elec", "BatteryBtn1"); await set(page, "elec", "BatteryBtn2"); await set(page, "elec", "ExtPwrBtn");
     await sheet(page, "ground"); await press(page, '[data-service="fuelling"]');
-    await set(page, "apu", "APUMasterBtn"); await set(page, "apu", "APUStartBtn"); await skip(page, 3);
-    const before = await text(page, "apuReadout"); assert.match(before, /^START [2-6]\d%$/);
+    await set(page, "apu", "APUMasterBtn"); await set(page, "apu", "APUStartBtn"); await skip(page, 22);
+    const before = await text(page, "apuReadout"); assert.match(before, /^START [3-6]\d%$/);
     await reload(page);
     assert.match(await text(page, "resumeWhen"), /^上次離開：剛才$/);
     assert.match(await text(page, "resumeWhat"), /^外部電源供電、APU 啟動中、地勤「加油」進行中、引導第 \d+／\d+ 步。$/);
@@ -79,7 +79,7 @@ const parts = {
     await press(page, "#resumeButton"); await skip(page, 30);
     const resumed = Number(/\d+/.exec(await text(page, "apuReadout"))[0]); assert.ok(resumed >= Number(/\d+/.exec(before)[0]) && resumed < 100, resumed + " after " + before);
     assert.equal(await text(page, "powerReadout"), "AC POWER"); await system(page, "elec"); assert.equal(await stateOf(page, "BatteryBtn1"), "自動");
-    await set(page, "light", "DomeLtSwtch", 1); await skip(page, 12); assert.equal(await text(page, "apuReadout"), "AVAIL");
+    await set(page, "light", "DomeLtSwtch", 1); await skip(page, 50); assert.equal(await text(page, "apuReadout"), "AVAIL");
     // In the middle of an engine start.
     await set(page, "apu", "APUBleedBtn"); await sheet(page, "ground"); await press(page, '[data-service="clearance"]'); await skip(page, 100);
     await set(page, "eng", "eng_mode", 2); await set(page, "eng", "Rcutoff"); await skip(page, 30);
@@ -175,7 +175,8 @@ const parts = {
     assert.ok(await page.evaluate(() => document.getElementById("simulator").classList.contains("is-reading")), "the tablet in view again: the interface makes room");
     const after = await saved();
     for (const part of ["tablet", "ir", "crossBleed", "lights", "annunciator", "batteries", "externalPower"]) assert.deepEqual(after.state[part], before.state[part], part);
-    assert.ok(after.state.standby.isisSeconds >= before.state.standby.isisSeconds, "it goes on, not from the beginning"); assert.match(await text(page, "irsReadout"), /ATT/);
+    assert.ok(after.state.standby.isisSeconds >= before.state.standby.isisSeconds, "it goes on, not from the beginning");
+    await skip(page, 30); assert.match(await text(page, "irsReadout"), /ATT/, "the attitude is there half a minute after the knob was turned");
     await tap(await glass(70, 164)); assert.equal((await saved()).state.tablet.part, 0, "the glass shows the page that was left");
     await page.close();
   }

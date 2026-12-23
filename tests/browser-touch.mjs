@@ -31,7 +31,7 @@ const startAt=async(page,index)=>{
     const S=await import("./src/sim.mjs"),{nextStep}=await import("./src/guide.mjs"),s=S.initialState();
     for(let i=0,step;i<900&&(step=nextStep(s))&&(step.index<n||step.waiting);i++)
       if(step.waiting)S.advance(s,1);else if(step.service)S.requestService(s,step.service);else if(step.position!==undefined)S.selectPosition(s,step.id,step.position);else S.operate(s,step.id,1);
-    sessionStorage.setItem("a320-reload-v1",JSON.stringify((await import("./src/state-save-logic.mjs")).packSave({state:s,guideDone:false,endSeen:false,seat:"captain",outside:null},Date.now())));location.reload();
+    sessionStorage.setItem("a320-reload-v1",JSON.stringify((await import("./src/state-save-logic.mjs")).packSave({state:s,guideDone:false,endSeen:false,seat:"captain",outside:null},Date.now())));setTimeout(()=>location.reload()); // after the answer to this call: with the page the answer would be lost
   },index);
   await page.waitForFunction(n=>document.querySelector("#coachCount")?.textContent.startsWith(n+1+"/"),index);
 };
@@ -230,7 +230,7 @@ const parts={
     // A control on another leaf, and one of the ground crew. While waiting, the strip says for what and how far that is.
     for(let i=0;i<2;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
     await waitWords(page,/APU 啟動中/);assert.equal(await visible(page,"#coachGo"),false);
-    assert.equal(await visible(page,"#coachBar"),true);assert.match(await text(page,"coachWhy"),/接著：APU BLEED/);await skip(page,9);
+    assert.equal(await visible(page,"#coachBar"),true);assert.match(await text(page,"coachWhy"),/接著：APU BLEED/);await skip(page,67);
     for(let i=0;i<7;i++){await go(page);await page.locator(".is-next").tap();}
     await sheet(page,"scene");await waitWords(page,/請地勤確認/);await go(page);
     assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(200);assert.equal(await free(page,".is-next"),true,"the row of the crew is in view");

@@ -128,13 +128,14 @@ function startLeaving(s, service, stay) {
   waitFor(stay, "leaving");
   return whatHolds(s, service, stay) ? service.label + "：" + stay.wait : follow(s, service, stay);
 }
-/** What a waiting service waits for; also stored in the visit for the panel. */
-function whatHolds(s, service, stay) {
-  if (stay.next === "arriving") stay.wait = service.clearsStand ? standNotClear(s) : roadBusy(s, service);
-  else if (stay.next === "active") stay.wait = service.ready?.(s) || "";
-  else stay.wait = service.clear?.(s) || roadBusy(s, service);
-  return stay.wait;
+/** What a waiting service waits for at this moment, or "" when the next step lets it go on. */
+export function heldBy(s, service, stay) {
+  if (stay.next === "arriving") return service.clearsStand ? standNotClear(s) : roadBusy(s, service);
+  if (stay.next === "active") return service.ready?.(s) || "";
+  return service.clear?.(s) || roadBusy(s, service);
 }
+/** The same, stored in the visit for the panel. */
+const whatHolds = (s, service, stay) => stay.wait = heldBy(s, service, stay);
 function follow(s, service, stay) {
   const phase = enter(stay, stay.next);
   if (phase === "active") {

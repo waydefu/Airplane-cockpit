@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Pure UI logic: the next step of the simplified ground demo, clock texts and the frame-rate verdict.
 import {generatorOnline, hasAc} from "./electrical-logic.mjs";
-import {APU_START_SECONDS, apuSpoolingDown, apuStartPercent} from "./apu-logic.mjs";
+import {apuStartPercent, apuTooFast} from "./apu-logic.mjs";
 import {START_ORDER, engineRunning, engineStarting, faultText, starterRefusal} from "./engine-logic.mjs";
 import {serviceStatus} from "./ground-panel-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
 import {controlById} from "./controls.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {pumpsOff} from "./fuel-logic.mjs";
-import {IR_NAV} from "./inertial-logic.mjs";
+import {IR_NAV, irSecondsLeft} from "./inertial-logic.mjs";
 import {START_CHECKS, openStartCheck} from "./start-checks-logic.mjs";
+import {countdown} from "./timing-logic.mjs";
 // Button texts come from the control registry.
 export {legend, stateText} from "./controls.mjs";
 
@@ -53,6 +54,7 @@ const REASONS = Object.freeze({
 // done(state): this step needs no action. wait(state): "" or what the user has to wait for before this step makes sense.
 // position: the wanted position of a control with several; like the text it may depend on the state.
 // detour(state): another control to set first, because the user has changed something the step relies on.
+// waits: the procedure of procedures-logic.mjs that is waited for, if the user can let time run faster meanwhile.
 // why: one plain reason for beginners. short: the line in the list of all steps. share(state): 0-1 of what is waited for,
 // or null while nobody can say.
 export const STEPS = Object.freeze([
@@ -61,28 +63,28 @@ export const STEPS = Object.freeze([
   {id: "BatteryBtn2", text: "接通 2 號電池",
     short: "BAT 2", why: "兩顆電池互為備援。", done: s => s.batteries[1]},
   {id: "ExtPwrBtn", text: "接上地面電源，螢幕會亮起",
-    short: "EXT PWR", why: "改由地面供電，不再消耗電池。", share: s => crewShare(s, "power"), done: hasAc,
+    short: "EXT PWR", why: "改由地面供電，不再消耗電池。", waits: "power", share: s => crewShare(s, "power"), done: hasAc,
     detour: s => !s.busTie ? {id: "BusTieBtn", text: "把 BUS TIE 恢復 AUTO，外部電源才送得進來", why: "它把各組電路接在一起。"}
       : !s.externalConnected && !s.ground.services.power ? {service: "power", text: "請地勤接上外部電源線", why: "電源線已經拔除，EXT PWR 沒有電可用。"} : null,
     wait: s => s.externalConnected || !s.ground.services.power ? "" : serviceStatus(s, "power").text},
-  {id: "IR1ModeKnb", position: IR_NAV, text: "把 1 號慣性系統轉到 NAV",
+  {id: "IR1ModeKnb", position: IR_NAV, text: "把 1 號慣性系統轉到 NAV，開始約 5 分半的校準",
     short: "IR 1 → NAV", why: "機長的螢幕靠它顯示姿態與航向。", done: s => s.ir[0] === IR_NAV},
   {id: "IR2ModeKnb", position: IR_NAV, text: "把 2 號慣性系統轉到 NAV",
     short: "IR 2 → NAV", why: "副駕駛的螢幕用這一組。", done: s => s.ir[1] === IR_NAV},
-  {id: "IR3ModeKnb", position: IR_NAV, text: "把 3 號慣性系統轉到 NAV",
+  {id: "IR3ModeKnb", position: IR_NAV, text: "把 3 號慣性系統轉到 NAV，校準時先做別的",
     short: "IR 3 → NAV", why: "第三組是備援。", done: s => s.ir[2] === IR_NAV},
   {id: "APUMasterBtn", text: "打開 APU 主開關",
     short: "APU 主開關", why: "APU 是機尾的小渦輪，能供電也能供氣。", done: until(s => s.apuMaster)},
-  {id: "APUStartBtn", text: "啟動 APU，約需 8 秒",
-    short: "啟動 APU", why: "啟動引擎要用它的壓縮空氣。", share: s => apuSpoolingDown(s) ? 1 - s.apuN / 100 : null,
-    done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuSpoolingDown(s) ? "APU 停轉中，停妥後才能再啟動" : ""},
+  {id: "APUStartBtn", text: "啟動 APU，約需 1 分鐘",
+    short: "啟動 APU", why: "啟動引擎要用它的壓縮空氣。", waits: "apu", share: s => apuTooFast(s) ? 1 - s.apuN / 100 : null,
+    done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuTooFast(s) ? "APU 停轉中，轉慢之後才能再啟動" : ""},
   {id: "APUBleedBtn", text: "接通 APU 引氣，提供啟動引擎的壓縮空氣",
-    short: "APU 引氣", why: "起動機靠這股空氣轉動引擎。", share: s => s.apuStarting ? s.apuSeconds / APU_START_SECONDS : null,
+    short: "APU 引氣", why: "起動機靠這股空氣轉動引擎。", waits: "apu", share: s => s.apuStarting ? apuStartPercent(s) / 100 : null,
     done: until(s => s.apuBleed), wait: s => s.apuAvailable ? "" : "APU 啟動中，" + apuStartPercent(s) + "%"},
   {id: PUMP_BUTTONS[0], text: "打開六個燃油泵",
     short: "六個燃油泵", why: "燃油泵把油從油箱送往引擎。", done: until(s => !pumpsOff(s).length),
     detour: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0]], text: "打開六個燃油泵，還有 " + pumpsOff(s).length + " 個"})},
-  {...START_CHECKS[0].fix, short: "淨空並許可開車", why: REASONS.clearance, share: s => crewShare(s, "clearance"), done: until(s => s.ground.startClearance),
+  {...START_CHECKS[0].fix, short: "淨空並許可開車", why: REASONS.clearance, waits: "clearance", share: s => crewShare(s, "clearance"), done: until(s => s.ground.startClearance),
     wait: s => s.ground.services.clearance ? serviceStatus(s, "clearance").text : ""},
   {...START_CHECKS[1].fix, short: "BEACON → ON", why: REASONS.BeaconLtSwtch, done: s => s.beacon},
   {id: "eng_mode", position: 2, text: "把 ENG MODE 轉到 IGN/START",
@@ -106,7 +108,7 @@ export const STEPS = Object.freeze([
 /**
  * The next thing to do, or null. `id` (with its inside `view` and perhaps a `position`) or `service` says what to press,
  * `label` and `goal` how that and its position are called on the panel; while `waiting`, `text` says what is going on
- * instead and `share` how far that is, 0-1 or null. `why` is a reason for beginners.
+ * instead, `share` how far that is, 0-1 or null, and `waits` the id of that procedure or "". `why` is a reason for beginners.
  */
 export function nextStep(s) {
   const index = STEPS.findIndex(step => !step.done(s));
@@ -117,7 +119,8 @@ export function nextStep(s) {
     index, total: STEPS.length, id, service, position: wanted, view: control && control.views[0],
     label: control ? control.panelLabel || control.label : serviceById(service).label, goal: control?.positions?.[wanted] || "",
     why: detour?.why || detour && REASONS[id || service] || (typeof step.why === "function" ? step.why(s) : step.why),
-    text: waitText || (typeof text === "function" ? text(s) : text), waiting: waitText !== "", share: waitText ? step.share?.(s) ?? null : null
+    text: waitText || (typeof text === "function" ? text(s) : text), waiting: waitText !== "", share: waitText ? step.share?.(s) ?? null : null,
+    waits: waitText && step.waits || ""
   };
 }
 /** Every step for the list: ticked up to the present one. A cold aircraft already is what later steps ask for, "APU off". */
@@ -126,6 +129,11 @@ export function stepList(s) {
   return STEPS.map((step, i) => ({text: step.short, done: i < now, now: i === now}));
 }
 
+/** What goes on by itself when there is no step left, or "". */
+export function closingText(s) {
+  const left = irSecondsLeft(s);
+  return left ? "慣性系統還要校準 " + countdown(left) + "。" : "";
+}
 /** After dark, when the panel is drawn darker with its names lit. The same hours as isNight() of environment-logic.mjs. */
 export const isDark=hours=>hours<5.25||hours>=19;
 export function clockText(hours){

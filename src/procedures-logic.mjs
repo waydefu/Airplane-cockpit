@@ -1,30 +1,62 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What is going on by itself and will come to an end: the reason to keep the screen on, and what the start screen says
 // about a saved flight. Pure rules. An engine at idle, a dry crank, which goes on until somebody ends it, or a
-// vehicle that only waits for something is not a procedure. Neither is the standby instrument finding the horizon: it takes
+// vehicle that only waits for the user is not a procedure. Neither is the standby instrument finding the horizon: it takes
 // 90 seconds and nobody waits for it.
-import {apuSpoolingDown} from "./apu-logic.mjs";
-import {doorsChanging} from "./doors-logic.mjs";
+import {apuProcesses} from "./apu-cycle-logic.mjs";
+import {departureProcedures} from "./departure-time-logic.mjs";
+import {cargoPumpNeeded, doorsChanging} from "./doors-logic.mjs";
+import {hasAc} from "./electrical-logic.mjs";
 import {engineStarting} from "./engine-logic.mjs";
 import {flapsMoving, slatsMoving} from "./flight-controls-logic.mjs";
+import {heldBy} from "./ground-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
+import {inertialLeft, inertialProgress} from "./inertial-cycle-logic.mjs";
 
-const working = (service, stay) => !!stay && stay.phase !== "waiting" && !(service.stays && stay.phase === "active" && stay.progress >= 1);
+const settled = (service, stay) => service.stays && stay.phase === "active" && stay.progress >= 1;
+/** Doors that move, or that get pressure for it: the pump of the cargo doors takes some seconds. */
+const doorsMove = s => doorsChanging(s) || cargoPumpNeeded(s) && hasAc(s);
+/** A vehicle that waits for a door or for another one that is moving goes on by itself; for anything else it needs the user. */
+const working = (s, service, stay) => !!stay && !settled(service, stay) && (stay.phase !== "waiting" || !heldBy(s, service, stay) || doorsMove(s) ||
+  SERVICES.some(({id}) => ["arriving", "leaving"].includes(s.ground.services[id]?.phase)));
+
+/**
+ * Why a service has stopped on its way and needs the user, for example a cargo door without electricity, or "". Such a one is
+ * not in the list below; whoever waited for it has to hear this, because it is not done.
+ */
+export function heldUp(s, id) {
+  const service = SERVICES.find(one => one.id === id), stay = service && s.ground.services[id];
+  return stay?.phase === "waiting" && !working(s, service, stay) ? heldBy(s, service, stay) : "";
+}
 
 /** The starter turns the engine without fuel and ignition. */
 export const dryCranking = (s, i) => s.engines[i].phase === "motoring" && !s.engines[i].fuelArmed;
 
-/** One short sentence (zh-TW) for each running procedure, the most important first. */
+const APU_TEXT = {start: "APU 啟動中", cooldown: "APU 冷卻運轉中", spoolDown: "APU 停轉中"};
+/** The unit that takes longest: [seconds left, share done], or null when none is aligning. */
+function alignment(s) {
+  const unit = s.inertial.reduce((longest, next) => inertialLeft(next) > inertialLeft(longest) ? next : longest), left = inertialLeft(unit);
+  return left ? [left, inertialProgress(unit).share] : null;
+}
+
+/**
+ * [{id, text, left, share}], the most important first: a fixed name, a short sentence (zh-TW), the seconds left and the
+ * share done, 0 to 1; null where nobody knows it.
+ */
 export function runningProcedures(s) {
-  const list = [];
+  const list = departureProcedures(s), add = (id, text, left = null, share = null) => list.push({id, text, left, share});
   for (const i of [0, 1]) {
-    if (engineStarting(s, i) && !dryCranking(s, i)) list.push(i + 1 + " 號引擎啟動中");
-    else if (s.engines[i].phase === "stopping") list.push(i + 1 + " 號引擎停轉中");
+    if (engineStarting(s, i) && !dryCranking(s, i)) add("engine" + (i + 1), i + 1 + " 號引擎啟動中");
+    else if (s.engines[i].phase === "stopping") add("engine" + (i + 1), i + 1 + " 號引擎停轉中");
   }
-  if (s.apuStarting) list.push("APU 啟動中");
-  else if (apuSpoolingDown(s)) list.push("APU 停轉中");
-  for (const service of SERVICES) if (working(service, s.ground.services[service.id])) list.push("地勤「" + service.label + "」進行中");
-  if (doorsChanging(s)) list.push("艙門移動中");
-  if (slatsMoving(s) || flapsMoving(s)) list.push("襟翼移動中");
+  for (const {id, remaining, share} of apuProcesses(s.apu)) if (APU_TEXT[id]) add("apu", APU_TEXT[id], remaining, share);
+  const aligning = alignment(s);
+  if (aligning) add("inertial", "慣性系統校準中", ...aligning);
+  for (const service of SERVICES) {
+    const stay = s.ground.services[service.id];
+    if (working(s, service, stay)) add(service.id, "地勤「" + service.label + "」進行中", null, stay.phase === "waiting" ? null : stay.progress);
+  }
+  if (doorsMove(s)) add("doors", "艙門移動中");
+  if (slatsMoving(s) || flapsMoving(s)) add("flaps", "襟翼移動中");
   return list;
 }

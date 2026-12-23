@@ -9,13 +9,12 @@ const LIVE = C.green, WIRE = 2.8;
 // The APU speed is shown in steps, so a start or a run-down causes 50 small repaints at most.
 const APU_SPEED_STEP = 2;
 export function apuN(s) {
-  if (s.apuAvailable) return 100;
-  return Math.min(98, Math.max(0, Math.floor((s.apuN || 0) / APU_SPEED_STEP) * APU_SPEED_STEP));
+  return Math.floor(s.apuN / APU_SPEED_STEP) * APU_SPEED_STEP;
 }
 const roundedPsi = (value, size) => Math.round(value / size) * size;
 
 const APU_FIELDS = [
-  ["master", s => !!s.apuMaster], ["starting", s => !!s.apuStarting], ["available", s => !!s.apuAvailable],
+  ["master", s => s.apuMaster], ["phase", s => s.apu.phase], ["available", s => s.apuAvailable], ["flap", s => s.apu.flap === 1],
   ["generator", s => !!s.apuGenerator], ["speed", apuN], ["feeding", s => busSource(s, 0) === "APU" || busSource(s, 1) === "APU"]
 ];
 /** Volt and hertz are nominal values; the load is not simulated. */
@@ -97,10 +96,8 @@ export const ELEC_PAGE = Object.freeze({
 });
 
 function apuNote(m) {
-  if (m.available) return "運轉中（簡化模擬）";
-  if (m.starting) return "啟動中（簡化模擬）";
-  if (m.speed > 0) return "停轉中（簡化模擬）";
-  return m.master ? "尚未按下 START" : "APU 關閉";
+  if (m.phase === "off") return !m.master ? "APU 關閉" : m.flap ? "尚未按下 START" : "進氣門打開中，尚未按下 START";
+  return {waiting: "進氣門打開中，還沒轉動", starting: "啟動中", available: "運轉中", cooling: "冷卻運轉中", stopping: "停轉中"}[m.phase] + "（簡化模擬）";
 }
 function paintApu(p, m) {
   const {line, text, poly, zh} = p, bleedX = 392;
@@ -125,9 +122,9 @@ function paintApu(p, m) {
     text(name, 226, y - 14, 15, C.white);
     text(unit, 226, y + 8, 12, C.cyan);
   }
-  if (m.master) text("FLAP OPEN", 330, 262, 15, C.green);
+  if (m.flap) text("FLAP OPEN", 330, 262, 15, C.green);
   zh(apuNote(m), 330, 300, 15, C.amber);
-  zh("時間壓縮，非實機數據", 330, 324, 14, C.dim);
+  zh("時間為示意，非實機數據", 330, 324, 14, C.dim);
   zh("XX = 未模擬的數值", 330, 362, 14, C.dim);
 }
 export const APU_PAGE = Object.freeze({

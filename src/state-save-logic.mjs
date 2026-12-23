@@ -12,9 +12,10 @@
 // The aircraft stands still while nobody is there, so everything goes on exactly where it was; see ARCHITECTURE.
 import {settle, initialState} from "./sim.mjs";
 import {busSources, hasDc} from "./electrical-logic.mjs";
-import {APU_START_SECONDS} from "./apu-logic.mjs";
+import {restoreApu} from "./apu-logic.mjs";
 import {CROSS_BLEED_POSITIONS, SUPPLY_PSI} from "./bleed-logic.mjs";
 import {CONTROLS} from "./controls.mjs";
+import {restoreDeparture} from "./departure-save-logic.mjs";
 import {DOOR_IDS} from "./doors-logic.mjs";
 import {IDLE_N1, IDLE_N2, engineRunning, newEngine} from "./engine-logic.mjs";
 import {LANDING_POSITIONS, NAV_LOGO_POSITIONS, NOSE_POSITIONS, STROBE_POSITIONS, WIPER_POSITIONS} from "./exterior-lights-logic.mjs";
@@ -22,7 +23,7 @@ import {FLAP_DEGREES, FLAP_POSITIONS, SLAT_DEGREES, SPOILERS} from "./flight-con
 import {PUMP_TANK, TANK_CAPACITY_KG} from "./fuel-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
 import {NORMAL_PSI} from "./hydraulic-logic.mjs";
-import {IR_POSITIONS} from "./inertial-logic.mjs";
+import {IR_POSITIONS, restoreInertial} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {ISIS_INIT_SECONDS} from "./standby-logic.mjs";
 import {dryCranking, runningProcedures} from "./procedures-logic.mjs";
@@ -36,14 +37,15 @@ const range = (min, max) => v => Number.isFinite(v) && v >= min && v <= max;
 const whole = (min, max) => v => Number.isInteger(v) && v >= min && v <= max;
 const oneOf = list => v => list.includes(v);
 const positionOf = list => whole(0, list.length - 1);
-const share = range(0, 1), percent = range(0, 100), seconds = range(0, 1e9);
+const share = range(0, 1), seconds = range(0, 1e9);
 const twice = rule => [rule, rule];
 const each = (ids, rule) => Object.fromEntries(ids.map(id => [id, rule]));
 
 const SD_PAGES = ["", ...CONTROLS.filter(c => c.group === "ecam").map(c => c.panelLabel)];
 const PHASES = ["off", "motoring", "lit", "idle", "stopping"], FAULTS = ["", "NO_AIR", "AIR_LOST", "NO_POWER", "NO_FUEL"];
 const ENGINE = {
-  phase: oneOf(PHASES), n1: percent, n2: percent, egt: range(-60, 1200), ff: range(0, 5000), oilPsi: range(0, 200), oilTemp: range(-60, 200),
+  phase: oneOf(PHASES), n1: range(0, 120), n2: range(0, 120), // more than 100 % in the take-off
+  egt: range(-60, 1200), ff: range(0, 5000), oilPsi: range(0, 200), oilTemp: range(-60, 200),
   startValve: bool, starterTurning: bool, fuelArmed: bool, igniter: oneOf(["", "A", "B", "AB"]), fault: oneOf(FAULTS), starts: whole(0, 1e6), seconds
 };
 /** Parts of the state that mean something each on its own. The groups below belong together and are taken or dropped so. */
@@ -56,7 +58,7 @@ const RULES = {
     bluePump: bool, yellowElecPump: bool, ptu: bool, ptuRunning: bool, ptuHold: range(0, 600)
   },
   flapLever: positionOf(FLAP_POSITIONS), slats: range(0, SLAT_DEGREES.at(-1)), flaps: range(0, FLAP_DEGREES.at(-1)),
-  speedBrakeLever: share, spoilers: SPOILERS.map(panel => range(0, panel.speedBrake)), aileronDroop: share, elevatorDroop: share,
+  speedBrakeLever: share, spoilers: SPOILERS.map(() => range(0, 50)), aileronDroop: share, elevatorDroop: share,
   fuel: {
     kg: TANK_CAPACITY_KG.map(limit => range(0, limit)), pumps: PUMP_TANK.map(() => bool),
     crossfeed: bool, centreManual: bool, used: twice(range(0, 1e6))
@@ -75,8 +77,8 @@ const RULES = {
   // Which pages there are is known to tablet-logic.mjs, which loads with the cockpit; it shows its first page for another name or part.
   tablet: {on: bool, page: v => typeof v === "string" && /^[a-z]{0,20}$/.test(v), part: whole(0, 99)}
 };
-/** Not kept: which way the next tap goes, and the last sentence. */
-const NOT_KEPT = ["sweep", "last"];
+/** Not kept: which way the next tap goes, the last sentence, and the moving parts, which writeAirframe() works out again. */
+const NOT_KEPT = ["sweep", "last", "airframe"];
 
 const record = v => v !== null && typeof v === "object" ? v : {};
 /** `raw` where the rule allows it, otherwise `base`. Adds the paths of what was dropped to `dropped`; a part that is not there yet, in an older save, is no loss. */
@@ -93,14 +95,6 @@ function take(rule, raw, base, path, dropped) {
 const fits = (rule, raw) => typeof rule === "function" ? rule(raw) : Object.keys(rule).every(key => fits(rule[key], record(raw)[key]));
 
 // ---- groups ----
-const APU = {apuMaster: bool, apuStarting: bool, apuAvailable: bool, apuSeconds: range(0, APU_START_SECONDS), apuN: percent, apuBleed: bool};
-function takeApu(s, raw, dropped) {
-  const works = raw.apuStarting || raw.apuAvailable, possible = fits(APU, raw) && !(raw.apuStarting && raw.apuAvailable) &&
-    (!works || raw.apuMaster) && (!raw.apuBleed || raw.apuAvailable) && (!raw.apuAvailable || raw.apuN === 100);
-  if (!possible) dropped.push(".apu");
-  else for (const key of Object.keys(APU)) s[key] = raw[key];
-}
-
 /** The levers and what the engine does have to agree: nothing burns with ENG MASTER off. */
 function enginePossible(e, master, manual) {
   if (e.fault && !master) return false;
@@ -136,7 +130,9 @@ function takeGround(s, raw, dropped) {
   else dropped.push(".ground.startClearance");
   s.externalConnected = s.ground.services.power?.phase === "active"; // the cable lies as long as its crew says so
 }
-const GROUPED = [...Object.keys(APU), "engines", "engineMasters", "manualStarts", "ground", "externalConnected"];
+/** The modules of these parts read them themselves. apuMaster and the others only repeat what s.apu says. */
+const BY_THEIR_MODULE = ["apu", "apuMaster", "apuStarting", "apuAvailable", "apuSeconds", "apuN", "apuBleed", "inertial", "motion", "departure", "groundSpoilers"];
+const GROUPED = [...BY_THEIR_MODULE, "engines", "engineMasters", "manualStarts", "ground", "externalConnected"];
 /** Every part of the state that this module knows about; the test compares this with initialState(). */
 export const KNOWN_PARTS = Object.freeze([...Object.keys(RULES), ...GROUPED, ...NOT_KEPT]);
 
@@ -144,6 +140,7 @@ export const KNOWN_PARTS = Object.freeze([...Object.keys(RULES), ...GROUPED, ...
 /** What goes into the storage. */
 export function packSave({state, guideDone, endSeen, seat, outside}, at) {
   const kept = Object.fromEntries(Object.entries(state).filter(([key]) => !NOT_KEPT.includes(key)));
+  if (kept.departure) kept.departure = {...kept.departure, conditions: undefined}; // the weather is a setting of the page
   return {v: VERSION, at, state: kept, guide: {done: guideDone, told: endSeen}, seat, outside};
 }
 
@@ -152,9 +149,11 @@ export function restoreState(raw) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const s = initialState(), dropped = [];
   Object.assign(s, take(RULES, raw, s, "", dropped));
-  takeApu(s, raw, dropped);
+  restoreApu(s, raw, dropped);
   for (const i of [0, 1]) takeEngine(s, raw, i, dropped);
   takeGround(s, raw, dropped);
+  restoreInertial(s, raw.inertial, dropped); // needs the selectors
+  restoreDeparture(s, raw, dropped); // needs the flap lever
   settle(s); // what one dropped part means for the others, for example an APU without any power
   s.last = initialState().last;
   return {state: s, dropped};
@@ -205,7 +204,7 @@ export function whatText(s, step) {
   const words = [SOURCE_TEXT[source] || (hasDc(s) ? "只有電池供電" : "沒有供電")];
   if (idle) words.push(idle + " 具引擎慢車");
   for (const i of [0, 1]) if (dryCranking(s, i)) words.push(i + 1 + " 號引擎由起動機帶動、不點火");
-  const running = runningProcedures(s);
+  const running = runningProcedures(s).map(({text}) => text);
   words.push(...running.slice(0, 2));
   if (running.length > 2) words.push("另有 " + (running.length - 2) + " 項進行中");
   if (step) words.push("引導第 " + (step.index + 1) + "／" + step.total + " 步");

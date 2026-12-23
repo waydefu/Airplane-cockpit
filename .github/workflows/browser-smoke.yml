@@ -87,6 +87,7 @@ jobs:
           - {layout: landscape, test: browser-hands, parts: "around,ring,crowded,bar,hidden,still"}
           - {layout: phone, test: browser-hands}
           - {layout: desktop, test: browser-hands}
+          - {layout: phone, test: browser-time}
           - {layout: phone, test: browser-touch} # has its own phones, upright and on their side
           - {layout: desktop, test: browser-sound} # numbers only, the same in every layout
     steps:

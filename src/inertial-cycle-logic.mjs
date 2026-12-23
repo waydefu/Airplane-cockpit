@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // One inertial reference unit over time: knob, alignment, what is valid and the ON BAT lamp. Every function returns a new
-// state and changes nothing. Durations are in timing-logic.mjs. Not connected to the simulator yet: until then the page
-// follows the simple rules of inertial-logic.mjs.
+// state and changes nothing. Durations are in timing-logic.mjs. inertial-logic.mjs connects three of them to the aircraft.
 import {TIMES, TIME_SLACK, alignSeconds, usableSeconds} from "./timing-logic.mjs";
 
 export const INERTIAL_KNOB = Object.freeze(["off", "nav", "att"]);
@@ -55,16 +54,15 @@ export function stepInertial(unit, seconds, {powered, moving = false}) {
 
 const reached = (unit, seconds) => unit.elapsed >= seconds - TIME_SLACK;
 
-/** What the unit delivers now. `navigation` needs the finished alignment. */
-export function inertialValid(unit) {
-  const on = working(unit);
-  return {
-    airData: on && reached(unit, TIMES.airDataValid.value),
-    attitude: on && reached(unit, TIMES.attitudeValid.value),
-    heading: on && unit.knob === "nav" && reached(unit, Math.min(TIMES.headingValid.value, unit.duration)),
-    navigation: inertialPhase(unit) === "nav"
-  };
-}
+// What the unit delivers now. Four functions, because the displays ask in every picture and must not make objects.
+export const airDataValid = unit => working(unit) && reached(unit, TIMES.airDataValid.value);
+export const attitudeValid = unit => working(unit) && reached(unit, TIMES.attitudeValid.value);
+export const headingValid = unit => working(unit) && unit.knob === "nav" && reached(unit, Math.min(TIMES.headingValid.value, unit.duration));
+/** Position and ground speed need the finished alignment. */
+export const navigationValid = unit => inertialPhase(unit) === "nav";
+export const inertialValid = unit => ({
+  airData: airDataValid(unit), attitude: attitudeValid(unit), heading: headingValid(unit), navigation: navigationValid(unit)
+});
 
 /** The amber ON BAT lamp: a short test after the start, and as long as only a battery feeds the unit. */
 export function onBatLamp(unit, {ac}) {
@@ -73,8 +71,26 @@ export function onBatLamp(unit, {ac}) {
   return !ac || (reached(unit, from) && !reached(unit, from + TIMES.onBatLamp.value));
 }
 
+/** Time still changes something: an alignment runs, or the short one is only offered for a moment longer. */
+export const inertialBusy = unit => working(unit) ? !done(unit) : unit.knob === "off" && unit.quick && unit.offFor <= TIMES.fastAlignWindow.value + TIME_SLACK;
+
+/** Seconds until the running alignment is done, 0 when there is none. */
+export const inertialLeft = unit => working(unit) && !done(unit) ? unit.duration - unit.elapsed : 0;
+
 /** The running alignment, {id, share 0 to 1, remaining seconds}, or null. */
 export function inertialProgress(unit) {
   if (!working(unit) || done(unit)) return null;
   return {id: unit.knob === "att" ? "attitude" : "align", share: unit.elapsed / unit.duration, remaining: unit.duration - unit.elapsed};
+}
+
+/** Could a unit with this knob ever be in the state that somebody saved? Whatever comes out of a storage is untrusted. */
+export function inertialPossible(raw, knob, latitude) {
+  if (raw === null || typeof raw !== "object" || raw.knob !== knob || typeof raw.powered !== "boolean" || typeof raw.quick !== "boolean") return false;
+  const within = (value, end) => Number.isFinite(value) && value >= 0 && value <= end;
+  if (Object.keys(raw).length !== Object.keys(newInertial()).length) return false;
+  if (!within(raw.duration, Infinity) || !within(raw.elapsed, raw.duration) || !within(raw.offFor, OFF_LONG_AGO)) return false;
+  const full = alignSeconds(latitude), {attitudeValid: attitude, fastAlign} = TIMES;
+  const lengths = {off: [0, full, attitude.value, fastAlign.value], nav: [full, fastAlign.value], att: [attitude.value]}[knob];
+  return lengths.includes(raw.duration) && (raw.full === full || knob === "off" && raw.full === 0) &&
+    (raw.elapsed === 0 || knob !== "off" && raw.powered) && (!raw.quick || knob === "off" && raw.powered);
 }

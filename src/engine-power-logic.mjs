@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The LEAP-1A26 above idle: how fast it speeds up, what it burns and how hard it pushes. Pure rules.
 // engine-logic.mjs starts and stops the engine; an engine whose phase is "idle" runs, and this module moves it from there.
-// Nothing calls it before the take-off is built. The exhaust temperature above idle is not worked out yet.
+// Taxiing and the take-off call it. The exhaust temperature follows from N1 in engine-logic.mjs.
 //
 // [T] type data sheet of the engine: 12,064 daN for take-off. [I] ICAO engine emissions databank, 20CM089.
 // [A] Airbus, Aircraft Characteristics 5-8-0. [GPL] FlightGear A320-family, Engines/leap-1a26_1.xml. 示意 marks our own choice.
@@ -9,7 +9,7 @@ import {IDLE_N1, IDLE_N2, engineRunning} from "./engine-logic.mjs";
 import {interpolate, moveTowards} from "./rates-logic.mjs";
 
 export const RATED_THRUST = 120640;            // N per engine at sea level, standing still [T]
-export const IDLE_THRUST = 7500;               // N [A]
+export const IDLE_THRUST = 8250;               // N [A], the graph of the LEAP-1A; that of the PW1100G has 7500
 export const TAKEOFF_N1 = 84;                  // percent, 示意: only pilots of simulators quote a figure, 83 to 84
 const N2_PER_N1 = .5723;                       // [GPL]
 // Percent N1 to percent N1 per second, speeding up and slowing down [GPL].

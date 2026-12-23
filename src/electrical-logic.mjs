@@ -22,6 +22,9 @@ export function busSource(s, side) {
 }
 export const busSources = s => ({ac1: busSource(s, 0), ac2: busSource(s, 1)});
 
+/** The aircraft feeds itself, so the ground may take its cable away. */
+export const ownPower = s => generatorOnline(s, 0) || generatorOnline(s, 1) || s.busTie && apuGeneratorOnline(s);
+
 export function hasAc(s) {
   return busSource(s, 0) !== "" || busSource(s, 1) !== "";
 }

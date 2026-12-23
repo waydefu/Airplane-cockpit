@@ -6,12 +6,13 @@ import {execFileSync} from "node:child_process";
 import {readFileSync,readdirSync} from "node:fs";
 import {initialState,operate,advance,selectPosition,CONTROL_LABELS} from "../src/sim.mjs";
 import {createAudio} from "../src/audio.mjs";
-import {APU_START_SECONDS,APU_STOP_SECONDS,CLICKS,LOOPS,SAMPLES,apuSpeed,ambientLevels,audioEvents,clickFor,readAudioState,tablesWith} from "../src/audio-samples.mjs";
+import {CLICKS,LOOPS,SAMPLES,apuLater,apuRate,apuSpeed,apuSpeedSettles,ambientLevels,audioEvents,clickFor,readAudioState,tablesWith} from "../src/audio-samples.mjs";
 import {ITEMS,PUT_BACK,apuStartLayers,engineLayers} from "../src/audio-items.mjs";
 import {BEDS} from "../src/audio-beds.mjs";
 import {SYNTHESISED,foldLoop,fillNoise} from "../src/audio-synth.mjs";
 import {CEILING,SOURCES,makeUp} from "../src/mix-logic.mjs";
 import {random} from "../src/audio-texture.mjs";
+import {APU_STARTS,giveApu,startedApu} from "./aircraft-kit.mjs";
 
 const dir=new URL("../public/audio/a320/",import.meta.url);
 const sources=JSON.parse(readFileSync(new URL("sources.json",dir)));
@@ -199,12 +200,14 @@ test("APU speed curve and ambience levels are bounded",()=>{
   assert.ok(ambientLevels("clear",2).apron<ambientLevels("clear",12).apron);
   assert.deepEqual(ambientLevels("unknown"),ambientLevels("clear"));
 });
-test("APU phase lengths match the simulator",()=>{
-  const s=initialState(),time=done=>{let t=0;while(!done()&&t<60){advance(s,.05);t+=.05;}return t;};
-  operate(s,"ExtPwrBtn");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");
-  assert.ok(Math.abs(time(()=>s.apuAvailable)-APU_START_SECONDS)<.11);
-  operate(s,"APUMasterBtn");
-  assert.ok(Math.abs(time(()=>readAudioState(s).apu==="off")-APU_STOP_SECONDS)<.11);
+test("the APU is heard in the phases of the simulator, and its sound knows how the speed goes on",()=>{
+  const s=initialState(),heard=[];operate(s,"ExtPwrBtn");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");
+  const listen=(from,to)=>{for(let t=from;t<to;t+=.25){const {apu,apuN,unit}=readAudioState(s);
+    if(heard.at(-1)?.[1]!==apu)heard.push([t,apu]);
+    const ahead=Math.min(7.25,to-t),later=structuredClone(s);advance(later,ahead);assert.ok(Math.abs(apuLater(unit,ahead)-later.apuN/100)<1e-9,"after "+t+" s");
+    if(apu==="start"||apu==="stop")assert.ok(apuSpeedSettles(unit)>0);assert.equal(apuN,s.apuN/100);advance(s,.25);}};
+  listen(0,70);operate(s,"APUBleedBtn");listen(70,80);operate(s,"APUMasterBtn");listen(80,260);
+  assert.deepEqual(heard,[[0,"off"],[21.75,"start"],[66,"run"],[200,"stop"],[250,"off"]]);
 });
 test("an engine gets louder and higher with N2 and is silent at rest",()=>{
   const at=(n2,phase="lit")=>engineLayers({n1:n2*.286,n2,phase}).core;
@@ -214,7 +217,7 @@ test("an engine gets louder and higher with N2 and is silent at rest",()=>{
   assert.ok(at(40,"stopping").level<at(40,"lit").level,"without flame it only turns");
 });
 test("a start only ever rises: shaft with N2, fan with N1, no tone jumps back",()=>{
-  const s=initialState();for(const id of ["BatteryBtn1","APUMasterBtn","APUStartBtn"])operate(s,id);advance(s,9);operate(s,"APUBleedBtn");advance(s,3);
+  const s=initialState();for(const id of ["BatteryBtn1","APUMasterBtn","APUStartBtn"])operate(s,id);advance(s,APU_STARTS+1);operate(s,"APUBleedBtn");advance(s,3);
   selectPosition(s,"eng_mode",2);operate(s,"Rcutoff");
   let last=engineLayers(s.engines[1]),burned=false,air=false;
   for(let t=0;t<70;t+=.25){
@@ -230,6 +233,9 @@ test("a start only ever rises: shaft with N2, fan with N1, no tone jumps back",(
 test("APU start: motor, then light-off, then neither",()=>{
   assert.ok(apuStartLayers(true,.1).motor.level>.5);assert.equal(apuStartLayers(true,.1).light.level,0);
   assert.ok(apuStartLayers(true,.3).light.level>.8);assert.ok(apuStartLayers(true,.9).motor.level===0);assert.equal(apuStartLayers(false,1).motor.level,0);
+  // In the aircraft: nothing turns while the intake flap opens.
+  const s=initialState();for(const id of ["BatteryBtn1","APUMasterBtn","APUStartBtn"])operate(s,id);
+  const motor=()=>LOOPS.apuMotor.hear(s).level;advance(s,19);assert.equal(motor(),0);advance(s,4);assert.ok(motor()>.5);advance(s,44);assert.equal(motor(),0);
 });
 test("every machine is heard while it works: start, pumps, PTU, flaps, shutdown",()=>{
   const s=initialState(),level=name=>LOOPS[name].hear(s).level,run=seconds=>{for(let t=0;t<seconds;t+=.25)advance(s,.25);};
@@ -283,33 +289,56 @@ test("unlock starts the loops the state already asks for",async()=>{
   assert.equal(voices("avionics.mp3").length,0);
   audio.dispose();assert.equal(contexts[0].state,"closed");
 });
-test("APU runs up with the simulated 8 seconds, resynchronises, and runs down",async()=>{
+test("APU runs up with the simulated speed, resynchronises, and runs down",async()=>{
   const {audio,contexts,voices}=setup();
   const s=initialState();audio.sync(s);await audio.unlock();await settle();
   const ctx=contexts[0],tick=dt=>{ctx.currentTime+=dt;advance(s,dt);audio.sync(s);};
   operate(s,"BatteryBtn1");operate(s,"APUMasterBtn");audio.sync(s);
   assert.equal(voices("apu.mp3").length,0,"master alone is silent");
   operate(s,"APUStartBtn");audio.sync(s);await settle();
-  const [v]=voices("apu.mp3");assert.ok(v);
+  for(let i=0;i<86;i++)tick(.25);assert.equal(voices("apu.mp3").length,0,"silent as long as the flap opens and nothing is lit");
+  tick(.25);const [v]=voices("apu.mp3");assert.ok(v);
+  // The pitch between the points of the schedule, compared with the simulator at every moment.
+  const pitch=t=>{const e=v.playbackRate.events,i=e.findIndex(x=>x[2]>=t);if(i<0)return e.at(-1)[1];if(i===0)return e[0][1];const [,a,from]=e[i-1],[,b,to]=e[i];return a+(b-a)*(t-from)/(to-from);};
+  const agrees=()=>assert.ok(Math.abs(pitch(ctx.currentTime)-apuRate(s.apuN/100))<.02,s.apu.phase+" "+s.apuN+" "+pitch(ctx.currentTime));
   const schedule=v.playbackRate.events,end=schedule.at(-1);
-  assert.equal(end[0],"ramp");assert.ok(Math.abs(end[1]-1)<1e-9);assert.ok(Math.abs(end[2]-ctx.currentTime-8)<1e-9);
+  assert.equal(end[0],"ramp");assert.ok(Math.abs(end[1]-1)<1e-9);assert.ok(Math.abs(end[2]-ctx.currentTime-44.75)<1e-6,"46.5 s after the starter engaged");
   const count=schedule.length;
-  for(let i=0;i<8;i++)tick(.25);
+  for(let i=0;i<40;i++){tick(.25);agrees();}
   assert.equal(v.playbackRate.events.length,count,"steady progress is not rescheduled");
-  advance(s,3);audio.sync(s); // the clock jumped, as after a hidden tab
-  assert.ok(Math.abs(v.playbackRate.events.at(-1)[2]-ctx.currentTime-3)<1e-6);
-  for(let i=0;i<13;i++)tick(.25);
+  advance(s,10);audio.sync(s); // the clock jumped, as after a hidden tab
+  assert.ok(Math.abs(v.playbackRate.events.at(-1)[2]-ctx.currentTime-24.75)<1e-6);
+  for(let i=0;i<100;i++){tick(.25);agrees();}
   assert.equal(s.apuAvailable,true);assert.equal(voices("apu.mp3").length,1);
-  operate(s,"APUMasterBtn");audio.sync(s);
+  operate(s,"APUBleedBtn");tick(.25);operate(s,"APUMasterBtn");audio.sync(s);
+  for(let i=0;i<479;i++)tick(.25);
+  assert.equal(voices("apu.mp3").length,1);assert.equal(pitch(ctx.currentTime),1,"it runs on to cool down");
+  tick(.25);assert.equal(s.apu.phase,"stopping");
   assert.equal(voices("apu.mp3").length,0);
   const stopAt=v.stopped;
-  assert.ok(Math.abs(stopAt-ctx.currentTime-APU_STOP_SECONDS)<.1);
-  assert.ok(Math.abs(v.playbackRate.events.at(-1)[2]-ctx.currentTime-APU_STOP_SECONDS)<1e-6);
-  for(let i=0;i<20;i++)tick(.25);
+  assert.ok(Math.abs(stopAt-ctx.currentTime-50)<.1);
+  assert.ok(Math.abs(v.playbackRate.events.at(-1)[2]-ctx.currentTime-50)<1e-6);
+  for(let i=0;i<120;i++){tick(.25);agrees();}
   assert.equal(v.stopped,stopAt,"steady run-down is not rescheduled");
-  for(let i=0;i<48;i++)tick(.25);
+  for(let i=0;i<79;i++)tick(.25);
+  assert.equal(readAudioState(s).apu,"stop");tick(.25);
   assert.equal(readAudioState(s).apu,"off");
   audio.dispose();
+});
+test("in fast time the APU is heard to run up as fast as it does, and real time comes back in the middle",async()=>{
+  const {audio,contexts,voices}=setup();
+  const s=initialState();audio.sync(s);await audio.unlock();await settle();
+  const ctx=contexts[0];let factor=1;
+  const tick=()=>{ctx.currentTime+=.25;for(let i=0;i<factor;i++)advance(s,.25);audio.setSpeed(factor);audio.sync(s);};
+  operate(s,"BatteryBtn1");operate(s,"APUMasterBtn");operate(s,"APUStartBtn");audio.sync(s);await settle();
+  for(let i=0;i<100;i++)tick();
+  const v=voices("apu.mp3")[0],{events}=v.playbackRate,ends=()=>events.at(-1)[2]-ctx.currentTime;
+  const pitch=()=>{const i=events.findIndex(x=>x[2]>=ctx.currentTime);if(i<1)return events.at(i)[1];const [,a,from]=events[i-1],[,b,to]=events[i];return a+(b-a)*(ctx.currentTime-from)/(to-from);};
+  const agrees=()=>assert.ok(Math.abs(pitch()-apuRate(s.apuN/100))<.02,factor+": "+pitch()+" "+s.apuN);
+  const left=ends();factor=8;tick();assert.ok(Math.abs(ends()-(left-2)/8)<.05,ends()+" of "+left);
+  for(let i=0;i<8;i++){tick();agrees();}
+  assert.ok(!s.apuAvailable);factor=1;tick();for(let i=0;i<20;i++){tick();agrees();}
+  assert.equal(voices("apu.mp3").length,1,"one voice all the time");audio.dispose();
 });
 test("mute stops loops and one-shots, and unmute brings the loops back",async()=>{
   const {audio,voices}=setup();
@@ -358,7 +387,7 @@ test("missing files and missing WebAudio never throw",async()=>{
 });
 test("recordings that failed are fetched again on request, and a loop that is wanted then starts by itself",async()=>{
   let broken=true;const {audio,fetched,voices,errors}=setup({failing:name=>broken&&["avionics.mp3","apu.mp3","chime.mp3"].includes(name)});
-  const s=initialState();operate(s,"ExtPwrBtn");s.apuMaster=s.apuAvailable=true;audio.sync(s);await audio.unlock();await settle();
+  const s=initialState();operate(s,"ExtPwrBtn");giveApu(s,startedApu(67));audio.sync(s);await audio.unlock();await settle();
   const names=Object.keys(SAMPLES).filter(n=>["avionics.mp3","apu.mp3","chime.mp3"].includes(SAMPLES[n].file)).sort();
   assert.deepEqual([...audio.failures.keys()].sort(),names);assert.equal(voices("avionics.mp3").length+voices("apu.mp3").length,0);
   await audio.retry();assert.deepEqual([...audio.failures.keys()].sort(),names,"still missing, still told");

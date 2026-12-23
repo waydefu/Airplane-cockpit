@@ -6,7 +6,8 @@ import {FOOT,KNOT,airAt,indicated,speedForLift} from "../src/air-logic.mjs";
 import {DEPARTURE_OBSTACLES,RUNWAY} from "../src/airport-logic.mjs";
 import {skip} from "../src/clock-logic.mjs";
 import {greatestLift,WING_AREA,aircraftMass} from "../src/takeoff-speeds-logic.mjs";
-import {heldText,stopTakeoff} from "../src/motion-logic.mjs";
+import {heldText} from "../src/departure-logic.mjs";
+import {stopTakeoff} from "../src/motion-logic.mjs";
 import {CALLS,HELD_CONTROLS,nextPhase} from "../src/takeoff-program-logic.mjs";
 import {operate,selectPosition} from "../src/sim.mjs";
 import {rolling,stepsOf,until} from "./motion-kit.mjs";
@@ -93,7 +94,7 @@ test("giving up at any speed brings both engines back to idle",()=>{
     until(flight,over,90);wait(flight,30);
     assert.equal(s.motion.phase,"stopped");
     for(const e of s.engines)assert.ok(Math.abs(e.n1-20.1)<1e-9&&Math.abs(e.ff-290)<1e-9,seconds+" s: N1 "+e.n1+", "+e.ff+" kg/h");
-    assert.ok(s.motion.thrust.every(t=>t<8000));
+    assert.ok(s.motion.thrust.every(t=>t<8300));
   }
 });
 test("the controls that the demonstration holds do not move, so the displays and the motion agree",()=>{
@@ -105,11 +106,12 @@ test("the controls that the demonstration holds do not move, so the displays and
   for(let i=0;i<300*2&&!over(s);i++){
     meddle();skip(flight.clock,.5,steps);
     if(s.parkingBrake||s.speedBrakeLever||s.spoilers.some(Boolean)||s.flapLever!==s.motion.flapLever)wrong++;
-    for(const id of HELD_CONTROLS)if(!over(s))assert.match(heldText(s,id),/自動示範/);
+    for(const id of HELD_CONTROLS)if(!over(s))assert.match(heldText(s,id),/示範程式操作中/);
+    if(!over(s))assert.equal(heldText(s,"Lcutoff"),"","that is how an engine fails");
   }
   assert.ok(moved>100);assert.equal(wrong,0);
   assert.deepEqual(plain({m:s.motion,flaps:s.flaps}),plain({m:undisturbed.s.motion,flaps:undisturbed.s.flaps}));
-  assert.equal(heldText(s,"Lcutoff"),"");
+  for(const id of [...HELD_CONTROLS,"Lcutoff"])assert.match(heldText(s,id),/示範已結束/);
   const stopped=rolling(72000);wait(stopped,10);stopTakeoff(stopped.s);until(stopped,over,90);
   assert.equal(heldText(stopped.s,"ParkBrk"),"","the aircraft stands: the parking brake is the user's again");
   operate(stopped.s,"ParkBrk");wait(stopped,1);assert.equal(stopped.s.parkingBrake,true);

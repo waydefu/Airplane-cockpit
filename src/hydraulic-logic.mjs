@@ -41,6 +41,9 @@ const blueTarget = s => bluePumpRunning(s) ? NORMAL_PSI : 0;
 export const usablePressure = (s, colour) => s.hydraulics.psi[colour] >= WORKING_PSI && !(colour === "yellow" && cargoPumpNeeded(s));
 export const anyPressure = s => usablePressure(s, "green") || usablePressure(s, "yellow") || usablePressure(s, "blue");
 
+/** The first of these systems whose own pump, driven by its engine or by the blue motor, is switched off, or undefined. */
+export const pumpOff = (s, colours) => colours.find(colour => !(colour === "blue" ? s.hydraulics.bluePump : s.hydraulics.enginePumps[colour]));
+
 const turned = (label, on, note) => label + " → " + (on ? "ON" : "OFF") + (on ? note : "");
 export function toggleEnginePump(s, colour) {
   const pumps = s.hydraulics.enginePumps, i = colour === "green" ? 0 : 1;

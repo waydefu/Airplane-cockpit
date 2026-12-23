@@ -50,7 +50,7 @@ try{
   // ---- the loudest moment: every system, both engines, an alarm, two voices and presses all at once ----
   for(const where of ["inside","at the engine"]){
     const [loud,without]=await inPage(async({bench,createAudio,samples,sim,baseUrl},where)=>{
-      const state=sim.initialState();state.doors.L1=1;Object.assign(state,{apuN:100,apuRunning:true});
+      const state=sim.initialState();state.doors.L1=1;for(const id of ["BatteryBtn1","APUMasterBtn","APUStartBtn"])sim.operate(state,id);sim.advance(state,67);
       const ear=[8.5,-1.5,-7.5,9,-2,-5],kinds=Object.keys(samples.CLICKS);
       const tone=(ctx,bus,hz)=>{const o=ctx.createOscillator();o.type="square";o.frequency.value=hz;o.connect(bus);o.start();}; // full scale, as loud as a file can be
       const run=direct=>bench.record({createAudio,baseUrl,seconds:6,every:.1,direct,
@@ -139,7 +139,7 @@ try{
       const {channels}=await bench.record({createAudio,baseUrl,seconds:4,begin:a=>{if(change)a.setVolume("ambient",0);if(!inside)a.setPlace("outside",ear.slice(0,6));a.setWeather("clear");a.sync(s);}});
       return Math.max(...channels.map(d=>db(rms(above(d),96000,192000))));
     };
-    return {weather:await run(),apu:await run(s=>Object.assign(s,{apuMaster:true,apuAvailable:true,apuN:100})),
+    return {weather:await run(),apu:await run(s=>{for(const id of ["BatteryBtn1","APUMasterBtn","APUStartBtn"])sim.operate(s,id);sim.advance(s,67);}),
       engines:await run(s=>{for(const e of s.engines)Object.assign(e,{phase:"idle",n1:20.1,n2:70.2,running:true});}),cold:await run(null,true)};
   });
   console.log("first outside view, upright phone, above 300 Hz: "+Object.entries(first).map(([n,v])=>n+" "+v.toFixed(1)).join(", ")+" dBFS (cold: weather inside)");
