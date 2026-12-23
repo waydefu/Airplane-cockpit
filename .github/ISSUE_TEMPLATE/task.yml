@@ -1,0 +1,29 @@
+name: 待辦或功能
+description: 一件做得完、驗得出來的工作
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        標題寫做完後會看到的結果。開單只是記錄，不代表同意動工。
+        等別的工作時，開單後用右側 Relationships → Mark as blocked by，不要只寫在文字裡。
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目標與原因
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 完成條件
+      description: 每一條都要能回答「過」或「沒過」，並寫用什麼證明（單元測試、瀏覽器測試或真機）。
+      placeholder: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 範圍與限制（選填）
+      description: 這次不做什麼、要先決定什麼、下載量、授權。
