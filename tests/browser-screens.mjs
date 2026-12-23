@@ -8,7 +8,7 @@ import {SCREENS} from "../src/screens-logic.mjs";
 import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
 import {PIECES,ROLES,heading,weakness} from "../src/chatter-scripts.mjs";
 import {SCENARIOS,ROLES as SPEAKERS} from "../src/atc.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,text,view} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,tapTwice,text,view} from "./browser-kit.mjs";
 
 const CAMERA_MOVE_MS=420,MAX_DRAWS={desktop:55,phone:45}; // all passes at the cheapest level; 52 and 42 when this was written
 const countDraws=page=>page.addInitScript(()=>{
@@ -74,18 +74,19 @@ const on=([a,b,,d],u,v)=>a.map((x,i)=>x+(b[i]-x)*u+(d[i]-x)*v);
 
 const glass=(name,place=0)=>on(SCREENS.find(r=>r.id===name).places[place].corners,.5,.5);
 const at=(corners,px,py)=>on(corners,px/TABLET[0],py/TABLET[1]);
-/** What a tester does on a page: {tap(view, point) → what the page says, press(...controls), moved(): the view has been left}. */
+/** What a tester does on a page: {tap(view, point, twice) → what the page says, press(...controls), moved(): the view has been left}. */
 function hands(page,touch){
   let seat="";
   return {
     moved(){seat="";},
     async press(...ids){for(const id of ids)await page.evaluate(id=>document.querySelector(`[data-control="${id}"]`).click(),id);await page.waitForTimeout(700);},
-    async tap(id,point){
+    async tap(id,point,twice=false){
       if(seat!==id){await view(page,id);seat=id;await page.waitForTimeout(CAMERA_MOVE_MS);}
       await page.evaluate(()=>{document.querySelector("#targetInfo").textContent="";});
       const {x,y,hit}=await deckPoint(page,id,point);assert.equal(hit,"world","covered or outside the picture in "+id);
-      if(touch)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
+      if(twice)await tapTwice(page,touch,{x,y});else if(touch)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
       await page.waitForFunction(()=>document.querySelector("#targetInfo").textContent!=="",null,{timeout:8000});
+      if(twice)await page.waitForTimeout(300);
       return text(page,"targetInfo");
     }
   };
@@ -120,6 +121,8 @@ const parts={
     assert.match(await tap("tabletRight",at(right,530,58)),/關於/);await expectClear(page,"tabletRight",right);
     assert.match(await tap("tabletRight",at(right,100,58)),/檢查單/);
     assert.match(await tap("tabletRight",at(right,960,166)),/啟動引擎之前/);
+    // Two quick taps are two pages on, not "back to the first picture"; beside its keys the tablet stays as it is.
+    assert.match(await tap("tabletRight",at(right,960,166),true),/停妥之後/);assert.match(await tap("tabletRight",at(right,64,166),true),/啟動引擎之前/);
     await page.waitForTimeout(1500);
     await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(3000);
     const before=await page.evaluate(()=>drawCalls);await page.waitForTimeout(2000);

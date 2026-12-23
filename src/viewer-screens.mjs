@@ -49,7 +49,8 @@ export function createScreens({tier, anisotropy, onBroken}) {
     },
     /**
      * What a tap means; x and y from -1 to 1. part: the name the picker found there.
-     * {say} a sentence, {touch} for operateTablet(), {go, title} the way to a control, or null.
+     * {say} a sentence, {touch} for operateTablet(), {go, title} the way to a control, {missed} a place on a tablet where
+     * nothing happens, or null.
      */
     tap(camera, x, y, part, state) {
       eye.setFromMatrixPosition(camera.matrixWorld);
@@ -57,7 +58,7 @@ export function createScreens({tier, anisotropy, onBroken}) {
       const from = eye.toArray(), along = ray.toArray(), hits = list => list.find(pane => (pane.hit = paneHit(from, along, pane.corners)));
       if (part === TABLET_GLASS) {
         const {hit} = hits(tablets) || {}, touch = hit && touchTabletView(viewOf(state), hit.u, hit.v);
-        return !touch ? null : touch.go ? touch : {touch};
+        return !touch ? {missed: true} : touch.go ? touch : {touch};
       }
       if (part === SMALL) { const pane = hits(panes); return pane ? {say: windows.text(pane.row, state)} : null; }
       const say = partText(part, from, along);

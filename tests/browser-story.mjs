@@ -4,7 +4,10 @@
 //   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,mistakes (default: both)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,text,stateOf,controlIn,skip} from "./browser-kit.mjs";
+import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
+import {controlById} from "../src/controls.mjs";
+import {initialState} from "../src/sim.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,ledPoint} from "./browser-kit.mjs";
 
 const told=page=>text(page,"targetInfo");
 const rowOf=(page,id)=>page.locator(`[data-service="${id}"] em`);
@@ -18,25 +21,43 @@ async function until(page,test,what,seconds=200){
   for(let t=0;t<seconds;t+=5){if(await test())return;await skip(page,5);}
   assert.fail(what+" did not happen within "+seconds+" s");
 }
-/** Presses the guide's button, then the one it highlights. Returns the number of steps taken. */
-async function followGuide(page){
-  let taken=0;
+// An upright phone shows less to the sides than these buttons lie apart: the guide has to turn the head to them.
+const BY_HAND=[...PUMP_BUTTONS,"BeaconLtSwtch"];
+/** Puts the panel away and presses the real button in the cockpit. */
+async function pressInCockpit(page,id){
+  const {views:[view],label}=controlById(id),{x,y,turned}=await ledPoint(page,view,id,initialState());
+  await page.locator("#sheetClose").click();await page.waitForTimeout(700);
+  assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,[x,y]),"world",label+" cannot be reached at "+Math.round(x)+", "+Math.round(y));
+  await page.touchscreen.tap(x,y);await page.waitForTimeout(300);assert.ok((await told(page)).startsWith(label+"："),label+": "+await told(page));
+  return turned;
+}
+/**
+ * Presses the guide's button, then the one it highlights. byHand: some of them in the cockpit instead. Returns the number
+ * of steps taken.
+ */
+async function followGuide(page,{byHand=false}={}){
+  let taken=0;const turned=[];
   for(let waits=0;waits<60;){
     if(await page.locator("#sidePanel").isVisible())await page.locator("#sheetClose").click();
-    if(!await page.locator("#coach").isVisible())return taken;
+    if(!await page.locator("#coach").isVisible()){
+      if(byHand)for(const id of ["LFuelTank1Btn","BeaconLtSwtch"])assert.ok(turned.includes(id),"the head should have turned to "+id);
+      return taken;
+    }
     const words=await text(page,"coachText");
     if(await page.locator("#coach").isDisabled()){waits++;await skip(page,6);continue;}
     await page.locator("#coach").click();
     const next=page.locator(".is-next");
     assert.equal(await next.count(),1,words+": exactly one highlighted button");
-    await next.click();taken++;
+    const id=byHand&&await next.getAttribute("data-control");
+    if(BY_HAND.includes(id)){if(await pressInCockpit(page,id))turned.push(id);}else await next.click();
+    taken++;
     assert.ok(!/尚未|不能|拒絕/.test(await told(page)),words+": "+await told(page));
   }
   assert.fail("the guide keeps waiting: "+await text(page,"coachText"));
 }
 const parts={
-  async guide(page){
-    const taken=await followGuide(page);
+  async guide(page,layout){
+    const taken=await followGuide(page,{byHand:layout==="phone"});
     assert.equal(taken,STEPS.length+5); // one step asks for all six fuel pumps
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
     assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING/.test(t)),true);
@@ -83,7 +104,7 @@ const wanted=process.env.SMOKE_PARTS?.split(",")||Object.keys(parts);
 try{
   for(const layout of wantedLayouts())for(const name of wanted){
     const begun=Date.now(),page=await enter(LAYOUTS[layout],{coach:name==="guide"});
-    await expectReady(page);await parts[name](page);await page.close();
+    await expectReady(page);await parts[name](page,layout);await page.close();
     console.log(layout,name,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
   }
   assert.deepEqual(errors,[],"browser page errors");

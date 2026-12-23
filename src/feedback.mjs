@@ -6,7 +6,7 @@ import * as THREE from "three";
 import {controlById} from "./controls.mjs";
 import {CONTROL_MOTION,NUDGE_DEG,PRESS_HOLD,FCU_PARTS,KNOWN_LAMPS,GLYPHS,SEGMENTS,DIGIT_WINDOWS,
   ownerOf,axisFor,rotationInto,approach,encoderTurn,lampOn,lampTest,fcuDigits,digitPositions,writeDigitUvs,
-  isLampUv,isUnlitLabelUv,splitLampTriangles,hapticFor,lampLevels} from "./feedback-logic.mjs";
+  isLampUv,isUnlitLabelUv,splitLampTriangles,hapticFor,lampLevels,HAPTIC_SELECT,HAPTIC_GAP} from "./feedback-logic.mjs";
 
 const DISPLAY=/\.screen\d?$|_screen$|^dcduScreen/;
 const PRESS_TAU=.02,TURN_TAU={knob:.05,dimmer:.05,switch:.03,encoder:.045,lever:.1,handle:.1},NUDGE_TAU=.03;
@@ -270,20 +270,27 @@ export function createFeedback({model,meta,getState}){
   const activate=m=>{if(!m.running){m.running=true;active.push(m);}};
   const clock=()=>performance.now();
   function pulse(m){m.hold=PRESS_HOLD;m.pressedAt=clock();activate(m);}
-  function vibrate(id){
-    if(!haptics)return;
-    const pattern=hapticFor(id);
+  let vibrated=-HAPTIC_GAP;
+  function vibrate(pattern){
+    if(!haptics||clock()-vibrated<HAPTIC_GAP)return;
     if(!pattern||typeof navigator==="undefined"||typeof navigator.vibrate!=="function")return;
+    vibrated=clock();
     try{navigator.vibrate(pattern);}catch{/* 部分瀏覽器會拒絕，忽略 */}
   }
   function press(id,dir=1){
     if(disposed)return false;
     const m=motions.get(id);if(!m)return false;
     if(m.spec.nudge){m.offset=(dir<0?-1:1)*m.spec.nudge*NUDGE_DEG;pulse(m);}
+    else if(m.held){m.held=false;m.pressedAt=clock();activate(m);} // it is down already and only has to come up
     else if(m.spec.kind==="button"||m.spec.kind==="encoder")pulse(m);
     else m.pressedAt=clock();
-    vibrate(id);
+    vibrate(hapticFor(id));
     return true;
+  }
+  /** 手指按住時凹下並停住；放開或取消時彈回。 */
+  function hold(id,on){
+    const m=motions.get(id);if(disposed||m?.spec.kind!=="button"||!!m.held===on)return;
+    m.held=on;activate(m);
   }
   const known={speed:null,heading:null,altitude:null,buttons:new Map()};
   function applyLevels(state){
@@ -341,7 +348,7 @@ export function createFeedback({model,meta,getState}){
     for(let i=active.length-1;i>=0;i--){
       const m=active[i],tau=m.spec.nudge?NUDGE_TAU:TURN_TAU[m.spec.kind]||.04;
       m.hold=Math.max(0,m.hold-step);
-      m.depth=approach(m.depth,m.hold>0?1:0,step,PRESS_TAU,.004);
+      const down=m.held||m.hold>0?1:0;m.depth=approach(m.depth,down,step,PRESS_TAU,.004);
       const goal=m.target+(m.hold>0?m.offset:0);
       const angle=approach(m.angle,goal,step,tau,.05);
       m.angle=angle;
@@ -349,7 +356,7 @@ export function createFeedback({model,meta,getState}){
       for(const member of m.members)member[0].write(member[1]);
       m.normalAngle=m.angle;
       needs=true;
-      if(m.hold===0&&m.depth===0&&m.angle===goal){m.running=false;active[i]=active[active.length-1];active.pop();}
+      if(m.hold===0&&m.depth===down&&m.angle===goal){m.running=false;active[i]=active[active.length-1];active.pop();}
     }
     return needs;
   }
@@ -360,7 +367,9 @@ export function createFeedback({model,meta,getState}){
   active.length=0;dirty=true;
   const relight=()=>{const s=getState?.();if(s)applyLevels(s);dirty=true;};
   return {
-    press,sync:state=>sync(state),update,
+    press,hold,sync:state=>sync(state),update,
+    /** 選取控制器時的一次短震動。 */
+    selected(){vibrate(HAPTIC_SELECT);},
     setNight(value){if(options.isNight===!!value)return;options.isNight=!!value;relight();},
     /** UI 滑桿覆寫（0–1）；傳 null 則回到駕駛艙旋鈕（state.lights）的位置。沒有電源時仍不會亮。 */
     setLighting({panel,flood}={}){
