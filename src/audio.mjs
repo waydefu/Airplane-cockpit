@@ -13,6 +13,7 @@ const ESSENTIAL=[...Object.keys(SAMPLES).filter(n=>!SAMPLES[n].loopEnd&&!SAMPLES
 // So that a start is heard at once. What is heard only outside comes last.
 const EARLY=["avionics","apu","airflow","aircond","shaft","startAir","engineInside","fan","burner","starter","engineOutside"].filter(n=>n==="apu"||used.has(n));
 const FOLLOW=.3; // seconds: the state arrives every quarter of a second, each step fades into the next
+const CLICKS_FIRST=1000; // milliseconds that the loops wait for the clicks at most: one stalled file must not silence every machine
 const CROSS_FADE=.5; // seconds between inside and outside
 const OUTSIDE_CLICKS=.6;
 const GESTURES=["pointerup","touchend","keydown","click"];
@@ -255,7 +256,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     else{arm();resume().then(ok=>{if(ok)disarm();});}
   }
   async function begin(){
-    const clicks=Promise.all(ESSENTIAL.map(load));preparer.waitFor(clicks);
+    const clicks=Promise.race([Promise.all(ESSENTIAL.map(load)),new Promise(next=>setTimeout(next,CLICKS_FIRST))]);preparer.waitFor(clicks);
     applyAmbience(3);applyMix();
     await clicks;if(disposed)return;
     // The rest is small; fetch it early so power-up is heard at once.

@@ -435,6 +435,16 @@ test("machines run up and down in pitch, and the power transfer unit begins with
   audio.setLoop("ptu",true);await settle();const [ptu]=find(11.5,12.5).filter(n=>n.buffer.sampleRate===22050);assert.ok(ptu);assert.deepEqual(ptu.started,[0,0]);assert.ok(ptu.loopStart>.9&&ptu.loopEnd-ptu.loopStart>10.9);
   assert.equal(contexts.length,1);audio.dispose();
 });
+test("a click file that stalls does not keep the machines silent",async()=>{
+  let give;const stalled=new Promise(r=>give=r),{env,contexts,voices}=setup(),names=[];
+  const audio=createAudio({env,fetchBytes:async url=>{const name=url.split("/").pop();names.push(name);if(name==="knob.wav")await stalled;return {buffer:name};}});
+  const s=initialState();operate(s,"ExtPwrBtn");audio.sync(s);await audio.unlock();await settle();
+  assert.equal(contexts.length,1);assert.equal(voices("avionics.mp3").length,0,"at first the clicks have the time to themselves");
+  await new Promise(r=>setTimeout(r,1000));await settle();
+  assert.equal(voices("avionics.mp3").length,1);assert.equal(audio.ready,false);assert.ok(names.includes("engine-outside.mp3"),"the rest is fetched ahead too");
+  assert.equal(audio.play("button"),true);assert.equal(audio.play("knob"),false);
+  give();await settle();assert.equal(audio.ready,true);assert.equal(audio.play("knob"),true);audio.dispose();
+});
 test("loops are prepared one after another, after the clicks, and their cost is known",async()=>{
   const {audio,fetched}=setup(),s=initialState();operate(s,"ExtPwrBtn");audio.sync(s);await audio.unlock();await settle();
   const names=[...audio.costs.keys()],clicks=Object.keys(SAMPLES).filter(oneShot);
