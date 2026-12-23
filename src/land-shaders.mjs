@@ -41,16 +41,21 @@ vec3 water(vec3 view,float dist,vec2 at,float kind){
 
 /** Metres after which the numbers in uPlace start again, and the waves made from them fit a whole number of times. */
 export const ROUND=10240;
-/** aTile: place of the north-west corner (x, z) from the anchor, size, layer. aFade: 0 stays, 1 comes, -1 goes. */
+/**
+ * The mesh is one patch of a tile. aTile: place of the tile's north-west corner (x, z) from the anchor, size, layer.
+ * aPatch: column and row of the patch in it, its share of the tile's width; 0 stays, 1 comes, -1 goes.
+ */
 export const LAND_VS=/*glsl*/`${SCENERY_PARS}${PLACE}
-attribute vec4 aTile;attribute float aFade;uniform highp usampler2DArray uHeights;
+attribute vec4 aTile,aPatch;uniform highp usampler2DArray uHeights;
 uniform vec3 uAnchor;uniform vec2 uEast,uSouth,uPlace;uniform float uGroundY;uniform vec4 uFlat;
 varying vec2 vUv;varying vec3 vRel,vFog;flat varying float vLayer,vFade;varying float vHeight;varying vec3 vPattern;
 void main(){
   // position: x and z from 0 to 1 across the tile, y is 1 for the skirt that hides the gap to a neighbour with another mesh.
-  vUv=position.xz;vLayer=aTile.w;vFade=aFade;
-  float h=float(texelFetch(uHeights,ivec3(position.xz*${f(MESH-1)}+.5,int(aTile.w+.5)),0).r)*${f(STEP)}+${f(LOWEST)};vHeight=h;
-  vec2 here=aTile.xy+(uEast*position.x+uSouth*position.z)*aTile.z,at=uAnchor.xz+here;
+  // Only the rim of the tile has one: between two patches of a tile there is no gap.
+  vec2 on=(aPatch.xy+position.xz)*aPatch.z;float skirt=position.y*step(min(min(on.x,on.y),min(1.-on.x,1.-on.y)),0.);
+  vUv=on;vLayer=aTile.w;vFade=aPatch.w;
+  float h=float(texelFetch(uHeights,ivec3(on*${f(MESH-1)}+.5,int(aTile.w+.5)),0).r)*${f(STEP)}+${f(LOWEST)};vHeight=h;
+  vec2 here=aTile.xy+(uEast*on.x+uSouth*on.y)*aTile.z,at=uAnchor.xz+here;
   // The pattern is bent in long waves, so that its repetition does not show as a grid. The third number: how bright a quarter is at night.
   vec2 way=(uPlace+vec2(dot(here,uEast),dot(here,uSouth)))*${f(2*Math.PI/ROUND)};
   vPattern=vec3((uPlace+vec2(dot(here,uEast),dot(here,uSouth))+90.*sin(way.yx*4.+vec2(.7,2.1))+60.*sin(way.yx*7.+vec2(4.,1.3)))*${f(1/PERIOD)},
@@ -59,7 +64,7 @@ void main(){
   // The pavement of the airport is a picture of its own: around it the ground is level, and under it lower (uFlat: middle from the eye, level height, on).
   float r=length(at-uFlat.xy);
   if(uFlat.w>0.)y=mix(min(y,uFlat.z)-2.5*(1.-smoothstep(660.,720.,r)),y,smoothstep(940.,1100.,r));
-  vRel=vec3(at.x,uAnchor.y+uGroundY+y-sunk(at)-position.y*(aTile.z*.012+3.),at.y);
+  vRel=vec3(at.x,uAnchor.y+uGroundY+y-sunk(at)-skirt*(aTile.z*.012+3.),at.y);
   vFog=airOver(vRel);
   gl_Position=seen(vRel);
 }`;

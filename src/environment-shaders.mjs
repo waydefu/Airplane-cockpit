@@ -74,10 +74,19 @@ void main(){
 
 export const NEAR_VS=/*glsl*/`${SCENERY_PARS}
 attribute vec4 day,night;varying vec2 vUv;varying vec4 vDay,vNight;varying vec3 vN,vPos,vFog;uniform mat3 uKeys;uniform float uLevelSun;
+#ifdef MOVERS
+attribute float mover;uniform vec4 uMovers[MOVERS]; // x, z, cosine and sine of the turn of each vehicle
+vec3 turned(vec3 p,vec4 m){return vec3(p.x*m.z+p.z*m.w,p.y,p.z*m.z-p.x*m.w);}
+#endif
 void main(){
-  vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vPos=w.xyz;
-  #ifdef MOVER
-  vN=normalize(mat3(modelMatrix)*normal);vDay=vec4(max(uKeys*vN,vec3(0.)),day.a);
+  #ifdef MOVERS
+  vec4 m=uMovers[int(mover+.5)];vec4 w=vec4(turned(position,m)+vec3(m.x,${f(GROUND)},m.y),1.);
+  #else
+  vec4 w=modelMatrix*vec4(position,1.);
+  #endif
+  vUv=uv;vPos=w.xyz;
+  #ifdef MOVERS
+  vN=normalize(turned(normal,m));vDay=vec4(max(uKeys*vN,vec3(0.)),day.a);
   #else
   vN=normal;vDay=day;
   #endif

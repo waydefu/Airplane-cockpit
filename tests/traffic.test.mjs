@@ -125,7 +125,18 @@ test("the page draws them where they are, and turned the way they drive", () => 
     close([-Math.cos(turn), Math.sin(turn)], [X - x, Z - z], `after ${s} m`);
   }
   const source = readFileSync(new URL("../src/environment.mjs", import.meta.url), "utf8");
-  assert.match(source, /const \[x,z,turn\]=L\.runwayPose\(traffic\.place\(i,spot\),pose\);m\.position\.set\(x,GROUND,z\);m\.rotation\.y=turn;/);
+  assert.match(source, /places\.forEach\(\(p,i\)=>\{const \[x,z,turn\]=L\.runwayPose\(traffic\.place\(i,spot\),pose\);p\.set\(x,z,Math\.cos\(turn\),Math\.sin\(turn\)\);\}\);/);
+  assert.match(source, /uMovers:\{value:places\}/);
+  // The shader turns every corner and its normal: its own formula has to bring the front, -x, to where the way goes on.
+  const shader = readFileSync(new URL("../src/environment-shaders.mjs", import.meta.url), "utf8");
+  const formula = shader.match(/vec3 turned\(vec3 p,vec4 m\)\{return vec3\(([^;]+)\);\}/)[1], turned = new Function("p", "m", `return [${formula}]`);
+  for (let turn = -3; turn < 4; turn += .7) {
+    const m = {x: 40, y: 50, z: Math.cos(turn), w: Math.sin(turn)};
+    close(turned({x: -1, y: 0, z: 0}, m), [-Math.cos(turn), 0, Math.sin(turn)], `the front, turned by ${turn}`);
+    close(turned({x: 0, y: 2, z: 1}, m), [Math.sin(turn), 2, Math.cos(turn)], `the left side, turned by ${turn}`);
+  }
+  assert.match(shader, /vec4 w=vec4\(turned\(position,m\)\+vec3\(m\.x,\$\{f\(GROUND\)\},m\.y\),1\.\);/);
+  assert.match(shader, /vN=normalize\(turned\(normal,m\)\);/);
   assert.match(source, /drove=moveTraffic\(step,moving\)/);
 });
 test("with reduced motion they stand, but a held road is still cleared", () => {
