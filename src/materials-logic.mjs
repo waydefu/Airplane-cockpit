@@ -220,14 +220,16 @@ export const WINDOW_GAIN=6.4,WINDOW_FADE=9;
 export const MIRROR_GAIN=3;
 export const PAINT_GREY=.56;
 /**
- * Printed colours are never pure: their weaker channels are at least this part of the strongest one. Little red and more
- * blue, because the amber light of the panels takes blue away and adds red: green print stays green by day and at night.
+ * Printed colours are never pure: their weaker channels are at least this part of the strongest one, by which channel that
+ * is. Green gets little red and more blue, because the amber light of the panels adds red and takes blue away: so it stays
+ * green by day and at night. Red gets least, or it would turn pink.
  */
-export const PRINT_LEAST=[.07,.1,.14];
+export const PRINT_LEAST=Object.freeze([[0,.06,.05],[.07,0,.14],[.09,.14,0]]);
 
 // ---- shaders -----------------------------------------------------------------------------------------------------
 // What each class does with its tile: tiles per metre, slope, cavity, roughness change (also of the broad smears).
 const f=x=>{const s=String(Math.round(x*1000)/1000);return /\./.test(s)?s:s+".";};
+const vec=v=>"vec3("+v.map(f).join()+")";
 export const CLASS_USE=[[0,0,0,.45],[1,1,1,1],[2,1,1,1],[3,1,1,1],[4,1,1,1],[5,1,1,1],[0,0,0,.1]];
 const CLASS_GLSL=`const vec4 SF_CLASS[7]=vec4[7](${CLASS_USE.map(([layer,...k])=>`vec4(${f(1/DETAIL_TILE[layer])},${k.map(f).join()})`).join()});\nconst int SF_LAYER[7]=int[7](${CLASS_USE.map(c=>c[0]).join()});`;
 /** surfaceB.w holds the class in its lower three bits and a paint correction in the others: factor=PAINT_LOW+PAINT_STEP*n. */
@@ -293,7 +295,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,grey*SF_NEUTRAL,SF_COLOUR);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),${f(PAINT_GREY)}*(1.-smoothstep(.70,.88,chroma))*step(diffuseColor.r,diffuseColor.b));
 float second=(diffuseColor.r+diffuseColor.g+diffuseColor.b-top*(2.-chroma))/(top+1e-4),pure=smoothstep(.72,.9,chroma);
 // Red, green and blue only; orange and yellow things, such as a pencil, have a strong second channel and are left alone.
-diffuseColor.rgb=max(diffuseColor.rgb,(vec3(${PRINT_LEAST.map(f).join()})+.08*step(top,diffuseColor.b))*(top*pure*(1.-smoothstep(.2,.35,second))));
+vec3 least=diffuseColor.r>=top?${vec(PRINT_LEAST[0])}:diffuseColor.g>=top?${vec(PRINT_LEAST[1])}:${vec(PRINT_LEAST[2])};
+diffuseColor.rgb=max(diffuseColor.rgb,least*(top*pure*(1.-smoothstep(.2,.35,second))));
 #ifdef SF_LABEL
 float orange=pure*step(top,diffuseColor.r)*smoothstep(.12,.22,second)*(1.-smoothstep(.4,.55,second)); // rings around knobs glow like the print beside them
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),.5*orange)*(1.-.3*orange);

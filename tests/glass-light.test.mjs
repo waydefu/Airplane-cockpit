@@ -80,10 +80,10 @@ test("figures of seven segments: as many as asked for, the lit ones bright, all 
 test("print on the panels loses its purity, not its hue, by day and in the amber light of the panels", () => {
   const hue = ([r, g, b]) => { const top = Math.max(r, g, b), d = top - Math.min(r, g, b); return ((top === r ? (g - b) / d : top === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60 + 360) % 360; };
   const shown = v => v.map(x => x ** (1 / 2.2)), purity = v => 1 - Math.min(...v) / Math.max(...v);
-  const calm = v => { const top = Math.max(...v); return v.map((x, i) => Math.max(x, top * PRINT_LEAST[i])); };
-  for (const light of [[1, 1, 1], [1, .585, .22]]) for (const [pure, wanted] of [[[0, 1, 0], 120], [[1, 0, 0], 0]]) {
+  const calm = v => { const top = Math.max(...v); return v.map((x, i) => Math.max(x, top * PRINT_LEAST[v.indexOf(top)][i])); };
+  for (const [light, most] of [[[1, 1, 1], .75], [[1, .585, .22], .9]]) for (const [pure, wanted] of [[[0, 1, 0], 120], [[1, 0, 0], 0]]) {
     const seen = shown(calm(pure).map((x, i) => x * light[i]));
     assert.ok(Math.abs((hue(seen) - wanted + 540) % 360 - 180) < 12, wanted + " is " + hue(seen));
-    assert.ok(purity(seen) < .82, wanted + " " + purity(seen));
+    assert.ok(purity(seen) < most, wanted + " " + purity(seen));
   }
 });

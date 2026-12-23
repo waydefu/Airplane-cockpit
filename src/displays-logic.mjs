@@ -191,7 +191,7 @@ function takeoffSpeeds(p,{speeds},y,seen){
 const VS_SCALE=[[0,0],[500,27],[1000,54],[1500,68],[2000,82],[4000,93],[6000,104]];
 
 function pfd(p,m){
-  const {c,line,marks,text,box,poly,arc,clip}=p,cy=252,top=122,bottom=382,cx=228;
+  const {c,line,text,box,poly,arc,clip}=p,cy=252,top=122,bottom=382,cx=228;
   annunciator(p,m);
   // Speed scale. A parked aircraft reads the lowest value of the scale, 30 kt.
   if(m.flags.SPD){line(C.red,W.symbol,22,top,84,top,84,bottom,22,bottom);text("SPD",52,cy,17,C.red,.5);}
@@ -199,9 +199,8 @@ function pfd(p,m){
     const v=m.airspeed,k=3.1,y=s=>cy+(v-s)*k;
     c.fillStyle=C.grey;c.fillRect(22,top,62,bottom-top);
     clip(20,top,80,bottom-top,()=>{
-      const long=[],short=[];
-      for(let s=Math.max(LOWEST_KT,Math.floor(v/10)*10-50);s<=v+50;s+=10){(s%20?short:long).push([s%20?75:71,y(s),84,y(s)]);if(s%20===0)text(p3(s),63,y(s),13.5,C.white,1);}
-      long.push([84,top,84,y(LOWEST_KT)]);marks(C.scale,W.tick,short);marks(C.scale,W.scale,long);
+      for(let s=Math.max(LOWEST_KT,Math.floor(v/10)*10-50);s<=v+50;s+=10){line(C.scale,s%20?W.tick:W.scale,s%20?75:71,y(s),84,y(s));if(s%20===0)text(p3(s),63,y(s),13.5,C.white,1);}
+      line(C.scale,W.scale,84,top,84,y(LOWEST_KT));
       if(m.trend){const to=y(v+m.trend),up=Math.sign(m.trend);line(C.yellow,3,77,cy,77,to);line(C.yellow,3,71,to+up*9,77,to,83,to+up*9);}
     });
     line(C.scale,W.scale,22,top,96,top);line(C.scale,W.scale,22,bottom,96,bottom);
@@ -221,16 +220,16 @@ function pfd(p,m){
     c.translate(cx,cy);c.rotate(-m.roll*DEG);c.translate(0,m.pitch*4.6);
     p.half(C.sky,-200,400,-170);p.half(C.ground,-200,400,170);
     line(C.white,2.2,-200,0,200,0);
-    const long=[],short=[];
     for(let q=-20;q<=20;q+=2.5)if(q){
       const w=q%10===0?38:q%5===0?19:9,yy=-q*4.6;
-      (q%5?short:long).push([-w,yy,w,yy]);
+      line(C.white,q%5?W.tick:W.scale,-w,yy,w,yy);
       if(q%10===0){text(Math.abs(q),-w-10,yy,12.5,C.white,1,.18);text(Math.abs(q),w+10,yy,12.5,C.white,0,.18);} // on colour, so bolder than on black
     }
-    marks(C.white,W.tick,short);marks(C.white,W.scale,long);
     c.restore();
-    const bank=(r1,...angles)=>angles.map(d=>[Math.sin(d*DEG),-Math.cos(d*DEG)]).map(([s,q])=>[cx+s*(r+1),cy+q*(r+1),cx+s*r1,cy+q*r1]);
-    marks(C.scale,W.scale,bank(r+14,-30,30));marks(C.scale,W.tick,bank(r+9,-45,-20,-10,10,20,45));
+    for(const d of [-45,-30,-20,-10,10,20,30,45]){
+      const s=Math.sin(d*DEG),q=-Math.cos(d*DEG),r1=r+(d%30===0?14:9);
+      line(C.scale,d%30?W.tick:W.scale,cx+s*(r+1),cy+q*(r+1),cx+s*r1,cy+q*r1);
+    }
     poly([cx,cy-r+1,cx-8,cy-r-12,cx+8,cy-r-12],null,C.yellow,2.5);
     c.save();c.translate(cx,cy);c.rotate(-m.roll*DEG);
     poly([0,3-r,-8,15-r,8,15-r],null,C.yellow,2.5);poly([-10,18-r,10,18-r,13,24-r,-13,24-r],null,C.yellow,2.2);
@@ -247,12 +246,11 @@ function pfd(p,m){
     const h=m.altitude,k=.232,y=v=>cy+(h-v)*k,t=m.selected.altitude;
     c.fillStyle=C.grey;c.fillRect(ax,top,aw,bottom-top);
     clip(ax-14,top,aw+30,bottom-top,()=>{
-      const long=[[ax+aw,top,ax+aw,bottom]],short=[];
       for(let v=Math.ceil((h-600)/100)*100;v<=h+600;v+=100){
-        (v%500?short:long).push([ax+aw-(v%500?6:10),y(v),ax+aw,y(v)]);
+        line(C.scale,v%500?W.tick:W.scale,ax+aw-(v%500?6:10),y(v),ax+aw,y(v));
         if(v%500===0&&Math.abs(v-h)>90)text(p3(Math.abs(v)/100),ax+2,y(v),12,C.white);
       }
-      marks(C.scale,W.tick,short);marks(C.scale,W.scale,long);
+      line(C.scale,W.scale,ax+aw,top,ax+aw,bottom);
       if(Math.abs(t-h)<=(cy-top)/k){
         const ty=y(t);
         poly([ax-10,ty-26,ax+8,ty-26,ax+8,ty-8,ax-2,ty,ax+8,ty+8,ax+8,ty+26,ax-10,ty+26],null,C.cyan,2.5);
@@ -285,7 +283,7 @@ function pfd(p,m){
     for(const [n,o] of [["6",104],["2",82],["1",54]])for(const s of [-1,1]){
       line(C.scale,W.scale,vx+13,cy+s*o,vx+20,cy+s*o);if(!(Math.abs(cy+s*o-digits)<14))text(n,vx+9,cy+s*o,11,C.white,1);
     }
-    marks(C.scale,W.tick,[-93,-68,-27,27,68,93].map(o=>[vx+14,cy+o,vx+20,cy+o]));
+    for(const s of [-1,1])for(const o of [27,68,93])line(C.scale,W.tick,vx+14,cy+s*o,vx+20,cy+s*o);
     line(C.yellow,W.arc,vx+6,cy,vx+20,cy);
     p.needle(vx+17,at,vx+36,cy+(at-cy)*.72,3.5);
     if(digits){box(vx+11,digits-9,31,18,null,0,C.well);text(p3(Math.round(Math.abs(v)/100)).slice(1),vx+40,digits,14.5,C.green,1);}
@@ -297,12 +295,10 @@ function pfd(p,m){
     const h=m.heading,k=4.4,sel=(m.selected.heading-h+540)%360-180;
     c.fillStyle=C.grey;c.fillRect(hx,hy,208,hh);
     clip(hx,hy,208,hh,()=>{
-      const long=[],short=[];
       for(let v=Math.ceil((h-26)/5)*5;v<=h+26;v+=5){
-        const x=cx+(v-h)*k;(v%10?short:long).push([x,hy,x,hy+(v%10?6:10)]);
+        const x=cx+(v-h)*k;line(C.scale,v%10?W.tick:W.scale,x,hy,x,hy+(v%10?6:10));
         if(v%10===0)text(wrap(v)/10,x,hy+23,wrap(v)%30?11:15,C.white,.5);
       }
-      marks(C.scale,W.tick,short);marks(C.scale,W.scale,long);
     });
     line(C.scale,W.scale,hx,hy+hh,hx,hy,hx+208,hy,hx+208,hy+hh);
     if(Math.abs(sel)<=23)poly([cx+sel*k,hy-2,cx+sel*k-7,hy-15,cx+sel*k+7,hy-15],null,C.cyan,2.5);

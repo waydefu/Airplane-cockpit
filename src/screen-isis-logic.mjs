@@ -29,45 +29,42 @@ function preparing(p) {
   boxed(p, "INIT " + ISIS_INIT_SECONDS + " S", 124, 168, 19);
 }
 function horizon(p, cx, cy, m) {
-  const {c, line, marks, poly, box} = p, top = 26, bottom = 194, k = 4.2;
+  const {c, line, poly, box} = p, top = 26, bottom = 194, k = 4.2;
   p.clip(cx - 60, top, 120, bottom - top, () => {
     c.translate(cx, cy); c.rotate(-m.roll * Math.PI / 180); c.translate(0, m.pitch * k);
     p.half(C.sky, -160, 320, -134); p.half(C.ground, -160, 320, 134);
     line(C.white, 2, -160, 0, 160, 0);
-    const long = [], short = [];
     for (let degrees = 5; degrees <= 30; degrees += 5) for (const side of [-1, 1]) {
       const y = side * degrees * k, w = degrees % 10 ? 9 : 22;
-      (degrees % 10 ? short : long).push([-w, y, w, y]);
+      line(C.white, degrees % 10 ? 1.4 : 1.8, -w, y, w, y);
       if (degrees % 10 === 0) p.text(degrees, w + 5, y, 11.5, C.white, 0, .18);
     }
-    marks(C.white, 1.4, short); marks(C.white, 1.8, long);
   });
   poly([cx, top + 2, cx - 7, top + 14, cx + 7, top + 14], C.yellow);
   for (const side of [-1, 1]) poly([cx + side * 52, cy - 3, cx + side * 26, cy - 3, cx + side * 26, cy + 12, cx + side * 32, cy + 12, cx + side * 32, cy + 3, cx + side * 52, cy + 3], C.well, C.yellow, 2);
   box(cx - 3, cy - 3, 6, 6, C.yellow, 2, C.well);
 }
 function speed(p, cy, knots) {
-  const {marks, text, poly} = p, k = 1.75, long = [], short = [];
+  const {line, text, poly} = p, k = 1.75;
   p.clip(0, 26, 62, 168, () => {
     for (let v = Math.max(LOWEST_KT, Math.floor(knots / 10) * 10 - 60); v <= knots + 60; v += 10) {
       const y = cy - (v - knots) * k;
-      (v % 20 ? short : long).push([v % 20 ? 49 : 44, y, 56, y]);
+      line(C.scale, v % 20 ? 1.4 : 1.8, v % 20 ? 49 : 44, y, 56, y);
       if (v % 20 === 0) text(v, 38, y, 14, C.white, 1);
     }
-    long.push([56, 26, 56, cy + (knots - LOWEST_KT) * k]);
-    marks(C.scale, 1.4, short); marks(C.scale, 1.8, long);
+    line(C.scale, 1.8, 56, 26, 56, cy + (knots - LOWEST_KT) * k);
   });
   poly([46, cy, 60, cy - 7, 60, cy + 7], C.yellow);
 }
 function altitude(p, cy, feet) {
-  const {marks, text} = p, k = .16, x = 192, long = [[x, 26, x, 194]], short = [];
+  const {line, text} = p, k = .16, x = 192;
   p.clip(x, 26, 64, 168, () => {
     for (let v = Math.ceil((feet - 550) / 100) * 100; v <= feet + 550; v += 100) {
       const y = cy - (v - feet) * k;
-      (v % 500 ? short : long).push([x, y, x + (v % 500 ? 5 : 9), y]);
+      line(C.scale, v % 500 ? 1.4 : 1.8, x, y, x + (v % 500 ? 5 : 9), y);
       if (v % 500 === 0 && Math.abs(v - feet) > 90) text(String(Math.abs(v) / 100).padStart(3, "0"), x + 17, y, 13, C.white);
     }
-    marks(C.scale, 1.4, short); marks(C.scale, 1.8, long);
+    line(C.scale, 1.8, x, 26, x, 194);
   });
   p.box(x + 5, cy - 15, 58, 30, C.yellow, 2, C.well);
   const value = Math.round(feet / 20) * 20;

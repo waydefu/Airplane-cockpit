@@ -137,7 +137,7 @@ ${label?"vCkLamp+=p.y>.8?uCkOverhead:uCkPanel;":""}
 function digitTexture(){
   const w=32,h=48,canvas=document.createElement("canvas");canvas.width=w*GLYPHS.length;canvas.height=h;
   const c=canvas.getContext("2d");if(!c)return null;
-  c.fillStyle="#060503";c.fillRect(0,0,canvas.width,h);
+  c.fillStyle="#030303";c.fillRect(0,0,canvas.width,h);
   const t=4.6,l=6,r=26,top=4,mid=24,bottom=44;
   // [x0,y0,x1,y1]：橫段與直段，兩端削尖
   const bars={a:[l,top,r,top],g:[l,mid,r,mid],d:[l,bottom,r,bottom],f:[l,top,l,mid],b:[r,top,r,mid],e:[l,mid,l,bottom],c:[r,mid,r,bottom]};
