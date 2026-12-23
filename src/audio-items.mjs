@@ -40,6 +40,8 @@ export function apuStartLayers(starting,n){
   if(!starting)return {motor:OFF,light:OFF};
   return {motor:{level:n<.5?clamp(.5+n*2):clamp(1-(n-.5)*4),rate:.25+1.5*n},light:{level:n<.14?0:clamp((n-.14)*8)*clamp(1-(n-.3)*1.6),rate:.9+.5*n}};
 }
+/** While the intake flap opens, nothing turns yet. */
+const apuStart=s=>apuStartLayers(s.apu.phase==="starting",s.apuN/100);
 const packs=s=>packFlowing(s,0)+packFlowing(s,1);
 
 // What one movement of a control sounds like: a list of [sample, gain, rate, delay in seconds]. rnd() gives 0–1.
@@ -82,8 +84,8 @@ export const ITEMS=Object.freeze({
       loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:true})}
   },
   "apu-start":{now:{loops:{
-    apuMotor:{sample:"apuMotor",gain:.05,place:[1,1.4],from:"apu",hear:s=>apuStartLayers(s.apuStarting,s.apuN/100).motor},
-    apuLight:{sample:"burner",gain:.09,place:[1,1.1],from:"apu",hear:s=>apuStartLayers(s.apuStarting,s.apuN/100).light}}},before:{}},
+    apuMotor:{sample:"apuMotor",gain:.05,place:[1,1.4],from:"apu",hear:s=>apuStart(s).motor},
+    apuLight:{sample:"burner",gain:.09,place:[1,1.1],from:"apu",hear:s=>apuStart(s).light}}},before:{}},
   "apu-run":{ // the running APU is not a loop of this table: its run-up is scheduled in one go by audio.mjs
     now:{samples:{apu:{file:"apu.mp3",loopStart:.149977,loopEnd:2.871066,long:18}},
       loops:{apuAir:{sample:"airflow",gain:.07,place:[1,2.2],from:"apu",fade:[1,.8],hear:s=>on(apuBleedOpen(s),1.5)}}},

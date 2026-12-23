@@ -12,7 +12,7 @@
 // The aircraft stands still while nobody is there, so everything goes on exactly where it was; see ARCHITECTURE.
 import {settle, initialState} from "./sim.mjs";
 import {busSources, hasDc} from "./electrical-logic.mjs";
-import {APU_START_SECONDS} from "./apu-logic.mjs";
+import {restoreApu} from "./apu-logic.mjs";
 import {CROSS_BLEED_POSITIONS, SUPPLY_PSI} from "./bleed-logic.mjs";
 import {CONTROLS} from "./controls.mjs";
 import {DOOR_IDS} from "./doors-logic.mjs";
@@ -75,8 +75,10 @@ const RULES = {
   // Which pages there are is known to tablet-logic.mjs, which loads with the cockpit; it shows its first page for another name or part.
   tablet: {on: bool, page: v => typeof v === "string" && /^[a-z]{0,20}$/.test(v), part: whole(0, 99)}
 };
-/** Not kept: which way the next tap goes, and the last sentence. */
-const NOT_KEPT = ["sweep", "last"];
+/** Not kept: which way the next tap goes, the last sentence, and the moving parts, which writeAirframe() works out again. */
+const NOT_KEPT = ["sweep", "last", "airframe"];
+/** Nothing changes these yet. */
+const AT_REST = ["motion", "departure", "groundSpoilers"];
 
 const record = v => v !== null && typeof v === "object" ? v : {};
 /** `raw` where the rule allows it, otherwise `base`. Adds the paths of what was dropped to `dropped`; a part that is not there yet, in an older save, is no loss. */
@@ -93,14 +95,6 @@ function take(rule, raw, base, path, dropped) {
 const fits = (rule, raw) => typeof rule === "function" ? rule(raw) : Object.keys(rule).every(key => fits(rule[key], record(raw)[key]));
 
 // ---- groups ----
-const APU = {apuMaster: bool, apuStarting: bool, apuAvailable: bool, apuSeconds: range(0, APU_START_SECONDS), apuN: percent, apuBleed: bool};
-function takeApu(s, raw, dropped) {
-  const works = raw.apuStarting || raw.apuAvailable, possible = fits(APU, raw) && !(raw.apuStarting && raw.apuAvailable) &&
-    (!works || raw.apuMaster) && (!raw.apuBleed || raw.apuAvailable) && (!raw.apuAvailable || raw.apuN === 100);
-  if (!possible) dropped.push(".apu");
-  else for (const key of Object.keys(APU)) s[key] = raw[key];
-}
-
 /** The levers and what the engine does have to agree: nothing burns with ENG MASTER off. */
 function enginePossible(e, master, manual) {
   if (e.fault && !master) return false;
@@ -136,9 +130,9 @@ function takeGround(s, raw, dropped) {
   else dropped.push(".ground.startClearance");
   s.externalConnected = s.ground.services.power?.phase === "active"; // the cable lies as long as its crew says so
 }
-/** Its own module reads it. */
-const BY_THEIR_MODULE = ["inertial"];
-const GROUPED = [...BY_THEIR_MODULE, ...Object.keys(APU), "engines", "engineMasters", "manualStarts", "ground", "externalConnected"];
+/** The modules of these parts read them themselves. apuMaster and the others only repeat what s.apu says. */
+const BY_THEIR_MODULE = ["apu", "apuMaster", "apuStarting", "apuAvailable", "apuSeconds", "apuN", "apuBleed", "inertial"];
+const GROUPED = [...BY_THEIR_MODULE, ...AT_REST, "engines", "engineMasters", "manualStarts", "ground", "externalConnected"];
 /** Every part of the state that this module knows about; the test compares this with initialState(). */
 export const KNOWN_PARTS = Object.freeze([...Object.keys(RULES), ...GROUPED, ...NOT_KEPT]);
 
@@ -154,7 +148,7 @@ export function restoreState(raw) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const s = initialState(), dropped = [];
   Object.assign(s, take(RULES, raw, s, "", dropped));
-  takeApu(s, raw, dropped);
+  restoreApu(s, raw, dropped);
   for (const i of [0, 1]) takeEngine(s, raw, i, dropped);
   takeGround(s, raw, dropped);
   restoreInertial(s, raw.inertial, dropped); // needs the selectors

@@ -122,7 +122,7 @@ test("the facts come from the simulated aircraft",()=>{
   assert.deepEqual(aircraftFacts(s),{power:false,parked:true,starting:false,warning:false,engineOff:true,doorOpen:false});
   operate(s,"BatteryBtn1");operate(s,"BatteryBtn2");operate(s,"ExtPwrBtn");assert.equal(aircraftFacts(s).power,true);
   s.doors.L1=1;assert.equal(aircraftFacts(s).doorOpen,true);
-  s.apuStarting=true;assert.equal(aircraftFacts(s).starting,true);s.apuStarting=false;
+  operate(s,"APUMasterBtn");assert.equal(aircraftFacts(s).starting,false);operate(s,"APUStartBtn");assert.equal(aircraftFacts(s).starting,true,"already while the flap opens");operate(s,"APUMasterBtn");
   s.engines[1].phase="lit";assert.equal(aircraftFacts(s).starting,true);assert.equal(aircraftFacts(s).engineOff,false);
   s.engines[1].phase="off";s.engineMasters[0]=true;assert.equal(aircraftFacts(s).engineOff,false);
   s.engines[0].fault="NO_AIR";assert.equal(aircraftFacts(s).warning,true);

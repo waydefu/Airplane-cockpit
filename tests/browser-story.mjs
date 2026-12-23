@@ -33,9 +33,10 @@ async function pressInCockpit(page,id){
 }
 /**
  * Presses the guide's button, then the one it highlights. The panel stays open; byHand: some of them in the cockpit
- * instead. Returns the number of steps taken.
+ * instead. Returns the number of steps taken. waited: gets the words of the guide and the state of the alignment whenever
+ * there is nothing to press.
  */
-async function followGuide(page,{byHand=false}={}){
+async function followGuide(page,{byHand=false,waited=[]}={}){
   let taken=0;const pressed=new Set();
   for(let waits=0;waits<60;){
     await page.waitForFunction(()=>!document.querySelector("#coach.is-done")||/^逐步引導完成/.test(document.querySelector("#coachText").textContent));
@@ -44,7 +45,7 @@ async function followGuide(page,{byHand=false}={}){
     if(/^逐步引導完成/.test(words)){
       if(byHand)assert.equal(pressed.size,BY_HAND.length,"pressed in the cockpit");
       await page.locator("#coachFold").click();assert.equal(await page.locator("#coach").isVisible(),false);return taken;}
-    if(!await page.locator("#coachGo").isVisible()){waits++;await skip(page,6);continue;}
+    if(!await page.locator("#coachGo").isVisible()){waits++;waited.push(words+" / "+await text(page,"irsReadout"));await skip(page,6);continue;}
     await page.locator("#coachGo").click();
     const next=page.locator(".is-next");
     assert.equal(await next.count(),1,words+": exactly one highlighted button");
@@ -57,14 +58,15 @@ async function followGuide(page,{byHand=false}={}){
 }
 const parts={
   async guide(page,layout){
-    await sheet(page,"systems");const taken=await followGuide(page,{byHand:layout==="phone"});
+    await sheet(page,"systems");const waited=[],taken=await followGuide(page,{byHand:layout==="phone",waited});
     assert.equal(taken,STEPS.length+5); // one step asks for all six fuel pumps
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
-    assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING/.test(t)),true);
+    assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING|冷卻/.test(t)),true);
     // The units went on aligning meanwhile. Nobody had to wait for them, and they are not called ready before they are.
-    const left=await text(page,"irsReadout"),[,minutes,seconds]=left.match(/^校準 (\d):(\d\d)$/)||[];assert.ok(minutes,"the guide was done before the alignment: "+left);
-    await skip(page,Math.max(0,Number(minutes)*60+Number(seconds)-20));assert.match(await text(page,"irsReadout"),/^校準 0:\d\d$/);
-    await skip(page,20);assert.equal(await text(page,"irsReadout"),"3/3 NAV");
+    assert.ok(waited.some(words=>/^APU 啟動中.*校準 \d:\d\d$/.test(words)),"the APU was started during the alignment: "+waited);
+    assert.ok(!waited.some(words=>/慣性/.test(words)),"nothing waits for the alignment: "+waited);
+    const [,minutes,seconds]=(await text(page,"irsReadout")).match(/^校準 (\d):(\d\d)$/)||[];
+    if(minutes)await skip(page,Number(minutes)*60+Number(seconds));assert.equal(await text(page,"irsReadout"),"3/3 NAV");
     await until(page,async()=>await stateOf(page,"FlapsLever")==="1","flaps in position",60);
     // Doors stay shut while engines run.
     await part(page,"ground","doors");await page.locator('[data-door="cargoFwd"]').click();assert.match(await told(page),/引擎運轉中/);
@@ -92,7 +94,7 @@ const parts={
     await skip(page,20);const flaps=()=>stateOf(page,"FlapsLever");
     assert.equal(await flaps(),"1（未到位）");
     // The APU is switched off in the middle of a start.
-    await set(page,"apu","APUMasterBtn");await set(page,"apu","APUStartBtn");await skip(page,10);await set(page,"apu","APUBleedBtn");await skip(page,3);
+    await set(page,"apu","APUMasterBtn");await set(page,"apu","APUStartBtn");await skip(page,67);await set(page,"apu","APUBleedBtn");await skip(page,3);
     await set(page,"eng","Rcutoff");await skip(page,15);assert.match(await text(page,"enginesReadout"),/^N2 /);
     await set(page,"apu","APUMasterBtn");await skip(page,10);await system(page,"eng");
     assert.equal(await stateOf(page,"Rcutoff"),"啟動失敗");

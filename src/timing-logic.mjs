@@ -134,6 +134,12 @@ export function alignSeconds(latitude) {
 /** True for a value that must be shown as illustrative. */
 export const illustrative = key => TIMES[key].certainty.startsWith("低") || TIMES[key].certainty === "示意";
 
+/** 251.2 → "4:12" */
+export function countdown(seconds) {
+  const left = Math.ceil(seconds - TIME_SLACK);
+  return Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+}
+
 /** Slack for sums of many small time steps, in seconds. */
 export const TIME_SLACK = 1e-6;
 /** A time step the rules can use: finite and not negative. */

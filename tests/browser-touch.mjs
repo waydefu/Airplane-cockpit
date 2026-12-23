@@ -219,7 +219,7 @@ const parts={
     // A control on another leaf, and one of the ground crew. While waiting, the strip says for what and how far that is.
     for(let i=0;i<2;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
     await waitWords(page,/APU 啟動中/);assert.equal(await visible(page,"#coachGo"),false);
-    assert.equal(await visible(page,"#coachBar"),true);assert.match(await text(page,"coachWhy"),/接著：APU BLEED/);await skip(page,9);
+    assert.equal(await visible(page,"#coachBar"),true);assert.match(await text(page,"coachWhy"),/接著：APU BLEED/);await skip(page,67);
     for(let i=0;i<7;i++){await go(page);await page.locator(".is-next").tap();}
     await sheet(page,"scene");await waitWords(page,/請地勤確認/);await go(page);
     assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(200);assert.equal(await free(page,".is-next"),true,"the row of the crew is in view");
