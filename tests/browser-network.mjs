@@ -42,9 +42,10 @@ export function networkParts(browser){
   }
   /** Counts from now on what reaches the page: `asked` for addresses that match, `others` for what came between the first and the last of those. */
   function countArrivals(page,pattern){
-    const urls=new Map(),sums={asked:0,others:0};let since=0;
+    const urls=new Map(),sums={asked:0,others:0,assets:0};let since=0; // assets: everything the server log counts as one
     page.client.on("Network.requestWillBeSent",e=>{if(e.request.url.startsWith("http"))urls.set(e.requestId,e.request.url);}); // not blob:
     page.client.on("Network.dataReceived",e=>{
+      if(ASSET.test(urls.get(e.requestId)))sums.assets+=e.dataLength;
       if(pattern.test(urls.get(e.requestId))){sums.asked+=e.dataLength;sums.others+=since;since=0;}else if(sums.asked&&urls.has(e.requestId))since+=e.dataLength;
     });
     return sums;
@@ -218,14 +219,20 @@ export function networkParts(browser){
     // The first outside view goes ahead of the scenery and is kept for the next visit.
     "network:outside":()=>visit({},async(page,server)=>{
       // The line is nearly closed while the cockpit is put together: most of the scenery is then still to come on any computer.
-      await limit(page,1.5e6);await enter(page,server);await page.waitForFunction(()=>/組裝/.test(document.querySelector("#loadMessage").textContent),null,{timeout:90000,polling:50});
+      await limit(page,1.5e6);const arrived=countArrivals(page,/(aircraft|ground)\.glb/);await enter(page,server);await page.waitForFunction(()=>/組裝/.test(document.querySelector("#loadMessage").textContent),null,{timeout:90000,polling:50});
       await limit(page,50e3);await reach(page,"ready");
       assert.ok(!server.log.some(e=>ONLY_OUTSIDE.test(e.path)),"not before it is asked for");
-      await limit(page,500e3);const arrived=countArrivals(page,/(aircraft|ground)\.glb/);await page.locator("#placeButton").tap();const began=Date.now();
+      await limit(page,500e3);
+      // What was sent before the tap still arrives after it, however fast the computer is; that is no question of order.
+      const underWay=loaded(server)-arrived.assets;
+      await page.locator("#placeButton").tap();const began=Date.now();
       await page.waitForFunction(()=>/機外的飛機.*下載中/.test(document.querySelector("#netText").textContent)&&/／[34]\.\d MB/.test(document.querySelector("#netNumbers").textContent),null,{timeout:30000,polling:50});
+      const queued=server.log.length; // the status names it: from here on it stands in the line
       await outsideShown(page);const {asked,others}=arrived;
-      console.log("outside view after",((Date.now()-began)/1000).toFixed(1),"s,",(asked/1e6).toFixed(1),"MB, other downloads meanwhile",(others/1e6).toFixed(1),"MB");assert.ok(asked>4.1e6);
-      assert.ok(others<asked/2,"what is asked for goes first: "+others);
+      console.log("outside view after",((Date.now()-began)/1000).toFixed(1),"s,",(asked/1e6).toFixed(1),"MB, other downloads meanwhile",(others/1e6).toFixed(1),"MB, under way before",(underWay/1e6).toFixed(1),"MB");assert.ok(asked>4.1e6);
+      const isAsked=e=>/(aircraft|ground)\.glb/.test(e.path),later=server.log.slice(queued,server.log.findLastIndex(isAsked)+1);
+      assert.deepEqual(later.filter(e=>ASSET.test(e.path)&&!isAsked(e)).map(e=>e.path),[],"nothing else is requested before all that is asked for");
+      assert.ok(others-underWay<asked/2,"what is asked for goes first: "+others+", under way before "+underWay);
       // The apron can wait for what every view shows. The status says that there is more to come.
       assert.match(await text(page,"netText"),/清晰圖片下載中$/);await limit(page,1.5e6);await settled(page);
       const first=re=>server.log.findIndex(e=>re.test(e.path));for(const name of [/pano-color/,/airport\.bin/,/ground-color/])assert.ok(first(name)>=0&&first(name)<first(/apron\.ktx2/),name+" before the apron");

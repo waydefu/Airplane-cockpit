@@ -137,6 +137,7 @@ const parts={
 
     // A drawing budget: all windows together and both tablets are one draw each.
     await view(page,"captain");await page.waitForTimeout(900);await sheet(page,"settings");await page.waitForTimeout(1200);
+    await page.waitForFunction(()=>/\d/.test(document.querySelector("#diagnostics").textContent),null,{timeout:30000}); // a busy computer writes them later
     const [draws]=(await text(page,"diagnostics")).match(/\d+/g).map(Number);console.log(" ",layout,"captain's seat",draws,"draws");
     assert.ok(draws>10&&draws<=MAX_DRAWS[layout],"draws "+draws);
     await page.close();
