@@ -2,7 +2,7 @@
 // Drawing tools shared by all display pages: colours, stroke lettering, lines, boxes, gauges and valves.
 // Pages are laid out on a 512 x 512 grid. No three.js, no DOM: testable in node.
 export const COLORS=Object.freeze({bg:"#05080b",off:"#030405",white:"#f2f4f5",green:"#25e645",cyan:"#22d3f5",amber:"#ff9a1f",
-red:"#ff2f2f",yellow:"#ffee2e",grey:"#4a545e",dim:"#7d8a94",sky:"#1b7fd0",ground:"#80461c",dark:"#141a1f"});
+red:"#ff2f2f",yellow:"#ffee2e",grey:"#4a545e",dim:"#7d8a94",magenta:"#ff6bea",sky:"#1b7fd0",ground:"#80461c",dark:"#141a1f"});
 // ---- Stroke lettering: original single-line glyphs on a 4 x 6 grid ("xy" pairs), so the displays
 // look the same on every device and stay sharp at any canvas size.
 const GLYPHS={

@@ -8,7 +8,7 @@
 
 export const TABLET = Object.freeze([1024, 768]);
 // Tabs, heading and rows are nearly equal in height, so that a finger finds the smallest of them as easily as the others.
-const BAR = 110, HEAD = 108, ROW = 110, TAB = 216, SIDE = 26, ARROW = 180;
+const BAR = 110, HEAD = 108, ROW = 110, TAB = 186, SIDE = 26, ARROW = 180;
 export const ROWS = 5;
 /** Size of the note's letters; it has to fit between the arrows. */
 export const NOTE = 32, NOTE_ROOM = TABLET[0] - 2 * ARROW;

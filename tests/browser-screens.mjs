@@ -28,7 +28,7 @@ const [LEFT,RIGHT]=TABLETS.map(t=>t.corners),SENTENCES=["把 1 號慣性系統�
 async function expectClear(page,id,corners){
   const places=[];
   for(let row=0;row<5;row++)for(const x of [50,280,512,740,985])places.push([x,218+row*110+55]);
-  for(const x of [108,324,540,950])places.push([x,55]);places.push([70,164],[512,164],[954,164]);
+  for(const x of [93,279,465,651,950])places.push([x,55]);places.push([70,164],[512,164],[954,164]);
   const points=[];for(const [x,y] of places)points.push(await deckPoint(page,id,on(corners,x/TABLET[0],y/TABLET[1])));
   const covered=await page.evaluate(({points,sentences})=>{
     const coach=document.querySelector("#coach"),words=document.querySelector("#coachText"),before=words.textContent,found=[];
@@ -101,7 +101,7 @@ const parts={
     assert.match(await tap("tablet",at(left,512,400)),/平板已開啟/);
     assert.match(await tap("tablet",at(left,320,58)),/地勤/);
     await expectClear(page,"tablet",left);
-    assert.match(await tap("tabletRight",at(right,530,58)),/關於/);await expectClear(page,"tabletRight",right);
+    assert.match(await tap("tabletRight",at(right,650,58)),/關於/);await expectClear(page,"tabletRight",right);
     assert.match(await tap("tabletRight",at(right,100,58)),/檢查單/);
     assert.match(await tap("tabletRight",at(right,960,166)),/啟動引擎之前/);
     // Two quick taps are two pages on, not "back to the first picture"; beside its keys the tablet stays as it is.
@@ -149,7 +149,7 @@ const parts={
     assert.match(await tap("power",glass("battery2")),/28\.0 V/);
     assert.match(await tap("tablet",at(LEFT,512,400)),/平板已開啟/);
     assert.match(await tap("tablet",at(LEFT,320,58)),/平板：地勤/);
-    assert.match(await tap("tablet",at(LEFT,530,58)),/平板：關於/);
+    assert.match(await tap("tablet",at(LEFT,650,58)),/平板：關於/);
     assert.match(await tap("tablet",at(LEFT,100,58)),/平板：檢查單/);
     assert.match(await tap("tablet",at(LEFT,320,58)),/平板：地勤/);
     assert.match(await tap("tablet",at(LEFT,950,58)),/平板已關閉/);
