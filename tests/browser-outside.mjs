@@ -31,7 +31,9 @@ const countDraws=page=>page.addInitScript(()=>{
 /** With reduced motion and nothing going on, not a single picture may be drawn. */
 async function expectStill(page,where){
   await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(4000);
-  const before=await page.evaluate(()=>drawCalls);await page.waitForTimeout(2000);
+  // The finer ground of the last view may still be on its way, on a slow machine for longer than that.
+  let before=-1;for(let i=0;i<30;i++){const now=await page.evaluate(()=>drawCalls);if(now===before)break;before=now;await page.waitForTimeout(1000);}
+  await page.waitForTimeout(2000);
   assert.equal(await page.evaluate(()=>drawCalls)-before,0,"draws while nothing moves, "+where);
   await page.emulateMedia({reducedMotion:"no-preference"});
 }

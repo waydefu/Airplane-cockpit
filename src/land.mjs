@@ -193,12 +193,12 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
       if(!detailOn){let detail;try{detail=await mine.detail();}catch(error){if(!current())return;throw error;}if(!current())return;makeDetail(detail);}
       mustLook=true;
     },
-    /** True when a new picture is needed. One tile a frame at 60 frames a second goes to the graphics card, more when frames are slow. */
+    /** True when a new picture is needed. One tile a frame at 60 frames a second goes to the graphics card, more when frames are slow: a slow device must not take minutes. */
     update(dt,camera){
       if(!store||!detailOn||gl.isContextLost())return false;
       const here=aim(camera);speed(here,dt);sinceLook+=dt;let changed=false;
       if(fade<1){fade=Math.min(1,fade+dt/FADE_S);uniforms.uFadeNow.value=fade;changed=true;if(fade===1){leaving=[];coming=[];mustList=mustLook=true;}} // now the old ones may go
-      for(let n=Math.min(6,Math.max(1,Math.round(dt*60)));n>0;n--){
+      for(let n=Math.min(12,Math.max(1,Math.round(dt*60)));n>0;n--){
         const next=wanted.find(key=>!gpu.has(key)&&store.tile(key));if(!next||!free.length)break;
         upload(store.tile(next));store.release(next);mustLook=true;
       }

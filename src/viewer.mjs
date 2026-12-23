@@ -231,12 +231,12 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     raf=requestAnimationFrame(loop);
     if(document.hidden||contextLost||!ready||!limiter.accept(now))return;
     const began=performance.now();
-    const dt=previousFrame?Math.min(.1,(now-previousFrame)/1000):0;previousFrame=now;
+    const passed=previousFrame?Math.min(1,(now-previousFrame)/1000):0,dt=Math.min(.1,passed);previousFrame=now; // what moves takes short steps; what is loading keeps to the clock
     if(sizeChanged)applySize();
     if(benchmark){dirty=true;if(!benchmark.move(now))benchmark.finish();}else cameras.update(now,dt); // the test never pauses
     if(stage.active&&stage.hold(cameras.target))dirty=true;
     lookOut();
-    if(call(environment,"update",dt,outsideCamera,outlook)){dirty=true;applyInteriorLight();}
+    if(call(environment,"update",passed,outsideCamera,outlook)){dirty=true;applyInteriorLight();}
     if(stage.active){if(stage.update(dt,outlook))dirty=true;}
     else{
       if(now-lastDisplays>=REPORT_MS){lastDisplays=now;paintDisplays();} // some pages change with time

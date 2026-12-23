@@ -351,7 +351,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     /** The road at the nose of our stand: hold(true) keeps vehicles off it, clear tells when the last one has left. */
     traffic,
     /**
-     * Call for every frame, drawn or not. outlook: see outlook-logic.mjs. True if something that can be seen looks
+     * Call for every frame, drawn or not, with the time that has really passed. outlook: see outlook-logic.mjs. True if something that can be seen looks
      * different from the last picture, which drawn() tells about.
      */
     update(dt,camera,outlook=null){
@@ -359,7 +359,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       if(land&&camera){
         const {x,y,z}=camera.position,show=1-smooth(CITY_FROM,CITY_TO,Math.hypot(x,y,z));if(show!==cityShow.value){cityShow.value=show;showCity();}
         const low=y-GROUND<PAVED_TO||!land.ready;if(low!==paved.shown){paved.shown=low;ground.show(low);}
-        const before=land.ready;if(land.update(step,camera))stirred=true;
+        const before=land.ready;if(land.update(dt||0,camera))stirred=true;
         if(land.ready&&!before)landChanged(); // a file may have failed before the first ground was there
         if(land.ready&&horizonPictures)dropPictures();
         if(landState==="loading"&&land.settled&&!land.status.problem)landArrived();
