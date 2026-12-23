@@ -367,6 +367,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       }
       if(camera)aim(camera,drove,outlook);
       extra.uPix.value=Math.max(.7,renderer.domElement.height/900)*clamp(60/(camera?.fov||60),.75,1.6);
+      // The shader keeps the pictures of the horizon around the eye; their place has to follow, or three.js looks for it at the stand and leaves them out.
+      if(ship)for(const o of [...horizonPictures||[],...cityPicture||[]]){o.matrix.makeTranslation(camera.position.x,camera.position.y-GROUND-EYE,camera.position.z);o.matrixWorldNeedsUpdate=true;}
       if(ship){pavement.update(camera.position.y-GROUND,renderer.domElement.width,renderer.domElement.height,extra.uOn.value);if(splash)splash.visible=extra.uRain.value>.02&&camera.position.y-GROUND<30;}
       present.time=extra.uTime.value;present.on=extra.uOn.value;present.drift=sky.drift;
       // Rain animates every frame; otherwise the parked scene needs at most 30 updates a second, and often none.
