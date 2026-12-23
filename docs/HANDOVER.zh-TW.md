@@ -90,7 +90,7 @@
     bash scripts/verify-assets.sh
     node tests/browser-smoke.mjs      # 其他瀏覽器測試列在 ARCHITECTURE 的「測試」
 
-## 進行中（2026-12-24 02:30，台灣時間）
+## 進行中（2026-12-24 03:30，台灣時間）
 
 現在上線的是 PR #64 為止的內容。順序 3 起都**做好了但還沒上線**，照順序一個一個接，前一個上線後再接下一個。每項的測試結果在 [WORKLOG](WORKLOG.zh-TW.md)。
 

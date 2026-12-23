@@ -31,7 +31,7 @@ const startAt=async(page,index)=>{
     const S=await import("./src/sim.mjs"),{nextStep}=await import("./src/guide.mjs"),s=S.initialState();
     for(let i=0,step;i<900&&(step=nextStep(s))&&(step.index<n||step.waiting);i++)
       if(step.waiting)S.advance(s,1);else if(step.service)S.requestService(s,step.service);else if(step.position!==undefined)S.selectPosition(s,step.id,step.position);else S.operate(s,step.id,1);
-    sessionStorage.setItem("a320-reload-v1",JSON.stringify((await import("./src/state-save-logic.mjs")).packSave({state:s,guideDone:false,endSeen:false,seat:"captain",outside:null},Date.now())));location.reload();
+    sessionStorage.setItem("a320-reload-v1",JSON.stringify((await import("./src/state-save-logic.mjs")).packSave({state:s,guideDone:false,endSeen:false,seat:"captain",outside:null},Date.now())));setTimeout(()=>location.reload()); // after the answer to this call: with the page the answer would be lost
   },index);
   await page.waitForFunction(n=>document.querySelector("#coachCount")?.textContent.startsWith(n+1+"/"),index);
 };
