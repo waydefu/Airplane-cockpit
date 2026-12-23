@@ -3,7 +3,7 @@
 // the large ones. On a fast connection the file simply comes as a whole.
 import {openFile,DownloadError,PRIORITY} from "./download.mjs";
 import {soon,smallPicture} from "./small-pictures.mjs";
-import {SMALL_LEVEL,glbJsonEnd,glbLayout,composeGlb} from "./ktx2-logic.mjs";
+import {SMALL_LEVEL,glbJsonEnd,glbLayout,unpackGlb} from "./ktx2-logic.mjs";
 const HEAD=256*1024; // holds the JSON part, and tells how fast the connection is
 const LABELS_FIRST=["fd_glare","fd_buttons","fd_main","fd_other"]; // lettering is what blurs most visibly
 
@@ -54,14 +54,14 @@ async function fetchUsable(file,open,progress){
   let all=await early();if(all)return all;
   await file.need(0,glbJsonEnd(file.data),open);
   const layout=glbLayout(file.data);
-  if(!layout)return whole(true);
+  if(!layout?.packed)return whole(true);
   const ranges=[[0,layout.geometryEnd],...layout.images.map(i=>[i.from,i.from+Math.min(i.length,SMALL_LEVEL)])];
   progress.start("model",{total:()=>ranges.reduce((sum,[a,b])=>sum+b-a,0),received:()=>ranges.reduce((sum,r)=>sum+file.received(...r),0)});
   const [,...pictures]=await Promise.all([file.need(0,layout.geometryEnd,open),
     ...layout.images.map((image,i)=>smallPicture(file,image.from,image.length,open,end=>{ranges[i+1][1]=image.from+end;}))]);
   all=await early();if(all)return all; // the connection turned out to be fast enough, or the store had it all
   progress.done("model");const copy=file.copy;
-  const buffer=composeGlb(file.data,layout,pictures.map(p=>p.bytes)).buffer;
+  const {buffer}=await unpackGlb(file.data,pictures.map(p=>p.bytes),layout);
   const rank=name=>{const at=LABELS_FIRST.findIndex(p=>name.startsWith(p));return at<0?LABELS_FIRST.length:at;};
   const late=layout.images.filter((_,i)=>!pictures[i].complete).sort((a,b)=>rank(a.name)-rank(b.name));
   const need=late.map(i=>[ranges[i.index+1][1],i.until]),total=need.reduce((sum,[a,b])=>sum+b-a,0);

@@ -19,6 +19,7 @@ import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {ROOM_SIZE,ROOM_LEVELS,ROOM_BYTES,roomRoughness} from "../src/materials-logic.mjs";
+import {unpackGlb} from "../src/ktx2-logic.mjs";
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url))),ASSETS=path.join(ROOT,"public/assets/a320");
 const args=process.argv.slice(2),option=(name,value)=>args.includes(name)?args[args.indexOf(name)+1]:value;
@@ -32,9 +33,9 @@ await MeshoptDecoder.ready;
 const EYE=[.12,.52,0];
 
 // ---------------------------------------------------------------- model
-function openGlb(file){
-  const data=fs.readFileSync(file),n=data.readUInt32LE(12);
-  return {json:JSON.parse(data.subarray(20,20+n)),bin:data.subarray(28+n),hash:createHash("sha256").update(data).digest("hex")};
+async function openGlb(file){
+  const bytes=fs.readFileSync(file),plain=await unpackGlb(bytes),data=Buffer.from(plain.buffer,plain.byteOffset,plain.byteLength),n=data.readUInt32LE(12);
+  return {json:JSON.parse(data.subarray(20,20+n)),bin:data.subarray(28+n),hash:createHash("sha256").update(bytes).digest("hex")};
 }
 const COMPONENT={5120:["getInt8",1,127],5121:["getUint8",1,255],5122:["getInt16",2,32767],5123:["getUint16",2,65535],5125:["getUint32",4,1],5126:["getFloat32",4,1]};
 function reader({json,bin}){
@@ -56,7 +57,7 @@ function reader({json,bin}){
     return out;
   };
 }
-const model=openGlb(path.join(ASSETS,"cockpit.opt.glb")),source=openGlb(path.join(ASSETS,"cockpit.glb"));
+const model=await openGlb(path.join(ASSETS,"cockpit.opt.glb")),source=await openGlb(path.join(ASSETS,"cockpit.glb"));
 const pictures=new Map();
 async function picture(name){
   if(!pictures.has(name)){

@@ -4,6 +4,7 @@
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
 import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
+import {unpackGlb} from "./ktx2-logic.mjs";
 // The transcoder comes from the same pinned three.js version as everything else in the import map.
 const TRANSCODER=import.meta.resolve("three/addons/libs/basis/");
 const SILENT_S=30; // a decoder that has not finished any picture for this long never will
@@ -38,9 +39,9 @@ export function createTextures({renderer,workers}){
     parse,upload,
     /** Resolves when the decoder has arrived. Rejects if it cannot be had. */
     ready:()=>loader.init(),
-    /** Reads a complete GLB file: {gltf, missing}. missing: null, or an error, since the loader leaves out pictures it cannot decode. */
+    /** Reads a complete GLB file, packed by scripts/glb.mjs or not: {gltf, missing}. missing: null, or an error, since the loader leaves out pictures it cannot decode. */
     async model(buffer,folder=""){
-      const gltf=await new GLTFLoader().setKTX2Loader(loader).setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer,folder);
+      const gltf=await new GLTFLoader().setKTX2Loader(loader).setMeshoptDecoder(MeshoptDecoder).parseAsync((await unpackGlb(new Uint8Array(buffer))).buffer,folder);
       const lost=(await gltf.parser.getDependencies("texture")).filter(t=>!t).length;
       return {gltf,missing:lost?new Error(lost+" 張圖片無法解碼"):null};
     },

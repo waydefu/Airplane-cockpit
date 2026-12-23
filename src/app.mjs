@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Start-up and wiring. Interface parts live in ui.mjs, rendering in viewer.mjs, aircraft state in sim.mjs.
-import {initialState,operate,selectPosition,adjustFcu,advance,needsTick,readouts,hasAc,requestService,operateDoor} from "./sim.mjs";
+import {initialState,operate,selectPosition,adjustFcu,advance,needsTick,readouts,hasAc,requestService,operateDoor,operateTablet} from "./sim.mjs";
 import {controlById,ENCODER_BY_TARGET} from "./controls.mjs";
 import {buildControlPanel,refreshControlPanel} from "./control-panel.mjs";
 import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
@@ -79,12 +79,23 @@ function adjust(target,delta){
   toast("FCU："+change(()=>adjustFcu(state,target,delta)));
 }
 const inform=run=>toast(change(run));
+/** Shows where something is done: a control in its view and panel, the ground panel, or just a view. */
+function guideTo({id,view,service}){
+  if(service)sheet.open("ground");
+  else{void setView(view||controlById(id).views[0]);if(id){sheet.open("systems");sheet.selectTab(controlById(id).group);}}
+  refresh();
+}
+/** A tablet in the cockpit was touched, see viewer-screens.mjs. */
+function useTablet({touch,go,title}){if(go){guideTo(go);toast("平板："+title);}else inform(()=>operateTablet(state,touch));}
+/** In a view that is there for reading, the interface makes room: styles.css .is-reading. */
+function makeRoom(){qs("simulator").classList.toggle("is-reading",place==="inside"&&!!views[seat].across);}
 /** Goes to a view of either place. The first outside view has to load its model; until then the present view stays. */
 async function setView(id){
   const outside=id in outsideViews;
   showPart(null);
   if(outside&&(!viewer||busy)){toast("3D 駕駛艙載入後才能看機外");return;}
   const turn=++asked;wish=outside?id:null;if(!outside)seat=id;
+  makeRoom();
   markChoice("view",id);
   try{await viewer?.setView(id);}
   catch(error){ // the small status tells what is missing and offers to try again
@@ -97,7 +108,7 @@ async function setView(id){
 function placeChanged(next,view){
   if(view){outsideView=view;markChoice("view",view);}
   if(next===place)return;
-  place=next;audio?.setPlace(next);showViewsOf(next);showPart(null);
+  place=next;makeRoom();audio?.setPlace(next);showViewsOf(next);showPart(null);
   setText(qs("placeButton"),next==="outside"?"回座艙":"看機外");
 }
 function setTime(hours,{save=true}={}){
@@ -194,7 +205,7 @@ async function openCockpit(){
   const {createViewer}=await importCode("cockpit",{fresh:freshCode,onProgress:(received,total)=>progress.start("code",{total,received})});
   progress.done("code");
   viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside,getView:()=>seat,settings,
-    onFrame:showStats,onPlace:placeChanged,onPart:showPart,askView:id=>void setView(id),onRestored:goOn});
+    onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,askView:id=>void setView(id),onRestored:goOn});
   viewer.setInsets?.(sheet.insets());viewer.setHaptics?.(settings.haptic);
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
@@ -244,9 +255,7 @@ qs("resetButton").addEventListener("click",()=>{guideDone=false;change(()=>{stat
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!settings.coach;guideDone=false;saveSettings(settings);refresh();});
 qs("coach").addEventListener("click",()=>{
   const step=nextStep(state);if(!step||step.waiting)return;
-  if(step.service)sheet.open("ground");
-  else{void setView(step.view);sheet.open("systems");sheet.selectTab(controlById(step.id).group);}
-  refresh();
+  guideTo(step);
   document.querySelector(".is-next")?.scrollIntoView({block:"nearest"});
 });
 for(const {kind,id,button} of groundButtons)button.addEventListener("click",()=>inform(()=>kind==="service"?requestService(state,id):operateDoor(state,id)));
@@ -302,7 +311,7 @@ if(kept){
   state={...state,...kept.state};seat=kept.seat;wish=kept.outside;settings.time=kept.time;settings.weather=kept.weather;
   freshCode=true;
 }
-setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);
+setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);makeRoom();
 if(kept)start();
 else{qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});}
 refresh();

@@ -36,6 +36,7 @@ test("a pump that is switched off gives no pressure",()=>{
   assert.equal(withApuBleed().hydraulics.psi.blue,0,"blue pump waits for an engine");
 });
 test("the simulator keeps running while only a hydraulic pressure still changes",()=>{
-  const s=onGroundPower();run(s,5);press(s,"YellowElecPump");advance(s,.25);assert.ok(needsTick(s));
+  const s=onGroundPower();run(s,95); // the standby instrument needs 90 seconds and is not the subject here
+  assert.equal(needsTick(s),false);press(s,"YellowElecPump");advance(s,.25);assert.ok(needsTick(s));
   run(s,20);assert.equal(needsTick(s),false);press(s,"YellowElecPump");advance(s,.25);assert.ok(needsTick(s));
 });

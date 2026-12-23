@@ -5,6 +5,7 @@ import {isOutside} from "./views-outside.mjs";
 import {createViewerCamera} from "./viewer-camera.mjs";
 import {displayKind,getName,createPicker,createTapDetector,PICK_RADIUS} from "./interaction.mjs";
 import {createDisplaySet} from "./displays.mjs";
+import {createScreens} from "./viewer-screens.mjs";
 import {createEnvironment} from "./environment.mjs";
 import {createFeedback} from "./feedback.mjs";
 import {createTextures} from "./textures.mjs";
@@ -21,11 +22,12 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
  * getView(): the inside view to start with. onPlace("inside" | "outside", view) reports a cut between the two, and every
  * outside view that has been reached. progress: see progress-logic.mjs; every download reports there, and a part that
  * failed says why and how to try again. importOutside(): fetches and imports outside.mjs, see code.mjs. onPart(part |
- * null): an outside part was tapped, {name, text, door?}. askView(id): the user wants that outside view once more, after a
- * failure. onRestored(): the graphics context is back, and the view is inside. settings (all optional): {tier, time, weather, haptic,
- * lookGrab, lighting:{panel,flood}, transitions:false}
+ * null): an outside part was tapped, {name, text, door?}. onScreen(what): a tablet was touched, see viewer-screens.mjs.
+ * askView(id): the user wants that outside view once more, after a failure. onRestored(): the graphics context is back,
+ * and the view is inside. settings (all optional): {tier, time, weather, haptic, lookGrab, lighting:{panel,flood},
+ * transitions:false}
  */
-export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,askView,onRestored,settings={}}){
+export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,onScreen,askView,onRestored,settings={}}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   const gl=renderer.getContext();
   renderer.autoClear=false;renderer.info.autoReset=false;
@@ -47,7 +49,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   let model=null,glass=false,ready=false,disposed=false,raf=0,contextLost=false,dirty=true,sizeChanged=true;
   let environment=null,feedback=null,surfaces=null,picker=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
   let time=settings.time,weather=settings.weather,haptics=settings.haptic,lighting=settings.lighting;
-  let displays=null,viewTurn=0;
+  let displays=null,screens=null,viewTurn=0;
   const abort=new AbortController(),resources=new Set();
   const invalidate=()=>{dirty=true;};
 
@@ -101,7 +103,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const value=TIERS[next]?next:automaticTier;
     if(value===tier)return;
     tier=value;governor=createGovernor({tier});scale=governor.scale;sizeChanged=true;
-    call(environment,"setTier",tier);call(surfaces,"setTier",tier);stage.setTier(tier);
+    call(environment,"setTier",tier);call(surfaces,"setTier",tier);stage.setTier(tier);screens?.setTier(tier);
     if(model)tuneTextures();
   }
 
@@ -120,7 +122,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       const hit=picker.end();
       if(!hit)return;
       if(hit.control)act(hit.control,shiftKey?-1:1); // act() reports back through press() and updateDisplays()
-      else notify(hit.name+" · 此部件僅供檢視（尚未接入控制功能）");
+      else touchPart(hit.name,x,y);
     }
   });
 
@@ -247,10 +249,19 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     if(!info)return state;
     const minutes=Number.isFinite(time)?Math.floor(time*60)%1440:null;
     const two=v=>String(v).padStart(2,"0");
-    return {...state,scene:{...info,timeText:minutes===null?null:two(Math.floor(minutes/60))+":"+two(minutes%60)}};
+    const clock=m=>minutes===null?null:two(Math.floor(m/60)%24)+":"+two(m%60);
+    return {...state,scene:{...info,timeText:clock(minutes+960),localText:clock(minutes)}}; // timeText: UTC, 8 hours behind Taipei
   }
   function paintDisplays(){
-    if(displays)try{if(displays.update(displayState()))dirty=true;}catch(error){complain("displays",error);}
+    if(!displays)return;
+    const state=displayState();
+    try{if(displays.update(state))dirty=true;}catch(error){complain("displays",error);}
+    if(call(screens,"update",state))dirty=true;
+  }
+  /** A tap on something that is no control, at x, y in CSS pixels: a small window tells its reading, a tablet is operated. */
+  function touchPart(name,x,y){
+    const touched=screens?.tap(camera,x/width*2-1,1-y/height*2,name,displayState());
+    if(touched&&!touched.say)onScreen?.(touched);else notify(touched?.say||name+" · 此部件僅供檢視（尚未接入控制功能）");
   }
   /** Call after every change of the state. Asks for a new picture only if something visible changed. */
   function updateDisplays(){
@@ -342,6 +353,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       const name=getName(o),kind=displayKind[name];
       if(kind){resources.add(o.material);o.material=displays.screen(kind,/2\.screen$|_R\./.test(name)?"fo":"capt");}
     });
+    screens=createScreens({tier,anisotropy:TIERS[tier].anisotropy,onBroken:(what,error)=>complain("screen "+what,error)});
+    model.add(...screens.meshes);
     model.updateMatrixWorld(true);
     picker=createPicker({THREE,renderer,model,meta,getState});
     await surfacesLoading;if(disposed)return;
@@ -406,7 +419,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     canvas.removeEventListener("webglcontextrestored",restored);
     cameras.dispose();taps.dispose();textures?.dispose();picker?.dispose();
     reducedMotion.removeEventListener("change",motionChanged);stage.dispose();
-    call(feedback,"dispose");call(surfaces,"dispose");displays?.dispose();call(environment,"dispose");
+    call(feedback,"dispose");call(surfaces,"dispose");displays?.dispose();screens?.dispose();call(environment,"dispose");
     scene.traverse(o=>{
       if(o.geometry)resources.add(o.geometry);
       for(const m of [].concat(o.material||[]))resources.add(m);

@@ -12,10 +12,11 @@ import {DOOR_IDS} from "../src/doors-logic.mjs";
 import {exteriorLighting} from "../src/exterior-lights-logic.mjs";
 import {SPOILERS} from "../src/flight-controls-logic.mjs";
 import {initialState} from "../src/sim.mjs";
+import {unpackGlb} from "../src/ktx2-logic.mjs";
 
 const file=name=>fs.readFileSync(new URL("../public/assets/"+name,import.meta.url)),sha=b=>createHash("sha256").update(b).digest("hex");
 const meta=JSON.parse(file("aircraft/aircraft.json")),glb=file("aircraft/aircraft.glb");
-const gltf=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString("utf8"));
+const plain=Buffer.from((await unpackGlb(new Uint8Array(glb))).buffer),gltf=JSON.parse(plain.subarray(20,20+plain.readUInt32LE(12)).toString("utf8"));
 const node=id=>gltf.nodes.find(n=>n.name===id);
 const state=change=>{const s=initialState();change?.(s);return s;};
 const part=id=>AIRCRAFT_PARTS.find(p=>p.id===id);
@@ -40,7 +41,7 @@ test("every movable part is in the model, with the hinge of the table",()=>{
 });
 test("the model stays within its budget",()=>{
   const {triangles,textureBytes,geometryBytes}=meta.stats;
-  assert.ok(glb.length<=5.5e6,"download "+glb.length);
+  assert.ok(glb.length<=4e6,"download "+glb.length);
   assert.ok(triangles<=2e5);assert.ok(textureBytes+geometryBytes<=28e6,"GPU "+(textureBytes+geometryBytes));
   // One draw per material, plus lamp glare and pools of light.
   assert.ok(gltf.materials.length+2<=55);
