@@ -449,7 +449,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
     /** The control selected for turning, or null; see onGrip. */
-    select:pointer.select,keepClear:pointer.keepClear,
+    select:pointer.select,keepClear:pointer.keepClear,bringIn:pointer.bringIn,
     /** From a close view back to where the user was. */
     goBack(){pointer.leave();cameras.back();},
     setHaptics(on){haptics=on;call(feedback,"setHaptics",on);},

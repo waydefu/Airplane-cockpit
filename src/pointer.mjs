@@ -125,7 +125,12 @@ export function createPointer({canvas,cameras,isUsable,isOutside,tapOutside,getS
     select,
     /** Another view: forgets the fingers and puts everything away. */
     leave(){reset();select(null);tools?.markers.clear();},
-    /** Turns the head if the selected control lies behind a part of the interface; `cover` is its place on the page. */
+    /** Turns the head if a control is not in the picture. */
+    bringIn(id){
+      const to=tools?.places.clear(id,getState(),null,cameras.goal,size());
+      if(to)cameras.turnTo(to);
+    },
+    /** The same for the selected control, which must not lie behind a part of the interface either; `cover` is its place on the page. */
     keepClear(cover){
       if(!selected||!cover)return;
       const {left,top}=canvas.getBoundingClientRect(),state=getState();

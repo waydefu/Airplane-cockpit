@@ -67,7 +67,7 @@
 | `viewer-camera.mjs`、`viewer-light.mjs`、`viewer-surfaces.mjs`、`viewer-outside.mjs` | 機內與機外鏡頭、換視角的過程；座艙燈光；座艙材質的載入；機外視角的載入與切換 |
 | `look-logic.mjs`、`look.mjs` | 座艙內轉頭與縮放的計算；轉頭、縮放與滑行 |
 | `pointer.mjs`、`gesture-logic.mjs` | 3D 畫面上唯一的手指與滑鼠監聽；每根手指的用途（按、滑、看四周、縮放） |
-| `aim-logic.mjs`、`grip-logic.mjs` | 控制器在畫面上的位置、太擠時怎麼拉近；選取後滑動多少算一格 |
+| `aim-logic.mjs`、`grip-logic.mjs` | 控制器在畫面上的位置、太擠時怎麼拉近、不在畫面內或被操作列擋住時怎麼轉頭；選取後滑動多少算一格 |
 | `grip-panel.mjs`、`markers.mjs` | 選取後的操作列、「退回」鍵與名牌；3D 裡的藍圈與可操作標示 |
 | `interaction.mjs` | 判斷點到哪個部件 |
 | `feedback-logic.mjs`、`feedback.mjs` | 控制器角度與燈號的計算；套用到 3D 模型 |
@@ -169,6 +169,8 @@
 瀏覽器在手指離開後還會送出一次 `click`，送給當時在手指下的東西。`pointer.mjs` 取消了畫布上的這一次點擊，否則剛出現的操作列會被同一下按到。
 
 點到不是控制器的部件時，`pointer.mjs` 先問 `on.part(name, x, y)`。由 `viewer.mjs` 的 `touchPart()` 回答：點在平板上回傳 `true`，表示平板自己處理了，連點兩下就算兩次，也不會標示、收起操作列或回正；其他部件回傳要說的話（例如小顯示窗的讀數），沒有就回傳空字串，之後和點空白處一樣。
+
+畫面會為了控制器自己轉頭，只轉不縮放，由 `aim-logic.mjs` 的 `clear()` 計算：選取時與手機轉向後，藍圈和手柄的整段行程要在畫面內，也不被操作列擋住（`keepClear()`）；從引導的「帶我去」或平板的檢查單過去時，目標要在面板旁邊露出來（`bringIn()`）。直拿的手機看不到那麼寬，少了這一步，部件會在畫面外。
 
 時間與距離的常數寫在 `gesture-logic.mjs`、`grip-logic.mjs`、`aim-logic.mjs`、`grip-panel.mjs` 和 `markers.mjs` 開頭。它們是設計判斷，還沒有真機資料，試用後在那裡調整。藍圈與標示平常不繪製，顯示時多一次繪製。
 

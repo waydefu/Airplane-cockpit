@@ -110,6 +110,16 @@ export const gripPoint=(page,view,id,state,selectedIn=state,from=null)=>page.eva
   const clear=ring.x+ring.radius<=bar.left||ring.x-ring.radius>=bar.right||ring.y+ring.radius<=bar.top||ring.y-ring.radius>=bar.bottom;
   return {x:ring.x,y:ring.y,radius:ring.radius,clear,pose:[...now],step:{right:axis.x*axis.pixels,down:axis.y*axis.pixels},hit:document.elementFromPoint(ring.x,ring.y)?.id};
 },{view,id,state,selectedIn,from});
+/** Where a button is after the guide has led to it and the open panel is closed again. Call it while the panel is open. */
+export const ledPoint=(page,view,id,state)=>page.evaluate(async ({view,id,state})=>{
+  const load=name=>import(new URL("./src/"+name,document.baseURI).href);
+  const {createPlaces,project}=await load("aim-logic.mjs"),{writePose,POSE_SIZE}=await load("views.mjs");
+  const places=globalThis.testPlaces??=createPlaces(await (await fetch("./public/assets/a320/cockpit.opt.json")).json());
+  const [dock,panel]=[".dock","#sidePanel"].map(s=>document.querySelector(s).getBoundingClientRect()),side=dock.height>dock.width,size={width:innerWidth,height:innerHeight};
+  const pose=writePose(new Float64Array(POSE_SIZE),view,innerWidth/innerHeight),cover=box=>{if(side)pose[7]=Math.round(innerWidth-box.left)/2;else pose[8]=Math.round(innerHeight-box.top)/2;};
+  cover(panel);const turned=places.clear(id,state,null,pose,size);if(turned)pose.set(turned);
+  cover(dock);const {x,y}=project(pose,places.centre(id,state),size);return {x,y,turned:!!turned};
+},{view,id,state});
 /** Every control that works and can be reached in a view right after it was chosen: {id, x, y, crowded}, on the page. */
 export const reachable=(page,view,state)=>page.evaluate(async ({view,state})=>{
   const load=name=>import(new URL("./src/"+name,document.baseURI).href);

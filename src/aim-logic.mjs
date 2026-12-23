@@ -11,7 +11,7 @@ export const CROWDED_PX = 32;
 const ROOMY_PX = 56;          // the distance after coming closer
 const LEAST_CLOSER = 1.3;     // coming closer by less than this is not worth a tap
 const RING_MARGIN = 12, RING_LEAST = 36; // the ring around the selected control: this much wider than the part, and its least width
-const EDGE = 8;               // a control that was behind the interface ends up this far from it
+const EDGE = 8;               // the ring of a control that was hidden ends up this far from the interface and the edges
 const DEG = Math.PI / 180;
 
 /** Writes the screen position {x, y} of a point and its distance {depth} into `out`; depth <= 0 is behind the eye. */
@@ -107,26 +107,37 @@ export function createPlaces(meta) {
       return {x: to.x - from.x, y: to.y - from.y};
     },
     /**
-     * The pose in which a box {left, top, right, bottom} hides neither the control nor the way it can be moved, or null
-     * if that is so already. The picture then stands still while the control moves.
+     * The pose in which the control and the way it can be moved lie in the picture, and not behind a box {left, top,
+     * right, bottom} (or null: there is none). Returns null if that is so already. The picture then stands still while
+     * the control moves.
      */
     clear(id, state, box, pose, size) {
-      const place = places.get(id), {control, axis, centre} = place, {radius} = this.ring(id, state, pose, size);
-      const stops = [...axis && slides(control) ? endAngles(control).map(angle => turned(centre, axis, angle)) : [], this.centre(id, state)];
-      return stops.reduce((out, point) => clearOf(box, {...project(out || pose, point, size), radius}, point, out || pose, size) || out, null);
+      const place = places.get(id), {control, axis, centre} = place, here = this.centre(id, state), free = freePart(pose, size);
+      const {x, y, depth} = project(pose, here, size), isSeen = depth > 0 && x >= 0 && y >= 0 && x <= free.right && y <= free.bottom;
+      // What is out of sight comes to the middle first. Far aside or behind the eye its size on the screen means nothing.
+      const start = isSeen ? null : aimAt(Float64Array.from(pose), here, free.right / 2, free.bottom / 2, size), {radius} = this.ring(id, state, start || pose, size);
+      const stops = [...axis && slides(control) ? endAngles(control).map(angle => turned(centre, axis, angle)) : [], here];
+      return stops.reduce((out, point) => clearOf(box, {...project(out || pose, point, size), radius}, point, out || pose, size) || out, start);
     }
   };
 }
 
+/** The part of the picture beside the dock or an open panel, which begins at its upper left corner: {right, bottom}. */
+const freePart = (pose, {width, height}) => ({right: width - 2 * pose[7], bottom: height - 2 * pose[8]});
+/** The place nearest to v that keeps the gap from both ends, 0 and `end`; the middle if there is no such place. */
+const within = (v, gap, end) => end < 2 * gap ? end / 2 : Math.min(end - gap, Math.max(gap, v));
+
 /**
- * Turns the pose, without zooming, until the ring is clear of a box {left, top, right, bottom} that covers the picture:
- * upwards or to the left, whichever is shorter. Returns null if it is clear already.
+ * Turns the pose, without zooming, until the ring lies in the free part of the picture and is clear of a box {left, top,
+ * right, bottom} or null: upwards or to the left, whichever is shorter. Returns null if that is so already.
  */
 export function clearOf(box, ring, point, pose, size) {
-  const {x, y, radius} = ring, gap = radius + EDGE;
-  if (x + gap <= box.left + .01 || x - gap >= box.right || y + gap <= box.top + .01 || y - gap >= box.bottom) return null; // .01: rounding
-  const above = Math.max(gap, box.top - gap), aside = Math.max(gap, box.left - gap);
-  // A part wider than the space that is left still gets the larger share of it.
-  const upwards = above + gap > box.top ? false : aside + gap > box.left ? true : y - above <= x - aside;
-  return aimAt(Float64Array.from(pose), point, upwards ? x : aside, upwards ? above : y, size);
+  const gap = ring.radius + EDGE, free = freePart(pose, size);
+  let x = within(ring.x, gap, free.right), y = within(ring.y, gap, free.bottom);
+  if (box && x + gap > box.left + .01 && x - gap < box.right && y + gap > box.top + .01 && y - gap < box.bottom) { // .01: rounding
+    const above = Math.max(gap, box.top - gap), aside = Math.max(gap, box.left - gap);
+    // A part wider than the space that is left still gets the larger share of it.
+    if (above + gap > box.top || aside + gap <= box.left && y - above > x - aside) x = aside; else y = above;
+  }
+  return Math.hypot(x - ring.x, y - ring.y) < .01 ? null : aimAt(Float64Array.from(pose), point, x, y, size);
 }

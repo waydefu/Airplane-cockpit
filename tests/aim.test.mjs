@@ -6,6 +6,8 @@ import {CROWDED_PX,aimAt,clearOf,createPlaces,project,slides} from "../src/aim-l
 import {CONTROLS,controlById} from "../src/controls.mjs";
 import {LOOK_LIMITS,dragPose,radiansPerPixel,readDirection,zoomPose} from "../src/look-logic.mjs";
 import {initialState,selectPosition} from "../src/sim.mjs";
+import {STEPS} from "../src/guide.mjs";
+import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {asideOf,tagPlace} from "../src/grip-panel.mjs";
 import {views,writePose,POSE_SIZE} from "../src/views.mjs";
 
@@ -102,6 +104,35 @@ test("a lever stays in front of the bar in every position it can take",()=>{
     assert.ok(r.y+r.radius<=box.top||r.x+r.radius<=box.left,"at "+i);assert.ok(visible(r,size));
   }
   assert.equal(places.clear("FlapsLever",initialState(),box,now,size),null,"once is enough");
+});
+/** The free part of a picture beside the dock or a panel, for a pose with that shift. */
+const framed=(ring,pose,size)=>ring.depth>0&&ring.x>=ring.radius&&ring.y>=ring.radius&&ring.x+ring.radius<=size.width-2*pose[7]&&ring.y+ring.radius<=size.height-2*pose[8];
+test("a selected control stays in the picture when the phone is turned, wherever the user was looking",()=>{
+  const phone={upright:{width:393,height:851},across:{width:851,height:393}},bars={upright:{left:26,right:366,top:640,bottom:770},across:{left:440,right:780,top:190,bottom:320}};
+  const lost=[];
+  for(const [from,to] of [["across","upright"],["upright","across"]])for(const view of Object.keys(views))for(const c of places.operable.map(controlById).filter(c=>c.grip)){
+    const pose=from==="across"?poseOf(view,38,0):poseOf(view,0,32);if(!framed(places.ring(c.id,cold,pose,phone[from]),pose,phone[from]))continue;
+    [pose[7],pose[8]]=to==="across"?[38,0]:[0,32];const size=phone[to],box=bars[to];
+    if(!visible(project(pose,places.centre(c.id,cold),size),size))lost.push(c.id+" in "+view);
+    const next=places.clear(c.id,cold,box,pose,size)||pose,now=places.ring(c.id,cold,next,size),where=c.id+" in "+view+" "+to+": "+Math.round(now.x)+", "+Math.round(now.y);
+    assert.ok(framed(now,next,size),where);assert.ok(now.x+now.radius<=box.left||now.y+now.radius<=box.top||now.x-now.radius>=box.right||now.y-now.radius>=box.bottom,where);
+    assert.deepEqual([...next.slice(0,3),...next.slice(6)],[...pose.slice(0,3),...pose.slice(6)],"only the head turns");
+  }
+  for(const one of ["alt-sel in captain","alt-sel in firstOfficer"])assert.ok(lost.includes(one),one+" is no longer an example");
+  // Looking straight away from it: behind the eye, screen positions are mirrored and may seem to be in the picture.
+  const away=poseOf("fcu",0,32),point=places.centre("hdg_sel",cold);for(let i=0;i<3;i++)away[3+i]=2*away[i]-point[i];
+  assert.ok(project(away,point,phone.upright).depth<0);const back=places.clear("hdg_sel",cold,bars.upright,away,phone.upright);assert.ok(framed(places.ring("hdg_sel",cold,back,phone.upright),back,phone.upright));
+});
+test("what the guide leads to is in the picture, beside the open panel and after closing it",()=>{
+  const ids=new Set([...STEPS.map(step=>step.id),...PUMP_BUTTONS].filter(Boolean)),turned=[];
+  for(const [size,[x,y],[panelX,panelY]] of [[{width:393,height:851},[0,32],[0,230]],[{width:360,height:780},[0,32],[0,215]],[{width:851,height:393},[38,0],[210,0]]])for(const id of ids){
+    const pose=poseOf(controlById(id).views[0],panelX,panelY),next=places.clear(id,cold,null,pose,size);
+    if(next){turned.push(id);pose.set(next);}
+    assert.ok(framed(places.ring(id,cold,pose,size),pose,size),id+" beside the panel");
+    pose[7]=x;pose[8]=y;assert.ok(framed(places.ring(id,cold,pose,size),pose,size),id+" without the panel");
+  }
+  for(const id of ["LFuelTank1Btn","RFuelTank2Btn","BeaconLtSwtch"])assert.ok(turned.includes(id),id);
+  assert.equal(places.clear("ExtPwrBtn",cold,null,poseOf("power",0,32),{width:393,height:851}),null,"the head does not turn without need");
 });
 test("dragging sideways moves the picture as far as the finger in every view, in both settings",()=>{
   for(const size of [UPRIGHT,ACROSS])for(const [id,view] of Object.entries(views))for(const way of [1,-1]){ // 1: look where the finger goes; -1: lookGrab

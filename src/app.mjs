@@ -89,10 +89,13 @@ function adjust(target,delta){
   toast("FCU："+change(()=>adjustFcu(state,target,delta)));
 }
 const inform=run=>toast(change(run));
-/** Shows where something is done: a control in its view and panel, the ground panel, or just a view. */
+/**
+ * Shows where something is done: a control in its view and panel, the ground panel, or just a view. On an upright phone
+ * the view may be too narrow for the control: the head turns to it once the panel is there and says how much is free.
+ */
 function guideTo({id,view,service}){
   if(service)sheet.open("ground");
-  else{void setView(view||controlById(id).views[0]);if(id){sheet.open("systems");sheet.selectTab(controlById(id).group);}}
+  else{void setView(view||controlById(id).views[0]);if(id){sheet.open("systems");sheet.selectTab(controlById(id).group);viewer?.bringIn(id);}}
   refresh();
 }
 /** A tablet in the cockpit was touched, see viewer-screens.mjs. */

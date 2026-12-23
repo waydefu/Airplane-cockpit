@@ -112,3 +112,7 @@ test("the head turns away when the selected control lies behind the bar",()=>{
   tap(seen,200,400);seen.names();seen.world.goal=goal;seen.pointer.keepClear({left:0,right:400,top:350,bottom:500});
   assert.deepEqual(seen.log,[["turnTo",[true]]],"while the picture still moves, what counts is where it will be");
 });
+test("the head turns to a control that somebody is led to, and not without need",()=>{
+  const h=setup({places:{clear:(id,s,box,pose)=>id==="BeaconLtSwtch"?[id,box,pose===h.pose]:null}});
+  h.pointer.bringIn("BatteryBtn1");assert.equal(h.names(),"");h.pointer.bringIn("BeaconLtSwtch");assert.deepEqual(h.log,[["turnTo",["BeaconLtSwtch",null,true]]],"nothing gets selected");
+});

@@ -6,7 +6,7 @@
 //   SMOKE_SHARD=1/3 runs a third of `taps`, which takes some minutes
 import assert from "node:assert/strict";
 import {CONTROLS,controlById} from "../src/controls.mjs";
-import {initialState,operate,turnControl} from "../src/sim.mjs";
+import {initialState,operate,readouts,turnControl} from "../src/sim.mjs";
 import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,text,stateOf,view,modelPoint,gripPoint,gripNote,drag,slide,pinch,reachable} from "./browser-kit.mjs";
 import {views} from "../src/views.mjs";
 
@@ -153,6 +153,18 @@ const parts={
       assert.ok(at.clear&&at.hit==="world","the lever is behind the bar "+where);assert.ok(at.x>0&&at.x<size.width&&at.y>0&&at.y<size.height,where);
       await page.screenshot({path:"a320-hands-turned-"+size.width+".png"});
       await slide(page,touch,at,1);assert.match(await gripNote(page),new RegExp("^FLAPS → "+(step+1)),"the lever is not where it should be "+where);turnControl(state,"FlapsLever",1);({pose}=at);
+    }
+    // From a seat, the broad picture shows knobs that the upright one does not: the head turns to the selected one.
+    const [upright,across]=width<height?[{width,height},{width:height,height:width}]:[{width:height,height:width},{width,height}];
+    for(const seat of ["captain","firstOfficer"]){
+      await page.setViewportSize(across);await goTo(page,seat);await tapAt(page,touch,await modelPoint(page,seat,"alt-sel"));await bar(page).waitFor({state:"visible",timeout:5000});
+      assert.equal(await page.locator(".grip-bar strong").textContent(),"FCU ALT");const {pose}=await gripPoint(page,seat,"alt-sel",state);
+      await page.setViewportSize(upright);await page.waitForTimeout(SETTLE_MS);
+      const at=await gripPoint(page,seat,"alt-sel",state,state,pose),where="upright from "+seat+": "+Math.round(at.x)+", "+Math.round(at.y);
+      assert.ok(at.clear&&at.hit==="world"&&at.x>at.radius&&at.x+at.radius<upright.width,"no ring to slide in, "+where);
+      await page.screenshot({path:"a320-hands-turned-"+seat+".png"});
+      await slide(page,touch,at,2);await page.waitForTimeout(200);turnControl(state,"alt-sel",2);
+      assert.equal(await text(page,"altitudeReadout"),readouts(state).altitude,"the knob is not where its ring should be, "+where);
     }
   },
   async crowded(page,touch,layout){
