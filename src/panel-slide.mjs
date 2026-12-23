@@ -30,6 +30,8 @@ export function bindSlides(slides,{getAt,onPosition,onSteps}){
       if(last===null)onSteps(id,steps);else onPosition(id,index);
     });
     for(const type of ["pointerup","pointercancel","lostpointercapture"])area.addEventListener(type,end);
+    // Lifted while it moves, the finger would leave the browser gliding, and a tap right after would only stop that.
+    area.addEventListener("touchmove",e=>{if(slid&&pointer!==null&&e.cancelable)e.preventDefault();},{passive:false});
     // The end of a slide is not a tap on whatever lies below the finger.
     area.addEventListener("click",e=>{if(slid&&e.detail){slid=false;e.stopPropagation();}},true);
   }

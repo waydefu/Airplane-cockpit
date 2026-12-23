@@ -60,6 +60,11 @@ const parts={
     // Taps still work: a name, and the lever itself.
     await page.locator(controlIn("FlapsLever",3)).tap();assert.match(await stateOf(page,"FlapsLever"),/^3/);
     await lever.tap();assert.match(await stateOf(page,"FlapsLever"),/^(2|FULL)/);
+    // A quick tap right after a slide counts as well. The browser used to lose about one in three.
+    for(let n=0;n<8;n++){
+      await page.waitForTimeout(400);const name=await middle(page.locator(controlIn("FlapsLever",2)));await touch.drag(name,[name[0],name[1]-88]);
+      await page.locator(controlIn("FlapsLever",3)).tap();await page.waitForTimeout(100);assert.match(await stateOf(page,"FlapsLever"),/^3/,"tap "+n+" after a slide was lost");
+    }
     // A switch, whose names go upwards, a knob and a knob without end.
     await system(page,"exterior");await page.waitForTimeout(200);
     const strobe=await middle(page.locator(controlIn("StrobeLtSwtch")));await touch.drag(strobe,[strobe[0],strobe[1]-70]);
