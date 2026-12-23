@@ -15,13 +15,13 @@ export const PARTS=Object.freeze({
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
     sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
     panel-names-logic tablet-logic tablet-kit-logic tablet-checklist-logic tablet-ground-logic tablet-about-logic
-    environment environment-outside environment-shaders sky sky-logic sky-shaders stand-logic region-logic ground-height-logic
+    environment environment-outside environment-shaders sky sky-logic sky-shaders sky-shapes stand-logic region-logic ground-height-logic
     land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic`),
   outside:modules(`outside outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic aircraft-lamps aircraft-lights aircraft-logic aircraft-names
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-path-logic ground-people
     ground-pick ground-shown-logic ground-vehicles`),
   sound:modules("audio audio-samples audio-synth"),
-  radio:modules("atc speech-player speech-logic"),
+  radio:modules("atc sky-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin")
 });
 const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./atc.mjs"),

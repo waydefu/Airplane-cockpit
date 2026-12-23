@@ -35,13 +35,24 @@ def fill(v,o):        # where little cloud covers the sky the value fades into t
             z=(s+z+t+z)*.25
         return z
     w=np.clip((o-.02)/.3,0,1).astype('f4')**2; a=v*w; lv=[(a,w)]
-    while min(a.shape)>4: a,w=[(z[0::2,0::2]+z[1::2,0::2]+z[0::2,1::2]+z[1::2,1::2])*.25 for z in (a,w)]; lv.append((a,w))
+    while min(a.shape)>4 and not (a.shape[0]%2 or a.shape[1]%2): a,w=[(z[0::2,0::2]+z[1::2,0::2]+z[0::2,1::2]+z[1::2,1::2])*.25 for z in (a,w)]; lv.append((a,w))
     n=lv[-1]; q=n[0]/np.maximum(n[1],1e-6)
     for a,w in lv[-2::-1]: q=up(q); k=np.clip(w*4,0,1); q=a/np.maximum(w,1e-6)*k+q*(1-k)
     return q
 def dirs(h,w):
     vv=(np.arange(h)+.5)/h; e=90*(.35*vv+.65*vv*vv)*R; a=((np.arange(w)+.5)/w*2-1)*np.pi; return e[:,None],a[None]
 def angle(e,a,sunel): return np.degrees(np.arccos(np.clip(np.cos(e)*math.cos(sunel*R)*np.cos(a)+np.sin(e)*math.sin(sunel*R),-1,1)))
+EDGE=.985             # the horizon is a circle a little inside the square picture
+def disc(n):
+    """height and angle from the sun (radians) of every pixel of a round picture: zenith in the middle, the sun to the right; outside the horizon goes on"""
+    q=((np.arange(n)+.5)/n*2-1)/EDGE; x,y=np.meshgrid(q,q); v=np.clip(1-np.hypot(x,y),0,1); return 90*(.35*v+.65*v*v)*R,np.arctan2(y,x)
+def to_disc(m,n):
+    """a drawing (rows: height, columns: all around) as a round picture"""
+    h,w=m.shape[:2]; e,a=disc(n); q=m[...,None] if m.ndim==2 else m; o=bil(q,(a/2/np.pi+.5)*w,fv(np.degrees(e))*h,True); return o[...,0] if m.ndim==2 else o
+def at_disc(m,e,az):
+    """value of a round picture in a direction"""
+    n=m.shape[0]; r=(1-fv(np.degrees(np.maximum(e,0))))*EDGE; q=m[...,None] if m.ndim==2 else m; o=bil(q,(r*np.cos(az)*.5+.5)*n,(r*np.sin(az)*.5+.5)*n); return o[...,0] if m.ndim==2 else o
+def way(up,d): b=RE*up; return 2*RE*d/(b+np.sqrt(b*b+2*RE*d))
 def enc8(v): return Image.fromarray((np.clip(v,0,1)*255+.5).astype('u1'))
 def aces(c):
     c=np.asarray(c,'f8')*2@np.array([[.59719,.07600,.02840],[.35458,.90834,.13383],[.04823,.01566,.83777]]); c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081)

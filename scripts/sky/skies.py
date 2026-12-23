@@ -1,59 +1,50 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Every sky of the page: which slow drawing it is made from and how it is developed, by the height of the sun.
-Numbers between two heights are blended. hole: the open sky darker; grey: less blue in the shaded clouds; key: brightness."""
+"""Every cloud field of the page: which slow drawings it is made from and how it is developed, by the height of the sun.
+A field stays the same at every hour; the hour only changes light and colours. Numbers between two heights are blended.
+key: brightness. gamma: contrast. flat: how much of the glow towards the sun a camera takes away. punch: contrast of the sunlight.
+hole: the open sky darker. grey: less blue in shaded clouds. sat: colour. wb: white balance. sunmore, fillin: sunlight, skylight in the
+cloud. fall: how much less the side away from a low sun burns. warm: how far gold below and pink above lie apart (degrees of sun).
+narrow: a smaller glow in the haze round the sun.
+glow: more light in the strip where the sun went down. knee: above this brightness the glow is held back, so that clouds keep their shape round the sun."""
 import numpy as np
-SIZE = (4096, 1024)
+DAY = [5.5, 8.5, 13, 20, 30, 45, 62, 85]
+LOW = [-12, -8, -6, -4.6, -3.4, -2.4, -1.7, -1, -.3, .5, 1.4, 2.4, 3.6]
+# base: underside in the drawing; at: underside in the scene (km); deck: height at which its light is calculated (km)
 FIELDS = {
- # clear by day: small cumulus and a thin high veil
- 'fair': dict(deck=1.75, dome='F38', closed=.8, light=dict(side=('F8', 8, (3072, 768)), high=('F38', 38, SIZE)), split=15, haze=.16, under=.92, veil=.55,
-   heights=[1.5, 3, 5.5, 8.5, 13, 20, 30, 45, 62, 85],
-   look={1.5: dict(key=.21, gamma=1.40, film=.8, flat=.5, punch=1.2, hole=.9, holeflat=.35, grey=.2, sat=.95, wb=(1.07, .965, 1.08)),
-         8.5: dict(key=.25, gamma=1.40, film=.7, flat=.70, punch=1.25, hole=.8, holeflat=.62, grey=.35, sat=.86, wb=(1.055, .98, 1.05)),
-         38: dict(key=.32, gamma=1.40, film=.5, flat=.60, punch=1.35, hole=.72, holeflat=.5, grey=.4, sat=1.12, wb=(1.03, 1, .95)),
-         85: dict(key=.34, gamma=1.40, film=.5, flat=.60, punch=1.35, hole=.72, holeflat=.5, grey=.4, sat=1.12, wb=(1.03, 1, .95))}),
- # broken stratocumulus by day
- 'broken': dict(deck=2.8, dome='B2', closed=.5, light=dict(side=('B8', 8, (3072, 768)), high=('B2', 38, SIZE)), split=15, haze=.18, under=.7, veil=.7,
-   heights=[1.5, 3, 5.5, 8.5, 13, 20, 30, 45, 62, 85],
-   look={1.5: dict(key=.19, gamma=1.45, film=.8, flat=.5, punch=1.2, hole=.9, holeflat=.35, grey=.25, sat=.95, wb=(1.07, .965, 1.08)),
-         8.5: dict(key=.26, gamma=1.42, film=.7, flat=.72, punch=1.3, hole=.8, holeflat=.62, grey=.4, sat=.84, wb=(1.055, .98, 1.05)),
-         38: dict(key=.32, gamma=1.40, film=.5, flat=.62, punch=1.45, hole=.7, holeflat=.5, grey=.4, wb=(1.03, 1, .95)),
-         85: dict(key=.32, gamma=1.40, film=.5, flat=.62, punch=1.45, hole=.7, holeflat=.5, grey=.4, wb=(1.03, 1, .95))}),
- # closed layer: cloudy, rain, above the fog
- 'closed': dict(deck=1.7, dome='C38', closed=.9, light=dict(high=('C38', 38, SIZE)), split=-99, haze=.30, under=.45, veil=0,
-   heights=[-12, -8, -5, -3, -1.2, 0, 1.3, 3, 5.5, 8.5, 13, 20, 30, 45, 62, 85],
-   look={-8: dict(key=.045, gamma=1.25, film=.5, flat=.95, punch=1.3, hole=.8, grey=.72, sat=1.0, wb=(1.02, .98, 1.03)),
-         -1.2: dict(key=.13, gamma=1.30, film=.5, flat=.93, punch=1.3, hole=.8, grey=.68, sat=1.1, wb=(1.03, .985, 1.02)),
-         3: dict(key=.33, gamma=1.30, film=.5, flat=.95, punch=1.35, hole=.7, grey=.72, sat=.9, wb=(1.02, 1, .98)),
-         38: dict(key=.52, gamma=1.30, film=.5, flat=.96, punch=1.4, hole=.6, grey=.8, wb=(1.01, 1, .98)),
-         85: dict(key=.52, gamma=1.30, film=.5, flat=.96, punch=1.4, hole=.6, grey=.8, wb=(1.01, 1, .98))}),
- # broken field lit from below
-'burning': dict(deck=3.5, dome='E', light=dict(under=('E', -1, SIZE)), split=-99, haze=.18, under=1, veil=.5,
-   heights=[-12, -8, -6, -4.6, -3.4, -2.6, -1.9, -1.4, -1, -.5, 0, .6, 1.3, 2.2, 3.4],
-   look={-8: dict(key=.050, gamma=1.30, film=.5, flat=.4, punch=1.2, sat=1.1, fillin=1.2, wb=(1.22, .90, 1.05)),
-         -4.6: dict(key=.105, gamma=1.40, film=.6, flat=.4, punch=1.2, sat=1.05, fillin=1.2, grey=.25, wb=(1.30, .88, 1.05)),
-         -2.6: dict(key=.145, gamma=1.60, film=.85, flat=.42, punch=1.2, sat=1.2, sunmore=2.2, grey=.25, highmax=2.2, wb=(1.18, .91, 1.05)),
-         -1: dict(key=.16, gamma=1.75, film=1., flat=.45, punch=1.2, sat=1.4, sunmore=1.75, highmax=2.2, wb=(1.05, .97, 1.02)),
-         0: dict(key=.18, gamma=1.72, film=.95, flat=.52, punch=1.2, sat=1.16, sunmore=1.4, highmax=2.2, wb=(1.04, .97, 1.04)),
-         1.3: dict(key=.20, gamma=1.62, film=.85, flat=.62, punch=1.2, sat=.98, sunmore=1.3, highmax=2., holeflat=.35, wb=(1.05, .97, 1.08)),
-         3.4: dict(key=.23, gamma=1.52, film=.7, flat=.72, punch=1.2, sat=.80, sunmore=1.2, highmax=1.8, holeflat=.55, wb=(1.05, .97, 1.10))}),
- # layers with blue holes: the evening of a clear day
- 'layers': dict(deck=4.0, dome='Y', light=dict(under=('Y', -1, SIZE)), split=-99, haze=.18, under=1, veil=.5,
-   heights=[-4.6, -3.4, -2.6, -1.9, -1.3, -.6, 0, .6, 1.3, 2.2, 3.4],
-   look={-4.6: dict(key=.12, gamma=1.3, film=.55, flat=.42, punch=1.1, sat=1.2, sunmore=1.5, fillin=1.2, wb=(1.28, .88, 1.08)),
-         -2.6: dict(key=.17, gamma=1.36, film=.7, flat=.46, punch=1.1, sat=1.32, sunmore=2.2, grey=.15, wb=(1.18, .91, 1.06)),
-         -1.3: dict(key=.21, gamma=1.45, film=.85, flat=.5, punch=1.1, sat=1.4, sunmore=2.1, wb=(1.09, .94, 1.06)),
-         0: dict(key=.23, gamma=1.4, film=.8, flat=.55, punch=1.1, sat=1.22, sunmore=1.6, holeflat=.2, wb=(1.06, .96, 1.08)),
-         1.3: dict(key=.25, gamma=1.4, film=.75, flat=.64, punch=1.1, sat=1.0, sunmore=1.4, holeflat=.4, wb=(1.05, .97, 1.10)),
-         3.4: dict(key=.27, gamma=1.4, film=.7, flat=.72, punch=1.1, sat=.82, sunmore=1.3, holeflat=.55, wb=(1.05, .97, 1.10))}),
- # thin dark streaks: blue hour and night of a clear day
- 'streaks': dict(deck=4.3, dome='K', light=dict(under=('K', -1, SIZE)), split=-99, haze=.06, under=1, veil=.55,
-   heights=[-12, -8, -6.5, -5.5, -4.6, -3.8, -3],
-   look={-8: dict(key=.055, gamma=1.25, film=.5, flat=.4, sat=1.0, fillin=1., wb=(1.26, .88, 1.10)),
-         -4.6: dict(key=.13, gamma=1.35, film=.5, flat=.3, sat=1.12, fillin=1.1, sunmore=3., wb=(1.34, .84, 1.10)),
-         -3: dict(key=.16, gamma=1.35, film=.6, flat=.35, sat=1.25, fillin=1.1, sunmore=2.3, wb=(1.26, .87, 1.08))}),
+ 'clear': dict(deck=7.8, high='cirrus', veil=.85, haze=.12, nodes=LOW + DAY),
+ 'few': dict(crisp=0.35, deck=.95, base=.76, at=.76, dome='W38', closed=.6, high='cirrus', veil=.6, haze=.15, nodes=LOW + DAY,
+   light=dict(under=('WU', -3.5, 4096, 1024), side=('W8', 8, 3072, 768), high=('W38', 38, 4096, 1024)), punch=dict(under=1.1, side=1.4, high=1.7)),
+ 'scattered': dict(crisp=0.45, deck=1.25, base=1.5, at=1.07, dome='F38', closed=.8, high=None, veil=0, haze=.17, nodes=LOW + DAY, front=.72,
+   light=dict(under=('FU', -3.5, 4096, 1024), side=('F8', 8, 3072, 768), high=('F38', 38, 4096, 1024)), punch=dict(under=1.1, side=1.4, high=1.6)),
+ 'broken': dict(crisp=0.8, deck=3.2, base=2.7, at=3.05, dome='B2', closed=.5, high=None, veil=0, haze=.17, nodes=LOW + DAY, front=.72,
+   light=dict(under=('BU', -3.5, 4096, 1024), side=('B8', 8, 3072, 768), high=('B2', 38, 4096, 1024)), punch=dict(under=1.2, side=.98, high=2.0)),
+ # single low clouds before the layer of another field
+ 'scud': dict(crisp=.5, deck=.72, base=.61, at=.61, dome='S38', closed=4., only='front', light=dict(under=('SU', -3.5, 2560, 640), side=('S8', 8, 2560, 640), high=('S38', 38, 2560, 640)), punch=dict(under=1.1, side=1.3, high=1.6)),
+ 'grey': dict(crisp=0.5, deck=.95, base=1.5, at=.76, dome='G38', closed=.9, high='sheet', veil=1., haze=.28, nodes=[-12, -8, -5, -3, -1.2, 0, 1.3, 3] + DAY,
+   light=dict(high=('G38', 38, 4096, 1024)), punch=dict(high=1.6)),
 }
+SPLIT = [2.6, 14] # below: lit from under; above: lit from high; between: from the side
+OPEN = {-12: dict(key=.05, gamma=1.3, film=.5),
+ -8: dict(glow=1.6, key=.055, gamma=1.28, film=.5, flat=.35, sat=1.0, fillin=1.0, wb=(1.24, .89, 1.08)),
+ -4.6: dict(glow=2.4, key=.12, gamma=1.36, film=.55, flat=.3, sat=1.1, fillin=1.05, sunmore=2.4, fall=.3, wb=(1.30, .87, 1.08)),
+ -2.4: dict(glow=.8, key=.16, gamma=1.50, film=.8, flat=.3, sat=1.16, sunmore=2.8, fall=.45, warm=2., hole=.80, wb=(1.18, .91, 1.05), knee=(.6, .5)),
+ -1: dict(key=.20, gamma=1.56, film=.85, flat=.35, sat=1.3, sunmore=4.6, fall=.45, warm=2.6, hole=.62, wb=(1.08, .95, 1.03), knee=(.55, .5)),
+ .5: dict(key=.20, gamma=1.55, film=.85, flat=.35, sat=1.14, sunmore=1.75, fall=.45, warm=2.6, hole=.74, wb=(1.05, .95, 1.09), knee=(.5, .45)),
+ 2.4: dict(key=.22, gamma=1.5, film=.8, flat=.4, narrow=.4, sat=1.05, sunmore=1.35, fall=.35, warm=3.6, hole=.8, wb=(1.05, .955, 1.12), knee=(.45, .4)),
+ 5.5: dict(key=.235, gamma=1.40, film=.65, flat=.72, sat=1.15, sunmore=1.05, fillin=1.9, warm=1.6, narrow=.66, hole=.80, grey=.2, wb=(1.05, .96, 1.10), knee=(.34, .30)),
+ 13: dict(key=.31, gamma=1.42, film=.55, fillin=1.6, flat=.74, narrow=.5, hole=.74, grey=.32, sat=1.08, wb=(1.03, .975, 1.04), knee=(.5, .42)),
+ 38: dict(key=.35, gamma=1.46, film=.5, flat=.76, hole=.62, grey=.4, sat=1.1, sunmore=1.25, wb=(1.03, 1, .95), knee=(1., .6)),
+ 85: dict(key=.385, gamma=1.46, film=.5, flat=.76, hole=.62, grey=.4, sat=1.1, sunmore=1.25, wb=(1.03, 1, .95), knee=(1., .6))}
+SHUT = {-8: dict(key=.045, gamma=1.25, film=.5, flat=.95, grey=.72, wb=(1.02, .98, 1.03)),
+ -1.2: dict(key=.13, gamma=1.30, film=.5, flat=.93, grey=.68, sat=1.1, wb=(1.03, .985, 1.02)),
+ 3: dict(key=.30, gamma=1.35, film=.5, flat=.95, grey=.72, sat=.9, wb=(1.02, 1, .98)),
+ 38: dict(key=.42, gamma=1.40, film=.5, flat=.96, grey=.8, wb=(1.01, 1, .98)),
+ 85: dict(key=.42, gamma=1.40, film=.5, flat=.96, grey=.8, wb=(1.01, 1, .98))}
+SMALL_GLOW = {5.5: dict(key=.23, narrow=.65, knee=(.38, .28)), 13: dict(key=.29, narrow=.5, knee=(.55, .4)), 2.4: dict(narrow=.55)}
+CHANGES = {'clear': SMALL_GLOW, 'few': SMALL_GLOW, 'scattered': SMALL_GLOW} # field -> {height of the sun: numbers that differ from the table above}
 def look(field, el):
-    keys = sorted(FIELDS[field]['look']); el = min(max(el, keys[0]), keys[-1]); b = next(i for i, k in enumerate(keys) if k >= el); a = max(0, b - 1)
-    p, q = FIELDS[field]['look'][keys[a]], FIELDS[field]['look'][keys[b]]; t = 0 if a == b else (el - keys[a]) / (keys[b] - keys[a])
-    base = dict(flat=.5, punch=1., hole=1., holeflat=0., grey=0., sat=1., wb=(1, 1, 1), sunmore=1., fillin=1., highmax=3., film=1., keep=.6)
-    return {k: (np.array(p.get(k, base.get(k)), float) * (1 - t) + np.array(q.get(k, base.get(k)), float) * t) for k in set(base) | {'key', 'gamma'}}
+    base = dict(flat=.5, hole=1., grey=0., sat=1., wb=(1, 1, 1), sunmore=1., fillin=1., film=1., keep=.6, fall=0., warm=0., narrow=0., glow=0., knee=(.6, .5)); L = SHUT if field == 'grey' else OPEN
+    keys = sorted(L); e = min(max(el, keys[0]), keys[-1]); b = next(i for i, k in enumerate(keys) if k >= e); a = max(0, b - 1); t = 0 if a == b or keys[b] == e and b == 0 else (e - keys[a]) / (keys[b] - keys[a]); C = CHANGES.get(field, {})
+    p, q = [{**base, **L[keys[i]], **C.get(keys[i], {})} for i in (a, b)]; return {k: np.array(p[k], float) * (1 - t) + np.array(q[k], float) * t for k in p}
+def regime(field, el):
+    l = FIELDS[field].get('light'); return None if not l else 'high' if len(l) == 1 or el >= SPLIT[1] else 'side' if el >= SPLIT[0] else 'under'

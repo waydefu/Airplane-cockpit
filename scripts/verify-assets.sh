@@ -27,8 +27,8 @@ check ../rcss/apron.ktx2 ad4ba064c85ee6c0c34d444e4c85fa164b54e259
 check ../../scenery/taiwan/index.json b4142c4abaae29a7c70cd17be36601782eacd39c
 check ../../scenery/taiwan/NOTICE.txt da8349a115bc580e5dfb2a9785f047d526a6b2cb
 # The sky, our own work by scripts/sky/build.sh; sky.json holds the checksum of every other file.
-check ../sky/sky.json 44f71f89f29804ac97db649feeb5d18499e57c3f
-check ../sky/NOTICE.txt b1c33e9635b543d1e7eedd765c3433455653e08e
+check ../sky/sky.json 80f0c104b919068b968d70e5071adab38d50b787
+check ../sky/NOTICE.txt 964625081b0dc5b0a4d8a92905f769ef8f5f9300
 # The derived model must name the audited source it was made from and describe the model next to it.
 node --input-type=module -e '
 import fs from "node:fs";

@@ -80,18 +80,20 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     for(let c=0;c<3;c++)amb[c]=amb[c]*(1-o)+grey*tint[c]*o;
     // The picture of the sky gives the hue of the light, so that both belong together; how much there is stays the calculation above.
     const own=sky.light(),share=lerp(.75,.4,smooth(4,20,day.sun.elevation)),direct=own&&L.luma(own.sun)>.004?L.hueOf(own.sun,sun,share):sun;if(own)amb=L.hueOf(own.ambient,amb,share);
+    // A low sun: the picture of the sky is developed brighter than the calculation, so the ground gets as much light as that sky gives.
+    const more=own?clamp(L.luma(own.ambient)/Math.max(L.luma(amb),1e-5),.7,6)**(1-smooth(5,24,el)):1;amb=amb.map(x=>x*more);
     for(let c=0;c<3;c++)amb[c]+=moon[c]*night;
-    colour(shared.uSun,direct,e*w.sun/Math.PI);shared.uAmb.value.set(...amb);shared.uOver.value=o;colour(shared.uOverCol,tint,grey*(weather==="rain"?.62:1)+.0030*night);
+    colour(shared.uSun,direct,e*w.sun/Math.PI);shared.uAmb.value.set(...amb);shared.uOver.value=o;colour(shared.uOverCol,tint,grey*(weather==="rain"?.62:1)*Math.min(more,3)+.0030*night);
     if(own)own.air(L.SKY_W,skyData);else plainAir(e,o,night);
     for(let i=0;i<skyData.length;i++)skyHalf[i]=THREE.DataUtils.toHalfFloat(skyData[i]);skyTex.needsUpdate=true;
     const b=3/w.visibility;shared.uBeta.value.set(b*.86,b,b*1.22);
-    const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(lamp,low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
+    const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(lamp*(own?lerp(.10,1,1-smooth(-12,-3,el)):1),low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
     shared.uWet.value=w.wet;extra.uRain.value=w.rain;
     layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
     const covered=o>.1||behind[1]>.6&&L.weatherParams(weather).overcast>.1;
     if(points){points.visible=!(covered&&(weather==="fog"?Math.max(...behind):behind[1])>.9);wetPoints.visible=points.visible&&w.wet>0&&extra.uOn.value>.05;}
     weatherParts(w);interior=L.interiorLight(hours,w);
-    if(own){interior.ambientColor=L.hueOf(own.ambient,interior.ambientColor,.5);if(!interior.isNight&&L.luma(own.sun)>.004)interior.sunColor=L.hueOf(own.sun,interior.sunColor,.5);}
+    if(own){interior.ambientColor=L.hueOf(own.ambient,interior.ambientColor,lerp(.8,.5,smooth(0,12,el)));interior.ambientIntensity*=Math.min(more,2.6)**.8;if(!interior.isNight&&L.luma(own.sun)>.004)interior.sunColor=L.hueOf(own.sun,interior.sunColor,.5);}
     pending=true;
   }
   /** The air as long as there is no picture of the sky: the calculated one, grey under clouds, with the light of the city at night. */
@@ -104,7 +106,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   function tellSky(){
     if(day?.hours!==hours)day={hours,...L.computeSky(hours,dayData)};
     const el=day.sun.elevation,night=1-smooth(-9,-1,el),o=L.weatherParams(weather).overcast;
-    sky.set({weather,elevation:el,toSun:day.sun.direction,toWorld,moonAt,moon:o>.1?0:night*(1-o),stars:night*(o>.1?0:weather==="broken"?.7:1.1)});relight();
+    sky.set({weather,elevation:el,toSun:day.sun.direction,toWorld,moonAt,moon:o>.1?0:night*(1-o),stars:night*(o>.1?0:["scattered","broken"].includes(weather)?.7:1.1)});relight();
   }
   function layGround(w){const set=outsideUniforms?groundOut:null,m=w.wet>0?set?.wet||groundWet:set?.dry||groundDry;for(const part of ground)part.material=m;}
   function setOutside(options){

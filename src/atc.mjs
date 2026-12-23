@@ -2,6 +2,7 @@
 // Scripted radio demonstration for a parked aircraft. Not real ATC: call sign, clearance,
 // squawk and weather values are invented, and no real frequency is stated anywhere.
 // scripts/build-atc.mjs renders the audio from SCENARIOS, so subtitles and speech share one source.
+import {PRESETS} from "./sky-logic.mjs";
 import {createPlayer} from "./speech-player.mjs";
 
 export const DISCLAIMER_ZH="預錄腳本示範，非真實塔台通話；呼號、許可、應答機碼與氣象數值皆為虛構，不可用於航行。";
@@ -23,6 +24,10 @@ const WAIT={"radio-check-2":[1.4,3],"radio-check-3":[.6,1.4],
 "ground-info-2":[2.4,4.6],"ground-info-3":[1,2.2]};
 const freeze=v=>{if(v&&typeof v==="object"){Object.values(v).forEach(freeze);Object.freeze(v);}return v;};
 const line=(id,role,...cues)=>({id,role,...(WAIT[id]?{wait:WAIT[id]}:{}),cues:cues.map(([en,zh])=>({en,zh}))});
+/** Amount and height of the clouds as the picture has them: both come from the table in sky-logic.mjs. */
+const AMOUNTS={FEW:["Few","稀雲"],SCT:["Scattered","疏雲"],BKN:["Broken","裂雲"],OVC:["Overcast","密雲"]};
+const clouds=(weather,km,more="",moreZh="")=>{const {layers}=PRESETS[weather];return ["Visibility "+km+" kilometres"+more+"."+layers.map(l=>` ${AMOUNTS[l.amount][0]}, ${l.feet} feet.`).join(""),
+  "能見度 "+km+" 公里"+moreZh+"。"+layers.map(l=>`${AMOUNTS[l.amount][1]}，雲底 ${l.feet} 呎`).join("；")+"。"];};
 const atis=(weather,title,conditions,dewpoint)=>({
 id:"atis-"+weather,title,channel:"ATIS",weather,
 description:"模擬的機場資訊通播。沒有報時，因為本站時間可自由調整。",
@@ -37,8 +42,11 @@ lines:[line("atis-"+weather,"atis",
 // Wind, temperature, QNH and runway are the same in every scenario so that they never contradict each other.
 export const SCENARIOS=freeze([
 atis("clear","ATIS 通播（晴朗）",[["CAVOK.","雲幕與能見度良好（CAVOK）。"]],12),
-atis("cloudy","ATIS 通播（多雲）",[["Visibility 10 kilometres. Broken, 3000 feet.","能見度 10 公里。裂雲，雲底 3000 呎。"]],15),
-atis("rain","ATIS 通播（降雨）",[["Visibility 5 kilometres, moderate rain. Overcast, 2000 feet.","能見度 5 公里，中雨。密雲，雲底 2000 呎。"]],17),
+atis("few","ATIS 通播（少雲）",[clouds("few",10)],13),
+atis("scattered","ATIS 通播（疏雲）",[clouds("scattered",10)],14),
+atis("broken","ATIS 通播（多雲）",[clouds("broken",10)],14),
+atis("cloudy","ATIS 通播（陰天）",[clouds("cloudy",10)],15),
+atis("rain","ATIS 通播（降雨）",[clouds("rain",5,", moderate rain","，中雨")],17),
 atis("fog","ATIS 通播（起霧）",[["Visibility 500 metres, fog.","能見度 500 公尺，有霧。"],["Low visibility procedures in force.","低能見度程序實施中。"]],18),
 {id:"radio-check",title:"無線電測試",channel:"地面管制",weather:null,
 description:"呼叫地面管制，確認通話清晰度。實際通話會報出所用頻率，示範中省略。",

@@ -18,7 +18,7 @@ export function sanitize(raw){
     lookGrab:typeof r.lookGrab==="boolean"?r.lookGrab:DEFAULTS.lookGrab,
     coach:typeof r.coach==="boolean"?r.coach:DEFAULTS.coach,
     time:clamp(r.time,0,23.99,DEFAULTS.time),
-    weather:["clear","broken","cloudy","rain","fog"].includes(r.weather)?r.weather:DEFAULTS.weather,
+    weather:["clear","few","scattered","broken","cloudy","rain","fog"].includes(r.weather)?r.weather:DEFAULTS.weather,
     chatter:["all","radio","cabin","off"].includes(r.chatter)?r.chatter:DEFAULTS.chatter,
     volume:Object.fromEntries(Object.entries(DEFAULTS.volume).map(([k,d])=>[k,clamp(v[k],0,1,d)]))
   };

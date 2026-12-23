@@ -93,7 +93,8 @@ GitHub Actions 下載後先以 git hash-object 逐項比對，再提交到功能
 
 | 檔案 | 內容 |
 | --- | --- |
-| public/assets/sky/* | 六片雲與一層高雲的灰階圖、顏色表、清單 sky.json 與 NOTICE.txt，由 scripts/sky/build.sh 產生。sky.json 與 NOTICE.txt 的雜湊在 scripts/verify-assets.sh；其他檔案的 SHA-256 在 sky.json，同一支腳本逐一核對。 |
+| public/assets/sky/* | 四片雲、前方的小雲與兩層高雲的灰階圖、顏色表、清單 sky.json 與 NOTICE.txt，由 scripts/sky/build.sh 產生。sky.json 與 NOTICE.txt 的雜湊在 scripts/verify-assets.sh；其他檔案的 SHA-256 在 sky.json，同一支腳本逐一核對。 |
+| public/audio/atc/atis-few、-scattered、-broken（新增）、-cloudy、-rain（重錄） | 用既有的 scripts/build-atc.mjs 與同一個語音模型錄製，讓通播的雲量與雲底和畫面一致。 |
 | public/assets/rcss/clouds-fair.ktx2、clouds-broken.ktx2 | 移除，由上列檔案取代。 |
 
 製作時看過幾張天空照片，只用來比較雲的大小、疏密與明暗；照片沒有放進儲存庫，也沒有任何一部分成為素材。

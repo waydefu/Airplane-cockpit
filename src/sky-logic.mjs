@@ -8,38 +8,65 @@ export const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
 
 /** Ground fog is a layer of its own, seen from above like a closed one. Underside and top, km above the airport. */
 export const FOG_SLAB=Object.freeze([.02,.30]);
-/** Heights of the sun between which a kind of cloud is shown. */
-export const EVENING=2.6,BLUE_HOUR=-2.8,NIGHT=-9;
-/** Weather and sun are two separate choices: every weather has a sky for every hour. */
-export function cloudsFor(weather,elevation){
-  if(weather==="clear")return elevation>=EVENING?"fair":elevation>=BLUE_HOUR?"layers":"streaks";
-  if(weather==="broken")return elevation>=EVENING?"broken":"burning";
-  return "closed";
+/**
+ * The weather, one table for picture, light and reports. Made up, in the frame of what the airport reported in 2021 to 2025.
+ * layers: amount as in airport reports (FEW 1-2 eighths of the sky, SCT 3-4, BKN 5-7, OVC 8), kind of cloud, underside in feet
+ * above the airport. field: the drawn clouds that show the layer `main`; its underside is laid at the height given here.
+ * Amount, kind and height belong to the weather. The hour only changes light and colours.
+ */
+const layer=(amount,kind,feet)=>Object.freeze({amount,kind,feet}),preset=(field,main,...layers)=>Object.freeze({field,main,layers:Object.freeze(layers)});
+export const PRESETS=Object.freeze({
+  clear:preset("clear",-1,layer("FEW","Ci",25000)),
+  few:preset("few",0,layer("FEW","Cu",2500),layer("FEW","Ci",25000)),
+  scattered:preset("scattered",1,layer("FEW","Cu",2000),layer("SCT","Cu",3500)),
+  broken:preset("broken",1,layer("FEW","Cu",2000),layer("BKN","Ac",10000)),
+  cloudy:preset("grey",0,layer("BKN","Sc",2500),layer("OVC","As",8000)),
+  rain:preset("grey",0,layer("BKN","Sc",1800),layer("OVC","Ns",3000)),
+  fog:preset("grey",0,layer("BKN","Sc",2500),layer("OVC","As",8000))
+});
+export const FEET=.0003048; // km
+const presetOf=weather=>PRESETS[weather]||PRESETS.clear;
+/** The layers as an airport report writes them, e.g. "FEW020 BKN100". Thin cirrus alone is reported as no significant cloud. */
+export function cloudReport(weather){
+  if(weather==="fog")return "VV001";
+  const {main,layers}=presetOf(weather);
+  return main<0?"NSC":layers.map(l=>l.amount+String(Math.round(l.feet/100)).padStart(3,"0")).join(" ");
 }
-/** Which picture of the sunlight fits: {field, light}. fields: those of the list of files. */
-export function skyFor(weather,elevation,fields){
-  const field=cloudsFor(weather,elevation),lights=Object.keys(fields[field].light),{split}=fields[field];
-  return {field,light:lights.length>1?(elevation>=split?"high":"side"):lights[0]};
+/** The lowest layer that covers more than half of the sky, in feet; null without one. */
+export const ceiling=weather=>presetOf(weather).layers.filter(l=>l.amount==="BKN"||l.amount==="OVC").reduce((m,l)=>m===null||l.feet<m?l.feet:m,null);
+export const cloudsFor=weather=>presetOf(weather).field;
+/** How large a drawn field is laid out: its underside stands at the height of the weather. null: no low or middle layer. */
+export function layOut(weather,fields){
+  const {field,main,layers}=presetOf(weather),f=fields[field];if(main<0)return null;
+  const base=layers[main].feet*FEET,scale=base/f.base;
+  return {field,scale,deck:f.deck*scale,slab:[base,base+(f.slab[1]-f.base)*scale],relief:f.relief*scale};
+}
+/** The clouds are drawn for light from below, from the side and from high above; above these heights of the sun the next one serves. */
+export const LIGHT_FROM=Object.freeze([[14,"high"],[2.6,"side"],[-90,"under"]]);
+export function lightFor(field,elevation,fields){
+  const {light}=fields[field],names=light?Object.keys(light):[];
+  return names.length<2?names[0]??null:LIGHT_FROM.find(([from])=>elevation>=from)[1];
 }
 
 /**
- * What is shown for weather, sun and height of the eye (km): {field, light, mood, bare, near}.
- * bare: the low clouds cannot be seen as forms, so their pictures are not needed. near: the layer for looks from above and
- * from inside. above: whether the eye was above the layer before, so that a level flight along its top does not flicker.
+ * What is shown for weather, sun and height of the eye (km): {field, light, mood, bare, near, deck, scale}.
+ * bare: there are no low clouds with a form, so their pictures are not needed. near: the layer for looks from above and from
+ * inside, or null. above: whether the eye was above the layer before, so that a level flight along its top does not flicker.
  */
 export function skyState(weather,elevation,eye,fields,above=false){
-  const low=skyFor(weather,elevation,fields),slab=fields[low.field].slab,over=eye>slab[1]-(above?.1:0);
-  const near={field:low.field,slab,sheet:weather==="fog"&&eye<slab[0]+.1?FOG_SLAB:slab};
+  const low=layOut(weather,fields),field=cloudsFor(weather),state={field,light:lightFor(field,elevation,fields),deck:low?.deck??0,scale:low?.scale??1};
+  if(!low)return {...state,mood:"clear",bare:true,above:false,near:null};
+  const over=eye>low.slab[1]-(above?.1:0),near={...low,sheet:weather==="fog"&&eye<low.slab[0]+.1?FOG_SLAB:low.slab};
   // Over a closed layer the sky is the one of a clear day. Its own clouds lie below and are seen from above.
-  if(low.field==="closed"&&over)return {...skyFor("clear",elevation,fields),mood:"clear",bare:true,above:true,near};
+  if(field==="grey"&&over)return {field:"clear",light:null,deck:0,scale:1,mood:"clear",bare:true,above:true,near};
   const inFog=weather==="fog"&&eye<FOG_SLAB[1];
-  return {...low,mood:weather==="fog"&&!inFog?"cloudy":weather,bare:inFog,above:over,near};
+  return {...state,mood:weather==="fog"&&!inFog?"cloudy":weather in MOOD?weather:"clear",bare:inFog,above:over,near};
 }
-export const sameSky=(a,b)=>!!a&&!!b&&a.field===b.field&&a.light===b.light&&a.mood===b.mood&&a.bare===b.bare;
+export const sameSky=(a,b)=>!!a&&!!b&&a.field===b.field&&a.light===b.light&&a.mood===b.mood&&a.bare===b.bare&&a.scale===b.scale;
 
 /** What the weather does to the colours of the closed layer. */
 export const MOOD=Object.freeze({
-  clear:Object.freeze({light:1,forms:1,grey:0}),broken:Object.freeze({light:1,forms:1,grey:0}),cloudy:Object.freeze({light:1,forms:1,grey:0}),
+  clear:Object.freeze({light:1,forms:1,grey:0}),cloudy:Object.freeze({light:1,forms:1,grey:0}),
   rain:Object.freeze({light:.68,forms:.9,grey:.4}),
   fog:Object.freeze({light:.92,forms:0,grey:.55}) // no form from the ground
 });
@@ -71,7 +98,7 @@ export function nodesAround(nodes,elevation,ready=()=>true){
 }
 const mix=(p,q,t)=>Array.isArray(p)?p.map((x,i)=>x+(q[i]-x)*t):p+(q-p)*t;
 /** How the picture is developed and how much light the scene gets between two nodes. */
-export const developBetween=({a,b,t})=>Object.fromEntries(["gamma","keep","film","disc","ambient","sun"].map(k=>[k,mix(a[k],b[k],t)]));
+export const developBetween=({a,b,t})=>Object.fromEntries(["gamma","keep","film","disc","ambient","sun","front"].map(k=>[k,a[k]&&b[k]?mix(a[k],b[k],t):null]));
 
 const luma=(d,i)=>d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722;
 /** The average cloud, for weather without forms. */
@@ -165,6 +192,10 @@ export const turnAllowed=elevation=>20/Math.max(.25,Math.cos(elevation*Math.PI/1
 export function nearLayer(eye,[base,top]){
   return {open:smooth(base-.02,top-.02,eye),top:smooth(top-.06,top+.16,eye),inside:smooth(base-.12,base+.05,eye)*(1-smooth(top,top+.18,eye))};
 }
+export const NO_LAYER=Object.freeze({open:0,top:0,inside:0});
+/** Height of the single low clouds before the layer (km), and how much of them is shown. */
+export const frontDeck=(weather,front)=>presetOf(weather).layers[0].feet*FEET*front;
+export const frontShown=(eye,way,deck)=>(1-smooth(.25*deck,.8*deck,eye))*(1-smooth(REACH*1.5,REACH*3,way/deck));
 /** Flying: the picture made for one place is no longer enough, and pieces of the layer take over. */
 export const flies=(eye,speed)=>eye>.12||speed>.045;
 /** How far the pieces have taken over, for a way of so many km from where the picture was made. */

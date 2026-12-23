@@ -79,8 +79,10 @@ export const isNight=hours=>sunPosition(hours).elevation<-3;
 
 export const WEATHERS=Object.freeze({
   clear:Object.freeze({cloud:0,overcast:0,sun:1,ambient:1,visibility:42000,wet:0,rain:0}),
-  broken:Object.freeze({cloud:1,overcast:.04,sun:.78,ambient:1,visibility:36000,wet:0,rain:0}),
-  cloudy:Object.freeze({cloud:1,overcast:.18,sun:.42,ambient:.95,visibility:24000,wet:0,rain:0}),
+  few:Object.freeze({cloud:0,overcast:0,sun:.95,ambient:1,visibility:42000,wet:0,rain:0}),
+  scattered:Object.freeze({cloud:1,overcast:0,sun:.88,ambient:1,visibility:40000,wet:0,rain:0}),
+  broken:Object.freeze({cloud:1,overcast:.04,sun:.74,ambient:1,visibility:36000,wet:0,rain:0}),
+  cloudy:Object.freeze({cloud:1,overcast:.75,sun:.05,ambient:.9,visibility:18000,wet:0,rain:0}),
   rain:Object.freeze({cloud:1,overcast:.86,sun:.03,ambient:.8,visibility:5200,wet:1,rain:1}),
   fog:Object.freeze({cloud:1,overcast:1,sun:.02,ambient:.9,visibility:620,wet:.45,rain:0})
 });

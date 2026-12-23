@@ -7,23 +7,15 @@ import * as THREE from "three";
 import {openFile,readList,DownloadError,PRIORITY} from "./download.mjs";
 import {soon} from "./small-pictures.mjs";
 import * as S from "./sky-logic.mjs";
+import {box,sheet,starField} from "./sky-shapes.mjs";
 import {COLOUR_SIZE,TILE_KM,SKY_VS,SKY_FS,STAR_VS,STAR_FS,TOP_VS,TOP_FS,INSIDE_VS,INSIDE_FS} from "./sky-shaders.mjs";
 
-const HIGH_DECK=7.8,EPS=1e-3,JUMP=.5; // km: height of the thin clouds; farther than this within one picture nobody flies
+const EPS=1e-3,JUMP=.5; // km: farther than this within one picture nobody flies
 const ANISOTROPY={high:4,phone:2,low:1};
-const LOW_WIDTH=2048; // the largest picture on the lowest quality step
+/** Uniforms with pictures, and what they are called in a look. */
+const LAYERS=[["uThrough","through"],["uLight","light"],["uFill","fill"],["uHigh","high"]];
+const LOW_WIDTH=1024; // the largest picture on the lowest quality step
 const {width:CW,height:CH}=COLOUR_SIZE;
-/** Sides of a box around the eye: every pixel gets its exact direction from the corners. */
-const box=()=>new THREE.BoxGeometry(2,2,2);
-/** A round sheet around the eye whose rings grow with the distance, seen from above only. */
-function sheet(from=.02,to=420,rings=46,sides=64){
-  const p=[],index=[];
-  for(let j=0;j<=rings;j++)for(let i=0;i<=sides;i++){
-    const r=(j?from*(to/from)**((j-1)/(rings-1)):0)*1000,a=i/sides*2*Math.PI,k=j*(sides+1)+i;p.push(Math.cos(a)*r,0,-Math.sin(a)*r);
-    if(j<rings&&i<sides)index.push(k,k+sides+1,k+1,k+1,k+sides+1,k+sides+2);
-  }
-  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));g.setIndex(index);return g;
-}
 async function unpacked(bytes){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());}
 
 /**
@@ -39,9 +31,10 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     const t=keep(new THREE.DataTexture(new Uint16Array(CW*CH*4),CW,CH,THREE.RGBAFormat,THREE.HalfFloatType));t.minFilter=t.magFilter=THREE.LinearFilter;return t;
   };
   const u={
-    uColours:v1(colourTexture()),uColours2:v1(colourTexture()),uAcross:v2(),uFilm:v4(),uOpen:v1(),uHigh:v1(none),uDisc:v3(),uToSun:v3(),uFade:v1(),
+    uColours:v1(colourTexture()),uColours2:v1(colourTexture()),uAcross:v2(),uFilm:v4(),uOpen:v1(),uHigh:v1(none),uHigh2:v1(none),uDisc:v3(),uToSun:v3(),uFade:v1(),
     uThrough:v1(open),uLight:v1(none),uFill:v1(none),uDeck:v4(),uMove:v4(),uTurn:v2(),uThrough2:v1(open),uLight2:v1(none),uFill2:v1(none),uDeck2:v4(),uMove2:v4(),uTurn2:v2(),
-    uTile:v1(none),uTiled:v1(),uMean:v1(.5),uSide:v1(1),uAt:{value:new THREE.Vector2()},uMoon:v1(),uMoonDir:v3(),uMoonX:v3(),uMoonY:v3(),uStars:v1(),uPix:pixelSize
+    uFrontThrough:v1(open),uFrontLight:v1(none),uFront:v4(),uFrontMove:{value:new THREE.Vector2()},uFrontTurn:v2(),uFrontSide:v1(-1),
+    uTile:v1(none),uTiled:v1(),uKm:v1(1/TILE_KM),uMean:v1(.5),uSide:v1(1),uAt:{value:new THREE.Vector2()},uMoon:v1(),uMoonDir:v3(),uMoonX:v3(),uMoonY:v3(),uStars:v1(),uPix:pixelSize
   };
   const topU={...u,uSlab:v4(),uShown:v1()},insideU={...u,uSlab:v4(),uShown:v1()};
   const cube=keep(box()),shaders=new Map();
@@ -62,7 +55,8 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     }
     return shaders.get(key);
   }
-  const definesFor=(fading,clouds)=>[clouds&&"LAYER",fading&&"FADE",u.uMoon.value>.01&&"NIGHT",clouds&&tiled>0&&"TILE"].filter(Boolean);
+  const definesFor=(fading,clouds)=>[clouds&&"LAYER",clouds&&[shown,fading&&next].some(hasFront)&&"FRONT",eye>.6&&"HIGH",fading&&"FADE",u.uMoon.value>.01&&"NIGHT",clouds&&tiled>0&&"TILE"].filter(Boolean);
+  const hasFront=look=>!!look?.frontThrough&&!!look.frontLight&&eye<.7; // see frontShown()
   const cloudsOf=look=>!!look&&!look.bare&&!!look.through;
   let drawn=null;
   function choose(){
@@ -72,13 +66,9 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     if(drawn)drawn.mesh.visible=false;
     drawn=entry;drawn.mesh.visible=true;
   }
-  const stars=(()=>{
-    const n=700,p=[],s=[],g=keep(new THREE.BufferGeometry());let q=1;const r=()=>(q=q*16807%2147483647)/2147483647;
-    for(let i=0;i<n;i++){const y=.05+.92*r(),a=r()*6.2832,h=Math.sqrt(1-y*y);p.push(Math.cos(a)*h,y,Math.sin(a)*h);s.push(r()**3.2);}
-    g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));g.setAttribute("size",new THREE.Float32BufferAttribute(s,1));
-    const material=keep(new THREE.ShaderMaterial({vertexShader:STAR_VS,fragmentShader:STAR_FS,uniforms:u,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
-    const points=put(new THREE.Points(g,material),2.5,"stars");points.frustumCulled=false;points.visible=false;return points;
-  })();
+  const stars=put(new THREE.Points(keep(starField()),keep(new THREE.ShaderMaterial(
+    {vertexShader:STAR_VS,fragmentShader:STAR_FS,uniforms:u,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}))),2.5,"stars");
+  stars.frustumCulled=false;stars.visible=false;
   let top=null,inside=null; // only made for flights
   function nearParts(){
     if(top)return;
@@ -100,12 +90,12 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   let dots=null;
   const dotFor=async name=>{
     dots??=Promise.all([255,0].map(x=>createImageBitmap(new ImageData(new Uint8ClampedArray([x,x,x,x]),1,1))));
-    return (await dots)[/-t(-small)?\.\w+$/.test(name)?0:1];
+    return (await dots)[/-t(-small|-front)?\.\w+$/.test(name)?0:1];
   };
   async function fill(t,name,priority){
     const dot=await dotFor(name),f=file(name),bytes=await f.whole({priority,signal}),wide=tierNow==="low"&&files.files[name].width>LOW_WIDTH;
     const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/"+name.split(".").pop()}),
-      {colorSpaceConversion:"none",premultiplyAlpha:"none",...(wide?{resizeWidth:LOW_WIDTH,resizeQuality:"high"}:{})});
+      {colorSpaceConversion:"none",premultiplyAlpha:"none",...(wide?{resizeWidth:LOW_WIDTH,resizeHeight:LOW_WIDTH,resizeQuality:"high"}:{})});
     f.release();
     const {width,height}=bitmap;t.userData={width,bytes:width*height*(t.format===THREE.RedFormat?1:4)*4/3};
     try{
@@ -116,7 +106,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   /** A picture as texture on the graphics card. grey: one channel. */
   async function picture(name,{priority,grey=true}){
     if(held.has(name))return held.get(name);
-    const t=new THREE.Texture(null,undefined,THREE.RepeatWrapping,grey?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping,THREE.LinearFilter,THREE.LinearMipmapLinearFilter,
+    const wrap=grey?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping,t=new THREE.Texture(null,undefined,wrap,wrap,THREE.LinearFilter,THREE.LinearMipmapLinearFilter,
       grey?THREE.RedFormat:THREE.RGBAFormat);
     t.name="sky:"+name;t.flipY=false;t.unpackAlignment=1;t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tierNow]||2);
     await fill(t,name,priority);
@@ -145,7 +135,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   renderer.domElement.addEventListener("webglcontextrestored",restore);
   /** Only what is on the screen, or about to be, stays on the graphics card. */
   function tidy(...needed){
-    const used=new Set([u.uHigh.value,tile?.texture,...[shown,next,...needed].filter(Boolean).flatMap(l=>[l.through,l.light,l.fill])]);
+    const used=new Set([tile?.texture,...[shown,next,...needed].filter(Boolean).flatMap(l=>kinds.map(k=>l[k]))]);
     for(const [name,t] of held)if(!used.has(t)){held.delete(name);t.dispose();}
     const fields=new Set([shown,next,...needed].filter(Boolean).map(l=>l.state.field));
     for(const [name,t] of tables)if(!fields.has(t.field))tables.delete(name);
@@ -165,17 +155,18 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   function makeLook(state,{mirror=1,start=null}={}){
     const info=files.fields[state.field],way=S.windWay(1,S.CLOUD_WIND.low),length=Math.hypot(...way);
     // A look begins upwind and ends downwind of the place its pictures were made for.
-    const from=start??-.55*S.REACH*info.deck/length;
-    return {state,info,bare:state.bare,turn:across.slice(),side:mirror,from:wind-from,origin:place.slice(),through:null,light:null,fill:null,sharp:false};
+    const from=start??-.55*S.REACH*(state.deck||info.highDeck||8)/length;
+    return {state,info,bare:state.bare,turn:across.slice(),side:mirror,from:wind-from,origin:place.slice(),through:null,light:null,fill:null,high:null,frontThrough:null,frontLight:null,sharp:false};
   }
-  const kinds=["through","light","fill"];
+  const kinds=[...LAYERS.map(l=>l[1]),"frontThrough","frontLight"];
   const names=(look,size)=>{
-    const {info,state}=look,light=info.light[state.light];
-    return size==="small"?[info.through.small,light.small,info.fill]:[info.through.file,light.file,info.fill];
+    const {info,state}=look,light=info.light?.[state.light];
+    const front=info.front&&files.front[state.light];
+    return {...(state.bare?{}:size==="small"?{through:info.through.small,light:light.small,fill:info.fill}:{through:info.through.file,light:light.file,fill:info.fill}),
+      ...(info.high&&!(state.bare&&state.mood==="fog")?{high:info.high}:{}),...(front&&!state.bare?{frontThrough:files.front.through,frontLight:front}:{})};
   };
   async function dress(look,size,priority){
-    const list=names(look,size);
-    for(let i=0;i<kinds.length;i++)look[kinds[i]]=await picture(list[i],{priority}); // one after the other: a phone decodes them one by one
+    for(const [kind,name] of Object.entries(names(look,size)))look[kind]=await picture(name,{priority}); // one after the other: a phone decodes them one by one
     look.sharp=size!=="small";
   }
   function paint(look,slot){
@@ -194,7 +185,8 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   }
   function apply(look,slot){
     const s=slot===1?"":"2";
-    u["uThrough"+s].value=look.through||open;u["uLight"+s].value=look.light||none;u["uFill"+s].value=look.fill||none;u["uTurn"+s].value.set(...look.turn);
+    for(const [name,kind] of LAYERS)u[name+s].value=look[kind]||(/Through/.test(name)?open:none);
+    u["uTurn"+s].value.set(...look.turn);
     if(slot===1)u.uSide.value=look.side;
   }
   const seconds=slow=>!moving?S.CHANGE.plain:slow?S.CHANGE.slow:S.CHANGE.asked;
@@ -208,7 +200,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   }
   function endFade(){
     shown=next;next=null;const done=fade.done;fade=null;u.uFade.value=0;
-    [u.uColours.value,u.uColours2.value]=[u.uColours2.value,u.uColours.value];apply(shown,1);u.uThrough2.value=open;u.uLight2.value=u.uFill2.value=none;
+    [u.uColours.value,u.uColours2.value]=[u.uColours2.value,u.uColours.value];apply(shown,1);for(const [name] of LAYERS)u[name+"2"].value=/Through/.test(name)?open:none;
     tiled=0;tidy();choose();onLight();done();
   }
 
@@ -228,13 +220,13 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     if(busy||!files||disposed)return;
     busy=true;let failed=null;
     while(!disposed&&!failed&&!S.sameSky(shown?.state,wanted.state)){
-      const state=wanted.state,look=coming=makeLook(state),{a,b}=S.nodesAround(look.info.nodes,now.elevation),sharp=names(look,"sharp");
+      const state=wanted.state,look=coming=makeLook(state),{a,b}=S.nodesAround(look.info.nodes,now.elevation),sharp=Object.values(names(look,"sharp"));
       // In flight there is no room for two sharp skies and the pieces of the layer at once.
       const eager=!S.flies(eye,speed)&&soon(sharp.reduce((s,n)=>s+file(n).left,0));let size=eager||sharp.every(n=>held.has(n))?"sharp":"small";
       try{
-        follow("clouds",[a.file,b.file,...(state.bare?[]:names(look,size))]);
+        follow("clouds",[a.file,b.file,...Object.values(names(look,size))]);
         await colours(state.field,PRIORITY.scenery);
-        if(!state.bare){
+        if(sharp.length){
           try{await dress(look,size,PRIORITY.scenery);}
           catch(error){ // a browser that cannot read the sharp format gets along with the small pictures
             if(size!=="sharp"||signal.aborted||error instanceof DownloadError)throw error;
@@ -258,10 +250,9 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     latter=true;
     const still=()=>!disposed&&!busy&&shown===look;let look=shown,sharp=false;
     try{
-      if(look.info.veil>0&&u.uHigh.value===none)u.uHigh.value=await picture(files.high,{priority:PRIORITY.scenery});
       if(still()&&!look.bare&&!look.sharp&&!look.plain){
-        const list=names(look,"sharp");follow("sky-sharp",list);sharp=true;
-        for(let i=0;i<2&&still();i++){const t=await picture(list[i],{priority:PRIORITY.rest});if(still()){look[kinds[i]]=t;apply(look,next?0:1);tidy(next);onChange();}}
+        const list=names(look,"sharp");follow("sky-sharp",Object.values(list));sharp=true;
+        for(const kind of ["through","light"])if(still()){const t=await picture(list[kind],{priority:PRIORITY.rest});if(still()){look[kind]=t;apply(look,next?0:1);tidy(next);onChange();}}
         look.sharp=still();progress.done("sky-sharp");
       }
       if(still())await tileFor();
@@ -276,7 +267,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   function dropTile(){tile=null;tiled=0;u.uTile.value=none;tidy(coming);}
   async function tileFor(){
     if(!files||tileBusy||disposed||!S.flies(eye,speed)||next)return;
-    const {near}=S.skyState(now.weather,now.elevation,eye,files.fields,above),name=files.fields[near.field].tile;
+    const {near}=S.skyState(now.weather,now.elevation,eye,files.fields,above),name=near&&files.fields[near.field].tile;
     if(!name||tile?.name===name)return;
     tileBusy=true;
     try{
@@ -288,10 +279,17 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
 
   // ---- every frame
   function motion(look,slot){
-    const s=slot===1?"":"2",{deck,veil}=look.info,low=S.windWay(wind-look.from,S.CLOUD_WIND.low),high=S.windWay(wind-look.from,S.CLOUD_WIND.high);
+    const s=slot===1?"":"2",{veil,highDeck,front}=look.info,deck=look.state.deck,low=S.windWay(wind-look.from,S.CLOUD_WIND.low),high=S.windWay(wind-look.from,S.CLOUD_WIND.high);
     const world=([e,n])=>now.toWorld(e,n),went=[place[0]-look.origin[0],place[1]-look.origin[1]];
-    const a=S.movedIn(world(low),went,look.turn,look.side),b=S.held(S.movedIn(world(high),went,look.turn,look.side),HIGH_DECK*S.REACH);
-    u["uDeck"+s].value.set(deck,HIGH_DECK,veil*(1-S.smooth(6.4,HIGH_DECK,eye)),look.side);u["uMove"+s].value.set(a[0],a[1],b[0],b[1]);
+    const a=S.movedIn(world(low),went,look.turn,look.side),b=S.held(S.movedIn(world(high),went,look.turn,look.side),highDeck*S.REACH);
+    u["uDeck"+s].value.set(deck||1,highDeck,look.high?veil*(1-S.smooth(highDeck*.82,highDeck,eye)):0,look.side);u["uMove"+s].value.set(a[0],a[1],b[0],b[1]);
+    // The single low clouds have only the picture made at the airport: they are gone before it would be drawn out.
+    // Of two skies only one shows them, thinning out until the middle of the change and coming back after it.
+    if((next&&u.uFade.value>=.5?next:shown)===look){
+      const at=front?S.frontDeck(now.weather,front):1,[sun,sky]=look.film?.front||[1,1],there=hasFront(look)?S.frontShown(eye,Math.hypot(...a),at)*(next?Math.abs(1-2*u.uFade.value):1):0;
+      u.uFrontThrough.value=look.frontThrough||open;u.uFrontLight.value=look.frontLight||none;u.uFront.value.set(there,sun,sky,at);
+      u.uFrontMove.value.set(a[0],-a[1]);u.uFrontTurn.value.set(...look.turn);u.uFrontSide.value=-look.side; // seen in a mirror
+    }
     return Math.hypot(...a);
   }
   function film(){
@@ -319,15 +317,16 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
       if(fade.at>=fade.length){lit=0;endFade();}
     }
     const way=motion(shown,1);if(next)motion(next,2);
-    const {near}=S.skyState(now.weather,now.elevation,eye,files.fields,above),deck=S.nearLayer(eye,near.slab),flying=S.flies(eye,speed);
-    u.uOpen.value=shown.state.field===near.field?deck.open:0;film();
+    const {near}=S.skyState(now.weather,now.elevation,eye,files.fields,above),deck=near?S.nearLayer(eye,near.slab):S.NO_LAYER,flying=S.flies(eye,speed);
+    u.uOpen.value=shown.state.field===near?.field?deck.open:near&&shown.state.mood==="clear"&&shown.bare?1:0;film();
     if((waited+=step)>1){waited=0;if(flying)void tileFor();else if(tile&&!tiled&&!tileBusy)dropTile();if(!busy&&!next&&!fade)renew(way,flying);}
-    const fits=tile&&!next&&tile.field===shown.state.field,aim=fits?S.tiledFor(eye,way,shown.info.deck):0;
+    const fits=tile&&!next&&tile.field===shown.state.field,aim=fits?S.tiledFor(eye,way,shown.state.deck):0;
     if(tiled!==aim){tiled=tiled<aim?Math.min(aim,tiled+step*.5):Math.max(aim,tiled-step*.5);redraw=true;}
     u.uTiled.value=tiled;
-    if(top){
-      const at=u.uMove.value,sheet=S.nearLayer(eye,near.sheet),have=tile?.field===near.field;u.uAt.value.set(S.cutBack(-at.x,TILE_KM),S.cutBack(-at.y,TILE_KM));
-      topU.uSlab.value.set(...near.sheet,near.sheet===S.FOG_SLAB?.04:shown.info.relief||.3,30);insideU.uSlab.value.set(...near.slab,0,0);u.uMean.value=files.fields[near.field].cover;
+    if(top&&!near)top.visible=inside.visible=false;
+    else if(top){
+      const at=u.uMove.value,sheet=S.nearLayer(eye,near.sheet),have=tile?.field===near.field,km=TILE_KM*near.scale;u.uKm.value=1/km;u.uAt.value.set(S.cutBack(-at.x,km),S.cutBack(-at.y,km));
+      topU.uSlab.value.set(...near.sheet,near.sheet===S.FOG_SLAB?.04:near.relief,30);insideU.uSlab.value.set(...near.slab,0,0);u.uMean.value=files.fields[near.field].cover;
       topU.uShown.value=have?sheet.top:0;insideU.uShown.value=have?deck.inside:0;top.visible=topU.uShown.value>EPS;inside.visible=insideU.uShown.value>EPS;
     }
     choose();return redraw;
@@ -335,11 +334,12 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   /** In the course of time the clouds change: a look that has drifted to its end gives way to another one of the same kind. */
   function renew(way,flying){
     const angle=Math.acos(S.clamp(shown.turn[0]*across[0]+shown.turn[1]*across[1],-1,1))*180/Math.PI,turned=angle>S.turnAllowed(now.elevation);
-    const done=moving&&!flying&&!shown.bare&&way>S.REACH*shown.info.deck*.6&&wind-shown.from>0;
-    if(!turned&&!done)return;
+    const done=moving&&!flying&&!shown.bare&&way>S.REACH*(shown.state.deck||8)*.6&&wind-shown.from>0;
+    if(!turned&&!done){asked=false;return;}
     const look=makeLook(shown.state,{mirror:done?-shown.side:shown.side});
     for(const k of [...kinds,"sharp","plain"])look[k]=shown[k];
-    busy=true;void change(look,!asked).then(()=>{busy=false;if(!disposed&&!S.sameSky(shown.state,wanted.state))void bring();else void later();});
+    // Slowly, unless the user has just moved the sun: a sky that is replaced within seconds while nobody touches anything looks broken.
+    busy=true;void change(look,done||!asked).then(()=>{busy=false;if(!disposed&&!S.sameSky(shown.state,wanted.state))void bring();else void later();});
     asked=false;
   }
 
@@ -382,7 +382,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     /** How far fog and the layer of clouds are left behind in the climb: two numbers from 0 to 1. */
     get behind(){
       if(!files||eye<.05)return [0,0];
-      return [now.weather==="fog"?S.leftBehind(eye,"fog",S.FOG_SLAB):0,S.leftBehind(eye,"",files.fields[S.cloudsFor(now.weather,now.elevation)].slab)];
+      return [now.weather==="fog"?S.leftBehind(eye,"fog",S.FOG_SLAB):0,S.leftBehind(eye,"",S.layOut(now.weather,files.fields)?.slab||[90,99])];
     },
     /** For tests and measurements. */
     get info(){

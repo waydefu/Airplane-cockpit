@@ -113,11 +113,11 @@ export function networkParts(browser){
       const weather=id=>page.evaluate(id=>document.querySelector(`[data-weather=${id}]`).click(),id),asked=re=>server.log.some(e=>re.test(e.path));
       await limit(page,900e3,70);await enter(page,server);await reach(page,"ready");
       const clouds=()=>page.waitForFunction(()=>[...document.querySelectorAll("#partsList div")].some(d=>d.firstChild.textContent==="天空與雲"&&/^正常/.test(d.lastChild.textContent)),null,{timeout:60000,polling:100});
-      await page.locator("[data-sheet=settings]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/sky\/closed-t/));
+      await page.locator("[data-sheet=settings]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/sky\/grey-t/));
       await weather("clear");await page.waitForTimeout(300);await clouds();await page.locator("#sheetClose").tap();await limit(page,0);
       await settled(page);assert.doesNotMatch(await text(page,"netText"),failed);await expectComplete(page);
       // Failed clouds are forgotten as soon as nobody wants them any more.
-      server.fault=({path})=>/sky\/closed/.test(path)?404:null;await page.evaluate(async()=>{for(const k of await caches.keys())if(/sky\/closed/.test(k))await caches.delete(k);});
+      server.fault=({path})=>/sky\/grey/.test(path)?404:null;await page.evaluate(async()=>{for(const k of await caches.keys())if(/sky\/grey/.test(k))await caches.delete(k);});
       await page.reload();await page.locator("#enterButton").tap();await reach(page,"ready");await expectComplete(page);
       await weather("cloudy");await page.locator("#netButton").waitFor({state:"visible",timeout:20000});assert.match(await text(page,"netText"),/沒有載入成功：天空與雲/);
       await weather("clear");await hidden(page,"netStatus");
