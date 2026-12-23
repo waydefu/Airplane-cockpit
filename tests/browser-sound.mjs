@@ -3,7 +3,7 @@
 // the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that
 // doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
 import assert from "node:assert/strict";
-import {browser,errors,open,url} from "./browser-kit.mjs";
+import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url} from "./browser-kit.mjs";
 const page=await open({viewport:{width:393,height:851}}),db=v=>20*Math.log10(v);
 const cdp=await page.context().newCDPSession(page);
 /** Runs f(modules, value) in a page without the program itself. */
@@ -140,6 +140,39 @@ try{
   });
   console.log("first outside view, upright phone, above 300 Hz: "+Object.entries(first).map(([n,v])=>n+" "+v.toFixed(1)).join(", ")+" dBFS (cold: weather inside)");
   assert.ok(first.apu>first.weather+4,"the APU is lost in the wind");assert.ok(first.engines>first.apu+4);assert.ok(first.cold>first.weather-12,"a cold flight deck is silent");
+
+  // ---- the page itself: the last flight goes on, the page is hidden, the graphics context is lost ----
+  const flight=await open(LAYOUTS.phone);
+  await flight.addInitScript(()=>{
+    localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,chatter:"off"}));
+    // Listens to what leaves for the loudspeaker.
+    const heard=globalThis.heard=[],real=AudioNode.prototype.connect;
+    AudioNode.prototype.connect=function(to,...more){
+      if(to===this.context.destination&&!(this.context instanceof OfflineAudioContext)){const ear=this.context.createAnalyser();ear.fftSize=8192;real.call(this,ear);heard.push(ear);}
+      return real.call(this,to,...more);
+    };
+    globalThis.loudness=()=>{const data=new Float32Array(8192);return heard.map(ear=>{ear.getFloatTimeDomainData(data);return Math.sqrt(data.reduce((a,v)=>a+v*v,0)/data.length);});};
+  });
+  const goesOn=async what=>{
+    await flight.waitForFunction(()=>heard.length===1&&heard[0].context.state==="running"&&loudness()[0]>1e-3,null,{timeout:30000}).catch(()=>{});
+    const now=await flight.evaluate(()=>[heard.map(ear=>ear.context.state),loudness()]);console.log("  "+what+": "+JSON.stringify(now));
+    assert.deepEqual(now[0],["running"],what);assert.ok(now[1][0]>1e-3,what+": silent");
+  };
+  const hide=on=>flight.evaluate(on=>{Object.defineProperty(document,"hidden",{configurable:true,get:()=>on});document.dispatchEvent(new Event("visibilitychange"));},on);
+  await flight.goto(url,{waitUntil:"domcontentloaded"});await press(flight,"#enterButton");await expectReady(flight);
+  for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"]){await system(flight,"elec");await press(flight,controlIn(id));}
+  await goesOn("on ground power");await flight.waitForTimeout(1500);
+  await flight.reload({waitUntil:"domcontentloaded"});await press(flight,"#resumeButton");await expectReady(flight);await goesOn("the last flight");
+  await hide(true);await flight.waitForFunction(()=>heard[0].context.state==="suspended",null,{timeout:5000});
+  const stood=await flight.evaluate(()=>heard[0].context.currentTime);await flight.waitForTimeout(700);assert.equal(await flight.evaluate(()=>heard[0].context.currentTime),stood,"sound for a page that nobody sees");
+  await hide(false);await goesOn("back at the page");
+  await press(flight,"#placeButton");await flight.waitForFunction(()=>document.querySelector("#placeButton").textContent==="回座艙",null,{timeout:90000});await goesOn("outside");
+  await flight.evaluate(()=>{
+    const canvas=document.querySelector("#world"),lose=canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
+    canvas.addEventListener("webglcontextlost",()=>setTimeout(()=>lose.restoreContext(),300),{once:true});canvas.addEventListener("webglcontextrestored",()=>{globalThis.returned=true;},{once:true});lose.loseContext();
+  });
+  await flight.waitForFunction(()=>globalThis.returned,null,{timeout:15000});await flight.waitForTimeout(500);
+  await expectReady(flight);await goesOn("after a lost graphics context");await flight.close();
 
   assert.deepEqual(errors,[]);
   console.log("sound: all checks passed");
