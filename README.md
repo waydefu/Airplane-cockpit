@@ -8,7 +8,7 @@
 | 順序 | 線 | 先讀 | 再讀 |
 | --- | --- | --- | --- |
 | 1 | 手機介面與 3D 操作 | `lanes/INTEGRATE4.md`（給後面各線的陷阱） | |
-| 2 | 替換素材、倉庫治理 | `clean/RESULT.md`、`governance/REPORT.md` | `governance/LABEL-PLAN.md`、`GAPS.md` |
+| 2 | 替換素材、倉庫治理（已接好，在 `backup/step2`，下面兩份只供查閱） | `clean/RESULT.md`、`governance/REPORT.md` | `governance/LABEL-PLAN.md`、`GAPS.md` |
 | 3 | 倍速與等到完成 | `takeoff/RELEASE1.md` | |
 | 4 | 機外與松山 | `surround/RESULT.md`（最後一節是接法） | `surround/SURROUND.md`、`lanes/INTEGRATE-OUTSIDE.md` |
 | 5 | 起飛 | `takeoff/WAVE-C.md`（下一波 P6b、P7b、P8、P9b） | `takeoff/PLAN.md`、`tug/` |
@@ -18,3 +18,5 @@
 | 之後 | 行李車、城市與輕量場景、音效研究 | `baggage/PLAN.md`、`alive/world/`、`alive/realsound/` | |
 
 `takeoff/film2/` 是錄影片的程式，路徑要先改。`tools/flock-stand-in.py` 是當時的排隊程式，以後用 main 的 `scripts/dev/browser-turn.py`。
+
+`tools/browser-pool/`：本機一次跑四個瀏覽器測試，用法在 `pool.sh` 開頭；環境準備照 HANDOVER 的「本機跑瀏覽器測試」。

@@ -1,0 +1,52 @@
+controls-desktop-1|SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4|browser-controls
+controls-desktop-2|SMOKE_LAYOUT=desktop SMOKE_SHARD=2/4|browser-controls
+controls-desktop-3|SMOKE_LAYOUT=desktop SMOKE_SHARD=3/4|browser-controls
+controls-desktop-4|SMOKE_LAYOUT=desktop SMOKE_SHARD=4/4|browser-controls
+screens-desktop|SMOKE_LAYOUT=desktop SMOKE_PARTS=windows|browser-screens
+keep-desktop|SMOKE_LAYOUT=desktop SMOKE_PARTS=hands|browser-keep
+lean-desktop|SMOKE_LAYOUT=desktop|browser-lean
+controls-phone-1|SMOKE_LAYOUT=phone SMOKE_SHARD=1/4|browser-controls
+controls-phone-2|SMOKE_LAYOUT=phone SMOKE_SHARD=2/4|browser-controls
+controls-phone-3|SMOKE_LAYOUT=phone SMOKE_SHARD=3/4|browser-controls
+controls-phone-4|SMOKE_LAYOUT=phone SMOKE_SHARD=4/4|browser-controls
+screens-phone|SMOKE_LAYOUT=phone SMOKE_PARTS=windows|browser-screens
+keep-phone|SMOKE_LAYOUT=phone SMOKE_PARTS=hands|browser-keep
+lean-phone|SMOKE_LAYOUT=phone|browser-lean
+smoke-desktop|SMOKE_PARTS=desktop|browser-smoke
+smoke-mobile|SMOKE_PARTS=mobile,landscape|browser-smoke
+hands-desktop-around|SMOKE_LAYOUT=desktop SMOKE_PARTS=around|browser-hands
+hands-desktop-taps|SMOKE_LAYOUT=desktop SMOKE_PARTS=taps|browser-hands
+hands-desktop-ring|SMOKE_LAYOUT=desktop SMOKE_PARTS=ring,crowded,bar|browser-hands
+hands-desktop-hidden|SMOKE_LAYOUT=desktop SMOKE_PARTS=hidden,still|browser-hands
+hands-phone-around|SMOKE_LAYOUT=phone SMOKE_PARTS=around|browser-hands
+hands-phone-taps|SMOKE_LAYOUT=phone SMOKE_PARTS=taps|browser-hands
+hands-phone-ring|SMOKE_LAYOUT=phone SMOKE_PARTS=ring,crowded,bar|browser-hands
+hands-phone-hidden|SMOKE_LAYOUT=phone SMOKE_PARTS=hidden,still|browser-hands
+hands-landscape-around|SMOKE_LAYOUT=landscape SMOKE_PARTS=around|browser-hands
+hands-landscape-taps|SMOKE_LAYOUT=landscape SMOKE_PARTS=taps|browser-hands
+hands-landscape-ring|SMOKE_LAYOUT=landscape SMOKE_PARTS=ring,crowded,bar|browser-hands
+hands-landscape-hidden|SMOKE_LAYOUT=landscape SMOKE_PARTS=hidden,still|browser-hands
+story-desktop|SMOKE_LAYOUT=desktop|browser-story
+story-phone|SMOKE_LAYOUT=phone|browser-story
+touch|A=1|browser-touch
+outside-desktop|SMOKE_LAYOUT=desktop|browser-outside
+chatter-desktop|SMOKE_LAYOUT=desktop|browser-chatter
+sound-desktop|SMOKE_LAYOUT=desktop|browser-sound
+screensF-desktop|SMOKE_LAYOUT=desktop SMOKE_PARTS=faults|browser-screens
+outside-phone|SMOKE_LAYOUT=phone|browser-outside
+chatter-phone|SMOKE_LAYOUT=phone|browser-chatter
+sound-phone|SMOKE_LAYOUT=phone|browser-sound
+screensF-phone|SMOKE_LAYOUT=phone SMOKE_PARTS=faults|browser-screens
+smoke-rest|SMOKE_PARTS=fallback,scenery|browser-smoke
+tapsQ-phone-1|SMOKE_LAYOUT=phone SMOKE_PARTS=taps SMOKE_SHARD=1/4|browser-hands
+tapsQ-phone-2|SMOKE_LAYOUT=phone SMOKE_PARTS=taps SMOKE_SHARD=2/4|browser-hands
+tapsQ-phone-3|SMOKE_LAYOUT=phone SMOKE_PARTS=taps SMOKE_SHARD=3/4|browser-hands
+tapsQ-phone-4|SMOKE_LAYOUT=phone SMOKE_PARTS=taps SMOKE_SHARD=4/4|browser-hands
+tapsQ-landscape-1|SMOKE_LAYOUT=landscape SMOKE_PARTS=taps SMOKE_SHARD=1/4|browser-hands
+tapsQ-landscape-2|SMOKE_LAYOUT=landscape SMOKE_PARTS=taps SMOKE_SHARD=2/4|browser-hands
+tapsQ-landscape-3|SMOKE_LAYOUT=landscape SMOKE_PARTS=taps SMOKE_SHARD=3/4|browser-hands
+tapsQ-landscape-4|SMOKE_LAYOUT=landscape SMOKE_PARTS=taps SMOKE_SHARD=4/4|browser-hands
+t3-waiting|SMOKE_PARTS=waiting,cockpit|browser-touch
+t3-side|SMOKE_PARTS=side,crew|browser-touch
+t3-low|SMOKE_PARTS=low|browser-touch
+t3-hand|SMOKE_PARTS=hand,handSide|browser-touch
