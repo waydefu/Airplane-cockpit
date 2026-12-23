@@ -190,11 +190,17 @@ export async function drag(page,touch,points,rest=0){
   for(const p of others)await send("touchMove",p);
   await send("touchEnd");await session.detach();
 }
-/** Two taps at one place, faster than the browser answers the first: as from a finger in a hurry. */
+/**
+ * Two taps or clicks at one place, faster than the page answers the first: as from a finger in a hurry. The browser stamps
+ * them when they come, so they stay two quick ones however long the page is busy with the first.
+ */
 export async function tapTwice(page,touch,{x,y}){
-  if(!touch){await page.mouse.dblclick(x,y);return;}
   const session=await page.context().newCDPSession(page),down=[{x,y,id:1}];
-  await Promise.all([down,[],down,[]].map(touchPoints=>session.send("Input.dispatchTouchEvent",{type:touchPoints.length?"touchStart":"touchEnd",touchPoints})));
+  if(touch)await Promise.all([down,[],down,[]].map(touchPoints=>session.send("Input.dispatchTouchEvent",{type:touchPoints.length?"touchStart":"touchEnd",touchPoints})));
+  else{
+    await page.mouse.move(x,y);
+    await Promise.all([1,1,2,2].map((clickCount,i)=>session.send("Input.dispatchMouseEvent",{type:i%2?"mouseReleased":"mousePressed",x,y,button:"left",clickCount})));
+  }
   await session.detach();
 }
 /** Two fingers spread (or close) around a point by the factor, one beside the other. */

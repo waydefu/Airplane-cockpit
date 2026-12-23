@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import {CONTROLS,controlById} from "../src/controls.mjs";
 import {initialState,operate,readouts,turnControl} from "../src/sim.mjs";
-import {arrived,browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,text,stateOf,view,modelPoint,gripPoint,gripNote,drag,slide,pinch,reachable} from "./browser-kit.mjs";
+import {arrived,browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,text,stateOf,view,modelPoint,gripPoint,gripNote,drag,slide,pinch,reachable,tapTwice} from "./browser-kit.mjs";
 import {views} from "../src/views.mjs";
 
 const [shard,shards]=(process.env.SMOKE_SHARD||"1/1").split("/").map(Number);
@@ -228,10 +228,7 @@ const parts={
     await page.locator(".grip-keys button:visible").nth(3).click();assert.equal(await page.locator(".grip-bar output").textContent(),"010");assert.equal(await text(page,"headingReadout"),"010");
     // Two quick taps on empty space lead back to the picture this view starts with.
     await page.locator(".grip-close").click();await drag(page,touch,[{x,y:y-130},{x:x+20,y:y-130},{x:x+70,y:y-140}],0);await arrived(page,1500);
-    const sky={x,y:y-130};await page.evaluate(({x,y,type})=>{
-      const canvas=document.querySelector("#world"),send=name=>canvas.dispatchEvent(new PointerEvent(name,{pointerId:7,pointerType:type,button:0,clientX:x,clientY:y,bubbles:true}));
-      for(const name of ["pointerdown","pointerup","pointerdown","pointerup"])send(name);
-    },{...sky,type:touch?"touch":"mouse"});
+    await tapTwice(page,touch,{x,y:y-130});
     await arrived(page);await tapAt(page,touch,{x,y});await selected(page);
     assert.equal(await page.locator(".grip-bar strong").textContent(),"FCU HDG");
   },
