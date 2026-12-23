@@ -37,7 +37,7 @@ test("the weather is the one that the ATIS demonstration reads out",()=>{
 });
 test("thrust runs from idle to the rated value",()=>{
   assert.equal(thrustShare(0),0);
-  near(thrustShare(IDLE_N1)*RATED_THRUST,IDLE_THRUST,1e-6);near(thrustShare(TAKEOFF_N1),1,1e-12);
+  assert.equal(IDLE_THRUST,8250,"of the LEAP-1A");near(thrustShare(IDLE_N1)*RATED_THRUST,IDLE_THRUST,1e-6);near(thrustShare(TAKEOFF_N1),1,1e-12);
   for(const share of [.07,.3,.78,1])near(thrustShare(n1For(share)),share,1e-9);
   assert.equal(n1For(0),IDLE_N1);
   near(thrustKept(0,1),1,.001);

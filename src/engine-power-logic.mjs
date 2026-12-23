@@ -9,7 +9,7 @@ import {IDLE_N1, IDLE_N2, engineRunning} from "./engine-logic.mjs";
 import {interpolate, moveTowards} from "./rates-logic.mjs";
 
 export const RATED_THRUST = 120640;            // N per engine at sea level, standing still [T]
-export const IDLE_THRUST = 7500;               // N [A]
+export const IDLE_THRUST = 8250;               // N [A], the graph of the LEAP-1A; that of the PW1100G has 7500
 export const TAKEOFF_N1 = 84;                  // percent, 示意: only pilots of simulators quote a figure, 83 to 84
 const N2_PER_N1 = .5723;                       // [GPL]
 // Percent N1 to percent N1 per second, speeding up and slowing down [GPL].

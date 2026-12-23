@@ -2,7 +2,7 @@
 // The moving aircraft for several tests: the state with its new parts, time that passes as in the application, and a user
 // who does what the rules ask for.
 import {advance,initialState,operate,selectPosition} from "../src/sim.mjs";
-import {newClock,skip} from "../src/clock-logic.mjs";
+import {SYSTEM_STEP,newClock,skip} from "../src/clock-logic.mjs";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {advanceDeparture,holdTakeoff,initialDeparture,openNeeds,startDeparture} from "../src/departure-logic.mjs";
 import {timeStops} from "../src/departure-time-logic.mjs";
@@ -43,12 +43,12 @@ export const stepsOf=(flight,each=()=>{})=>({
   motion:seconds=>{flight.told.push(...advanceMotion(flight.s,seconds));each(flight.s);},
   system:seconds=>{systemStep(flight,seconds);if(timeStops(flight.s))flight.clock.paused=true;}
 });
-/** Lets time pass until done(s); fails after `most` seconds. Returns the seconds. */
+/** Lets time pass until done(s); fails after `most` seconds. Returns the seconds. Looks after every step of the systems: a stage may last only one. */
 export function until(flight,done,most,each){
   const steps=stepsOf(flight,each);
-  for(let t=0;t<most;t+=.5){
+  for(let t=0;t<most;t+=SYSTEM_STEP){
     if(done(flight.s))return t;
-    skip(flight.clock,.5,steps);
+    skip(flight.clock,SYSTEM_STEP,steps);
   }
   throw Error("not reached in "+most+" s, stage "+flight.s.departure.stage+", phase "+flight.s.motion.phase+": "+openNeeds(flight.s).map(n=>n.text));
 }

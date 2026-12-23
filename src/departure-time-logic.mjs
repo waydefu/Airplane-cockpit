@@ -6,9 +6,8 @@ import {openNeeds, stageOf, underWay} from "./departure-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {inTakeoff, routeGoal} from "./motion-logic.mjs";
 import {parkedLimits} from "./time-logic.mjs";
-import {largestTurn, ourRoute, reachIn} from "./tow-route-logic.mjs";
+import {TURNING, largestTurn, ourRoute, reachIn} from "./tow-route-logic.mjs";
 
-const TURNING = .07;                           // rad of the nose wheel
 const LOOK_AHEAD = 4, LOOK_BACK = 2;           // s: the speed of time runs smoothly, so it has to begin before the turn
 const NEAR_RUNWAY = 110;                       // m before the holding position: real time is reached before the last 60
 
