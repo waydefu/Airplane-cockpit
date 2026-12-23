@@ -84,12 +84,68 @@ export const STANDS = byId([
 ]);
 export const OUR_STAND = STANDS["88"];
 
+/**
+ * Stands in front of the terminal, nose to the building: 4 to 11 have passenger bridges, 3 and 12 have none.
+ * Positions are published like those above. The headings are read from the chart, 183.5 to 184 degrees on the compass.
+ */
+/*
+ * TERMINAL and BRIDGES, and the hangars and the tower in scripts/build-terrain.mjs, were read from the drawing of the chart with
+ * the thresholds as the only fixed points, and then moved by u -2.5, v -0.3: before that, the lines of stands 5, 6, 10 and 11 lie 2.2
+ * to 2.6 m east of the published points. The front corner beside stand 4 reads u 1516.1, v 566.8 and stands here as 1513.6, 566.5.
+ * Stand 4 is an exception: the chart draws its line 11 m east of its published point. The published point is kept, its bridge fits it.
+ */
+const bridgeStand = (id, at, degrees) => Object.freeze({...stand(id, at, degrees * RAD), boarding: "bridge"});
+export const BRIDGE_STANDS = byId([
+  bridgeStand("4", "250353.20N 1213314.93E", 86.4), bridgeStand("5", "250352.87N 1213312.79E", 86.3),
+  bridgeStand("6", "250352.77N 1213310.34E", 86.4), bridgeStand("7", "250352.71N 1213307.87E", 86.2),
+  bridgeStand("8", "250352.69N 1213305.64E", 86.4), bridgeStand("9", "250352.94N 1213303.83E", 86.6),
+  bridgeStand("10", "250353.06N 1213301.81E", 86.6), bridgeStand("11", "250352.98N 1213300.36E", 86.7)
+]);
+
+/**
+ * The terminal from west to east, as straight pieces of its front towards the apron. from, to: the ends of the front [u, v];
+ * depth: metres from there to the back, which is a straight line here; at terminal 1 the chart draws parts of it 7 m farther south.
+ * The front is slanted: v 591 in the west, 587 before stand 9, 567 beside stand 4.
+ */
+export const TERMINAL = Object.freeze([
+  {id: "terminal 2 west", from: [1022.5, 604.6], to: [1066.1, 601.6], depth: 71.5},
+  {id: "terminal 2", from: [1066.1, 591.1], to: [1146.6, 585.5], depth: 82},
+  {id: "terminal 1", from: [1145.4, 588.3], to: [1367.8, 574.8], depth: 80},
+  {id: "terminal 1 east", from: [1367.8, 574.8], to: [1494.2, 567.6], depth: 30.5},
+  {id: "terminal 1 end", from: [1494.2, 567.6], to: [1513.6, 566.5], depth: 7.6}
+].map(row => Object.freeze({...row, source: "chart"})));
+/** Where the wall of the terminal stands at u: its v, or null beside the building. */
+export function terminalFront(u) {
+  let front = null;
+  for (const {from: [a, b], to: [c, d]} of TERMINAL) {
+    if (u < a || u > c) continue;
+    const v = b + (d - b) * (u - a) / (c - a);
+    if (front === null || v < front) front = v;
+  }
+  return front;
+}
+/**
+ * Bridges. The fixed part is a corridor, 6 m wide, from the wall (root) to its tip. arms: the movable parts from their
+ * turning point to the head, as the chart draws them; where they stand while no aircraft is there is not published.
+ * As drawn, an arm at stands 5, 6 and 7 is too close to the wing of an A320: whoever puts an aircraft there has to fold it back.
+ */
+export const BRIDGES = byId([
+  ["4", [1510.7, 567.1], [1509.5, 544.1], [[[1504.7, 545.3], [1497.2, 528.1]]]],
+  ["5", [1456.4, 569.9], [1454.8, 547.1], [[[1454.2, 544.9], [1440.3, 526.9]], [[1449.8, 548.7], [1441.1, 538.8]]]],
+  ["6", [1390.6, 573.9], [1389.4, 550.9], [[[1388.4, 548.7], [1371.4, 533.8]], [[1384.2, 552.4], [1371.7, 545.7]]]],
+  ["7", [1320.8, 577.8], [1319.6, 555.2], [[[1318.6, 553], [1302, 538.4]], [[1314.5, 556.8], [1302.2, 549.9]]]],
+  ["8", [1259.8, 581.8], [1258.6, 558.8], [[[1253.6, 560.2], [1240, 551.5]]]],
+  ["9", [1206.7, 585.3], [1205.3, 562.4], [[[1200.7, 563], [1188.2, 543.5]]]],
+  ["10", [1145.6, 588.9], [1144.4, 565.9], [[[1140.1, 566.5], [1131.5, 544.7]]]],
+  ["11", [1106, 590.5], [1104.4, 567.9], [[[1100, 568.9], [1090.7, 547.5]]]]
+].map(([id, root, tip, arms]) => Object.freeze({id, root, tip, arms, width: 6, source: "chart"})));
+
 /** What stands closest to the tow route: buildings as boxes [u from, u to, v from, v to], the fence as a line. */
 export const OBSTACLES = Object.freeze([
   {id: "building beside W", box: [725.9, 776.3, 475.9, 511.6]},
   {id: "fire station", box: [810.9, 926.4, 503.4, 521.6]},
   {id: "hangar", box: [927.6, 995.8, 505, 545.1]},
-  {id: "terminal piers", box: [1089.9, 1455.1, 526.7, 570]},
+  {id: "terminal piers", box: [1089.9, 1513.6, 526.7, 591.1]},
   {id: "fence", line: [[755.3, 557.3], [731.1, 502.1], [697.4, 462.4], [621.2, 451.2], [591.8, 433.7], [576.8, 387.3],
     [460.9, 320.9], [386.7, 282.8], [306.9, 235.9], [237.9, 198.1], [188.7, 194.1], [88.3, 165.5], [63.3, 147.6], [-52.6, 144.7]]}
 ].map(row => Object.freeze({...row, source: "chart"})));
