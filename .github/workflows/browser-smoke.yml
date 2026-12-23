@@ -81,12 +81,16 @@ jobs:
         layout: [desktop, phone]
         test: [browser-story, browser-outside, browser-chatter, browser-screens, browser-keep, browser-lean]
         include:
-          # Across, every control in 26 pictures alone takes eleven minutes: in halves, and the rest beside them.
+          # Every control in 26 pictures alone takes up to twelve minutes on a slow machine: in halves, and the rest beside them.
           - {layout: landscape, test: browser-hands, parts: taps, shard: 1/2}
           - {layout: landscape, test: browser-hands, parts: taps, shard: 2/2}
           - {layout: landscape, test: browser-hands, parts: "around,ring,crowded,bar,hidden,still"}
-          - {layout: phone, test: browser-hands}
-          - {layout: desktop, test: browser-hands}
+          - {layout: phone, test: browser-hands, parts: taps, shard: 1/2}
+          - {layout: phone, test: browser-hands, parts: taps, shard: 2/2}
+          - {layout: phone, test: browser-hands, parts: "around,ring,crowded,bar,hidden,still"}
+          - {layout: desktop, test: browser-hands, parts: taps, shard: 1/2}
+          - {layout: desktop, test: browser-hands, parts: taps, shard: 2/2}
+          - {layout: desktop, test: browser-hands, parts: "around,ring,crowded,bar,hidden,still"}
           - {layout: phone, test: browser-time}
           - {layout: phone, test: browser-touch} # has its own phones, upright and on their side
           - {layout: desktop, test: browser-sound} # numbers only, the same in every layout
