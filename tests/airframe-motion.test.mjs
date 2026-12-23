@@ -3,13 +3,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {BEND_GLSL,NOZZLE,bendPoint} from "../src/airframe-bend-logic.mjs";
-import {CLOUD_NUMBERS,LAMP_ROW,MOST_CLOUDS,SLAB,cloudsOf,createAirframeMotion,createSwing,flightOf} from "../src/airframe-motion-logic.mjs";
+import {CLOUD_NUMBERS,MOST_CLOUDS,cloudsOf,createAirframeMotion,createSwing,flightOf} from "../src/airframe-motion-logic.mjs";
+import {SLAB,roadBetween} from "../src/road-logic.mjs";
 import {STRUT_TRAVEL,WHEELBASE,groundPitch,parkedAirframe,writeAirframe} from "../src/airframe-logic.mjs";
 import {skip} from "../src/clock-logic.mjs";
 import {routeGoal,standingAt} from "../src/motion-logic.mjs";
 import {initialState} from "../src/sim.mjs";
 import {windAt} from "../src/wind-logic.mjs";
 import {landing} from "./landing-kit.mjs";
+import {STEP,landingCourse} from "./landing-course.mjs";
 import {readyToLeave,rolling,stepsOf} from "./motion-kit.mjs";
 import {startDeparture} from "../src/departure-logic.mjs";
 
@@ -63,7 +65,7 @@ function film(flight,seconds,rate,{factor=1,wind=()=>STILL,calm=false,practice=f
   const motion=createAirframeMotion({calm}),steps=stepsOf(flight),now={},{s}=flight;
   for(let i=0;i<=seconds*rate;i++){
     const t=from+i/rate;if(i)skip(flight.clock,factor/rate,steps);
-    look(motion.update(flightOf(s,now),t,wind(t),{practice,wet}),now,t,i);
+    look(motion.update(flightOf(s,now),t,wind(t),{practice,wet,hurry:factor}),now,t,i);
   }
   return motion;
 }
@@ -103,13 +105,13 @@ test("each joint comes once, in its order, at every rate and every speed of time
   const seen=(rate,factor)=>{
     const joints=[];let most=0;
     film(taxiing(),160/factor,rate,{factor},(a,f)=>{
-      for(const e of a.events)joints.push(e.wheels+" "+e.kind);
+      for(const e of a.events)if(e.kind!=="creak")joints.push(e.wheels+" "+e.kind);
       most=Math.max(most,Math.abs(a.tips[0]));assert.ok(Math.abs(a.sway.up)<=.015&&Math.abs(a.sway.pitch)<.1*DEGREE);
     });return {joints,most};
   };
   const real=seen(60,1),quick=seen(60,16),slow=seen(30,4);
   assert.ok(real.joints.length>150,"joints "+real.joints.length);
-  assert.ok(real.joints.every(x=>/joint$/.test(x)));
+  assert.ok(real.joints.every(x=>/joint$/.test(x)),"concrete all the way");
   const count=(list,who)=>list.filter(x=>x.startsWith(who)).length;
   for(const other of [quick,slow])for(const who of ["nose","main"])near(count(other.joints,who),count(real.joints,who),1,who);
   assert.ok(real.most>.004&&real.most<.05,"1 "+real.most);assert.ok(quick.most<.05,"16 "+quick.most);
@@ -118,8 +120,43 @@ test("joints and lamps lie where the metres say, and a joint in the middle of a 
   const s=initialState(),motion=createAirframeMotion(),now=flightOf(s);Object.assign(now,{speed:8,pavement:"slabs",rolled:SLAB*10-1});
   motion.update(now,5,STILL);now.rolled+=2;const [main]=motion.update(now,5.25,STILL).events.filter(e=>e.wheels==="main");
   near(main.at,5.125,1e-9,"half way");
-  now.pavement="lamps";now.rolled=LAMP_ROW*400-1;motion.jumped();motion.update(now,6,STILL);now.rolled+=2;assert.equal(motion.update(now,6.1,STILL).events.filter(e=>e.kind==="lamp").length,1);
-  now.pavement="";now.rolled+=50;assert.equal(motion.update(now,12,STILL).events.length,0,"asphalt has no regular joints");
+  now.pavement="runway";now.centred=true;now.lampsFrom=777;const [lamp]=roadBetween(now,1000,2000).filter(h=>h.kind==="lamp");
+  const row=(lamp.at+WHEELBASE-777)/30;assert.ok(Math.abs(row-Math.round(row))<1e-6,"every 30 m along the runway, met by the nose wheel");
+  now.rolled=lamp.at-.01;motion.jumped();motion.update(now,6,STILL);now.rolled+=.02;assert.deepEqual(motion.update(now,6.1,STILL).events.filter(e=>e.kind==="lamp").map(e=>e.wheels),["nose"]);
+  now.centred=false;assert.ok(roadBetween(now,1000,2000).every(h=>h.kind!=="lamp"&&h.kind!=="joint"),"asphalt has no regular joints, and beside the centre line there are no lamps");
+  now.pavement="";now.rolled+=50;assert.equal(motion.update(now,12,STILL).events.length,0);
+});
+/** Rolls straight on at a steady speed: the tip in m from 5 s on, and the events. */
+function roll(v,{hurry=1,rate=60,seconds=240,calm=false,wind=STILL,pavement="slabs"}={}){
+  const flight={...flightOf(initialState()),speed:v,airspeed:v,pavement,centred:true,lampsFrom:0},motion=createAirframeMotion({calm}),events=[];let most=0,sum=0,n=0;
+  for(let i=0;i<=seconds*rate;i++){
+    flight.rolled=v*hurry*i/rate;const a=motion.update(flight,i/rate,wind,{hurry});events.push(...a.events.map(e=>({...e})));
+    if(i>5*rate){most=Math.max(most,Math.abs(a.tips[0]));sum+=a.tips[0]**2;n++;}
+  }return {most,usual:Math.sqrt(sum/n),events};
+}
+test("taxiing at 8 m/s the tips move by one to three centimetres, slower by less, and time that runs faster does not shake them more",()=>{
+  const by=Object.fromEntries([1,2,4,8].map(v=>[v,roll(v)]));
+  assert.ok(by[8].most>.01&&by[8].most<.03,"8 m/s: "+by[8].most);assert.ok(by[8].usual>.004&&by[8].usual<.01,"usual "+by[8].usual);
+  assert.ok(by[1].most<.003&&by[2].most<by[4].most&&by[4].most<by[8].most,JSON.stringify([1,2,4].map(v=>by[v].most)));
+  for(const hurry of [4,16]){const {usual,most}=roll(8,{hurry,seconds:120});assert.ok(usual<1.6*by[8].usual&&most<.04,hurry+" times: "+usual+", "+most);}
+  for(const v of [20,45,75])assert.ok(roll(v,{pavement:"runway",seconds:100}).most<=.05,"on the runway at "+v);
+});
+test("the trim creaks with the real wings: not at rest, not at a crawl, at most three times a second, the same at every rate and with less motion",()=>{
+  const creaks=o=>o.events.filter(e=>e.kind==="creak"),times=o=>creaks(o).map(e=>+e.at.toFixed(6));
+  assert.equal(creaks(roll(0)).length,0);assert.equal(creaks(roll(2)).length,0);
+  const taxi=roll(8);assert.ok(creaks(taxi).length>=4&&creaks(taxi).length<=60,"in four minutes "+creaks(taxi).length);
+  for(const rate of [30,144])assert.deepEqual(times(roll(8,{rate})),times(taxi));assert.deepEqual(times(roll(8,{calm:true})),times(taxi));
+  for(const o of [roll(8,{hurry:16,seconds:60}),roll(10.6)]){const t=times(o);for(let i=1;i<t.length;i++)assert.ok(t[i]-t[i-1]>=.333,"too close");}
+  const air={...flightOf(initialState()),height:300,speed:80,airspeed:80,lift:620000},heard=[];
+  for(const wind of [STILL,windAt("rain",10)]){const m=createAirframeMotion();let n=0;for(let i=0;i<3600;i++){air.rolled=80*i/60;n+=m.update(air,i/60,wind).events.length;}heard.push(n);}
+  assert.equal(heard[0],0,"still air");assert.ok(heard[1]>=1&&heard[1]<60,"gusts "+heard[1]);
+});
+test("a clock that is set back gives numbers, not nonsense",()=>{
+  for(const back of [1,60,900,1800,1e6]){
+    const flight={...flightOf(initialState()),speed:8,pavement:"slabs"},motion=createAirframeMotion();
+    for(let i=0;i<600;i++){flight.rolled=8*i/60;motion.update(flight,2e6+i/60,windAt("rain",i/60));}
+    for(const t of [0,.02,.04]){const a=motion.update(flight,2e6-back+t,STILL);assert.ok([...a.tips,a.sway.up,a.sway.pitch,a.sway.roll,a.wingSpeed].every(x=>Number.isFinite(x)&&Math.abs(x)<.05),back+" s back: "+a.tips);}
+  }
 });
 test("put somewhere else, nothing swings on and no joint is made up",()=>{
   const s=initialState(),motion=createAirframeMotion();s.motion=standingAt(500,500);motion.update(flightOf(s),1,STILL);
@@ -129,7 +166,7 @@ test("put somewhere else, nothing swings on and no joint is made up",()=>{
 test("less motion: no swing, no shake, no sway, but the bend of the lift and the events stay; practice keeps the flight deck still only",()=>{
   const joints=[];let shaken=0;
   film(rolling(64000),50,30,{wind:rainy,calm:true},(a,f)=>{near(a.tips[0],8.4e-7*f.lift,1e-9,"tip");assert.ok([a.tips[0]-a.tips[1],...a.engines,a.sway.up,a.sway.pitch,a.sway.roll,a.wingSpeed].every(x=>x===0));joints.push(...a.events);});
-  assert.ok(joints.some(e=>e.kind==="lamp")&&joints.some(e=>e.kind==="liftOff"));
+  assert.ok(joints.some(e=>e.kind==="lamp")&&joints.some(e=>e.kind==="crack")&&joints.some(e=>e.kind==="liftOff"));
   film(rolling(64000),50,30,{wind:rainy,practice:true},(a,f)=>{assert.ok([a.sway.up,a.sway.pitch,a.sway.roll].every(x=>x===0));shaken=Math.max(shaken,Math.abs(a.tips[0]-8.4e-7*f.lift));});
   assert.ok(shaken>.02);
 });
@@ -212,6 +249,20 @@ test("on a dry runway tyres smoke when they touch, behind the main wheels only, 
   const peak=rows.reduce((a,b)=>dense(b)>dense(a)?b:a);assert.ok(peak.t>.1&&peak.t<.6&&dense(peak)>1.5,"at "+peak.t+": "+dense(peak));
   // It stays where it was made while the aircraft goes on.
   const early=rows.find(r=>r.t>1),later=rows.find(r=>r.t>2);near(later.clouds[0][0]-early.clouds[0][0],later.rolled-early.rolled,.3,"left behind");
+});
+test("smoke and spray stay behind the wheels in a landing that only gives the state of the program",()=>{
+  for(const wet of [0,1]){
+    const course=landingCourse({sink:1.2}),{s}=course,motion=createAirframeMotion(),flight={},out=new Float32Array(MOST_CLOUDS*CLOUD_NUMBERS);let seen=0,before=-Infinity;
+    for(let k=0;course.stage!=="stand";k++){
+      course.step();const t=k*STEP,shown=motion.update(flightOf(s,flight),t,STILL,{wet:wet>0});
+      assert.ok(flight.rolled>=before,"the way only grows, "+course.stage);before=flight.rolled;
+      if(course.stage==="rollout"&&s.motion.u>=0)assert.equal(flight.pavement,"runway");if(course.stage==="taxi"&&s.motion.v>30)assert.equal(flight.pavement,"slabs");
+      const n=cloudsOf(flight,shown,t,STILL,wet,out);seen=Math.max(seen,n);
+      // The main wheels are 15.34 m behind the origin of the aircraft, the nose wheel 12.64 m further ahead. While the tyre still slides, smoke is made below it.
+      for(let i=0;i<n;i++)assert.ok(out[i*CLOUD_NUMBERS]>(wet?2.6:15.3),course.stage+": a cloud at "+out[i*CLOUD_NUMBERS]);
+    }
+    assert.ok(seen>=10,"clouds "+seen);
+  }
 });
 test("a wet runway gives spray that grows with the speed, none in the air and none from a slow taxi, and no smoke",()=>{
   const rows=clouds(landing(),[-2,39],{wet:1});

@@ -45,7 +45,7 @@ export function windAt(weather, t, out = {}) {
   const share = gust === null ? 0 : Math.max(0, slow(t)) ** 2;
   out.from = from + SWING * slow(t + 1800);
   out.mean = mean;
-  out.speed = flutter + (gust === null ? 0 : (gust - mean * (1 + FLUTTER)) * share);
+  out.speed = flutter + (gust === null ? 0 : (gust - flutter) * share);
   out.gust = share;
   return out;
 }

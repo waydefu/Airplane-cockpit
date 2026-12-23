@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createFlight,flightNear,FLIGHT_LOOPS,FLIGHT_SAMPLES} from "../src/audio-flight.mjs";
-import {EARS,HITS,LAYER_KEYS,aroundLevels,compressed,flightEvents,flightMix,impactOf,readFlight,realTotal,roadHits,sourceOf,speechLevel,windLevels} from "../src/flight-sounds-logic.mjs";
+import {EARS,HITS,LAYERS,LAYER_KEYS,aroundLevels,compressed,createLimit,flightEvents,flightMix,impactOf,readFlight,realTotal,roadHits,sourceOf,speechLevel,windLevels} from "../src/flight-sounds-logic.mjs";
 import {FLIGHT_SOUNDS,FLIGHT_SHOT_NAMES,LOUDNESS,flightSoundSteps} from "../src/flight-tones-logic.mjs";
 import {engineLayers} from "../src/audio-items.mjs";
 import {LOOPS,clickAt,loudnessAt} from "../src/audio-samples.mjs";
@@ -21,7 +21,7 @@ const db=v=>20*Math.log10(v);
 /** The aircraft as it is in one row of the table of stages; v: speed over the runway in m/s. */
 function at({n1=20.1,v=0,kt=v/KNOT+4,h=0,gear=1,flaps=0,spoilers=0,reverser=0,brakes=0,steer=0,runway=true}={}){
   const s=withBothEngines();for(const e of s.engines){e.n1=n1;e.n2=70.2+Math.max(0,n1-20.1)*.5723;}
-  Object.assign(s.motion,{phase:"roll",airspeed:kt*KNOT,groundSpeed:v,height:h,gear,brakes,noseWheel:steer,verticalSpeed:0,u:runway?500:-1,v:runway?0:300,way:200});
+  Object.assign(s.motion,{phase:runway?"roll":"taxiing",airspeed:kt*KNOT,groundSpeed:v,height:h,gear,brakes,noseWheel:steer,verticalSpeed:0,u:runway?500:-1,v:runway?0:300,way:200});
   s.flaps=flaps;s.spoilers=[1,1,1,1,1].map(()=>50*spoilers);
   Object.assign(s.airframe,{compression:h?[0,0,0]:[1,1,1],wheelSpeed:[v,v,v],reverser:[reverser,reverser]});return s;
 }
@@ -55,6 +55,8 @@ test("the background gets louder in the right order, but never too loud",()=>{
   assert.ok(by.idle<by.taxi&&by.taxi<by["thrust set"]&&by["thrust set"]<by["140 kt"]&&by["gear up"]<by["just off"]&&by.flare<by.approach&&by.approach<by.reverse&&by["60 kt"]<by["touched down"]);
   for(const [name,state] of STAGES)for(const ear of [0,2])assert.ok(bed(state,ear)<=-15.4,name);
   assert.ok(by["140 kt"]-by.idle>3.5);
+  // Over the wing the idling aircraft is recorded at -21.1 LUFS, and 0.1 dB may be lost: so -16 is never passed.
+  for(const [name,state] of STAGES)assert.ok(bed(state,EARS.cabin)<=-16.2,name+" in the cabin");
   for(let r=0,last=-22;r<60;r+=.5){const l=compressed(r,-22,.45,-15.5);assert.ok(l>=last&&l-last<.25&&l<=-15.5);last=l;}
   for(const [name,state] of STAGES){const now=bed(state);assert.ok(now+20*Math.log10(speechLevel(now))<=-27.9,name+": a voice has 7 dB more than the rest");}
 });
@@ -111,7 +113,7 @@ function hear(ride,{fps=60,hurry=1,seconds=60,ear=0}={}){
   return {heard,mixes,name};
 }
 /** An aircraft that rolls at a steady speed. */
-const steady=(v,runway=false)=>{const s=at({v,runway});return {s,step(){s.motion.way+=v*STEP;s.motion.u+=v*STEP;}};};
+const steady=(v,runway=false)=>{const s=at({v,runway});return {s,step(){s.motion[runway?"u":"way"]+=v*STEP;}};};
 const count=(list,sample)=>list.filter(h=>h.sample===sample).length;
 
 test("joints are heard once for every slab, at any number of pictures a second",()=>{
@@ -140,6 +142,43 @@ test("after a pause, a reset or a picture that took long nothing is made up for"
   s.motion.way+=5000;const jump=heard.length;read();assert.ok(heard.length-jump<=4);
   flight.forget();s.motion.height=100;s.airframe.compression=[0,0,0];const reset=heard.length;read();assert.equal(heard.length,reset,"a restored flight is no lift-off");
   assert.ok(heard.every(d=>d>=0));
+});
+/** The most hits of the road in any second, and how many there are. */
+const crowd=heard=>{const t=heard.filter(h=>h.sample==="joint").map(h=>h.at).sort((a,b)=>a-b);let most=0;t.forEach((from,i)=>{let k=i;while(t[k]<from+1-1e-9)k++;most=Math.max(most,k-i);});return {most,all:t.length};};
+test("never more than five joints, cracks and lamps in any second, in every phase and at every speed of time",()=>{
+  for(const hurry of [1,2,4,8,16]){
+    for(const [name,ride,seconds] of [["taxi",steady(8),60],["slow",steady(3),60],["runway",steady(30,true),60],["take-off",takeoff(),75],["landing",landingCourse({sink:1}),160]]){
+      const {most,all}=crowd(hear(ride,{hurry,seconds:seconds/hurry}).heard);assert.ok(most<=5,name+", "+hurry+" times: "+most);assert.ok(all>0,name+", "+hurry+" times: none");
+    }
+  }
+  const yes=createLimit(2);assert.deepEqual([0,.5,.9,1,1.4,1.5,2].map(yes),[true,true,false,true,false,true,true]);
+});
+test("a reset that nobody announces is noticed: nothing locks, touches down or settles",()=>{
+  const from={climb:at({v:80,kt:160,h:400,gear:0}),"just off":at({v:78,kt:157,h:20}),"gear moving":at({v:80,kt:160,h:60,gear:.5}),roll:at({v:60}),taxi:at({v:8,runway:false}),braking:at({v:30,brakes:1})};
+  for(const [name,state] of Object.entries(from))for(const [seconds,hurry] of [[.016,1],[.25,1],[.016,16]]){
+    let clock=0;const heard=[],flight=createFlight({now:()=>clock,strike:([n])=>heard.push(n)}),read=s=>flight.read(s,{weather:"clear",ear:0,open:0,hurry});
+    if(name==="roll"||name==="braking")state.motion.way=2000;read(state);clock+=seconds;read(state);heard.length=0;
+    clock+=seconds;const stand=initialState();read(stand);clock+=seconds;read(stand);assert.deepEqual(heard,[],name+", "+seconds+" s, "+hurry+" times");
+  }
+});
+test("while time stands still nothing rolls and no wind blows; the engines run on, quieter; going on, no joint comes twice",()=>{
+  let clock=0;const heard=[],flight=createFlight({now:()=>clock,strike:([n],s,delay)=>heard.push({n,at:clock+delay})}),r=steady(8),through=hear(steady(8),{fps:50,seconds:20}).heard;
+  const read=still=>flight.read(r.s,{weather:"clear",ear:0,open:0,still,force:true});
+  for(const e of r.s.engines)e.n1=60;const run=seconds=>{for(const to=clock+seconds;clock<to;clock+=STEP){r.step();read(false);}};
+  run(10);const loud={...flight.mix.levels},bed=flight.bed,n=heard.length;
+  for(const to=clock+30;clock<to;clock+=.1)read(true);
+  assert.equal(heard.length,n);assert.ok(flight.bed<bed&&flight.bed>-22);
+  for(const key of LAYER_KEYS){const engine=LAYERS[key.replace(/\d$/,"")].engines,now=flight.mix.levels[key];if(engine)assert.ok(Math.abs(now-loud[key]/2)<1e-9,key);else assert.equal(now,0,key);}
+  run(10);assert.equal(heard.filter(h=>h.n==="joint").length,count(through,"joint"),"as many as without a pause");
+  // The end of the demonstration in the air is the same.
+  const s=at({v:103,kt:200,h:900,gear:0,n1:75}),mix=o=>({...flightMix(readFlight(s,"rain",{},o),0).levels}),on=mix(false),still=mix(true);s.motion.phase="ended";const over=mix(false);
+  assert.ok(on.rush>.1&&on.glass>0);assert.deepEqual(over,still);assert.ok(over.rush===0&&over.glass===0&&over.roar1>0);
+});
+test("the trim creaks with the wings: in a taxi over concrete, never while the aircraft is parked, whatever the wind",()=>{
+  const creaks=(ride,seconds,wind)=>{let clock=0,n=0;const f=createFlight({now:()=>clock,strike:([k],s,delay)=>{if(k==="creak"){n++;assert.ok(delay>=0&&delay<=.1&&s>.3&&s<=1.2);}}});
+    for(;clock<seconds;clock+=STEP){ride.step();f.read(ride.s,{weather:"rain",ear:2,open:0,wind});}return n;};
+  const storm={speed:25,mean:14,gust:1};assert.equal(creaks(steady(0),300,storm),0);assert.equal(creaks(steady(1.5),120),0);
+  const n=creaks(steady(8),240);assert.ok(n>=4&&n<60,"in four minutes "+n);
 });
 /** The take-off of the program; reject: stops at 120 kt. */
 function takeoff({reject=false}={}){

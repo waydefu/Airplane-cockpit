@@ -13,10 +13,10 @@
 //     of the wind. [S] NLR and Dassault, ICAS 2000 paper 663: spray. [C] Cranfield 2022, abstract: spin-up of tyres.
 // 示意 marks our own choice.
 import {KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
-import {STRUT_TRAVEL, WHEELBASE} from "./airframe-logic.mjs";
+import {STRUT_TRAVEL} from "./airframe-logic.mjs";
 import {spoilersOut} from "./flight-controls-logic.mjs";
-import {headingTrue, inTakeoff, routeGoal, wingLift} from "./motion-logic.mjs";
-import {ourRoute} from "./tow-route-logic.mjs";
+import {headingTrue, wingLift} from "./motion-logic.mjs";
+import {WHEELBASE, chance, roadBetween, roadOf} from "./road-logic.mjs";
 import {crosswindOf, headwindOf, metresPerSecond, restless} from "./wind-logic.mjs";
 
 const TURN = 2 * Math.PI, RAD = Math.PI / 180;
@@ -40,13 +40,19 @@ const ONE_SIDED = .35;                   // of the gusts lifts one wing and lowe
 // ---- engines on their pylons, only while they run up or down through the band in which the aircraft shakes. 示意
 const ENGINE_SHAKE = .006, ENGINE_HZ = 2.5, ENGINE_BAND = [9, 6]; // m; turns a second; N1 in the middle, and how far it reaches
 // ---- joints and flight deck
-export const SLAB = 6.1;                 // m, the longest usual slab (FAA AC 150/5320-6G); those at Songshan are not published
-export const LAMP_ROW = 30;              // m between the lamps of the centre line
-const JOLT_SPEED = 8, JOLT_WING = .02;   // m/s at which a joint pushes the wing roots by this many m/s, 示意: .5 to 2 cm at the tip
+// [H]: at 20 kt the flight deck of a 737 is shaken by .15 m/s², weighted for people, so by about .3 m/s² around 1.3 Hz. Wings of
+// 1.74 Hz that are carried along so answer with 9 mm at the tip (root mean square), 2 to 3 cm at times. The two pushes are set
+// to come near that at 8 m/s. Joints alone would not: they are regular, and at most speeds they push the wings out of step.
+const JOLT_SPEED = 8, JOLT_WING = .03, WAVE_WING = .08; // m/s at which a joint, or a wave of the pavement, pushes the wings by so many m/s. Computed, 示意
+const JOLT_MOST = 1.2, LAMP_SHARE = .3;  // of the push at JOLT_SPEED, however fast it rolls [H]; a lamp is lower than a joint
+const SHAKEN = .05;                      // m, the most that rolling does to the tips
 const DECK_HZ = 1.3, DECK_DAMPED = .2, JOLT_DECK = .022; // the body on its struts; m/s: 2 mm at the eye [H]
 const DECK_MOST = .015, DECK_LANDS = .05; // m; share of the sink rate that reaches the eye as a blow, 示意
 const DECK_GUST = [.05, .1], DECK_ANGLE = .3 * RAD; // of the angle by which a gust turns the air, in pitch and roll, 示意; limit
 const DECK_PARKED = .04 * RAD;           // roll in 30 kt, 示意
+// ---- cabin trim creaks when wings and struts really move, 示意: from the lower of these speeds of the tip on, m/s; the most a
+// second; how likely each blow does it when the tip is as fast as the higher one; s between two looks at the gusts in the air
+const CREAKS = [.05, .3], CREAK_PAUSE = 1 / 3, CREAK_LIKELY = .7, CREAK_LOOK = .5;
 const GONE = 60, FASTEST = 20;           // s of real time, or m beyond what this many times the speed allows: it was put somewhere else
 
 const wingGust = restless([[6264, .5, .4], [5832, .35, 2.2], [1908, .5, 1.1], [1116, .7, 5.0], [612, .5, 3.3]]);
@@ -62,6 +68,7 @@ export function createSwing(hz, damping) {
   let still = 0, fast = 0, since = 0, fade = damping * TURN * hz;
   const omega = TURN * hz;
   const at = t => {
+    if (!still && !fast) return [0, 0];    // also for a clock that was set back
     const away = t - since, k = Math.exp(-fade * away), c = Math.cos(omega * away), s = Math.sin(omega * away);
     return [k * (still * c + fast * s), k * (fast * c - still * s)];
   };
@@ -77,22 +84,21 @@ export function createSwing(hz, damping) {
   };
 }
 
-/** One slab is laid a little deeper than the next: .7 to 1.3, always the same for the same joint. Sound and picture use it. */
-export function jointStrength(number) {
+/** Some share from 0 to 1, always the same for the same number: no two clouds are alike. */
+function scatter(number) {
   const x = Math.sin(number * 12.9898 + 4.1) * 43758.5453;
-  return .7 + .6 * (x - Math.floor(x));
+  return x - Math.floor(x);
 }
 
 /**
  * What the movement is now, for update(): one plain object, also for a landing that this repository does not have yet.
- * rolled: m since the stand, always growing; speed: m/s over the ground; airspeed: m/s, true; indicated: m/s; height: m of
+ * rolled, pavement, lampsFrom, centred, backwards: see roadOf() of road-logic.mjs; speed: m/s over the ground; airspeed: m/s, true; indicated: m/s; height: m of
  * the main wheels above the runway with the struts as when parked, so the tyres touch at .29; sink: m/s, down is positive;
- * pitch, pitchRate: rad, rad/s; lift: N; spoilers, flaps: 0 to 1; n1: two numbers; heading: degrees true;
- * pavement: "slabs", "lamps" (the runway: asphalt without regular joints, but lamps in its centre line) or "".
+ * pitch, pitchRate: rad, rad/s; lift: N; spoilers, flaps: 0 to 1; n1: two numbers; heading: degrees true.
  */
 export function flightOf(s, out = {}) {
-  const m = s.motion, running = inTakeoff(s), air = airAt(m.plan?.weather || REPORTED, m.height);
-  out.rolled = m.way + (running ? m.u - lineUpAt() : 0);
+  const m = s.motion, air = airAt(m.plan?.weather || REPORTED, m.height);
+  roadOf(s, out);
   out.speed = m.groundSpeed;
   out.airspeed = m.airspeed;
   out.indicated = indicated(m.airspeed, air);
@@ -107,24 +113,19 @@ export function flightOf(s, out = {}) {
   out.n1[0] = s.engines[0].n1;
   out.n1[1] = s.engines[1].n1;
   out.heading = headingTrue(m);
-  // Taxiways and aprons are concrete by the airport publication, the runway is mostly asphalt.
-  out.pavement = running ? Math.abs(m.v) < .3 ? "lamps" : "" : m.way < routeGoal("hold") ? "slabs" : "";
   return out;
 }
-let lineUp = null;
-const lineUpAt = () => {
-  if (lineUp === null) {const {route} = ourRoute(); lineUp = route.u[route.count - 1];}
-  return lineUp;
-};
 
 /**
  * calm: the user asked for less motion. Then nothing swings, shakes or sways; the steady bend stays, because it shows how
  * much the wings carry, and the events stay, because the ear is not the eye.
  */
 export function createAirframeMotion({calm = false} = {}) {
-  const wing = createSwing(WING_HZ, DAMPED.ground), deck = createSwing(DECK_HZ, DECK_DAMPED);
+  // Rolling shakes the wings apart from the touchdown, because it has a limit of its own.
+  const wing = createSwing(WING_HZ, DAMPED.ground), rolling = createSwing(WING_HZ, DAMPED.ground), deck = createSwing(DECK_HZ, DECK_DAMPED);
   const before = {t: NaN, rolled: 0, height: 0, feet: [0, 0], sinks: [0, 0], rise: 0};
-  const feet = [0, 0];
+  const feet = [0, 0], road = [];
+  let creaked = -Infinity;
   const shown = {
     /** m by which the tips have risen, left and right; for bendPoint() and the graphics card. */
     tips: [0, 0],
@@ -132,30 +133,45 @@ export function createAirframeMotion({calm = false} = {}) {
     engines: [0, 0, 0, 0],
     /** Of the eye on the flight deck against the world outside: m up, rad nose up, rad right wing down. */
     sway: {up: 0, pitch: 0, roll: 0},
-    /** m/s, how fast the tips really move besides the slow bend of the lift: cabin trim creaks with it. */
+    /** m/s, how fast the tips really move besides the slow bend of the lift. */
     wingSpeed: 0,
     /** 0 to 1, how much torn air beats on flaps and spoilers. It is felt and heard, not seen. */
     buffet: 0,
-    /** What happened since the last call: {kind: "joint", "lamp", "touchdown" or "liftOff", wheels: "nose" or "main",
-     *  size: 1 is usual, for a touchdown the sink rate in m/s; at: its moment, seconds}. */
+    /** What happened since the last call: {kind: "joint", "crack", "lamp", "touchdown", "liftOff" or "creak",
+     *  wheels: "nose", "main" or "" for a creak; size: 1 is usual, for a touchdown the sink rate in m/s; at: its moment, seconds}. */
     events: [],
     /** Where nose and main wheels touched and left the ground, as `rolled`; at: when the main wheels touched. For spray and smoke. */
     ground: {from: [-Infinity, -Infinity], to: [Infinity, Infinity], at: -Infinity, speed: 0, dry: true}
   };
 
   function forget() {
-    wing.rest(); deck.rest();
+    wing.rest(); rolling.rest(); deck.rest();
+    creaked = -Infinity;
     Object.assign(shown.ground, {from: [-Infinity, -Infinity], to: [Infinity, Infinity], at: -Infinity, speed: 0});
   }
-  /** The joints and lamps that wheels passed since the last call, each in its own moment. */
-  function passed(kind, wheels, spacing, ahead, flight, now, seconds) {
-    const from = before.rolled + ahead, to = flight.rolled + ahead;
-    for (let number = Math.floor(from / spacing) + 1; number * spacing <= to; number++) {
-      const at = now - seconds * (to - number * spacing) / (to - from);
-      const size = (kind === "lamp" ? .3 : 1) * jointStrength(number) * clamp(flight.speed / JOLT_SPEED, 0, 1.5);
-      shown.events.push({kind, wheels, size, at});
-      if (wheels === "main") wing.kick(at, -JOLT_WING * size);
-      deck.kick(at, (wheels === "nose" ? 1 : -.3) * JOLT_DECK * size);
+  /** The trim of the cabin gives way, or not: the faster the tips move, the more likely. In its own moment, for the ear. */
+  function creak(at, tipSpeed, share) {
+    if (share >= CREAK_LIKELY * smooth(...CREAKS, tipSpeed) || at - creaked < CREAK_PAUSE) return;
+    creaked = at;
+    shown.events.push({kind: "creak", wheels: "", size: .4 + .8 * smooth(...CREAKS, tipSpeed), at});
+  }
+  const swingSpeed = t => TURN * WING_HZ * (wing.left(t) + Math.min(SHAKEN, rolling.left(t)));
+  /** What the wheels passed since the last call, each in its own moment. */
+  function passed(flight, heights, now, seconds, hurry) {
+    const from = before.rolled, to = flight.rolled;
+    for (const {at: place, kind, wheel, number, strength} of roadBetween(flight, from, to, road)) {
+      if (heights[wheel] >= STRUT_TRAVEL[wheel]) continue;
+      const at = now - seconds * (to - place) / (to - from);
+      const size = (kind === "lamp" ? LAMP_SHARE : 1) * strength * clamp(flight.speed / JOLT_SPEED, 0, JOLT_MOST);
+      if (kind === "wave") {
+        rolling.kick(at, WAVE_WING * size / Math.sqrt(hurry));
+        continue;
+      }
+      shown.events.push({kind, wheels: wheel ? "main" : "nose", size, at});
+      deck.kick(at, (wheel ? -.3 : 1) * JOLT_DECK * size / Math.sqrt(hurry));
+      if (!wheel) continue;
+      rolling.kick(at, -JOLT_WING * size / Math.sqrt(hurry));
+      creak(at, swingSpeed(at), chance(number, 5));
     }
   }
   /** How far the tyres would hang above the ground if the struts were as when parked: nose, main. They touch at the travel. */
@@ -170,7 +186,7 @@ export function createAirframeMotion({calm = false} = {}) {
       if (is >= reach) {
         ground.to[i] = place;
         if (i) {
-          wing.damp(at, DAMPED.air);
+          wing.damp(at, DAMPED.air); rolling.damp(at, DAMPED.air);
           shown.events.push({kind: "liftOff", wheels, size: 1, at});
         }
         continue;
@@ -182,7 +198,7 @@ export function createAirframeMotion({calm = false} = {}) {
       deck.kick(at, -DECK_LANDS * sink);
       if (!i) continue;
       Object.assign(ground, {at, speed: flight.speed, dry: !wet});
-      wing.damp(at, DAMPED.ground);
+      wing.damp(at, DAMPED.ground); rolling.damp(at, DAMPED.ground);
       // The body is stopped, the wings still sink.
       wing.kick(at, -TIP_SHARE * STRUT_SOFTENS * sink);
     }
@@ -196,23 +212,20 @@ export function createAirframeMotion({calm = false} = {}) {
     jumped() {before.t = NaN; forget();},
     /**
      * now: seconds of real time; wind: of wind-logic.mjs; wet: the runway; practice: the flight deck stays quiet, so that the
-     * instruments can be read. Writes `shown` and returns it.
+     * instruments can be read; hurry: how much faster than life time goes. Blows then follow each other more closely, each a
+     * little weaker, so that the aircraft shakes as much as in real time. Writes `shown` and returns it.
      */
-    update(flight, now, wind, {wet = false, practice = false} = {}) {
+    update(flight, now, wind, {wet = false, practice = false, hurry = 1} = {}) {
       const seconds = now - before.t, gusty = metresPerSecond(wind.speed), parked = (wind.speed / 25) ** 2;
       const way = flight.rolled - before.rolled, rise = RISE * flight.lift;
       shown.events.length = 0;
-      if (!(seconds < GONE) || way < -1 || way > GONE + flight.speed * seconds * FASTEST) {
+      if (!(seconds >= 0 && seconds < GONE) || way < -1 || way > GONE + flight.speed * seconds * FASTEST) {
         forget();
-        wing.damp(now, flight.height > STRUT_TRAVEL[1] ? DAMPED.air : DAMPED.ground);
+        for (const swing of [wing, rolling]) swing.damp(now, flight.height > STRUT_TRAVEL[1] ? DAMPED.air : DAMPED.ground);
         feetOf(flight, feet).forEach((height, i) => {if (height >= STRUT_TRAVEL[i]) shown.ground.to[i] = -Infinity;});
       } else if (seconds > 0) {
         touchAndLeave(flight, now, seconds, wet);
-        const [kind, spacing] = flight.pavement === "slabs" ? ["joint", SLAB] : ["lamp", LAMP_ROW];
-        if (flight.pavement && way > 0) {
-          if (feetOf(flight, feet)[0] < STRUT_TRAVEL[0]) passed(kind, "nose", spacing, WHEELBASE, flight, now, seconds);
-          if (feet[1] < STRUT_TRAVEL[1]) passed(kind, "main", spacing, 0, flight, now, seconds);
-        }
+        if (way > 0) passed(flight, feetOf(flight, feet), now, seconds, hurry);
       }
       Object.assign(before, {t: now, rolled: flight.rolled, height: flight.height, rise});
       feetOf(flight, before.feet);
@@ -222,7 +235,12 @@ export function createAirframeMotion({calm = false} = {}) {
       const gust = GUST_SHARE * gusty * GUST_PEAK; // m/s, a peak
       const pushed = GUST_RISE * flight.speed * gust + PARKED_SHAKE * parked, shake = pushed * smooth(...LEAST_SHAKE, pushed);
       const steady = rise + (calm ? 0 : PARKED_STEADY * parked * smooth(...LEAST_SHAKE, pushed));
-      const swinging = t => within(wing.at(t) + shake * wingGust(t), SWUNG), aside = shake * ONE_SIDED * sideGust(now);
+      // In the air only gusts are left to make the trim creak; looked at on a grid of its own, whatever pictures are drawn.
+      if (flight.height > STRUT_TRAVEL[1] && seconds > 0 && seconds < GONE) for (let k = Math.floor((now - seconds) / CREAK_LOOK) + 1; k * CREAK_LOOK <= now; k++) {
+        const t = k * CREAK_LOOK;
+        creak(t, Math.abs(shake * (wingGust(t) - wingGust(t - .02)) / .02), chance(k, 6));
+      }
+      const swinging = t => within(wing.at(t) + within(rolling.at(t), SHAKEN) + shake * wingGust(t), SWUNG), aside = shake * ONE_SIDED * sideGust(now);
       shown.tips[0] = steady + (calm ? 0 : swinging(now) + aside);
       shown.tips[1] = steady + (calm ? 0 : swinging(now) - aside);
       shown.wingSpeed = calm ? 0 : (swinging(now) - swinging(now - .02)) / .02;
@@ -274,7 +292,7 @@ export function cloudsOf(flight, shown, now, wind, wet, out) {
       for (let i = 0; i < SPRAY; i++) {
         const place = (last - i) * SPRAY_SPACING, behind = rolled - place, age = behind / flight.speed;
         if (place + x < ground.from[gear] || place + x > ground.to[gear]) continue;
-        const shape = jointStrength(place + wheel * 977) / .6 - 1.1667, side = (last - i) % 2 ? 1 : -1;
+        const shape = scatter(place + wheel * 977), side = (last - i) % 2 ? 1 : -1;
         const share = behind / (SPRAY * SPRAY_SPACING);
         put(x + behind * .85 + aft * age, .25 + behind * SPRAY_ANGLE * .7, z + side * (.35 + behind * .09) + left * age,
           .8 + behind * .13, .42 * water * smooth(0, 2.5, behind) * (1 - share) ** 1.3 * (.7 + .6 * shape), shape, 0, 4 * smooth(0, 4, behind));
@@ -287,7 +305,7 @@ export function cloudsOf(flight, shown, now, wind, wet, out) {
       const age = since - i / SMOKE * SPIN_UP;
       if (age <= 0) continue;
       const behind = flight.rolled - ground.from[1] - i / SMOKE * SPIN_UP * ground.speed - DRAG_ALONG * (1 - Math.exp(-age / .4));
-      const size = 1 + 2 * (1 - Math.exp(-age / .6)), shape = jointStrength(i * 31 + z) / .6 - 1.1667;
+      const size = 1 + 2 * (1 - Math.exp(-age / .6)), shape = scatter(i * 31 + z);
       put(x + behind + aft * age, size * .4 + .3 * age, z + (shape - .5) * .8 + left * age, size,
         .5 * Math.min(1, ground.speed / 60) * smooth(0, .1, age) * Math.exp(-age / 1.1) * (1 - smooth(SMOKE_LASTS - 1, SMOKE_LASTS, age)), shape, 1, 1.5);
     }

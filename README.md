@@ -49,7 +49,7 @@
 | environment*.mjs | 窗外場景、時間與天氣 |
 | region-logic.mjs、stand-logic.mjs、land*.mjs、ground-height-logic.mjs | 松山周圍的真實地面；載入失敗時改用預先算好的遠山圖 |
 | outside.mjs、aircraft*.mjs、ground*.mjs | 機外場景、全機外型、地勤 |
-| audio*.mjs、mix-logic.mjs、flight-sounds-logic.mjs、flight-tones-logic.mjs、atc.mjs、speech*.mjs、chatter*.mjs | 音效；塔台示範；語音播放；隨機對話與機組廣播 |
+| audio*.mjs、mix-logic.mjs、flight-sounds-logic.mjs、flight-tones-logic.mjs、road-logic.mjs、atc.mjs、speech*.mjs、chatter*.mjs | 音效；塔台示範；語音播放；隨機對話與機組廣播 |
 | download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |
 | code.mjs | 匯入座艙、機外、聲音的程式前，先把檔案取齊 |
 | cockpit-model.mjs、small-pictures.mjs、textures.mjs、ktx2-logic.mjs、model-pack-logic.mjs | 先用小圖打開座艙，再換上清晰圖片；圖片解碼；模型外形的還原 |

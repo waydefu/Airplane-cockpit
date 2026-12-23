@@ -11,8 +11,7 @@
 // the fifth power of the speed (Corcos, Liepmann, NACA TM 1420, abstract), the tone of the nose gear (AIAA 2024-3398), joints of at
 // most 6.1 m (FAA AC 150/5320-6G). The rest, above all how the total is shared between the layers, is fitted to that and 示意.
 import {REPORTED,airAt,indicated,KNOT} from "./air-logic.mjs";
-import {STRUT_TRAVEL} from "./airframe-logic.mjs";
-import {RUNWAY} from "./airport-logic.mjs";
+import {mainOnGround,noseOnGround,roadBetween,roadOf,SLAB,WHEELBASE} from "./road-logic.mjs";
 import {thrustShare} from "./engine-power-logic.mjs";
 import {IDLE_N1,IDLE_N2} from "./engine-logic.mjs";
 import {spoilersOut} from "./flight-controls-logic.mjs";
@@ -28,25 +27,23 @@ const WET=Object.freeze({rain:1,fog:.25}); // how much water lies on the pavemen
 /**
  * Reads the real movement out of the state. weather: that of the page. What a state does not have yet counts as standing still.
  * A landing has to give: motion.height, verticalSpeed, airspeed, groundSpeed, gear, brakes, pitchRate, u and v along the runway,
- * airframe.compression, wheelSpeed and reverser, and the spoilers.
+ * airframe.compression, wheelSpeed and reverser, and the spoilers. Which of u and way grows: see road-logic.mjs.
  */
-export function readFlight(s,weather="clear",out={}){
-  const m=s.motion||{},parts=s.airframe||{},still=[0,0,0];
+export function readFlight(s,weather="clear",out={},still=false){
+  const m=s.motion||{},parts=s.airframe||{},none=[0,0,0];
   out.n1=[0,1].map(i=>s.engines[i].ff>0||s.engines[i].phase==="idle"?s.engines[i].n1:0); // only a burning engine has a jet
   out.reverser=[...parts.reverser||[0,0]];
-  out.height=m.height||0;out.down=out.height<STRUT_TRAVEL[1]; // the tyres stay on the ground until the struts are out, and touch it before they give way
+  out.height=m.height||0;out.down=mainOnGround(out.height); // the tyres stay on the ground until the struts are out, and touch it before they give way
   out.ias=indicated(m.airspeed||0,airAt(m.plan?.weather||REPORTED,out.height))/KNOT;
   out.ground=Math.abs(m.groundSpeed||0);out.sink=Math.max(0,-(m.verticalSpeed||0));
   out.noseSink=out.down?Math.max(0,-(m.pitchRate||0))*WHEELBASE:out.sink;
   out.gear=m.gear??1;out.brakes=m.brakes||0;
-  out.strut=[...parts.compression||(out.down?[1,1,1]:still)];out.wheel=(parts.wheelSpeed||still).map(Math.abs);
+  out.strut=[...parts.compression||(out.down?[1,1,1]:none)];out.wheel=(parts.wheelSpeed||none).map(Math.abs);
   out.steer=out.down?Math.abs(m.noseWheel||0):0;
   out.flaps=s.flaps||0;out.spoilers=spoilersOut(s);
   out.wet=WET[weather]||0;out.rain=weather==="rain"?1:0;
-  // Where it is, in metres that only grow while it rolls: along the runway on it, else along the way there.
-  out.runway=Math.abs(m.v??1e4)<=RUNWAY.width/2&&(m.u??-1)>=0&&m.u<=RUNWAY.length;
-  out.place=(out.runway?m.u:m.way)||0;out.backwards=m.phase==="pushback";
-  out.over=m.phase==="ended"; // the demonstration is over and the picture stands still
+  out.nose=out.down&&noseOnGround(out.height,m.pitch||0);roadOf(s,out);
+  out.still=still||m.phase==="ended"; // time stands still, or the demonstration is over: the picture stands still as well
   return out;
 }
 
@@ -60,12 +57,14 @@ export const EARS=Object.freeze({inside:0,outside:1,cabin:2});
 const EAR=Object.freeze([
   {real:62,ours:-22,slope:.45,top:-15.5},
   {real:85,ours:-18,slope:.45,top:-10.5},
-  {real:64,ours:-22,slope:.38,top:-15.5}
+  {real:64,ours:-21.1,slope:.38,top:-16.3}
 ]);
 
 // ---- layers ----
 const V_ROLL=72; // m/s, about the speed at lift-off
 const IDLE_SHARE=thrustShare(IDLE_N1);
+/** Nothing moves while time stands still: no wheel, no wind, no gear. The engines run on, at half their amplitude. */
+const STILL_ENGINES=.5;
 /** Level of one engine: jet, core and fan. Steps only above idle, so that the approved sound of the idling engine stays. */
 const engineLevel=(n1,reverser)=>52+tens(14,Math.max(1,thrustShare(n1)/IDLE_SHARE))+6*reverser;
 const engine=share=>(f,i)=>{
@@ -146,13 +145,13 @@ export function flightMix(f,ear=0,{ways=()=>REFERENCE,idle=null}={},out={levels:
     const way=(wayOf(from)||REFERENCE)/REFERENCE,p=layer.only?.[ear]===0?0:power(layer.level(f,i)+layer.ear[ear])*way*way;
     levels[key]=p>0?p:0;rates[key]=p>0?layer.rate(f,i)*(i===1?UNLIKE:1):rates[key]||1;sum+=levels[key];
   }
-  const bed=compressed(decibels(1+sum/base),ours,slope,top),fresh=power(bed)-power(ours);
-  for(const {key,from} of LAYER_ROWS){
-    const way=wayOf(from)||1,share=sum>0?levels[key]/sum:0;
+  const fresh=power(compressed(decibels(1+sum/base),ours,slope,top))-power(ours);let bed=power(ours);
+  for(const {key,layer,from} of LAYER_ROWS){
+    const way=wayOf(from)||1,share=sum>0?levels[key]/sum*(f.still?layer.engines?STILL_ENGINES**2:0:1):0;bed+=Math.max(0,fresh)*share;
     const gain=Math.sqrt(Math.max(0,fresh)*share)*10/Math.max(1e-3,way); // 10: the loops have -20 LUFS
-    levels[key]=gain*way<5e-4?0:gain*(f.over?.5:1);
+    levels[key]=gain*way<5e-4?0:gain;
   }
-  out.bed=bed;return out;
+  out.bed=decibels(bed);return out;
 }
 /** The same for a moment of the wind: {speed, mean: kt; gust: 0–1}, as the wind of the page says it. At the mean speed it is 1. */
 export const windLevels=wind=>wind?.mean>0?{wind:clamp((wind.speed/wind.mean)**1.25,.5,2.2),gust:clamp((wind.speed/wind.mean)**1.25*(1+.5*(wind.gust||0)),.5,2.6)}:{wind:1,gust:1};
@@ -163,38 +162,33 @@ export function aroundLevels(f){
 }
 
 // ---- single sounds: counted by metres, or by a value that passes a mark, never by a clock ----
-export const WHEELBASE=12.64; // m, Airbus, Aircraft Characteristics
-const SLAB=6.1,LAMP=30;       // m: the largest slab allowed, real ones at Songshan are not known; centre line lights of runway 10
-const CRACKS=23;              // m between places where a crack may be, 示意: the runway is mostly asphalt, without regular joints
-const MOST_A_SECOND=5,FARTHEST=1000; // m at once; more is a jump
-/** The same number always gives the same share, 0 to 1. */
-export function chance(n,seed=0){
-  let x=Math.imul(n^seed*7919,0x9E3779B1);x^=x>>>15;x=Math.imul(x,0x85EBCA6B);x^=x>>>13;x=Math.imul(x,0xC2B2AE35);
-  return ((x^x>>>16)>>>0)/4294967296;
-}
-/** Every n-th hit that is left when `rate` would come in a second. */
+const MOST_A_SECOND=5; // of joints, cracks and lamps together, 示意: more would be a rattle
+/** Every n-th joint that is left when `rate` would come in a second. */
 const thinned=rate=>Math.max(1,Math.ceil(rate/MOST_A_SECOND-1e-9));
 /**
- * What the wheels roll over between two places of the aircraft: a list of {at: metres, sound, strength 0–1.4, wheel: 0 nose, 1 main}.
- * hurry: how much faster than life time goes; then some are left out, but never others are put in.
+ * What is heard of the road between two places of the aircraft: a list of {at: metres, sound, strength 0–1.4, wheel: 0 nose, 1 main}.
+ * The same joints, cracks and lamps as those that shake the wings, see road-logic.mjs. hurry: how much faster than life time goes; then
+ * some are left out, but never others are put in.
  */
 export function roadHits(f,from,to,hurry=1,out=[]){
-  out.length=0;
-  if(!f.down||!(to>from)||to-from>FARTHEST)return out;
-  const lead=f.backwards?-WHEELBASE:WHEELBASE,v=f.ground,joint=clamp(v/8,.05,1.6)**.6*(1-smooth(v,17,27));
-  const row=(size,shift,each)=>{for(let k=Math.floor((from+shift)/size)+1;k*size-shift<=to;k++)each(k,k*size-shift);};
-  const add=(at,sound,strength,wheel)=>{if(strength>.02)out.push({at,sound,strength,wheel});};
-  if(!f.runway){
-    const every=thinned(2*v/SLAB*hurry);
-    for(const wheel of [0,1])row(SLAB,wheel?0:lead,(k,at)=>{if(k%every===0)add(at,"joint",joint*(.7+.6*chance(k,1)),wheel);});
-  }else{
-    const crack=.45+.55*smooth(v,5,60),every=thinned((2*.4/CRACKS+.5/LAMP)*v*hurry);
-    for(const wheel of [0,1])row(CRACKS,wheel?0:lead,(k,at)=>{const c=chance(k,2);if(c<.4&&k%every===0)add(at+c*30,"joint",crack*(.5+2*c)*smooth(v,.2,4),wheel);});
-    row(LAMP,lead,(k,at)=>{if(chance(k,3)<.5&&k%every===0)add(at,"lamp",(.5+chance(k,4))*smooth(v,3,15),0);});
+  out.length=0;if(!f.down)return out;
+  const v=f.ground,joint=clamp(v/8,.05,1.6)**.6*(1-smooth(v,17,27)),crack=(.45+.55*smooth(v,5,60))*smooth(v,.2,4),lamp=smooth(v,3,15),every=thinned(2*v/SLAB*hurry);
+  for(const {at,kind,wheel,number,strength:own} of roadBetween(f,from,to)){
+    if(kind==="wave"||kind==="joint"&&number%every||!wheel&&!f.nose)continue;
+    const strength=own*(kind==="joint"?joint:kind==="crack"?crack:lamp);
+    if(strength>.02)out.push({at,sound:kind==="lamp"?"lamp":"joint",strength,wheel});
   }
-  // The panels of the cabin give way to the struts, on concrete more than on the runway.
-  row(25,0,(k,at)=>{if(chance(k,5)<.35&&k%thinned(v/25*hurry*2)===0)add(at,"creak",(.4+.8*chance(k,6))*smooth(v,1,6),1);});
-  return out.sort((a,b)=>a.at-b.at);
+  return out;
+}
+/** Says yes to at most so many moments in any second. They have to come in their order. */
+export function createLimit(most=MOST_A_SECOND){
+  const last=Array(most).fill(-Infinity);let next=0;
+  return at=>{if(at-last[next]<1)return false;last[next]=at;next=(next+1)%most;return true;};
+}
+/** Whether the aircraft was put somewhere else between two readings, or nobody listened in between: then nothing is made up for. seconds: of real time. */
+export function leapt(a,b,seconds,hurry=1){
+  const passed=seconds*Math.max(1,hurry),way=b.rolled-a.rolled;
+  return seconds>1||seconds<0||way<-1||way>10+2*Math.max(a.ground,b.ground)*passed||Math.abs(b.height-a.height)>3+60*passed||Math.abs(b.gear-a.gear)>.1+passed/4;
 }
 const LOCKS=[[.06,.94,0],[.04,.96,1],[.02,.98,2]]; // of the gear: passed while going up, while coming down, which leg; order 示意
 /** Level of a touchdown for a sink rate in m/s: 0 at 0, 1 at 3 m/s; 1 m/s is 6 dB below that. */

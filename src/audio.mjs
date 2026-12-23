@@ -32,7 +32,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   const abort=new AbortController();
   let ctx=null,mixer=null,muted=false,disposed=false,armed=false,unlocking=null;
   let heard=null,next={},lastState=null,apu=null,weather="clear",hours=12,place=0,ear=FIRST_EAR,passing=null,presses=0;
-  let hurry=1,gusts={wind:1,gust:1},rolling=false,flightWanted=false;
+  let hurry=1,still=false,wind,gusts={wind:1,gust:1},rolling=false,flightWanted=false;
   const preparer=createPreparer({getContext:()=>ctx,Offline:env.OfflineAudioContext||env.webkitOfflineAudioContext,isOver:()=>disposed,
     fetchFile:(file,cache)=>fetchBytes(new URL("a320/"+file,base).href,{signal:abort.signal,cache})});
 
@@ -120,7 +120,9 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
 
   // ---- APU: one loop whose pitch and level follow the simulated speed ----
   const APU_POINTS=48;
-  const apuNow=()=>apuLater(apu.unit,(ctx.currentTime-apu.at)*hurry);
+  /** How fast the time of the aircraft goes, 0 while it stands still. */
+  const pace=()=>still?0:hurry;
+  const apuNow=()=>apuLater(apu.unit,(ctx.currentTime-apu.at)*pace());
   function dropApu(){
     const t=ctx.currentTime,level=apu.gain.gain;
     level.cancelScheduledValues(0);level.setValueAtTime(apuLevel(apuNow()),t);level.linearRampToValueAtTime(0,t+.4);
@@ -144,12 +146,12 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     rate.cancelScheduledValues(0);rate.setValueAtTime(apuRate(present),t);
     level.cancelScheduledValues(0);level.setValueAtTime(fresh?0:apuLevel(present),t);
     // Closer together at the beginning, where a run-down is steep.
-    const seconds=mode==="run"?.4:Math.max(.05,apuSpeedSettles(unit)/hurry),steps=mode==="run"?1:APU_POINTS;
+    const held=mode==="run"||still,seconds=held?.4:Math.max(.05,apuSpeedSettles(unit)/hurry),steps=held?1:APU_POINTS;
     for(let i=1;i<=steps;i++){
-      const after=seconds*(i/steps)**1.5,at=t+after,step=mode==="run"?1:apuLater(unit,after*hurry);
+      const after=seconds*(i/steps)**1.5,at=t+after,step=mode==="run"?1:apuLater(unit,after*pace());
       rate.linearRampToValueAtTime(apuRate(step),at);level.linearRampToValueAtTime(apuLevel(step),at);
     }
-    if(mode==="stop")apu.source.stop(t+seconds+.05);
+    if(mode==="stop")apu.source.stop(t+(still?1e6:seconds+.05)); // a held run-down gets its end when time goes on
   }
 
   // ---- one-shots ----
@@ -207,7 +209,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   /** What moves: single sounds at once, loops ten times a second. True when the loops are due. */
   function listenToFlight(state,force=false,quiet=false){
     if(!state.motion)return false;
-    const due=flight.read(state,{weather,ear:place,at:ear,open:openness(state),moving:passing,hurry,force,quiet:quiet||!running()});
+    const due=flight.read(state,{weather,ear:place,at:ear,open:openness(state),moving:passing,hurry,still,wind,force,quiet:quiet||!running()});
     if(!flightWanted&&ctx&&flightNear(state)){flightWanted=true;(async()=>{for(const name of FLIGHT_SAMPLES){if(disposed)return;await load(name);}})();}
     if(due)mixer?.deepen(flight.depth);
     return due;
@@ -261,11 +263,19 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   /** How much faster than life time goes, 1 to 16. Voices and pitches never follow it, only when things happen. */
   function setHurry(factor){
     if(!(factor>0)||factor===hurry)return;
-    hurry=factor;
-    if(apu&&heard&&apu.mode!=="run"){Object.assign(apu,{unit:heard.unit,at:ctx.currentTime,mode:""});applyApu();} // the same run-up, over sooner or later
+    hurry=factor;holdApu();
+  }
+  /** The same run-up, over sooner or later. */
+  function holdApu(){if(apu&&heard&&apu.mode!=="run"){Object.assign(apu,{unit:heard.unit,at:ctx.currentTime,mode:""});applyApu();}}
+  /** Time stands still, or goes on: nothing rolls or flies then, so wheels, wind and gear fall silent. The engines run on, quieter. */
+  function setStill(value){
+    if(!!value===still)return;
+    still=!!value;holdApu();
+    if(lastState&&!disposed){listenToFlight(lastState,true);applyLoops(lastState);}
   }
   /** The wind of this moment, {speed, mean: kt; gust: 0–1}, so that a gust is heard when it is seen. Without it the wind is as steady as its recording. */
   function setWind(now){
+    wind=now;
     const {wind:a,gust:b}=windLevels(now);if(Math.abs(a-gusts.wind)+Math.abs(b-gusts.gust)<.03)return;
     gusts={wind:a,gust:b};applyAmbience(FOLLOW);
   }
@@ -360,8 +370,8 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     unlock,retry,setVolume,setMuted,bus:name=>mixer?.buses[name]||null,
     /** Somebody speaks on this bus for so many seconds from now, 0: no longer. Loops step back meanwhile; presses, chimes and warnings do not. */
     speech(seconds,bus="atc"){if(!seconds||audible(bus))mixer?.speech(seconds,lastState?.motion?flight.depth:.5);},
-    play,press,setLoop,setWeather,setTime,setPlace,setEar,setHurry,setWind,setCalm,sync,move,
-    /** After a pause, a reset or a restored flight: what lies between is not heard. */
+    play,press,setLoop,setWeather,setTime,setPlace,setEar,setHurry,setStill,setWind,setCalm,sync,move,
+    /** After a reset or a restored flight: what lies between is not heard. A great leap is noticed without it. */
     jumped(){flight.forget();},
     /** Loudness of the background here and now, LUFS as calculated. */
     get bed(){return flight.bed;},

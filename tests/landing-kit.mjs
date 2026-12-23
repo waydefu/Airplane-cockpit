@@ -29,7 +29,7 @@ export function landing({sink=1}={}){
     // On the approach the wings carry the weight; on the ground what is left at this speed and with the spoilers out.
     const body={slats:27,flaps:40,spoilers,air},there=liftOf({...motion,height:0},body)/liftOf({...motion,height:0,airspeed:70+REPORTED.headwind,pitch:5*RAD},{...body,spoilers:0});
     const flight={rolled,speed,airspeed:motion.airspeed,indicated:indicated(motion.airspeed,air),height,sink:-motion.verticalSpeed,pitch,pitchRate:motion.pitchRate,
-      lift:MASS*GRAVITY*Math.min(1,there),spoilers,flaps:1,n1:[30,30],heading:92.22,pavement:speed>8.01?"lamps":"slabs"};
+      lift:MASS*GRAVITY*Math.min(1,there),spoilers,flaps:1,n1:[30,30],heading:92.22,pavement:speed>8.01?"runway":"slabs",lampsFrom:0,centred:true,backwards:false};
     return {flight,motion};
   };
 }

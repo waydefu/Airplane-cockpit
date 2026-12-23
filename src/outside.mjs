@@ -24,7 +24,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
   let aircraft=null,ground=null,abort=null,state=null,active=false,disposed=false,idle=0;
   const running=new Map(); // name of a part to its load: whoever asks meanwhile shares it
   const underway=new Set(); // parts that were moving at the last update
-  let light=0,shadowStale=true,shadowAge=0,ambientMotion=true;
+  let light=0,shadowStale=true,shadowAge=0,ambientMotion=true,hurry=1;
 
   const parts=()=>[aircraft,ground].filter(Boolean);
   function takeLight(){
@@ -59,7 +59,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     const job=run(abort.signal).finally(()=>{if(running.get(id)===job)running.delete(id);});
     running.set(id,job);return job;
   }
-  async function fetchAircraft(signal){aircraft=await fetchPart("outside",createAircraft,signal);}
+  async function fetchAircraft(signal){aircraft=await fetchPart("outside",createAircraft,signal);aircraft.setHurry(hurry);}
   /** The aircraft is worth showing without its crew: a failure here is told and can be repaired, but not thrown. */
   async function fetchCrew(signal){
     try{ground=await fetchPart("crew",createGround,signal);progress.done("crew");}
@@ -115,6 +115,8 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       return changed;
     },
     setTier(id){tier=id;shadow.setTier(id);shadowStale=true;for(const p of parts())p.setTier(id);},
+    /** How much faster than life time goes, see aircraft.mjs. */
+    setHurry(factor){hurry=factor;aircraft?.setHurry(factor);},
     /** For "reduced motion": the crew stands still, vehicles that are called still come and go. */
     setAmbientMotion(on){ambientMotion=on;ground?.setAmbientMotion(on);},
     /** What lies under a point of the picture (-1 to 1): {name, text, distance, …} or null. */

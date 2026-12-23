@@ -152,6 +152,7 @@
 | `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組（網頁尚未使用） |
 | `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話（網頁尚未使用） |
 | `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱（顯示器只用最後一個，其餘網頁尚未使用） |
+| `road-logic.mjs` | 輪子壓過什麼：混凝土接縫、柏油裂縫、跑道中線燈與鋪面起伏。晃動與聲音讀同一份清單，所以同一條接縫同時看到、聽到，輕重也相同 |
 | `wind-logic.mjs`、`airframe-motion-logic.mjs`、`airframe-bend-logic.mjs`、`wheel-clouds.mjs` | 每種天氣的風與陣風；機翼、引擎、起落架與駕駛艙怎麼晃，水霧與輪胎煙在哪裡；讓機翼連同掛在上面的一切一起彎的算式（顯示卡與規則同一份數字）；畫出水霧與煙 |
 
 ## 新增一個控制器
@@ -259,17 +260,18 @@
 `airframe-motion-logic.mjs` 的 `createAirframeMotion()` 每一幀讀一個普通物件（`flightOf(state)`）、實際秒數與風，寫出 `shown`。機外畫面已在 `aircraft.mjs` 接好；彎曲在頂點著色器裡做一次，所以引擎、襟翼、副翼、燈與影子不會和機翼分開，也不增加繪製次數。
 
 - **真實比例，不放大。** 停在 4 節風裡完全不動，也不會多畫一幀。
-- 晃動依實際時間，接縫依滾行的公尺數，所以每秒 30、60、144 幀相同；倍率只讓接縫來得更密，機翼不會晃得更快。
+- 晃動依實際時間，接縫依滾行的公尺數，所以每秒 30、60、144 幀相同；倍率只讓接縫來得更密，機翼不會晃得更快；`update()` 要收到 `hurry`，才不會晃得更大。
 - 晃動不得回到飛行計算或儀表。飛行只讀風的 `mean`。陣風依實際時間，倍率不同時會落在不同的位置。
 - 影子圖不必每幀重畫：材質記得畫影子時的彎曲，翼尖差超過 6 公分才要求重畫。
+- 滑行時每 2.3 公尺另有一次看不見也聽不到的鋪面起伏。只有接縫的話太規律，多數速度下推不動機翼。
 - 「減少動態」時不晃，但升力造成的彎曲與事件保留。`practice: true` 只讓駕駛艙不晃。
 
 | 要接的人 | 讀什麼 |
 | --- | --- |
-| 移動機身與鏡頭 | 機身俯仰加上 `groundPitch(state.airframe)`；`shown.sway` 加在鏡頭上，不加在飛機上；`wheel-clouds` 要放在水平的座標裡（目前跟著飛機，停著時相同）；跳到別處或恢復保存的飛行時呼叫 `jumped()` |
-| 聲音 | `shown.events`（接縫、中線燈、離地、接地；`size` 與時刻 `at`）、`shown.wingSpeed`、`shown.buffet`。「減少動態」時事件照樣送出 |
+| 移動機身與鏡頭 | 機身俯仰加上 `groundPitch(state.airframe)`；`shown.sway` 加在鏡頭上，不加在飛機上；`wheel-clouds` 要放在水平的座標裡（目前跟著飛機，停著時相同）；跳到別處或恢復保存的飛行時呼叫 `jumped()`；時間倍率改變時呼叫 `outside.setHurry(倍率)` |
+| 聲音 | 不必傳。`audio-flight.mjs` 自己算一份同樣的晃動，取其中的 `creak`；接縫、裂縫與中線燈兩邊都讀 `road-logic.mjs` |
 | 熱浪 | `bendPoint(NOZZLE, shown.tips, shown.engines)` 是左噴口的新位置；右側把 z 換成負值 |
-| 降落 | 填好 `flightOf()` 說明列出的欄位即可；`tests/landing-kit.mjs` 是測試用的假航段，不是降落功能 |
+| 降落 | `motion.phase` 用滑行階段以外的名字，在跑道上讓 `u` 增加，離開跑道後讓 `way` 增加，兩者不可同時增加；否則煙、水霧與接縫的位置會錯。其餘見 `flightOf()`；`tests/landing-kit.mjs` 是測試用的假航段，不是降落功能 |
 
 還沒有：機身自己的彎曲、尾翼的抖動、引擎運轉中的振動（小於 1 公釐，畫出來只會閃爍）、反推打開、雨絲與雲跟著風改變。點選部件時仍用沒有彎曲的位置，飛行中翼尖最多差約 0.7 公尺。
 
@@ -306,8 +308,8 @@
 
 - 規則全在 `flight-sounds-logic.mjs`，只讀飛機的實際狀態（`readFlight()`），不讀選定值。每一層先算出那個位置真實的 dB(A)，加起來壓縮成喇叭能放的響度，再依真實比例分給各層。慢車以下什麼都不加，所以停著時的聲音和以前完全一樣。
 - 三個聽的位置：座艙 `inside`、機外 `outside`、機翼上方的客艙 `cabin`。客艙視角還沒有做，`setPlace("cabin")` 已經可以用。
-- 單次的聲音依滾過的公尺數，或數值越過某一點來觸發，不看時鐘；先排進聲音自己的時間軸，所以每秒 30、60、144 格聽起來一樣。時間加速時只會少播，不會多播。
-- 網頁要做的事：移動時每一格呼叫 `audio.move(state)`；時間倍率改變時 `setHurry(倍率)`；陣風 `setWind({speed, mean, gust})`；練習模式 `setCalm(true)`；重設、暫停後或載入存檔後 `jumped()`；攝影機站在地上看飛機經過時，`setEar(at, 飛機的速度)` 會算出聲音晚到與音高變化。**目前只有 `sync()` 接上了網頁**，其他等移動接上時一起接。
+- 單次的聲音依滾過的公尺數，或數值越過某一點來觸發，不看時鐘；先排進聲音自己的時間軸，所以每秒 30、60、144 格聽起來一樣。時間加速時只會少播，不會多播；任何一秒內最多五個接縫、裂縫與中線燈。
+- 網頁要做的事：移動時每一格呼叫 `audio.move(state)`；時間倍率改變時 `setHurry(倍率)`；陣風 `setWind({speed, mean, gust})`；練習模式 `setCalm(true)`；時間暫停與繼續時 `setStill(true/false)`；重設或載入存檔後 `jumped()`，漏叫時大的跳動也會自己發現；攝影機站在地上看飛機經過時，`setEar(at, 飛機的速度)` 會算出聲音晚到與音高變化。**目前只有 `sync()` 接上了網頁**，其他等移動接上時一起接。
 - 降落還沒有做。規則已經會處理，做降落的人要提供 `readFlight()` 說明裡列出的欄位；測試用的是 `tests/landing-course.mjs` 寫好的過程，不是飛行計算。
 - 新增一層：在 `LAYERS` 加一筆；新增單次聲：在 `HITS` 加一筆。波形寫在 `flight-tones-logic.mjs` 的 `FLIGHT_SOUNDS`。
 

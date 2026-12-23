@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // An approach, a landing and the way to the stand for the tests of the sound, because the program has no landing yet. It only
 // writes down a believable course of the parts of the state that a landing will have to give; it computes no forces and is no
-// model of a landing. All values 示意. One step is always .02 s, so every reader of the state sees the same course.
+// model of a landing. The aircraft touches down some 400 m behind the threshold, and `way` begins to grow when it leaves the runway. All values 示意. One step is always .02 s, so every reader of the state sees the same course.
 import {advanceFlightControls,selectFlaps} from "../src/flight-controls-logic.mjs";
 import {KNOT} from "../src/air-logic.mjs";
 import {moveTowards} from "../src/rates-logic.mjs";
@@ -13,7 +13,7 @@ const EDGE=.0375; // rad: the nose strut is fully out at this pitch
 /** {s, seconds, step()}; stage: approach, flare, rollout, taxi, stand. sink: m/s at contact; wet: weaker brakes. */
 export function landingCourse({sink=1,wet=false}={}){
   const s=withBothEngines(),m=s.motion,a=s.airframe;
-  Object.assign(m,{phase:"landing",height:240,airspeed:160*KNOT,groundSpeed:158*KNOT,verticalSpeed:-3.7,pitch:.05,pitchRate:0,gear:0,brakes:0,u:-3000,v:0,heading:0,noseWheel:0});
+  Object.assign(m,{phase:"landing",height:240,airspeed:160*KNOT,groundSpeed:158*KNOT,verticalSpeed:-3.7,pitch:.05,pitchRate:0,gear:0,brakes:0,u:-4370,v:0,heading:0,noseWheel:0});
   a.compression=[0,0,0];a.wheelSpeed=[0,0,0];a.gear=[0,0,0];a.reverser=[0,0];s.flapLever=3;s.slats=22;s.flaps=20;
   const course={s,seconds:0,stage:"approach",touched:null,stopped:null,step};
   let still=0;

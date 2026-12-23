@@ -46,7 +46,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
   object.add(lights.object,clouds.object);
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
   const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3();
-  let ready=false,disposed=false,bytes=0,scale=1,state=null;const drawn=[0,0,0,0,0,0];
+  let ready=false,disposed=false,bytes=0,scale=1,state=null,hurry=1;const drawn=[0,0,0,0,0,0];
 
   function build(gltf,meta){
     const byMaterial=new Map();gltf.scene.updateMatrixWorld(true);
@@ -80,7 +80,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
   function flexUp(weather){
     const now=performance.now()/1000,wet=weatherParams(weather).wet;
     wind.setWeather(weather,now);
-    flex.update(flightOf(state,flight),now,wind.at(now,air),{wet:wet>.2});
+    flex.update(flightOf(state,flight),now,wind.at(now,air),{wet:wet>.2,hurry});
     let changed=clouds.update(out=>cloudsOf(flight,flex.shown,now,air,wet,out),STAND.groundY-flight.height);
     for(let i=0;i<6;i++){const v=i<2?tips[i]:engines[i-2];if(Math.abs(v-drawn[i])>=(i<2?WORTH_A_PICTURE:WORTH_A_PICTURE/3))changed=true;}
     if(changed)for(let i=0;i<6;i++)drawn[i]=i<2?tips[i]:engines[i-2];
@@ -123,6 +123,8 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       build(gltf,meta);place();ready=true;
     },
     setState(next){state=next;motion.setState(next);lights.setState(next);},
+    /** How much faster than life time goes: joints then come closer together, but the wings are shaken no harder. */
+    setHurry(factor){hurry=factor;},
     /** dt in seconds, height of the picture in pixels, weather: one of WEATHERS. True if a new picture is needed. */
     update(dt,height,weather){
       const moved=motion.update(dt),bends=state!==null&&flexUp(weather);if(moved&&ready)place();

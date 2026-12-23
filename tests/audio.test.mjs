@@ -301,8 +301,11 @@ test("APU runs up with the simulated speed, resynchronises, and runs down",async
   const count=schedule.length;
   for(let i=0;i<40;i++){tick(.25);agrees();}
   assert.equal(v.playbackRate.events.length,count,"steady progress is not rescheduled");
+  const hold=()=>{audio.setStill(true);for(let i=0;i<80;i++){ctx.currentTime+=.25;audio.sync(s);agrees();}audio.setStill(false);agrees();};
+  hold(); // time stands still for 20 s: so does the run-up
+  for(let i=0;i<8;i++){tick(.25);agrees();}
   advance(s,10);audio.sync(s); // the clock jumped, as after a hidden tab
-  assert.ok(Math.abs(v.playbackRate.events.at(-1)[2]-ctx.currentTime-24.75)<1e-6);
+  assert.ok(Math.abs(v.playbackRate.events.at(-1)[2]-ctx.currentTime-22.75)<1e-6);
   for(let i=0;i<100;i++){tick(.25);agrees();}
   assert.equal(s.apuAvailable,true);assert.equal(voices("apu.mp3").length,1);
   operate(s,"APUBleedBtn");tick(.25);operate(s,"APUMasterBtn");audio.sync(s);
@@ -315,6 +318,7 @@ test("APU runs up with the simulated speed, resynchronises, and runs down",async
   assert.ok(Math.abs(v.playbackRate.events.at(-1)[2]-ctx.currentTime-50)<1e-6);
   for(let i=0;i<120;i++){tick(.25);agrees();}
   assert.equal(v.stopped,stopAt,"steady run-down is not rescheduled");
+  hold();assert.ok(Math.abs(v.stopped-stopAt-20)<.1,"a held run-down ends later");
   for(let i=0;i<79;i++)tick(.25);
   assert.equal(readAudioState(s).apu,"stop");tick(.25);
   assert.equal(readAudioState(s).apu,"off");
@@ -434,6 +438,9 @@ test("the moving aircraft: its sounds are made when it moves, joints are laid on
   const loop=nodes.find(n=>n.kind==="gain"&&n.outputs[0]===audio.bus("cockpit"));
   audio.speech(3);const lowest=Math.min(...loop.gain.events.map(e=>e[1]));assert.ok(lowest<.4&&lowest>=.1,"lowered to "+lowest);
   audio.setHurry(4);audio.setCalm(true);audio.setWind({speed:20,mean:14,gust:1});audio.jumped();audio.setPlace("cabin");audio.move(s);
+  // Time stands still: the wheels and the wind stop, and all of it comes back.
+  const wheels=()=>nodes.filter(n=>n.live&&n.loop&&n.started&&n.stopped===undefined).length,rolls=wheels(),low=audio.bed;audio.setStill(true);
+  assert.ok(wheels()<rolls,"loops "+wheels()+" of "+rolls);assert.ok(audio.bed<low);ctx.currentTime+=5;audio.move(s);assert.ok(wheels()<rolls);audio.setStill(false);audio.move(s);assert.equal(wheels(),rolls);
   audio.setPlace("outside",[0,-2,40,10,0,0]);audio.move(s);
   const rates=()=>nodes.filter(n=>n.live&&n.loop&&n.started&&n.stopped===undefined).map(n=>n.playbackRate.events.at(-1)?.[1]),plain=rates(),ear=[-150,-2,40,10,0,0];
   audio.setEar(ear,[-70,0,0]);ctx.currentTime+=1;audio.move(s);assert.ok(rates().some((r,i)=>r>1.15*plain[i]),"higher while it comes");

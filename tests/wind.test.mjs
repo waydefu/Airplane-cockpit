@@ -20,7 +20,7 @@ test("the wind stays between its limits, really reaches a gust, and never jumps,
       assert.ok(from>=82&&from<=98&&share>=0&&share<=1);
     }
     assert.ok(low>=mean*.88-1e-9&&high<=(gust??mean*1.12)+1e-9,id+" "+low+" "+high);
-    if(gust)assert.ok(high>gust-3,"never a gust: "+high);
+    if(gust)assert.ok(high>gust-.1,"never the whole gust: "+high);
     assert.ok(most<.25,id+" jumps by "+most);
   }
   assert.ok(Math.abs(windAt("rain",3600).speed-windAt("rain",0).speed)<1e-9);
