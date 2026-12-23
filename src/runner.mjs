@@ -22,7 +22,7 @@ const LATE_TICK = .5;      // a timer later than this was held back by the brows
 export function createRunner({getState, steps, running = () => [], limits = () => [], needsFrames = () => false, isMoving = () => false, onSteps = () => {}}) {
   const clock = newClock(), time = newTime(), before = {}, holds = new Set();
   let until = null;        // ms: real time has been passed on up to here; null: the next call only says what time it is
-  let pictures = false, late = false, disposed = false, state = null, report = null;
+  let pictures = false, late = false, disposed = false, state = null, report = null, jumps = 0;
 
   /** What the state asks of the clock. While the aircraft moves the speed runs to its goal, but back to 1 by choice at once. */
   function look() {
@@ -74,6 +74,8 @@ export function createRunner({getState, steps, running = () => [], limits = () =
     get share() {return motionShare(clock);},
     /** Simulated seconds since the page was opened. */
     get seconds() {return clockSeconds(clock);},
+    /** Grows with every jump: whoever smooths something from picture to picture begins again then. */
+    get jumps() {return jumps;},
     /** For every picture, before anything is drawn, with the time stamp of the animation frame (ms). */
     frame(stamp) {
       if (!ready(stamp)) return;
@@ -104,6 +106,7 @@ export function createRunner({getState, steps, running = () => [], limits = () =
     },
     /** After the state was replaced or the aircraft put somewhere else: nothing is mixed with, owed to or compared with before. */
     jumped() {
+      jumps++;
       clock.owed = 0;
       until = null;
       time.alerts = null;
