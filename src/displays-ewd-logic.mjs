@@ -55,7 +55,7 @@ export const EWD_FIELDS = Object.freeze([
   ["slats", s => step(s.slats, .5)], ["flaps", s => step(s.flaps, .5)],
   ["flapLever", s => s.flapLever], ["flapsInPlace", s => slatsInPlace(s) && flapsInPlace(s)],
   ["seatbelts", s => !!s.seatbelts], ["ignition", s => s.engineMode === 1],
-  ["parkingBrake", s => !!s.parkingBrake], ["ptu", s => s.hydraulics.ptuRunning], ["speedBrake", s => s.spoilers.some(degrees => degrees > 1)],
+  ["parkingBrake", s => !!s.parkingBrake], ["ptu", s => s.hydraulics.ptuRunning], ["speedBrake", s => s.speedBrakeLever > 0],
   ["crossfeed", s => s.fuel.crossfeed], ["landingLight", s => s.exteriorLights.landing[0] === 2 || s.exteriorLights.landing[1] === 2],
   ["apuAvailable", s => !!s.apuAvailable], ["apuBleed", s => !!s.apuBleed],
   ["limit", thrustLimit], ["limitN1", limitN1], ["inhibit", takeoffInhibit], ["beforeTakeoff", beforeTakeoff]

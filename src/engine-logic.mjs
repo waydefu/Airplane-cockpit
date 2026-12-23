@@ -24,6 +24,9 @@ const BURNING_N1_RATE = .503, BURNING_N2_RATE = 1.127; // [GPL]
 const SPIN_DOWN_TAU = 9.5, STOPPED_BELOW = .5;  // seconds [GPL]; percent, 示意
 // Percent N2 to EGT and fuel flow while burning. 示意, except the ends at idle.
 const EGT_BY_N2 = [[LIGHT_OFF_N2, 200], [36, 480], [48, 640], [60, 560], [IDLE_N2, IDLE_EGT]];
+// Percent N1 to EGT of an engine that has reached idle; engine-power-logic.mjs moves its N1. 示意: 84 percent are full thrust
+// and stay well below the red line of 1060 °C of the type data sheet.
+const EGT_BY_N1 = [[IDLE_N1, IDLE_EGT], [84, 850]];
 const FLOW_BY_N2 = [[LIGHT_OFF_N2, 110], [STARTER_CUTOUT_N2, 230], [IDLE_N2, IDLE_FUEL_FLOW]];
 const LIGHT_OFF_FLOW = 90;                     // kg/h, 示意
 const EGT_TAU = 2, EGT_COOL_TAU = 90;          // seconds, 示意
@@ -206,8 +209,9 @@ function advanceStopping(e, i, seconds) {
 }
 
 function advanceTemperatures(e, seconds) {
-  const burning = e.phase === "lit" || e.phase === "idle";
-  e.egt = burning ? approach(e.egt, interpolate(EGT_BY_N2, e.n2), seconds, EGT_TAU, .5) : approach(e.egt, AMBIENT_C, seconds, EGT_COOL_TAU, 1);
+  const running = e.phase === "idle", burning = running || e.phase === "lit";
+  const hot = running ? interpolate(EGT_BY_N1, e.n1) : interpolate(EGT_BY_N2, e.n2);
+  e.egt = burning ? approach(e.egt, hot, seconds, EGT_TAU, .5) : approach(e.egt, AMBIENT_C, seconds, EGT_COOL_TAU, 1);
   e.oilTemp = approach(e.oilTemp, burning ? IDLE_OIL_C : AMBIENT_C, seconds, OIL_TAU, 1);
   e.oilPsi = IDLE_OIL_PSI * e.n2 / IDLE_N2;
 }

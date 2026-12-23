@@ -3,8 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {initialState,operate,operateDoor,selectPosition} from "../src/sim.mjs";
 import {FLIGHT_CONTROL_PAGE} from "../src/displays-sd-aircraft-logic.mjs";
+import {ewdModel} from "../src/displays-ewd-logic.mjs";
 import {writePartPose,partOfObject} from "../src/aircraft-parts.mjs";
-import {FLAP_DEGREES,FLAP_POSITIONS,SLAT_DEGREES,SPOILERS,advanceFlightControls,flapsMoving,slatsMoving} from "../src/flight-controls-logic.mjs";
+import {FLAP_DEGREES,FLAP_POSITIONS,SLAT_DEGREES,SPOILERS,advanceFlightControls,flapsMoving,settleSurfaces,slatsMoving,spoilersOut} from "../src/flight-controls-logic.mjs";
 import {onGroundPower,press,run,withBothEngines} from "./aircraft-kit.mjs";
 
 test("the lever is not the surface: without hydraulics nothing moves",()=>{
@@ -49,6 +50,18 @@ test("each spoiler panel needs pressure in its own system",()=>{
     assert.deepEqual(raised.map((_,i)=>m["spoilerPowered"+i]),SPOILERS.map(p=>systems.includes(p.system)));
     assert.deepEqual(raised.map((_,i)=>writePartPose(partOfObject("SpoilerL"+(i+1)),s,{},{}).angle),raised);
   }
+});
+test("the ground spoilers are only asked for: pressure and direct current raise them, the lever keeps its own say",()=>{
+  const s=withBothEngines();s.groundSpoilers=1;let seconds=0;
+  while(spoilersOut(s)<1){advanceFlightControls(s,.25);seconds+=.25;assert.ok(seconds<3);}
+  assert.equal(seconds,1.5);assert.deepEqual(s.spoilers,[50,50,50,50,50]);
+  assert.equal(ewdModel(s).speedBrake,false,"SPEED BRK is about the lever");
+  selectPosition(s,"SpdBrk",1);run(s,3);assert.deepEqual(s.spoilers,[50,50,50,50,50]);assert.ok(ewdModel(s).memo.includes("SPEED BRK"));
+  s.groundSpoilers=0;run(s,3);assert.deepEqual(s.spoilers,[0,10,20,20,0]);
+  const cold=initialState();cold.groundSpoilers=1;run(cold,5);assert.equal(spoilersOut(cold),0,"no pressure");
+  cold.hydraulics.psi={green:3000,yellow:3000,blue:3000};advanceFlightControls(cold,5);assert.equal(spoilersOut(cold),0,"no current for the computers");
+  cold.batteries=[true,true];advanceFlightControls(cold,5);assert.equal(spoilersOut(cold),1);
+  selectPosition(cold,"FlapsLever",1);settleSurfaces(cold);assert.deepEqual([cold.spoilers,cold.groundSpoilers,cold.flaps,cold.slats],[[0,0,0,0,0],0,10,18]);
 });
 test("lever positions select these angles",()=>{
   assert.deepEqual([SLAT_DEGREES,FLAP_DEGREES],[[0,18,22,22,27],[0,10,15,20,40]]);

@@ -8,7 +8,7 @@ import {engineRunning} from "./engine-logic.mjs";
 import {pumpRunning} from "./fuel-logic.mjs";
 
 const phaseOf = s => s.motion?.phase || "parked";
-const BEHIND_TRACTOR = ["pushback", "towing"], ON_OWN_ENGINES = ["taxiing", "roll", "rotate", "climb", "accelerate", "stopping"];
+const BEHIND_TRACTOR = ["pushback"], ON_OWN_ENGINES = ["taxiing", "roll", "rotate", "climb", "accelerate", "stopping"];
 
 const pumpsOf = side => [side * 4, side * 4 + 1]; // wing pumps in the order of PUMP_TANK
 /** The same rule as the FAULT lamps of the wing pumps, a test compares them. */

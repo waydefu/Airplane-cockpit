@@ -4,6 +4,7 @@
 // vehicle that only waits for the user is not a procedure. Neither is the standby instrument finding the horizon: it takes
 // 90 seconds and nobody waits for it.
 import {apuProcesses} from "./apu-cycle-logic.mjs";
+import {departureProcedures} from "./departure-time-logic.mjs";
 import {cargoPumpNeeded, doorsChanging} from "./doors-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {engineStarting} from "./engine-logic.mjs";
@@ -34,7 +35,7 @@ function alignment(s) {
  * share done, 0 to 1; null where nobody knows it.
  */
 export function runningProcedures(s) {
-  const list = [], add = (id, text, left = null, share = null) => list.push({id, text, left, share});
+  const list = departureProcedures(s), add = (id, text, left = null, share = null) => list.push({id, text, left, share});
   for (const i of [0, 1]) {
     if (engineStarting(s, i) && !dryCranking(s, i)) add("engine" + (i + 1), i + 1 + " 號引擎啟動中");
     else if (s.engines[i].phase === "stopping") add("engine" + (i + 1), i + 1 + " 號引擎停轉中");
