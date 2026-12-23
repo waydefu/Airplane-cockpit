@@ -13,7 +13,7 @@ export const CLOCK = {
   fields: [["utc", s => s.scene?.timeText || ""]],
   paint(p, m) {
     if (!m.utc) return;
-    [...m.utc.split(":"), "00"].forEach((digits, i) => p.segments(digits, AT[i] * 176, 112, i === 2 ? 21 : 28, C.clock));
+    [...m.utc.split(":"), "00"].forEach((digits, i) => p.segments(digits, AT[i] * 176, 112, i === 2 ? 22 : 31, C.clock));
     p.text(":", .335 * 176, 112, 16, C.clock, .5);
   },
   tell: s => "世界協調時間（UTC）" + (s.scene?.timeText || "未知") + "，台北時間要加 8 小時。跟著「場景」的時間，不會自己走動；碼表 CHR 與 ET 尚未實作"

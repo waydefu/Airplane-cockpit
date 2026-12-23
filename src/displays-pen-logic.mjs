@@ -33,7 +33,7 @@ export const canWrite=text=>[...text].every(ch=>ch===" "||strokes.has(ch));
 const ADVANCE=5.9;
 /** Seven segments in a figure 10 wide and 20 high: a top, b and c right, d bottom, e and f left, g middle. */
 export const SEGMENTS=Object.freeze({0:"abcdef",1:"bc",2:"abdeg",3:"abcdg",4:"bcfg",5:"acdfg",6:"acdefg",7:"abc",8:"abcdefg",9:"abcdfg"});
-const SEGMENT_STEP=14,HALF=.95,NIB=.35,BARS=Object.fromEntries(Object.entries({a:[1,1,9,1],b:[9,1,9,10],c:[9,10,9,19],d:[1,19,9,19],e:[1,10,1,19],f:[1,1,1,10],g:[1,10,9,10]}).map(([name,[x0,y0,x1,y1]])=>{
+const SEGMENT_STEP=14,HALF=1.15,NIB=.4,BARS=Object.fromEntries(Object.entries({a:[1,1,9,1],b:[9,1,9,10],c:[9,10,9,19],d:[1,19,9,19],e:[1,10,1,19],f:[1,1,1,10],g:[1,10,9,10]}).map(([name,[x0,y0,x1,y1]])=>{
   const flat=y0===y1,point=(along,across)=>flat?[along,y0+across]:[x0+across,along],from=(flat?x0:y0)+NIB,to=(flat?x1:y1)-NIB;
   return [name,[point(from,0),point(from+HALF,-HALF),point(to-HALF,-HALF),point(to,0),point(to-HALF,HALF),point(from+HALF,HALF)]];
 }));
@@ -42,18 +42,12 @@ export function textWidth(text,size){
   const small=Math.max(0,text.length-1-decimalAt(text));
   return ((text.length-small)*ADVANCE+(small*ADVANCE-1.9)*(small?DECIMALS:1))*size/6;
 }
+const STEPS=8; // of sky and ground, see half()
 /** Lines end square cut or as c.lineCap says; only letters and needles have round ends. */
 export function createPen(c,trace){
   const line=(color,width,...pts)=>{
     c.strokeStyle=color;c.lineWidth=width;c.beginPath();
     for(let i=0;i<pts.length;i+=2)i?c.lineTo(pts[i],pts[i+1]):c.moveTo(pts[i],pts[i+1]);
-    c.stroke();
-  };
-  /** Many separate marks [x1,y1,x2,y2] of one kind, drawn in one go. */
-  const marks=(color,width,list)=>{
-    if(!list.length)return;
-    c.strokeStyle=color;c.lineWidth=width;c.beginPath();
-    for(const [x1,y1,x2,y2] of list){c.moveTo(x1,y1);c.lineTo(x2,y2);}
     c.stroke();
   };
   // y is the vertical centre of the capitals; align 0 left, .5 centre, 1 right.
@@ -86,7 +80,7 @@ export function createPen(c,trace){
       for(const [name,bar] of Object.entries(BARS))(SEGMENTS[ch]?.includes(name)?lit:rest).push(bar.map(([u,v])=>[at+u*k,y+(v-10)*k]));
       at+=SEGMENT_STEP*k;
     }
-    for(const [list,fill] of [[rest,shade(color,.11)],[lit,color]]){
+    for(const [list,fill] of [[rest,shade(color,.075)],[lit,color]]){
       c.fillStyle=fill;c.beginPath();
       for(const bar of list){bar.forEach(([u,v],i)=>i?c.lineTo(u,v):c.moveTo(u,v));c.closePath();}
       c.fill();
@@ -97,11 +91,16 @@ export function createPen(c,trace){
   const needle=(x1,y1,x2,y2,width=LINES.needle)=>{const cap=c.lineCap;c.lineCap="round";line(COLORS.needle,width,x1,y1,x2,y2);c.lineCap=cap;};
   /** Fixed yellow mark of one or more lines [x1,y1,x2,y2]. It has a dark rim, to stand out from what moves behind it. */
   const reference=(...marks)=>{for(const m of marks)line(COLORS.well,LINES.reference+2,...m);for(const m of marks)line(COLORS.yellow,LINES.reference,...m);};
-  /** Sky and ground: lightest at the horizon (y = 0), a little darker `depth` away from it. */
+  /**
+   * Sky and ground: the full colour at the horizon (y = 0), a little darker `depth` away from it. In steps too small to be seen,
+   * because a real gradient makes the whole picture a sixth slower to paint.
+   */
   const half=(color,x,w,depth)=>{
-    const g=c.createLinearGradient(0,0,0,depth);
-    if(g){g.addColorStop(0,shade(color,1.07));g.addColorStop(.3,color);g.addColorStop(1,shade(color,.86));}
-    c.fillStyle=g||color;c.fillRect(x,Math.min(0,3*depth),w,3*Math.abs(depth)); // no gradient: only in the tests
+    const step=depth/STEPS;
+    for(let i=0;i<STEPS;i++){
+      const y=i*step,h=i===STEPS-1?2*depth:step*1.1; // they overlap a little, so that no seam shows when they are tilted
+      c.fillStyle=shade(color,1-.15*i/(STEPS-1));c.fillRect(x,Math.min(y,y+h),w,Math.abs(h));
+    }
   };
   const zh=(value,x,y,size,color,align="left")=>{
     trace?.push({text:value,color});
@@ -120,7 +119,7 @@ export function createPen(c,trace){
   const arc=(x,y,r,a,b,color,width=2)=>{c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.arc(x,y,r,a,b);c.stroke();};
   const clip=(x,y,w,h,draw)=>{c.save();c.beginPath();c.rect(x,y,w,h);c.clip();draw();c.restore();};
   const mark=(x=256,align=.5)=>text("DEMO · NOT FOR FLIGHT",x,501,8.5,COLORS.dim,align,.14);
-  return {c,line,marks,text,segments,needle,reference,half,zh,box,poly,arc,clip,mark};
+  return {c,line,text,segments,needle,reference,half,zh,box,poly,arc,clip,mark};
 }
 
 /** A framed box with a name and rows of [value, unit, colour]. */
