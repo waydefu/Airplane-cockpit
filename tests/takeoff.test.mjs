@@ -2,13 +2,14 @@
 // The take-off from the roll to 3000 ft, as the forces make it, compared with the runway and with how A320s really fly.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {KNOT,FOOT} from "../src/air-logic.mjs";
+import {KNOT,FOOT,airAt,indicated} from "../src/air-logic.mjs";
 import {DEPARTURE_OBSTACLES,RUNWAY} from "../src/airport-logic.mjs";
 import {newClock,passFrame,setGoal,skip} from "../src/clock-logic.mjs";
 import {initialDeparture} from "../src/departure-logic.mjs";
-import {initialMotion,stopTakeoff} from "../src/motion-logic.mjs";
+import {beginTakeoff,initialMotion,placeOnRunway,stopTakeoff} from "../src/motion-logic.mjs";
 import {advance,operate} from "../src/sim.mjs";
 import {CALLS} from "../src/takeoff-program-logic.mjs";
+import {takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
 import {withBothEngines} from "./aircraft-kit.mjs";
 import {rolling,stepsOf,until} from "./motion-kit.mjs";
 
@@ -60,6 +61,23 @@ test("the numbers lie where A320s are seen to fly",()=>{
     between(climb,9.15,16.04,name+" climb rate");
   }
 });
+test("the numbers are those of the plan",()=>{
+  // [weight, V1, VR, V2, lift-off and 35 ft in metres after the start of the roll]
+  for(const [mass,v1,vr,v2,lift,screen] of [[64000,135,138,144,1345,1668],[72000,144,147,153,1716,2085],[77000,149,152,158,1541,1890],[79000,151,154,161,1623,1978]]){
+    const f=flights.find(x=>x.mass===mass&&x.flaps===1),{plan,liftOff}=f.flight.s.motion;
+    assert.deepEqual([plan.v1,plan.vr,plan.v2],[v1,vr,v2]);
+    between(f.liftOff.u-f.start,lift-3,lift+3,mass+" lift-off");between(f.screen-f.start,screen-3,screen+3,mass+" 35 ft");
+    between(liftOff,f.liftOff.steps*.02,f.liftOff.steps*.02+.021,"the moment of the lift-off is noted");
+  }
+  assert.ok(Math.abs(flights[0].seconds-133)<=1&&Math.abs(flights[0].flight.s.motion.u-9315)<5);
+});
+test("a new roll forgets the last lift-off, and what is burned shows in the temperature",()=>{
+  const {s}=flights[0].flight,e=s.engines[0];assert.ok(s.motion.liftOff>30);
+  between(e.egt,780,830,"climb thrust, N1 "+e.n1);
+  placeOnRunway(s);assert.equal(s.motion.liftOff,null);s.motion.liftOff=5;beginTakeoff(s,takeoffPlan(64000));assert.equal(s.motion.liftOff,null);
+  const full=rolling(77000);let hottest=0;until(full,s2=>s2.motion.height>50,90,s2=>{hottest=Math.max(hottest,s2.engines[1].egt);});
+  between(hottest,840,850,"full thrust");
+});
 test("flaps, gear and calls come in their order",()=>{
   const wanted=["thrustSet","hundred","v1","rotate","positiveClimb","climbThrust","ended"];
   for(const f of flights)assert.deepEqual(f.flight.told.filter(id=>CALLS.some(c=>c.id===id)),wanted,String(f.mass));
@@ -67,14 +85,19 @@ test("flaps, gear and calls come in their order",()=>{
   assert.ok(flights.every(f=>f.flight.s.flapLever<=1));
 });
 test("giving up just below V1 ends on the runway, dry with full weight and wet with the earlier V1",()=>{
-  for(const [mass,conditions] of [[64000,{}],[72000,{}],[79000,{}],[64000,{wet:true}],[72000,{wet:true}],[79000,{wet:true}]]){
-    const flight=rolling(mass,1,conditions),{s}=flight,start=s.motion.u;let asked=false;
+  for(const [mass,conditions,at] of [[64000,{},1992],[72000,{},2426],[79000,{},2437],[64000,{wet:true},1835],[72000,{wet:true},2221],[79000,{wet:true},2582]]){
+    const flight=rolling(mass,1,conditions),{s}=flight,start=s.motion.u;let asked=false,was=0;
     until(flight,over,240,()=>{
-      if(!asked&&s.motion.airspeed>=(s.motion.plan.v1-1)*KNOT){asked=stopTakeoff(s);assert.ok(asked);}
+      // The panels come out once, all the way, and stay.
+      const least=Math.min(...s.spoilers);assert.ok(least>=was);was=least;
+      if(!asked)assert.equal(least+s.groundSpoilers,0);
+      if(!asked&&indicated(s.motion.airspeed,airAt(s.motion.plan.weather,0))>=(s.motion.plan.v1-1)*KNOT){asked=stopTakeoff(s);assert.ok(asked);}
     });
     const m=s.motion,name=mass+(conditions.wet?" wet":" dry");
     assert.equal(m.phase,"stopped",name);assert.ok(flight.told.includes("stop")&&flight.told.at(-1)==="stopped");
     assert.ok(m.u-start<RUNWAY.accelerateStop&&m.u<RUNWAY.length+51,name+": stops at "+m.u);
+    between(m.u,at-3,at+3,name);assert.ok(m.u<RUNWAY.length,name);
+    assert.deepEqual([s.spoilers,s.groundSpoilers,s.speedBrakeLever],[[50,50,50,50,50],1,0]);
     assert.ok(s.engines[0].n1<21&&m.height===0&&m.pitch===0);
   }
 });

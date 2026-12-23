@@ -65,6 +65,16 @@ test("the rules of the systems leave the power alone, and only a burning engine 
   advancePower(s,0,1,30);assert.equal(s.engines[0].n1,initialState().engines[0].n1,"an engine that is off is not moved");
   operate(s,"Rcutoff");advance(s,1);assert.equal(engineThrust(s,1,0,air),0);
 });
+test("the exhaust gets hotter with the thrust, follows it and comes back to idle",()=>{
+  const s=withBothEngines(),e=s.engines[0];for(let i=0;i<80;i++)advance(s,.25);assert.equal(e.egt,520);
+  let was=e.egt;
+  for(const share of [.1,.3,.6,.78,1]){
+    secondsTo(s,0,share,x=>x.n1===n1For(share));for(let i=0;i<80;i++)advance(s,.25);
+    near(e.egt,520+330*(e.n1-IDLE_N1)/(TAKEOFF_N1-IDLE_N1),1e-6,"N1 "+e.n1);assert.ok(e.egt>was);was=e.egt;
+  }
+  assert.equal(e.egt,850);assert.equal(s.engines[1].egt,520);
+  secondsTo(s,0,0,x=>x.n1===IDLE_N1);advance(s,1);assert.ok(e.egt>600,"it takes a moment");for(let i=0;i<80;i++)advance(s,.25);assert.equal(e.egt,520);
+});
 test("speeds are in their order and margins for every weight and flap position",()=>{
   for(const flaps of [1,2,3]){
     let before=null;
