@@ -10,12 +10,15 @@ import {hasAc} from "./electrical-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
 import {FLAP_DEGREES, SLAT_DEGREES, flapsInPlace, slatsInPlace} from "./flight-controls-logic.mjs";
+import {totalFuel} from "./fuel-logic.mjs";
 import {crewAtStand, requestService} from "./ground-logic.mjs";
 import {IR_NAV, irAligning, irNavigates} from "./inertial-logic.mjs";
 import {inertialLeft} from "./inertial-cycle-logic.mjs";
 import {arrivedAt, beginTakeoff, haltTow, initialMotion, placeOnRunway, stopTakeoff, towTo, underTow} from "./motion-logic.mjs";
 import {TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
 import {TIMES, countdown} from "./timing-logic.mjs";
+
+const LEAST_FUEL = 1000; // kg, 示意: about three times what the way into the climb burns
 
 export const initialDeparture = () => ({stage: "parked", seconds: 0, chocks: true, tug: "away", stoppedByUser: false, conditions: {}});
 
@@ -42,6 +45,7 @@ const NEEDS = {
   ]),
   beacon: need(s => !s.beacon, "防撞燈還沒打開", "BeaconLtSwtch"),
   engines: [1, 0].map(i => need(s => !engineRunning(s, i), i + 1 + " 號引擎還沒有穩定運轉", i ? "Rcutoff" : "Lcutoff")),
+  fuel: need(s => totalFuel(s) < LEAST_FUEL, "燃油少於 1,000 公斤（示意），不夠離場：請在停機位加油"),
   flaps: need(s => !TAKEOFF_FLAPS.includes(s.flapLever), "襟翼手柄不在起飛位置（1 到 3）", "FlapsLever", 1),
   flapsMoving: need(s => !flapsInPlace(s) || !slatsInPlace(s), "縫翼與襟翼還沒有到位", "FlapsLever"),
   speedBrake: need(s => s.speedBrakeLever !== 0 || s.spoilers.some(degrees => degrees > 0), "減速板還沒有收好", "SpdBrk", 0),
@@ -55,6 +59,16 @@ const TO_FLY = [...NEEDS.engines, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBra
 const CLEAR_STAND = [NEEDS.power, NEEDS.external, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.clearance];
 const missing = (s, list) => list.filter(item => item.open(s))
   .map(({text, control, position}) => ({text: typeof text === "function" ? text(s) : text, control, position}));
+
+/**
+ * {plan, refusal}: what the take-off would set out with now, see takeoffPlan(), or null and why there is none. The displays
+ * read it before the roll; from then on it is the plan that is flown.
+ */
+export function plannedTakeoff(s) {
+  if (s.motion.plan) return {plan: s.motion.plan, refusal: ""};
+  const open = [NEEDS.flaps, NEEDS.fuel].find(item => item.open(s));
+  return open ? {plan: null, refusal: open.text} : {plan: takeoffPlan(aircraftMass(s), s.flapLever, s.departure.conditions), refusal: ""};
+}
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
 // The tractor drives up and is coupled; is uncoupled and drives off.
