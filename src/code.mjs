@@ -15,8 +15,9 @@ export const PARTS=Object.freeze({
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
     sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
     panel-names-logic tablet-logic tablet-kit-logic tablet-checklist-logic tablet-ground-logic tablet-about-logic
-    environment environment-outside environment-shaders`),
-  outside:modules(`outside outside-material outside-shadow aircraft aircraft-lamps aircraft-lights aircraft-logic aircraft-names
+    environment environment-outside environment-shaders stand-logic region-logic ground-height-logic traffic-logic
+    land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic`),
+  outside:modules(`outside outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic aircraft-lamps aircraft-lights aircraft-logic aircraft-names
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-path-logic ground-people
     ground-pick ground-shown-logic ground-vehicles`),
   sound:modules("audio audio-samples audio-synth"),
@@ -32,7 +33,7 @@ export const LIBRARY=["loaders/GLTFLoader.js","loaders/KTX2Loader.js","libs/mesh
   "controls/OrbitControls.js"];
 // The decoder runs in a worker that says nothing when it is damaged, so it is compared with its checksum.
 export const SHA256_FOR="0.186.1"; // the version of three.js these belong to
-const SHA256={"libs/basis/basis_transcoder.js":"8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1",
+export const SHA256={"libs/basis/basis_transcoder.js":"8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1",
   "libs/basis/basis_transcoder.wasm":"6cf17dc889352c42e9acf8897107978d127005fe3386c36a0e3845e27967630a"};
 // Lists the part asks for first. Fetched along with the code they cost no extra round trip.
 const LISTS={cockpit:["a320/cockpit.opt.json","a320/cockpit.surface.json","a320/surface-detail.json","rcss/manifest.json"],

@@ -6,14 +6,23 @@ import * as THREE from "three";
 import {openFile,readList,DownloadError,PRIORITY} from "./download.mjs";
 import {smallPicture,soon} from "./small-pictures.mjs";
 import * as L from "./environment-logic.mjs";
+import {VEHICLES,createTraffic} from "./traffic-logic.mjs";
 import {aimFloodlights,createApron,createOutsideLight,outsideGroundUniforms} from "./environment-outside.mjs";
+import {createLand} from "./land.mjs";
+import {placeStand} from "./stand-logic.mjs";
 import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS,STAR_VS,STAR_FS,RAIN_VS,RAIN_FS,SPLASH_VS,SPLASH_FS,PANE_VS,PANE_FS} from "./environment-shaders.mjs";
 
 const {RAD,PANO,STAND,clamp,smooth}=L;
+/** The one switch: real ground and sea (land.mjs), or the three pictures of the horizon that take over when it cannot be had. */
+const REAL_GROUND=true;
+/** Metres from the stand within which the picture of the city still fits, and beyond which it is gone. */
+const CITY_FROM=90,CITY_TO=420;
+/** Metres above the apron from which the ground is seen from above: the airport's picture was made for eyes near the ground. */
+const PAVED_TO=60;
 const EYE=STAND.eyeHeight,GROUND=STAND.groundY,FRONT=128,REAR=32,RINGS=96;
 
 /** textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen. */
-export function createEnvironment({renderer,tier="phone",textures:pictures,progress,onGroup=()=>{}}={}){
+export function createEnvironment({renderer,tier="phone",textures:pictures,progress,onGroup=()=>{},realGround=REAL_GROUND}={}){
   const scene=new THREE.Scene();scene.matrixAutoUpdate=false;
   const skyData=new Float32Array(L.SKY_W*L.SKY_H*4),skyHalf=new Uint16Array(skyData.length);
   const skyTex=new THREE.DataTexture(skyHalf,L.SKY_W,L.SKY_H,THREE.RGBAFormat,THREE.HalfFloatType);skyTex.minFilter=skyTex.magFilter=THREE.LinearFilter;
@@ -24,8 +33,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const extra={uLevelSun:v1(1),uTime:v1(),uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1(),uOutside:v1()};
   const make=(vs,fs,uniforms={},o={})=>new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:{...shared,...uniforms},...o});
   const owned=new Set(),keep=x=>{owned.add(x);return x;},textures=new Set([skyTex,...Object.values(stub)]);
-  const place=(o,order,name)=>{o.name="env:"+name;o.renderOrder=order;o.matrixAutoUpdate=false;scene.add(o);return o;};
-  const add=(geometry,material,order,name)=>place(new THREE.Mesh(keep(geometry),keep(material)),order,name);
+  const put=(o,order,name)=>{o.name="env:"+name;o.renderOrder=order;o.matrixAutoUpdate=false;scene.add(o);return o;};
+  const add=(geometry,material,order,name)=>put(new THREE.Mesh(keep(geometry),keep(material)),order,name);
   const bearingAt=u=>L.panoRel(u>=1?0:u)*RAD; // the last column must land exactly on the first
   const buffer=(position,uv,index)=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(position,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));if(index)g.setIndex(index);g.computeBoundingSphere();return g;};
 
@@ -53,8 +62,13 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const n=700,p=[],s=[];let q=1;const r=()=>(q=q*16807%2147483647)/2147483647;
     for(let i=0;i<n;i++){const y=.05+.92*r(),a=r()*6.2832,h=Math.sqrt(1-y*y);p.push(Math.cos(a)*h,y,Math.sin(a)*h);s.push(r()**3.2);}
     const g=keep(new THREE.BufferGeometry());g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));g.setAttribute("size",new THREE.Float32BufferAttribute(s,1));
-    stars=place(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:STAR_VS,fragmentShader:STAR_FS,uniforms:starU,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}))),2.5,"stars");stars.frustumCulled=false;stars.visible=false;
+    stars=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:STAR_VS,fragmentShader:STAR_FS,uniforms:starU,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}))),2.5,"stars");stars.frustumCulled=false;stars.visible=false;
   }
+
+  // ---- everything beyond the airport's own picture
+  const paved={x:0,z:0,height:0,shown:true};
+  let horizonPictures=null,cityPicture=null,landState="off"; // "off" | "loading" | "ready" | "failed"
+  const cityShow=v1(1),land=realGround?createLand({renderer,scene,shared,time:extra.uTime,tier,paved,place(index){const p=placeStand(index);paved.height=p.apron;return p;},onChange:landChanged}):null;
 
   const outsideLight=createOutsideLight();let outsideUniforms=null,light=null;
   let hours=10,weather="clear",time=0,drifted=0,idle=0,disposed=false,pending=true,interior=null,moving=true;
@@ -132,7 +146,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       for(let i=0;i<210;i++){const x=r()*S|0,y=r()*H|0,len=12+r()**2*52,k=70+r()*150;for(let j=0;j<len;j++){const g=Math.sin(j/len*Math.PI)*k,o=((y+j)%H)*S;d[o+x]=Math.max(d[o+x],g);d[o+(x+1)%S]=Math.max(d[o+(x+1)%S],g*.4);}}
       rain=add(new THREE.CylinderGeometry(9,9,16,40,1,true),make(RAIN_VS,RAIN_FS,{uStreaks:{value:pattern(d,S,H,THREE.RedFormat)},uTime:extra.uTime,uRain:extra.uRain},{side:THREE.BackSide,transparent:true,depthWrite:false}),6,"rain");rain.frustumCulled=false;
       const n=240,s=new Float32Array(n*2);for(let i=0;i<n*2;i++)s[i]=r();const g=keep(new THREE.BufferGeometry());g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(n*3),3));g.setAttribute("seed",new THREE.BufferAttribute(s,2));
-      splash=place(new THREE.Points(g,keep(make(SPLASH_VS,SPLASH_FS,{uTime:extra.uTime,uPix:extra.uPix},{transparent:true,depthWrite:false}))),5,"splash");splash.frustumCulled=false;
+      splash=put(new THREE.Points(g,keep(make(SPLASH_VS,SPLASH_FS,{uTime:extra.uTime,uPix:extra.uPix},{transparent:true,depthWrite:false}))),5,"splash");splash.frustumCulled=false;
     }
     if(rain)rain.visible=splash.visible=w.rain>0;
     if(w.rain&&paneData&&!panes){panes=add(buffer(paneData.position,paneData.uv),make(PANE_VS,PANE_FS,{uDrops:{value:dropTexture()},uTime:extra.uTime},{transparent:true,depthWrite:false,side:THREE.DoubleSide}),7,"windscreen-drops");panes.frustumCulled=false;}
@@ -223,36 +237,73 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const keys={value:new THREE.Matrix3()},k=L.KEY_HOURS.map(h=>L.sunPosition(h).direction);keys.value.set(...k[0],...k[1],...k[2]);
     const mat=(m,o={})=>make(NEAR_VS,NEAR_FS,{uColor:{value:m[0]},uGlowMap:{value:m[1]},uLevelSun:extra.uLevelSun,uKeys:keys},o);
     for(const [n,m] of [["airport",mat(maps.airport)],["plane",mat(maps.aircraft)]]){const g=geometry(n);for(const p of json.meshes[n].parts)add(part(g,p),m,0,n+p.group);}
-    // Slow traffic on the service road behind the gates and beside the taxilane, clear of the parked aircraft.
+    // Slow traffic on the service roads, clear of the parked aircraft and of the way of our own.
     const mg=geometry("movers"),mm=mat(maps.airport,{defines:{MOVER:1}}),parts=Object.fromEntries(json.meshes.movers.parts.map(p=>[p.name,p]));
-    const route=points=>L.makeRoute(points.map(([a,b])=>{const [e,n]=L.runwayToEnu(a,b),w=L.enuToWorld(e,n,0);return [w[0],w[2]];}));
-    const road=route([[-300,66],[60,66],[66,62],[68,57],[230,57],[238,52],[232,47],[60,47],[20,55],[4,69.8],[-300,69.8]]),north=route([[-420,-78],[420,-78],[430,-84],[420,-88],[-420,-88],[-430,-84]]);
-    for(const [name,path,speed,distance] of [["train",road,5.2,40],["pickup",north,8.5,560],["bus",road,7,470],["fuel",north,6,120]]){if(!parts[name])continue;const m=add(part(mg,parts[name]),mm,0,"mover-"+name);m.matrixAutoUpdate=true;movers.push({m,path,speed,distance});}
+    VEHICLES.forEach(({name},i)=>{if(!parts[name])return;const m=add(part(mg,parts[name]),mm,0,"mover-"+name);m.matrixAutoUpdate=true;movers.push({m,i});});
     moveTraffic(0);
     const g=keep(new THREE.BufferGeometry());attribute(g,"position",view("lights.position"),3);attribute(g,"color",view("lights.color"),4,true);attribute(g,"info",view("lights.info"),3);
-    const lamps=mirrored=>{const m=place(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
+    const lamps=mirrored=>{const m=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
     wetPoints=lamps(true);points=lamps(false);paneData={position:view("panes.position"),uv:view("panes.uv")};
   }
-  const spot=[0,0,0];
-  function moveTraffic(dt){
-    for(const q of movers){q.distance+=q.speed*dt;q.path.at(q.distance,spot);q.m.position.set(spot[0],GROUND,spot[1]);
-      // Models face -x; turn gently towards the direction of travel.
-      const want=Math.PI-spot[2],now=q.m.rotation.y,d=((want-now+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;q.m.rotation.y=now+(dt?d*Math.min(1,dt*2.2):d);}
+  const traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0];
+  function moveTraffic(dt,ambient){
+    if(!traffic.move(dt,ambient))return false;
+    for(const {m,i} of movers){
+      const [x,z,turn]=L.runwayPose(traffic.place(i,spot),pose);m.position.set(x,GROUND,z);m.rotation.y=turn;
+    }
+    return true;
   }
-  function buildPanorama(color,light,night){
-    const m=make(PANO_VS,PANO_FS,{uColor:{value:color},uLight:{value:light},uNight:{value:night}},{transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
+  /** Pictures of what is seen from the stand, on three strips around it. Returns the strips. */
+  function buildPanorama([color,light,night],name,show=v1(1)){
+    const m=make(PANO_VS,PANO_FS,{uColor:{value:color},uLight:{value:light},uNight:{value:night},uShow:show},{transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
     const strip=(from,to,n)=>{const p=[],t=[],idx=[],r=900,rows=10;for(let i=0;i<=n;i++){const u=from+(to-from)*i/n,a=bearingAt(u);for(let j=0;j<=rows;j++){const v=j/rows,el=(PANO.elMax-(PANO.elMax-PANO.elMin)*v)*RAD;p.push(-Math.cos(a)*r,GROUND+EYE+Math.tan(el)*r,-Math.sin(a)*r);t.push(u,v);if(i<n&&j<rows){const k=i*(rows+1)+j;idx.push(k,k+1,k+rows+1,k+1,k+rows+2,k+rows+1);}}}return buffer(p,t,idx);};
-    const F=PANO.frontShare;add(strip(0,F/2,48),m,3,"panorama-left");add(strip(F/2,F,48),m,3,"panorama-right");add(strip(F,1,40),m,3,"panorama-rear");
+    const F=PANO.frontShare;return [add(strip(0,F/2,48),m,3,name+"-left"),add(strip(F/2,F,48),m,3,name+"-right"),add(strip(F,1,40),m,3,name+"-rear")];
   }
+
+  // ---- the real ground, and what is shown without it
+  const PICTURES=["pano-color","pano-light","pano-night"];
+  const landParts=()=>{landState="loading";progress.start("horizon",{total:()=>land.status?.total||0,received:()=>land.status?.received||0});};
+  async function loadLand(){
+    landParts();
+    try{await land.start(signal);landChanged();}
+    catch(error){if(!disposed&&!signal.aborted)await withoutLand(error);}
+  }
+  /**
+   * Files of the ground arrive and fail one by one: coarse ground stays until finer has come. Only when the coarsest is
+   * lost do the pictures step in; as long as it is on its way, nothing is decided, whatever has become of the others.
+   */
+  function landChanged(){
+    pending=true;const s=land?.status;
+    if(landState==="off"||landState==="failed"||!s?.problem||s.busy)return;
+    if(land.ready){landState="failed";progress.fail("horizon",new Error(s.problem),againLand);showCity();}
+    else if(s.lost)void withoutLand(new Error(s.problem));
+  }
+  function againLand(){if(land.started){landParts();land.retry();}else void loadLand();} // files are there to be asked for again only once it has started
+  let landError=null;
+  async function withoutLand(error){
+    landState="failed";landError=error;
+    if(!files){progress.fail("horizon",error,againLand);return;} // load() comes back here once the list of the pictures is there
+    if(!horizonPictures)await group("horizon",PICTURES.map(name=>[name,true]),maps=>{horizonPictures=buildPanorama(maps,"panorama");showCity();});
+    if(!disposed&&landState==="failed"){broken.delete("horizon");progress.fail("horizon",error,againLand);}
+  }
+  function landArrived(){landState="ready";progress.done("horizon");onGroup();}
+  /** The ground can be seen, coarse or fine: the pictures of the horizon have done their work. */
+  function dropPictures(){
+    for(const part of horizonPictures){scene.remove(part);owned.delete(part.geometry);part.geometry.dispose();owned.delete(part.material);part.material.dispose();}
+    for(const name of PICTURES){const t=made.get(name);made.delete(name);plans.delete(name);for(const j of late)if(j.t===t)late.delete(j);textures.delete(t);t?.dispose();}
+    horizonPictures=null;showCity();
+  }
+  function showCity(){if(cityPicture)for(const part of cityPicture)part.visible=!horizonPictures&&cityShow.value>0;}
   /** Resolves when every group has either arrived or failed; progress knows which, and how to try again. */
   async function load(cancel){
-    signal=cancel;const all=["horizon","airport","ground","clouds"];for(const id of all)progress.start(id);
+    signal=cancel;const all=[land?"city":"horizon","airport","ground","clouds"];if(land&&landState==="off")void loadLand();for(const id of all)progress.start(id);
     try{files=await readList(list,signal);}
     catch(error){if(!disposed)all.forEach((id,i)=>progress.fail(id,error,i?undefined:()=>load(cancel)));return;}
     if(disposed)return;
-    eager=soon(files.downloadBytes);announceSharp();fetchApron();
+    eager=soon(files.downloadBytes);announceSharp();fetchApron();if(landState==="failed"&&!land.ready)void withoutLand(landError);
     await Promise.all([
-      group("horizon",[["pano-color",true],["pano-light",true],["pano-night",true]],([color,light,night])=>buildPanorama(color,light,night)),
+      land?group("city",[["city-color",true],["city-light",true],["city-night",true]],maps=>{cityPicture=buildPanorama(maps,"city",cityShow);showCity();})
+        :group("horizon",PICTURES.map(name=>[name,true]),maps=>{horizonPictures=buildPanorama(maps,"panorama");}),
       group("airport",[["airport"],["airport-color"],["airport-night"],["aircraft-color"],["aircraft-night"]],([data,ac,an,pc,pn])=>{
         buildObjects(data,{airport:[ac,an],aircraft:[pc,pn]});airport=null;relight();}),
       group("ground",[["ground-color",true],["ground-light",true],["ground-night",true],["mirror",true]],([color,light,night,mirror])=>{
@@ -266,16 +317,28 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     scene,load,
     setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;relight();},
     setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;relight();},
-    setTier(id){tier=id;const a=anisotropy();for(const t of textures)if(t.isCompressedTexture&&t.anisotropy!==a){t.anisotropy=a;t.needsUpdate=true;}pending=true;},
-    /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling. */
+    setTier(id){tier=id;land?.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture&&t.anisotropy!==a){t.anisotropy=a;t.needsUpdate=true;}pending=true;},
+    /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling, and vehicles still leave a held road. */
     setAmbientMotion(on){moving=!!on;pending=true;},
+    /** The road at the nose of our stand: hold(true) keeps vehicles off it, clear tells when the last one has left. */
+    traffic,
     update(dt,camera){
-      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;if(moving){moveTraffic(step);skyU.uCloudDrift.value=L.cloudDrift(drifted+=step);}
+      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;const drove=moveTraffic(step,moving);if(moving){skyU.uCloudDrift.value=L.cloudDrift(drifted+=step);}
+      if(land&&camera){
+        const {x,y,z}=camera.position,show=1-smooth(CITY_FROM,CITY_TO,Math.hypot(x,y,z));if(show!==cityShow.value){cityShow.value=show;showCity();}
+        const low=y-GROUND<PAVED_TO||!land.ready;if(low!==paved.shown){paved.shown=low;for(const part of ground)part.visible=low;}
+        const before=land.ready;if(land.update(step,camera))pending=true;
+        if(land.ready&&!before)landChanged(); // a file may have failed before the first ground was there
+        if(land.ready&&horizonPictures)dropPictures();
+        if(landState==="loading"&&land.settled&&!land.status.problem)landArrived();
+      }
       extra.uPix.value=Math.max(.7,renderer.domElement.height/900)*clamp(60/(camera?.fov||60),.75,1.6);
       // Rain animates every frame; otherwise the parked scene only needs about 30 updates a second.
-      const need=pending||extra.uRain.value>0||moving&&movers.length>0&&idle>=.0325;
+      const need=pending||extra.uRain.value>0||drove&&movers.length>0&&idle>=.0325;
       if(need){pending=false;idle=0;}return need;
     },
+    /** What the real ground is doing, for tests and measurements; null without it. */
+    get ground(){return land&&{state:landState,settled:land.settled,bytes:land.bytes,...land.status};},
     getInteriorLight:()=>interior,
     /** Light for the outside views in the exposure of the scene; one reused object. Fields: createOutsideLight(). */
     getOutsideLight:()=>light,
@@ -283,6 +346,6 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     setOutside,
     // headingDeg is magnetic because the flight-deck instruments show it; the scene itself is laid out in true bearings.
     info:Object.freeze({headingDeg:L.magneticHeading(STAND.trueHeadingDeg),trueHeadingDeg:STAND.trueHeadingDeg,elevationFt:STAND.elevationFt,icao:STAND.icao,presets:L.TIME_PRESETS,weathers:Object.freeze(Object.keys(L.WEATHERS))}),
-    dispose(){if(disposed)return;disposed=true;for(const x of owned)x.dispose();for(const t of textures)t.dispose();scene.clear();}
+    dispose(){if(disposed)return;disposed=true;land?.dispose();for(const x of owned)x.dispose();for(const t of textures)t.dispose();scene.clear();}
   };
 }

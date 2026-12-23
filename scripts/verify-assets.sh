@@ -16,13 +16,16 @@ check cockpit.surface.json 9dbdbb544741a554729559be3379bf8f4fd30ff4
 check surface-detail.bin.gz 55712d8bcc61ed19df07b27342818da3d0c08fa0
 check surface-detail.json a4ffe8e28b80bbc6535b119d459d571ce71f9597
 # The aircraft from outside, made from the archive above by scripts/build-aircraft.mjs; ground equipment is our own work.
-check ../aircraft/aircraft.glb 49cdc72e70d31265e23567b723b3bd21264401d5
-check ../aircraft/aircraft.json af674344b31a3fce83584a2c026b721075940c30
-check ../aircraft/NOTICE.txt 22f86e7e2c2bbcc6bde4f110d50b06c5d0616baf
+check ../aircraft/aircraft.glb 82a75c7eb39696711978f6eda71a380cd740c547
+check ../aircraft/aircraft.json 704242a5125c9f42cd061058adaa15cff0c79148
+check ../aircraft/NOTICE.txt 22bcee2ed7909b2f41e5e9cb6323bc2486b52f98
 check ../ground/ground.glb 3f1656fdf487120f51b3cb11998cb7c30f59f456
 check ../ground/ground.json f2bace1151624607d58fa3760beb8ce090a607a6
 check ../ground/NOTICE.txt 1a99b84de93d48da2a16563834b35632028ad0f1
-check ../rcss/apron.ktx2 ad4ba064c85ee6c0c34d444e4c85fa164b54e259
+check ../rcss/apron.ktx2 0c201951da4103249029e338503f3f603664f3a8
+# The ground around Songshan, from public data by scripts/build-land.mjs; index.json holds the checksum of every other file.
+check ../../scenery/taiwan/index.json 9a5fb5d6cdc9d400e7c2f8c55a610eeae87b8ce1
+check ../../scenery/taiwan/NOTICE.txt 58423e6b26cf76745db8e1692deb8abae040cc50
 # The derived model must name the audited source it was made from and describe the model next to it.
 node --input-type=module -e '
 import fs from "node:fs";
@@ -33,6 +36,8 @@ const meta=JSON.parse(fs.readFileSync(dir+"cockpit.opt.json","utf8")),fail=m=>{c
 if(meta.sourceSha256!==sha("cockpit.glb"))fail("cockpit.opt.json names another source model");
 if(meta.sha256!==sha("cockpit.opt.glb")||meta.bytes!==fs.statSync(dir+"cockpit.opt.glb").size)fail("cockpit.opt.json describes another model");
 for(const f of ["cockpit.surface.json","surface-detail.json"])if(JSON.parse(fs.readFileSync(dir+f,"utf8")).modelHash!==meta.sha256)fail(f+" was made for another model, run its script again");
+const land="public/scenery/taiwan/",list=JSON.parse(fs.readFileSync(land+"index.json","utf8")).packs;
+for(const p of list)if(createHash("sha256").update(fs.readFileSync(land+p.file)).digest("hex")!==p.sha256)fail("scenery file "+p.file);
 // A control may be registered before the model is rebuilt with it as a moving part, but the mark must not go stale.
 for(const {id,awaitsModel=false} of CONTROLS)if(awaitsModel===!!(meta.axes[id]&&meta.parts.some(p=>p.control===id)))fail(awaitsModel?"control "+id+" is in the model, remove awaitsModel":"control "+id+" is missing, run scripts/optimize-assets.mjs again");
 '

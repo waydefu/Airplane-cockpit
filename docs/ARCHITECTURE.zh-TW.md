@@ -27,11 +27,12 @@
 
 所有程式與素材都走同一條路，不另外寫第二套：
 
-- `download.mjs` 只有一個佇列。次序在 `download-logic.mjs` 的 `PRIORITY`：程式、開啟座艙所需、使用者剛要求的（機外視角、塔台示範）、窗外場景與音效、機外才看得到的停機坪近景、清晰圖片、其餘。它負責重試、續傳、雜湊與瀏覽器儲存。
+- `download.mjs` 只有一個佇列。次序在 `download-logic.mjs` 的 `PRIORITY`：程式、開啟座艙所需、使用者剛要求的（機外視角、塔台示範）、最粗的地面、窗外場景與音效、機外才看得到的停機坪近景、清晰圖片、其餘。它負責重試、續傳、雜湊與瀏覽器儲存。
 - `code.mjs` 的 `PARTS` 列出每一批程式檔。匯入前先下載完，失敗才有機會重試。只有機外才用到的模組放在 `outside`，不會拖慢座艙；隨機對話放在 `chatter`，等其他檔案都到了才開始。`tests/code.test.mjs` 會核對清單。
 - 圖片先小後大由 `small-pictures.mjs` 與 `textures.mjs` 處理。機外的飛機與地勤整份下載，因為使用者正在等。
 - 每一部分以 `progress.start()`、`done()`、`fail(…, 重試函式)` 回報。左上角的狀態列與「診斷」清單都由 `loading.mjs` 依此顯示；新增一部分時，在 `progress-logic.mjs` 的 `LABELS` 加名稱即可。重試函式收到 `true` 表示網路恢復後的自動重試：只能補下載，不能換視角。
 - 使用者想看的機外視角只記在 `app.mjs` 的 `wish`。下載中斷、3D 畫面重建、GPU 中斷或換新網頁之後，都從那裡接著做；選座艙視角或確定失敗才會清除。
+- 真實地面（`public/scenery/taiwan/*.land`）依眼睛的位置決定要抓哪些檔。清單、背景程式或最粗的一層失敗時，`environment.mjs` 改用三張舊的全景圖，並列出原因與「重試」；細的檔案失敗時，粗的地面留著。地面已啟動過（`land.started`），「重試」只補失敗的檔案；還沒啟動完成，則整個重新開始。
 - 大小與雜湊寫在各素材的 JSON 清單，不寫進程式。內容與清單不符時，清單會略過瀏覽器快取重讀一次；網站在下載途中更新，靠這一步就能恢復。
 
 三條規則：
@@ -41,6 +42,37 @@
 3. 選定的目標（例如 FCU 高度）和實際狀態分開存放，畫面不得把前者畫成後者。
 
 `*-logic.mjs`、`controls*.mjs`、`sim.mjs` 不使用 three.js 和 DOM，所以能直接用 Node 測試。依賴方向是「規則 → 控制器表 → 登記表 → 模擬器與介面」，不可反向，否則會形成循環引用。
+
+### 真實地面
+
+- 開關只有一個：`environment.mjs` 的 `REAL_GROUND`。設為 `false` 就完全回到舊的全景圖。
+- 高度的來源也只有一個設定：`scripts/land/taiwan.json` 的 `"heights"`。`"moi"` 是內政部 20 公尺 DTM，圖幅沒有涵蓋的地方自動用 SRTM，在圖幅邊緣約 400 公尺內漸變；`"srtm"` 則全部用 SRTM。署名、範圍與使用的檔案由建置寫進 `NOTICE.txt` 與 `index.json`。
+- 座標：`land.mjs` 只知道「世界某一點在區域的哪裡、哪個方向是東」，由 `stand-logic.mjs` 提供。改用機場座標時，只換這個函式。
+- 選塊由 `land-tiles-logic.mjs` 決定。網格疏密依畫面上的誤差選，三角形總數有上限。新塊以 0.5 秒的交錯網點淡入，舊塊在那之後才能釋放，所以檔案晚到也不會有洞。眼睛只要離開上次選塊的位置就重選，不論是飛過去或跳過去。
+- 繪圖記憶體固定放 160 塊，三種畫質相同，切換時地面不會消失。次序是：現在要用的、正在淡出的、20 到 60 秒後要用的；放不下時，後者只先下載檔案。現在要用的也放不下時，切換距離自動縮短（起飛到 3,000 ft 的計算最多縮短 12%）。
+- 最粗的一個檔（0.53 MB）排在其他窗外素材之前。它失敗時才改用全景圖；其他檔失敗只影響清晰度。
+- 解開的塊只留 32 塊備用，其餘用到時再從已下載的檔案解開。
+- 繪製次數：地面依三種網格各 1 次，海面 1 次；淡入的半秒內地面最多加倍。
+- 機場自己的圖只在離地 60 公尺以下顯示，那張圖是為地面高度的眼睛做的。再高就由地面的著色器畫出 10/28 跑道與標線：位置、長寬是公布值，標線是示意；滑行道、機坪與跑道號碼還沒有。
+- 市區的樓房仍是 `city-*.ktx2` 預先算好的示意圖，只有在停機位附近正確，離開 90–420 公尺之間淡出。之後只有平面的街區圖樣，低空（約 1,000 ft 以下）看起來仍然太平。
+- 國道 1 號、兩側高架橋、大直橋、民權大橋、地下道引道與國道旁的矮房屋是網格，不是圖：它們是 `airport.bin.gz` 裡的第 4 組，多一次繪製，從停機位、跑道與空中都看得到，不隨距離淡出。市區圖在它們後面留空；全景圖裡另有一份。地面高度在主線下方削低到 4.6 公尺（`scripts/surroundings.mjs` 的 `highestLand()`），因為 DTM 裡也有路堤。
+- 場景的原點是 88 號停機位的駕駛艙，兩軸與跑道平行。跑道座標只用 `environment-logic.mjs` 的 `runwayToScene()`、`sceneToRunway()` 換算；要換停機位，改 `STAND` 之後整組素材（雲除外）都要重做。
+- 瀏覽器儲存用不含雜湊的檔名，新版會取代舊版。
+
+| 畫質 | 切換倍數 | 三角形上限 |
+| --- | --- | --- |
+| 省電 | 1.25 | 5 萬 |
+| 均衡 | 1.5 | 7.5 萬 |
+| 精緻 | 1.5 | 15 萬 |
+
+| 項目 | 現在 | 計畫 | 依據 |
+| --- | --- | --- | --- |
+| 地面的繪圖記憶體 | 22.3 MB | 約 22 MB | 計算：160 塊 × 0.14 MB |
+| 網頁記憶體（檔案加備用的塊） | 最多約 8.8 MB | 約 10 MB | 桌面瀏覽器飛行測試中的最大值 8.6 MB，全部檔案都在時 8.8 MB；一次大跳躍後可能短暫較高；不含瀏覽器自己與解碼器 |
+| 每個像素讀圖，陸地 | 白天 5 次、夜間 5 次、晨昏 6 次 | 最多 6 次 | 數程式 |
+| 每個像素讀圖，水面 | 5 次；岸邊同時有兩者的像素最多 10 次 | 最多 6 次 | 數程式 |
+
+**都沒有在手機上量過。** 真實地面預設開啟是為了讓真機可以量；幀率與發熱要用內建的幀率測試確認，不合格就先改省電的倍數，再不行就關掉 `REAL_GROUND`。
 
 ## 模組
 
@@ -82,6 +114,13 @@
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
 | `sun-lid-logic.mjs` | 只給日光計算看的遮板，補上模型沒有封起來的地方 |
 | `environment-logic.mjs`、`environment.mjs`、`environment-shaders.mjs` | 太陽、天氣等計算；窗外場景；它的著色器 |
+| `region-logic.mjs`、`ground-height-logic.mjs` | 經緯度、區域公尺與機場公尺之間的換算，地球曲率；某一點的地面高度，機場內只用公布的標高 |
+| `land-tiles-logic.mjs`、`land-pack-logic.mjs`、`land-code-logic.mjs` | 真實地面：要畫、要抓、可釋放哪些塊；讀取塊檔並拒絕損壞的檔案；高度與類別的壓縮 |
+| `land-surface-logic.mjs`、`land-detail-logic.mjs` | 在背景執行：每塊的網格高度、簡化誤差、坡向與地表比例；近處的樹冠、屋頂、街道與路燈圖樣 |
+| `land-mesh-logic.mjs` | 地面與海面的網格（含塊邊的裙邊）、各畫質的上限、可留在繪圖記憶體的塊數 |
+| `land.mjs`、`land-shaders.mjs`、`stand-logic.mjs` | 繪製地面、海面與河面，管理它們的繪圖記憶體；著色器；停機位在區域座標中的位置與方向 |
+| `land-store.mjs` | 經共用的下載取得地面塊檔，在背景解開後交出；不決定抓什麼，也不繪製 |
+| `traffic-logic.mjs` | 窗外行駛車輛的路線、尺寸與間距；需要機頭前的道路時可請它們停等 |
 | `outside.mjs`、`outside-logic.mjs` | 機外場景的組合；機外鏡頭可到達的範圍 |
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
@@ -89,7 +128,8 @@
 | `cockpit-model.mjs`、`small-pictures.mjs` | 座艙模型的下載次序；先取小圖、之後換清晰圖的切法 |
 | `ktx2-logic.mjs`、`model-pack-logic.mjs`、`textures.mjs` | 圖片檔與模型檔的結構；把壓縮的外形還原成一般 GLB；解碼、上傳與換成清晰圖片，也負責讀入 GLB |
 | `progress-logic.mjs`、`loading.mjs` | 每一部分的進度、失敗原因與文字；載入畫面、狀態列與診斷清單 |
-| `aircraft-parts.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；固定部件的名稱與說明；燈具表 |
+| `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；把上游模型移到公布的尺寸；固定部件的名稱與說明；燈具表 |
+| `aircraft-moves-logic.mjs`、`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs` | 每個動作的行程、來源與輸入 `state.airframe`；起落架與艙門；撐桿、連桿與致動器的幾何 |
 | `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
@@ -162,8 +202,29 @@
 
 ## 新增機外活動部件或名稱
 
-- 會動的部件：在 `src/aircraft-parts.mjs` 加一筆（上游物件名稱、轉軸、讀取狀態的函式、`name`、`text`），再重建機外模型。動作要跟隨**實際**狀態（例如 `state.flaps`），不可跟隨手柄。
+- 會動的部件：在 `src/aircraft-parts.mjs` 加一筆（上游物件名稱、轉軸、讀取狀態的函式、`name`、`text`），再重建機外模型。動作要跟隨**實際**狀態（例如 `state.flaps`），不可跟隨手柄。裝在另一個會動部件上時寫 `on`；兩端都接在別的部件上時（撐桿、致動器），用 `aircraft-linkage-logic.mjs` 算位置，另一端寫 `to`，測試會檢查全程沒有脫開。
+- 行程、上下限與出處（或「示意」）寫在 `src/aircraft-moves-logic.mjs` 的 `MOVES`。不是公布值時一定要寫 `note`：部件在 `moves` 列出這個動作，點選後的說明就會帶上這一句，測試會檢查。
+- 裝在起落架支柱上的艙門，在地面開著、收起後與蒙皮齊平，所以有兩個明暗值：貼圖裡是停機時的，`surface` 第四個位元組是關上時的，由 `doorsShut()` 切換。四周的蒙皮只烘焙一次，取艙門關上與打開兩者中較亮的。
 - 不動的部件：在 `src/aircraft-names.mjs` 寫名稱與一句說明，不必重建。
+- 外形尺寸：公布值與來源在 `scripts/aircraft/dimensions.mjs`，差超過容許值時建置會停止。修正寫在 `src/aircraft-fit.mjs`：模型的點、轉軸和燈具都經過同一個函式，才不會分開。改了之後，`ground-layout.mjs` 的引擎、輪擋與方塊、`outside-logic.mjs` 的機身外形也要對照。
+- 重建前後，用 `node scripts/render-closeups.mjs --out 目錄` 各拍一次近照，並排比較。
+
+### 讓飛機在機外動起來
+
+機外只讀 `state.airframe`，沒有它就是停在停機位。會移動或飛行的模組每一步寫入**現在**的數值，角度與方向見 `parkedAirframe()` 的說明；超出行程的值會停在上下限。
+
+| 欄位 | 由哪裡來（以 `motion-logic.mjs` 為例） |
+| --- | --- |
+| `gear` | 三支各自 0（收起）到 1（放下）；只有一個 `motion.gear` 時三支填同一個值。艙門與撐桿會自己跟上，手柄位置不可填入 |
+| `compression` | 0 為離地全伸，1 為停機時的壓縮量；落地時應在數十分之一秒內變化，不可一步跳完 |
+| `wheelSpeed` | 輪胎表面速度，公尺／秒；在地面等於地速，離地後遞減，煞車鎖死時為 0。畫面自己累加轉角 |
+| `noseWheel` | 度，向右為正；`motion.noseWheel` 是弧度，要換算 |
+| `stabiliser`、`elevator`、`aileron`、`rudder` | 舵面實際角度，後緣向上（方向舵向右）為正；沒有液壓的下垂仍由 `elevatorDroop`、`aileronDroop` 表示 |
+| `reverser` | 兩具引擎各 0 到 1，填滑套實際位置 |
+
+擾流板、縫翼、襟翼仍讀 `state.spoilers`、`state.slats`、`state.flaps`。`spoilers` 只有一組五片，左右同動；要做副翼協助側滾時須先改成左右各一組。機外模型以停機姿態建立，機身的俯仰、側滾與高度由場景移動，不在這裡。
+
+已知問題：主起落架收放到中途時，側撐桿的中間關節會穿過支柱的前臂；收起後約有 4 到 5 公分露出機翼上表面。上游模型在機翼與支柱兩端畫出的插銷都得到同一條路線；逐一試過兩端的固定轉軸，不碰支柱的只有一個，但關節會高出機翼上表面約 37 公分。要改零件的外形才能解決，所以保留原樣，範圍由 `tests/aircraft-stays.test.mjs` 看住。鎖撐已改為往離開支柱的方向折，它的下段與致動器全程離支柱至少 2.5 公分；上段在中途會跟著側撐桿碰到支柱。
 
 ## 新增一項地勤服務
 
@@ -244,14 +305,17 @@
 | `cockpit.opt.glb`、`cockpit.opt.json` | `node scripts/optimize-assets.mjs` | 新增控制器或改變登記表順序 |
 | `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做；控制器多了位置或改變轉角時也要，因為陰影是依各個位置算的（測試不會提醒） |
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
-| `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；首次約 6 分鐘，中斷後可接續 |
+| `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
-| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景 |
+| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景、市區示意圖或雲；`--only city` 只做市區。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做 |
+| `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效 |
 | `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞 |
 | `public/audio/chatter/*` | `node scripts/build-chatter.mjs` | 改變隨機對話或機組廣播；念法寫在 `scripts/chatter-speech.mjs`。`--only` 可只重做一段 |
 
 座艙、飛機與地勤的 GLB 由 `scripts/glb.mjs` 寫成，外形資料比一般 GLB 小一半以上，但一般的檢視程式打不開。需要一般檔案時，用 `src/ktx2-logic.mjs` 的 `unpackGlb()` 還原，內容逐位元相同；格式說明在 `src/model-pack-logic.mjs` 開頭。圖片由 `scripts/pictures.mjs` 編碼，`scripts/repeat-blocks.mjs` 讓看起來一樣的區塊重複使用，下載量變小，顯示記憶體不變。每張圖的損失設定寫在 `optimize-assets.mjs` 的 `TEXTURE_LOSS` 與 `build-aircraft.mjs` 的 `LOSS`；印刷文字所在的圖調高以前，要先放大比對。`fd_glare` 的透明度就是印刷線框與文字的形狀，重複區塊會讓直線邊緣出現鋸齒，因此不套用。全平的塗裝區域會有 1 到 3 階的細微重複紋路，目前被材質的顆粒蓋住；日後減弱顆粒時要重新檢查。
+
+真實地面需要內政部的原始檔，儲存庫裡沒有。從 https://data.gov.tw/dataset/178729 的清單下載「分幅_臺北市20MDEM(2026)」、「分幅_新北市20MDEM(2026)」、「分幅_基隆市20MDEM(2026)」（名稱含 20MDEM 的才是地面高程），全部解壓縮到同一個資料夾，再以 `--moi` 指定。基隆市的壓縮檔混有其他縣市的圖幅，建置只取 `taiwan.json` 所列圖號的 421 幅，並核對幅數與內容的 SHA-256，不符就停止。相同的輸入每次都產生逐位元組相同的檔案。之後要更新 `scripts/verify-assets.sh` 裡 `index.json` 與 `NOTICE.txt` 的雜湊。
 
 `cockpit.surface` 記錄了它所屬模型的雜湊。兩者不符時，網頁會退回沒有烘焙陰影的外觀並在主控台警告，不會套用錯誤的資料。
 
@@ -270,6 +334,7 @@ SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
+node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop` 或 `phone`；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

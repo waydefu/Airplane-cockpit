@@ -1,21 +1,43 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Pure environment maths (no "three" import): stand geometry, sun, sky, weather and light weights.
-// The scene is illustrative. The stand position, date and moon are chosen for the view, not measured.
+// The scene is illustrative. The date and the moon are chosen for the view, not measured.
+import {METRES_PER_DEGREE,OUR_STAND,RUNWAY,fromRunwayFrame,trueBearing} from "./airport-logic.mjs";
+import {parkedAt,pointOf} from "./aircraft-size-logic.mjs";
 
 export const RAD=Math.PI/180;
+const DECK_AHEAD=15.34; // metres from the main wheels to the flight-deck origin
+const DECK=pointOf(parkedAt(OUR_STAND),DECK_AHEAD),CENTRE=fromRunwayFrame([RUNWAY.length/2,0]);
+/**
+ * Where the scene lies: its origin is the flight deck of an aircraft on stand 88, as published, and it looks along its nose.
+ * Everything baked by scripts/build-terrain.mjs is laid out around this place; its axes along and beside the runway have
+ * the direction of the runway itself.
+ */
 export const STAND=Object.freeze({
-  icao:"RCSS",trueHeadingDeg:150,magneticVariationWest:5,elevationFt:18,
-  // Bearing (true), size, elevation, variation and threshold midpoint: Taiwan eAIP RCSS AD 2, effective 2026-10-29.
-  runwayBearing:92,runwayLength:2605,runwayWidth:60,
-  runwayCentre:Object.freeze({lat:25.06959,lon:121.55252}),
+  icao:"RCSS",id:OUR_STAND.id,trueHeadingDeg:+trueBearing(OUR_STAND.heading).toFixed(6),magneticVariationWest:5,elevationFt:18,
+  // Bearing (true), size, elevation, variation and thresholds: Taiwan eAIP RCSS AD 2, effective 2026-10-29.
+  runwayBearing:RUNWAY.trueBearing,runwayLength:RUNWAY.length,runwayWidth:RUNWAY.width,
+  runwayCentre:Object.freeze({lat:+CENTRE[0].toFixed(7),lon:+CENTRE[1].toFixed(7)}),
   // Metres along the runway bearing / right of it (south), from the runway centre to the flight-deck origin.
-  along:60,right:300,
+  along:DECK[0]-RUNWAY.length/2,right:DECK[1],
   groundY:-4,eyeHeight:4.6
 });
-const M_LAT=110772,M_LON=111320*Math.cos(25.06959*RAD);
+const {north:M_LAT,east:M_LON}=METRES_PER_DEGREE;
 /** What the flight-deck instruments show: westerly variation is added to the true heading. */
 export const magneticHeading=trueDeg=>((trueDeg+STAND.magneticVariationWest)%360+360)%360;
-/** Runway frame (a along 092, b to its right), relative to the stand, to local east/north metres. */
+/**
+ * The one way from the runway frame of airport-logic.mjs, [u,v], to the axes of a scene, [a,b]: metres along its runwayBearing
+ * and to the right of it, from its origin. The two directions need not be the same: a scene laid out along 92 degrees lies
+ * turned by 0.22 degrees against the runway, 5 m at its ends and 15 m where the motorway crosses its line.
+ */
+export function runwayToScene([u,v],stand=STAND){
+  const t=(RUNWAY.trueBearing-stand.runwayBearing)*RAD,s=Math.sin(t),c=Math.cos(t),x=u-stand.runwayLength/2;
+  return [x*c-v*s-stand.along,x*s+v*c-stand.right];
+}
+export function sceneToRunway([a,b],stand=STAND){
+  const t=(RUNWAY.trueBearing-stand.runwayBearing)*RAD,s=Math.sin(t),c=Math.cos(t),x=a+stand.along,y=b+stand.right;
+  return [x*c+y*s+stand.runwayLength/2,y*c-x*s];
+}
+/** Axes of the scene (a along the runway bearing, b to its right), relative to the stand, to local east/north metres. */
 export function runwayToEnu(a,b){
   const s=Math.sin(STAND.runwayBearing*RAD),c=Math.cos(STAND.runwayBearing*RAD);
   return [a*s+b*c,a*c-b*s];
@@ -23,6 +45,11 @@ export function runwayToEnu(a,b){
 export function enuToRunway(e,n){
   const s=Math.sin(STAND.runwayBearing*RAD),c=Math.cos(STAND.runwayBearing*RAD);
   return [e*s+n*c,e*c-n*s];
+}
+/** [u,v,heading] of a vehicle in the frame of src/airport-logic.mjs to [x,z,rotation about y] in the cockpit world, for a model that faces -x. */
+export function runwayPose([u,v,heading],out){
+  const [e,n]=runwayToEnu(...runwayToScene([u,v])),w=enuToWorld(e,n,0);
+  out[0]=w[0];out[1]=w[2];out[2]=(STAND.trueHeadingDeg-RUNWAY.trueBearing)*RAD-heading;return out;
 }
 const origin=runwayToEnu(STAND.along,STAND.right);
 export const STAND_LAT=STAND.runwayCentre.lat+origin[1]/M_LAT;
@@ -199,9 +226,13 @@ export function panoRel(u){
   const x=u<=frontShare?u/frontShare*(right-left):right-left+(u-frontShare)/(1-frontShare)*rear;
   return left+x;
 }
-/** Clouds are laid out evenly all the way round: outside views look at the sky behind the aircraft just as often. */
-export const cloudRel=u=>PANO.left+u*360;
-export const cloudU=rel=>(rel-PANO.left)/360;
+/**
+ * Clouds are laid out evenly all the way round: outside views look at the sky behind the aircraft just as often. The picture
+ * begins at a true bearing, because its light belongs to the sun and not to the nose of an aircraft.
+ */
+const CLOUDS_FROM=50;
+export const cloudRel=u=>CLOUDS_FROM-STAND.trueHeadingDeg+u*360;
+export const cloudU=rel=>(rel+STAND.trueHeadingDeg-CLOUDS_FROM)/360;
 /** Cloud dome rows: elevation (radians) for texture v, 0 at the zenith; most rows are near the horizon. */
 export const cloudElevation=v=>(1-v)**2.6*Math.PI/2-.012;
 export const cloudRow=el=>1-Math.pow(clamp((el+.012)/(Math.PI/2)),1/2.6);
@@ -244,6 +275,8 @@ export function sectorAngles(front,rear){
   return out;
 }
 
+/** Metres along and across of a slab of the apron. No public figure was found for Songshan: 示意, within what is usual for such thick concrete. */
+export const APRON_SLAB=5;
 /** Square of the apron around the aircraft with its own sharper picture (apron.ktx2), world metres. */
 export const APRON_PATCH=Object.freeze({x:-15,z:-30,width:60,depth:60});
 

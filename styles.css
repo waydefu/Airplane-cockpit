@@ -168,6 +168,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .chatter .hint{margin:0}.chatter-now{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;margin-top:8px}
 .chatter .quiet{min-width:112px}
 .source{border-top:1px solid var(--line);margin-top:10px;font-size:13px;line-height:1.55;color:var(--soft)}
+.gate-body details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--amber)}
+.credits{margin:0;padding-left:1.2em;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
 .source summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;color:var(--engraved);cursor:pointer}
 .source summary:after{content:"說明與來源";flex:none;color:var(--amber);font-size:13px}.source[open] summary:after{content:"收起"}
 .source p{margin-top:6px;overflow-wrap:anywhere}.source b{color:var(--engraved)}.source a{display:inline-block;padding:5px 0;color:var(--engraved);text-underline-offset:3px}

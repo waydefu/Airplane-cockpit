@@ -66,10 +66,11 @@ export const CREW = Object.freeze([
     ],
     work: "inspect"
   }),
+  // Beyond the road at the noses, where vehicles drive: x -7.7 to -15.7.
   person("marshaller", "地面指揮員", "站在機長看得到的位置，用手勢告訴機組可以啟動哪一具引擎。", {
     path: [
-      [-11.4, 1.7, -8],
-      [-11.3, 1.7, -8]
+      [-17.2, 3.2, -11],
+      [-17.1, 3.2, -11]
     ],
     work: "signal",
     tint: 1,
@@ -88,8 +89,8 @@ export const CREW = Object.freeze([
   person("stairsMan", "登機梯人員", "確認登機梯靠妥、護欄關好，才讓人上下。", {
     service: "stairs",
     path: [
-      [-1.6, 22.8, -60],
-      [2, 19.4, -30],
+      [2.4, 22.4, -60],
+      [5.3, 17.8, -88],
       [4.9, 11.3, 250]
     ],
     work: "stand",

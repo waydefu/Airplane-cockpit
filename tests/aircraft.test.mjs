@@ -46,6 +46,11 @@ test("the model stays within its budget",()=>{
   // One draw per material, plus lamp glare and pools of light.
   assert.ok(gltf.materials.length+2<=55);
 });
+test("with the gear up its doors are as bright as the skin around them",()=>{
+  // The picture shows them as they hang open on the ground, up to 1.8 times as bright; this is the second value they carry.
+  assert.deepEqual(Object.keys(meta.shutDoors).sort(),["MLGWingDoorL1","MLGWingDoorL2","MLGWingDoorR1","MLGWingDoorR2","NLGAftDoorL","NLGAftDoorR"]);
+  for(const [id,[door,skin]] of Object.entries(meta.shutDoors))assert.ok(door/skin>.8&&door/skin<1.25,id+": "+door+" beside "+skin);
+});
 test("neither the model nor its files name an airline, a registration or a brand",()=>{
   const words=/N680AW|SE-ROJ|scandinavian|\bSAS\b|eva ?air|china ?airlines|starlux|tigerair|mandarin|uni ?air|lufthansa|easyjet|mobil|skydrol/i;
   assert.doesNotMatch(JSON.stringify(gltf)+JSON.stringify(meta)+fs.readdirSync(new URL("../public/assets/aircraft/",import.meta.url)).join(),words);
@@ -103,9 +108,9 @@ test("fans turn with N1 and change to the blurred disc; calm mode keeps still",(
   assert.ok(!m.visible(part("FanLEAPL"))&&m.visible(part("FanSpinningLEAPL"))&&m.visible(part("FanLEAPR")));
   const calm=createMotion({calm:true});calm.setState(turning);calm.update(.3);assert.equal(calm.update(.02),false);
 });
-test("a fan turns at the published speed: 3894 rpm at 100 % N1",()=>{
+test("a fan turns at the published speed: 3856 rpm at 100 % N1",()=>{
   const m=createMotion(),i=m.parts.indexOf(part("FanLEAPL"));m.setState(state(s=>{s.engines[0].n1=2;}));m.update(.001);
-  const from=m.poses[i].angle;m.update(.1);assert.ok(Math.abs(Math.abs(m.poses[i].angle-from)-.02*3894/60*360*.1)<1e-6);
+  const from=m.poses[i].angle;m.update(.1);assert.ok(Math.abs(Math.abs(m.poses[i].angle-from)-.02*3856/60*360*.1)<1e-6);
 });
 test("the blurred disc comes forward through the blades, so neither appears nor disappears at once",()=>{
   const m=createMotion(),disc=part("FanSpinningLEAPL"),blades=part("FanLEAPL"),i=m.parts.indexOf(disc),at=n1=>{m.setState(state(s=>{s.engines[0].n1=n1;}));for(let k=0;k<20;k++)m.update(.02);return m.poses[i].x;};

@@ -20,7 +20,7 @@ const RADIUS = [0.026, 0.034, 0.007, 0.006]; // metres
 // On the aircraft: external power socket, fuel coupling below the right wing, main gear leg; the headset jack is 示意.
 const PLUG = [0.22, -1.98, 0],
   COUPLING = [15.26, -0.38, -9.83],
-  GEAR = [15.2, APRON_Y + 1.1, -3.95],
+  GEAR = [15.26, APRON_Y + 1.1, -3.9],
   JACK = [0.35, -1.96, 0.25];
 // On the vehicles, in metres forward and to the right of their middle.
 const SOCKET = [1.5, -0.1],
