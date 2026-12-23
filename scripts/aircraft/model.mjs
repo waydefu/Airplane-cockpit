@@ -2,14 +2,20 @@
 // From the upstream model to the triangles this project shows: which objects, the gear pressed down by the weight of the
 // aircraft, what can never be seen, and what each surface is made of.
 import path from "node:path";
-import {FLAPS_FULL,SLATS_FULL,partOfObject,writePartPose} from "../../src/aircraft-parts.mjs";
+import {FLAPS_FULL,SLATS_FULL,partOfObject,placesOf} from "../../src/aircraft-parts.mjs";
+import {STRUTS,linksOf} from "../../src/aircraft-gear.mjs";
+import {add,moved,turnedAbout} from "../../src/aircraft-linkage-logic.mjs";
+import {parkedAirframe,travelTo} from "../../src/aircraft-moves-logic.mjs";
 import {DOOR_IDS} from "../../src/doors-logic.mjs";
-import {STAND} from "../../src/environment-logic.mjs";
 import {SPOILERS} from "../../src/flight-controls-logic.mjs";
 import {buildBvh,trace} from "../raytrace.mjs";
 import {LAMP} from "../../src/aircraft-lamps.mjs";
-import {readAc3d,toWorld,triangulate} from "./ac3d.mjs";
-import {DISC,deepInEngine,guideVanes,isVane} from "./engine.mjs";
+import {readAc3d,triangulate} from "./ac3d.mjs";
+import {DISC,FAN,deepInEngine,guideVanes,isVane} from "./engine.mjs";
+import {fit} from "../../src/aircraft-fit.mjs";
+import {windowFrames,wipers} from "./nose.mjs";
+import {roundOff} from "./round.mjs";
+import {roundTyres,splitSlats} from "./parts.mjs";
 
 // Other engine and wing tip options, the clear covers in front of the wing tip lamps, the ram air turbine (stowed on the ground), a sample container, small stickers
 // (painted into the skin instead, see livery.mjs) and loose helper objects.
@@ -18,85 +24,102 @@ export const PLACARDS=/Placards$/;
 
 // ---------------------------------------------------------------- landing gear
 
-// Upstream models the struts without weight on them: tyres end 0.29 and 0.24 m below the apron. The sliding tubes
-// move up along the strut, and the links between tube and strut fold a little more.
-const [,MAIN_LOW]=toWorld(0,-4.385,0),[,NOSE_LOW]=toWorld(0,-4.337,0),APRON=STAND.groundY;
-const STRUTS=[
-  ...["L","R"].map(side=>({
-    rise:APRON-MAIN_LOW,along:[.137,-.99],slide:["MLGSlidingTubeAxle"+side,"MLGWheels"+side,"MLGCables"+side+"2"],
-    links:[
-      // hinge on the strut, elbow, hinge on the tube: x aft and y up, measured in the upstream model
-      {upper:"MLGTorqueLink"+side+"1",lower:"MLGTorqueLink"+side+"2",top:[-1.408,-3.186],elbow:[-1.595,-3.53],bottom:[-1.25,-3.87]},
-      {upper:"MLGSlaveLink"+side+"1",lower:"MLGSlaveLink"+side+"2",top:[-1.095,-3.156],elbow:[-.875,-3.43],bottom:[-1.0,-3.82]}
-    ]
-  })),
-  {rise:APRON-NOSE_LOW,along:[-.15,-.988],slide:["NLGSlidingTubeAxle","NLGWheels"],
-    links:[{upper:"NLGTorqueLink1",lower:"NLGTorqueLink2",top:[-13.468,-3.344],elbow:[-13.27,-3.675],bottom:[-13.56,-3.915]}]}
-];
-/** A turn in the x-y plane about `from` that lands on `to`. */
-const turned=(from,to,angle)=>{
-  const c=Math.cos(angle),s=Math.sin(angle);
-  return p=>[to[0]+(p[0]-from[0])*c-(p[1]-from[1])*s,to[1]+(p[0]-from[0])*s+(p[1]-from[1])*c,p[2]];
-};
+/** Upstream models the struts without weight on them; the table in src/aircraft-gear.mjs says how far they give way. */
 function pressDown(objects){
   const byName=new Map(objects.map(o=>[o.name,o])),apply=(name,f)=>{const o=byName.get(name);if(o)o.verts=o.verts.map(f);};
-  const flat=p=>toWorld(p[0],p[1],0),direction=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]);
-  for(const {rise,along,slide,links} of STRUTS){
-    const shift=[along[0]*rise/along[1],rise];
-    for(const name of slide)apply(name,p=>[p[0]+shift[0],p[1]+shift[1],p[2]]);
+  for(const {shift,slide,links} of STRUTS){
+    for(const name of slide)apply(name,p=>add(p,shift));
     for(const link of links){
-      const top=flat(link.top),elbow=flat(link.elbow),bottom=flat(link.bottom),end=[bottom[0]+shift[0],bottom[1]+shift[1]];
-      const a=Math.hypot(elbow[0]-top[0],elbow[1]-top[1]),b=Math.hypot(elbow[0]-bottom[0],elbow[1]-bottom[1]),d=Math.hypot(end[0]-top[0],end[1]-top[1]);
-      // Two sides of known length meet at the new elbow, on the same side as before.
-      const f=(a*a-b*b+d*d)/(2*d),h=Math.sqrt(Math.max(0,a*a-f*f)),ux=(end[0]-top[0])/d,uy=(end[1]-top[1])/d;
-      const side=Math.sign(ux*(elbow[1]-top[1])-uy*(elbow[0]-top[0])),fresh=[top[0]+ux*f-uy*h*side,top[1]+uy*f+ux*h*side];
-      apply(link.upper,turned(top,top,direction(top,fresh)-direction(top,elbow)));
-      apply(link.lower,turned(elbow,fresh,direction(fresh,end)-direction(elbow,bottom)));
+      const folded=linksOf(link)(shift);
+      [["1",folded.upper,link.points[0]],["2",folded.lower,link.points[1]]].forEach(([n,pose,hinge])=>apply(link.id+n,p=>add(turnedAbout(p,hinge,pose.axis,pose.angle),pose.shift)));
     }
   }
 }
 
+/**
+ * The upstream objects with the gear pressed down; with fitted they also get the published dimensions, tyres of the right
+ * size and five slats on each side.
+ */
+export function loadObjects(folder,{fitted=true}={}){
+  let all=["A320-216.ac","CFMLEAP1A.ac"].flatMap(f=>readAc3d(path.join(folder,f)));
+  pressDown(all);
+  if(!fitted)return all;
+  roundTyres(all);all=splitSlats(all);
+  for(const o of all)o.verts=o.verts.map(p=>fit(o.name,p));
+  return all;
+}
 /** Everything of the source that is used: {triangles, placards}. `folder` holds the two AC3D files. */
 export function loadModel(folder,Earcut){
-  const all=["A320-216.ac","CFMLEAP1A.ac"].flatMap(f=>readAc3d(path.join(folder,f)));
-  pressDown(all);
+  const all=loadObjects(folder),plain=triangulate(all.filter(o=>!LEFT_OUT.test(o.name)&&!/^WindshildWiper/.test(o.name)),Earcut);
+  const glass=plain.filter(t=>t.object==="Windsheild"),front=plain.filter(t=>t.object==="Fuselage"&&t.corners.some(c=>c.p[0]<2)),frames=windowFrames(glass,front);
   return {
-    triangles:[...triangulate(all.filter(o=>!LEFT_OUT.test(o.name)),Earcut),...guideVanes()],
+    triangles:[...plain,...guideVanes(),...frames,...wipers([...glass,...front,...frames])],
     placards:triangulate(all.filter(o=>PLACARDS.test(o.name)&&!LEFT_OUT.test(o.name.replace(".Placards",""))),Earcut)
   };
+}
+
+/** Cuts the edges of tyres, engine inlets, cowls and nozzles until they look round from three metres. */
+export function makeRound(triangles){
+  const axes=[];
+  for(const [name,from] of [["MLGWheelsL",.2],["MLGWheelsR",.2],["NLGWheels",.17]]){
+    const p=triangles.filter(t=>t.object===name).flatMap(t=>t.corners.map(c=>c.p)),middle=[0,1,2].map(k=>{const v=p.map(q=>q[k]);return (v.reduce((a,b)=>Math.min(a,b))+v.reduce((a,b)=>Math.max(a,b)))/2;});
+    axes.push({test:t=>t.object===name,at:middle,direction:[0,0,1],profile:true,from});
+  }
+  for(const side of [1,-1]){
+    const at=[FAN[0],FAN[1],FAN[2]*side],own=t=>t.corners[0].p[2]*side>0;
+    axes.push({test:t=>/^IntakeLEAP/.test(t.object)&&own(t),at,direction:[1,0,0],profile:true});
+    axes.push({test:t=>/^(EngineLEAP|Reverser).*\.Inner$/.test(t.object)&&own(t),at,direction:[1,0,0],from:.47}); // the nozzle lip (.48), not what lies deep inside
+    axes.push({test:t=>/^(EngineLEAP|Reverser|Exhaust)/.test(t.object)&&!/\.Inner$/.test(t.object)&&own(t),at,direction:[1,0,0],from:.1});
+  }
+  const left=new Set(triangles),out=[];
+  for(const axis of axes){const list=triangles.filter(axis.test);for(const t of list)left.delete(t);out.push(...roundOff(list,axis));}
+  return [...left,...out];
 }
 
 // ---------------------------------------------------------------- poses
 
 const doors=open=>Object.fromEntries(DOOR_IDS.map(id=>[id,open]));
-const CLOSED={
+const pose=change=>({
   slats:0,flaps:0,spoilers:SPOILERS.map(()=>0),aileronDroop:0,elevatorDroop:0,apuMaster:false,externalConnected:false,
-  doors:doors(0),exteriorLights:{landing:[0,0]}
-};
-const OPEN={
-  ...CLOSED,slats:SLATS_FULL,flaps:FLAPS_FULL,spoilers:SPOILERS.map(panel=>panel.speedBrake),apuMaster:true,externalConnected:true,
+  doors:doors(0),exteriorLights:{landing:[0,0]},airframe:parkedAirframe(),...change
+});
+const CLOSED=pose(),OPEN=pose({
+  slats:SLATS_FULL,flaps:FLAPS_FULL,spoilers:SPOILERS.map(panel=>panel.speedBrake),apuMaster:true,externalConnected:true,
   doors:doors(1),exteriorLights:{landing:[1,1]}
-};
+});
+const travel=(...moves)=>moves.reduce((s,[id,share])=>travelTo(s,id,share),pose());
+/** What only a moving aircraft shows: gear half way with its doors open, reversers and all spoilers fully open. */
+const MOVED=travel(["compression",0],["gear",.5],["reverser",1],["spoilers",1],["flaps",1],["slats",1]);
 /** Pictures without a state while the light is baked: the blurred discs are in front, where they are when needed. */
-export const MOTION={fan:[0,0],disc:[0,0],blur:[1,1],wiper:[0,0]};
-/** The two poses the light bake looks at: everything closed, and everything open. */
-export const POSES={closed:CLOSED,open:OPEN};
-/** Function that moves a point (w=1) or direction (w=0) of an object into a pose. */
+export const MOTION={fan:[0,0],disc:[0,0],blur:[1,1],wiper:[0,0],wheel:[0,0,0]};
+/** The poses the light bake looks at: everything closed, everything open, what opens on the way only, and the gear up. */
+export const POSES={closed:CLOSED,open:OPEN,moved:MOVED,up:travel(["compression",0],["gear",0])};
+/** Doors that hang on a leg, outer and inner side: open on the parked aircraft, flush with the skin once the gear is up. */
+const HANGING=/^(MLGWingDoor[LR][12]|NLGAftDoor[LR])(\.Inner)?$/;
+/** Parked, but with these doors shut: how bright the skin around them is when the gear is up. */
+export const flush=object=>placement(object,HANGING.test(object)?POSES.up:CLOSED);
+/** Skin that surrounds those doors. Only there the light of the shut doors counts, see bake-aircraft.mjs. */
+export const besideDoors=object=>/^(Fuselage|Wings|MLGGearDoor[LR]|NLGForewardDoor[LR])$/.test(object);
+/** The gear a hanging door belongs to, for its outer skin: 0 nose, 1 left, 2 right. Otherwise -1. */
+export const gearOfDoor=object=>HANGING.test(object)&&!object.endsWith(".Inner")?object.startsWith("NLG")?0:object[11]==="L"?1:2:-1;
+/** Further places on the way: a surface that shows in none of all these is left out. */
+const UNDERWAY=[
+  ...[0,.1,.2,.3,.65,.9].map(k=>travel(["compression",0],["gear",k])),
+  ...["stabiliser","elevator","aileron","rudder"].flatMap(id=>[0,1].map(k=>travel([id,k]))),travel(["spoilers",.4]),travel(["reverser",.4])
+];
+const places=new Map();
+/** Function that moves a point (w=1) or direction (w=0) of an object into a pose, null if it stays. */
 export function placement(object,state){
   const part=partOfObject(object);if(!part)return null;
-  const o=writePartPose(part,state,MOTION,{}),a=o.angle*Math.PI/180;
-  if(!o.angle&&!o.x&&!o.y&&!o.z)return null;
-  const [x,y,z]=part.axis,c=Math.cos(a),s=Math.sin(a),t=1-c;
-  const m=[t*x*x+c,t*x*y-s*z,t*x*z+s*y,t*x*y+s*z,t*y*y+c,t*y*z-s*x,t*x*z-s*y,t*y*z+s*x,t*z*z+c],q=part.pivot;
-  return (p,w)=>{
-    const v=w?[p[0]-q[0],p[1]-q[1],p[2]-q[2]]:p,r=[0,3,6].map(i=>m[i]*v[0]+m[i+1]*v[1]+m[i+2]*v[2]);
-    return w?[r[0]+q[0]+o.x,r[1]+q[1]+o.y,r[2]+q[2]+o.z]:r;
-  };
+  if(!places.has(state))places.set(state,placesOf(state,MOTION));
+  const m=places.get(state).get(part.id);
+  return m.every((x,i)=>x===(i%5?0:1))?null:(p,w)=>moved(m,p,w);
 }
+/** state: a state of the simulator, or a function that gives the placement of an object. */
 export function posedBvh(triangles,state){
   const corners=new Float32Array(triangles.length*9),moves=new Map();
   triangles.forEach((t,i)=>{
-    if(!moves.has(t.object))moves.set(t.object,placement(t.object,state));
+    if(!moves.has(t.object))moves.set(t.object,typeof state==="function"?state(t.object):placement(t.object,state));
     // The disc that replaces turning fan blades must not cover them.
     if(partOfObject(t.object)?.disc){corners.fill(1e4,i*9,i*9+9);return;}
     const move=moves.get(t.object);
@@ -117,26 +140,29 @@ export function aroundNormal(n,u,v,out){
   out[2]=-lx*sign*n[0]-ly*n[1]+lz*n[2];
   return out;
 }
-const SPOTS=[[1/3,1/3,1/3],[.8,.1,.1],[.1,.8,.1],[.1,.1,.8]],RAYS=48,BEYOND=60;
+const SPOTS=[[1/3,1/3,1/3],[.8,.1,.1],[.1,.8,.1],[.1,.1,.8]],RAYS=48,BEYOND=60,SLIT=4;
 /**
- * Drops triangles from which no ray gets away, neither with everything closed nor with everything open.
- * What lies deep in an engine stays: a few directions between the blades lead there, and random rays miss them.
+ * Drops triangles from which no ray gets away in any pose. Those that show on the way only are marked `rare`; what shows
+ * there through a slit alone is left out.
+ * What lies deep in an engine stays: a few directions between the blades lead there, and random rays miss them. So do
+ * the ends of the slats, which face each other over a gap of a centimetre, and the small shapes at the windows.
  */
 export function dropHidden(triangles){
-  const seen=Uint8Array.from(triangles,t=>deepInEngine(t.object)?1:0),hit={},d=[0,0,0];
-  for(const state of Object.values(POSES)){
-    const bvh=posedBvh(triangles,state),moves=new Map();
+  const seen=Uint8Array.from(triangles,t=>deepInEngine(t.object)||t.object==="WindowFrames"||/^(Slat.[2-5]|WindshildWiper)/.test(t.object)?1:0),hit={},d=[0,0,0];
+  for(const state of [CLOSED,OPEN,MOVED,...UNDERWAY]){
+    const bvh=posedBvh(triangles,state),moves=new Map(),parked=state===CLOSED||state===OPEN,enough=parked?1:SLIT;
     triangles.forEach((t,i)=>{
       if(seen[i])return;
       if(!moves.has(t.object))moves.set(t.object,placement(t.object,state));
       const move=moves.get(t.object),q=t.corners.map(c=>move?move(c.p,1):c.p);
       const e=[0,1,2].map(k=>q[1][k]-q[0][k]),f=[0,1,2].map(k=>q[2][k]-q[0][k]);
       let n=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]];const l=Math.hypot(...n);n=n.map(x=>x/l);
+      let away=0;
       for(const [spot,w] of SPOTS.entries()){
         const o=[0,1,2].map(k=>q[0][k]*w[0]+q[1][k]*w[1]+q[2][k]*w[2]+n[k]*.001);
         for(let r=0;r<RAYS;r++){
           aroundNormal(n,(r+.5)/RAYS,(radical(r,2)+spot*.23)%1,d);
-          if(!trace(bvh,o[0],o[1],o[2],d[0],d[1],d[2],BEYOND,hit)){seen[i]=1;return;}
+          if(!trace(bvh,o[0],o[1],o[2],d[0],d[1],d[2],BEYOND,hit)&&++away>=enough){seen[i]=1;if(!parked)t.rare=true;return;}
         }
       }
     });
@@ -147,7 +173,8 @@ export function dropHidden(triangles){
 // ---------------------------------------------------------------- surfaces
 
 /** Lens of a lamp on the nose gear: the forward faces around the places the upstream lights have. */
-const NOSE_LENSES=[["nose",[2.962,-2.212,.185],.13],["nose",[3.013,-2.193,-.204],.13],["turnoff",[2.971,-2.744,.21],.1],["turnoff",[2.971,-2.744,-.21],.1]];
+const NOSE_LENSES=[["nose",[2.962,-2.212,.185],.13],["nose",[3.013,-2.193,-.204],.13],["turnoff",[2.971,-2.744,.21],.1],["turnoff",[2.971,-2.744,-.21],.1]]
+  .map(([name,at,reach])=>[name,fit("NLGFitting",at),reach]);
 function lampOf(t){
   const material=t.colour.material,[p]=[0,1,2].map(k=>t.corners[k].p),n=t.corners[0].n;
   if(t.object==="CabinWindows")return LAMP.cabin;
@@ -164,6 +191,7 @@ export function surfaceOf(t){
   const name=t.object,make=(rough,metal)=>[Math.round(rough*255),Math.round(metal*255),lampOf(t),255];
   if(name==="CabinWindows"||name==="Windsheild")return make(.05,0);
   if(/^glass/.test(t.colour.material))return make(.15,0);
+  if(t.colour.finish)return make(...t.colour.finish);
   if(/^Intake/.test(name))return make(.22,.95); // polished inlet lip
   if(/^Exhaust/.test(name))return make(.42,.85);
   if(partOfObject(name)?.disc)return make(DISC.roughness,DISC.metalness);
@@ -179,11 +207,13 @@ export function surfaceOf(t){
 export const FUSELAGE_CUTS=[4.6,11,20.5,28.5];
 /** Size of a texel in millimetres: small where views come close, large where nobody looks. */
 export function texelSize(t){
+  if(t.rare)return 30;
   const name=t.object,down=t.corners.reduce((s,c)=>s+c.n[1],0)<-1.2;
   if(t.texture==="Static-Elements.png"||/\.Inner$/.test(name)&&t.texture!=="engine-leap1a.png")return 24;
   if(/^(MLG|NLG|SideStay)/.test(name)&&t.texture==="LandingGears.png")return 7.5;
   if(/^Fan/.test(name))return 7;
   if(isVane(name))return 16;
+  if(/^(WindowFrames|WindshildWiper)/.test(name))return 12;
   if(/^(EngineLEAP|Exhaust|Reverser)/.test(name))return /Inner$/.test(name)?30:9;
   if(/^(Pylon|Intake)/.test(name))return 10;
   if(/^(Fuselage|Door|Cargo\d|Rudder)/.test(name))return 10.5;

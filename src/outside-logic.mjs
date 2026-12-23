@@ -14,7 +14,7 @@ export const HULL=Object.freeze([
     [[12.5,-1.1,2*side],[15.5,-.75,7*side],1.7],[[15.5,-.75,7*side],[18.6,.1,16.6*side],1.1], // wing
     [[18.3,.6,17*side],[19.4,2.4,17.6*side],.7],                     // wing tip
     [[31.5,.7,1*side],[34.2,1.2,6*side],1.0],                        // tailplane
-    [[9.4,-2.24,5.65*side],[14.2,-2.2,5.65*side],1.75]               // engine
+    [[9.17,-2.24,5.76*side],[14.1,-2.2,5.76*side],1.75]               // engine
   ])
 ].map(Object.freeze));
 
@@ -95,7 +95,7 @@ export function clampTarget(target,camera){
 }
 
 // The outermost points of the aircraft: nose, top of the fin, end of the tail, wing tips, tyres. Read off the upstream model.
-const OUTLINE=[[-2.3,-.4,0],[34.9,7.9,0],[35.2,1.2,0],[19.4,2.4,17.9],[19.4,2.4,-17.9],[2.7,-4,0],[15.3,-4,4.6],[15.3,-4,-4.6]];
+const OUTLINE=[[-2.3,-.4,0],[34.9,7.9,0],[35.2,1.2,0],[19.4,2.4,17.9],[19.4,2.4,-17.9],[2.74,-4,0],[15.4,-4,4.5],[15.4,-4,-4.5]];
 const FREE_RIM=.94;      // share of the picture the subject may fill
 const TALL_FOV=70;       // degrees: the widest vertical angle on a phone held upright, wider looks distorted (示意)
 

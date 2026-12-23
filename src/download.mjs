@@ -108,11 +108,12 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
    * An audited file that can be fetched in any order: need() for a range, whole() for all of it, checked. The same file
    * object is returned until release(), so a failed or cancelled download goes on where it stopped.
    * url, bytes: required. sha256: without it nothing is stored and only the size is checked. what: name in messages.
+   * name: what the browser store calls it, for files whose address changes with every version; the store then finds the old one.
    */
-  function openFile(url,{bytes,sha256,what=""}){
+  function openFile(url,{bytes,sha256,what="",name:known}){
     const href=absolute(url),key=href+"#"+(sha256||bytes);
     if(files.has(key))return files.get(key);
-    const name=storedAs(href),listeners=new Set();
+    const name=known||storedAs(href),listeners=new Set();
     let data=null,held=[],segments=[],restored=null,stream=null,plain=false,fresh=false,checked=false,copy=0,saving=null;
     const damaged=text=>{distrust();return new DownloadError(what+text+"（"+fileName(href)+"）",{damaged:true});};
     const has=(from,to)=>!gaps(held,from,to).length;
@@ -232,8 +233,8 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
   }
 
   /** A whole audited file as Uint8Array. Throws DownloadError with a sentence for the user; an abort stays an AbortError. */
-  async function download(url,{bytes,sha256,signal,what="模型",priority=PRIORITY.open,onProgress}){
-    const file=openFile(url,{bytes,sha256,what}),silent=onProgress?file.listen(onProgress):null;
+  async function download(url,{bytes,sha256,signal,what="模型",name,priority=PRIORITY.open,onProgress}){
+    const file=openFile(url,{bytes,sha256,what,name}),silent=onProgress?file.listen(onProgress):null;
     try{const data=await file.whole({priority,signal});file.release();return data;}finally{silent?.();}
   }
   /** Small files of unknown size, into and out of the browser's own cache. sha256: checked, and fetched anew once if wrong. */

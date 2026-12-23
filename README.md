@@ -18,7 +18,7 @@
 - 電力、APU、引氣、引擎啟動到慢車、液壓、襟翼與擾流板、燃油、艙門、內外燈光、ADIRS 與 FCU 目標值的簡化邏輯，附逐步引導。
 - PFD、ND、E/WD、SD、MCDU 自行繪製；沒有模擬的數值顯示琥珀色 XX。
 - 備用儀表、時鐘與電池電壓的小顯示窗；兩側平板有會自動打勾的示範檢查單與地勤狀態。還沒做的小窗會寫明「未實作」。
-- 松山機場窗外場景：真實高度資料的山形、日夜變化、晴雲雨霧。
+- 松山機場窗外場景：以公開高度與衛星資料繪製的真實地面、河流與海，日夜變化、晴雲雨霧。市區樓房是示意。
 - 手機介面：手指直接推動面板上的旋鈕與手柄；引導列一直看得到，會說明原因，並在 3D 畫面圈出下一個控制器。
 - 接著上次：關掉網頁後，飛機停在離開的那一刻，下次從同一點繼續。
 - 每台機器有自己的聲音，依距離、方向與艙門開關變化；有人講話時背景會變小。
@@ -52,6 +52,7 @@
 | feedback.mjs、feedback-logic.mjs | 按鍵動畫、燈號、背光、震動 |
 | materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |
 | environment*.mjs | 窗外場景、時間與天氣 |
+| region-logic.mjs、stand-logic.mjs、land*.mjs、ground-height-logic.mjs | 松山周圍的真實地面；載入失敗時改用預先算好的遠山圖 |
 | outside.mjs、aircraft*.mjs、ground*.mjs | 機外場景、全機外型、地勤 |
 | sounds.mjs、audio*.mjs、mix-logic.mjs、atc.mjs、speech*.mjs、chatter*.mjs | 啟動聲音；音效；塔台示範；語音播放；隨機對話與機組廣播 |
 | download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |

@@ -7,8 +7,8 @@ import {AIRCRAFT_MIRROR,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outsid
 const {RAD,STAND}=L,GROUND=STAND.groundY;
 const f=(x,d=5)=>x.toFixed(d);
 
-
-const COMMON=/*glsl*/`
+/** Light, sky and air as every part of the scenery sees them; the uniforms are `shared` in environment.mjs. */
+export const SCENERY_PARS=/*glsl*/`
 precision highp float;
 uniform vec3 uKey,uSun,uAmb,uSunDir,uBeta,uOverCol,uGlow;uniform vec2 uSunAz;uniform float uSkyGain,uOver,uLamp,uWet;uniform sampler2D uSky;
 vec3 skyAt(vec3 d){
@@ -19,19 +19,19 @@ vec3 skyAt(vec3 d){
   return s+uGlow*(.10+exp(-e*7.));
 }
 vec3 fogged(vec3 c,vec3 fogCol,float dist){vec3 t=exp(-uBeta*dist);return c*t+fogCol*(1.-t);}`;
-const FINISH=/*glsl*/`
+export const FINISH=/*glsl*/`
 #include <tonemapping_fragment>
 #include <colorspace_fragment>`;
 
-export const GROUND_VS=/*glsl*/`${COMMON}
+export const GROUND_VS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vPos,vFog;
 void main(){vUv=uv;vPos=position;vec3 d=position-cameraPosition;vFog=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
-export const GROUND_FS=/*glsl*/`${COMMON}
+export const GROUND_FS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vPos,vFog;uniform sampler2D uColor,uLight,uNight,uMirror;uniform float uLevelSun;${OUTSIDE_PARS}
 void main(){
   vec4 a=texture2D(uColor,vUv),l=texture2D(uLight,vUv);vec3 n=texture2D(uNight,vUv).rgb;${OUTSIDE_SURFACE}
   vec3 d=vPos-cameraPosition;float dist=length(d);
-  vec3 alb=a.rgb*(1.-.50*uWet);
+  vec3 alb=a.rgb*vec3(${L.CONCRETE_TINT.map(x=>f(x))})*(1.-.50*uWet);
   vec3 c=alb*(uSun*(dot(l.rgb,uKey)*uLevelSun)+uAmb*l.a+n*(1.6*uLamp));
   #ifdef WET
   float up=max(-d.y/dist,.004),fr=.02+.98*pow(1.-up,5.);
@@ -58,13 +58,13 @@ void main(){
   gl_FragColor=vec4(fogged(c,vFog,dist),1.);${FINISH}
 }`;
 
-export const PANO_VS=/*glsl*/`${COMMON}
+export const PANO_VS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vFog;
 void main(){vUv=uv;vFog=skyAt(normalize(vec3(position.x,length(position.xz)*.035,position.z)));gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
-export const PANO_FS=/*glsl*/`${COMMON}
-varying vec2 vUv;varying vec3 vFog;uniform sampler2D uColor,uLight,uNight;
+export const PANO_FS=/*glsl*/`${SCENERY_PARS}
+varying vec2 vUv;varying vec3 vFog;uniform sampler2D uColor,uLight,uNight;uniform float uShow;
 void main(){
-  vec4 a=texture2D(uColor,vUv);a.a*=smoothstep(.002,.014,vUv.y);if(a.a<.004)discard;
+  vec4 a=texture2D(uColor,vUv);a.a*=smoothstep(.002,.014,vUv.y)*uShow;if(a.a<.004)discard;
   vec4 l=texture2D(uLight,vUv),n=texture2D(uNight,vUv);
   vec3 c=a.rgb*(uSun*dot(l.rgb,uKey)+uAmb*l.a)*(1.-.28*uWet)+n.rgb*(1.9*uLamp);
   c=fogged(c,vFog,100.*exp2(n.a*9.45));
@@ -72,12 +72,21 @@ void main(){
   gl_FragColor=vec4(gl_FragColor.rgb*a.a,a.a);
 }`;
 
-export const NEAR_VS=/*glsl*/`${COMMON}
+export const NEAR_VS=/*glsl*/`${SCENERY_PARS}
 attribute vec4 day,night;varying vec2 vUv;varying vec4 vDay,vNight;varying vec3 vN,vPos,vFog;uniform mat3 uKeys;uniform float uLevelSun;
+#ifdef MOVERS
+attribute float mover;uniform vec4 uMovers[MOVERS]; // x, z, cosine and sine of the turn of each vehicle
+vec3 turned(vec3 p,vec4 m){return vec3(p.x*m.z+p.z*m.w,p.y,p.z*m.z-p.x*m.w);}
+#endif
 void main(){
-  vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vPos=w.xyz;
-  #ifdef MOVER
-  vN=normalize(mat3(modelMatrix)*normal);vDay=vec4(max(uKeys*vN,vec3(0.)),day.a);
+  #ifdef MOVERS
+  vec4 m=uMovers[int(mover+.5)];vec4 w=vec4(turned(position,m)+vec3(m.x,${f(GROUND)},m.y),1.);
+  #else
+  vec4 w=modelMatrix*vec4(position,1.);
+  #endif
+  vUv=uv;vPos=w.xyz;
+  #ifdef MOVERS
+  vN=normalize(turned(normal,m));vDay=vec4(max(uKeys*vN,vec3(0.)),day.a);
   #else
   vN=normal;vDay=day;
   #endif
@@ -85,7 +94,7 @@ void main(){
   vNight=vec4(night.rgb*night.rgb*1.6,night.a*4.);
   vec3 d=vPos-cameraPosition;vFog=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));gl_Position=projectionMatrix*viewMatrix*w;
 }`;
-export const NEAR_FS=/*glsl*/`${COMMON}
+export const NEAR_FS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec4 vDay,vNight;varying vec3 vN,vPos,vFog;uniform sampler2D uColor,uGlowMap;
 void main(){
   vec4 a=texture2D(uColor,vUv);vec3 e=texture2D(uGlowMap,vUv).rgb,n=normalize(vN),v=vPos-cameraPosition;float dist=length(v);v/=dist;
@@ -101,7 +110,7 @@ void main(){
 export const SKY_VS=/*glsl*/`
 varying vec3 vDir;varying vec2 vUv;uniform float uCloudDrift;
 void main(){vDir=position;vUv=vec2(uv.x-uCloudDrift,uv.y);vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.999995,p.w);}`;
-export const SKY_FS=/*glsl*/`${COMMON}
+export const SKY_FS=/*glsl*/`${SCENERY_PARS}
 varying vec3 vDir;varying vec2 vUv;uniform sampler2D uClouds;uniform vec3 uCloudSun,uCloudAmb,uMoonDir,uMoonX,uMoonY;uniform float uMoon,uCloudFade;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
 float n2(vec2 p){vec2 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(h2(i),h2(i+vec2(1,0)),q.x),mix(h2(i+vec2(0,1)),h2(i+1.),q.x),q.y);}
@@ -148,9 +157,9 @@ void main(){vec2 p=gl_PointCoord*2.-1.;if(uMirrored>.5)p.x*=3.2;float r=dot(p,p)
 export const STAR_VS=/*glsl*/`attribute float size;varying float vA;uniform float uPix;void main(){vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.99999,p.w);gl_PointSize=(1.1+size*1.1)*uPix;vA=(.25+.75*size)*smoothstep(.06,.5,position.y);}`;
 export const STAR_FS=/*glsl*/`precision mediump float;varying float vA;uniform float uStars;void main(){vec2 p=gl_PointCoord*2.-1.;float g=max(0.,1.-dot(p,p));gl_FragColor=vec4(vec3(.85,.92,1.)*g*vA*uStars,1.);}`;
 
-export const RAIN_VS=/*glsl*/`${COMMON}
+export const RAIN_VS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vCol;void main(){vUv=uv;vCol=skyAt(normalize(vec3(position.x,3.,position.z)))+uLamp*vec3(.05,.045,.036);gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`;
-export const RAIN_FS=/*glsl*/`${COMMON}
+export const RAIN_FS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vCol;uniform sampler2D uStreaks;uniform float uTime,uRain;
 void main(){
   float a=texture2D(uStreaks,vec2(vUv.x*9.+vUv.y*.10,vUv.y*1.5+uTime*2.6)).r*.34,b=texture2D(uStreaks,vec2(vUv.x*17.+.37+vUv.y*.16,vUv.y*3.+uTime*3.3)).r*.22;
@@ -163,12 +172,12 @@ float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){float t=uTime*2.3+seed.x*9.,k=floor(t);vT=fract(t);vec2 r=vec2(h(seed+k),h(seed.yx+k*1.7));
   float d=11.+46.*r.x*r.x,a=(r.y-.62)*2.5;vec3 p=vec3(-cos(a)*d,${f(GROUND+.03)},-sin(a)*d);
   vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=uPix*(70.+190.*vT)/max(-v.z,1.);}`;
-export const SPLASH_FS=/*glsl*/`${COMMON}
+export const SPLASH_FS=/*glsl*/`${SCENERY_PARS}
 varying float vT;void main(){vec2 p=gl_PointCoord*2.-1.;p.y*=3.4;float r=length(p),ring=(1.-smoothstep(0.,.22,abs(r-.75)))*(1.-vT);if(ring<.02)discard;gl_FragColor=vec4(uOverCol*uOver*1.3+uLamp*.10,1.);${FINISH} gl_FragColor.a=ring*.55;}`;
 // Rain on the glass. Drawn with the outside view but pinned to its near plane, so cockpit parts always cover it.
-export const PANE_VS=/*glsl*/`${COMMON}
+export const PANE_VS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vDir;void main(){vUv=uv;vDir=position-cameraPosition;vec4 p=projectionMatrix*viewMatrix*vec4(position,1.);p.z=-p.w*.9995;gl_Position=p;}`;
-export const PANE_FS=/*glsl*/`${COMMON}
+export const PANE_FS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vDir;uniform sampler2D uDrops;uniform float uTime;
 void main(){
   vec4 a=texture2D(uDrops,vUv*2.3);float life=fract(a.b*7.13+uTime*.055),ma=a.a*smoothstep(0.,.04,life)*(1.-smoothstep(.55,.98,life));

@@ -52,15 +52,17 @@ export function createOutsideStage({renderer,camera,compile,importOutside,getSta
       outside.setActive(on);
     },
     setState(){outside.setState(getState());},
-    /** Keeps the camera and the point it turns around within reach and lets the scene go on. True if a new picture is needed. */
-    update(dt,target,outlook){
-      const {x,y,z}=camera.position,aside=clampTarget(target,camera.position),changed=outside.update(dt,camera,outlook);
+    /** Keeps the camera and the point it turns around within reach, before anybody asks what it can see. True if it was moved. */
+    hold(target){
+      const {x,y,z}=camera.position,aside=clampTarget(target,camera.position);outside.hold(camera);
       if(aside||camera.position.x!==x||camera.position.y!==y||camera.position.z!==z){
         // It was moved out of the aircraft or up from the apron: look at the same point from there.
         camera.lookAt(target);camera.updateMatrixWorld();return true;
       }
-      return changed;
+      return false;
     },
+    /** Lets the scene go on. True if a new picture is needed. */
+    update:(dt,outlook)=>outside.update(dt,outlook),
     pick(x,y){return outside.pick(x,y,camera);},
     setTier(id){outside?.setTier(id);},
     setAmbientMotion(on){outside?.setAmbientMotion(on);},

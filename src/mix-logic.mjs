@@ -67,10 +67,10 @@ export const hull=opening=>({
  * through the skin and what is open. Without `at` it is all around. level: how much louder it is outside than in the table; 1.4
  * of it make up for the panner, which gives each ear 3 dB less of a sound in the middle. rolloff: see ROLLOFF.
  */
-const engine=(z,pan)=>({at:[9.04,-2.3,z],ref:28,level:1.6,faces:-1,back:[-9,3500],pan}),jet=z=>({at:[13.51,-2.3,z],ref:30,level:1.6,faces:1,back:[-4,5000],hull:true});
+const engine=(z,pan)=>({at:[8.81,-2.3,z],ref:28,level:1.6,faces:-1,back:[-9,3500],pan}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.6,faces:1,back:[-4,5000],hull:true});
 export const SOURCES=Object.freeze({
-  engine1:engine(5.63,-.3),engine2:engine(-5.63,.3), // what comes out of the inlet: fan, shaft, starter
-  jet1:jet(5.63),jet2:jet(-5.63),
+  engine1:engine(5.75,-.3),engine2:engine(-5.75,.3), // what comes out of the inlet: fan, shaft, starter
+  jet1:jet(5.75),jet2:jet(-5.75),
   apu:{at:[34.9,1.9,0],ref:22,level:3.4,rolloff:.5,faces:1,back:[-3,6000]}, // stands out from the wind even in the first view, 72 m away on an upright phone
   gpu:{at:[-5.6,-3,-4.7],ref:14,level:1.4,hull:true},
   apron:{hull:true}

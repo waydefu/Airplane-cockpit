@@ -234,9 +234,10 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const dt=previousFrame?Math.min(.1,(now-previousFrame)/1000):0;previousFrame=now;
     if(sizeChanged)applySize();
     if(benchmark){dirty=true;if(!benchmark.move(now))benchmark.finish();}else cameras.update(now,dt); // the test never pauses
+    if(stage.active&&stage.hold(cameras.target))dirty=true;
     lookOut();
     if(call(environment,"update",dt,outsideCamera,outlook)){dirty=true;applyInteriorLight();}
-    if(stage.active){if(stage.update(dt,cameras.target,outlook))dirty=true;}
+    if(stage.active){if(stage.update(dt,outlook))dirty=true;}
     else{
       if(now-lastDisplays>=REPORT_MS){lastDisplays=now;paintDisplays();} // some pages change with time
       if(call(feedback,"update",dt))dirty=true;

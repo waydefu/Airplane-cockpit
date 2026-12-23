@@ -23,7 +23,8 @@ import {createPictures} from "./pictures.mjs";
 import {WINDOW,createPainter,findWindows,loadSkins} from "./aircraft/livery.mjs";
 import {insideEngine,DISC,withReflections} from "./aircraft/engine.mjs";
 import {modelInputs} from "./aircraft/inputs.mjs";
-import {FUSELAGE_CUTS,dropHidden,loadModel,partOfObject,surfaceOf,texelSize} from "./aircraft/model.mjs";
+import {FUSELAGE_CUTS,dropHidden,gearOfDoor,loadModel,makeRound,partOfObject,surfaceOf,texelSize} from "./aircraft/model.mjs";
+import {checkDimensions,measure} from "./aircraft/dimensions.mjs";
 import {bakeOcclusion} from "./bake-aircraft.mjs";
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url))),SOURCE=path.join(ROOT,"public/assets/a320/flightgear-source.tar.gz");
@@ -37,7 +38,7 @@ const {Earcut}=await import(pathToFileURL(path.join(path.dirname(require.resolve
 const sharp=require("sharp");
 await MeshoptEncoder.ready;
 const SHEETS=4,SIZE=2048; // skin pictures
-const STEP=.0006;         // metres: positions are whole multiples of this, counted from the node
+const STEP=.0008;         // metres: positions are whole multiples of this, counted from the node
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 const say=(...words)=>console.log(((performance.now()/1000)|0)+" s:",...words);
 
@@ -53,7 +54,9 @@ const folder=path.join(unpacked,"vendor/flightgear-a320/Models/Fuselage/res");
 
 // ---- triangles and their places on the sheets
 const {triangles:all,placards}=loadModel(folder,Earcut);
-const visible=dropHidden(all);say(all.length,"triangles,",visible.length,"of them can be seen");
+const visible=makeRound(dropHidden(all));say(all.length,"triangles,",visible.length,"after dropping the hidden ones and rounding");
+const objects=new Map();for(const t of visible){if(!objects.has(t.object))objects.set(t.object,{name:t.object,faces:[]});objects.get(t.object).faces.push(t.corners.map(c=>c.p));}
+const dimensions=measure([...objects.values()]);checkDimensions(dimensions);
 const windscreen=visible.filter(t=>t.object==="Windsheild");
 let body=visible.filter(t=>t.object==="Fuselage");for(const x of FUSELAGE_CUTS)body=cutAt(body,x);
 const skin=[...body,...visible.filter(t=>t.object!=="Fuselage"&&t.object!=="Windsheild")];
@@ -78,7 +81,7 @@ function paintSheet(sheet){
       for(let i=0;i<3;i++)out[k*4+i]+=colour[i]/4;
     }
   }
-  const half=SIZE/2,open=occlusion?.[sheet],soft=open&&fillGaps(open,1,open,half);
+  const half=SIZE/2,open=occlusion?.open[sheet],soft=open&&fillGaps(open,1,open,half);
   for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
     // Occlusion is baked at half the size and is smooth, so it is stretched.
     const u=Math.min(half-1.001,Math.max(0,x/2-.25)),v=Math.min(half-1.001,Math.max(0,y/2-.25)),i=u|0,j=v|0,f=u-i,g=v-j,o=j*half+i;
@@ -123,9 +126,11 @@ function primitive(list,material,pivot,ranges){
   const position=[],normal=[],uv=[],surface=[],index=[],known=new Map();
   list.sort((a,b)=>a.object<b.object?-1:a.object>b.object?1:0);
   for(const t of list){
-    const s=surfaceOf(t),range=ranges?.at(-1);
+    const made=surfaceOf(t),shut=occlusion?.shut.get(t),range=ranges?.at(-1);
     if(ranges)if(range?.object===t.object)range.count++;else ranges.push({object:t.object,start:index.length/3,count:1});
-    for(const c of t.corners){
+    for(const [corner,c] of t.corners.entries()){
+      // Outer skin of a door on a leg: number of the gear and the light when it is shut, see src/outside-material.mjs.
+      const s=shut?[made[0],made[1],gearOfDoor(t.object),Math.min(254,Math.round(shut[corner]*255))]:made;
       const at=t.chart?toSheet(t.chart,c.uv):[0,0];
       const v=[...c.p.map((x,k)=>Math.round((x-pivot[k])/STEP)),...c.n.map(x=>Math.round(x*127)),...at.map(x=>Math.round(x/SIZE*65535)),...s],key=v.join();
       let id=known.get(key);
@@ -137,8 +142,13 @@ function primitive(list,material,pivot,ranges){
     }
   }
   if(position.some(x=>Math.abs(x)>32767))throw new Error("Part too large for STEP");
-  // Vertices in order of use compress and draw better; triangle order stays, because the ranges depend on it.
-  const order=Uint32Array.from(index),[remap,count]=MeshoptEncoder.reorderMesh(order,!ranges,true); // rewrites order as well
+  // Neighbouring triangles and vertices one after the other compress and draw better; fixed objects stay in their ranges.
+  const order=Uint32Array.from(index);
+  for(const {start,count} of ranges||[]){
+    const part=order.subarray(start*3,(start+count)*3),own=[...new Set(part)],local=new Map(own.map((v,i)=>[v,i])),list=part.map(v=>local.get(v)),[moved]=MeshoptEncoder.reorderMesh(list,true,true);
+    const back=[];own.forEach((v,i)=>{back[moved[i]]=v;});part.set(list.map(v=>back[v]));
+  }
+  const [remap,count]=MeshoptEncoder.reorderMesh(order,!ranges,true); // rewrites order as well
   const move=(T,data,size)=>{const o=new T(count*size);for(let v=0;v<count;v++)for(let k=0;k<size;k++)o[remap[v]*size+k]=data[v*size+k];return o;};
   triangleCount+=list.length;vertexCount+=count;
   return {
@@ -156,8 +166,8 @@ function addNode(name,list,pivot,keepRanges){
   const byMaterial=new Map(),primitives=[],ranges={};
   for(const t of list){const m=t.chart?t.chart.sheet:GLASS;if(!byMaterial.has(m))byMaterial.set(m,[]);byMaterial.get(m).push(t);}
   for(const [m,part] of [...byMaterial].sort((a,b)=>a[0]-b[0])){const r=keepRanges?[]:null;primitives.push(primitive(part,m,pivot,r));if(r)ranges[gltf.materials[m].name]=r;}
-  gltf.meshes.push({name,primitives});
-  glb.node({name,mesh:gltf.meshes.length-1,translation:pivot,scale:[STEP,STEP,STEP]});
+  gltf.meshes.push({primitives});
+  glb.node({name,mesh:gltf.meshes.length-1,translation:pivot.map(x=>+x.toFixed(7)),scale:[STEP,STEP,STEP]});
   return ranges;
 }
 const fixed=[],moving=new Map();
@@ -171,7 +181,9 @@ for(const [part,list] of [...moving].sort((a,b)=>a[0].id<b[0].id?-1:1))addNode(p
 const file=await glb.finish(),textureBytes=SHEETS*Array.from({length:Math.log2(SIZE)+1},(_,i)=>Math.max(1,(SIZE>>i)/4)**2*16).reduce((a,b)=>a+b);
 const meta={
   sourceSha256,inputs:modelInputs(),sha256:sha256(file),bytes:file.length,parts:[...moving.keys()].map(p=>p.id).sort(),ranges,
-  stats:{triangles:triangleCount,vertices:vertexCount,textureBytes,geometryBytes:vertexCount*20+triangleCount*12,...(DRAFT||!BAKE?{draft:true}:{})}
+  stats:{triangles:triangleCount,vertices:vertexCount,textureBytes,geometryBytes:vertexCount*20+triangleCount*12,...(DRAFT||!BAKE?{draft:true}:{})},
+  ...(occlusion&&{shutDoors:occlusion.beside}),
+  dimensions:Object.fromEntries(Object.entries(dimensions).map(([k,v])=>[k,+v.toFixed(3)]))
 };
 fs.mkdirSync(OUT,{recursive:true});
 for(const [name,data] of [["aircraft.glb",file],["aircraft.json",JSON.stringify(meta)+"\n"]]){

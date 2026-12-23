@@ -95,15 +95,18 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       share();
     },
     setState(next){state=next;for(const p of parts())p.setState(next);},
+    /** Keeps the camera out of the aircraft, the vehicles and the apron. */
+    hold(camera){
+      camera.position.toArray(place);
+      if(clampOutside(place,ground?.boxes)){camera.position.fromArray(place);camera.updateMatrixWorld();}
+    },
     /**
-     * dt in seconds. Keeps the camera out of the aircraft and redraws the shadow when something came to rest,
+     * dt in seconds. Redraws the shadow when something came to rest,
      * and twice a second while something moves. outlook: see outlook-logic.mjs; who fidgets out of view costs no picture.
      * Returns true if a new picture is needed.
      */
-    update(dt,camera,outlook){
+    update(dt,outlook){
       let changed=takeLight();
-      camera.position.toArray(place);
-      if(clampOutside(place,ground?.boxes)){camera.position.fromArray(place);camera.updateMatrixWorld();changed=true;}
       renderer.getDrawingBufferSize(size);
       for(const p of parts()){
         if(p.update(dt,size.y,outlook))changed=true;

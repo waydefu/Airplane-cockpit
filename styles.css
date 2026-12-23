@@ -354,6 +354,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .source{border-top:1px solid var(--line);margin-top:10px;font-size:var(--t-note);line-height:1.55;color:var(--soft)}
 .source summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--t-text);color:var(--engraved);cursor:pointer}
 .source summary:after{content:"說明與來源";flex:none;color:var(--act);font-size:var(--t-note)}.source[open] summary:after{content:"收起"}
+.credits{margin:0;padding-left:1.2em;font-size:var(--t-note);line-height:1.6;overflow-wrap:anywhere}
 .source p{margin-top:6px;overflow-wrap:anywhere}.source b{color:var(--engraved)}.source a{display:inline-block;padding:5px 0;color:var(--engraved);text-underline-offset:3px}
 
 .net{flex:none;align-self:flex-start;max-width:min(100%,400px);display:flex;align-items:center;gap:10px;padding:0 0 0 12px;pointer-events:none}

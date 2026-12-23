@@ -53,6 +53,9 @@ varying vec2 vUv;varying vec3 vWorld,vNormal;varying vec3 vShadow;
 #ifdef SURFACE
 attribute vec4 surface;varying vec3 vSurface;flat varying int vLamp;
 #endif
+#ifdef GEAR_DOORS
+uniform vec3 gearShut;varying float vShut;
+#endif
 PARS
 void main(){
   ${PLACE}
@@ -64,6 +67,9 @@ void main(){
   vUv=uv;vWorld=world.xyz;vNormal=normalize(mat3(toWorld)*objectNormal);
   #ifdef SURFACE
   vSurface=vec3(surface.xy,surface.w);vLamp=int(surface.z*255.+.5);
+  #endif
+  #ifdef GEAR_DOORS
+  vShut=0.;if(surface.w<1.){vShut=gearShut[vLamp];vLamp=0;}
   #endif
   // Moved outwards by a little over one texel, which removes stripes on surfaces the light only grazes.
   vShadow=(shadowMatrix*vec4(world.xyz+vNormal*(shadowTexel*1.6),1.)).xyz;
@@ -82,6 +88,9 @@ uniform highp sampler2DShadow shadowMap;
 varying vec2 vUv;varying vec3 vWorld,vNormal;varying vec3 vShadow;
 #ifdef SURFACE
 varying vec3 vSurface;flat varying int vLamp;
+#endif
+#ifdef GEAR_DOORS
+varying float vShut;
 #endif
 #ifdef LAMPS
 uniform vec3 lamps[LAMPS];
@@ -129,7 +138,9 @@ void main(){
   #ifdef OCCLUSION_MAP
   open*=texture2D(occlusionMap,vUv).r;
   #endif
-  #ifdef OCCLUSION_ALPHA
+  #ifdef GEAR_DOORS
+  open=mix(base.a,open,vShut); // the picture is that of the parked aircraft, where these doors hang open
+  #elif defined(OCCLUSION_ALPHA)
   open*=base.a;
   #endif
   #ifdef OCCLUSION_COLOR
@@ -178,6 +189,9 @@ void main(){
  *   or a texture whose red channel is used. vertexColors: `color` multiplies the map.
  * surface: true when the geometry has the attribute `surface`, four normalised bytes:
  *   roughness, metalness, lamp number (0 none, k lights up with lamps[k-1]), occlusion.
+ * gearShut: with surface and occlusion "alpha", a THREE.Vector3 with how far the doors on the nose, left and right leg
+ *   are shut, 0 to 1. Where the fourth byte of `surface` is not 255 it is the light on the outer skin of such a door when
+ *   shut, and the third byte is the number of its gear instead of a lamp.
  * lamps: array of THREE.Vector3, shared with whoever switches them; needs `surface`.
  * spots: {from, to, color} arrays of THREE.Vector3 of one length and on:{value:boolean}: small floodlights on the aircraft.
  * roughness, metalness, tint: used where there is no surface attribute or map.
@@ -186,7 +200,7 @@ void main(){
  * vertex: {uniforms, pars, begin}: GLSL put before main() and right after `transformed` and `objectNormal` are read,
  *   for example to blend poses. Give the shadow material the same object.
  */
-export function createOutsideMaterial({map=null,occlusion=false,surface=false,lamps=null,spots=null,roughness=.6,metalness=0,tint=0xffffff,
+export function createOutsideMaterial({map=null,occlusion=false,surface=false,gearShut=null,lamps=null,spots=null,roughness=.6,metalness=0,tint=0xffffff,
   glass=false,doubleSided=false,vertexColors=false,vertex=null}={},uniforms){
   const defines={},own={roughness:number(roughness),metalness:number(metalness),tint:{value:new THREE.Color(tint)}};
   if(map){defines.MAP=1;own.map={value:map};}
@@ -194,6 +208,7 @@ export function createOutsideMaterial({map=null,occlusion=false,surface=false,la
   else if(occlusion==="color")defines.OCCLUSION_COLOR=1;
   else if(occlusion){defines.OCCLUSION_MAP=1;own.occlusionMap={value:occlusion};}
   if(surface)defines.SURFACE=1;
+  if(gearShut){defines.GEAR_DOORS=1;own.gearShut={value:gearShut};}
   if(surface&&lamps?.length){defines.LAMPS=lamps.length;own.lamps={value:lamps};}
   if(spots){defines.SPOTS=spots.from.length;own.spotFrom={value:spots.from};own.spotTo={value:spots.to};own.spotColor={value:spots.color};own.spotsOn=spots.on;}
   if(doubleSided)defines.DOUBLE_SIDED=1;

@@ -145,6 +145,11 @@ test("sun lid: no afternoon sun gets into the groove of the visor",()=>{
     for(let z=.1;z<.55;z+=.04)for(const back of [0,.008,.016])for(const side of [1,-1])
       assert.ok(covered([-.436+.63*(z-.14)+back,.828+.04*(z-.14),side*z],d),"open at "+hour+", z "+(side*z).toFixed(2));
   }
+  // The aircraft does not keep its heading: the same from every side.
+  for(let bearing=0;bearing<360;bearing+=15)for(const high of [10,30,60])for(let z=.12;z<.55;z+=.06)for(const side of [1,-1]){
+    const b=bearing*Math.PI/180,h=high*Math.PI/180,d=[Math.cos(b)*Math.cos(h),Math.sin(h),Math.sin(b)*Math.cos(h)];
+    assert.ok(covered([-.436+.63*(z-.14)+.008,.828+.04*(z-.14),side*z],d),"open to "+bearing+" at "+high+", z "+(side*z).toFixed(2));
+  }
 });
 test("sun lid: closes the same places on both sides, out of sight above the ceiling",()=>{
   const {position,index}=sunLid(),points=[];for(let i=0;i<position.length;i+=3)points.push([...position.slice(i,i+3)]);

@@ -110,10 +110,28 @@ jobs:
         run: |
           if [ -n "$PARTS" ]; then export SMOKE_PARTS="$PARTS"; fi # without it: all parts
           node tests/${{ matrix.test }}.mjs
+  # The real ground: its files, the way up to 3000 ft without holes, a lost graphics context, and the fallback.
+  ground:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install browser automation
+        run: npm install --no-save --no-package-lock playwright@1.57.0
+      - name: Start static file server
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/a320-http.log 2>&1 &
+          sleep 2
+          curl --fail http://127.0.0.1:8000/index.html >/dev/null
+      - name: Fetch and draw the ground
+        run: node tests/browser-land.mjs
   # The one name that the rules of main ask for: the matrix names above change with the tests, this one does not.
   browser-gate:
     if: always()
-    needs: [browser, controls, story]
+    needs: [browser, controls, story, ground]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
