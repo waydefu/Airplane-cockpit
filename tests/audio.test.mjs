@@ -96,7 +96,8 @@ test("distributed samples match sources.json, the player table and the size targ
   for(const [file,entry] of Object.entries(sources.files)){
     const data=readFileSync(new URL(file,dir));total+=data.length;
     assert.equal(createHash("sha256").update(data).digest("hex"),entry.sha256,file);
-    assert.match(entry.source,/^Sounds\//);
+    assert.match(entry.source,entry.synthesised?/^scripts\/[\w-]+\.mjs$/:/^Sounds\//);
+    if(entry.synthesised)assert.equal(createHash("sha256").update(readFileSync(new URL("../"+entry.source,import.meta.url))).digest("hex"),entry.sourceSha256,"run scripts/build-audio.sh again");
   }
   assert.equal(total,sources.totalBytes);
   assert.ok(total<1.5e6);
@@ -121,7 +122,7 @@ test("recordings of another engine are named as such, and no warning tone is dis
 test("the second archive holds the unmodified source of what the first one lacks",()=>{
   const names=[sources.correspondingSource,sources.moreCorrespondingSource];
   const lists=names.map(f=>execFileSync("tar",["-tzf",new URL("../"+f,import.meta.url).pathname],{encoding:"utf8",maxBuffer:1e8}).split("\n"));
-  const wanted=Object.values(sources.files).flatMap(e=>[[e.source,e.sourceSha256],...Object.entries(e.otherSources||{})]);let second=0;
+  const wanted=Object.values(sources.files).filter(e=>!e.synthesised).flatMap(e=>[[e.source,e.sourceSha256],...Object.entries(e.otherSources||{})]);let second=0;
   for(const [source,sha] of wanted){
     const path="vendor/flightgear-a320/"+source,i=lists.findIndex(l=>l.includes(path));assert.ok(i>=0,source);second+=i;
     const data=execFileSync("tar",["-xzOf",new URL("../"+names[i],import.meta.url).pathname,path],{maxBuffer:1e8});

@@ -18,7 +18,7 @@
 
 | 代號 | 標題 | 發行者 | 授權／著作權狀態 | 本專案可如何使用 |
 | --- | --- | --- | --- | --- |
-| F1 | [A320-family](https://github.com/legoboyvdlp/A320-family)，修訂 `fec1ecba767c8fffd145337b27012e89c01e3ade` | FlightGear A320-family 開發者 | GPL-2.0 | **GPL 素材**：可依授權使用，須保留來源、授權與署名 |
+| F1 | [A320-family](https://github.com/legoboyvdlp/A320-family)，修訂 `fec1ecba767c8fffd145337b27012e89c01e3ade` | FlightGear A320-family 開發者 | GPL-2.0 | **GPL 素材**：可依授權使用，須保留來源、授權與署名；自行標示 GPL v3 的兩個錄音與來源不明的檢查卡圖片不使用，見[授權審查](LICENSE-REVIEW.zh-TW.md) |
 | F2 | [A32NX 文件](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/)（頁面日期 2026-11-17；原始庫 `flybywiresim/docs` 修訂 `c479dbd`） | FlyByWire Simulations | 原始庫沒有找到 LICENSE 檔，視為保留所有權利 | **事實參考與連結**；不複製文字或圖片 |
 | F3 | [aircraft 原始碼](https://github.com/flybywiresim/aircraft)，修訂 `c395c8c05236fefa933aa9cea46af1f8a47edc02` | FlyByWire Simulations | 程式碼 GPL-3.0；3D 資產 CC BY-NC 4.0 | **只作事實參考**；兩種授權都不能併入本專案（GPL-2.0-only） |
 | A1 | [Safe Aircraft Parking](https://safetyfirst.airbus.com/safe-aircraft-parking/)，Safety first #29，2020-01 | Airbus | © Airbus，保留所有權利 | 事實參考與連結 |
@@ -215,7 +215,7 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 | 黃色電動液壓泵 | 手動開泵，例如補充煞車蓄壓器 | 聲音【單一】F1；用途【單一，Airbus】A1 |
 | 雨聲、雷聲 | 天氣 | 【單一】F1 |
 
-實際音量、頻譜與各架差異：【未驗證】，沒有使用任何錄音作為依據。
+實際音量、頻譜與各架差異：【未驗證】，沒有使用任何錄音作為依據。空調聲自 2026-12-23 起由本專案合成；頻譜與響度照網站原本的聲音量測設定，不代表真機。
 
 ## 6. 臺北松山機場（RCSS）
 
