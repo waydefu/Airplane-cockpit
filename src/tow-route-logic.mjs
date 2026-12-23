@@ -76,8 +76,11 @@ function pieces(points) {
   return out;
 }
 
-/** Follows such a line in rows of about half a metre and calls visit(u, v, direction, curvature, metres of a fine step). */
-function follow(points, visit) {
+/**
+ * Follows a line with corners from its first point [u, v] and calls visit(u, v, direction, curvature, metres of a fine step):
+ * every ROW_METRES / FINE or a little less, first with 0 metres. The ways of the tractor are made with it too.
+ */
+export function follow(points, visit) {
   const list = pieces(points), total = list.reduce((sum, piece) => sum + piece[2], 0);
   const rows = Math.ceil(total / ROW_METRES), step = total / rows / FINE;
   let [u, v] = points[0], index = 0, before = 0, turned = Math.atan2(points[1][1] - v, points[1][0] - u), curve = 0;
@@ -152,10 +155,11 @@ function rowAt(route, s) {
   }
   return low;
 }
+const COLUMNS = ["u", "v", "heading", "noseWheel"];
 /** Writes u, v, heading and noseWheel at distance s into `out`. The heading runs on beyond a full turn, it never jumps. */
 export function poseAt(route, s, out) {
   const i = rowAt(route, s), f = Math.max(0, Math.min(1, (s - route.s[i]) / (route.s[i + 1] - route.s[i])));
-  for (const name of ["u", "v", "heading", "noseWheel"]) out[name] = route[name][i] + (route[name][i + 1] - route[name][i]) * f;
+  for (const name of COLUMNS) out[name] = route[name][i] + (route[name][i + 1] - route[name][i]) * f;
   return out;
 }
 

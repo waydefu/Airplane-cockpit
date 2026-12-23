@@ -18,19 +18,22 @@ const RUNWAY_SIDE = RUNWAY.width / 2 + MARGIN; // from the centre line, 示意
 
 // How far the way is ours in each stage, before the aircraft moves: whoever is there has to have time to leave.
 const PUSH = ["clearing", "askPushback", "coupling", "pushback"], TAXI = ["askTaxi", "taxi"], RUNWAY_FROM = ["liningUp", "lineUp", "takeoff", "over"];
+// While the tractor lets go and waits, it and its people are in front of the aircraft: metres of the route ahead of it, 示意.
+const BESIDE_US = ["uncoupling", "afterStart"], CREW_AHEAD = 45;
 const goalOf = stage => PUSH.includes(stage) ? "pushEnd" : TAXI.includes(stage) ? "hold" : stage === "liningUp" ? "lineUp" : "";
 
 const pose = {};
 export const newReservation = () => ({count: 0, u: [], v: [], radius: RADIUS, runway: false});
 /** Fills `out`, the same one each time, from where the aircraft is now. */
 export function ownReservation(s, out = newReservation()) {
-  const m = s.motion, goal = goalOf(s.departure.stage), end = goal ? routeGoal(goal) : 0;
+  const m = s.motion, {stage} = s.departure, goal = goalOf(stage);
+  const end = goal ? routeGoal(goal) : BESIDE_US.includes(stage) ? m.way + CREW_AHEAD : 0;
   const put = (u, v) => {
     out.u[out.count] = u;
     out.v[out.count++] = v;
   };
   out.count = 0;
-  out.runway = RUNWAY_FROM.includes(s.departure.stage);
+  out.runway = RUNWAY_FROM.includes(stage);
   put(m.u, m.v);
   for (let way = m.way; way < end;) {
     way = Math.min(end, way + STEP);
