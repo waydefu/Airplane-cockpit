@@ -218,7 +218,12 @@ export const LIGHT={sky:.65,ground:.8,lowSun:.5,cloud:.62,sun:.53,bounce:.65,roo
 export const WINDOW_GAIN=6.4,WINDOW_FADE=9;
 /** Mirror images are held back: the outside is drawn darker than daylight really is, and so must its reflection be. */
 export const MIRROR_GAIN=3;
-export const PAINT_GREY=.56,PRINT_GREY=.3;
+export const PAINT_GREY=.56;
+/**
+ * Printed colours are never pure: their weaker channels are at least this part of the strongest one. Little red and more
+ * blue, because the amber light of the panels takes blue away and adds red: green print stays green by day and at night.
+ */
+export const PRINT_LEAST=[.07,.1,.14];
 
 // ---- shaders -----------------------------------------------------------------------------------------------------
 // What each class does with its tile: tiles per metre, slope, cavity, roughness change (also of the broad smears).
@@ -286,7 +291,13 @@ sfGrain=smoothstep(.10,.30,chroma);sfRough=mix(.46,sfRough,sfGrain); // bare met
 diffuseColor.rgb=mix(diffuseColor.rgb,grey*SF_NEUTRAL,SF_COLOUR);
 #else
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),${f(PAINT_GREY)}*(1.-smoothstep(.70,.88,chroma))*step(diffuseColor.r,diffuseColor.b));
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),${f(PRINT_GREY)}*smoothstep(.72,.9,chroma)); // printed colours are never pure
+float second=(diffuseColor.r+diffuseColor.g+diffuseColor.b-top*(2.-chroma))/(top+1e-4),pure=smoothstep(.72,.9,chroma);
+// Red, green and blue only; orange and yellow things, such as a pencil, have a strong second channel and are left alone.
+diffuseColor.rgb=max(diffuseColor.rgb,(vec3(${PRINT_LEAST.map(f).join()})+.08*step(top,diffuseColor.b))*(top*pure*(1.-smoothstep(.2,.35,second))));
+#ifdef SF_LABEL
+float orange=pure*step(top,diffuseColor.r)*smoothstep(.12,.22,second)*(1.-smoothstep(.4,.55,second)); // rings around knobs glow like the print beside them
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),.5*orange)*(1.-.3*orange);
+#endif
 #endif
 diffuseColor.rgb*=1.-.36*min(grey,1.)*min(grey,1.); // no paint, print or plastic reflects everything
 }
@@ -373,4 +384,4 @@ c*=toneMappingExposure;
 float p=max(c.r,max(c.g,c.b))+1e-5,k=p/(p+uSfToe),q=p*k,x=max(q-.42,0.);
 return c*(k*(min(q,.42)+.58*x/(x+.58))/q);
 }`;
-export {SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,SCREEN_LIMIT,LAMP_FRAGMENT,screenRim} from "./glass-light-logic.mjs";
+export {SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,SCREEN_LIMIT,LAMP_PARS,LAMP_FRAGMENT,screenRim} from "./glass-light-logic.mjs";

@@ -3,7 +3,7 @@
 // One THREE.Points for all of them: a single draw call while something is shown, none otherwise.
 import * as THREE from "three";
 import {radiansPerPixel} from "./look-logic.mjs";
-const RING=0x9fd2ea,LINE=1.5;                  // the pale blue of the guide, whose corners are part of the page; CSS pixels
+const RING=0x7cc6ec,LINE=1.5;                  // called 藍圈 in the texts, so a little bluer than the corners of the guide; CSS pixels
 const LIFT=.012;                               // metres towards the eye, like picking: a part must not hide its own ring
 const HINT_MARGIN=8,HINT_LEAST=16;             // CSS pixels: wider than the part, and the least width
 const FADE_MS=160;

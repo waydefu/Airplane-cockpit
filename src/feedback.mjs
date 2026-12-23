@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import {controlById} from "./controls.mjs";
 import {COLORS} from "./displays-pen-logic.mjs";
-import {CONTROL_MOTION,NUDGE_DEG,PRESS_HOLD,FCU_PARTS,KNOWN_LAMPS,GLYPHS,SEGMENTS,DIGIT_WINDOWS,
+import {CONTROL_MOTION,NUDGE_DEG,PRESS_HOLD,FCU_PARTS,KNOWN_LAMPS,GLYPHS,SEGMENTS,FCU_GLASS,DIGIT_WINDOWS,
   ownerOf,axisFor,rotationInto,approach,encoderTurn,lampOn,lampTest,fcuDigits,digitPositions,writeDigitUvs,
   isLampUv,isUnlitLabelUv,splitLampTriangles,hapticFor,lampLevels,HAPTIC_SELECT,HAPTIC_GAP} from "./feedback-logic.mjs";
 
@@ -143,7 +143,7 @@ function digitTexture(){
   const bars={a:[l,top,r,top],g:[l,mid,r,mid],d:[l,bottom,r,bottom],f:[l,top,l,mid],b:[r,top,r,mid],e:[l,mid,l,bottom],c:[r,mid,r,bottom]};
   [...GLYPHS].forEach((glyph,i)=>{
     // 不亮的筆畫也隱約看得到，和真的七段顯示一樣。
-    for(const s of [..."abcdefg"].sort((p,q)=>SEGMENTS[glyph].includes(p)-SEGMENTS[glyph].includes(q))){
+    if(glyph!=="_")for(const s of [..."abcdefg"].sort((p,q)=>SEGMENTS[glyph].includes(p)-SEGMENTS[glyph].includes(q))){
       c.fillStyle=SEGMENTS[glyph].includes(s)?COLORS.segment:"#1c1608";
       const [x0,y0,x1,y1]=bars[s],e=t/2,g=.7,x=i*w;c.beginPath();
       if(y0===y1){c.moveTo(x+x0+g,y0);c.lineTo(x+x0+e+g,y0-e);c.lineTo(x+x1-e-g,y0-e);c.lineTo(x+x1-g,y0);c.lineTo(x+x1-e-g,y0+e);c.lineTo(x+x0+e+g,y0+e);}
@@ -260,10 +260,10 @@ export function createFeedback({model,meta,getState}){
   // FCU 數字：一個 mesh、一次繪製；改數字只更新 352 bytes 的 UV
   const texture=digitTexture();
   if(texture){
-    const geometry=new THREE.BufferGeometry(),index=new Uint16Array(66);
-    for(let i=0;i<11;i++){const v=i*4;index.set([v,v+2,v+1,v+1,v+2,v+3],i*6);}
-    geometry.setAttribute("position",new THREE.BufferAttribute(digitPositions(),3));
-    const uv=new THREE.BufferAttribute(new Float32Array(88),2).setUsage(THREE.DynamicDrawUsage);
+    const geometry=new THREE.BufferGeometry(),index=new Uint16Array(72); // the last square, drawn first, is the glass
+    for(let i=0;i<12;i++){const v=(11-i)*4;index.set([v,v+2,v+1,v+1,v+2,v+3],i*6);}
+    geometry.setAttribute("position",new THREE.BufferAttribute(new Float32Array([...digitPositions(),...FCU_GLASS]),3));
+    const clear=(GLYPHS.indexOf("_")+.5)/GLYPHS.length,uv=new THREE.BufferAttribute(new Float32Array(96).fill(clear,88),2).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute("uv",uv);geometry.setIndex(new THREE.BufferAttribute(index,1));
     digits=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({map:texture,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-120}));
     digits.material.name="figures";digits.material.userData.fcu=true;

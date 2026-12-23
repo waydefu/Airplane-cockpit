@@ -3,6 +3,7 @@
 // 角度、行程方向與燈號條件依 FlightGear A320-family 的 Models/FlightDeck/a320.flightdeck.xml（GPL-2.0）。
 import {hasAc,hasDc} from "./electrical-logic.mjs";
 import {effectiveLighting} from "./lighting-logic.mjs";
+import {SEGMENTS as FIGURES} from "./displays-pen-logic.mjs";
 import {CONTROLS,ENCODER_BY_TARGET,mapControls,controlById} from "./controls.mjs";
 import {OVERHEAD_PUSH,GLARESHIELD_PUSH} from "./controls-kit.mjs";
 
@@ -62,13 +63,15 @@ export function fcuDigits(state){
   if(lampTest(state))return "88888888888";
   return String(state.speed).padStart(3,"0")+String(state.heading).padStart(3,"0")+String(state.altitude).padStart(5,"0");
 }
-export const GLYPHS="0123456789- ";
+export const GLYPHS="0123456789- _"; // _: nothing at all, not even unlit segments: the glass of the window
 // 七段：a 上、b 右上、c 右下、d 下、e 左下、f 左上、g 中
-export const SEGMENTS=Object.freeze({0:"abcdef",1:"bc",2:"abdeg",3:"abcdg",4:"bcfg",5:"acdfg",6:"acdefg",7:"abc",8:"abcdefg",9:"abcdfg","-":"g"," ":""});
+export const SEGMENTS=Object.freeze({...FIGURES,"-":"g"," ":"",_:""});
 // XML <text> 的位置，y 下移 0.7 mm 以避開上方標籤（x、y、z 公尺；FG 的 y 向右等於本模型的 -z）。
 export const DIGIT_WINDOWS=Object.freeze([
 {center:[-.377,.5018,.08943],count:3},{center:[-.377,.5018,.04941],count:3},{center:[-.377,.5018,-.0432],count:5}]);
 export const DIGIT_SIZE=Object.freeze({pitch:.0060,width:.0056,height:.0066});
+/** 視窗玻璃的四角：量自模型的黑色底面，往前 0.2 mm，在標籤與數字後面。 */
+export const FCU_GLASS=Object.freeze([-.3815,.51196,.109,-.3815,.51196,-.1079,-.3765,.49546,.109,-.3765,.49546,-.1079]);
 /** 11 個數字方塊的頂點（左上、右上、左下、右下）。面板法線 (.960,.279,0)。 */
 export function digitPositions(){
   const out=new Float32Array(11*12),up=[GLARESHIELD_PUSH[1],-GLARESHIELD_PUSH[0],0];
