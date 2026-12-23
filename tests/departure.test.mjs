@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {OUR_STAND} from "../src/airport-logic.mjs";
 import {parkedAt} from "../src/aircraft-size-logic.mjs";
 import {controlById} from "../src/controls.mjs";
-import {passFrame,skip} from "../src/clock-logic.mjs";
+import {passFrame,setGoal,skip} from "../src/clock-logic.mjs";
 import {NOTES,STAGES,advanceDeparture,fastestTime,heldByTractor,initialDeparture,openNeeds,rejectTakeoff,returnToStand,standRefusal,startDeparture,startTakeoff,stageOf,takeoffAgain,timeStops,toggleTow,towStop} from "../src/departure-logic.mjs";
 import {arrivedAt,initialMotion,onStand,towGoal,towTo} from "../src/motion-logic.mjs";
 import {engineRunning} from "../src/engine-logic.mjs";
@@ -134,7 +134,7 @@ test("the tractor stops for an open door, the parking brake and the user, and go
 });
 test("a tow that is saved, loaded and run at another speed ends in the same place at the same moment",()=>{
   const a=readyToLeave();startDeparture(a.s);wait(a,400);
-  const b={...JSON.parse(JSON.stringify({s:a.s,clock:a.clock})),told:[]};b.clock.factor=4;
+  const b={...JSON.parse(JSON.stringify({s:a.s,clock:a.clock})),told:[]};setGoal(b.clock,4,true);
   wait(a,60);
   const steps=stepsOf(b);while(b.clock.ticks<a.clock.ticks)passFrame(b.clock,1/50,steps);
   assert.equal(b.clock.ticks,a.clock.ticks);assert.equal(a.s.departure.stage,"towing");
