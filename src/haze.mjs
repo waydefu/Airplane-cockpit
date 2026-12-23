@@ -16,7 +16,9 @@ const EVERY=.0325;           // seconds between two pictures of the shimmer: as 
 const KEPT=.1;
 /** Turned faster than this many radians a second everything rushes past: the shimmer fades out, and the second picture is saved. 示意 */
 const RUSH=.7,FADES_IN=.2;   // seconds
+const LOOKS=.5;              // seconds between two looks whether a shimmer that was too weak or out of the picture has grown
 const LEAST_POINTS=.35;      // a shimmer that moves nothing by this many points is left out
+const MOST=.012;             // radians: no swirl bends more. Beyond, it would show islands of the background, which look like puffs of smoke. 示意
 const PATTERN=128,FINE=1/2.6,COARSE=1/7; // the pattern repeats after this many metres: its smallest swirls are 0.08 and 0.22 m. 示意
 const DRIFT={apu:4.5,engine:7};  // metres per second at which swirls are seen to go, 示意: the real speed would only flicker
 
@@ -39,9 +41,9 @@ uniform vec3 uFrom[3],uAlong[3],uBend[3],uRight,uUp,uAhead;uniform vec4 uShape[3
 uniform vec2 uPerRadian,uInPicture,uPoint,uDepthRange;uniform sampler2D uPicture,uSwirls;uniform highp sampler2D uDepth;
 varying vec3 vPos;flat varying int vJet;
 // Metres of depth in the small picture, and how far light bent at a depth of dist still goes: nothing that touches the hot air
-// is displaced, however much the light is bent; the horizon is.
+// is displaced, however much the light is bent, and the hull a few metres behind it hardly; the horizon is.
 float farOf(vec2 at){float d=texture2D(uDepth,at).r*2.-1.,n=uDepthRange.x,f=uDepthRange.y;return 2.*n*f/(f+n-d*(f-n));}
-float roomAt(vec2 at,float dist){float f=farOf(at);return max(0.,1.-dist/f)*smoothstep(.6,4.,f-dist);}
+float roomAt(vec2 at,float dist){float f=farOf(at);return max(0.,1.-dist/f)*smoothstep(1.,14.,f-dist);}
 void main(){
   vec3 from=uFrom[vJet]-cameraPosition,along=uAlong[vJet],bend=uBend[vJet],ray=normalize(vPos-cameraPosition);vec4 shape=uShape[vJet];
   // Where the line of sight comes nearest to the jet, once for a straight jet and once more for the bent one.
@@ -58,13 +60,17 @@ void main(){
   }
   // The pattern's usual slope is a third of its range, two layers and three depths: times 2.4 makes the usual angle uAngle.
   vec2 here=(gl_FragCoord.xy-uPart.xy)*uPart.zw,angle=sum*(uAngle[vJet]*2.4);
+  angle/=1.+length(angle)*${(1/MOST).toFixed(1)};
   // It goes for what is found at the other end too: the edge of the nozzle must not appear a second time beside itself.
-  float dist=dot(middle,uAhead),room=roomAt(here,dist);vec2 there=here+angle*uPerRadian*room;
+  float dist=dot(middle,uAhead),room=roomAt(here,dist);
+  // Beside the edge of something near the smooth edge of the main picture stays.
+  for(int i=0;i<3;i++)room=min(room,roomAt(here+uPoint*(i==0?vec2(0.,1.3):i==1?vec2(1.1,-.7):vec2(-1.1,-.7)),dist));
+  vec2 there=here+angle*uPerRadian*room;
   room=min(room,roomAt(there,dist));there=here+angle*uPerRadian*room;
   if(roomAt(there,dist)<room*.5||any(lessThan(there,vec2(0.)))||any(greaterThan(there,uInPicture)))there=here;
   float points=most*uAngle[vJet]*uPerRadian.y*room/uPoint.y; // how many points of the picture it moves things by
   // Swirls smaller than a point only blur, a little.
-  vec2 soft=uPoint*min(.3+points*.2,2.2);
+  vec2 soft=uPoint*min(.3+points*.2,1.5);
   // Four samples side by side; one that would catch the edge of something nearer is left out, or it would draw a thin line there.
   vec3 c=vec3(0.);float count=0.;
   for(int i=0;i<4;i++){
@@ -72,7 +78,7 @@ void main(){
     if(farOf(there+(soft+uPoint)*aside)<dist+.6)continue;
     c+=texture2D(uPicture,there+soft*aside).rgb;count++;
   }
-  gl_FragColor=vec4(c/max(count,1.),count>0.?smoothstep(.08,.45,points):0.); // the picture holds finished colours
+  gl_FragColor=vec4(c/max(count,1.),count>0.?smoothstep(.2,1.1,points)*smoothstep(.06,.2,room):0.); // the picture holds finished colours
 }`;
 
 /** A closed tube around the jet. Its triangles face inwards: the far side is drawn, and it stays when the camera is inside. */
@@ -171,11 +177,11 @@ export function createHaze({renderer,tier="medium"}){
     update(dt,options){
       const had=any;any=logic.update(dt,options)&&on&&SHARES[tier]>0;idle+=dt;age+=dt;
       if(any!==had){if(!any){release();part=null;}return true;}
-      return any&&(part!==null||calm<1)&&idle>=EVERY;
+      return any&&idle>=(part||calm<1?EVERY:LOOKS);
     },
     /** Call right before the main picture is begun. The one of the background is kept while nothing has changed. */
     prepare(scene,camera){
-      renderer.getDrawingBufferSize(size);if(!size.equals(drawn)){drawn.copy(size);age=Infinity;}
+      renderer.getDrawingBufferSize(size);if(!size.equals(drawn)){drawn.copy(size);release();}
       const dt=Math.min(.1,idle),e=camera.matrixWorld.elements,turned=Math.acos(Math.min(1,-(ahead.x*e[8]+ahead.y*e[9]+ahead.z*e[10])));idle=0;
       ahead.set(-e[8],-e[9],-e[10]);if(dt>0)calm=Math.max(0,Math.min(1,calm+(turned/dt>RUSH?-dt:dt)/FADES_IN));
       part=any?place(camera):null;object.visible=!!part;
@@ -184,6 +190,8 @@ export function createHaze({renderer,tier="medium"}){
       if(age<(logic.rolling>.1?0:KEPT)&&before.equals(matrix)&&target)return;
       before.copy(matrix);age=0;takePicture(scene,camera);
     },
+    /** While nobody looks from outside the small picture is given back, and the heat is afterwards what the state says. */
+    setActive(active){if(active)logic.settle();else{release();part=null;object.visible=false;}},
     setTier(id){if(SHARES[id]!==SHARES[tier])release();tier=id;},
     /** "Reduced motion" leaves the shimmer out. */
     setAmbientMotion(value){on=value;},
