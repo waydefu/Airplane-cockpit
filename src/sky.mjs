@@ -174,7 +174,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     return size==="small"?[info.through.small,light.small,info.fill]:[info.through.file,light.file,info.fill];
   };
   async function dress(look,size,priority){
-    const list=names(look,size);coming=look;
+    const list=names(look,size);
     for(let i=0;i<kinds.length;i++)look[kinds[i]]=await picture(list[i],{priority}); // one after the other: a phone decodes them one by one
     look.sharp=size!=="small";
   }
@@ -228,7 +228,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     if(busy||!files||disposed)return;
     busy=true;let failed=null;
     while(!disposed&&!failed&&!S.sameSky(shown?.state,wanted.state)){
-      const state=wanted.state,look=makeLook(state),{a,b}=S.nodesAround(look.info.nodes,now.elevation),sharp=names(look,"sharp");
+      const state=wanted.state,look=coming=makeLook(state),{a,b}=S.nodesAround(look.info.nodes,now.elevation),sharp=names(look,"sharp");
       // In flight there is no room for two sharp skies and the pieces of the layer at once.
       const eager=!S.flies(eye,speed)&&soon(sharp.reduce((s,n)=>s+file(n).left,0));let size=eager||sharp.every(n=>held.has(n))?"sharp":"small";
       try{
@@ -304,7 +304,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     if(camera){
       const {x,y,z}=camera.position;eye=Math.max(.001,(y-ground)/1000);place=[x/1000,z/1000];
       if(placeBefore&&Math.hypot(place[0]-placeBefore[0],place[1]-placeBefore[1])>JUMP){ // put somewhere else: the clouds come along
-        for(const look of [shown,next])if(look)look.origin=look.origin.map((x,i)=>x+place[i]-placeBefore[i]);
+        for(const look of new Set([shown,next,coming]))if(look)look.origin=look.origin.map((x,i)=>x+place[i]-placeBefore[i]);
         placeBefore=place;
       }
       if(placeBefore&&step>0)speed+=(Math.min(.4,Math.hypot(place[0]-placeBefore[0],place[1]-placeBefore[1])/step)-speed)*Math.min(1,step*2);

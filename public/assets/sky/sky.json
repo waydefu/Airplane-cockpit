@@ -223,9 +223,9 @@
       0.32625
      ],
      "sun": [
-      1.74776,
-      1.72851,
-      1.7532
+      1.74438,
+      1.72833,
+      1.76544
      ]
     },
     {
@@ -245,9 +245,9 @@
       0.44472
      ],
      "sun": [
-      2.97557,
-      2.99252,
-      3.09288
+      2.93323,
+      2.99442,
+      3.20874
      ]
     }
    ]
@@ -1727,44 +1727,44 @@
    "width": 1024
   },
   "fairp15.sky": {
-   "bytes": 23241,
-   "sha256": "29ea1d96b86676a68bca24c56ae07edcc7aa6b9180ccddf877c4db437e26ee23"
+   "bytes": 23267,
+   "sha256": "24d4d7773cfc092041d39604197a3a9a28a84b49e3fb07bd3758030b948a986a"
   },
   "fairp30.sky": {
-   "bytes": 23824,
-   "sha256": "e45f1a39b3a747363fd24618eaf56f855d8618cbfbd4492a0657fba5a8983d4c"
+   "bytes": 23831,
+   "sha256": "438a2d4cc78182080a84855685cf2a5f7695b61827ad3185c922f74d6906e5f2"
   },
   "fairp55.sky": {
-   "bytes": 23668,
-   "sha256": "9df4ae5f792dfad990dd96cfabe5be62e66013a5daa51713d63bc096224191dc"
+   "bytes": 23715,
+   "sha256": "5c14c7af800ee3a6a331a7126121a4acabc483ac0190df0f9dba0357677a10fd"
   },
   "fairp85.sky": {
-   "bytes": 23342,
-   "sha256": "7c9127ea124941279d8413d04b5206bc2bf65497229774fa7385f9c831dcb2a8"
+   "bytes": 23362,
+   "sha256": "1e5d2086d650ad2c1e57917946f02df1d34654a36d864065845a7b539ffe2565"
   },
   "fairp130.sky": {
-   "bytes": 23257,
-   "sha256": "f08fe92443a1202c34af2efd41f0cebedb8e71bf72452052704fb2bc19a728d5"
+   "bytes": 23276,
+   "sha256": "4596f83eb67f2dcb59e9cef58a9f7d6815de748667ecb9934ec9bf405eb9fdc8"
   },
   "fairp200.sky": {
-   "bytes": 22270,
-   "sha256": "8ffd4b5c7cd06ce9312b105b731bce5a982a20b1df3060abc525c7fbf3b6cf43"
+   "bytes": 22293,
+   "sha256": "79f22d8cd09f89da788a1cdcf36162a72bcb71f1a998141629176608b78bcf6c"
   },
   "fairp300.sky": {
-   "bytes": 22043,
-   "sha256": "ea4620fa70b85717642d244889e8fa11a677c1fdacfa3003e151249b5f31ab5c"
+   "bytes": 22027,
+   "sha256": "6206a0232eca3b05a952591ef944afca15e9b1c3048db150d8893f6d022dd078"
   },
   "fairp450.sky": {
-   "bytes": 20918,
-   "sha256": "942dbfba657b7a3c3be24fbe993561d0b37a6c7cf2c2b7cbcc6aaf3989a5fe0d"
+   "bytes": 20898,
+   "sha256": "f3b67ec57b081a6963727c62f81c501b49098cd819fc8344f31acf2814255ebc"
   },
   "fairp620.sky": {
-   "bytes": 18947,
-   "sha256": "f2df7db6ac8e491b95b14cbd07c37c7ac410f03c64ccb9316f64b0604d3ed209"
+   "bytes": 18997,
+   "sha256": "0c9d541232ec2e032236cf745b4d34a6e48d8a61140a77e58b399a3186361e38"
   },
   "fairp850.sky": {
-   "bytes": 12875,
-   "sha256": "3220a6a2d8084c09b3b88ac68d8a7703b40612dc2982034b2260983f864dc487"
+   "bytes": 12902,
+   "sha256": "2d6cf08c90264323d0567966a7997c9ac234185f5aec918d45660ae333eb7c90"
   },
   "broken-t.avif": {
    "bytes": 275312,
@@ -1807,44 +1807,44 @@
    "width": 1024
   },
   "brokenp15.sky": {
-   "bytes": 23276,
-   "sha256": "ea377231f02138656cdc2a460f82465bc74d1d71328afca0c944bc188dc1e5e2"
+   "bytes": 23291,
+   "sha256": "953a35014d91a1fc19b6ae12b9e744a3ad79ed4e089a75d3c0353c7594225107"
   },
   "brokenp30.sky": {
-   "bytes": 23768,
-   "sha256": "70912f1acc2893fe32cc70135f048e9c8750d91af481c5ac7c512903293144d0"
+   "bytes": 23805,
+   "sha256": "8e66025f129eb45b95a5106f9382a8cb75ab968490b59dbb9edc5d0c665b25b9"
   },
   "brokenp55.sky": {
-   "bytes": 23671,
-   "sha256": "4bebbe8901c53c2024896037e2e78f8fca868aead5556e3d86de34ece4b7345e"
+   "bytes": 23696,
+   "sha256": "c3fb59791ce429c63f00262670e40482880c40fddad8087257d2eed496ebf10c"
   },
   "brokenp85.sky": {
-   "bytes": 23111,
-   "sha256": "0b8f3a89a8c02132a5e2fcb399b74dead778e9f11e523d550ca668fcadea3032"
+   "bytes": 23127,
+   "sha256": "ff6dec272a13fcc42c0b13b85a529f79e84b7b3b7e0cf35e0168228e5fa02a9f"
   },
   "brokenp130.sky": {
-   "bytes": 23058,
-   "sha256": "74e89549a63b0aada6113ab6f802632663b7344aec810e3188ac8d1b58a7680d"
+   "bytes": 23094,
+   "sha256": "4823eba821127c853cc5cf1e8130e6f9d2d3f8934a970bdbb5c2271ccd2174df"
   },
   "brokenp200.sky": {
-   "bytes": 21953,
-   "sha256": "adca9f41c9fad10caa8814cde814911f571550620762354bcf039f2d5667b094"
+   "bytes": 21976,
+   "sha256": "3f7cc936060fc463d6cdcf71a2b5db5625e7d69ff1e328e441d7ffcf7c486b9f"
   },
   "brokenp300.sky": {
-   "bytes": 21757,
-   "sha256": "aa2bca05c5de500d40e35f1c93a7976454c6ed87a12118af0283a487aad9cf74"
+   "bytes": 21766,
+   "sha256": "36484346d8631fd00108691fede49ac5665e0af89fa73d4e0ed9c871a1dc335f"
   },
   "brokenp450.sky": {
-   "bytes": 20447,
-   "sha256": "906098ce141bd917926539db8b7a82d410421dfcb2676b12ed21caefbccdeb55"
+   "bytes": 20454,
+   "sha256": "a3773566c646734b02605a35c10ee56de2dff7384dba414916179af056a80c4f"
   },
   "brokenp620.sky": {
-   "bytes": 18624,
-   "sha256": "fbec787611488f45b1ad5f1eebf06333c8a97c9997912a65ac8c30d91aba703c"
+   "bytes": 18647,
+   "sha256": "397ff51d865ba032fee53931cddddab92ace4ea11b0c5e6d4d62211abc437296"
   },
   "brokenp850.sky": {
-   "bytes": 13032,
-   "sha256": "418a54dd6e60a5f7ddfc96d0e5409ae65cab54c393ae07f2bfbe81d50b5c3218"
+   "bytes": 13035,
+   "sha256": "158cc90edcd19ce0c8f7aaf2e1b70c8c189fb5344360649666dc47680e86ffe2"
   },
   "closed-t.avif": {
    "bytes": 47518,
@@ -1909,36 +1909,36 @@
    "sha256": "8ffb3360b3a2bdc2106846003e171256a81ee4ef7e2c16e8a310f523e48457dd"
   },
   "closedp55.sky": {
-   "bytes": 19377,
-   "sha256": "397e08f15022ffd5258df0f7907ea7071db55c0bbb4e7f07f9e7df524177d9bc"
+   "bytes": 19370,
+   "sha256": "f2b4b3ba3cdb3930980488988ecfe483d46ded5c5ac668f570d0c9fafbe5c4b6"
   },
   "closedp85.sky": {
-   "bytes": 19430,
-   "sha256": "b9839b43f957759e246ecf19774dd48f7715d198bccca8fab65756a4b27a0b51"
+   "bytes": 19427,
+   "sha256": "eaa1b2da352d1d579385b398f9bd77c004acd098232be217bcbc3ba7454a6884"
   },
   "closedp130.sky": {
-   "bytes": 19586,
-   "sha256": "273536aab6a6a9bf7ac35a6b9c9ea4071ac9537851730ac4ba79279cf3857887"
+   "bytes": 19581,
+   "sha256": "538b9ee30c99ea84fdd6e4e2b6b007526335c3cb99f4056886ffbd8fc7aea891"
   },
   "closedp200.sky": {
-   "bytes": 19370,
-   "sha256": "25c0b18a06fcacca6274d217a54f49063ab99e1cf96bd4d64693b5964138f017"
+   "bytes": 19391,
+   "sha256": "e11ba5dac5d451a921dc04fe12697bf4fb76eb74540a9073ebd3ea859b1e9c1b"
   },
   "closedp300.sky": {
-   "bytes": 18888,
-   "sha256": "64b5915f3588cb1c93cfdc8efb05fa5245a8b9cfaaed213367d6a234f610e1f2"
+   "bytes": 18921,
+   "sha256": "75234b432fb02d65435abc28f0fb162a2387a73625fb0305a5191649950ed92b"
   },
   "closedp450.sky": {
-   "bytes": 17609,
-   "sha256": "576f37c9ecc1dc61be10e5e9829843343435431bd55672b1ea585988234c1abf"
+   "bytes": 17666,
+   "sha256": "2df7bf917a271469728db05b6afeca0d7bb084acdc14abcdb0c26c901bdf8fef"
   },
   "closedp620.sky": {
-   "bytes": 15919,
-   "sha256": "8fe811f0da76575857eeacd2b7e0930e0309460888406fee337d8995fd80eae6"
+   "bytes": 15985,
+   "sha256": "a71015be2c1ed5f269b3d18a623b8bf06776a39e3b051e5318c3b00c0c36d729"
   },
   "closedp850.sky": {
-   "bytes": 10600,
-   "sha256": "55b0ca5dbbd35e6a274493b3bad171511c2a493d3e9c49d78cff83b8314ce1ad"
+   "bytes": 10618,
+   "sha256": "d16b309fe4a5aef0c545e9fbfde149793fc3ec921d2bf4cffaeb319381bab86e"
   },
   "burning-t.avif": {
    "bytes": 325608,
@@ -1999,36 +1999,36 @@
    "sha256": "16ebc58f9ef2534b5304fbbdec57e2056a271c156f276db0466fd69cca966600"
   },
   "burningm14.sky": {
-   "bytes": 21713,
-   "sha256": "87b319024d9ec1173f768e21de38e2fb0e1f18f6eaee3d6a2577e378e8f2512b"
+   "bytes": 21718,
+   "sha256": "0e47f0ace250990a84c5f3acbc7dcbacb342e3ed1f0d9ba1c9d9993781457f4c"
   },
   "burningm10.sky": {
-   "bytes": 21132,
-   "sha256": "a939c571cb59efc83171118680de231222b60ca9ed23336dde062b036a627d99"
+   "bytes": 21187,
+   "sha256": "6d903754799419ca39a8ac46134416540b3b69af4961c9ff96db10723214fe36"
   },
   "burningm05.sky": {
-   "bytes": 21150,
-   "sha256": "29ef8ddbfd1857df2f1fa7f18a570496da07d5cf2933efb145ae4c939fe4b5b9"
+   "bytes": 21205,
+   "sha256": "03e6058685fa7fa58d0c91944abd84232e39058ab55e85ee3b240e804cfbef35"
   },
   "burningp00.sky": {
-   "bytes": 21324,
-   "sha256": "604c4ad823af4052eee81c9fbd522431d46e51a59985d4a65b5c94d357bb78d1"
+   "bytes": 21366,
+   "sha256": "3378cac7b8e8354949ab677e0bd8ee4f804e091e127ee910d1b26864a9e4ebc1"
   },
   "burningp06.sky": {
-   "bytes": 22400,
-   "sha256": "fb0a5cfbcd484cb8c392246146a88c8f0743f58f738a9edff439ef08dfb35ca0"
+   "bytes": 22434,
+   "sha256": "fcd86b6a6d6f3dcc70fbed54777d451d2024deb293050d77e70abd978e328548"
   },
   "burningp13.sky": {
-   "bytes": 22725,
-   "sha256": "4162c879c92b71cfd97e830a4e1c4f8aeeb0dca0adc732e67b76bba8c771598c"
+   "bytes": 22754,
+   "sha256": "e699716dc00f71d9f5cf218f5cb3d2c18ebf7ac827cbbcad20165c28e68c804b"
   },
   "burningp22.sky": {
-   "bytes": 22942,
-   "sha256": "b7cd99c35e1180255cb63fc5b72fd9ba77a479a6e12286f7b81f97b6f17e90ac"
+   "bytes": 22956,
+   "sha256": "c554f6f9cd43aa3c213b39877c65d679cc0cc64d028864c901a8bceb2737f663"
   },
   "burningp34.sky": {
-   "bytes": 23006,
-   "sha256": "1cbea2305c5b82e3f8ab65338bfd8480ba7ff49a77195a1e639b8d801dfaee10"
+   "bytes": 23022,
+   "sha256": "26a07b91341d2181b50ae00ab9708a7c914f46af02bd58277ac0969256492f12"
   },
   "layers-t.avif": {
    "bytes": 301877,
@@ -2077,32 +2077,32 @@
    "sha256": "2a08f6ec0ce06d89e02f62c61f08b73da913b3580ebc9ed3c5f860da46f40df0"
   },
   "layersm13.sky": {
-   "bytes": 21608,
-   "sha256": "d65347172ae67406540ca9c97e859b7806413f291e733fbef05aa0dc820e5180"
+   "bytes": 21646,
+   "sha256": "7dd0b7d552e25f166df67002cd7292133680f6a77a780507be47723d30f6a36e"
   },
   "layersm06.sky": {
-   "bytes": 21465,
-   "sha256": "3ec2e9b90193aca27d2f42f53baac7594e1957efcd319a287be65c5cae0840ed"
+   "bytes": 21482,
+   "sha256": "7558e491a8167930b6e919452ba48ff3015892bed8aa5a9d20ebbbef3ad9b50f"
   },
   "layersp00.sky": {
-   "bytes": 21863,
-   "sha256": "aa72e928fc2e8a48738420ec4384517f6fea7d093d8a8699b5f3ef61ee31abfc"
+   "bytes": 21880,
+   "sha256": "f8b688b4038f0078fc4d4b29304e9b4b81ad42d056f845da5f5b01670f2e5c8f"
   },
   "layersp06.sky": {
-   "bytes": 23009,
-   "sha256": "8b91ea5847311d90c7d571e23b1ab61b00eedeb407add1061bab46e0bd1b7959"
+   "bytes": 23038,
+   "sha256": "ab0bd2928febfdfd7db8a8e48197d53c87cc454622ba9da9e30c373545d11e16"
   },
   "layersp13.sky": {
-   "bytes": 23721,
-   "sha256": "eabe53726d0eb721efcd96fe338b604bcbd47ce6e9a40ea423d3ae99846b42e7"
+   "bytes": 23731,
+   "sha256": "2266026c92928a7efd93e455d7da9ada76f41c99da182f6eb407e1fd72fd417f"
   },
   "layersp22.sky": {
-   "bytes": 23737,
-   "sha256": "22ef161a0468aa4a3c37c5c8f69a0eb550c6d3bc27fdf14839b88cd2cbfa6cc6"
+   "bytes": 23763,
+   "sha256": "14027da4042a98b1b1c6a1f6eddc9414488f1338f6fe19cb99acf5d15f87ff36"
   },
   "layersp34.sky": {
-   "bytes": 23778,
-   "sha256": "79edf80a5dd9de29a6df6130e74c3eab825d616b81befde5c1d536a7a6e3d686"
+   "bytes": 23797,
+   "sha256": "26d6fc5e033f2e95c82dc30fb5edc4d94caf8a61ab5ebd46f10db8ff03a38525"
   },
   "streaks-t.avif": {
    "bytes": 306823,
