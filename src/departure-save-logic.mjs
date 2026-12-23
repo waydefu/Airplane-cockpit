@@ -5,7 +5,7 @@
 // A resumed aircraft always stands, and does not move before the user lets it go on, not even when only the tractor or an
 // answer on the radio was awaited. In the take-off, or after it, it stands at the beginning of the runway again. Whoever has
 // left the stand once: no take-off begins by itself after a visit.
-import {STAGES, initialDeparture, stopReason, waitOnRunway} from "./departure-logic.mjs";
+import {STAGES, initialDeparture, stageSeconds, stopReason, waitOnRunway} from "./departure-logic.mjs";
 import {haltAircraft, initialMotion, routeGoal, standingAt} from "./motion-logic.mjs";
 import {TAKEOFF_FLAPS} from "./takeoff-speeds-logic.mjs";
 
@@ -33,7 +33,7 @@ export function restoreDeparture(s, raw, dropped = []) {
   s.motion = initialMotion();
   s.departure = initialDeparture();
   if (index <= 0) return;
-  const {id, goal, seconds = 0} = STAGES[index], [from, to] = legOf(index);
+  const {id, goal} = STAGES[index], [from, to] = legOf(index);
   if (FLOWN.includes(id)) {
     const flown = record(motion.plan).flaps, flaps = id !== "lineUp" && TAKEOFF_FLAPS.includes(flown) ? flown : s.flapLever;
     waitOnRunway(s, flaps);
@@ -41,6 +41,7 @@ export function restoreDeparture(s, raw, dropped = []) {
   }
   if (goal && !Number.isFinite(motion.way)) dropped.push(".motion.way");
   s.motion = standingAt(goal ? within(motion.way, from, to) : to, to);
-  Object.assign(s.departure, {stage: id, held: true, stoppedByUser: true, seconds: within(saved.seconds, 0, seconds), tug: tugAt(id), chocks: index < STAGES.findIndex(stage => stage.goal)});
+  s.departure.stage = id;
+  Object.assign(s.departure, {held: true, stoppedByUser: true, seconds: within(saved.seconds, 0, stageSeconds(s)), tug: tugAt(id), chocks: index < STAGES.findIndex(stage => stage.goal)});
   if (goal) haltAircraft(s, stopReason(s) !== "");
 }

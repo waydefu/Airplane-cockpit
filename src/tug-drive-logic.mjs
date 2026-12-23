@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The tractor with its tow bar as a machine: sizes, how one part follows the other, and the ways that it drives. Pure rules.
-// When it drives them is in tug-logic.mjs. Runway frame of airport-logic.mjs: metres, radians, clockwise seen from above.
+// The tractor with its tow bar as a machine: sizes, how one part follows the other, the ways that it drives and how fast. Pure
+// rules. When it drives them is in tug-logic.mjs. Runway frame of airport-logic.mjs: metres, radians, clockwise seen from above.
 //
 // Sizes: published data of tractors of this class (BISON D 370: 5.07 by 2.26 by 2.03 m, wheelbase 2.16 m) and of tow bars for
 // the A320 (5.49 m). 示意 marks our own choice.
 import {NOSE_OVERHANG, WHEELBASE, pointOf} from "./aircraft-size-logic.mjs";
+import {OUR_STAND} from "./airport-logic.mjs";
 import {follow, ourRoute, poseAt} from "./tow-route-logic.mjs";
 
 /** Metres. The cab is at the front end, which faces the aircraft while pushing. All four wheels steer, front and rear opposite. */
 export const TUG = Object.freeze({
   length: 5.07, width: 2.26, height: 2.03, wheelbase: 2.16,
+  pivot: 2.16 / 2,                       // front axle to the point that rolls straight on: the middle, as all wheels steer
   track: 1.85, wheelRadius: .48,         // 示意, from the usual tyres of this class
   hitch: 2.54 + .33,                     // middle of the tractor to the pin, the same at both ends; .33 示意
   bar: 5.5,                              // axle of the nose wheels to the pin; the fitting sits on the front of the leg, 示意
@@ -28,9 +30,26 @@ export function drawn(heading, du, dv, metres) {
   return sin(wrap(towards - heading - first / 2)) * step;
 }
 
+// ---- drives: each speeds up, keeps its speed and slows down to a stop ----
+/** m/s and m/s². work: 5 km/h, the limit at both airports for towing on an apron, see TOW_SPEEDS; the others 示意. */
+export const TUG_SPEEDS = Object.freeze({work: 5 / 3.6, creep: .2, accelerate: .5});
+/** Metres after `seconds` of a drive that is `metres` long; it never gets faster than `top`. */
+export function driven(seconds, metres, top) {
+  const {accelerate} = TUG_SPEEDS, peak = Math.min(top, Math.sqrt(metres * accelerate)), ramp = peak / accelerate;
+  const total = metres / peak + ramp, t = Math.max(0, Math.min(total, seconds));
+  if (t < ramp) return accelerate * t * t / 2;
+  return t > total - ramp ? metres - accelerate * (total - t) ** 2 / 2 : peak * (t - ramp / 2);
+}
+/** Seconds of such a drive. */
+export const lasts = (metres, top) => {
+  const peak = Math.min(top, Math.sqrt(metres * TUG_SPEEDS.accelerate));
+  return metres / peak + peak / TUG_SPEEDS.accelerate;
+};
+
 // ---- the push-back: the pin leads, the tractor follows it like a trailer ----
 const FINER = 5;                         // rows for each row of the route, whose direction changes a little at each of its rows
-const steerOf = turnPerMetre => Math.atan(turnPerMetre * TUG.wheelbase / 2);
+/** Angle of the front wheels of a tractor with this `size`, see TUG. */
+const steerOf = (turnPerMetre, size) => Math.atan(turnPerMetre * size.pivot);
 
 /** The pin of the bar while it hangs on the nose wheel: the bar turns with the wheel, so they always point the same way. */
 export function pinOf(pose, out) {
@@ -57,7 +76,7 @@ function buildPush(route, after) {
     const metres = hypot(du, dv) * cos(wrap(atan2(dv, du) - heading[i - 1] - turn / 2));
     heading[i] = heading[i - 1] + turn;
     rolled[i] = rolled[i - 1] + metres;
-    steer[i] = steerOf(turn / metres);
+    steer[i] = steerOf(turn / metres, TUG);
     Object.assign(before, pin);
   }
   return {step, rows, heading, rolled, steer: smoothed(steer, FINER), rolledInAll: rolled[rows]};
@@ -65,28 +84,29 @@ function buildPush(route, after) {
 
 // ---- the ways on its own wheels ----
 /**
- * A way as a table. points: corners as in follow(). backwards: the cab looks back. barHeading: a bar hangs on the rear hitch
- * and points this way at the start, from its other end to the pin. after: heading before this way, so that the angle runs on
- * instead of jumping by a full turn. barRolled: metres that the small wheels of the bar have rolled before.
+ * A way as a table, for the pivot of a tractor. size: as TUG, pivot and, with a bar, hitch and barWheels. points: corners as in
+ * follow(). backwards: the cab looks back. barHeading: a bar hangs on the rear hitch and points this way at the start, from its
+ * other end to the pin. after: heading before this way, so that the angle runs on instead of jumping by a full turn. barRolled:
+ * metres that the small wheels of the bar have rolled before.
  */
-export function buildWay(points, {backwards = false, barHeading = null, barRolled = 0, after = 0} = {}) {
+export function buildWay(size, points, {backwards = false, barHeading = null, barRolled = 0, after = 0} = {}) {
   const rows = {u: [], v: [], heading: [], steer: [], bar: [], barRolled: []}, sign = backwards ? -1 : 1;
   const behind = backwards ? Math.PI : 0, first = atan2(points[1][1] - points[0][1], points[1][0] - points[0][0]) + behind;
   const turns = Math.round((after - first) / (2 * Math.PI)) * 2 * Math.PI;
   let step = 0, bar = barHeading, metresOfBar = barRolled, pu = 0, pv = 0;
   follow(points, (u, v, direction, curve, metres) => {
-    const heading = direction + behind + turns, qu = u - cos(heading) * TUG.hitch, qv = v - sin(heading) * TUG.hitch;
+    const heading = direction + behind + turns, qu = u - cos(heading) * size.hitch, qv = v - sin(heading) * size.hitch;
     if (metres) {
       step = metres;
       if (bar !== null) {
-        const turn = drawn(bar, qu - pu, qv - pv, TUG.barWheels);
+        const turn = drawn(bar, qu - pu, qv - pv, size.barWheels);
         metresOfBar += hypot(qu - pu, qv - pv) * cos(wrap(atan2(qv - pv, qu - pu) - bar - turn / 2));
         bar += turn;
       }
     }
     pu = qu;
     pv = qv;
-    rows.u.push(u); rows.v.push(v); rows.heading.push(heading); rows.steer.push(steerOf(sign * curve));
+    rows.u.push(u); rows.v.push(v); rows.heading.push(heading); rows.steer.push(steerOf(sign * curve, size));
     rows.bar.push(bar ?? 0); rows.barRolled.push(metresOfBar);
   });
   const way = {step, rows: rows.u.length - 1, metres: step * (rows.u.length - 1), sign, towing: bar !== null};
@@ -111,8 +131,6 @@ export const BAR_ROOM = 1.2;
 export const TRIAL_ROOM = 8;
 /** Metres before the pin where it stops once more; the rest is a creep. */
 export const CREEP = .5;
-/** Service road along the aprons as the scenery has it: v of its northern and its southern edge. 示意 */
-export const SERVICE_ROAD = Object.freeze([211.5, 222.5]);
 
 // It stands across the head of the stand and is in line with the aircraft before its first stop.
 const ARRIVAL = [[33, -7.5], [33, 0, 4, EASE], [COUPLED, 0]];
@@ -125,13 +143,13 @@ const TO_BAR = [[TURN_AT + BESIDE, 0], [COUPLED + BAR_ROOM, 0]];
 const WAIT = [39.9, 25], TOW_RADIUS = 5.5;
 const TO_WAIT = [[COUPLED + BAR_ROOM, 0], [31, 0, TOW_RADIUS, EASE], [31, WAIT[1], TOW_RADIUS, EASE], WAIT];
 /**
- * Across the service road at a right angle to the end of stand 88, which is empty now. There is no room for a quarter turn
- * before the road, so it swings out to the other side first, where the aircraft was. Runway frame.
+ * Across the service road at a right angle to the end of the stand, which is empty now. There is no room for a quarter turn
+ * before the road, so it swings out to the other side first, where the aircraft was. park: tugPark of the stand, runway frame.
  */
-const PARKED = {u: 1398, v: 236}, SWING = 13.3;
-function toPark(u, v, heading) {
-  const first = v + (PARKED.u + SWING - u) * Math.tan(heading); // straight on as far as here
-  return [[u, v], [PARKED.u + SWING, first, 5, EASE], [PARKED.u, first - SWING, 5, EASE], [PARKED.u, PARKED.v]];
+const SWING = 13.3;
+function toPark(u, v, heading, park) {
+  const first = v + (park.u + SWING - u) * Math.tan(heading); // straight on as far as here
+  return [[u, v], [park.u + SWING, first, 5, EASE], [park.u, first - SWING, 5, EASE], [park.u, park.v]];
 }
 
 /** Metres along a way where the front of the tractor is TRIAL_ROOM from the nose of the aircraft at `pose`. */
@@ -144,21 +162,22 @@ function trialStop(way, pose) {
   throw Error("the tractor never comes near the aircraft");
 }
 
-let built = null;                        // always the same, so it is no part of the state
 /**
- * Every way of the tractor beside our aircraft, built once: push (its table follows the metres of the aircraft), and arrival,
- * turnBack, turnOn, toBar, toWait and toPark (metres of its own middle). stand, pushed: where the aircraft is then.
+ * Every way of the tractor beside the aircraft that leaves `from`, a row of STANDS: push (its table follows the metres of the
+ * aircraft), and arrival, turnBack, turnOn, toBar, toWait and toPark (metres of its own middle). stand, pushed: where the
+ * aircraft is then; road: serviceRoad of the stand. ourRoute() begins at OUR_STAND, so every other stand is refused.
  */
-export function tugWays() {
-  if (built) return built;
-  const {route} = ourRoute(), stand = poseAt(route, 0, {}), pushed = poseAt(route, route.pushEnd, {});
+export function tugWays(from) {
+  if (from.id !== OUR_STAND.id) throw Error("there is no route yet for the push-back from stand " + from.id);
+  const {route} = ourRoute(), {serviceRoad: road, tugPark} = from;
+  const stand = poseAt(route, 0, {}), pushed = poseAt(route, route.pushEnd, {});
   const placed = (points, pose) => points.map(([ahead, left, ...corner]) => [...pointOf(pose, ahead, -left), ...corner]);
-  const ways = {route, stand, pushed, arrival: buildWay(placed(ARRIVAL, stand), {after: stand.heading + Math.PI})};
+  const ways = {route, road, stand, pushed, arrival: buildWay(TUG, placed(ARRIVAL, stand), {after: stand.heading + Math.PI})};
   ways.trialAt = trialStop(ways.arrival, stand);
   ways.push = buildPush(route, lastOf(ways.arrival, "heading"));
   let after = ways.push.heading[ways.push.rows];
   const add = (name, points, more) => {
-    ways[name] = buildWay(points, {after, ...more});
+    ways[name] = buildWay(TUG, points, {after, ...more});
     after = lastOf(ways[name], "heading");
   };
   add("turnBack", placed(TURN_BACK, pushed), {backwards: true});
@@ -166,7 +185,6 @@ export function tugWays() {
   add("toBar", placed(TO_BAR, pushed), {backwards: true});
   add("toWait", placed(TO_WAIT, pushed), {barHeading: pushed.heading, barRolled: BAR_ROOM});
   const {toWait} = ways;
-  add("toPark", toPark(lastOf(toWait, "u"), lastOf(toWait, "v"), after), {barHeading: lastOf(toWait, "bar"), barRolled: lastOf(toWait, "barRolled")});
-  built = Object.freeze(ways);
-  return built;
+  add("toPark", toPark(lastOf(toWait, "u"), lastOf(toWait, "v"), after, tugPark), {barHeading: lastOf(toWait, "bar"), barRolled: lastOf(toWait, "barRolled")});
+  return Object.freeze(ways);
 }
