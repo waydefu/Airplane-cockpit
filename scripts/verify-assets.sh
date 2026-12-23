@@ -28,6 +28,9 @@ check ../rcss/apron.ktx2 c93336613da2cc1d8587e69256e4ef9353f80fa2
 # The ground around Songshan, from public data by scripts/build-land.mjs; index.json holds the checksum of every other file.
 check ../../scenery/taiwan/index.json 9a5fb5d6cdc9d400e7c2f8c55a610eeae87b8ce1
 check ../../scenery/taiwan/NOTICE.txt 58423e6b26cf76745db8e1692deb8abae040cc50
+# The sky, our own work by scripts/sky/build.sh; sky.json holds the checksum of every other file.
+check ../sky/sky.json fe4eef3af2f282751592af6906ab2e3347c7be6d
+check ../sky/NOTICE.txt 964625081b0dc5b0a4d8a92905f769ef8f5f9300
 # The derived model must name the audited source it was made from and describe the model next to it.
 node --input-type=module -e '
 import fs from "node:fs";
@@ -40,6 +43,9 @@ if(meta.sha256!==sha("cockpit.opt.glb")||meta.bytes!==fs.statSync(dir+"cockpit.o
 for(const f of ["cockpit.surface.json","surface-detail.json"])if(JSON.parse(fs.readFileSync(dir+f,"utf8")).modelHash!==meta.sha256)fail(f+" was made for another model, run its script again");
 const land="public/scenery/taiwan/",list=JSON.parse(fs.readFileSync(land+"index.json","utf8")).packs;
 for(const p of list)if(createHash("sha256").update(fs.readFileSync(land+p.file)).digest("hex")!==p.sha256)fail("scenery file "+p.file);
+const sky="public/assets/sky/",made=JSON.parse(fs.readFileSync(sky+"sky.json","utf8")).files;
+for(const [name,f] of Object.entries(made))if(createHash("sha256").update(fs.readFileSync(sky+name)).digest("hex")!==f.sha256)fail("sky file "+name);
+for(const name of fs.readdirSync(sky))if(!made[name]&&name!=="sky.json"&&name!=="NOTICE.txt")fail("sky file "+name+" is not in sky.json");
 // A control may be registered before the model is rebuilt with it as a moving part, but the mark must not go stale.
 for(const {id,awaitsModel=false} of CONTROLS)if(awaitsModel===!!(meta.axes[id]&&meta.parts.some(p=>p.control===id)))fail(awaitsModel?"control "+id+" is in the model, remove awaitsModel":"control "+id+" is missing, run scripts/optimize-assets.mjs again");
 '

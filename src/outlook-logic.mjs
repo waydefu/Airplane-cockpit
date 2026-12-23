@@ -18,6 +18,7 @@ const EDGE=.005; // the same for something small outside: at the very edge a lat
 /**
  * One reusable object that answers for the camera last given to look(). open: the outside can be in the picture.
  * reaches(box): it is not too low for all windows. sees(x, y, z, radius, half): something of that size there can be. eye: where it is seen from. pixels: how many of the picture a radian takes.
+ * up: the sine of the highest elevation in view.
  */
 export function createOutlook(){
   const planes=new Float64Array(20),last=new Float64Array(16).fill(NaN),shown=[],eye=[0,0,0];
@@ -70,14 +71,20 @@ export function createOutlook(){
     for(let i=0;i<pane.length;i+=4)if(pane[i]*dx+pane[i+1]*dy+pane[i+2]*dz<-size(pane[i],pane[i+1],pane[i+2],radius,half)-pane[i+3]*far)return false;
     return true;
   }
+  /** Of the directions on the inner side of all planes `from` (four numbers each) none is higher than this sine. */
+  function highest(from,count){
+    let up=1;for(let i=0;i<count;i+=4)if(from[i+1]<0)up=Math.min(up,Math.sqrt(1-from[i+1]**2)+(from===planes?0:from[i+3]));
+    return up;
+  }
   const outlook={
-    open:true,pixels:1,eye,
+    open:true,pixels:1,up:1,eye,
     /** position: {x, y, z} of the eye. inside: seen from the flight deck, else nothing is in the way. */
     look(m,position,pixels,inside){
       if(inside===behindGlass&&pixels===outlook.pixels&&last.every((v,i)=>v===m[i]))return outlook.open; // nothing moved
       last.set(m);shown.length=0;setPlanes(m);eye[0]=position.x;eye[1]=position.y;eye[2]=position.z;
       behindGlass=inside;outlook.pixels=pixels;lowest=inside?Math.PI/2:-Math.PI/2;outlook.open=!inside;
       if(inside)for(const pane of WINDOWS){const corners=inPicture(pane);if(corners.length){outlook.open=true;shown.push(edges(corners));lookLow(corners);}}
+      outlook.up=highest(planes,16);if(inside)outlook.up=Math.min(outlook.up,Math.max(0,...shown.map(pane=>highest(pane,pane.length))));
       return outlook.open;
     },
     /** Does something within this box {min, max} reach high enough? Looking up at the overhead panel, a parked aircraft does not. */
