@@ -85,7 +85,7 @@ test("flaps, gear and calls come in their order",()=>{
   assert.ok(flights.every(f=>f.flight.s.flapLever<=1));
 });
 test("giving up just below V1 ends on the runway, dry with full weight and wet with the earlier V1",()=>{
-  for(const [mass,conditions,at] of [[64000,{},1992],[72000,{},2426],[79000,{},2437],[64000,{wet:true},1835],[72000,{wet:true},2221],[79000,{wet:true},2582]]){
+  for(const [mass,conditions,at] of [[64000,{},1993],[72000,{},2427],[79000,{},2440],[64000,{wet:true},1847],[72000,{wet:true},2231],[79000,{wet:true},2586]]){
     const flight=rolling(mass,1,conditions),{s}=flight,start=s.motion.u;let asked=false,was=0;
     until(flight,over,240,()=>{
       // The panels come out once, all the way, and stay.

@@ -8,6 +8,7 @@
 // so slow that this is exact enough.
 import {HOLDING_POSITION, OUR_STAND, POINTS} from "./airport-logic.mjs";
 import {NOSE_OVERHANG, WHEELBASE, noseWheelOf, parkedAt} from "./aircraft-size-logic.mjs";
+import {IDLE_THRUST} from "./engine-power-logic.mjs";
 
 const RAD = Math.PI / 180;
 export const ROW_METRES = .5;
@@ -160,7 +161,12 @@ export function poseAt(route, s, out) {
 
 // Speeds in m/s, accelerations in m/s². 示意: FAA AC 00-65 says that towing should not be faster than the team members can
 // walk; for taxiing no published figure was read. 8 m/s are about 16 kt, 4 m/s about 8 kt.
-export const TOW_SPEEDS = Object.freeze({push: 1.2, accelerate: .25, brake: .3});
+// In the turn of the push-back the outer wing tip and the tow bar move faster than the main wheels: at .9 m/s the person beside
+// that wing tip walks 1.54 m/s and the bar stays below 5 km/h, the limit of Songshan for towing on an apron (apron safety
+// rules, 4.5.5) and of Changi for a push-back (ground operations safety manual, 10.2.1 l).
+export const TOW_SPEEDS = Object.freeze({push: 1.2, turn: .9, accelerate: .25, brake: .3});
+/** rad of the nose wheel, about 4 degrees: from here on the aircraft is turning, 示意. */
+export const TURNING = .07;
 /** sideways: the most that people feel in a turn. */
 export const TAXI_SPEEDS = Object.freeze({straight: 8, turn: 4, accelerate: .3, brake: .4, sideways: .4});
 const TURN_CURVE = 1 / 250;              // per metre: wider bends are taken like a straight, 示意
@@ -172,7 +178,7 @@ export function speedLimits(route) {
   const {straight, turn, sideways} = TAXI_SPEEDS, limit = new Float64Array(route.count);
   for (let i = 0; i < route.count; i++) {
     const curve = curveAt(route, i);
-    limit[i] = route.s[i] <= route.pushEnd ? TOW_SPEEDS.push
+    limit[i] = route.s[i] <= route.pushEnd ? Math.abs(route.noseWheel[i]) > TURNING ? TOW_SPEEDS.turn : TOW_SPEEDS.push
       : Math.min(curve > TURN_CURVE ? turn : straight, Math.sqrt(sideways / Math.max(curve, 1e-6)));
   }
   for (let i = route.count - 2; i >= 0; i--)
@@ -218,10 +224,10 @@ export function reachIn(route, limits, s, speed, goal, seconds) {
   return Math.min(goal, s);
 }
 
-// Pull at the tow bar. Airbus, Aircraft Characteristics 5-8-0: resistance 4 percent of the weight to get going, 750 daN of
-// thrust from an idling engine of the A320neo, and a shear pin that breaks at 9425 daN.
+// Pull at the tow bar. Airbus, Aircraft Characteristics 5-8-0: resistance 4 percent of the weight to get going, and a shear
+// pin that breaks at 9425 daN. The idling engines push with IDLE_THRUST of engine-power-logic.mjs, from the same page.
 export const SHEAR_PIN = 94250;          // N
-const RESISTANCE = .04, IDLE_ENGINE = 7500, GRAVITY = 9.80665;
+const RESISTANCE = .04, GRAVITY = 9.80665;
 /** Greatest force at the tow bar in N, while speeding up in the direction of the push or pull. Idling engines help or work against it. */
 export const drawbarPull = (mass, enginesRunning, backwards) =>
-  mass * (GRAVITY * RESISTANCE + TOW_SPEEDS.accelerate) + (backwards ? 1 : -1) * enginesRunning * IDLE_ENGINE;
+  mass * (GRAVITY * RESISTANCE + TOW_SPEEDS.accelerate) + (backwards ? 1 : -1) * enginesRunning * IDLE_THRUST;
