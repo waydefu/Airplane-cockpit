@@ -101,7 +101,7 @@ const parts={
           if(!first.back)report(where+": the way back is missing");
           await tapAt(page,touch,p);const second=await after();
           // From a view that is not made for it, a neighbour may hide it.
-          if(!second.said.startsWith(listed.includes(id)?label+"：":"")||!second.said.includes("：")||!second.back)report(where+": the second tap did not act: "+second.said);
+          if(!second.said.startsWith(listed.includes(id)?label:"")||!/：| → /.test(second.said)||!second.back)report(where+": the second tap did not act: "+second.said);
         }
       }
     }

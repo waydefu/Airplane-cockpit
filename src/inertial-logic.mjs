@@ -16,7 +16,7 @@ export const irNavigates = (s, index) => irMode(s, index) === "NAV";
 
 export function selectInertial(s, index, position) {
   s.ir[index] = position;
-  return "ADIRS " + (index + 1) + " → " + IR_POSITIONS[position] + (position && !hasAc(s) ? "（無 AC 電源，尚未運作）" : NOTES[position]);
+  return "IR " + (index + 1) + " → " + IR_POSITIONS[position] + (position && !hasAc(s) ? "（無 AC 電源，尚未運作）" : NOTES[position]);
 }
 
 /** Text for the status row. A unit in ATT is never counted as navigating. */

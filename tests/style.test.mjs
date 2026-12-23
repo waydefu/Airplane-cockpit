@@ -28,6 +28,18 @@ test("every picture of the documents is used, and every picture that is used exi
   const used=new Set(["README.md",...filesIn("docs/",/\.md$/)].flatMap(f=>[...read(f).matchAll(/images\/([\w-]+\.jpg)/g)].map(m=>m[1])));
   assert.deepEqual([...used].sort(),fs.readdirSync(new URL("docs/images/",root)).sort());
 });
+test("nothing that sticks or floats over the 3D picture is painted in one opaque colour",()=>{
+  // Chromium would leave out a part of the picture, and the wrong one: a black band where nothing covers it.
+  const css=read("styles.css").replace(/\/\*[^]*?\*\//g,"").replace(/@media[^{]*\{|@keyframes[^{]*\{/g,""),found=[];
+  for(const [,selector,body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)){
+    const [,colour]=/(?:^|;)background(?:-color)?:(#[0-9a-f]{3,6}|var\(--[\w-]+\))(?:;|$)/.exec(body)||[];
+    if(!colour||!/position:(absolute|sticky|fixed)/.test(body)||/::?(before|after)/.test(selector)||/^\.(gate|noscript)\b/.test(selector.trim()))continue; // the pages before the cockpit cover all of it
+    if(!/^var\(--(sheet|dock)-bg\)$/.test(colour))found.push(selector.trim()+" "+colour);
+  }
+  assert.deepEqual(found,[]);
+  for(const [,,alpha] of css.matchAll(/--(sheet|dock)-bg:rgb\([\d ]+\/([\d.]+)\)/g))assert.ok(Number(alpha)<1);
+  assert.equal([...css.matchAll(/--(sheet|dock)-bg:rgb\(/g)].length,4,"by day and after dark");
+});
 test("text can be read in bright sunlight: at least 4.5 to 1, by day and after dark",()=>{
   const css=read("styles.css"),block=start=>Object.fromEntries([...css.slice(css.indexOf(start)).split("}")[0].matchAll(/(--[\w-]+):(#[0-9a-f]{6})/g)].map(m=>[m[1],m[2]]));
   const day=block(":root{"),night={...day,...block(".deck[data-light=night]{")};

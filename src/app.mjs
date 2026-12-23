@@ -5,7 +5,7 @@ import {controlById,ENCODER_BY_TARGET} from "./controls.mjs";
 import {buildControlPanel,refreshControlPanel} from "./control-panel.mjs";
 import {bindRange,bindSlides,showRange} from "./panel-slide.mjs";
 import {createCoach} from "./coach.mjs";
-import {isHere,tabOf} from "./coach-logic.mjs";
+import {answerOf,isHere,tabOf} from "./coach-logic.mjs";
 import {createGuideMark} from "./guide-mark.mjs";
 import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
 import {createGripPanel} from "./grip-panel.mjs";
@@ -40,7 +40,9 @@ let place="inside",seat="captain",outsideView="outFrontLeft"; // where the camer
 let wish=null,asked=0;
 let part=null,guideDone=false,endSeen=false; // the outside part on show; the guide has been completed, and its last words were put away
 let pressed=null,listFrom=null; // the control or service touched last, for the tick of the guide; where the list of steps was opened from
-let selected=null,opened=null; // the control selected in the 3D cockpit; the page of the panel that is open
+// The control selected in the 3D cockpit; the page of the panel that is open; and whether the guide opened the one of the
+// ground crew for somebody who works in the 3D cockpit.
+let selected=null,opened=null,lent=false;
 const {entries:panelButtons,slides}=buildControlPanel(qs("systemTabs"),qs("systemPanels"));
 qs("systemTabs").append(qs("guideTab"));qs("systemPanels").append(qs("panelHint")); // after the systems
 const groundButtons=buildGroundPanel(qs("serviceList"),qs("doorList"));
@@ -59,7 +61,7 @@ const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggle
 /** A panel has been opened or closed, shows another page, or has another height; the phone may have been turned. */
 function sheetChanged(name){
   if(name&&name!==opened)viewer?.select(null);
-  opened=name;if(!isListOpen())listFrom=null;
+  opened=name;if(!isListOpen())listFrom=null;if(name!=="ground")lent=false;
   refresh();frame();loading.render();
 }
 /** Centres the 3D view in what the interface leaves free, and keeps the control that the guide points to in it. */
@@ -109,7 +111,7 @@ function change(run,byItself=false){
   sounds.audio?.sync(state,before);refresh();
   return message;
 }
-function move(name,dir,run,tell=message=>toast((controlById(name)?.label||name)+"："+message)){
+function move(name,dir,run,tell=message=>toast(answerOf(controlById(name)?.label||name,message))){
   pressed=name;sounds.audio?.press?.(name);viewer?.press?.(name,dir);
   tell(change(run));
 }
@@ -154,8 +156,9 @@ function makeRoom(){qs("simulator").classList.toggle("is-reading",place==="insid
 /** Shows where the present step is done, from wherever the user is: in the open panel and in the 3D view. */
 function goToStep(){
   const step=settings.coach&&nextStep(state);if(!step||step.waiting)return;
-  if(step.service){sheet.open("ground");sheet.selectPart("services");}
+  if(step.service){const inPicture=sheet.current===null&&!!viewer;sheet.open("ground");sheet.selectPart("services");lent||=inPicture;}
   else{
+    if(lent&&viewer)sheet.close(); // back to the 3D cockpit, where the user was
     if(sheet.current!==null||!viewer||busy){sheet.open("systems");sheet.selectTab(tabOf(step));}
     if(viewer)void showMarked(step);
   }

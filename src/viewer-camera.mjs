@@ -23,7 +23,9 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,
   const look=createLook({pose,size:()=>({width,height}),onChange:moved,isStill:()=>reducedMotion.matches,grab});
   const orbit=new OrbitControls(far,canvas);
   orbit.enabled=false;orbit.dampingFactor=.08;orbit.screenSpacePanning=true;
-  orbit.addEventListener("change",onChange);
+  let walking=false,walked=false; // outside: a finger or the wheel is at work; the user has left the usual place of the view
+  orbit.addEventListener("start",()=>{walking=true;});orbit.addEventListener("end",()=>{walking=false;});
+  orbit.addEventListener("change",()=>{walked||=walking;onChange();});
 
   function project(){
     for(const camera of [near,far]){
@@ -89,16 +91,17 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,
       if(closer){farther=Float64Array.from(wanted);writePose(wanted,closer);onCloser(NOWHERE);}
       moveTo(instant||cut,"view");
     },
-    showOutside(id){
-      if(!transition.active)stop();
-      outsideView=id;usualDistance();choose();
-      const {min,max}=writeOutsidePose(wanted,id,(width-2*wanted[7])/height);
+    /** own: from where the user has walked to, see writeOutsidePose(). */
+    showOutside(id,{own=false}={}){
+      if(!transition.active){stop();if(own){read();wanted.set(pose);}}
+      outsideView=id;usualDistance();choose();walked=own;
+      const {min,max}=writeOutsidePose(wanted,id,(width-2*wanted[7])/height,{own});
       orbit.minDistance=min;orbit.maxDistance=max;moveTo(true);
     },
     /** Size of the picture in CSS pixels. */
     resize(w,h){
       const turned=width<height!==w<h;width=w;height=h;
-      if(turned&&outsideView)this.showOutside(outsideView);else if(turned&&views[insideView]?.across)this.showInside(insideView,{instant:true});else project(); // a turned phone frames the subject again
+      if(turned&&outsideView)this.showOutside(outsideView,{own:walked});else if(turned&&views[insideView]?.across)this.showInside(insideView,{instant:true});else project(); // a turned phone frames the subject again
     },
     /** Part of the canvas covered by the interface, in CSS pixels. The view recentres in what is left. */
     setInsets({right=0,bottom=0}={}){

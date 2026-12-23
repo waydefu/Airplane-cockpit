@@ -26,6 +26,9 @@ export function whereTexts(step, panel) {
 /** What is said once it is done. The crew has only been told; an engine that was switched on is not running yet. */
 export const doneText = step => step.service ? "已通知地勤：" + step.label : "完成：" + step.label + (step.goal && " → " + step.goal);
 
+/** The answer to an action, with the name of the control in front unless it begins with that itself. */
+export const answerOf = (name, message) => message.startsWith(name) ? message : name + "：" + message;
+
 /** Where lines may break: after a comma, a phrase longer than a line anywhere. The spaces around Latin words stay with them. */
 export const phrases = text => text.split(/(?<=[，、。：])/);
 

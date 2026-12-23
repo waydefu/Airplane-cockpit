@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Real fingers on a phone: what they start on decides whether a control moves or the page scrolls; two fingers never
 // enlarge the page; and the guide can be read and followed whatever is open.
-//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,waiting,hand,handSide (default: all)
+//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,low,crew,waiting,hand,handSide (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {browser,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers} from "./browser-kit.mjs";
@@ -177,6 +177,15 @@ const parts={
         const zh=boxes["#subtitleZh"],around=boxes["#subtitle"];if(zh&&zh.y+zh.height>around.y+around.height+1)found.push(where+"the subtitle is cut off");
         assert.match(await text(page,"coachSaid"),/GEN 1/);assert.equal(await visible(page,"#coachSaid"),true,where+"the answer stands in the strip");
       }
+      // At a tablet the readouts stand in a column, but not beside a panel: there a subtitle would lie over them.
+      await page.locator('.dock [data-sheet="views"]').tap();if(!await visible(page,"#sidePanel"))await sheet(page,"views");
+      await page.locator('[data-view="tablet"]').tap();
+      for(const name of ["ground","systems","settings"]){
+        await sheet(page,name);await page.waitForTimeout(60);
+        const [status,...others]=await Promise.all([".status","#subtitle","#coach","#sidePanel"].map(s=>page.locator(s).boundingBox()));
+        others.forEach((other,i)=>{if(overlap(status,other))found.push("tablet and "+name+" at "+size.join("x")+": the readouts and "+["the subtitle","the guide","the panel"][i]);});
+      }
+      await page.locator("#sheetClose").tap();await sheet(page,"views");await page.locator('[data-view="captain"]').tap();
     }
     assert.deepEqual(found,[]);
     await page.close();
@@ -200,7 +209,7 @@ const parts={
     await go(page);assert.match(await text(page,"coachPlace"),/就在這一頁/);
     assert.equal(await page.locator(".is-next").count(),1);assert.equal(await free(page,".is-next"),true);
     await page.locator(controlIn("Gen1Btn")).tap();assert.equal(await text(page,"coachText"),"接通 1 號電池","another button changes nothing");
-    await page.locator(".is-next").tap();assert.equal(await text(page,"coachText"),"完成：BAT 1");await waitWords(page,/^接通 2 號電池$/);
+    await page.locator(".is-next").tap();assert.equal(await text(page,"coachText"),"完成：BAT 1");assert.equal(await text(page,"coachSaid"),"BAT 1 → AUTO");await waitWords(page,/^接通 2 號電池$/);
     assert.equal(await visible(page,"#sidePanel"),true);
     await page.locator(".is-next").tap();await page.locator(controlIn("ExtPwrBtn")).tap();await waitWords(page,/1 號慣性系統/);
     assert.match(await text(page,"coachPlace"),/「慣性」分頁/);assert.equal(await text(page,"coachGoal"),"到 NAV");
@@ -276,7 +285,7 @@ const parts={
     for(const n of [1,2,3]){
       await waitWords(page,new RegExp(n+" 號慣性系統"));await page.waitForTimeout(500);const at=await isFree(name+", IR "+n);
       if(n===1)await page.screenshot({path:"a320-guide-"+name+"-ir.png"});
-      assert.match(await tapAndSet(page,at,1),new RegExp("ADIRS "+n));
+      assert.match(await tapAndSet(page,at,1),new RegExp("IR "+n));
     }
     await waitWords(page,/APU 主開關/);
     // Looking around takes the ring away; the button brings the picture and the ring back, also with the panel open.
@@ -286,6 +295,51 @@ const parts={
     await page.close();
   },
   side:()=>parts.cockpit("side"),
+  // On the lowest phone, with the panel open: no hole in the 3D picture, whichever tab is open, and a ring in sight.
+  async low(){
+    const page=await enter(options(SIZES.barred),{coach:true}),ring=page.locator(".guide-mark");await expectReady(page);
+    /** The height of the largest band of one colour, across the picture above the strip of the guide. */
+    const band=async()=>{
+      const [status,strip]=await Promise.all([".status","#coach"].map(s=>page.locator(s).boundingBox())),top=Math.ceil(status.y+status.height)+2;
+      const shot=(await page.screenshot()).toString("base64"); // the whole page: a cut-out one is drawn in another way, without the fault
+      return page.evaluate(async([shot,top,end])=>{
+        const image=await createImageBitmap(await (await fetch("data:image/png;base64,"+shot)).blob()),{width,height}=image,c=new OffscreenCanvas(width,height).getContext("2d");
+        c.drawImage(image,0,0);const {data}=c.getImageData(0,0,width,height);let rows=0,most=0;
+        for(let y=top;y<end;y++){
+          const row=data.subarray((y*width+20)*4,(y*width+width-30)*4),isPlain=row.every((v,i)=>Math.abs(v-row[i%4])<3);
+          rows=isPlain?rows+1:0;most=Math.max(most,rows);
+        }
+        return most;
+      },[shot,top,Math.floor(strip.y)-2]);
+    };
+    const inSight=async what=>{
+      await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);const at=await ring.boundingBox();
+      for(const other of [".status","#coach",".grip-back","#sidePanel"])if(await visible(page,other))assert.ok(!overlap(at,await page.locator(other).boundingBox()),what+": "+other+" lies over the ring "+JSON.stringify(at));
+    };
+    await sheet(page,"systems");
+    for(const index of [0,1]){await go(page);await page.waitForTimeout(700);await inSight("step "+(index+1));await page.locator(".is-next").tap();await page.waitForTimeout(1300);}
+    await page.locator(controlIn("ExtPwrBtn")).tap();await page.locator('.dock [data-sheet="views"]').tap();await page.locator('[data-view="main"]').tap();
+    await sheet(page,"systems");const holes=[];
+    for(const tab of await page.locator("[data-tab]").all()){
+      await tab.tap();await page.waitForTimeout(400);const rows=await band();if(rows>40)holes.push(await tab.textContent()+": "+rows+" px");
+    }
+    assert.deepEqual(holes,[],"a part of the picture is not drawn");
+    await startAt(page,12);await expectReady(page);await sheet(page,"systems");await go(page);await page.waitForTimeout(700);await inSight("step 13");
+    await page.locator(".is-next").tap();await waitWords(page,/^打開 ENG MASTER/);await page.waitForTimeout(1500);await inSight("step 14, by itself");
+    await page.screenshot({path:"a320-guide-low.png"});await page.close();
+  },
+  // Who works in the 3D cockpit is led to the ground crew and back to the 3D cockpit, not to the panel.
+  async crew(){
+    const page=await enter(options(SIZES.phone),{coach:true});await startAt(page,10);await expectReady(page);
+    await go(page);assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(400);await page.locator(".is-next").tap();
+    await waitWords(page,/^耳機員正在檢查/);await page.waitForTimeout(400);
+    assert.equal(await visible(page,"#coachSaid"),false,"the same is said twice");assert.equal(await visible(page,"#coachWhy"),true);
+    await skip(page,30);await waitWords(page,/^打開防撞燈/);await go(page);await page.locator(".guide-mark").waitFor({state:"visible",timeout:5000});
+    assert.equal(await visible(page,"#sidePanel"),false,"the panel is in the way");
+    // Who has chosen the panel stays there.
+    await sheet(page,"ground");await go(page);assert.equal(await text(page,"sheetTitle"),"系統");assert.equal(await visible(page,"#sidePanel"),true);
+    await page.close();
+  },
   /**
    * The guide and the hand on the same picture: a closer picture has the way back that a finger gets, the ring is where
    * the control is after every move, and nobody takes the picture or the selected control away from a hand that uses it.
@@ -327,9 +381,9 @@ const parts={
     await apart("selected");assert.equal(await ring.isVisible(),false,"a selected control has the ring of the hand");
     const strip=await page.locator("#coach").boundingBox();await page.screenshot({path:"a320-guide-bar-"+name+".png"});
     await page.locator(".grip-keys button:visible").nth(1).tap();await waitWords(page,/2 號慣性系統/);await page.waitForTimeout(2200);
-    assert.equal(await page.locator(".grip-bar strong").textContent(),"ADIRS 1","the guide has taken the control away");await apart("done");
+    assert.equal(await page.locator(".grip-bar strong").textContent(),"IR 1","the guide has taken the control away");await apart("done");
     assert.ok(Math.abs((await page.locator("#coach").boundingBox()).x-strip.x)<1,"the strip has moved");
-    await page.locator(".grip-close").tap();await tap(await at());assert.equal(await page.locator(".grip-bar strong").textContent(),"ADIRS 2","then it goes on");
+    await page.locator(".grip-close").tap();await tap(await at());assert.equal(await page.locator(".grip-bar strong").textContent(),"IR 2","then it goes on");
     // Asked for by the user, the panel opens and the bar goes. "Back" closes the panel, then it leaves the closer picture.
     await sheet(page,"scene");assert.equal(await bar.isVisible(),false);const layers=[page.locator("#sidePanel"),back];assert.equal(await back.isVisible(),true);
     for(const layer of layers){await page.waitForTimeout(400);assert.equal(await layer.isVisible(),true);await page.goBack();await page.waitForTimeout(800);assert.equal(await layer.isVisible(),false);}

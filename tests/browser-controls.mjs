@@ -6,6 +6,7 @@
 //   SMOKE_PARTS=panel|cockpit (default: both)
 import assert from "node:assert/strict";
 import {CONTROLS} from "../src/controls.mjs";
+import {answerOf} from "../src/coach-logic.mjs";
 import {roomOf} from "../src/grip-logic.mjs";
 import {initialState,operate,adjustFcu,selectPosition,turnControl} from "../src/sim.mjs";
 import {clockwise,shapeOf} from "../src/panel-shapes-logic.mjs";
@@ -67,7 +68,7 @@ async function clickInCockpit(page,control,touch,current){
       await page.evaluate(()=>{document.querySelector("#targetInfo").textContent="";});await page.waitForTimeout(CAMERA_MOVE_MS);
       await tap();got=await answer(page);
     }
-    return {got,expected:control.label+"："+operate(state,control.id)};
+    return {got,expected:answerOf(control.label,operate(state,control.id))};
   }
   return {got:"not visible in "+control.views.join(", "),expected:"visible"};
 }
@@ -93,14 +94,14 @@ async function clickInPanel(page,control){
     const last=control.positions.length-1,now=control.position(state),turned=shapeOf(control)==="dimmer";
     const index=turned?now+(now<last?1:-1):now===last?0:last;
     await page.locator(turned?`[data-turn="${control.id}"] >> nth=${index>now?1:0}`:controlIn(control.id,index)).click();
-    const got=await answer(page),expected=control.label+"："+selectPosition(state,control.id,index);
+    const got=await answer(page),expected=answerOf(control.label,selectPosition(state,control.id,index));
     if(got!==expected)return {got,expected};
     const seen=await drawn(page,control),right=shouldDraw(control,state);
     if(seen!==right)return {got:"drawn "+seen,expected:right};
     await clear();
   }
   await page.locator(controlIn(control.id)).click();
-  return {got:await answer(page),expected:control.label+"："+operate(state,control.id)};
+  return {got:await answer(page),expected:answerOf(control.label,operate(state,control.id))};
 }
 // The panel must also be right between the taps: at the size of the layout and, for phones, upright, on its side and small.
 const PANEL_SIZES={desktop:[[1280,800]],phone:[[412,780],[870,380],[360,640]],landscape:[[915,412]]};

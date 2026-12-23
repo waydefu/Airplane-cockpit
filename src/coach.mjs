@@ -22,8 +22,9 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     const shown=done||step||(ending?END:null),ended=shown===END,asks=!!step&&!step.waiting&&!done; // asks: there is something to press
     box.hidden=!shown;
     if(!shown)return;
-    const waits=!!step?.waiting&&!done;
-    for(const [name,on] of Object.entries({"is-done":!!done||ended,"is-here":asks&&isHere(step,panel),"is-waiting":waits,"is-folded":folded&&!ended}))box.classList.toggle(name,on);
+    const waits=!!step?.waiting&&!done; // is-told: the answer to the last action says what the strip says anyway
+    for(const [name,on] of Object.entries({"is-done":!!done||ended,"is-here":asks&&isHere(step,panel),"is-waiting":waits,"is-folded":folded&&!ended,
+      "is-told":qs("coachSaid").textContent===shown.text}))box.classList.toggle(name,on);
     put("coachCount",shown.index+1+"/"+shown.total);
     qs("coachCount").setAttribute("aria-label",`第 ${shown.index+1} 步，共 ${shown.total} 步，`+(folded&&!ended?"展開引導":"查看全部步驟"));
     qs("coachFold").setAttribute("aria-label",ended?"結束引導":"收起引導");

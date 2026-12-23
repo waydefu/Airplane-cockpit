@@ -2,8 +2,8 @@
 // What the strip of the guide says: where to press, when a step is ticked, and what is being waited for.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {END,achieved,doneText,isHere,phrases,tabOf,whereTexts} from "../src/coach-logic.mjs";
-import {CONTROL_GROUPS,controlById} from "../src/controls.mjs";
+import {END,achieved,answerOf,doneText,isHere,phrases,tabOf,whereTexts} from "../src/coach-logic.mjs";
+import {CONTROLS,CONTROL_GROUPS,controlById} from "../src/controls.mjs";
 import {STEPS,nextStep,stepList} from "../src/guide.mjs";
 import {advance,initialState,operate,requestService,selectPosition} from "../src/sim.mjs";
 import {follow,run} from "./aircraft-kit.mjs";
@@ -89,6 +89,19 @@ test("the list has every step, its ticks and the present one",()=>{
   assert.equal(list.length,STEPS.length);assert.deepEqual(list.map(l=>l.now).indexOf(true),1);
   assert.deepEqual(list.slice(0,3).map(l=>l.done),[true,false,false]);assert.ok(list.every(l=>l.text));
   walk(state=>Object.assign(s,state));follow(s,nextStep(s));assert.ok(nextStep(s)||stepList(s).every(l=>l.done));
+});
+test("an answer names its control once, and a knob has the same name in the guide, the panel, its bar and its answer",()=>{
+  assert.equal(answerOf("BAT 1","BAT 1 → AUTO"),"BAT 1 → AUTO");assert.equal(answerOf("APU START","APU START：模擬啟動程序"),"APU START：模擬啟動程序");
+  assert.equal(answerOf("APU BLEED","APU 尚未就緒"),"APU BLEED：APU 尚未就緒");
+  for(const {id,label} of CONTROLS)for(const powered of [false,true]){
+    const s=initialState();if(powered)operate(s,"ExtPwrBtn");
+    const said=answerOf(label,operate(s,id));assert.ok(said.startsWith(label),said);
+    const rest=said.slice(label.length);assert.match(rest,/^(：| → | 尚未)/,said);assert.ok(!rest.startsWith("："+label),said);
+  }
+  for(const id of ["IR1ModeKnb","IR2ModeKnb","IR3ModeKnb"]){
+    const {label,panelLabel}=controlById(id);assert.equal(label,"IR "+id[2]);assert.equal(panelLabel||label,label);
+    assert.ok(selectPosition(initialState(),id,1).startsWith(label+" → NAV"));
+  }
 });
 test("a line breaks between phrases, and nothing is lost by it",()=>{
   assert.deepEqual(phrases("打開 ENG MASTER 2，啟動 2 號引擎，約需 1 分鐘"),["打開 ENG MASTER 2，","啟動 2 號引擎，","約需 1 分鐘"]);

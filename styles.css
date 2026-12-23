@@ -1,7 +1,8 @@
 /* Airplane-cockpit: original site styles — GPL-2.0-only. B612 font: SIL OFL 1.1 (public/fonts/OFL.txt)
    Performance: nothing here may use backdrop-filter, blend modes or full-screen overlays above the canvas.
-   --dock-bg and --sheet-bg must stay slightly translucent: behind fully opaque layers Chromium skips drawing the
-   covered part of the canvas, and gets it upside down, which leaves a black hole in the visible part.
+   --dock-bg and --sheet-bg must stay slightly translucent, and whatever sticks or floats over the canvas takes them
+   instead of a plain colour: behind fully opaque layers Chromium skips drawing the covered part of the canvas, and gets
+   it upside down, which leaves a black hole in the visible part.
 
    The look is built from three materials, all lit from above (docs/ARCHITECTURE.zh-TW.md, 介面的外觀):
    paint  --plate, --plate-hi     the panels of the aircraft; only controls of the aircraft stand on it
@@ -100,7 +101,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .sheet{position:absolute;left:0;right:0;bottom:calc(var(--dock) + var(--safe-b));max-height:var(--sheet-h);overflow-y:auto;overscroll-behavior:contain;background:var(--sheet-bg);box-shadow:inset 0 1px 0 rgb(255 255 255/.16);border-radius:14px 14px 0 0;--end:16px;padding:0 calc(16px + var(--safe-r)) var(--end) calc(16px + var(--safe-l));z-index:2;contain:content;scrollbar-width:thin;scrollbar-color:var(--plate) transparent}
 .sheet.is-opening{animation:rise var(--calm)}
 @keyframes rise{from{transform:translateY(24px);opacity:0}}
-.sheet-head{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:var(--sheet);z-index:1;margin:1px -6px 6px 0;padding-top:6px}
+.sheet-head{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:var(--sheet-bg);z-index:1;margin:1px -6px 6px 0;padding-top:6px}
 .sheet-head h2{font-size:18px;font-weight:700;white-space:nowrap}
 .sheet-head .round{background:none;box-shadow:none;color:var(--soft)}
 /* Two or more exclusive choices in the head of a sheet. */
@@ -121,7 +122,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .sheet[data-open=systems]{--end:10px;padding:0 calc(10px + var(--safe-r)) var(--end) calc(10px + var(--safe-l))}
 .sheet[data-open=systems] .sheet-head{height:0;margin:0;padding:0;z-index:2}.sheet[data-open=systems] .sheet-head h2{display:none}
 .sheet[data-open=systems] .sheet-head .round{position:absolute;top:3px;right:0}
-.tabs-bar{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:1fr 46px;align-items:end;gap:4px;padding:4px 0 7px;background:var(--sheet)}
+.tabs-bar{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:1fr 46px;align-items:end;gap:4px;padding:4px 0 7px;background:var(--sheet-bg)}
 #leafNext{height:44px;color:var(--engraved);font-size:var(--t-text);font-weight:700;white-space:nowrap}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr) 1.36fr 1fr} /* the fifth has a long name */
 .tabs button{min-height:44px;min-width:0;color:var(--soft);font-size:13px;line-height:1.2;word-break:keep-all}
@@ -287,7 +288,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .is-here #coachGo{background:linear-gradient(var(--cap),var(--plate-deep));color:var(--act);box-shadow:var(--raised)}
 /* The answer to the last action stands in the strip, for as long as the note would. Nothing lies over the picture then. */
 #coachSaid{display:none;color:var(--state)!important}
-.toast.is-on+.coach #coachSaid{display:block}.toast.is-on+.coach #coachWhy{display:none}
+.toast.is-on+.coach:not(.is-told) #coachSaid{display:block}.toast.is-on+.coach:not(.is-told) #coachWhy{display:none}
 .toast:has(+.coach:not([hidden],.is-folded)){position:absolute;clip-path:inset(50%)}
 .coach .bar{width:100%;margin-top:7px}
 .coach.is-done #coachText{color:var(--green)}.coach.is-done #coachText:before{content:"✓ ";font-size:18px}
@@ -452,7 +453,10 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
     .subtitle :is(small,i,[lang=en]),.net:has(button[hidden]){display:none}
   }
 }
-/* On the smallest the note about a missing part waits until nobody speaks. */
+/* On the smallest the strip between the readouts and an open panel is hardly higher than the ring of the guide: the way back
+   from a closer picture returns with the picture. */
+@media(max-aspect-ratio:1/1) and (max-height:700px){.deck.sheet-open .grip-back{display:none}}
+/* And the note about a missing part waits until nobody speaks. */
 @media(max-aspect-ratio:1/1) and (max-height:700px){.deck.sheet-open .net:has(+#subtitle:not([hidden])){display:none}}
 @keyframes slide{from{transform:translateX(24px);opacity:0}}
 @media(min-aspect-ratio:1/1) and (max-height:520px){
@@ -495,8 +499,9 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .is-reading:not(.sheet-open) .subtitle{width:100%;min-height:0;padding:4px 4px 4px 12px;font-size:var(--t-text);line-height:1.4}
   .is-reading:not(.sheet-open) .subtitle :is(small,p[lang=en],#subtitleWait){display:inline;margin-right:8px}
   .is-reading:not(.sheet-open) .subtitle p{font-size:inherit}.is-reading:not(.sheet-open) .subtitle p[lang=en]{font-size:var(--t-mark)}
-  .is-reading .topline{align-items:flex-start}.is-reading .status{flex-direction:column}
-  .is-reading .lamp{padding:3px 7px}.is-reading .lamp+.lamp:before{display:none}.is-reading .place{top:calc(168px + var(--safe-t))}
+  .is-reading:not(.sheet-open) .topline{align-items:flex-start}.is-reading:not(.sheet-open) .status{flex-direction:column}
+  .is-reading:not(.sheet-open) .lamp{padding:3px 7px}.is-reading:not(.sheet-open) .lamp+.lamp:before{display:none}
+  .is-reading:not(.sheet-open) .place{top:calc(168px + var(--safe-t))}
   .is-reading:not(.sheet-open) .net{margin-top:calc(220px - 60px)}
 }
 @media(prefers-reduced-motion:reduce){*,:before,:after{animation:none!important;transition:none!important}}
