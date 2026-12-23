@@ -61,6 +61,10 @@ const parts={
     assert.equal(taken,STEPS.length+5); // one step asks for all six fuel pumps
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
     assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING/.test(t)),true);
+    // The units went on aligning meanwhile. Nobody had to wait for them, and they are not called ready before they are.
+    const left=await text(page,"irsReadout"),[,minutes,seconds]=left.match(/^校準 (\d):(\d\d)$/)||[];assert.ok(minutes,"the guide was done before the alignment: "+left);
+    await skip(page,Math.max(0,Number(minutes)*60+Number(seconds)-20));assert.match(await text(page,"irsReadout"),/^校準 0:\d\d$/);
+    await skip(page,20);assert.equal(await text(page,"irsReadout"),"3/3 NAV");
     await until(page,async()=>await stateOf(page,"FlapsLever")==="1","flaps in position",60);
     // Doors stay shut while engines run.
     await part(page,"ground","doors");await page.locator('[data-door="cargoFwd"]').click();assert.match(await told(page),/引擎運轉中/);

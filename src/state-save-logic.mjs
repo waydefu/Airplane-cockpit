@@ -22,7 +22,7 @@ import {FLAP_DEGREES, FLAP_POSITIONS, SLAT_DEGREES, SPOILERS} from "./flight-con
 import {PUMP_TANK, TANK_CAPACITY_KG} from "./fuel-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
 import {NORMAL_PSI} from "./hydraulic-logic.mjs";
-import {IR_POSITIONS} from "./inertial-logic.mjs";
+import {IR_POSITIONS, restoreInertial} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {ISIS_INIT_SECONDS} from "./standby-logic.mjs";
 import {dryCranking, runningProcedures} from "./procedures-logic.mjs";
@@ -136,7 +136,9 @@ function takeGround(s, raw, dropped) {
   else dropped.push(".ground.startClearance");
   s.externalConnected = s.ground.services.power?.phase === "active"; // the cable lies as long as its crew says so
 }
-const GROUPED = [...Object.keys(APU), "engines", "engineMasters", "manualStarts", "ground", "externalConnected"];
+/** Its own module reads it. */
+const BY_THEIR_MODULE = ["inertial"];
+const GROUPED = [...BY_THEIR_MODULE, ...Object.keys(APU), "engines", "engineMasters", "manualStarts", "ground", "externalConnected"];
 /** Every part of the state that this module knows about; the test compares this with initialState(). */
 export const KNOWN_PARTS = Object.freeze([...Object.keys(RULES), ...GROUPED, ...NOT_KEPT]);
 
@@ -155,6 +157,7 @@ export function restoreState(raw) {
   takeApu(s, raw, dropped);
   for (const i of [0, 1]) takeEngine(s, raw, i, dropped);
   takeGround(s, raw, dropped);
+  restoreInertial(s, raw.inertial, dropped); // needs the selectors
   settle(s); // what one dropped part means for the others, for example an APU without any power
   s.last = initialState().last;
   return {state: s, dropped};
@@ -205,7 +208,7 @@ export function whatText(s, step) {
   const words = [SOURCE_TEXT[source] || (hasDc(s) ? "只有電池供電" : "沒有供電")];
   if (idle) words.push(idle + " 具引擎慢車");
   for (const i of [0, 1]) if (dryCranking(s, i)) words.push(i + 1 + " 號引擎由起動機帶動、不點火");
-  const running = runningProcedures(s);
+  const running = runningProcedures(s).map(({text}) => text);
   words.push(...running.slice(0, 2));
   if (running.length > 2) words.push("另有 " + (running.length - 2) + " 項進行中");
   if (step) words.push("引導第 " + (step.index + 1) + "／" + step.total + " 步");

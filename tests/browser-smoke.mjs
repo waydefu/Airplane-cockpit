@@ -65,7 +65,7 @@ async function expectReachable(page){
 /** The longest texts of the status, with the frame rate shown: every button above the cockpit stays whole and apart from the others. */
 async function expectRoomAbove(page,sizes){
   const before=page.viewportSize();
-  await page.evaluate(()=>{for(const [id,text] of Object.entries({power:"AC POWER",apu:"STOPPING 100%",irs:"3/3 NAV",engines:"2/2 慢車"}))document.querySelector("#"+id+"Readout").textContent=text;
+  await page.evaluate(()=>{for(const [id,text] of Object.entries({power:"AC POWER",apu:"STOPPING 100%",irs:"校準 5:31",engines:"2/2 慢車"}))document.querySelector("#"+id+"Readout").textContent=text;
     const fps=document.querySelector("#fpsReadout");fps.hidden=false;fps.textContent="60 FPS";});
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height});await page.waitForTimeout(300);

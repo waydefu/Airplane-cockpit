@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import {initialState,operate,operateDoor,advance,hasAc} from "../src/sim.mjs";
+import {initialState,operate,operateDoor,advance,hasAc,selectPosition} from "../src/sim.mjs";
 import {CONTROLS} from "../src/controls.mjs";
 import {DOOR_IDS} from "../src/doors-logic.mjs";
-import {withBothEngines} from "./aircraft-kit.mjs";
+import {unitsAt,withBothEngines} from "./aircraft-kit.mjs";
 import {SD_PAGES} from "../src/displays-sd-logic.mjs";
-import {KINDS,DISPLAY_SIZE,FO_SPLIT_SIZE,COLORS,displayBytes,syncInputs,displayModel,paintDisplay,canWrite,sdPage,acSource,clockText,apuN} from "../src/displays-logic.mjs";
+import {KINDS,DISPLAY_SIZE,FO_SPLIT_SIZE,COLORS,displayBytes,irFor,syncInputs,displayModel,paintDisplay,canWrite,sdPage,acSource,clockText,apuN} from "../src/displays-logic.mjs";
 const scene={headingDeg:97.4,elevationFt:18,timeText:"14:32",icao:"RCSS"};
 const make=(o={})=>({...initialState(),scene,...o});
 const powered=(o={})=>make({externalPower:true,batteries:[true,true],...o});
-const nav=(o={})=>powered({ir:[1,1,1],fd:[true,true],...o});
+/** With the units as they are `seconds` after their selectors were turned: by then everything is aligned. */
+const nav=({seconds=331,...o}={})=>{const ir=o.ir||[1,1,1];return powered({fd:[true,true],...o,ir,inertial:unitsAt(ir,seconds)});};
 // A canvas context that accepts every call.
 const stub=()=>new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});
 function paint(kind,state,side="capt",hold=false){
@@ -44,9 +45,34 @@ test("missing scene data gives flags instead of invented heading or altitude",()
   }
 });
 test("captain and first officer sides follow their own ADIRS",()=>{
-  const s=powered({ir:[1,0,1]});
+  const s=nav({ir:[1,0,1]});
   assert.equal(displayModel("PFD",s,"capt").flags.ATT,false);
   assert.equal(displayModel("PFD",s,"fo").flags.ATT,true);
+});
+test("while the units align, PFD and ND get their data one after the other",()=>{
+  const flagged={SPD:true,ATT:true,ALT:true,"V/S":true,HDG:true},air={...flagged,SPD:false,ALT:false,"V/S":false},all={...air,ATT:false,HDG:false};
+  const times=[[0,flagged,null],[2.99,flagged,null],[3,air,null],[29.99,air,null],[30,{...air,ATT:false},null],[299.99,{...air,ATT:false},null],[300,all,null],[330.99,all,null],[331,all,0]];
+  for(const [seconds,flags,groundSpeed] of times){
+    const s=nav({seconds,speed:211,altitude:7000,heading:300}),m=displayModel("PFD",s),n=displayModel("ND",s),p=paint("PFD",s),what=seconds+" s";
+    assert.deepEqual(m.flags,flags,what);assert.deepEqual([n.groundSpeed,n.flags.HDG,n.heading],[groundSpeed,flags.HDG,flags.HDG?null:97],what);
+    for(const name of ["SPD","ATT","ALT","HDG"])assert.equal(p.has(name,COLORS.red),flags[name],what+" "+name);
+    assert.equal(p.has("7000"),!flags.ALT,what);assert.equal(p.has("300"),!flags.HDG,what+": no target on a scale that is not there");
+    assert.deepEqual([m.airspeed,m.altitude,m.heading],[flags.SPD?null:30,flags.ALT?null:18,flags.HDG?null:97],what);
+    assert.equal(paint("ND",s).has("慣性系統校準中"),flags.HDG,what+": the ND says why");
+    assert.ok(paint("MCDU",s).has(seconds<331?"ALIGN":"NAV",seconds<331?COLORS.white:COLORS.green),what);
+  }
+});
+test("PFD and ND are painted again exactly when something of the alignment shows, and each side by itself",()=>{
+  const paints=kind=>{const buf=[],at=[];for(let t=0;t<=340;t+=.25)if(syncInputs(buf,kind,nav({seconds:t})))at.push(t);return at;};
+  assert.deepEqual(paints("PFD"),[0,3,30,300]);assert.deepEqual(paints("ND"),[0,300,331]);assert.deepEqual(paints("MCDU"),[0,331]);
+  // The co-pilot's unit was switched on 10 s later: the sides differ exactly while one is ahead of the other.
+  const sides=t=>{const s=nav();s.inertial=[...unitsAt([1],t),...unitsAt([1],Math.max(0,t-10)),...unitsAt([1],t)];return s;},apart=[];
+  for(let t=10;t<=345;t++)if(irFor(sides(t),"capt")!==irFor(sides(t),"fo"))apart.push(t);
+  assert.deepEqual(apart,[...[10,11,12],...Array.from({length:10},(_,i)=>30+i),...Array.from({length:10},(_,i)=>300+i),...Array.from({length:10},(_,i)=>331+i)]);
+  for(let t=10;t<=345;t++){
+    const s=sides(t),look=side=>JSON.stringify([displayModel("PFD",s,side),displayModel("ND",s,side)]);
+    if(irFor(s,"capt")===irFor(s,"fo"))assert.equal(look("capt"),look("fo"),"one picture for both sides at "+t+" s");
+  }
 });
 test("ATT keeps attitude and air data, but no heading and no ground speed",()=>{
   const s=nav({ir:[2,1,0],heading:300}),m=displayModel("PFD",s),p=paint("PFD",s),n=paint("ND",s);
@@ -100,12 +126,12 @@ test("SD: DOOR after the start, ELEC by its key, source follows the simulation",
   assert.equal(displayModel("ECAM",elec({externalPower:false,externalConnected:false})).external,false);
 });
 test("MCDU says in Chinese that its functions are not implemented",()=>{
-  const p=paint("MCDU",powered({ir:[1,0,0]}));
+  const p=paint("MCDU",nav({ir:[1,0,0]}));
   assert.equal(p.all.filter(t=>t==="未實作").length,4);
   assert.ok(p.has("NAV",COLORS.green));assert.ok(p.has("EXT PWR",COLORS.green));
 });
 test("every powered page carries the demo mark and uses only drawable characters",()=>{
-  const states=[powered(),nav(),nav({scene:{headingDeg:359.7,elevationFt:-40,timeText:"9:05"},altitude:49000,heading:0}),
+  const states=[powered(),nav(),nav({seconds:0}),nav({seconds:200}),nav({ir:[2,2,2]}),nav({scene:{headingDeg:359.7,elevationFt:-40,timeText:"9:05"},altitude:49000,heading:0}),
     powered({apuMaster:true,apuStarting:true,apuN:99.9}),make({apuMaster:true,apuAvailable:true,apuBleed:true}),powered({apuMaster:true,apuAvailable:true,apuGenerator:false})];
   const engines=withBothEngines(),oneSide={...engines,busTie:false,generators:[false,true]};
   for(const page of SD_PAGES)states.push(powered({sdPage:page}),{...engines,sdPage:page},{...oneSide,sdPage:page});
@@ -121,7 +147,7 @@ test("repaint is requested exactly when the model changes",()=>{
   let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)%2147483648)%n;
   const s=make(),seen={};
   for(let step=0;step<4000;step++){
-    const op=rnd(24);
+    const op=rnd(25);
     if(op<14)operate(s,ids[rnd(ids.length)],rnd(2)?1:-1);
     else if(op<17)advance(s,rnd(80)/4);
     else if(op===17)operateDoor(s,DOOR_IDS[rnd(DOOR_IDS.length)]);
@@ -130,7 +156,8 @@ test("repaint is requested exactly when the model changes",()=>{
     else if(op===20)s.scene={...s.scene,headingDeg:rnd(3600)/10};
     else if(op===21)s.scene={...s.scene,elevationFt:rnd(300)};
     else if(op===22)s.scene={...s.scene,timeText:rnd(24)+":"+String(rnd(60)).padStart(2,"0")};
-    else s.externalConnected=!!rnd(4);
+    else if(op===23)s.externalConnected=!!rnd(4);
+    else{for(const id of ["IR1ModeKnb","IR2ModeKnb"])if(rnd(3))selectPosition(s,id,1);advance(s,[3,30,300,331][rnd(4)]);}
     for(const k of KINDS)for(const side of ["capt","fo"]){
       const key=k+side,e=seen[key]||={buf:[],json:""},json=JSON.stringify(displayModel(k,s,side));
       const changed=syncInputs(e.buf,k,s,side);
