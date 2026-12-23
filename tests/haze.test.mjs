@@ -30,11 +30,19 @@ test("the haze of the APU comes with its fire, not with the button, and goes wit
   assert.ok(end(apu)[1]-SOURCES[0].from[1]>.2,"and that air rises");
   watch(s,300,{jets});assert.equal(apu.length,0);
 });
+test("whoever did not watch finds the heat that belongs to the state",()=>{
+  const s=onGroundPower();press(s,"APUMasterBtn","APUStartBtn");run(s,20);const jets=createJets(),[apu]=jets.jets;
+  jets.setState(s);jets.update(0);const full=apu.length;assert.ok(full>10,"runs already when the view opens: "+full);
+  jets.setState(onGroundPower());jets.update(.05);assert.equal(apu.length,0,"a new flight starts cold");
+  jets.setState(s);jets.update(0);press(s,"APUMasterBtn");run(s,300);jets.setState(s);jets.update(.05);assert.ok(apu.length>0,"watched, it cools slowly");
+  jets.settle();jets.update(.05);assert.equal(apu.length,0,"back from five minutes in the cockpit");
+  press(s,"APUMasterBtn","APUStartBtn");watch(s,12,{jets});assert.ok(apu.length>full*.95,"on again");
+  const e=withEngine2();createJets().settle();const both=createJets();both.setState(e);both.update(0);assert.ok(both.jets[2].length>8&&both.jets[1].length===0);
+});
 test("a shut intake stops what a dying APU still blows",()=>{
   const s=onGroundPower();press(s,"APUMasterBtn","APUStartBtn");run(s,20);press(s,"APUMasterBtn");
   const open=watch(structuredClone(s),2),shut=watch(structuredClone(s),2,{flap:0});
-  const hot=createJets();for(const j of [open,shut])assert.ok(j);
-  assert.ok(open.jets[0].flow>.5&&shut.jets[0].flow<.1);assert.ok(hot);
+  assert.ok(open.jets[0].flow>.5&&shut.jets[0].flow<.1);
 });
 test("each engine has its own, by exhaust temperature and speed",()=>{
   const s=withEngine2(),jets=settle(s);

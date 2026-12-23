@@ -63,16 +63,26 @@ export function createJets(){
   const jets=SOURCES.map(source=>({source,kelvin:0,flow:0,reach:0,push:0,length:0,half:1,bend:[0,0,0],angle:0}));
   let state=null,apuKelvin=0,raining=false;const engineKelvin=[0,0],air=[0,0];
 
+  const burns=()=>state.apuAvailable||state.apuStarting&&state.apuN>=APU_LIGHTS_AT,full=()=>APU_EXIT_K+(state.apuBleed?APU_BLEED_K:0);
+  const aboveAir=e=>Math.max(0,e.egt-(AIR_K-273)-3);
+  /**
+   * The heat that belongs to the state as it stands, for whoever has not watched it: another flight has begun, or the user was
+   * in the cockpit. An APU that still runs down is hot; one that stands is taken for cold.
+   */
+  function settle(){
+    if(!state)return;
+    apuKelvin=burns()||state.apuN>0&&!state.apuStarting?full():0;state.engines.forEach((e,i)=>{engineKelvin[i]=aboveAir(e);});
+  }
   /** Heat, flow and reach of the APU. flap: how far its intake stands open, 0 to 1. */
   function apu(jet,flap,dt){
-    const burning=state.apuAvailable||state.apuStarting&&state.apuN>=APU_LIGHTS_AT,full=APU_EXIT_K+(state.apuBleed?APU_BLEED_K:0);
-    apuKelvin=approach(apuKelvin,burning?full:0,dt,burning?APU_WARM:APU_COOL,1);
+    const burning=burns();
+    apuKelvin=approach(apuKelvin,burning?full():0,dt,burning?APU_WARM:APU_COOL,1);
     jet.kelvin=apuKelvin;jet.flow=Math.max(state.apuN/100*(burning?1:flap),DRAUGHT);
     jet.reach=APU_REACH*jet.flow*(.55+.45*apuKelvin/APU_EXIT_K);jet.push=APU_PUSH*jet.flow;
   }
   function engine(jet,i,dt){
     const e=state.engines[i],share=thrustShare(e.n1),burning=e.ff>0;
-    engineKelvin[i]=approach(engineKelvin[i],Math.max(0,e.egt-(AIR_K-273)-3),dt,.5,.5); // the state comes four times a second
+    engineKelvin[i]=approach(engineKelvin[i],aboveAir(e),dt,.5,.5); // the state comes four times a second
     jet.kelvin=engineKelvin[i];
     // Turning without fire an engine soon blows itself cool: what is left comes off the hot parts.
     jet.flow=Math.max(Math.min(1,share/IDLE_SHARE),DRAUGHT)*(burning?1:.5);
@@ -99,7 +109,8 @@ export function createJets(){
     jets,air,
     /** Metres per second over the ground. */
     get rolling(){return state?airframeOf(state).wheelSpeed[0]:0;},
-    setState(next){state=next;},
+    setState(next){const other=next!==state;state=next;if(other)settle();},
+    settle,
     /** dt in seconds; flap: how far the intake of the APU stands open; rain: whether it falls. True while any jet can be seen. */
     update(dt,{flap=1,rain=false}={}){
       if(!state)return false;
@@ -129,10 +140,11 @@ export function coveredBy(jets,matrix,scale,out){
   out[0]=out[1]=1;out[2]=out[3]=-1;out[4]=Infinity;
   for(const jet of jets){
     if(!jet.shown)continue;
-    const n=8;
+    const n=12;
     for(let i=0;i<=n;i++){
-      const s=jet.length*i/n;middleAt(jet,s,at);
-      const r=radiusAt(jet,s)*1.15+jet.length/n*.25,m=matrix,x=at[0],y=at[1],z=at[2],w=m[3]*x+m[7]*y+m[11]*z+m[15];
+      // The last twentieth has faded away.
+      const s=jet.length*.95*i/n;middleAt(jet,s,at);
+      const r=radiusAt(jet,s)*1.15+.1,m=matrix,x=at[0],y=at[1],z=at[2],w=m[3]*x+m[7]*y+m[11]*z+m[15];
       if(w<=-r)continue;
       if(w<r+.3){out[0]=out[1]=-1;out[2]=out[3]=1;out[4]=0;return true;} // the camera stands in it
       const cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],near=w-r;out[4]=Math.min(out[4],near);

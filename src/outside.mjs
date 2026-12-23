@@ -94,7 +94,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     /** Call when an outside view opens and when the user goes back in. */
     setActive(on){
       if(on===active)return;
-      active=on;clearTimeout(idle);
+      active=on;clearTimeout(idle);haze.setActive(on);
       if(on){scene.add(environment.scene);light=NaN;}
       else{scene.remove(environment.scene);idle=setTimeout(()=>{if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
       share();
