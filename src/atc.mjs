@@ -2,8 +2,8 @@
 // Scripted radio demonstration for a parked aircraft. Not real ATC: call sign, clearance,
 // squawk and weather values are invented, and no real frequency is stated anywhere.
 // scripts/build-atc.mjs renders the audio from SCENARIOS, so subtitles and speech share one source.
-import {PRESETS} from "./sky-logic.mjs";
 import {createPlayer} from "./speech-player.mjs";
+import {AMOUNTS,weatherReport} from "./weather-logic.mjs";
 
 export const DISCLAIMER_ZH="預錄腳本示範，非真實塔台通話；呼號、許可、應答機碼與氣象數值皆為虛構，不可用於航行。";
 
@@ -24,30 +24,37 @@ const WAIT={"radio-check-2":[1.4,3],"radio-check-3":[.6,1.4],
 "ground-info-2":[2.4,4.6],"ground-info-3":[1,2.2]};
 const freeze=v=>{if(v&&typeof v==="object"){Object.values(v).forEach(freeze);Object.freeze(v);}return v;};
 const line=(id,role,...cues)=>({id,role,...(WAIT[id]?{wait:WAIT[id]}:{}),cues:cues.map(([en,zh])=>({en,zh}))});
-/** Amount and height of the clouds as the picture has them: both come from the table in sky-logic.mjs. */
-const AMOUNTS={FEW:["Few","稀雲"],SCT:["Scattered","疏雲"],BKN:["Broken","裂雲"],OVC:["Overcast","密雲"]};
-const clouds=(weather,km,more="",moreZh="")=>{const {layers}=PRESETS[weather];return ["Visibility "+km+" kilometres"+more+"."+layers.map(l=>` ${AMOUNTS[l.amount][0]}, ${l.feet} feet.`).join(""),
-  "能見度 "+km+" 公里"+moreZh+"。"+layers.map(l=>`${AMOUNTS[l.amount][1]}，雲底 ${l.feet} 呎`).join("；")+"。"];};
-const atis=(weather,title,conditions,dewpoint)=>({
+const degrees=n=>String(n).padStart(3,"0");
+// The sentences that name a value of the weather. Whoever changes one of these values has to record the clips again: atc.test.mjs.
+const {wind:WIND,celsius:CELSIUS,qnh}=weatherReport("clear"),QNH="QNH "+qnh;
+const WIND_EN=degrees(WIND.from)+" degrees, "+WIND.kt+" knots.",WIND_ZH="風向 "+degrees(WIND.from)+" 度，風速 "+WIND.kt+" 節。";
+/** Visibility, what falls or lies, and the clouds, as the picture outside has them: [en, zh] for each cue. */
+function conditions({cavok,visibility,event,layers}){
+if(cavok)return [["CAVOK.","雲幕與能見度良好（CAVOK）。"]];
+const [far,unit,unitZh]=visibility<5000?[visibility,"metres","公尺"]:[visibility/1000,"kilometres","公里"];
+return [["Visibility "+far+" "+unit+(event?", "+event.en:"")+"."+layers.map(l=>` ${AMOUNTS[l.amount].en}, ${l.feet} feet.`).join(""),
+"能見度 "+far+" "+unitZh+(event?"，"+event.zh:"")+"。"+(layers.length?layers.map(l=>`${AMOUNTS[l.amount].zh}，雲底 ${l.feet} 呎`).join("；")+"。":"")]];
+}
+const atis=(weather,title,...more)=>{const report=weatherReport(weather);return {
 id:"atis-"+weather,title,channel:"ATIS",weather,
 description:"模擬的機場資訊通播。沒有報時，因為本站時間可自由調整。",
 lines:[line("atis-"+weather,"atis",
 ["Simulated broadcast. Songshan Airport, information Alfa.","模擬通播。松山機場，資訊 Alfa。"],
-["Runway in use, 10. Wind 090 degrees, 4 knots.","使用跑道 10。風向 090 度，風速 4 節。"],
-...conditions,
-["Temperature 18, dewpoint "+dewpoint+". QNH 1015.","溫度 18 度，露點 "+dewpoint+" 度。QNH 1015。"],
+["Runway in use, 10. Wind "+WIND_EN,"使用跑道 10。"+WIND_ZH],
+...conditions(report),...more,
+["Temperature "+report.celsius+", dewpoint "+report.dewpoint+". "+QNH+".","溫度 "+report.celsius+" 度，露點 "+report.dewpoint+" 度。"+QNH+"。"],
 ["Acknowledge information Alfa on first contact.","首次聯絡時，請告知已收到資訊 Alfa。"])]
-});
+};};
 
 // Wind, temperature, QNH and runway are the same in every scenario so that they never contradict each other.
 export const SCENARIOS=freeze([
-atis("clear","ATIS 通播（晴朗）",[["CAVOK.","雲幕與能見度良好（CAVOK）。"]],12),
-atis("few","ATIS 通播（少雲）",[clouds("few",10)],13),
-atis("scattered","ATIS 通播（疏雲）",[clouds("scattered",10)],14),
-atis("broken","ATIS 通播（多雲）",[clouds("broken",10)],14),
-atis("cloudy","ATIS 通播（陰天）",[clouds("cloudy",10)],15),
-atis("rain","ATIS 通播（降雨）",[clouds("rain",5,", moderate rain","，中雨")],17),
-atis("fog","ATIS 通播（起霧）",[["Visibility 500 metres, fog.","能見度 500 公尺，有霧。"],["Low visibility procedures in force.","低能見度程序實施中。"]],18),
+atis("clear","ATIS 通播（晴朗）"),
+atis("few","ATIS 通播（少雲）"),
+atis("scattered","ATIS 通播（疏雲）"),
+atis("broken","ATIS 通播（多雲）"),
+atis("cloudy","ATIS 通播（陰天）"),
+atis("rain","ATIS 通播（降雨）"),
+atis("fog","ATIS 通播（起霧）",["Low visibility procedures in force.","低能見度程序實施中。"]),
 {id:"radio-check",title:"無線電測試",channel:"地面管制",weather:null,
 description:"呼叫地面管制，確認通話清晰度。實際通話會報出所用頻率，示範中省略。",
 lines:[
@@ -71,7 +78,7 @@ line("clearance-5","pilot",["Contact Songshan Ground for start up, DEMOAIR 320."
 {id:"startup-hold",title:"請求開車（等待）",channel:"地面管制",weather:null,
 description:"請求開車，但因航情須等待，情境停在等待。",
 lines:[
-line("startup-hold-1","pilot",["Songshan Ground, DEMOAIR 320, on stand, information Alfa, QNH 1015, request start up.","松山地面，DEMOAIR 320，在停機位，已收到資訊 Alfa，QNH 1015，請求開車。"]),
+line("startup-hold-1","pilot",["Songshan Ground, DEMOAIR 320, on stand, information Alfa, "+QNH+", request start up.","松山地面，DEMOAIR 320，在停機位，已收到資訊 Alfa，"+QNH+"，請求開車。"]),
 line("startup-hold-2","ground",
 ["DEMOAIR 320, Songshan Ground, stand by for start up.","DEMOAIR 320，松山地面，開車請等待。"],
 ["Expect 15 minutes delay due traffic.","因航情，預計延誤 15 分鐘。"]),
@@ -81,17 +88,17 @@ line("startup-hold-3","pilot",["Standing by for start up, DEMOAIR 320.","等待�
 description:"請求開車並獲得核准。許可不會改變飛機狀態；啟動前仍要由地勤確認引擎周圍淨空。",
 lines:[
 line("startup-approved-1","pilot",["Songshan Ground, DEMOAIR 320, on stand, information Alfa, request start up.","松山地面，DEMOAIR 320，在停機位，已收到資訊 Alfa，請求開車。"]),
-line("startup-approved-2","ground",["DEMOAIR 320, Songshan Ground, start up approved, QNH 1015.","DEMOAIR 320，松山地面，核准開車，QNH 1015。"]),
-line("startup-approved-3","pilot",["Start up approved, QNH 1015, DEMOAIR 320.","核准開車，QNH 1015，DEMOAIR 320。"])
+line("startup-approved-2","ground",["DEMOAIR 320, Songshan Ground, start up approved, "+QNH+".","DEMOAIR 320，松山地面，核准開車，"+QNH+"。"]),
+line("startup-approved-3","pilot",["Start up approved, "+QNH+", DEMOAIR 320.","核准開車，"+QNH+"，DEMOAIR 320。"])
 ]},
 {id:"ground-info",title:"離場資訊",channel:"地面管制",weather:null,
 description:"向地面管制詢問離場資訊。飛機仍停在停機位，沒有滑行許可。",
 lines:[
 line("ground-info-1","pilot",["Songshan Ground, DEMOAIR 320, request departure information.","松山地面，DEMOAIR 320，請求離場資訊。"]),
 line("ground-info-2","ground",
-["DEMOAIR 320, Songshan Ground, departure runway 10, wind 090 degrees, 4 knots.","DEMOAIR 320，松山地面，離場跑道 10，風向 090 度，風速 4 節。"],
-["QNH 1015, temperature 18.","QNH 1015，溫度 18 度。"]),
-line("ground-info-3","pilot",["Runway 10, QNH 1015, DEMOAIR 320.","跑道 10，QNH 1015，DEMOAIR 320。"])
+["DEMOAIR 320, Songshan Ground, departure runway 10, wind "+WIND_EN,"DEMOAIR 320，松山地面，離場跑道 10，"+WIND_ZH],
+[QNH+", temperature "+CELSIUS+".",QNH+"，溫度 "+CELSIUS+" 度。"]),
+line("ground-info-3","pilot",["Runway 10, "+QNH+", DEMOAIR 320.","跑道 10，"+QNH+"，DEMOAIR 320。"])
 ]},
 {id:"tower-birds",title:"塔台廣播（鳥群）",channel:"塔台",weather:null,
 description:"塔台對所有電台的廣播，不需回覆。場景中沒有對應的鳥群。",

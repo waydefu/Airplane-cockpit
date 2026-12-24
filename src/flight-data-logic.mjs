@@ -2,7 +2,7 @@
 // What the instruments may show of the movement, in their units, and which modes the flight mode annunciator may name.
 // Displays, sound, tablets and texts read this and never state.motion, and nothing selected on the FCU gets in. Pure rules.
 // The modes belong to our demonstration: no certified automatic flight system, and the page must say so.
-import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
+import {FOOT, KNOT, REPORTED, WIND, airAt, indicated} from "./air-logic.mjs";
 import {RUNWAY, trueBearing} from "./airport-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {magneticHeading} from "./environment-logic.mjs";
@@ -52,11 +52,11 @@ export function flightData(s, out = {}) {
   out.pitch = m.pitch * DEG;
   out.roll = m.roll * DEG;
   out.headingMag = magneticHeading(trueBearing(m.heading));
-  // Pushed backwards it goes where the tail points. The wind lies along the runway, so in flight it causes no drift.
+  // Pushed backwards it goes where the tail points. The wind counts as along the runway, so in flight it causes no drift.
   out.trackMag = m.phase === "pushback" ? (out.headingMag + 180) % 360 : out.headingMag;
   out.onGround = m.height === 0;
   const wind = out.wind ||= {};
-  wind.from = magneticHeading(trueBearing(0));
+  wind.from = WIND.from;
   wind.kt = weather.headwind / KNOT;
   out.plan = m.plan || null;
   flightModes(s, out.modes ||= {});

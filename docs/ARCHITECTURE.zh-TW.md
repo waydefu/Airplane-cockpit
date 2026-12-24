@@ -168,6 +168,7 @@
 | `standby-logic.mjs` | 備用儀表初始化的規則 |
 | `tablet-logic.mjs`、`tablet-kit-logic.mjs`、`tablet-rules-logic.mjs` | 平板的分頁登記表；版面與可點的範圍；開關與換頁的規則 |
 | `tablet-checklist-logic.mjs`、`tablet-ground-logic.mjs`、`tablet-departure-logic.mjs`、`tablet-about-logic.mjs` | 平板的檢查單、地勤、離場、關於四頁 |
+| `weather-logic.mjs` | 松山報告的天氣；通播問它，自己只存露點與天氣現象的用詞 |
 | `glass-logic.mjs`、`glass.mjs`、`viewer-screens.mjs` | 薄面的幾何、圖片排列與點擊位置；合成一次繪製的薄面；把小窗與平板放進座艙 |
 | `panel-names-logic.mjs` | 主要顯示器與沒有功能的按鍵，點到時說什麼 |
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |

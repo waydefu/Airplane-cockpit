@@ -23,7 +23,7 @@ export const PARTS=Object.freeze({
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-people
     ground-pick ground-shown-logic ground-vehicles`),
   sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic"),
-  radio:modules("atc speech-player speech-logic"),
+  radio:modules("atc weather-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin")
 });
 const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./atc.mjs"),
