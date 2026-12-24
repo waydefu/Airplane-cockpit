@@ -9,7 +9,7 @@ import {approach, interpolate, moveTowards} from "./rates-logic.mjs";
 export const IDLE_N1 = 20.1, IDLE_N2 = 70.2;   // percent [GPL]
 export const LIGHT_OFF_N2 = 28.5;              // [GPL]
 const STARTER_CUTOUT_N2 = 50;           // [GPL]
-const STARTER_MIN_PSI = 20;             // [GPL]
+export const STARTER_MIN_PSI = 20;      // [GPL]
 const RESTART_MAX_N2 = 16;              // 示意: the starter must not engage a fast-turning engine
 const NO_AIR_SECONDS = 10;              // 示意
 const AMBIENT_C = 18;                   // same value as in the ATIS demonstration

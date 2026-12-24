@@ -74,8 +74,8 @@ test("what is missing is named with the control that helps",()=>{
   const ids=openNeeds(s).map(n=>n.control);
   assert.deepEqual(ids,["BatteryBtn1","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","BeaconLtSwtch","alt-sel"]);
   const now=value=>typeof value==="function"?value(s):value;
-  for(const {needs=[]} of STAGES)for(const {text,control:of,position} of needs){
-    const control=now(of);
+  for(const {needs=[]} of STAGES)for(const {text,control:of,position:at} of needs){
+    const control=now(of),position=now(at);
     assert.ok(now(text).length>5);
     if(control)assert.ok(controlById(control),control);
     if(position!==undefined)assert.ok(controlById(control).positions[position],control+" "+position);
