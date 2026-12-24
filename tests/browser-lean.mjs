@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
 import {initialState} from "../src/sim.mjs";
-import {arrived,browser,deckPoint,errors,LAYOUTS,enter,expectReady,view,sheet,text,press,url,controlIn,stateOf,modelPoint,gripPoint,slide} from "./browser-kit.mjs";
+import {arrived,browser,deckPoint,errors,LAYOUTS,enter,expectReady,view,sheet,text,press,url,controlIn,stateOf,modelPoint,gripPoint,slide,tabOf} from "./browser-kit.mjs";
 
 const layout=process.env.SMOKE_LAYOUT||"phone",KEPT=3000;
 /** Counts draw calls, uploads and the live textures by size, from the outside of the renderer. */
@@ -103,7 +103,7 @@ try{
   // the network. Losing it again on the way, several times, must not be the end.
   // A tablet that was awake and a control that is selected at that moment: the tablet shows its page again, the bar is gone.
   await view(page,"tabletRight");await page.waitForTimeout(900);const sentBefore=await page.evaluate(()=>gpu.uploads);
-  await tap(page,await onTablet(page,512,380));await tap(page,await onTablet(page,324,55));assert.match(await text(page,"targetInfo"),/地勤/);assert.ok(await page.evaluate(()=>gpu.uploads)>sentBefore,"the tablet was not painted");
+  await tap(page,await onTablet(page,512,380));await tap(page,await onTablet(page,...tabOf("ground")));assert.match(await text(page,"targetInfo"),/地勤/);assert.ok(await page.evaluate(()=>gpu.uploads)>sentBefore,"the tablet was not painted");
   await view(page,"overhead");await page.waitForTimeout(900);await tap(page,await modelPoint(page,"overhead","XbleedKnb"));await bar(page).waitFor({state:"visible",timeout:5000});cut.on=true;
   await page.evaluate(()=>{
     globalThis.returned=0;globalThis.phases=[];const status=document.querySelector("#loadStatus");new MutationObserver(()=>phases.push(status.dataset.phase)).observe(status,{attributes:true,attributeFilter:["data-phase"]});
@@ -124,7 +124,7 @@ try{
   await tap(page,await modelPoint(page,"overhead","XbleedKnb"));await bar(page).waitFor({state:"visible",timeout:5000});await page.locator(".grip-close").click();
   // On its page 地勤 the tablet answers there with a row or an arrow; asleep, or on the first page, it would say something else.
   await view(page,"tabletRight");await page.waitForTimeout(900);await tap(page,await onTablet(page,954,164));assert.match(await text(page,"targetInfo"),/^平板：/);
-  assert.deepEqual(await page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state.tablet;}),{on:true,page:"ground",part:1});
+  assert.deepEqual(await page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state.tablet;}),{on:true,page:"ground",part:1,phase:"cold",chosen:true});
   await view(page,"overhead");
 
   // A context that never returns: the button opens the page anew, with the aircraft as it was.

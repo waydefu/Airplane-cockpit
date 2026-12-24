@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import {TRANSITION_MS} from "../src/views.mjs";
+import {tabPlaces} from "../src/tablet-kit-logic.mjs";
+import {PAGES} from "../src/tablet-logic.mjs";
 export const browser=await chromium.launch({
   channel:process.env.SMOKE_CHANNEL??"chrome",headless:true,
   args:["--use-gl=angle","--use-angle=swiftshader","--enable-webgl"]
@@ -19,6 +21,8 @@ export const stateOf=(page,id)=>page.locator(controlIn(id)+" small").textContent
 /** What the bar of the selected control says, see src/grip-panel.mjs. */
 export const gripNote=page=>page.locator(".grip-bar p").textContent();
 export const press=(page,selector)=>page.locator(selector).click();
+/** The middle of a page's tab on a tablet, in the pixels of its page. */
+export const tabOf=id=>{const {x,w}=tabPlaces(PAGES)[PAGES.findIndex(p=>p.id===id)];return [x+w/2,55];};
 export const LAYOUTS={
   desktop:{viewport:{width:1280,height:800}},
   phone:{viewport:{width:393,height:851},isMobile:true,hasTouch:true},
