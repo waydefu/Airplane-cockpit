@@ -51,6 +51,7 @@ export function restoreDeparture(s, raw, dropped = []) {
   }
   if (goal && !Number.isFinite(motion.way)) dropped.push(".motion.way");
   s.motion = standingAt(goal ? within(motion.way, from, to) : to, to);
+  s.motion.furthest = within(motion.furthest, s.motion.way, to); // the tractor goes by it
   s.departure.stage = id;
   Object.assign(s.departure, {held: true, stoppedByUser: true, seconds: within(saved.seconds, 0, stageSeconds(s)), tug: tugAt(id), chocks: index < STAGES.findIndex(stage => stage.goal)});
   if (mayChoose(s)) restoreSteering(s, saved, motion, !goal, dropped);

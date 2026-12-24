@@ -81,7 +81,7 @@ const CENTRE_LINES = [
   [[1258.2, 368], at("W/CC", 40), [1313, 425]]
 ];
 /** Runway-holding markings: the edge farther from the runway. */
-const HOLDING = [HOLDING_POSITION, {id: "CC", from: [1246.5, 88.9], to: [1218.5, 89.5], source: "chart"}];
+export const HOLDING = [HOLDING_POSITION, {id: "CC", from: [1246.5, 88.9], to: [1218.5, 89.5], source: "chart"}];
 
 // ---- lines
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];

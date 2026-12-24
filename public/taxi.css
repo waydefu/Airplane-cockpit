@@ -24,6 +24,8 @@
 .is-by-hand .depart-keys:has(button:not([hidden])~button:not([hidden])){grid-area:2/1/3/3;grid-auto-flow:column;grid-auto-columns:1fr;justify-self:stretch}
 .is-by-hand .depart-words:has(+.depart-keys button:not([hidden])~button:not([hidden])){margin-right:0}
 .is-by-hand .depart-keys button{min-height:44px;padding:0 6px;font-size:var(--t-text);white-space:nowrap}
+/* Back to the stand undoes the whole way: it never comes where the change to the demonstration was a moment ago, which stays at the right. */
+.is-by-hand .depart-keys button:nth-child(2){order:-1}
 /* Little width: the map gives way before the pad does. */
 @media(max-width:350px){.deck .coach.depart.is-by-hand:not(.is-folded){grid-template-columns:72px minmax(0,1fr)}.taxi-side{grid-template-columns:72px}.taxi-map{display:none}}
 /* On its side: brake and map stay in the bar at the left, the pad lies under the right thumb, the picture is between them. */
@@ -35,6 +37,9 @@
     .taxi-map{height:96px;object-fit:cover}
     .depart-words,.depart-words:has(+.depart-keys button:not([hidden])){grid-area:1/2;margin-right:0}
     .depart-keys,.depart-keys:has(button:not([hidden])~button:not([hidden])){grid-area:2/2;grid-auto-flow:column;grid-auto-columns:auto;justify-self:stretch;align-self:end}
+    /* Three places that stay as they are, whichever of the buttons is there. */
+    .depart-keys,.depart-keys:has(button:not([hidden])~button:not([hidden])){grid-template-columns:repeat(3,1fr);grid-auto-flow:row}
+    .depart-keys button:nth-child(3){grid-area:1/1}.depart-keys button:nth-child(1){grid-area:1/2}.depart-keys button:nth-child(2){grid-area:1/3}
     .taxi-pad{position:absolute;right:0;bottom:0;width:min(200px,30vw);height:150px;background:rgb(13 18 23/.72);box-shadow:var(--slab)}
     .taxi-left,.taxi-right{top:69px}
   }

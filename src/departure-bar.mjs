@@ -10,7 +10,7 @@ import {createTaxiPanel} from "./taxi-panel.mjs";
 import * as tug from "./tug.mjs";
 import {tugPlan} from "./tug-logic.mjs";
 
-const TAP_MS = 400; // a second quick tap must not reach the button that has just taken the place of the first one
+const TAP_MS = 400; // a tap that was meant for the buttons as they were must not reach one that has just come, changed its meaning or moved
 const element = (tag, name, parent) => Object.assign(parent.appendChild(document.createElement(tag)), {className: name});
 const put = (el, text) => {if (el.textContent !== text) el.textContent = text;};
 
@@ -26,10 +26,22 @@ export function createDepartureBar({after, deck, onPress, onAsk, onSize}) {
   const row = element("div", "depart-keys", box), keys = ["main", "second", "third"].map(name => {
     const key = element("button", name === "main" ? "solid" : "quiet", row);
     key.type = "button";
-    key.addEventListener("click", () => {if (performance.now() - changedAt > TAP_MS && view?.[name]) onPress(view[name].does, view.need);});
-    return {name, key};
+    const own = {name, key, changedAt: -Infinity, does: "", place: ""};
+    key.addEventListener("click", () => {if (performance.now() - own.changedAt > TAP_MS && view?.[name]) onPress(view[name].does, view.need);});
+    return own;
   });
-  let view = null, changedAt = 0;
+  let view = null, shown = "";
+  /** When one comes or goes, others may move. Those that stay as they are can be pressed all the time. */
+  function noteChanges() {
+    const now = keys.map(({name}) => view[name]?.does || "").join();
+    if (now === shown) return;
+    for (const own of keys) {
+      const {x, y} = own.key.getBoundingClientRect(), place = Math.round(x) + " " + Math.round(y), does = view[own.name]?.does || "";
+      if (shown && (does !== own.does || place !== own.place)) own.changedAt = performance.now();
+      Object.assign(own, {does, place});
+    }
+    shown = now;
+  }
   const taxi = createTaxiPanel({parent: box, onAsk});
   after.after(box);
   // As the strip of the guide does, see coach.mjs; only one of the two is there at a time.
@@ -45,17 +57,16 @@ export function createDepartureBar({after, deck, onPress, onAsk, onSize}) {
     /** Where it covers the page, or null. */
     box: () => box.offsetHeight ? box.getBoundingClientRect() : null,
     update(s) {
-      const before = view;
       view = departureView(s);
       put(title, view.title); put(detail, view.detail); put(moving, view.who + (view.moving && "・" + view.moving));
       for (const {name, key} of keys) {
         key.hidden = !view[name];
         if (view[name]) put(key, view[name].label);
       }
-      if (before && before.main?.does !== view.main?.does) changedAt = performance.now();
       taxi.update(s);
       box.classList.toggle("is-missing", !!view.need || !!s.motion.trouble); // these words stay when the tools of a phone are put away
       box.hidden = false;
+      noteChanges();
     },
     hide() {box.hidden = true; taxi.hide();}
   };

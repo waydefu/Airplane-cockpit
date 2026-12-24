@@ -121,9 +121,28 @@ try{
     await bar.getByRole("button",{name:"拖回黃線"}).waitFor({timeout:30000}); // it has come to a stop: the buttons stay where they are now
     await press("交給自動");await page.locator("#targetInfo",{hasText:"接不回黃線"}).waitFor({timeout:5000});await says(/你在操作/);
     await press("拖回黃線");await says(/你在操作(?![^]*陷住)(?![^]*偏[左右])/);
-    // The keys of a keyboard, although a button still has the focus.
+    // The keys of a keyboard, although a button still has the focus. On the long straight, where a slow computer does not get off the pavement meanwhile.
+    await page.goto(url+"?depart&alone&panel=0&run&at=700",{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
+    await press("自己滑");await page.keyboard.down("Space");await says(/你在操作・(?!地速)/,30000);await page.keyboard.up("Space");
     await page.keyboard.down("ArrowUp");await says(/地速 [1-9]/,60000);await page.keyboard.up("ArrowUp");await page.keyboard.down("Space");await says(/你在操作・(?!地速)/,30000);await page.keyboard.up("Space");assert.match(await bar.innerText(),/交給自動/);
     await press("交給自動");await says(/^(?![^]*你在操作)[^]*示範程式操作/);assert.equal(await pad.isVisible(),false);await says(/地速 [1-9]/,60000);const program=await most();
+    // When it has been braked to a stop more buttons come. None of them takes a tap that was meant for the one before.
+    for(const [width,height] of [[393,851],[844,390]]){
+      await page.setViewportSize({width,height});const key=name=>bar.getByRole("button",{name,exact:true});
+      if(await key("自己滑").isVisible())await press("自己滑");
+      await page.keyboard.down("ArrowUp");await says(/你在操作・地速 [1-9]/,60000);await page.keyboard.up("ArrowUp");await page.waitForTimeout(500);const was=await key("交給自動").boundingBox();
+      await page.evaluate(()=>{const stand=[...document.querySelectorAll("#departBar .depart-keys button")][1];globalThis.tapped=0;
+        new MutationObserver((_,o)=>{if(!stand.hidden){o.disconnect();globalThis.tapped++;stand.click();}}).observe(stand,{attributes:true});});
+      await page.keyboard.down("Space");await key("回到停機位").waitFor({timeout:30000});await page.keyboard.up("Space");await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(()=>globalThis.tapped),1);assert.match(await bar.innerText(),/你在操作/,"a tap at the moment when the buttons change");
+      const now=await key("回到停機位").boundingBox(),apart=now.x>=was.x+was.width||now.x+now.width<=was.x||now.y>=was.y+was.height||now.y+now.height<=was.y;
+      assert.ok(apart,width+": back to the stand lies where 交給自動 was: "+JSON.stringify([was,now]));
+    }
+    // Somebody who has gone to a button of another part with the keyboard can press it with the space bar; else it brakes.
+    const presses=()=>page.evaluate(()=>{const b=document.createElement("button");b.id="elsewhere";b.textContent="x";b.style.cssText="position:fixed;left:0;top:0;z-index:99";b.onclick=()=>{globalThis.pressed=(globalThis.pressed||0)+1;};document.body.prepend(b);});
+    await presses();await page.locator("#elsewhere").focus();await page.keyboard.press("Shift+Tab");await page.keyboard.press("Tab");await page.keyboard.press("Space");assert.equal(await page.evaluate(()=>globalThis.pressed),1);
+    await page.mouse.click(5,5);await page.keyboard.press("ArrowUp");await page.keyboard.press("Space");assert.equal(await page.evaluate(()=>globalThis.pressed),2,"after a click with the mouse the space bar brakes");
+    await page.evaluate(()=>document.querySelector("#elsewhere").remove());if(await bar.getByRole("button",{name:"交給自動"}).isVisible())await press("交給自動");
     // Everything can be reached, upright and on its side: the brake for one hand, the pad for the other.
     await press("自己滑");
     for(const [width,height] of [[393,851],[360,640],[320,568],[915,412],[667,375]]){
