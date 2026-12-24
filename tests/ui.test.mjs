@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {initialState,operate,advance} from "../src/sim.mjs";
-import {legend,stateText,nextStep,STEPS,clockText,isDark,taipeiHours,benchmarkVerdict} from "../src/guide.mjs";
+import {legend,stateText,nextStep,STEPS,clockText,isDark,taipeiHours,hourOf,benchmarkVerdict} from "../src/guide.mjs";
 import {isNight} from "../src/environment-logic.mjs";
 import {follow} from "./aircraft-kit.mjs";
 import {sanitize,DEFAULTS} from "../src/ui.mjs";
@@ -29,6 +29,8 @@ test("guide walks through the whole demo and ends",()=>{
 test("clock text and Taipei time",()=>{
   assert.equal(clockText(17.5),"17:30");assert.equal(clockText(24),"00:00");assert.equal(clockText(0),"00:00");
   assert.equal(taipeiHours(new Date("2026-12-22T20:15:00Z")),4.25);
+  assert.equal(hourOf("18.7"),18.7);assert.equal(hourOf("now",new Date("2026-12-22T20:20:00Z")),4.25);
+  assert.equal(hourOf("now",new Date("2026-12-22T15:58:00Z")),0,"two minutes to midnight is 0, which the slider has; 24 it has not");
 });
 test("the panel is dark when it is dark outside",()=>{
   for(let hours=0;hours<24;hours+=.25)assert.equal(isDark(hours),isNight(hours),clockText(hours));

@@ -26,10 +26,14 @@ export const LAYOUTS={
 };
 /** The layouts a test runs in: SMOKE_LAYOUT=desktop|phone|landscape, or `usual`. */
 export const wantedLayouts=(usual=["desktop","phone"])=>process.env.SMOKE_LAYOUT?[process.env.SMOKE_LAYOUT]:usual;
-/** Opens the page and enters the cockpit, at the cheapest quality level unless told otherwise. */
-export async function enter(options,{coach=false,tier="low",routes}={}){
+/**
+ * Opens the page and enters the cockpit, at the cheapest quality level unless told otherwise. rest: the tools beside the
+ * picture are put away after a while, as for a new visitor; browser-touch.mjs tests that. Elsewhere they stay, so that no
+ * test depends on how long it takes to reach a button.
+ */
+export async function enter(options,{coach=false,tier="low",rest=false,routes}={}){
   const page=await open(options);
-  await page.addInitScript(chosen=>localStorage.setItem("a320-settings-v1",JSON.stringify(chosen)),{tier,coach});
+  await page.addInitScript(chosen=>localStorage.setItem("a320-settings-v1",JSON.stringify(chosen)),{tier,coach,toolsRest:rest});
   // Lets skip() move the clock of the page, so that nobody waits a minute for an engine.
   await page.addInitScript(()=>{let ahead=0;const real=performance.now.bind(performance);performance.now=()=>real()+ahead;globalThis.skipSeconds=s=>{ahead+=s*1000;};});
   await routes?.(page);
@@ -37,6 +41,8 @@ export async function enter(options,{coach=false,tier="low",routes}={}){
   await page.locator("#enterButton").click();
   return page;
 }
+/** For a page that opens as for a new visitor: only that the tools beside the picture stay, see enter(). */
+export const keepTools=page=>page.addInitScript(()=>{if(!localStorage.getItem("a320-settings-v1"))localStorage.setItem("a320-settings-v1",JSON.stringify({toolsRest:false}));});
 /** Lets this many seconds pass in the simulator, whose clock ticks four times a second. */
 export async function skip(page,seconds){
   await page.evaluate(s=>globalThis.skipSeconds(s),seconds);await page.waitForTimeout(600);

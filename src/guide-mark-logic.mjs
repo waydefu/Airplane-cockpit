@@ -40,13 +40,15 @@ export function ringAround(pose, points, {width, height}, gap = Infinity) {
 export const gapBetween = (ring, others) => Math.min(...others.map(o => o ? Math.hypot(o.x - ring.x, o.y - ring.y) : Infinity));
 export const isRoomy = gap => gap >= CROWDED;
 /**
- * The view {p, t, f} from which a control can be told from its neighbours and hit: the view itself, or the same eye
- * turned to `middle` and looking closer. gapIn(view): the distance to the next control as that view shows it.
+ * The view {p, t, f} that shows a control in the middle and upright: the eye of its usual view, moved sideways until it is
+ * straight before `middle`. Seen from the side, a panel overhead would stand askew. It looks closer if the control could not
+ * be told from its neighbours or hit otherwise. gapIn(view): the distance to the next control as that view shows it.
  */
-export function roomyView(view, middle, gapIn) {
-  if (isRoomy(gapIn(view))) return view;
-  const {p, f} = view, zoom = Math.max(1, ROOMY / gapIn({p, t: middle, f})), half = f * Math.PI / 360;
-  return {p, t: middle, f: Math.max(LOOK_LIMITS.fovMin, Math.atan(Math.tan(half) / zoom) * 360 / Math.PI)};
+export function squareView({p, f}, middle, gapIn) {
+  const square = {p: [p[0], p[1], middle[2]], t: middle, f}, gap = gapIn(square);
+  if (isRoomy(gap)) return square;
+  const half = f * Math.PI / 360, zoom = Math.max(1, ROOMY / gap);
+  return {...square, f: Math.max(LOOK_LIMITS.fovMin, Math.atan(Math.tan(half) / zoom) * 360 / Math.PI)};
 }
 
 /** One direction of clearShift(): the shift nearest to the usual one at which the ring lies between low and high. */

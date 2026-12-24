@@ -142,6 +142,8 @@ export function clockText(hours){
 }
 // Songshan local time (UTC+8, no daylight saving) independent of the visitor's own zone.
 export function taipeiHours(date){return ((date.getUTCHours()+8)%24)+date.getUTCMinutes()/60;}
+/** The hour a button of the scene stands for; "now" is the clock at Songshan, in quarters of an hour as the slider. */
+export const hourOf=(name,date=new Date())=>name==="now"?Math.round(taipeiHours(date)*4)/4%24:Number(name);
 export function benchmarkVerdict(r){
   if(!r||r.samples<120)return "樣本太少，請重新測試";
   if(r.avgFps>=58&&r.p1Fps>=50)return "穩定 60 幀";
