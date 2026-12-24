@@ -6,6 +6,7 @@
 //          progress: 0–1 of the phase,
 //          next: the phase that follows "waiting", wait: what it is waiting for (zh-TW),
 //          cancel: sent away while still arriving, docked: the vehicle touches the aircraft}
+import {ACCESS, ACCESS_IDS, accessOpenText, accessWaitText, closeAccess, isAccess, operateAccess} from "./access-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {DOORS, DOOR_IDS, operateDoor} from "./doors-logic.mjs";
 import {engineTurning} from "./engine-logic.mjs";
@@ -18,8 +19,9 @@ export function initialGround() {
   return {services: {power: {...visit("active", 1), docked: true}}, startClearance: false};
 }
 
-/** "" or the zh-TW name of what stands in the danger area of this engine. */
+/** "" or the zh-TW name of what stands in the danger area of this engine, or is open on it. */
 export function startBlockedBy(s, engineIndex) {
+  if (accessOpenText(s, engineIndex)) return accessOpenText(s, engineIndex);
   for (const service of SERVICES) {
     if (!s.ground.services[service.id]) continue;
     if (service.blocks.includes(engineIndex)) return service.crew;
@@ -56,13 +58,25 @@ function clearStand(s) {
   }
   // A door with a vehicle at it is closed by that service, once the way is free.
   for (const id of DOOR_IDS) if (!serviceAtDoor(s, id)) s.doorTargets[id] = 0;
+  closeAccess(s, id => !!serviceAtCover(s, id));
 }
 
 /** The service that works at this door now, or undefined. */
 const serviceAtDoor = (s, id) => SERVICES.find(service => service.door === id && s.ground.services[service.id]);
 
-/** Opens or closes a door by hand, unless a vehicle stands at it. */
+/** The same for a cover. */
+const serviceAtCover = (s, id) => SERVICES.find(service => service.covers?.includes(id) && s.ground.services[service.id]);
+const coverWanted = s => ACCESS_IDS.some(id => s.access.targets[id] > 0 && !serviceAtCover(s, id));
+
+function requestCover(s, id) {
+  const service = serviceAtCover(s, id), stay = service && s.ground.services[service.id], {name} = ACCESS[id];
+  if (!stay) return operateAccess(s, id);
+  if (stay.phase === "leaving" || stay.next === "leaving") return service.crew + "正要離開，由它關上" + name;
+  return service.crew + (stay.phase === "active" || stay.next === "active" ? "正在使用" + name + "，請先請它離開" : "到位後會自己打開" + name);
+}
+/** Opens or closes a door or a cover by hand; a door not while a vehicle stands at it. */
 export function requestDoor(s, id) {
+  if (isAccess(id)) return requestCover(s, id);
   const service = serviceAtDoor(s, id),
     stay = service && s.ground.services[service.id];
   if (!stay?.docked) return operateDoor(s, id);
@@ -101,7 +115,7 @@ function standNotClear(s) {
   if (crew) return "等待" + crew + "離開";
   for (const id of DOOR_IDS)
     if (s.doors[id] > 0) return "等待" + DOORS[id].name + "關閉" + (DOORS[id].hydraulic && !hasAc(s) ? "，需要交流電" : "");
-  return "";
+  return accessWaitText(s);
 }
 function roadBusy(s, service) {
   for (const other of SERVICES) {
@@ -188,9 +202,9 @@ function step(s, service, stay, seconds) {
 /** Lets time pass. Returns the last sentence worth showing, or "". */
 export function advanceGround(s, seconds) {
   let message = "";
-  if ((s.ground.startClearance || s.ground.services.clearance) && DOOR_IDS.some(id => s.doorTargets[id] > 0 && !serviceAtDoor(s, id))) {
+  if ((s.ground.startClearance || s.ground.services.clearance) && (coverWanted(s) || DOOR_IDS.some(id => s.doorTargets[id] > 0 && !serviceAtDoor(s, id)))) {
+    message = coverWanted(s) ? "蓋子打開了，淨空許可取消" : "艙門打開了，淨空許可取消";
     endClearance(s);
-    message = "艙門打開了，淨空許可取消";
   }
   for (const service of SERVICES) {
     const stay = s.ground.services[service.id];

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Pure UI logic: the next step of the simplified ground demo, clock texts and the frame-rate verdict.
+import {apuBlockedBy} from "./access-logic.mjs";
 import {generatorOnline, hasAc} from "./electrical-logic.mjs";
 import {apuStartPercent, apuTooFast} from "./apu-logic.mjs";
 import {START_ORDER, engineRunning, engineStarting, faultText, starterRefusal} from "./engine-logic.mjs";
@@ -77,7 +78,9 @@ export const STEPS = Object.freeze([
     short: "APU 主開關", why: "APU 是機尾的小渦輪，能供電也能供氣。", done: until(s => s.apuMaster)},
   {id: "APUStartBtn", text: "啟動 APU，約需 1 分鐘",
     short: "啟動 APU", why: "啟動引擎要用它的壓縮空氣。", waits: "apu", share: s => apuTooFast(s) ? 1 - s.apuN / 100 : null,
-    done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuTooFast(s) ? "APU 停轉中，轉慢之後才能再啟動" : ""},
+    done: until(s => s.apuStarting || s.apuAvailable),
+    wait: s => apuTooFast(s) ? "APU 停轉中，轉慢之後才能再啟動" : apuBlockedBy(s) && s.ground.services.clearance ? "地勤淨空中，會一起關上 APU 艙門" : "",
+    detour: s => apuBlockedBy(s) ? {service: "clearance", text: "請地勤淨空飛機周圍，並關上 APU 艙門", why: apuBlockedBy(s) + "，不能啟動 APU。"} : null},
   {id: "APUBleedBtn", text: "接通 APU 引氣，提供啟動引擎的壓縮空氣",
     short: "APU 引氣", why: "起動機靠這股空氣轉動引擎。", waits: "apu", share: s => s.apuStarting ? apuStartPercent(s) / 100 : null,
     done: until(s => s.apuBleed), wait: s => s.apuAvailable ? "" : "APU 啟動中，" + apuStartPercent(s) + "%"},

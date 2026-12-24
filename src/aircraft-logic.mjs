@@ -4,6 +4,7 @@
 // States arrive about four times a second. What is drawn follows them a quarter of a second behind, so movement is
 // smooth and never shows more than has really happened. Turning fans, sweeping wipers and flashing lamps are pictures
 // of something that is on or off in the state; they run on their own clock.
+import {ACCESS_IDS,initialAccess} from "./access-logic.mjs";
 import {AIRCRAFT_PARTS,writePartPose} from "./aircraft-parts.mjs";
 import {ROLLING_RADIUS,doorsShut} from "./aircraft-gear.mjs";
 import {airframeOf,parkedAirframe} from "./aircraft-moves-logic.mjs";
@@ -25,15 +26,15 @@ const WIPER_SECONDS=[0,1.4,.85]; // for one sweep there and back: slow, fast (ç¤
 const number=(holder,key,turns=false)=>({read:s=>holder(s)[key],write:(s,v)=>{holder(s)[key]=v;},turns});
 const FOLLOWED=[
   ...["slats","flaps","aileronDroop","elevatorDroop"].map(key=>number(s=>s,key)),
-  ...SPOILERS.map((_,i)=>number(s=>s.spoilers,i)),...DOOR_IDS.map(id=>number(s=>s.doors,id)),...[0,1].map(i=>number(s=>s.engines[i],"n1",true)),
+  ...SPOILERS.map((_,i)=>number(s=>s.spoilers,i)),...DOOR_IDS.map(id=>number(s=>s.doors,id)),...ACCESS_IDS.map(id=>number(s=>s.access.at,id)),number(s=>s.apu,"flap"),...[0,1].map(i=>number(s=>s.engines[i],"n1",true)),
   ...["gear","compression","wheelSpeed"].flatMap(key=>[0,1,2].map(i=>number(s=>airframeOf(s)[key],i,key==="wheelSpeed"))),
   ...["elevator","aileron","reverser"].flatMap(key=>[0,1].map(i=>number(s=>airframeOf(s)[key],i))),
-  ...["noseWheel","stabiliser","rudder"].map(key=>number(airframeOf,key))
+  ...["noseWheel","stabiliser","rudder","outflow","alpha"].map(key=>number(airframeOf,key))
 ];
 
 export function createMotion({calm=false}={}){
   const shown={
-    slats:0,flaps:0,spoilers:SPOILERS.map(()=>0),aileronDroop:0,elevatorDroop:0,apuMaster:false,externalConnected:false,
+    slats:0,flaps:0,spoilers:SPOILERS.map(()=>0),aileronDroop:0,elevatorDroop:0,apu:{flap:0},access:initialAccess(),externalConnected:false,
     doors:Object.fromEntries(DOOR_IDS.map(id=>[id,0])),engines:[{n1:0},{n1:0}],exteriorLights:{landing:[0,0]},airframe:parkedAirframe()
   };
   const from=new Float64Array(FOLLOWED.length),to=new Float64Array(FOLLOWED.length),n1=i=>shown.engines[i].n1;
@@ -57,7 +58,7 @@ export function createMotion({calm=false}={}){
       for(let i=0;i<to.length;i++){
         const v=FOLLOWED[i].read(state);from[i]=known?FOLLOWED[i].read(shown):v;if(v!==from[i]){changed=true;if(!FOLLOWED[i].turns)casts=true;}to[i]=v;
       }
-      shown.apuMaster=state.apuMaster;shown.externalConnected=state.externalConnected;
+      shown.externalConnected=state.externalConnected;
       shown.exteriorLights.landing[0]=state.exteriorLights.landing[0];shown.exteriorLights.landing[1]=state.exteriorLights.landing[1];
       for(const s of slow){
         if(!s)continue;
@@ -104,8 +105,8 @@ export function createMotion({calm=false}={}){
       }
       return busy;
     },
-    /** Blades until the disc has covered them, the disc once it has begun to. */
-    visible(part){return part.fan===undefined||(part.disc?n1(part.fan)>BLUR[0]:n1(part.fan)<BLUR[1]);}
+    /** What lies under a closed cover costs nothing. Blades until the disc has covered them, the disc once it has begun to. */
+    visible(part){return part.under?part.under.some(id=>shown.access.at[id]>0):part.fan===undefined||(part.disc?n1(part.fan)>BLUR[0]:n1(part.fan)<BLUR[1]);}
   };
 }
 

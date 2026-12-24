@@ -5,7 +5,7 @@ import * as THREE from "three";
 import {createAircraft} from "./aircraft.mjs";
 import {createGround} from "./ground.mjs";
 import {createOutsideUniforms,applyOutsideLight} from "./outside-material.mjs";
-import {clampFollowing,clampOutside} from "./outside-logic.mjs";
+import {clampFollowing,clampOutside,hullOf} from "./outside-logic.mjs";
 import {createShadow} from "./outside-shadow.mjs";
 
 const KEEP_MS=60000; // so long after the last outside view the shadow map goes, on small phones everything; pictures: picture-levels.mjs
@@ -103,7 +103,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     /** Keeps the camera out of the aircraft, the vehicles and the apron. */
     hold(camera){
       camera.position.toArray(place);
-      if(craft.ship.away?clampFollowing(place,ground?.boxes,craft.follow,craft.ship):clampOutside(place,ground?.boxes)){camera.position.fromArray(place);camera.updateMatrixWorld();}
+      if(craft.ship.away?clampFollowing(place,ground?.boxes,craft.follow,craft.ship):clampOutside(place,ground?.boxes,undefined,hullOf(state))){camera.position.fromArray(place);camera.updateMatrixWorld();}
     },
     /**
      * dt in seconds; moved: the aircraft is not where it was. Redraws the shadow when something came to rest,

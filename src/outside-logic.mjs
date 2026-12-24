@@ -18,14 +18,28 @@ export const HULL=Object.freeze([
   ])
 ].map(Object.freeze));
 
+/** What a cover takes up in addition while it is open (ids of access-logic.mjs), the same kind of lines. The others stay inside HULL. */
+const FULL={left:[[9.4,-2.24,5.76],[11.1,-2.24,5.76],2.75],right:[[9.4,-2.24,-5.76],[11.1,-2.24,-5.76],2.75],well:[[14.1,-3.2,0],[15.8,-3.2,0],1.0]};
+const small=(x,y,z,length)=>[[x,y,z],[x-.1,y-length,z],.5]; // hangs from its front edge
+const OPEN_HULL=Object.freeze({
+  hydGreen:small(16.62,-2.27,1.26,.44),hydYellow:small(16.62,-2.27,-1.26,.44),hydBlue:small(17.67,-2.2,1.26,.44),fuelPort:small(15.14,-.39,-9.83,.24),airLow:small(9.95,-2.14,1.1,.34),
+  cowl1L:FULL.left,cowl1R:FULL.left,cowl2L:FULL.right,cowl2R:FULL.right,wells:FULL.well,
+  radome:[[-1.3,.9,0],[-.6,.3,0],1.9],rat:[[13.9,-2.5,1.7],[13.9,-3.1,1.7],.9],apuL:[[32.9,-.2,.6],[33.9,.1,.6],1.1],apuR:[[32.9,-.2,-.6],[33.9,.1,-.6],1.1]
+});
+/** HULL with the covers that are open now; the aircraft drives with none of them open. */
+export function hullOf(state){
+  const at=state?.access?.at,more=at?Object.keys(OPEN_HULL).filter(id=>at[id]>0).map(id=>OPEN_HULL[id]):[];
+  return more.length?[...HULL,...new Set(more)]:HULL;
+}
+
 /** Nearest point of a segment to p, as the distance along it from 0 to 1. */
 function nearest([ax,ay,az],[bx,by,bz],p){
   const dx=bx-ax,dy=by-ay,dz=bz-az;
   return Math.max(0,Math.min(1,((p[0]-ax)*dx+(p[1]-ay)*dy+(p[2]-az)*dz)/(dx*dx+dy*dy+dz*dz)));
 }
-const depthInHull=p=>{
+const depthInHull=(p,hull)=>{
   let depth=0;
-  for(const [a,b,radius] of HULL){
+  for(const [a,b,radius] of hull){
     const k=nearest(a,b,p);
     depth=Math.max(depth,radius-Math.hypot(p[0]-a[0]-(b[0]-a[0])*k,p[1]-a[1]-(b[1]-a[1])*k,p[2]-a[2]-(b[2]-a[2])*k));
   }
@@ -36,7 +50,7 @@ const ROOM=.5,trial=[0,0,0]; // metres kept free around a vehicle, for the near 
  * Moves p out of one vehicle by the shortest way that does not lead into the aircraft. box: {place, size, raisedBy} with
  * place = {x, z, heading, raise} as placeVehicle() writes it and size = [length, width, height].
  */
-function leaveVehicle(p,{place,size,raisedBy}){
+function leaveVehicle(p,{place,size,raisedBy},hull=HULL){
   const c=Math.cos(place.heading*Math.PI/180),s=Math.sin(place.heading*Math.PI/180),dx=p[0]-place.x,dz=p[2]-place.z;
   const along=dx*c+dz*s,across=dz*c-dx*s,length=size[0]/2+ROOM,width=size[1]/2+ROOM,up=GROUND_LEVEL+size[2]+raisedBy*place.raise+ROOM-p[1];
   if(Math.abs(along)>=length-1e-6||Math.abs(across)>=width-1e-6||up<=1e-6)return false;
@@ -44,7 +58,7 @@ function leaveVehicle(p,{place,size,raisedBy}){
   for(let way=0;way<5;way++){
     const a=way===0?length-along:way===1?-length-along:0,b=way===2?width-across:way===3?-width-across:0,h=way===4?up:0;
     trial[0]=p[0]+a*c-b*s;trial[1]=p[1]+h;trial[2]=p[2]+a*s+b*c;
-    const cost=Math.abs(a)+Math.abs(b)+h+depthInHull(trial)*20;
+    const cost=Math.abs(a)+Math.abs(b)+h+depthInHull(trial,hull)*20;
     if(cost<best){best=cost;[x,y,z]=trial;}
   }
   p[0]=x;p[1]=y;p[2]=z;return true;
@@ -52,14 +66,14 @@ function leaveVehicle(p,{place,size,raisedBy}){
 
 /**
  * Moves a camera position [x,y,z] out of the aircraft and the vehicles, off the apron and back into reach.
- * Returns true if it moved. lowest: height of the eye above which the apron leaves it alone.
+ * Returns true if it moved. lowest: height of the eye above which the apron leaves it alone. hull: from hullOf().
  */
-export function clampOutside(p,vehicles=[],lowest=LOWEST){
+export function clampOutside(p,vehicles=[],lowest=LOWEST,hull=HULL){
   const x=p[0],y=p[1],z=p[2];
   // Leaving one part can lead into its neighbour, hence a few rounds.
   for(let round=0;round<8;round++){
     let free=true;
-    for(const [a,b,radius] of HULL){
+    for(const [a,b,radius] of hull){
       const k=nearest(a,b,p);let dx=p[0]-a[0]-(b[0]-a[0])*k,dy=p[1]-a[1]-(b[1]-a[1])*k,dz=p[2]-a[2]-(b[2]-a[2])*k;
       let d=Math.hypot(dx,dy,dz);
       if(d>=radius-1e-6)continue;
@@ -74,7 +88,7 @@ export function clampOutside(p,vehicles=[],lowest=LOWEST){
       }
     }
     if(p[1]<lowest){p[1]=lowest;free=false;}
-    for(const box of vehicles)if(leaveVehicle(p,box))free=false;
+    for(const box of vehicles)if(leaveVehicle(p,box,hull))free=false;
     const far=Math.hypot(p[0]-CENTRE[0],p[1]-CENTRE[1],p[2]-CENTRE[2]);
     if(far>REACH+1e-6){for(let i=0;i<3;i++)p[i]=CENTRE[i]+(p[i]-CENTRE[i])*REACH/far;free=false;}
     if(free)break;

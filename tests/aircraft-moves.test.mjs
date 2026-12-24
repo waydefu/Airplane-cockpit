@@ -44,8 +44,8 @@ test("putting a state at a place of the travel leaves lists alone that it may sh
 });
 test("without state.airframe the aircraft is parked, and every part is where the model has it",()=>{
   const parked=placesOf(initialState(),STILL),written=places();
-  // Open on the ground, unlike in the upstream model: the small doors that hang on the legs.
-  const open=/^(NLGAftDoor[LR]|MLGWingDoor[LR]2)$/;
+  // Unlike in the upstream model: the small doors that hang on the legs and the outflow valve are open on the ground, the ram air turbine is stowed.
+  const open=/^(NLGAftDoor[LR]|MLGWingDoor[LR]2|OutflowValveDoor[12]|Rat)$/;
   for(const p of AIRCRAFT_PARTS){
     assert.deepEqual([...parked.get(p.id)],[...written.get(p.id)],p.id);
     const m=parked.get(p.id),turn=Math.acos(Math.min(1,(m[0]+m[5]+m[10]-1)/2))*180/Math.PI,shift=apart(goes(parked,p.id),p.pivot);

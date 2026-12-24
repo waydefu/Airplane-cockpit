@@ -111,6 +111,14 @@ try{
     }
     assert.equal(await text(page,"partAction"),"開啟");await page.locator("#partAction").click();
     assert.match(await text(page,"partText"),/開啟中/);await skip(page,8);assert.match(await text(page,"partText"),/已開啟/);
+    // A cowl opens the same way. What is behind it shares the pictures of the skin: more triangles, not one draw more.
+    await outsideView(page,"outEngine");await page.waitForTimeout(700);const shut=await counts(page),near=[];
+    for(const point of [[10.2,-2.3,7],[10,-1.7,6.85],[10.5,-2.8,6.8]])near.push(await outsidePoint(page,"outEngine",point));
+    await find(page,touch,/1 號引擎左側風扇罩/,near);await page.locator("#partAction").click();await skip(page,8);
+    assert.match(await text(page,"partText"),/已開啟/);await page.waitForTimeout(700);const open=await counts(page);
+    console.log(" ",layout,"cowl open",open.draws,"draws",open.triangles,"triangles, shut",shut.draws,shut.triangles);
+    assert.ok(open.triangles>shut.triangles+3000&&open.draws<=shut.draws+1&&open.triangles<=MAX_TRIANGLES);
+    await page.locator("#partAction").click();await skip(page,8);assert.match(await text(page,"partText"),/已關閉/);
     if(touch)await expectOwnPlace(page,options.viewport);
     // A service while watching.
     await sheet(page,"ground");await page.locator('[data-service="catering"]').click();await skip(page,60);

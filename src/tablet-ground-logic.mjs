@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Tablet page 地勤: what stands at the aircraft and what it is doing at this moment. A touch opens the ground panel, which
 // is the place to call a service; the tablet itself orders nothing.
+import {accessClosed, accessOpenCount} from "./access-logic.mjs";
 import {doorName, doorStatus, serviceStatus} from "./ground-panel-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
 import {DOOR_IDS, doorsClosed} from "./doors-logic.mjs";
@@ -13,11 +14,12 @@ function service(s, id) {
   const stay = s.ground.services[id], {text, tone} = serviceStatus(s, id);
   return {label: serviceById(id).label, value: stay || tone === "green" ? text : "尚未呼叫", tone, go};
 }
+const allClosed = s => doorsClosed(s) && accessClosed(s);
 const isCargo = id => id.startsWith("cargo");
 const PARTS = [
   {title: "飛機狀態", rows: s => [
     {label: "外部電源", value: s.externalPower ? "使用中" : s.externalConnected ? "已接上，未使用" : "未接上", tone: s.externalPower ? "green" : "", go},
-    {label: "艙門", value: doorsClosed(s) ? "全部關閉" : DOOR_IDS.filter(id => s.doors[id] > 0).length + " 個未關", tone: doorsClosed(s) ? "" : "amber", go},
+    {label: "艙門", value: allClosed(s) ? "全部關閉" : DOOR_IDS.filter(id => s.doors[id] > 0).length + accessOpenCount(s) + " 個未關", tone: allClosed(s) ? "" : "amber", go},
     {label: "燃油", value: tons(totalFuel(s)) + " 公噸（示意）", tone: "", go},
     {label: "啟動許可", value: s.ground.startClearance ? "已許可" : "尚未許可", tone: s.ground.startClearance ? "green" : "", go}
   ]},

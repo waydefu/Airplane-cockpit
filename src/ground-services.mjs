@@ -11,6 +11,7 @@
 //   stays                stays at the aircraft until it is sent away
 //   sendAway             button text while it is there
 //   door                 the door it works at: nobody can move that door by hand while the vehicle touches the aircraft
+//   covers               covers (access-logic.mjs) its crew opens and closes; not by hand either while it is there
 //   allowed(s)           "" or why it cannot come now
 //   mayLeave(s)          "" or why it cannot be sent away now
 //   onArrive, onActive, onLeave, onDone (s)   what it does to the aircraft at that moment
@@ -47,6 +48,20 @@ const cargoDoor = id => ({
     s.doorTargets[id] = 0;
   }
 });
+
+/** The crew opens these covers once it stands there, and closes them before it leaves. */
+const atCovers = ids => {
+  const set = target => s => {
+    for (const id of ids) s.access.targets[id] = target;
+  };
+  return {
+    covers: ids,
+    onArrive: set(1),
+    ready: s => (ids.every(id => s.access.at[id] >= OPEN) ? "" : "等待蓋子打開"),
+    onLeave: set(0),
+    clear: s => (ids.every(id => s.access.at[id] <= SHUT) ? "" : "等待蓋子關上")
+  };
+};
 
 /** One visit of the truck, kg: 示意. */
 export const FUEL_PER_VISIT = 5000;
@@ -139,6 +154,7 @@ export const SERVICES = Object.freeze([
     seconds: {arriving: 18, active: FUEL_SECONDS, leaving: 17},
     blocks: [],
     stops: "加油尚未結束",
+    ...atCovers(["fuelPanel", "fuelPort"]),
     allowed: s => (engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能加油" : totalFuel(s) > FULL_KG - 1 ? "油箱已滿" : ""),
     work: (s, share) => addFuel(s, FUEL_PER_VISIT * share) < FUEL_PER_VISIT * share * 0.999, // full
     texts: {arriving: "加油車正在靠近右翼", active: "油管已接妥，開始加油", leaving: "加油完成，加油車離開", done: "加油車已離開"}
@@ -159,7 +175,7 @@ export const SERVICES = Object.freeze([
     label: "淨空並許可開車",
     crew: "地面指揮員",
     zone: "signal",
-    help: "請所有車輛離開、關上艙門，再由耳機員確認引擎周圍淨空並打出啟動手勢。",
+    help: "請所有車輛離開、關上艙門與蓋子，再由耳機員確認引擎周圍淨空並打出啟動手勢。",
     seconds: {arriving: 15, active: 5, leaving: 1},
     blocks: [],
     clearsStand: true,

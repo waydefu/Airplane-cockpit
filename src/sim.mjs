@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Independent A320 ground interaction mock. Not for real aircraft operation.
 // Holds the one aircraft state and runs the rules on it. Rules live in the *-logic.mjs modules, controls in controls.mjs.
+import {accessChanging, advanceAccess, initialAccess} from "./access-logic.mjs";
 import {hasAc, settleElectrical} from "./electrical-logic.mjs";
 import {parkedAirframe} from "./airframe-logic.mjs";
 import {advanceApu, apuChanging, apuCoolingLeft, apuSpoolingDown, apuStartPercent, initialApu, settleApu} from "./apu-logic.mjs";
@@ -64,6 +65,7 @@ export function initialState() {
       used: [0, 0]                   // kg burned by each engine
     },
     doors: allDoorsClosed(), doorTargets: allDoorsClosed(), // actual and wanted: 0 closed, 1 open
+    access: initialAccess(),         // covers opened by hand on the ground, see access-logic.mjs
     ir: [0, 0, 0],                   // selector positions: index into IR_POSITIONS
     inertial: initialInertial(),     // actual: what the three units have got to, see inertial-logic.mjs
     motion: initialMotion(),         // actual: where the aircraft is and how it moves, see motion-logic.mjs
@@ -131,6 +133,7 @@ function step(s, seconds, tell) {
   advanceHydraulics(s, seconds, colour => takesPressure(s, colour));
   tell(advanceFlightControls(s, seconds));
   tell(advanceDoors(s, seconds));
+  tell(advanceAccess(s, seconds));
   tell(advanceGround(s, seconds));
   advanceFuel(s, seconds);
   advanceStandby(s, seconds);
@@ -152,7 +155,7 @@ export function advance(s, seconds) {
 /** True while anything changes by itself, so time has to be advanced. */
 export function needsTick(s) {
   return apuChanging(s) || bleedChanging(s) || engineChanging(s, 0) || engineChanging(s, 1) ||
-    hydraulicsChanging(s) || flightControlsChanging(s) || doorsChanging(s) || groundBusy(s) || isisStarting(s) || inertialChanging(s);
+    hydraulicsChanging(s) || flightControlsChanging(s) || doorsChanging(s) || accessChanging(s) || groundBusy(s) || isisStarting(s) || inertialChanging(s);
 }
 
 function apuReadout(s) {

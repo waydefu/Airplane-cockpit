@@ -62,16 +62,19 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
       },uniforms);
       if(glass)deck.setPanes(cornersOf(list[0].mesh,meta.ranges.glass.find(r=>r.object==="Windsheild")));
       if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
-      const geometries=list.map(x=>plainGeometry(x.mesh.geometry)),count=f=>geometries.reduce((s,g)=>s+f(g),0);
+      // Two parts may have one shape, as what hangs on both engines: it is on the GPU once.
+      const shapes=new Map();for(const {mesh} of list)if(!shapes.has(mesh.geometry))shapes.set(mesh.geometry,{plain:plainGeometry(mesh.geometry),id:-1});
+      const count=f=>[...shapes.values()].reduce((s,{plain})=>s+f(plain),0);
       const batch=new THREE.BatchedMesh(list.length,count(g=>g.attributes.position.count),count(g=>g.index.count),material);
       batch.name="aircraft:"+key;batch.sortObjects=false;batch.castShadow=true;batch.userData={shadowMaterial:shadow,entries:[]};
-      list.forEach(({name,mesh},i)=>{
-        const geometry=batch.addGeometry(geometries[i]),id=batch.addInstance(geometry),part=motion.parts.find(p=>p.id===name);
+      for(const shape of shapes.values())shape.id=batch.addGeometry(shape.plain);
+      list.forEach(({name,mesh})=>{
+        const geometry=shapes.get(mesh.geometry).id,id=batch.addInstance(geometry),part=motion.parts.find(p=>p.id===name);
         scale=mesh.matrixWorld.elements[0];batch.setMatrixAt(id,mesh.matrixWorld);
         batch.userData.entries[id]={part,ranges:part?null:meta.ranges[key],start:batch.getGeometryRangeAt(geometry).start/3};
         if(part){if(!instances.has(part))instances.set(part,[]);instances.get(part).push({mesh:batch,id});}
-        mesh.geometry.dispose();
       });
+      for(const shape of shapes.keys())shape.dispose();
       batch.computeBoundingSphere();batch.boundingSphere.radius+=3; // room for open doors and flaps
       batches.push(batch);object.add(batch);
     }

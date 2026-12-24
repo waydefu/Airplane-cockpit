@@ -2,6 +2,7 @@
 // Control tables: ENG MASTER 1/2, the mode selector and the two manual start buttons.
 import {hasDc} from "./electrical-logic.mjs";
 import {ENGINE_MODES, engineRunning, engineStarting, runningText, selectEngineMode, toggleEngineMaster, toggleManualStart} from "./engine-logic.mjs";
+import {ACCESS_ADVICE, accessOpenText} from "./access-logic.mjs";
 import {startBlockedBy} from "./ground-logic.mjs";
 import {openStartCheck} from "./start-checks-logic.mjs";
 import {NONE, ON, overheadButton, multiPosition, twoPosition} from "./controls-kit.mjs";
@@ -15,7 +16,7 @@ const LEVER_TRAVEL = 55;
  */
 function withClearArea(s, index, action) {
   const blocker = startBlockedBy(s, index);
-  if (blocker) return "引擎 " + (index + 1) + " 周圍未淨空：" + blocker + "，不能啟動";
+  if (blocker) return "引擎 " + (index + 1) + " 周圍未淨空：" + blocker + "，不能啟動" + (accessOpenText(s, index) ? "。" + ACCESS_ADVICE : "");
   const wasStarting = engineStarting(s, index), message = action(s, index);
   const open = !wasStarting && engineStarting(s, index) && openStartCheck(s);
   return message + (open ? "。注意：" + open.open(s) : "");

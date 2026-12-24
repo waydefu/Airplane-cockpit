@@ -2,6 +2,7 @@
 // What should be settled before an engine turns, in the order in which it is asked for. ENG MASTER names the first open
 // point, the guide sends the user there. Only a crew in the danger area keeps the engine from starting, see
 // ground-logic.mjs; these points are the crew's own business. Pure rules.
+import {accessOpenText} from "./access-logic.mjs";
 import {DOORS, DOOR_IDS} from "./doors-logic.mjs";
 import {crewAtStand} from "./ground-logic.mjs";
 
@@ -10,7 +11,7 @@ export const START_CHECKS = Object.freeze([
   {
     open: s => {
       const door = DOOR_IDS.find(id => s.doors[id] > 0), crew = crewAtStand(s);
-      return door ? DOORS[door].name + "還開著" : crew ? crew + "還在飛機旁" : s.ground.startClearance ? "" : "地勤尚未確認引擎周圍淨空";
+      return door ? DOORS[door].name + "還開著" : accessOpenText(s) ? accessOpenText(s) : crew ? crew + "還在飛機旁" : s.ground.startClearance ? "" : "地勤尚未確認引擎周圍淨空";
     },
     fix: {service: "clearance", text: "請地勤確認引擎周圍淨空，等指揮員許可開車"}
   },

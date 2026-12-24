@@ -48,7 +48,7 @@ export function remember(solve){
 export function take(out,{angle,axis,shift}){
   out.angle=angle;out.ax=axis[0];out.ay=axis[1];out.az=axis[2];if(shift){out.x=shift[0];out.y=shift[1];out.z=shift[2];}
 }
-const stage={},legAt=(s,i)=>gearStage(airframeOf(s).gear[i],stage).leg,doorAt=(s,i)=>gearStage(airframeOf(s).gear[i],stage).door;
+const stage={},legAt=(s,i)=>gearStage(airframeOf(s).gear[i],stage).leg,doorAt=(s,i)=>Math.max(gearStage(airframeOf(s).gear[i],stage).door,s.access?.at.wells??0); // a mechanic opens them on the ground
 /** How far the strut has come out, 0 to 1. */
 const outAt=(s,i)=>1-within("compression",airframeOf(s).compression[i]);
 
@@ -66,7 +66,8 @@ function strutParts({name,side,shift,links},{on,i,axle,leg}){
     const pressed=linksOf(link)(shift),[base,,end]=link.points,upper=link.id+"1",lower=link.id+"2";
     const place=[fit(upper,base),fit(upper,pressed.elbow),fit(lower,add(end,shift))],solve=linksOf({points:place}),bent=remember(k=>solve(out.map(x=>x*k)));
     const about={on,name:/Torque/.test(link.id)?"扭力臂":"管線連桿",text:"把支柱的內筒和外筒連在一起，讓輪子不會自己轉動，並隨支柱伸縮折疊。",moves:["compression"]};
-    parts.push({id:upper,...about,fitted:true,to:[lower,place[1]],pivot:place[0],axis:ACROSS,pose:(s,o)=>take(o,bent(outAt(s,i)).upper)},{id:lower,...about,fitted:true,to:[tube,place[2]],pivot:place[1],axis:ACROSS,pose:(s,o)=>take(o,bent(outAt(s,i)).lower)});
+    parts.push({id:upper,...about,fitted:true,to:[lower,place[1]],pivot:place[0],axis:ACROSS,pose:(s,o)=>take(o,bent(outAt(s,i)).upper)},
+      {id:lower,...about,fitted:true,to:[tube,place[2]],pivot:place[1],axis:ACROSS,pose:(s,o)=>take(o,bent(outAt(s,i)).lower)});
   }
   return parts;
 }
@@ -115,7 +116,7 @@ function mainGear(side,sign,i){
     {id:"MLGLockstayActuator"+side+"1",name:name+"解鎖致動器",text:"收起落架時先把鎖撐拉開。",fitted:true,to:["SideStay"+side+"1",cup],pivot:cup,axis:pin,pose:(s,o)=>take(o,folded(airframeOf(s).gear[i]).jack.body)},
     {id:"MLGLockstayActuator"+side+"2",name:name+"解鎖致動器",text:"收起落架時先把鎖撐拉開。",fitted:true,to:["MLGLockStay"+side+"2",rod],pivot:cup,axis:pin,pose:(s,o)=>take(o,folded(airframeOf(s).gear[i]).jack.rod)},
     {id:"MLGWingDoor"+side+"2",with:["MLGWingDoor"+side+"2.Inner"],name:"起落架艙門",text:"跟著支柱開合的小蓋板。"+DOOR_TEXT,pivot:panel,axis:panelAxis,pose:(s,o)=>{o.angle=-HINGED_PANEL*legAt(s,i);}},
-    {id:"MLGGearDoor"+side,with:["MLGGearDoor"+side+".Inner"],name:"主起落架艙門",text:"由綠液壓系統打開讓支柱通過，然後再關上，所以停機時是關著的。",pivot:doorPin,axis:doorAxis,pose:(s,o)=>{o.angle=-MAIN_DOOR*doorAt(s,i);}},
+    {id:"MLGGearDoor"+side,with:["MLGGearDoor"+side+".Inner"],name:"主起落架艙門",text:"由綠液壓系統打開讓支柱通過，然後再關上，所以停機時是關著的。機務可以在地面打開，最多 84 度，離地只剩 0.14 公尺（公布值）。",door:"wells",pivot:doorPin,axis:doorAxis,pose:(s,o)=>{o.angle=-MAIN_DOOR*doorAt(s,i);}},
     {id:"GearLDoorActuator"+side,name:"艙門致動器",text:"用液壓推開主起落架艙門。",pivot:jack,axis:doorAxis,pose:(s,o)=>take(o,pushed(doorAt(s,i)).body)},
     {id:"GearLDoorActuatorRod"+side,name:"艙門致動器",text:"用液壓推開主起落架艙門。",to:["MLGGearDoor"+side,eye],pivot:jack,axis:doorAxis,pose:(s,o)=>take(o,pushed(doorAt(s,i)).rod)}
   ];
