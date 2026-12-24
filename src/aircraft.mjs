@@ -40,7 +40,7 @@ function cornersOf(mesh,{start,count}){
 export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror}){
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const object=new THREE.Group();object.name="aircraft";
-  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),deck=createCockpitGlass({mirror,lamp:LAMP.cockpit}),shadow=createShadowMaterial();
+  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),deck=createCockpitGlass({mirror,lamp:LAMP.cockpit,tier}),shadow=createShadowMaterial();
   object.add(lights.object);
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
   const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3();
@@ -118,7 +118,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror}
       return lights.update(dt,height)||moved||relit;
     },
     relight(){lights.relight();deck.relight(seenFromOutside(uniforms.night.value));},
-    setTier(id){tier=id;for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));},
+    setTier(id){tier=id;deck.setTier(id);for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));},
     pick(raycaster){
       const hits=[];for(const b of batches)b.raycast(raycaster,hits);
       if(!hits.length)return null;

@@ -16,7 +16,7 @@ const THROUGH=[.70,.74,.72],HEAD_ON=.15,SEAL=.014;
 const BULGE=[.05,.13,.13];
 
 const PARS=/*glsl*/`${MIRROR}
-uniform vec4 paneEdges[${PANES*CORNERS}],panePlanes[${PANES}];uniform vec3 paneMiddles[${PANES}],deckFlood,deckScreens;
+uniform vec4 paneEdges[${PANES*CORNERS}],panePlanes[${PANES}];uniform vec3 paneMiddles[${PANES}],deckFlood,deckScreens;uniform int deckRays;
 /** Metres from the edge of pane i, inside it; q has z>=0. */
 float inPane(int i,vec3 q){float e=9.;for(int k=0;k<${CORNERS};k++)e=min(e,dot(paneEdges[i*${CORNERS}+k],vec4(q,1.)));return e;}
 /** The same for the pane that is nearest. The planes of the two at the side are a few centimetres apart at most. */
@@ -41,19 +41,19 @@ float openTo(vec3 p,vec3 d){bool side;int i;vec3 n;float t=wayOut(p,d,side,n);if
 float cushion(vec3 p,vec3 d,vec3 at,vec3 half_,out vec3 n){
   vec3 o=p-at,k=1./d,a=-o*k,b=abs(k)*half_,near=a-b,far=a+b;n=vec3(0.);
   float from=max(max(near.x,near.y),near.z),to=min(min(far.x,far.y),far.z);if(from>=to||from<0.)return -1.;
-  n=-sign(d)*step(near.yzx,near)*step(near.zxy,near);
   vec3 r=half_*1.27,q=o/r,w=d/r;float u=dot(w,w),v=dot(q,w),x=v*v-u*(dot(q,q)-1.);if(x<=0.)return -1.;
-  x=sqrt(x);float into=(-v-x)/u;if(into>from){from=into;n=vec3(0.);}
+  x=sqrt(x);float into=(-v-x)/u;from=max(from,into);
   if(from>=min(to,(x-v)/u))return -1.;
-  n=normalize(n*.6+normalize((q+w*from)/r));return from;
+  n=normalize((q+w*from)/r);return from; // round also where the box is flat: no edge between the two
 }
 /** What is seen from p, on the inner face of a pane, in the direction d. */
 vec3 flightDeck(vec3 p,vec3 d,vec3 dome){
   bool side;int pane;vec3 n,m;float t=wayOut(p,d,side,n);vec3 colour=${v3(WALL)},glow=vec3(0.);bool walls=true;
-  float s=(${f(shield.from)}+${f(shield.rise)}*p.x-p.y)/(d.y-${f(shield.rise)}*d.x);
-  if(s>0.&&s<t&&p.x+d.x*s<${f(shield.end)}){t=s;n=normalize(vec3(-${f(shield.rise)},1.,0.));colour=${v3(SHIELD)};walls=false;}
+  // Where the glass reaches below the top of the glareshield, that is right behind it.
+  float over_=${f(shield.from)}+${f(shield.rise)}*p.x-p.y,s=p.x<${f(shield.end)}&&over_>0.?0.:over_/(d.y-${f(shield.rise)}*d.x);
+  if(s>=0.&&s<t&&p.x+d.x*s<${f(shield.end)}){t=s;n=normalize(vec3(-${f(shield.rise)},1.,0.));colour=${v3(SHIELD)};walls=false;}
   s=(${f(panel)}-p.x)/d.x;
-  if(d.x<0.&&s>0.&&s<t){
+  if(d.x<0.&&s>0.&&s<t&&p.y+d.y*s<${f(shield.from+shield.rise*panel)}){ // over the glareshield one sees out of the windows on the other side
     t=s;n=vec3(1.,0.,0.);colour=${v3(PANEL)};walls=false;vec2 q=p.yz+d.yz*s;
     float e=min(min(abs(abs(q.y)-${f(screens.z[0])}),abs(abs(q.y)-${f(screens.z[1])})),abs(q.y-(${f(screens.z[2])})));
     float on=smoothstep(${f(screens.half)},${f(screens.half-.01)},max(e,abs(q.x-${f(screens.y)})));colour=mix(colour,vec3(.02),on);
@@ -78,15 +78,15 @@ vec3 flightDeck(vec3 p,vec3 d,vec3 dome){
   if(walls&&side){vec3 q=at;q.z=abs(q.z);c=mix(c*.35,mirrored(d,groundColor)*${v3(THROUGH)},smoothstep(0.,.02,inGlass(q,pane)));}
   return c;
 }
-const vec2 RAYS[4]=vec2[4](vec2(-.125,-.375),vec2(.375,-.125),vec2(.125,.375),vec2(-.375,.125));
+const vec2 RAYS[4]=vec2[4](vec2(-.125,-.375),vec2(.125,.375),vec2(.375,-.125),vec2(-.375,.125));
 float drop(vec2 p,float size,float share,out vec2 lean){ // rain that stays on the glass: one drop in some cells of a grid
   vec2 cell=floor(p/size),x=fract(p/size)-.5;vec3 r=fract(sin(vec3(dot(cell,vec2(127.1,311.7)),dot(cell,vec2(269.5,183.3)),dot(cell,vec2(419.2,371.9))))*43758.5);
   x-=(r.xy-.5)*.5;float wide=.12+.22*r.z*r.z;lean=x/wide;x=fract(r.zx*17.3);
   return x.x<share?smoothstep(1.,.75,length(lean)):0.;
 }
 vec3 cockpitGlass(vec3 p,vec3 v,float sunlit,float lamplit,vec3 dome){
-  float side=p.z<0.?-1.:1.;vec3 q=vec3(p.xy,p.z*side),m;int pane;float inside=inGlass(q,pane);
-  vec3 flat_=panePlanes[pane].xyz,away=q-paneMiddles[pane];float pixel=max(length(dFdx(q)),length(dFdy(q)));
+  vec3 px=dFdx(p),py=dFdy(p);float side=p.z<0.?-1.:1.;vec3 q=vec3(p.xy,p.z*side),m;int pane;float inside=inGlass(q,pane);
+  vec3 flat_=panePlanes[pane].xyz,away=q-paneMiddles[pane];float pixel=max(length(px),length(py));
   float glass=smoothstep(0.,max(pixel,.002),inside-${f(SEAL)});
   m=normalize(flat_+away*(pane==0?${f(BULGE[0])}:${f(BULGE[1])}));
   if(wet>.5&&pixel<.006){
@@ -98,9 +98,12 @@ vec3 cockpitGlass(vec3 p,vec3 v,float sunlit,float lamplit,vec3 dome){
   skyBlur=max(log2(pixel*(1./length(cameraPosition-p)+${f(2*BULGE[1])})*650.),0.); // 2048 pixels of the picture for 180 degrees of sky
   vec3 r=reflect(-v,m),c=mirrored(r,groundColor)*share;
   if(glass>0.){
-    // With a light on, seats and glareshield stand out against the walls: four rays through each pixel smooth their edges.
-    vec3 x=dFdx(p),y=dFdy(p),seen=vec3(0.);float light=max(max(dome.g,deckFlood.g),deckScreens.g);
-    if(light>.25*skyColor.g)for(int i=0;i<4;i++){vec3 at=p+x*RAYS[i].x+y*RAYS[i].y;seen+=flightDeck(at,normalize(at-cameraPosition),dome)*.25;}
+    // With a light on, seats and glareshield stand out against the walls: several rays through each pixel smooth their edges.
+    vec3 seen=vec3(0.);float light=max(max(dome.g,deckFlood.g),deckScreens.g);
+    if(deckRays>1&&light>.25*skyColor.g){
+      for(int i=0;i<deckRays;i++){vec3 at=p+px*RAYS[i].x+py*RAYS[i].y;seen+=flightDeck(at,normalize(at-cameraPosition),dome);}
+      seen/=float(deckRays);
+    }
     else seen=flightDeck(p,-v,dome);
     c+=seen*${v3(THROUGH)}*((1.-share)*glass);
   }
@@ -108,11 +111,14 @@ vec3 cockpitGlass(vec3 p,vec3 v,float sunlit,float lamplit,vec3 dome){
   return c+share*(sunColor*(highlight(m,v,sunDirection,.075)*sunlit)+lampColor*(highlight(m,v,lampDirection,.13)*lamplit*.5));
 }`;
 
+/** Rays through a pixel while a light is on in the flight deck, for each step of the picture quality; at most as many as RAYS above. */
+const RAYS={low:1,medium:2,high:4};
+
 /** The panes of the glass that have this lamp number are drawn as flight deck windows, see createOutsideMaterial(). */
-export function createCockpitGlass({mirror,lamp}){
+export function createCockpitGlass({mirror,lamp,tier}){
   const list=(n,T)=>Array.from({length:n},()=>new T()),lights={},shown={};
   const uniforms={...mirror,paneEdges:{value:list(PANES*CORNERS,THREE.Vector4)},panePlanes:{value:list(PANES,THREE.Vector4)},paneMiddles:{value:list(PANES,THREE.Vector3)},
-    deckFlood:{value:new THREE.Vector3()},deckScreens:{value:new THREE.Vector3()}};
+    deckFlood:{value:new THREE.Vector3()},deckScreens:{value:new THREE.Vector3()},deckRays:{value:RAYS[tier]||1}};
   let stale=false;
   return {
     /** For the option `special` of createOutsideMaterial(). */
@@ -124,6 +130,7 @@ export function createCockpitGlass({mirror,lamp}){
         edges.forEach((e,k)=>uniforms.paneEdges.value[i*CORNERS+k].set(...e));
       });
     },
+    setTier(id){uniforms.deckRays.value=RAYS[id]||1;},
     setState(state){deckLights(state,lights);if(lights.flood!==shown.flood||lights.screens!==shown.screens){Object.assign(shown,lights);stale=true;}},
     /** strength: how bright lamps are beside daylight. */
     relight(strength){uniforms.deckFlood.value.set(1,.86,.68).multiplyScalar(shown.flood*strength);uniforms.deckScreens.value.setScalar(.24*shown.screens*strength);stale=false;},

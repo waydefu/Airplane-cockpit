@@ -64,11 +64,14 @@ const LOOKS=/*glsl*/`
 #ifdef MIRRORED
 float skyBlur=0.;
 #define READ(s,p) textureLod(s,p,skyBlur) // next to each other lie rays that have nothing to do with one another: the caller says how blurred
+#define FRONT_LIGHT(p) .52 // the average: it hardly differs within these pictures, and a mirror has few to spare
 #else
 #define READ(s,p) texture2D(s,p)
+uniform sampler2D uFrontLight;
+#define FRONT_LIGHT(p) texture2D(uFrontLight,p).r
 #endif
 uniform sampler2D uThrough,uLight,uFill,uHigh;uniform vec4 uDeck,uMove; // height of the layer, of the high cloud, how much high cloud, 1 or -1: mirrored; how far low and high cloud have moved
-uniform sampler2D uFrontThrough,uFrontLight;uniform vec4 uFront;uniform vec2 uFrontMove,uFrontTurn;uniform float uFrontSide; // single low clouds before the layer: how much of them, their sunlight and skylight, height
+uniform sampler2D uFrontThrough;uniform vec4 uFront;uniform vec2 uFrontMove,uFrontTurn;uniform float uFrontSide; // single low clouds before the layer: how much of them, their sunlight and skylight, height
 uniform vec2 uTurn;                                                    // direction of the middle of the pictures
 #ifdef FADE
 uniform sampler2D uThrough2,uLight2,uFill2;uniform highp sampler2D uColours2;uniform sampler2D uHigh2;uniform vec4 uDeck2,uMove2;uniform vec2 uTurn2;uniform float uFade;
@@ -103,9 +106,9 @@ float highCloud(sampler2D high,vec3 d,vec2 turn,vec4 deck,vec2 move){
   float t=READ(high,over(flat_(d,turn,deck.w)*wayTo(max(d.y,0.),max(deck.y-uFilm.w,.12))-move,deck.y)).r;return t*t*deck.z*smoothstep(-.001,.014,d.y);
 }
 /** Puts the single low clouds before the colour c of the sky behind them. */
-vec3 before(vec3 c,sampler2D through,sampler2D light,Light l,vec3 d,vec2 turn,float side,vec4 front,vec2 move){
+vec3 before(vec3 c,sampler2D through,Light l,vec3 d,vec2 turn,float side,vec4 front,vec2 move){
   if(front.x<=0.||d.y<=0.)return c;
-  vec2 uv=over(flat_(d,turn,side)*wayTo(d.y,max(front.w-uFilm.w,.12))-move,front.w);float t=1.-front.x+front.x*READ(through,uv).r,s=READ(light,uv).r;
+  vec2 uv=over(flat_(d,turn,side)*wayTo(d.y,max(front.w-uFilm.w,.12))-move,front.w);float t=1.-front.x+front.x*READ(through,uv).r,s=FRONT_LIGHT(uv);
   return c*t+(1.-t)*(l.air*(1.-.28*min(d.y*3.,1.))+l.sun*(s*s*front.y)+l.sky*(.95*front.z));
 }`;
 const MOON=/*glsl*/`
@@ -160,7 +163,7 @@ vec3 skyTowards(vec3 d){
   #endif
   c=c*a.through+(1.-a.through)*a.colour;
   #ifdef FRONT
-  c=before(c,uFrontThrough,uFrontLight,la,d,uFrontTurn,uFrontSide,uFront,uFrontMove); // in a change they thin out and come back: sky.mjs changes them half way
+  c=before(c,uFrontThrough,la,d,uFrontTurn,uFrontSide,uFront,uFrontMove); // in a change they thin out and come back: sky.mjs changes them half way
   #endif
   #endif
   return c;
@@ -169,7 +172,7 @@ export const SKY_FS=/*glsl*/`${PARS}varying vec3 vDir;${LOOKS}${MOON}${TOWARDS}
 void main(){gl_FragColor=vec4(developed(skyTowards(normalize(vDir))),1.);}`;
 /**
  * The same sky for something shiny, without the sun itself: exposed(skyTowards(d)) is what the screen shows of it, linear. One shader for every sky, as
- * what is not there has no weight; set skyBlur, the mipmap level, first. Needs the uniforms of sky.mjs; 12 samplers.
+ * what is not there has no weight; set skyBlur, the mipmap level, first. Needs the uniforms of sky.mjs.
  */
 export const SKY_MIRRORED=/*glsl*/`
 #define MIRRORED

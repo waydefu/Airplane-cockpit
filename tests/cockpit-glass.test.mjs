@@ -3,11 +3,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import {registerHooks} from "node:module";
 import {CORNERS,INSIDE,PANES,deckLights,panesOf} from "../src/cockpit-glass-logic.mjs";
 import {MIRROR_TOP} from "../src/environment-logic.mjs";
 import {initialState} from "../src/sim.mjs";
 import {onGroundPower,press} from "./aircraft-kit.mjs";
-import {SKY_MIRRORED} from "../src/sky-shaders.mjs";
+
+// The unit tests run without three.js. The glass only needs its boxes for numbers here: these do nothing.
+const names=["Vector2","Vector3","Vector4","Matrix4","Color","ShaderMaterial"],three="data:text/javascript,"+encodeURIComponent(
+  names.map(n=>`export class ${n}{constructor(o){if(o?.fragmentShader)Object.assign(this,o);}set(){return this;}}`).join("")+"export const FrontSide=0,DoubleSide=2;");
+registerHooks({resolve:(name,context,next)=>name==="three"?{url:three,shortCircuit:true}:next(name,context)});
+const THREE=await import(three),{createCockpitGlass}=await import("../src/cockpit-glass.mjs"),{createOutsideMaterial,createOutsideUniforms}=await import("../src/outside-material.mjs");
 
 // The left panes of aircraft.glb in centimetres, going round: windshield, sliding window, fixed window.
 const OUTLINES=[
@@ -62,9 +68,29 @@ test("the picture of the surroundings is read as high as it was painted",()=>{
   assert.ok(build.includes("/H*"+MIRROR_TOP+")*RAD"));
 });
 
+/** What is left of GLSL once the preprocessor has seen #define, #ifdef, #ifndef, #if, #elif, #else and #endif. */
+function preprocessed(source,defines){
+  const known=new Set(Object.keys(defines)),open=[],kept=[];
+  const holds=text=>text.split("||").some(x=>{const name=/^\s*defined\s*\(?\s*(\w+)\s*\)?\s*$/.exec(x);assert.ok(name,"a condition this test cannot read: "+text);return known.has(name[1]);});
+  for(const line of source.split("\n")){
+    const [,word,rest]=/^\s*#\s*(\w+)\s*(.*)$/.exec(line)||[],on=()=>open.every(x=>x.now),start=now=>open.push({now,done:now}),top=open.at(-1);
+    if(word==="ifdef")start(known.has(rest.split(/\s/)[0]));else if(word==="ifndef")start(!known.has(rest.split(/\s/)[0]));else if(word==="if")start(holds(rest));
+    else if(word==="elif"){top.now=!top.done&&holds(rest);top.done||=top.now;}else if(word==="else"){top.now=!top.done;top.done=true;}
+    else if(word==="endif")open.pop();else if(on()){if(word==="define")known.add(/^\w+/.exec(rest)[0]);kept.push(line);}
+  }
+  assert.equal(open.length,0);return kept.join("\n");
+}
 test("the glass reads no more pictures at once than every phone allows",()=>{
-  const names=new Set([...SKY_MIRRORED.matchAll(/uniform (?:highp )?sampler2D ([^;]+);/g)].flatMap(m=>m[1].split(",")));names.delete("uTile"); // pieces for flights: not defined here
-  const others=["uSky","uMirror","shadowMap"];
-  assert.equal(names.size,12);assert.ok(names.size+others.length<=16,"WebGL 2 promises 16 for the fragment shader");
-  assert.ok(!/#define TILE\n/.test(SKY_MIRRORED));assert.ok(!/texture2D\((through|light|fill|high)/.test(SKY_MIRRORED),"no mipmap level guessed from the neighbouring point");
+  const glass=createCockpitGlass({mirror:{},lamp:2,tier:"low"}),lamps=[1,2].map(()=>new THREE.Vector3());
+  const {fragmentShader,defines}=createOutsideMaterial({surface:true,lamps,special:glass.special},createOutsideUniforms()),text=preprocessed(fragmentShader,defines);
+  const names=[...text.matchAll(/uniform\s+(?:(?:high|medium|low)p\s+)?[iu]?sampler\w+\s+([^;]+);/g)].flatMap(m=>m[1].split(",").map(x=>x.trim()));
+  for(const name of ["shadowMap","uSky","uMirror","uThrough2"])assert.ok(names.includes(name),name);
+  assert.equal(new Set(names).size,names.length);
+  // three.js counts the two pictures with the places of the parts (BatchedMesh) along with them, though the vertex shader reads those.
+  names.push("batchingTexture","batchingIdTexture");assert.ok(names.length<=16,names.length+" pictures, WebGL 2 promises 16: "+names);
+  assert.ok(!/texture2D\((through|light|fill|high|uFront)/.test(text),"no mipmap level guessed from the neighbouring point");
+});
+test("only the better steps of the picture quality follow several rays",()=>{
+  const glass=createCockpitGlass({mirror:{},lamp:1,tier:"medium"}),rays=()=>glass.special.uniforms.deckRays.value;
+  assert.equal(rays(),2);glass.setTier("low");assert.equal(rays(),1);glass.setTier("high");assert.equal(rays(),4);
 });

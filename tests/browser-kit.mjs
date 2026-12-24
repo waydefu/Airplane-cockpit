@@ -53,10 +53,12 @@ export async function open(options){
     const real=requestAnimationFrame.bind(globalThis);let last=0;
     globalThis.requestAnimationFrame=run=>real(function next(now){if(now!==last&&now-last<ms){real(next);return;}last=now;run(now);});
   },FRAME_MS);
+  // Phones promise 16 pictures for one material, software drawing has 32: with 16, three.js says so when one wants more.
+  await page.addInitScript(()=>{const gl=WebGL2RenderingContext.prototype,real=gl.getParameter;gl.getParameter=function(id){return id===gl.MAX_TEXTURE_IMAGE_UNITS?16:real.call(this,id);};});
   const label=options.viewport.width+"x"+options.viewport.height;
   page.on("pageerror",error=>errors.push(label+": "+error.message));
   // Rejected shaders and optional parts that failed show up only here; the page itself carries on without them.
-  page.on("console",m=>{if(/THREE\.WebGLProgram|GL_INVALID|\[materials\]|\[viewer\] |載入失敗|無法使用/.test(m.text()))errors.push(label+": "+m.text().slice(0,300));});
+  page.on("console",m=>{if(/THREE\.WebGL(Program|Textures)|GL_INVALID|\[materials\]|\[viewer\] |載入失敗|無法使用/.test(m.text()))errors.push(label+": "+m.text().slice(0,300));});
   page.on("response",r=>{if(r.status()>=400&&!r.url().endsWith("favicon.ico"))errors.push(label+": "+r.status()+" "+r.url());});
   return page;
 }

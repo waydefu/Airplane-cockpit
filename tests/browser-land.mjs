@@ -35,7 +35,7 @@ async function drawing(){
   const page=await browser.newPage();page.on("pageerror",e=>errors.push(e.message));
   // Without a store of the browser the page keeps its copies, and the ground restores itself. With one, viewer.mjs builds everything anew: browser-lean.mjs.
   await page.addInitScript(()=>Object.defineProperty(globalThis,"caches",{value:undefined}));
-  page.on("console",m=>{if(/THREE\.WebGLProgram|GL_INVALID/.test(m.text()))errors.push(m.text().slice(0,300));});
+  page.on("console",m=>{if(/THREE\.WebGL(Program|Textures)|GL_INVALID/.test(m.text()))errors.push(m.text().slice(0,300));});
   let list=true,asked=0,late=0;
   await page.route("**/taiwan/index.json",route=>list?route.fulfill({status:404,body:""}):route.continue());
   await page.route("**/*.land",async route=>{asked++;if(late++%3)await new Promise(r=>setTimeout(r,900));await route.continue();});

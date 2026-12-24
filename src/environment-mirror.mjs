@@ -8,12 +8,14 @@ import {SKY_MIRRORED} from "./sky-shaders.mjs";
 import {MIRROR_COLUMN} from "./environment-outside.mjs";
 
 const f=x=>x.toFixed(7);
+/** How far away the skyline is for the haze, and how high the eye is above the apron, in metres: 示意. */
+const SKYLINE=500,EYE=4;
 /** Tones of the sky above KNEE are taken back softly, white to about KNEE+RANGE: the film curve is so flat there that a little more would mean any amount of light. */
 const KNEE=.45,RANGE=.45;
 
 /**
  * GLSL: vec3 mirrored(vec3 d, vec3 ground), what lies in the direction d far from the aircraft. ground: colour of the apron.
- * skyBlur: mipmap level of the clouds. Uniforms: `mirror` of environment.mjs. 14 samplers.
+ * skyBlur: mipmap level of the clouds. Uniforms: `mirror` of environment.mjs.
  */
 export const MIRROR=/*glsl*/`${SCENERY_PARS}${SKY_MIRRORED}${MIRROR_COLUMN}
 uniform sampler2D uMirror;uniform float uPictured;
@@ -26,6 +28,8 @@ vec3 mirrored(vec3 d,vec3 ground){
   vec3 c=uPictured>.5?unfilmed(exposed(skyTowards(d))):skyAt(d);
   // Hills and buildings: only their outline and their lamps are kept, their colour is that of things in haze.
   vec4 far=textureLod(uMirror,vec2(mirrorColumn(d.xz),clamp(asin(clamp(d.y,-1.,1.))*${f(1/(L.MIRROR_TOP*L.RAD))},0.,1.)),0.);
-  c=mix(c,skyAt(vec3(d.x,.04,d.z))*.38+uAmb*.10,far.a)+far.rgb*(3.4*uLamp);
+  float clear=exp(-uBeta.g*${f(SKYLINE)}); // in fog little of them is left, and the apron too ends in grey
+  ground=mix(c,ground,exp(-uBeta.g*${f(EYE)}/max(-d.y,.001)));
+  c=mix(c,skyAt(vec3(d.x,.04,d.z))*.38+uAmb*.10,far.a*clear)+far.rgb*(3.4*uLamp*clear);
   return mix(ground,c,smoothstep(-.006,.004,d.y));
 }`;
