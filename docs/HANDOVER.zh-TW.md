@@ -4,25 +4,27 @@
 
 ## 接手後先了解情況，不要動手
 
-2026-12-24 下午換新聊天時，使用者要求：**新聊天先了解情況，不動手**。讀完下面的東西、核對現況、用幾句話向使用者回報之後，等使用者說開始。在那之前不改程式、不推送、不合併、不開新的雲端工作。
+2026-12-24 下午換新聊天時，使用者要求：**新聊天先了解情況，不動手**。讀完下面的東西、核對現況、用幾句話向使用者回報之後，等使用者說開始。在那之前不改程式、不推送、不合併、不開新的雲端工作；自動檢查是紅的也先不要修，只回報。
 
-1. 讀這一份、[AGENTS.md](../AGENTS.md)、[WORKLOG](WORKLOG.zh-TW.md) 最後三節。要動某一條線之前，再讀 `backup/notes` 裡那一條線的筆記和工作單。
+**#73 合併之前，最新的這一份只在分支 `claude/sound-engines`**；main、#74、#75 上的是舊版。讀法：`git fetch origin claude/sound-engines && git show FETCH_HEAD:docs/HANDOVER.zh-TW.md`。
+
+1. 讀這一份、[AGENTS.md](../AGENTS.md)、[WORKLOG](WORKLOG.zh-TW.md) 最後三個小節（2026-12-24 的 14:50、16:40、17:00）。要動某一條線之前，再讀 `backup/notes` 裡那一條線的筆記和工作單。
 2. 核對現況：開著的 PR、自動檢查結果、main 的最新提交。這份文件寫的是當時的情況，以 GitHub 為準。
 3. 回報：什麼已上線、什麼做好了還沒上線、要使用者決定什麼。
 
 | 現況（2026-12-24 傍晚，台灣時間） | |
 | --- | --- |
 | 已上線 | PR #63、#64、#67 到 #72，都由使用者同意後合併，公開網站逐檔核對過，也實際打開過。**真機都還沒測** |
-| 聲音 | [PR #73](https://github.com/waydefu/Airplane-cockpit/pull/73)，草稿。還沒有人聽過 |
-| 起飛 | [PR #74](https://github.com/waydefu/Airplane-cockpit/pull/74)，草稿。排在 #73 之後；合併前要請沒有參與的人複查一次 |
-| 研究文件 | [PR #75](https://github.com/waydefu/Airplane-cockpit/pull/75)，草稿，只有文件：物件與材質、教學步調、可動機構、真實程序 |
+| 聲音 | [PR #73](https://github.com/waydefu/Airplane-cockpit/pull/73)，草稿，分支 `claude/sound-engines`。還沒有人聽過 |
+| 起飛 | [PR #74](https://github.com/waydefu/Airplane-cockpit/pull/74)，草稿，分支 `claude/takeoff-joined`。排在 #73 之後；合併前要請沒有參與的人複查一次 |
+| 研究文件 | [PR #75](https://github.com/waydefu/Airplane-cockpit/pull/75)，草稿，分支 `claude/flow-research`，只有文件：物件與材質、教學步調、可動機構、真實程序。合併前這樣讀：`git show origin/claude/flow-research:docs/research/<檔名>` |
 | 檢查工具更新 | PR #65，機器人開的，先不要合併：它的網路測試失敗，見「還沒解決」；更新本身有沒有問題還沒確認 |
 | 雲端工作 | 起飛與研究兩個都核對過、收回來、封存了，沒有還在跑的 |
 
 使用者說開始之後，照這個順序：
 
 1. 問使用者要不要合併 #73。沒有明確說可以就不合併；**同意只對那一個 PR 有效**。
-2. #73 合併後，把 main 接進 #74（`docs/WORKLOG.zh-TW.md`、`docs/HANDOVER.zh-TW.md`、`src/code.mjs` 會衝突），重跑測試、請人複查，再問。
+2. #73 合併後，把 main 接進 #74（`docs/WORKLOG.zh-TW.md`、`docs/HANDOVER.zh-TW.md`、`docs/ROADMAP.zh-TW.md`、`src/code.mjs` 會衝突；HANDOVER 以 #73 的為準，再補上 #74 的「起飛後的外觀與測試」），重跑測試、請人複查，再問。
 3. 起飛上線後**先做一輪真機基線**，再疊新的外觀：請使用者用手機測 #63 到 #74 的手感、聲音、機外幀率、雨夜幀率與 10 到 15 分鐘長測（#20）。
 4. 開一個小 PR 拆 `app.mjs`（399 行，上限 400）與 `viewer.mjs`（起飛分支 499 行，上限 500）。
 5. 之後照「接下來的順序」。
@@ -46,8 +48,8 @@
 
 - `SMOKE_CHANNEL=` 要留空，才會用內建的瀏覽器。測試會在根目錄留下 `a320-*.png`，提交前刪掉。
 - 改了操作、動畫或測試，再用 `SMOKE_FRAME_MS=250` 跑一次，和檢查機一樣慢。
-- 一次跑很多項：`backup/notes` 的 `tools/browser-pool/pool.sh`。全部約 40 項，每項一到三分鐘，四個一起跑。
-- 檢查機一輪約 30 項、15 分鐘。每推一次就全部重跑，所以先收齊失敗再一次推。
+- 一次跑很多項：`backup/notes` 的 `2026-12-24/browser-pool/`（用法在裡面的 README；工作清單是 `jobs.txt`，起飛分支另加 `take.txt`）。每項一到三分鐘，四個一起跑。
+- 檢查機一輪約 37 項、15 分鐘。每推一次就全部重跑，所以先收齊失敗再一次推。
 
 ## 願景
 
@@ -135,7 +137,7 @@
 
 ### 接下來的順序（使用者 12/24 看過）
 
-上面的表做完一項才補一項。新加入的：
+起飛上線、真機基線量完之後：先接做好的**順序 6** 與順序 8 的座艙畫面重複使用，再照下面 1 到 7。順序 8 的熱浪與雨併入第 6 項。做完一項才補一項；其他文件的順序和這裡不同時，以這裡為準。
 
 1. **夜裡飛機在地上有影子**，再來是**教學步調**：按完先說看哪裡，約 4 秒，再縮成角落的小倒數；能同時做的同時教；用真實的地勤秒數；包含地勤與中英對話（標「示意」）。分成六個小 PR，前三個不用等起飛。設計在 PR #75 的 `docs/research/teaching-pace.zh-TW.md`。
 2. **飛機的燈光**：地上的燈光真的照亮地面，看得到標線；防撞燈等會照到機身、引擎、人與車；燈的規則照真機、光暈重做；雨夜地面有燈的倒影。
@@ -145,7 +147,7 @@
 6. **風擋上的雨滴**縮小並加細水痕；雲再修一次；熱浪接進網站（夜裡減弱一半）。
 7. **真實分貝**：各地方的音量差距照查到的真實分貝比例重訂，在 #73 之後分幾個小 PR。算法：真實 90 分貝以下 LUFS = −25 + 0.4 ×（真實 − 72.5），以上 = −18 + 0.15 ×（真實 − 90）；設定裡顯示「這裡約幾分貝（示意）」，耳罩開關預設關。後兩項使用者還沒表示意見。報告在 `backup/notes` 的 `2026-12-24/sound-levels/`。
 
-物件、材質與視覺效果的 15 項完整順序、相依與手機代價，在 PR #75 的 `docs/research/flow-visuals.zh-TW.md`。前 15 項全做，機外夜間估計每張畫面多 0.5 到 1.4 毫秒，所以第一項做完先請使用者量手機，再加後面的。順手可修：機外的 APU 進氣門讀的是開關，不是實際位置，改讀 `s.apu.flap`。
+物件、材質與視覺效果的 15 項清單（查細節、相依與手機代價用），在 PR #75 的 `docs/research/flow-visuals.zh-TW.md`。前 15 項全做，機外夜間估計每張畫面多 0.5 到 1.4 毫秒，所以第一項做完先請使用者量手機，再加後面的。順手可修：機外的 APU 進氣門讀的是開關，不是實際位置，改讀 `s.apu.flap`。
 
 使用者同意、還沒開始的點子：#47 到 #57、#59 到 #61。使用者覺得背景工作開太多：**同時只開少數幾組，做完一組才補一組**。
 
@@ -164,17 +166,17 @@
 | `backup/release1` | 順序 3，已上線 | 不用取 | |
 | `backup/surround` | 順序 4，已上線 | 不用取 | |
 | `backup/takeoff` | 順序 5 | 不用取，已在 `claude/takeoff-joined`（PR #74） | |
-| `backup/look` | 順序 6 的外觀，5 個提交 | 等順序 3、5 都進去再做：`git cherry-pick 8c24191..origin/backup/look` | 到那時主要是 `styles.css`，解法在 `look/RESULT.md`。現在接會有 13 個檔，多半是 `displays-*` |
-| `backup/senses` | 順序 6 的震動與聲音，5 個提交 | 等順序 4、5 都進去再做：`git cherry-pick 5ae128e..origin/backup/senses` | 現在 21 個檔，多半是 `aircraft-*`、`outside-*` 與文件 |
-| `backup/sky`、`backup/sky-joined`、`backup/clouds` | 順序 7，已接進帶著這份文件的 PR | 不用取 | |
-| `backup/haze` | 順序 8 的熱浪，2 個提交 | 等順序 4 進去再做：`git cherry-pick e270ae7..origin/backup/haze` | 現在 6 個檔：`aircraft-*.mjs`、`viewer.mjs`、`code.mjs`、ARCHITECTURE、`browser-smoke.yml` |
+| `backup/look` | 順序 6 的外觀，5 個提交 | 等順序 3、5 都進去再做：`git cherry-pick 8c24191..origin/backup/look` | 到那時主要是 `styles.css`，解法在 `look/RESULT.md`。現在接會有 8 個檔，多半是 `displays-*` |
+| `backup/senses` | 順序 6 的震動與聲音，5 個提交 | 等順序 4、5 都進去再做：`git cherry-pick 5ae128e..origin/backup/senses` | 現在 17 個檔，多半是 `aircraft-*`、`outside-*` 與文件 |
+| `backup/sky`、`backup/sky-joined`、`backup/clouds` | 順序 7，已上線（PR #70） | 不用取 | |
+| `backup/haze` | 順序 8 的熱浪，2 個提交 | 起飛上線後再做：`git cherry-pick e270ae7..origin/backup/haze` | 現在 7 個檔：`viewer.mjs`、`outside.mjs`、`viewer-outside.mjs`、`views-outside.mjs`、`code.mjs`、ARCHITECTURE、`browser-smoke.yml` |
 | `backup/clean` | 順序 2 素材的原始版本 | 不用取，內容已在 `step2` | |
 | `backup/tug`、`backup/airport` | 拖車與機場的原始版本 | 不用取，內容已在 `takeoff` 與 `surround` | |
 | `backup/notes` | 每條線的計畫、結果、陷阱與量測工具 | 只讀：`git show origin/backup/notes:README.md` | |
 
 順序 8 的雨與座艙重複使用還沒接進網頁，沒有程式分支。原始碼與結果在 `backup/notes` 的 `effects/water/` 與 `reuse/`；可直接打開的測試頁在私人雲端硬碟的 F 與 H。
 
-舊的 `backup/controls`、`radio`、`screens`、`moving`、`times`、`size`、`test-surround` 與 `feature/a320-open-source-cockpit-zh-manual` 都用不到了。使用者同意刪除其中的 `radio` 與 `feature/…`；代理沒有刪除分支的權限，要由使用者刪。
+舊的 `backup/controls`、`screens`、`moving`、`times`、`size`、`test-surround` 都用不到了，留著無妨；要刪由使用者刪。
 
 不能公開的資料（參考照片、對話全文、有非官方來源的時間表、使用者的決定原文）在使用者雲端硬碟的私人資料夾「A320 交接資料」。截圖、設計圖與影片成品放另一個私人資料夾「A320 網頁駕駛艙｜宣傳與創作歷程」，供社群宣傳用。
 
@@ -206,7 +208,7 @@
 
 其他：
 
-- **風擋上的雨滴太大（使用者 12/24，排在之後處理）**：縮小，大小要有變化，和細水痕一起改。在 `environment-shaders.mjs` 的 `PANE_FS`（停著的水滴 `vUv*2.3`、往下流的 `vec2(3.1,1.05)`），水滴圖案是 `dropTexture()`。先查真實雨滴在風擋上的公釐數，再換算成畫面大小。
+- **風擋上的雨滴太大（使用者 12/24，排在之後處理）**：縮小，大小要有變化，和細水痕一起改。在 `environment-shaders.mjs` 的 `PANE_FS`（停著的水滴 `vUv*2.3`、往下流的 `vec2(3.1,1.05)`），水滴圖案是 `environment.mjs` 的 `dropTexture()`。先查真實雨滴在風擋上的公釐數，再換算成畫面大小。
 - 熱浪夜裡太明顯，先減弱約一半。雨在停著時，細水痕像玻璃裂痕。
 - 座艙畫面重複使用省 32% 到 40%，但快速滑動時最慢的 1% 變差，要把補畫切得更細。使用者看過快速滑動的模糊，可以接受。
 - 起飛示範：轉彎與抬頭時，座艙裡的陽光會變暗，改成更常重算影子，再到真機量。
@@ -216,7 +218,7 @@
   - `network:missing`：晚到的檔案補上之後，選好的「頂板」變成沒有選。#65 與 #73 各失敗一次，都在檢查機上。這裡重跑約 20 次（慢速、限制核心、和檢查機一樣快）都過，**原因還沒找到**。#73 讓這項測試失敗時寫出每一下點到什麼，下次先看那行訊息。檢查機用的是正式版 Chrome 與 Playwright 1.57，這裡是 Chromium 與 1.63。
   - `browser-screens` 的「painted while nothing changes」、`browser-touch` 的「往下還有」與 `phone: #coachLabel`：原因找到，已在 #73 修好。還沒接到 #73 的分支（#74、#75）仍可能失敗。
   - `browser-chatter` 的 `piece`：在 #74 失敗一次，按下「現在來一段」後 20 秒沒有字幕。這裡重跑都過，原因還沒找到。
-- `network:outside-faults`（下載中斷後接著下載）在機器忙的時候偶爾失敗。很可能是測試伺服器算錯：`tests/net-server.mjs` 的 `drop` 把還沒送達的位元組也算進去就切斷連線。打算改成送完再正常結束，還沒改、沒驗證。
+- `network:outside-faults`（下載中斷後接著下載）在機器忙的時候偶爾失敗，**原因還沒確定**。試過讓測試伺服器把資料送完再斷線（`tests/net-server.mjs` 的 `drop`），五份同時跑仍有一份「沒有從中斷處接著下載」，所以沒有採用。下一個要查的：斷線時，瀏覽器會不會丟掉已收到、網頁還沒讀走的資料。單獨跑會過。
 - 夜裡側窗的邊緣有一條虛線狀的亮光，要重建模型才能修（複查玻璃時發現，`backup/notes` 的 `2026-12-24/reviews/`）。
 - 第一個機外視角的 APU 太小聲，只比天氣聲高約 3 dB；和真實分貝一起處理。
 - 早上 10 點從正前方看，機長對側的風擋會整片反光。看起來像陽光反射，還沒和照片比對。
@@ -254,7 +256,7 @@
 
 ## 等使用者
 
-- 每個 PR 是否合併：現在是 #73，之後 #74；#75 只有文件，隨時可以。
+- 每個 PR 是否合併：現在是 #73，之後 #74。#75 只有文件，但自動檢查有一項已知的失敗（`browser-screens`），#73 合併後接上 main 重跑，全過再問。
 - 看第五版影片與文案，決定要不要改、何時發布。
 - 用手機試：旋鈕手感、返回手勢、接著上次、螢幕不關；工具會不會在該收的時候收起、「帶我去」有沒有置中；雲（順不順、密度、雲底）；平板的航班與天氣；從正前方與左前方看玻璃（白天、傍晚、夜裡）；夜間下雨時，機長席與機外各測一次幀率。「引擎」「燃油」「ECAM」分頁上方有沒有黑帶。
 - 聽 #73 的聲音：引擎低吼像不像機器、冷艙會不會太大聲、襟翼馬達會不會太清楚。
