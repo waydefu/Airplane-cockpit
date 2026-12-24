@@ -24,7 +24,7 @@ async function visit({model = false} = {}) {
       globalThis.held++; globalThis.locks++; return lock;
     };
     Object.defineProperty(navigator, "wakeLock", {value: {request}, configurable: true});
-    if (!localStorage.getItem("a320-settings-v1")) localStorage.setItem("a320-settings-v1", JSON.stringify({tier: "low", coach: true}));
+    if (!localStorage.getItem("a320-settings-v1")) localStorage.setItem("a320-settings-v1", JSON.stringify({tier: "low", coach: true, toolsRest: false}));
   });
   if (!model) await page.route(/\.glb$/, () => {});
   await page.goto("about:blank");

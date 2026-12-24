@@ -148,7 +148,7 @@ try{
   // ---- the page itself: the last flight goes on, the page is hidden, the graphics context is lost ----
   const flight=await open(LAYOUTS.phone);
   await flight.addInitScript(()=>{
-    localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,chatter:"off"}));
+    localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,chatter:"off",toolsRest:false}));
     // Listens to what leaves for the loudspeaker.
     const heard=globalThis.heard=[],real=AudioNode.prototype.connect;
     AudioNode.prototype.connect=function(to,...more){

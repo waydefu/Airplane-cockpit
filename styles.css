@@ -521,6 +521,24 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .gate-foot.has-offer{grid-template-columns:1fr auto auto;gap:6px 12px}.gate-foot .resume{line-height:1.35}
   .gate-foot.has-offer button{white-space:nowrap}.gate-foot.has-offer .solid{order:1}.gate-foot.has-offer .quiet{padding:0 18px}.gate-foot.has-offer>p{grid-column:1/-1}
 }
+/* ---- a phone whose tools are put away (tools-rest.mjs): the picture has the page, the words are few and small ---- */
+.tools{position:absolute;right:calc(10px + var(--safe-r));top:calc(8px + var(--safe-t));opacity:.8}
+.deck.is-resting{--rail:0px;--dock:0px}
+.deck.is-resting :is(.topline,.place,.dock){visibility:hidden}.deck.is-resting .fps{visibility:visible;margin-right:52px}
+.deck.is-resting{
+  .above{top:calc(8px + var(--safe-t));left:calc(62px + var(--safe-l));right:calc(62px + var(--safe-r))} /* beside the button that is left */
+  .subtitle{width:auto;max-width:100%;padding:3px 2px 3px 12px;background:rgb(13 18 23/.72);box-shadow:none;line-height:1.35}
+  .subtitle small{display:inline;margin-right:8px}
+  .subtitle p{font-size:var(--t-text)}.subtitle p[lang=en],#subtitleWait{font-size:var(--t-mark)}
+  .subtitle button{min-width:48px;background:none;box-shadow:none;color:var(--soft);font-size:var(--t-note)}
+  .time{width:auto;max-width:100%;height:48px;padding:2px 2px 2px 12px;margin:0;border-radius:var(--r-box)}
+  .time:not(.is-limited) #timeHint{display:none}
+  .coach:not(.is-folded){width:auto;max-width:min(100%,460px);min-height:48px;padding:1px 2px 1px 0;grid-template:"count words go"/46px auto auto;border-radius:var(--r-box)}
+  .coach:not(.is-folded) #coachCount:after,#coachFold,#coachWhy,#coachPlace,.toast.is-on+.coach:not(.is-told) #coachWhere{display:none}
+  .coach #coachWords{padding:3px 8px;line-height:1.3}#coachText{font-size:var(--t-text)}#coachWords p{margin-top:1px}
+  .grip-back{min-height:44px;min-width:0;padding:0 14px}
+}
+@media(max-aspect-ratio:1/1){.deck.is-resting .above{left:calc(10px + var(--safe-l))}}
 /* ---- views for reading, the tablets: nothing may lie over the glass ---- */
 /* Upright there is room below the tablet: what is still arriving stands there, and subtitles do in its place and that of
    the guide, which wait until nobody speaks. Messages go to the top meanwhile. */

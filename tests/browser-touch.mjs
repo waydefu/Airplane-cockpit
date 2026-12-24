@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Real fingers on a phone: what they start on decides whether a control moves or the page scrolls; two fingers never
 // enlarge the page; and the guide can be read and followed whatever is open.
-//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,low,crew,waiting,hand,handSide (default: all)
+//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,rest,low,crew,waiting,hand,handSide (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {arrived,browser,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers} from "./browser-kit.mjs";
@@ -297,6 +297,22 @@ const parts={
     await page.close();
   },
   side:()=>parts.cockpit("side"),
+  // A new visitor: what nobody uses is put away, one button brings it back, and the guide shows a control in the very middle.
+  async rest(){
+    for(const name of ["phone","side"]){
+      const [width,height]=SIZES[name],page=await enter(options(SIZES[name]),{coach:true,rest:true}),tools=[".dock",".status","#placeButton","#hideButton"];await expectReady(page);
+      const button=page.locator("#toolsButton"),away=()=>button.waitFor({state:"visible",timeout:20000}),each=async on=>{for(const id of tools)assert.equal(await visible(page,id),on,name+": "+id);};
+      await away();await each(false);
+      const strip=await page.locator("#coach").boundingBox();assert.ok(strip.height<=60&&strip.width<width*.9,name+": the strip is small, "+JSON.stringify(strip));
+      for(const id of ["#coachText","#coachLabel","#coachGo","#coachCount","#toolsButton"])assert.equal(await free(page,id),true,name+": "+id);
+      await button.tap();await each(true);assert.equal(await button.isVisible(),false);
+      await sheet(page,"scene");await page.waitForTimeout(6500);assert.equal(await visible(page,".dock"),true,name+": a panel is open, the dock stays");await page.locator("#sheetClose").tap();await away();
+      await go(page);const ring=page.locator(".guide-mark");await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);
+      const at=await ring.boundingBox(),x=at.x+at.width/2,y=at.y+at.height/2;
+      assert.ok(Math.hypot(x-width/2,y-height/2)<3,name+": the control is in the middle, not at "+[x,y]);await page.screenshot({path:"a320-rest-"+name+".png"});
+      await page.touchscreen.tap(x,y);assert.match(await text(page,"coachText"),/完成：BAT 1/);await page.close();
+    }
+  },
   // On the lowest phone, with the panel open: no hole in the 3D picture, whichever tab is open, and a ring in sight.
   async low(){
     const page=await enter(options(SIZES.barred),{coach:true}),ring=page.locator(".guide-mark");await expectReady(page);
@@ -353,6 +369,8 @@ const parts={
     const ring=page.locator(".guide-mark"),bar=page.locator(".grip-bar"),back=page.locator(".grip-back"),touch=await fingers(page),[width,height]=SIZES[name],empty=name==="phone"?[30,480]:[255,118]; // no control there in the closer picture
     const at=async()=>{await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(400);return middle(ring);};
     const tap=async point=>{await page.touchscreen.tap(...point);await page.waitForTimeout(250);};
+    /** The next control is not in the middle, where the guide would have put it. */
+    const isAside=async()=>!await ring.isVisible()||Math.abs((await middle(ring))[0]-width/2)>40;
     const pressed=()=>page.waitForFunction(()=>/^完成：BAT 1/.test(document.querySelector("#coachText").textContent));
     const again=async()=>{await system(page,"elec");await page.locator(controlIn("BatteryBtn1")).tap();await page.locator("#sheetClose").tap();await waitWords(page,/^接通 1 號電池$/);};
     await go(page);const near=await at(),isCloser=await back.isVisible();
@@ -371,8 +389,8 @@ const parts={
     // A finger rests on the picture while the step is done: nothing moves before it is lifted.
     await go(page);await at();await touch.down(empty);
     await page.evaluate(()=>{for(const id of ["BatteryBtn1","BatteryBtn2"])document.querySelector(`[data-control="${id}"]`).click();});
-    await waitWords(page,/^接上地面電源/);await page.waitForTimeout(2200);const waits=!await ring.isVisible();
-    await touch.up();await at();assert.equal(await stateOf(page,"ExtPwrBtn"),"可接通");
+    await waitWords(page,/^接上地面電源/);await page.waitForTimeout(2200);const waits=await isAside();
+    await touch.up();await page.waitForTimeout(1500);await at();assert.equal(await stateOf(page,"ExtPwrBtn"),"可接通");
     if(name==="phone")assert.ok(waits,"the picture went on under the finger");
     await tap(await middle(ring));await waitWords(page,/1 號慣性系統/);
     // A knob is selected first. Its bar stands beside the strip of the guide, and stays when the step is done.

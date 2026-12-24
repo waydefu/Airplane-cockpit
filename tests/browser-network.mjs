@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {startServer} from "./net-server.mjs";
 import fs from "node:fs";
 import {PARTS} from "../src/code.mjs";
-import {stateOf} from "./browser-kit.mjs";
+import {stateOf,keepTools} from "./browser-kit.mjs";
 const ASSET=/\.(glb|bin|ktx2|gz|land|avif|webp|sky)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$|assets\/sky\//;
 const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 const text=(page,id)=>page.locator("#"+id).textContent();
@@ -27,7 +27,7 @@ export function networkParts(browser){
   async function visit(options,run,expected=0){ // expected: errors the page is meant to have
     const server=await startServer(options),context=await browser.newContext({viewport:{width:412,height:915},isMobile:true,hasTouch:true});
     const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
-    page.scripts=new Set();page.fetched=new Set(); // addresses, by who asked for them
+    await keepTools(page);page.scripts=new Set();page.fetched=new Set(); // addresses, by who asked for them
     page.on("request",r=>(r.resourceType()==="script"?page.scripts:page.fetched).add(r.url()));
     try{await run(page,server,context);assert.equal(errors.length,expected,errors.join());}finally{await context.close();await server.close();}
   }
