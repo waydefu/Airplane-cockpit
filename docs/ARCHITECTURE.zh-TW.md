@@ -259,6 +259,10 @@
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
 | `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
 | `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段 |
+| `taxi-ground-logic.mjs`、`taxi-line-logic.mjs` | 自己滑行時哪裡是鋪面、什麼不能碰、有沒有越過等待線；離黃線多遠、下一個轉彎在哪裡 |
+| `taxi-hand-logic.mjs`、`taxi-join-logic.mjs` | 自己滑行時飛機怎麼動、什麼會讓它停下；示範程式怎麼開回黃線，接不回去的原因。兩者都由移動的模組呼叫 |
+| `taxi-control-logic.mjs`、`taxi-view-logic.mjs`、`taxi-texts.mjs` | 使用者與示範程式怎麼互換；離場列寫什麼；文字 |
+| `taxi-panel.mjs`、`taxi-map.mjs` | 操縱板、煞車鍵與鍵盤；小地圖（自己的 2D 畫布，每秒最多 10 次）。樣式在 `public/taxi.css`。需要時才下載 |
 | `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組 |
 | `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話 |
 | `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱 |
@@ -535,8 +539,9 @@
     - 後推前要求的項目（自己的電力、慣導、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
     - `openNeeds()` 的 `control` 永遠是下一個有用的動作，沒有就是只能等待。`stageText()` 在飛機停在路上時就是 `stopReason()`。
 13. 天氣改變時呼叫 `setWeather(s.departure, id)`，頁面開啟與恢復飛行後也要呼叫一次。起飛開始後，計畫不再改變。
-14. 其他車輛與飛機要避開 `ownReservation()` 占用的地面；`motion-logic.mjs` 不會避讓它們。
-15. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等航機拖車或等許可時保存的也一樣。
+14. `motion.driver` 是誰真的在操作：`route` 照路線表走，`hand` 是使用者，`join` 是示範程式從使用者手上接回去之後。使用者的選擇是 `departure.byHand`。只有 `route` 的位置等於路線表；其他時候 `motion.way` 是離飛機最近的路線位置，`furthest` 是到過的最遠處（拖車依它離開）。設計見 [HAND-TAXI](HAND-TAXI.zh-TW.md)。
+15. 其他車輛與飛機要避開 `ownReservation()` 占用的地面；`motion-logic.mjs` 不會避讓它們。
+16. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，以及自己滑行時站得住的位置，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等航機拖車或等許可時保存的也一樣。
 
 ### 移動時的畫面與開發用開關 `?depart`
 
@@ -648,7 +653,7 @@ node tests/browser-sound.mjs                                            # 音量
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
-SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch
+SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch,hand（自己滑行）
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

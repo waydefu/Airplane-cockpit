@@ -9,14 +9,15 @@ import {ownPower} from "./electrical-logic.mjs";
 import {advanceMotion} from "./motion-logic.mjs";
 import {poseOf} from "./pose-logic.mjs";
 import {advance, needsTick} from "./sim.mjs";
+import {askByHand, chooseHand, chooseProgram, steersByHand, towBack} from "./taxi-control-logic.mjs";
 import {ourRoute} from "./tow-route-logic.mjs";
 import {roadHeld} from "./tug-logic.mjs";
 
 const ENDED = "ended", AGAIN_MS = 10000; // after a failed download
 /** What each button does. After a jump nothing is mixed with the place before. */
 const PRESSES = {parked: startDeparture, lineUp: startTakeoff, hold: holdTakeoff, halt: haltTaxi, resumePush: resumeTaxi, resumeTaxi, reject: rejectTakeoff, again: takeoffAgain,
-  stand: returnToStand};
-const JUMPS = ["again", "stand"];
+  stand: returnToStand, byHand: chooseHand, byProgram: chooseProgram, towBack};
+const JUMPS = ["again", "stand", "towBack"];
 
 /**
  * time: see time-control.mjs. importPart(name): see code.mjs. change(run): how the page lets the user change the aircraft.
@@ -38,7 +39,7 @@ export function createDeparture({time, getState, importPart, change, notify, sho
     asked = Infinity;
     try {
       part = await importPart("departure");
-      view = part.createDepartureBar({...bar, onPress: press});
+      view = part.createDepartureBar({...bar, onPress: press, onAsk: ask});
       update();
     } catch (error) {
       console.warn("離場控制無法載入", error);
@@ -54,13 +55,19 @@ export function createDeparture({time, getState, importPart, change, notify, sho
       return text;
     }));
   }
+  /** What the hands ask for goes straight to the aircraft, many times a second; only the first touch is news for the page. */
+  function ask(asked, begins) {
+    const touched = {...asked, begins};
+    if (begins && !steersByHand(getState())) change(() => {askByHand(getState(), touched); return "";});
+    else askByHand(getState(), touched);
+  }
   let guided = true;
   /** guide: the strip of the guide is in use. Called whenever something may have changed. */
   function update(guide = guided) {
     const s = getState(), away = s.departure.stage !== "parked", due = away || !guide && ownPower(s);
     guided = guide;
     if (!timeStops(s)) clock.resume(ENDED);
-    getViewer()?.leave(away && view ? view.scenery : null, away && roadHeld(s.departure.stage, s.motion.way, ourRoute().route));
+    getViewer()?.leave(away && view ? view.scenery : null, away && roadHeld(s.departure.stage, Math.max(s.motion.way, s.motion.furthest), ourRoute().route));
     if (!due) {view?.hide(); return;}
     if (!view) {void fetchPart(); return;}
     view.update(s);
