@@ -7,12 +7,11 @@
 import * as THREE from "three";
 import {LAMPS,LAMP} from "./aircraft-lamps.mjs";
 import {lampLevels} from "./aircraft-logic.mjs";
-import {exteriorLighting} from "./exterior-lights-logic.mjs";
+import {exteriorLighting,noseLegDown} from "./exterior-lights-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {deckLights} from "./cockpit-glass-logic.mjs";
 import {ORIGIN} from "./aircraft-parts.mjs";
 import {fit} from "./aircraft-fit.mjs";
-import {airframeOf} from "./aircraft-moves-logic.mjs";
 import {GROUND_LEVEL} from "./outside-logic.mjs";
 
 const RED=[1,.06,.03],GREEN=[.05,1,.35],WHITE=[1,.95,.88],WARM=[1,.82,.60];
@@ -41,12 +40,14 @@ const GLARE=[
   ["turnoff",at(-13.60,-.21,-2.84,"NLGFitting"),1,2,[-.80,-.1,.6]],["turnoff",at(-13.60,.21,-2.84,"NLGFitting"),1,2,[-.80,-.1,-.6]],
   ["wingScan",at(-10.0,-2.02,-.2),.5,1,[.6,0,.8]],["wingScan",at(-10.0,2.02,-.2),.5,1,[.6,0,-.8]]
 ];
-// Pools on the apron: lamp, middle x and z, half length along x and half width, brightness.
+// Pools on the ground while the aircraft stands: lamp, middle x and z, half length along x and half width, brightness. Later the rays go on
+// from there, as in ground-light-logic.mjs, and the light with them. From POOLS_END metres up there is nothing to be seen of it.
 const POOLS=[
   ["nose",-9,0,11,3.6,.55],["turnoff",-6,8.5,9,5,.24],["turnoff",-6,-8.5,9,5,.24],
   ["landingLeft",-10,2.6,17,3.8,.60],["landingRight",-10,-2.6,17,3.8,.60],
   ["beaconBottom",12.5,0,7,7,.10],["navRed",18.3,17,3.2,3.2,.035],["navGreen",18.3,-17,3.2,3.2,.035]
 ];
+const POOL_LEVEL=GROUND_LEVEL+.015,POOLS_END=40;
 // Floodlights on the aircraft: logo lights in the tailplane shine on the fin, wing lights on the leading edge.
 const SPOTS=[
   {lamp:"logo",from:[32.6,1.35,4.3],to:[33.0,5.6,0],power:13},{lamp:"logo",from:[32.6,1.35,-4.3],to:[33.0,5.6,0],power:13},
@@ -72,11 +73,17 @@ void main(){
   float a=exp(-r*26.)*1.6+exp(-r*5.)*.22;gl_FragColor=vec4(mix(vColor,vec3(max(vColor.r,max(vColor.g,vColor.b))),exp(-r*60.)*.6)*a*(1.-r)*strength,1.);
 }`;
 const POOL_VS=/*glsl*/`
-attribute vec2 shine;uniform float levels[${LAMPS.length}];varying vec2 vUv;varying vec3 vColor;
-void main(){vUv=uv*2.-1.;vColor=color*levels[int(shine.x+.5)]*shine.y;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}`;
+attribute vec2 shine;attribute vec3 lamp;uniform float levels[${LAMPS.length}];varying vec2 vUv;varying vec3 vColor;varying float vNear;
+void main(){
+  // From the lamp through this corner on to the ground. vNear: w of ground-light-logic.mjs the other way round, 1 while the aircraft stands, 0 at the horizon.
+  vec3 from=(modelMatrix*vec4(lamp,1.)).xyz,way=mat3(modelMatrix)*(position-lamp);
+  float high=lamp.y-(${POOL_LEVEL.toFixed(3)}),higher=(from.y-(${POOL_LEVEL.toFixed(3)}))/high;vNear=-way.y/high;
+  vUv=uv*2.-1.;vColor=color*levels[int(shine.x+.5)]*shine.y/(higher*higher);
+  vec2 at=from.xz*vNear+way.xz*higher;gl_Position=projectionMatrix*viewMatrix*vec4(at.x,${POOL_LEVEL.toFixed(3)}*vNear,at.y,vNear);
+}`;
 const POOL_FS=/*glsl*/`
-varying vec2 vUv;varying vec3 vColor;uniform float strength;
-void main(){float r=dot(vUv,vUv);if(r>1.)discard;gl_FragColor=vec4(vColor*strength*pow(1.-r,2.),1.);}`;
+varying vec2 vUv;varying vec3 vColor;varying float vNear;uniform float strength;
+void main(){float r=dot(vUv,vUv);if(r>1.||vNear<=0.)discard;gl_FragColor=vec4(vColor*strength*pow(1.-r,2.)*vNear*vNear*vNear,1.);}`;
 
 /** `uniforms` are the shared ones of the outside views. calm: lamps do not flash. */
 export function createAircraftLights({uniforms,calm=false}){
@@ -93,12 +100,13 @@ export function createAircraftLights({uniforms,calm=false}){
   const additive={uniforms:own,vertexColors:true,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false};
   const glare=new THREE.Points(dots,new THREE.ShaderMaterial({...additive,vertexShader:GLARE_VS,fragmentShader:GLARE_FS}));
 
-  const flat=new THREE.BufferGeometry(),p=[],uv=[],c=[],shine=[],index=[];
+  const flat=new THREE.BufferGeometry(),p=[],uv=[],c=[],shine=[],from=[],index=[];
   POOLS.forEach(([lamp,x,z,a,b,power],i)=>{
-    for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){p.push(x+(u*2-1)*a,GROUND_LEVEL+.015,z+(v*2-1)*b);uv.push(u,v);c.push(...LENS[lamp][0]);shine.push(LAMP[lamp]-1,power);}
+    const place=GLARE.find(g=>g[0]===lamp)[1];
+    for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){p.push(x+(u*2-1)*a,POOL_LEVEL,z+(v*2-1)*b);uv.push(u,v);c.push(...LENS[lamp][0]);shine.push(LAMP[lamp]-1,power);from.push(...place);}
     index.push(i*4,i*4+2,i*4+1,i*4,i*4+3,i*4+2);
   });
-  attribute(flat,"position",p,3);attribute(flat,"uv",uv,2);attribute(flat,"color",c,3);attribute(flat,"shine",shine,2);flat.setIndex(index);
+  attribute(flat,"position",p,3);attribute(flat,"uv",uv,2);attribute(flat,"color",c,3);attribute(flat,"shine",shine,2);attribute(flat,"lamp",from,3);flat.setIndex(index);
   const pools=new THREE.Mesh(flat,new THREE.ShaderMaterial({...additive,vertexShader:POOL_VS,fragmentShader:POOL_FS,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
 
   const object=new THREE.Group();object.name="aircraft-lights";object.add(pools,glare);
@@ -118,10 +126,10 @@ export function createAircraftLights({uniforms,calm=false}){
       exteriorLighting(state,lighting);
       // The cockpit has no cabin light switch, so the cabin counts as lit while the aircraft has mains power (示意).
       cabin.cabin=hasAc(state);cabin.cockpit=deckLights(state).dome;
-      cabin.noseGear=airframeOf(state).gear[0]===1; // the moment itself is a guess (示意)
+      cabin.noseGear=noseLegDown(state);
       flashing=!calm&&(lighting.beacon||lighting.strobe);stale=true;
     },
-    /** toScene: where the aircraft is. The floodlights are computed in the scene, and the pools stay behind on the ground. */
+    /** toScene: where the aircraft is. The floodlights are computed in the scene, and the pools stay on the ground, wherever their rays meet it. */
     place(toScene){
       SPOTS.forEach((s,i)=>{spots.from[i].set(...s.from).applyMatrix4(toScene);spots.to[i].set(...s.to).applyMatrix4(toScene);});
       height=toScene.elements[13];relit=true;
@@ -140,7 +148,7 @@ export function createAircraftLights({uniforms,calm=false}){
         lamps[i].set(...colour).multiplyScalar(levels[i]*power*(i<lampCount?1:windows));
       });
       const dark=night>.02;
-      glare.visible=levels.some((x,i)=>x>0&&i<lampCount);pools.visible=glare.visible&&dark&&height<.2;
+      glare.visible=levels.some((x,i)=>x>0&&i<lampCount);pools.visible=glare.visible&&dark&&height<POOLS_END;
       spots.on.value=dark&&(lighting.logo||lighting.wing);
       SPOTS.forEach((s,i)=>spots.color[i].set(...WHITE).multiplyScalar(lighting[s.lamp]?s.power*night:0));
       return true;

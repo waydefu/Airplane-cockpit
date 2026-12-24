@@ -55,4 +55,6 @@ export function exteriorLighting(s, out = {}) {
   out.turnoff = ac && l.turnoff;
   return out;
 }
+/** Nose and turn-off lights sit on the nose leg and go dark as soon as it leaves its place; the moment itself is a guess (示意). */
+export const noseLegDown = s => (s.airframe?.gear[0] ?? 1) === 1;
 export const wiperSpeed = (s, side) => hasDc(s) ? s.wipers[side] : 0;
