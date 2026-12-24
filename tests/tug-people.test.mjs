@@ -57,6 +57,32 @@ test("what is reported four times a second goes on evenly, and a new stage begin
   flow.set(0, true); assert.equal(flow.value, 0);
   flow.advance(1); assert.equal(flow.value, 0, "nothing goes on before the second report");
 });
+test("a report with nothing new in it, as every picture of the departure brings one, does not hold up what goes on evenly", () => {
+  // phase: how long after the beginning the first report comes, see clock-logic.mjs: the simulator counts in quarters of a second.
+  for (const dt of [1 / 60, 1 / 30, 1 / 20]) for (const phase of [.02, .13, .25]) for (const factor of [1, 4]) {
+    const flow = createFlow(), name = [Math.round(1 / dt) + " pictures a second", phase, factor + " times as fast"].join(), told = t => Math.floor((t * factor + .25 - phase) * 4 + 1e-9) / 4;
+    let t = 0, most = 0, least = 9;
+    flow.set(told(0), true);
+    while (t < 6) {
+      const before = flow.value;
+      t += dt;
+      flow.set(told(t), false);
+      flow.advance(dt);
+      const step = (flow.value - before) / dt / factor;
+      if (t > .3) most = Math.max(most, step);
+      if (t > 1) least = Math.min(least, step);
+      assert.ok(Math.abs(flow.value - t * factor - .25 + phase) < (factor > 1 ? 2 : t < 1 ? .55 : .2), name + ": " + [t, flow.value]);
+    }
+    if (factor === 1) assert.ok(most < 1.6 && least > .7, name + ": from " + least + " to " + most + " times as fast as the time");
+    // It is held: the picture comes to rest close to it, and goes on again without a jump.
+    const held = told(t);
+    for (let i = 0; i < 5 / dt; i++) {flow.set(held, false); flow.advance(dt);}
+    const rests = flow.value;
+    flow.set(held, false); flow.advance(dt);
+    assert.equal(flow.value, rests); assert.ok(rests >= held && rests <= held + .4 * factor, name + ": " + [held, rests]);
+    flow.set(held + .25, false); flow.advance(dt); assert.ok(flow.value - rests < 1.6 * dt * factor, name);
+  }
+});
 test("cones, chocks and the crew of the stand go when the tractor comes", () => {
   const shown = createShown(), s = structuredClone(initialState());
   const at = (stage, chocks) => {Object.assign(s.departure, {stage, chocks}); shown.set(s); const {leaving, takenOver, chocks: there} = shown.state; return [leaving, takenOver, there];};

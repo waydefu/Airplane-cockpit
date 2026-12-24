@@ -10,25 +10,39 @@ const FASTER = 1.5; // a report that brings this many times more than went by co
 
 const SKIPS = 2 * FACTORS.at(-1); // and this many times: the visit has left something out, no time ran
 
+const KEEPS = 0.7; // share of what the reports before told about the pace that still counts at the next one
+const HASTE = 0.5; // it goes on at most this share faster or slower than the pace while it makes up for a report that came early or late
+
 /** Something that is reported now and then and goes on evenly in between, at the pace of the last reports. */
 export function createFlow() {
   let reported = 0,
     gone = 0,
-    pace = 1;
+    brings = 0, // what the last reports have brought, and in how many seconds, the latest counting most
+    took = 0,
+    pace = 0; // 0: nothing has been reported since it began
   const flow = {
     value: 0,
     /** jumped: it is another thing now, so nothing is carried on. */
     set(next, jumped) {
       const brought = next - reported;
-      if (jumped || brought < 0) pace = 0;
-      else if (gone > 0) pace = Math.min(FACTORS.at(-1), brought / gone);
+      // While the pictures carry the time the state is shown with every one of them: this one brings no news.
+      if (!brought && !jumped) return;
+      if (jumped || brought < 0) brings = took = pace = 0;
+      else if (gone > 0) {
+        // The first report comes at any moment after the beginning, so it does not tell more than that time runs.
+        took = took * KEEPS + (pace ? gone : Math.max(gone, brought));
+        brings = brings * KEEPS + brought;
+        pace = Math.min(FACTORS.at(-1), brings / took);
+      }
       if (jumped || brought < 0 || Math.abs(next - flow.value) > Math.max(1, 2 * LEAD * pace)) flow.value = next;
       reported = next;
       gone = 0;
     },
     advance(dt) {
       gone += dt;
-      flow.value = Math.max(flow.value, Math.min(flow.value + 1.25 * pace * dt, reported + pace * Math.min(gone, LEAD)));
+      if (!pace) return;
+      const late = (reported + pace * Math.min(gone, LEAD) - flow.value) / (LEAD * pace);
+      flow.value = Math.max(flow.value, Math.min(flow.value + pace * dt * (1 + Math.max(-HASTE, Math.min(HASTE, late))), reported + pace * LEAD));
     }
   };
   return flow;

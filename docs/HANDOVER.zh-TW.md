@@ -12,7 +12,7 @@
 
 | 現況（2026-12-24 晚上，台灣時間） | |
 | --- | --- |
-| 已上線 | PR #63、#64、#67 到 #74、#76 到 #85，都由使用者同意後合併。每次合併後的核對結果寫在 [#25](https://github.com/waydefu/Airplane-cockpit/issues/25)。**真機都還沒測** |
+| 已上線 | PR #63、#64、#67 到 #74、#76 到 #86，都由使用者同意後合併。每次合併後的核對結果寫在 [#25](https://github.com/waydefu/Airplane-cockpit/issues/25)。**真機都還沒測** |
 | 聲音 | [PR #73](https://github.com/waydefu/Airplane-cockpit/pull/73) **已上線**。使用者聽過試聽檔後決定照真實分貝等比例縮小、加厚低音；完成版還沒聽過 |
 | 起飛 | [PR #74](https://github.com/waydefu/Airplane-cockpit/pull/74) **已上線**，連同起飛的聲音 [PR #80](https://github.com/waydefu/Airplane-cockpit/pull/80)。沒有參與的人複查過，兩個問題已修；聲音沒有人聽過 |
 | 起飛之後 | [PR #76](https://github.com/waydefu/Airplane-cockpit/pull/76) 雨滴、雲、熱浪，[PR #79](https://github.com/waydefu/Airplane-cockpit/pull/79) 夜裡的影子，[PR #78](https://github.com/waydefu/Airplane-cockpit/pull/78) 教學步調、跳轉鈕、真實地勤時間。**都已上線** |
