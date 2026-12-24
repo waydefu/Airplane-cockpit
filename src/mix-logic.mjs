@@ -116,15 +116,17 @@ export const hull=opening=>({
  * of it make up for the panner, which gives each ear 3 dB less of a sound in the middle. rolloff: see ROLLOFF. shaded: the
  * fuselage may stand before it. clear: cutoff outside.
  */
-const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.44,rolloff:.5,faces:-1,back:[-9,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.2,rolloff:.5,faces:1,back:[-4,5000],hull:true,shaded:true});
+// The levels and rolloffs of engines, APU and power unit are fitted to the real dB(A) of tests/real-levels.mjs, whose differences are made
+// smaller for a phone; browser-sound.mjs compares every place.
+const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.4,rolloff:.25,faces:-1,back:[-8,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.85,rolloff:.25,faces:1,back:[0,5000],hull:true,shaded:true});
 const door=z=>({at:[2.9,-.3,z],ref:6,level:.5,clear:2500});
 export const SOURCES=Object.freeze({
   engine1:engine(5.75),engine2:engine(-5.75), // what comes out of the inlet: fan, shaft, starter
   jet1:jet(5.75),jet2:jet(-5.75),
-  apu:{at:[34.9,1.9,0],ref:22,level:3.75,rolloff:.5,faces:1,back:[-3,6000],inside:[4,2800]}, // stands out from the wind even in the first view, 72 m away on an upright phone
-  gpu:{at:[-5.6,-3,-4.7],ref:14,level:2.8,hull:true},
-  belly:{at:[17.5,-1.9,0],ref:20,level:1.4,inside:[3,CLEAR]}, // hydraulic pumps, flap motor: where exactly is not known
-  ptu:{at:[17.5,-1.9,0],ref:20,level:1.4,inside:[3,1000]}, // the same place; dull through the floor
+  apu:{at:[34.9,1.9,0],ref:22,level:4,rolloff:.42,faces:1,back:[-.8,6000],inside:[-2.4,2800]}, // at the wing and the tail it is louder than the flight deck with both engines at idle
+  gpu:{at:[-5.6,-3,-4.7],ref:14,level:2.4,rolloff:.6,hull:true},
+  belly:{at:[17.5,-1.9,0],ref:20,level:2.1,inside:[6.5,CLEAR]}, // hydraulic pumps, flap motor: where exactly is not known
+  ptu:{at:[17.5,-1.9,0],ref:20,level:2.1,inside:[6.5,1000]}, // the same place; dull through the floor
   doorL1:door(1.95),doorR1:door(-1.95), // what happens on the flight deck, heard from the apron while that door is open
   apron:{hull:true}
 });

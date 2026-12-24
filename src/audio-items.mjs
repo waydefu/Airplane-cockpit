@@ -21,17 +21,19 @@ const GROWLS=[[29.5,0],[33,.8],[36,1],[50,1],[52.5,.6],[55,0]],CRANKS=[[4,0],[20
 /**
  * One engine as layers that follow their own shaft. N1 and N2 in percent.
  * core: broadband noise. shaft: tones of the core shaft and its pump, follow N2. fan: blade passing tones, follow N1.
+ * deep: a family of deep tones that follow N2 from the first turn on.
  * startAir: the starter's air, which steps back once the engine burns. crank: the hum of the shaft on the starter.
  * burner: the light-off. growl: the low tones after it, for some 24 seconds.
  */
 export function engineLayers({n1,n2,phase,starterTurning}){
   const fast=clamp(n2/IDLE_N2),slow=clamp(n1/IDLE_N1),burning=phase==="lit"||phase==="idle";
-  if(n2<1.5)return {core:OFF,shaft:OFF,fan:OFF,startAir:starterTurning?{level:.35,rate:.7}:OFF,crank:OFF,burner:OFF,growl:OFF};
+  if(n2<1.5)return {core:OFF,shaft:OFF,deep:OFF,fan:OFF,startAir:starterTurning?{level:.35,rate:.7}:OFF,crank:OFF,burner:OFF,growl:OFF};
   // Rises from light-off, is strongest a little later and has gone at idle.
   const since=clamp((n2-LIGHT_OFF_N2)/(IDLE_N2-LIGHT_OFF_N2));
   return {
     core:{level:fast**1.6*(burning?1:.6),rate:.3+.7*fast},
     shaft:{level:fast**.7,rate:Math.max(.05,fast)},
+    deep:{level:fast**.6,rate:Math.max(.05,fast)},
     fan:{level:slow**1.5,rate:Math.max(.05,slow)},
     startAir:starterTurning?{level:(.45+.55*clamp(n2/30))*(burning?1-.37*Math.min(1,since*8):1),rate:.75+.5*clamp(n2/50)}:OFF,
     crank:{level:starterTurning?interpolate(CRANKS,n2):0,rate:Math.max(.05,n2/100*LEAP.n2Hz/CRANK_HZ)},
@@ -77,29 +79,29 @@ export const ITEMS=Object.freeze({
       loops:{starter:{sample:"starter",gain:.4,place:[1,0],fade:[1.5,2.5],hear:s=>on(s.engines.some(e=>e.starterTurning))}}}
   },
   lightoff:{now:{loops:{...both("Burner","burner",{sample:"burner",gain:.16,place:[1,2.2],fade:[.8,.6]}),
-    ...both("Growl","growl",{sample:"growl",gain:.28,place:[1,1],fade:[.6,.6]}),...both("Crank","crank",{sample:"crank",gain:.12,place:[1,.6]})}},before:{}},
+    ...both("Growl","growl",{sample:"growl",gain:.35,place:[1,1],fade:[.6,.6]}),...both("Crank","crank",{sample:"crank",gain:.12,place:[1,.6]})}},before:{}},
   "idle-inside":{ // calculated: noise with the octaves of two cabin recordings that fit the LEAP-1A, and its tones
     now:{loops:{
-      ...both("Core","core",{sample:"rumble",gain:.215,place:[1,0]}),
+      ...both("Core","core",{sample:"rumble",gain:.16,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.062,place:[1,0]}),
       ...both("Shaft","shaft",{sample:"shaft",gain:.07,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.03,place:[1,0]})}},
     before:{samples:{engineInside:{file:"engine-inside.mp3",loopStart:.149977,loopEnd:5.149977}},
       loops:both("Core","core",{sample:"engineInside",gain:.5,place:[1,0]})}
   },
   "idle-outside":{
     now:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977,long:22}},loops:{
-      ...both("CoreOutside","core",{sample:"engineOutside",gain:.42,place:[0,1],from:"jet",leak:true}),
+      ...both("CoreOutside","core",{sample:"engineOutside",gain:.32,place:[0,1],from:"jet",leak:true}),...both("DeepOutside","deep",{sample:"deep",gain:.095,place:[0,1],from:"jet",leak:true}),
       ...both("ShaftOutside","shaft",{sample:"shaft",gain:.075,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.15,place:[0,1]})}},
     before:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977}},
       loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:true})}
   },
   "apu-start":{now:{loops:{
-    apuMotor:{sample:"apuMotor",gain:.07,place:[1,1.4],from:"apu",hear:s=>apuStart(s).motor},
-    apuLight:{sample:"burner",gain:.09,place:[1,1.1],from:"apu",hear:s=>apuStart(s).light},
+    apuMotor:{sample:"apuMotor",gain:.07,place:[2,1.4],from:"apu",hear:s=>apuStart(s).motor},
+    apuLight:{sample:"burner",gain:.09,place:[2,1.1],from:"apu",hear:s=>apuStart(s).light},
     // The motor of the intake flap: that it is heard is only known from a simulator, its pitch is a guess.
-    apuFlap:{sample:"flapMotor",gain:.035,place:[1,1],from:"apu",fade:[.4,.4],runUp:[.5,.4],hear:s=>on(apuFlapOpening(s),.72)}}},before:{}},
+    apuFlap:{sample:"flapMotor",gain:.035,place:[2,1],from:"apu",fade:[.4,.4],runUp:[.5,.4],hear:s=>on(apuFlapOpening(s),.72)}}},before:{}},
   "apu-run":{ // the running APU is not a loop of this table: its run-up is scheduled in one go by audio.mjs
     now:{samples:{apu:{file:"apu.mp3",loopStart:.149977,loopEnd:2.871066,long:18}},
-      loops:{apuAir:{sample:"airflow",gain:.07,place:[1,2.2],from:"apu",fade:[1,.8],hear:s=>on(apuBleedOpen(s),1.5)}}},
+      loops:{apuAir:{sample:"airflow",gain:.07,place:[2,1.1],from:"apu",fade:[1,.8],hear:s=>on(apuBleedOpen(s),1.5)}}},
     before:{samples:{apu:{file:"apu.mp3",loopStart:.149977,loopEnd:2.871066}}}
   },
   aircond:{
@@ -111,7 +113,7 @@ export const ITEMS=Object.freeze({
   },
   avionics:{
     now:{samples:{avionics:{file:"avionics.mp3",loopStart:.149977,loopEnd:4.068345,long:19}},
-      loops:{avionics:{sample:"avionics",gain:.32,place:[1,0],fade:[2.5,1.4],hear:s=>on(hasAc(s))}}},
+      loops:{avionics:{sample:"avionics",gain:.5,place:[1,0],fade:[2.5,1.4],hear:s=>on(hasAc(s))}}},
     before:{samples:{avionics:{file:"avionics.mp3",loopStart:.149977,loopEnd:4.068345}},
       loops:{avionics:{sample:"avionics",gain:.32,place:[1,0],fade:[2.5,1.4],hear:s=>on(hasAc(s))}}}
   },
@@ -139,7 +141,7 @@ export const ITEMS=Object.freeze({
     before:{loops:{gpu:{sample:"oldGpu",gain:.3,bus:"ambient",place:[1.8,1],from:"gpu",fade:[2,2],hear:s=>on(s.externalConnected)}}}},
   // The motorway beside the airport, by its spectrum; inside louder than a real closed flight deck
   // lets it in, for the speaker of a phone; outside it must leave room for the APU.
-  apron:{now:{loops:{apron:{sample:"road",gain:.19,place:[1,.42],bus:"ambient",from:"apron"}}},before:{loops:{apron:{sample:"apron",gain:.3,bus:"ambient",from:"apron"}}}},
+  apron:{now:{loops:{apron:{sample:"road",gain:.19,place:[1.55,.42],bus:"ambient",from:"apron"}}},before:{loops:{apron:{sample:"apron",gain:.3,bus:"ambient",from:"apron"}}}},
   rain:{now:{loops:{rain:{sample:"rain",gain:.6,bus:"ambient"}}},before:{loops:{rain:{sample:"oldRain",gain:.6,bus:"ambient"}}}},
 
   button:{

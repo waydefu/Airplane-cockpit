@@ -6,6 +6,8 @@
 // SMOKE_LAYOUT=desktop|phone|landscape: the page of the last part, a phone if left out.
 import assert from "node:assert/strict";
 import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url} from "./browser-kit.mjs";
+import {PLACES,REAL,target} from "./real-levels.mjs";
+import {DUCK} from "../src/mix-logic.mjs";
 const page=await open({viewport:{width:393,height:851}}),db=v=>20*Math.log10(v);
 const cdp=await page.context().newCDPSession(page);
 /** Runs f(modules, value) in a page without the program itself. */
@@ -22,7 +24,7 @@ async function inPage(f,value){
       return 10*Math.log10(parts.reduce((sum,v)=>sum+10**(v/10),0)/parts.length);
     };
     const bothEngines=()=>{const s=sim.initialState();s.externalConnected=false;for(const e of s.engines)Object.assign(e,{phase:"idle",n1:20.1,n2:70.2,running:true});return s;};
-    return (0,eval)("("+body+")")({bench,createAudio,samples,mix,sim,baseUrl,db,rms,lufs,bothEngines},value);
+    return (0,eval)("("+body+")")({bench,createAudio,samples,mix,sim,loud,baseUrl,db,rms,lufs,bothEngines},value);
   },[f.toString(),value]);
 }
 try{
@@ -122,6 +124,33 @@ try{
   assert.ok(Math.abs(duck[2]+6)<.2&&Math.abs(duck[3]+6)<.2);assert.ok(duck[4]>-6&&duck[4]<-1);
 
   // What plays from the beginning takes up to four seconds to come in, see lateFade(): below, everything is measured after that.
+  // ---- every place is as loud as reality, with smaller differences ----
+  // Calculated from the weight of each sound as the program does it, and recorded at two places to see that the calculation is right.
+  const levels=await inPage(async({bench,createAudio,samples,mix,sim,loud,baseUrl,db,lufs},[places,states])=>{
+    const from=f=>import(new URL(f,document.baseURI).href),[{createPreparer},{outsideViews,writeOutsidePose},{DEFAULTS}]=await Promise.all(["src/audio-prepare.mjs","src/views-outside.mjs","src/ui.mjs"].map(from));
+    const volume=DEFAULTS.volume,ctx=new OfflineAudioContext(1,1,48000),preparer=createPreparer({getContext:()=>ctx,Offline:OfflineAudioContext,isOver:()=>false,fetchFile:async f=>new Uint8Array(await(await fetch(baseUrl+"a320/"+f)).arrayBuffer())}),weights={};
+    for(const name of new Set(["apu",...Object.values(samples.LOOPS).map(l=>l.sample)]))weights[name]=(await preparer.prepare(name)).weight;
+    const op=(s,...ids)=>{for(const id of ids)sim.operate(s,id);return s;},run=(s,t)=>{for(let i=0;i<t;i+=.25)sim.advance(s,.25);return s;},ear=id=>{const e=[];writeOutsidePose(e,id,16/9);return e.slice(0,6);};
+    const power=()=>run(op(sim.initialState(),"BatteryBtn1","BatteryBtn2","ExtPwrBtn"),3),apu=()=>{const s=run(op(power(),"APUMasterBtn","APUStartBtn"),72);s.externalConnected=false;return s;},packs=()=>run(op(apu(),"APUBleedBtn"),12);
+    const engines=()=>{const s=packs();s.ground.services={};s.ground.startClearance=true;op(s,"LFuelTank1Btn","LFuelTank2Btn","RFuelTank1Btn","RFuelTank2Btn");s.engineMode=1;run(op(s,"Rcutoff"),70);run(op(s,"Lcutoff"),75);return run(op(s,"APUBleedBtn","APUMasterBtn"),220);};
+    const made={cold:sim.initialState(),power:power(),apu:apu(),packs:packs(),engines:engines()};
+    const at=(s,id)=>{
+      const place=id==="inside"?0:1,open=mix.openness(s),weather=samples.ambientLevels("clear",17.5,place),parts=[],add=(sample,gain,source,bus)=>parts.push({weight:weights[sample],gain:gain*volume[bus],way:source&&mix.wayTo(source,place?ear(id):null,open)});
+      for(const [name,l] of Object.entries(samples.LOOPS))add(l.sample,l.gain*(l.hear?l.hear(s).level*(l.leak&&!place?open:l.place[place]):weather[name]||0),l.from,l.bus||"cockpit");
+      if(s.apu.phase==="available")add("apu",samples.apuLevel(s.apuN/100),"apu","cockpit");
+      return loud.loudness(parts)+db(volume.master);
+    };
+    const recorded={};
+    for(const [state,id] of [["engines","inside"],["apu","outWing"]]){
+      const {channels}=await bench.record({createAudio,baseUrl,seconds:9,begin:a=>{for(const [bus,v] of Object.entries(volume))a.setVolume(bus,v);a.setWeather("clear");a.setTime(17.5);if(id!=="inside")a.setPlace("outside",ear(id));a.sync(made[state]);}});
+      recorded[state+" "+id]=lufs(channels,5,8.8);
+    }
+    return {table:Object.fromEntries(states.map(state=>[state,places.map(id=>at(made[state],id))])),recorded};
+  },[PLACES,Object.keys(REAL)]);
+  console.log("LUFS of the places ("+PLACES.join(", ")+"), and how far from the target: "+Object.entries(levels.table).map(([state,row])=>state+" "+row.map((v,i)=>v.toFixed(1)+"/"+(v-target(REAL[state][i])).toFixed(1)).join(" ")).join("; ")+"; recorded: "+Object.entries(levels.recorded).map(([n,v])=>n+" "+v.toFixed(1)).join(", "));
+  for(const [state,row] of Object.entries(levels.table))row.forEach((v,i)=>assert.ok(Math.abs(v-target(REAL[state][i]))<1.5,state+" "+PLACES[i]+": "+v));
+  for(const [name,v] of Object.entries(levels.recorded)){const [state,id]=name.split(" ");assert.ok(Math.abs(v-levels.table[state][PLACES.indexOf(id)])<1,name+": calculated "+levels.table[state][PLACES.indexOf(id)]+", recorded "+v);}
+
   // ---- a voice beside the engines, with the volumes of a new visitor ----
   const beside=await inPage(async({bench,createAudio,baseUrl,lufs,bothEngines})=>{
     const {outsideViews,writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),out={},volumes={master:.8,cockpit:.9,ambient:.6,atc:.9};
@@ -135,7 +164,8 @@ try{
     return out;
   });
   console.log("a voice over both engines, LU above the background and what it steps back: "+Object.entries(beside).map(([n,v])=>n+" "+v.map(x=>x.toFixed(1)).join("/")).join(", "));
-  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name==="inside"?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>-13&&step<-5.5,name+": "+step);}
+  const most=20*Math.log10(DUCK.least); // the program never lowers it further
+  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name==="inside"?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>most-1&&step<-5.5,name+": "+step);}
 
   // ---- changes of view: at once, but never suddenly loud, and without a hole ----
   const ways=await inPage(async({bench,createAudio,sim,baseUrl,lufs,bothEngines})=>{
@@ -206,7 +236,7 @@ try{
   assert.ok(places.outFront[1]>places.outFront[0]+1,"seen from the front, engine 1 is on the right");
   assert.ok(new Set(views.map(([,v])=>v.map(x=>Math.round(x)).join())).size>=5,"the views sound alike");
   // Seen first, on an upright phone and in clear weather. Above 300 Hz: that is about what the speaker of a phone plays.
-  // The weather is measured from 2 to 4 s, while it still comes in. Later it is 1.5 dB louder, and the APU only 3 dB above it: to be settled with the real loudness of the places.
+  // The weather is measured from 2 to 4 s, while it still comes in. Later it is 1.5 dB louder.
   const first=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
     const {writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),ear=[];writeOutsidePose(ear,"outFrontLeft",.46);
     const above=data=>{const k=Math.exp(-2*Math.PI*300/48000);let from=data;for(let n=0;n<4;n++){const to=new Float32Array(data.length);for(let i=1;i<data.length;i++)to[i]=k*(to[i-1]+from[i]-from[i-1]);from=to;}return from;};

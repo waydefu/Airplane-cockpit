@@ -240,6 +240,7 @@ test("an engine start hums, growls for some 24 seconds after light-off, and ends
   const heard=[];for(let n2=20;n2<=70;n2+=.25){const {level,rate}=at(n2).growl;if(level>.05)heard.push([n2,rate*GROWL_HZ]);}
   assert.ok(heard[0][0]<33&&heard.at(-1)[0]>54);assert.ok(Math.abs(heard[0][1]-138)<4&&Math.abs(heard.at(-1)[1]-197)<4);
   for(let i=1;i<heard.length;i++)assert.ok(heard[i][1]>=heard[i-1][1]&&heard[i][1]/heard[i-1][1]<1.03,"it climbs without a jump, and not with the shaft");
+  let deep=0;for(let n2=4;n2<=70;n2+=1){const {level,rate}=at(n2).deep;assert.ok(level>0&&rate>deep,"the deep tones climb from the first turn on");deep=rate;}
   assert.ok(at(35).startAir.level<at(28.4,"motoring").startAir.level*.7,"the starter steps back");
   for(const {partials:[first,second]} of [BEDS.shaft])assert.deepEqual([first[0],second[0],first[1]===second[1]],[1,PUMP_TONE,true]);
 });
