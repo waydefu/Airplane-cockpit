@@ -381,6 +381,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
         shown.air(size,out);if(next&&t>0){const other=next.air(size);for(let i=0;i<out.length;i++)out[i]+=(other[i]-out[i])*t;}return out;}};
     },
     get shown(){return !!drawn;},
+    uniforms:u, // for SKY_MIRRORED in sky-shaders.mjs
     /** How far the clouds overhead have passed, as a share of a turn. */
     get drift(){return drift;},
     /** How far fog and the layer of clouds are left behind in the climb: two numbers from 0 to 1. */

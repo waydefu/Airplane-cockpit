@@ -2,7 +2,7 @@
 // The moving parts outside and the figures of the instruments, from the motion alone.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {FOOT,KNOT} from "../src/air-logic.mjs";
+import {FOOT,KNOT,WIND} from "../src/air-logic.mjs";
 import {parkedAirframe,writeAirframe} from "../src/airframe-logic.mjs";
 import {flightData,flightModes} from "../src/flight-data-logic.mjs";
 import {initialMotion,stopTakeoff} from "../src/motion-logic.mjs";
@@ -82,7 +82,7 @@ test("the figures are those of the motion, in the units of the instruments",()=>
   const parked=flightData(state({}));
 near(parked.alt,13,1e-9,"elevation");
   assert.deepEqual([parked.ias,parked.gs,parked.ralt,parked.vs,parked.onGround,parked.plan],[0,0,0,0,true,null]);
-  near(parked.wind.kt,4,1e-9,"wind");near(parked.wind.from,97.22,.01,"along the runway");
+  near(parked.wind.kt,WIND.kt,1e-9,"wind");assert.equal(parked.wind.from,WIND.from,"as the radio reports it");
   const s=state(flying({heading:2*Math.PI,verticalSpeed:10,pitch:.2,roll:-.1,accel:KNOT,height:1000*FOOT})),d=flightData(s);
   near(d.headingMag,97.22,.01,"runway");assert.equal(d.trackMag,d.headingMag);
   near(d.tas,80/KNOT,1e-9,"tas");assert.ok(d.ias<d.tas&&d.ias>d.tas-4);near(d.gs,78/KNOT,1e-9,"gs");

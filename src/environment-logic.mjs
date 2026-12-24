@@ -111,7 +111,7 @@ export const WEATHERS=Object.freeze({
   broken:Object.freeze({cloud:1,overcast:.04,sun:.74,ambient:1,visibility:36000,wet:0,rain:0}),
   cloudy:Object.freeze({cloud:1,overcast:.75,sun:.05,ambient:.9,visibility:18000,wet:0,rain:0}),
   rain:Object.freeze({cloud:1,overcast:.86,sun:.03,ambient:.8,visibility:5200,wet:1,rain:1}),
-  fog:Object.freeze({cloud:1,overcast:1,sun:.02,ambient:.9,visibility:620,wet:.45,rain:0})
+  fog:Object.freeze({cloud:1,overcast:1,sun:.02,ambient:.9,visibility:500,wet:.45,rain:0})
 });
 export const weatherParams=id=>WEATHERS[id]||WEATHERS.clear;
 /** The weather in the climb: out of the fog it is cloudy, over the clouds it is clear. Both numbers from 0 to 1; the ground stays wet. */
@@ -227,6 +227,8 @@ export function interiorLight(hours,weather="clear"){
   };
 }
 
+/** Elevation in degrees of the upper edge of mirror.ktx2, see mirror() in scripts/build-terrain.mjs. */
+export const MIRROR_TOP=16;
 /** Panorama azimuth packing: angle right of the nose (deg, -180..180) to texture u. Most texels cover the windows. */
 export const PANO=Object.freeze({left:-100,right:76,frontShare:.86,elMin:-1.6,elMax:8.2,ground:700});
 export function panoU(rel){

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {advance,initialState,operate,operateTablet,requestService,selectPosition} from "../src/sim.mjs";
 import {controlById} from "../src/controls.mjs";
 import {views,writePose,POSE_SIZE} from "../src/views.mjs";
-import {NOTE,NOTE_ROOM,ROWS} from "../src/tablet-kit-logic.mjs";
+import {NOTE,NOTE_ROOM,ROWS,tabPlaces} from "../src/tablet-kit-logic.mjs";
 import {TABLETS_ON} from "../src/tablet-rules-logic.mjs";
 import {PAGES,TABLET,TABLETS,paintTabletView,tabletView,touchTabletView} from "../src/tablet-logic.mjs";
 import {paneNormal} from "../src/glass-logic.mjs";
@@ -17,6 +17,8 @@ const awake=(s=initialState())=>{s.scene=scene;operateTablet(s,{wake:true});retu
 const stub=()=>new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});
 const words=view=>{const trace=[];paintTabletView(stub(),view,1024,trace);return trace.map(t=>t.text);};
 const at=(view,x,y)=>touchTabletView(view,x/TABLET[0],y/TABLET[1]);
+/** The middle of a tab. */
+const tab=(view,id)=>{const i=view.tabs.findIndex(t=>t.id===id),{x,w}=tabPlaces(view.tabs)[i];return [x+w/2,55];};
 const show=(s,page,part)=>{operateTablet(s,{page,title:page});operateTablet(s,{part,title:"part"});return tabletView(s);};
 const ticks=(s,part)=>Object.fromEntries(show(s,"checklist",part).rows.map(r=>[r.label,r.done]));
 
@@ -28,16 +30,26 @@ test("asleep it shows the time and how to wake it, whatever the aircraft does",(
 });
 test("every place that can be touched leads where it says",()=>{
   const s=awake();let view=tabletView(s);
-  assert.deepEqual(view.tabs.map(t=>t.title),["檢查單","地勤","離場","關於"]);
-  for(const [i,tab] of view.tabs.entries()){
-    const touch=at(tabletView(s),i*186+93,50);assert.equal(touch.page,tab.id);assert.match(operateTablet(s,touch),new RegExp(tab.title));
+  assert.deepEqual(view.tabs.map(t=>t.title),["航班","檢查單","地勤","離場","天氣","關於"]);
+  for(const [i,{id,title}] of view.tabs.entries()){
+    const touch=at(tabletView(s),...tab(view,id));assert.equal(touch.page,id);assert.match(operateTablet(s,touch),new RegExp(title));
     assert.equal(tabletView(s).tabs[i].current,true);
   }
-  operateTablet(s,at(tabletView(s),100,50));
+  operateTablet(s,at(tabletView(s),...tab(view,"checklist")));
   for(let part=1;part<4;part++){operateTablet(s,at(tabletView(s),980,160));assert.equal(tabletView(s).part,part);}
   assert.equal(at(tabletView(s),980,160),null,"no fifth part");
   operateTablet(s,at(tabletView(s),50,160));assert.equal(tabletView(s).part,2);
   operateTablet(s,at(tabletView(s),980,50));assert.equal(tabletView(s).on,false);
+});
+test("the row of tabs has room for every page, a finger and the time",()=>{
+  const places=tabPlaces(PAGES),end=places.at(-1).x+places.at(-1).w;
+  places.forEach(({x,w},i)=>{
+    assert.ok(w>=110,"as wide as the rows are high");assert.ok(w>=[...PAGES[i].title].length*42+30,"air around "+PAGES[i].title);
+    if(i)assert.ok(Math.abs(x-places[i-1].x-places[i-1].w)<1e-6,"no gap");
+  });
+  assert.ok(end+5*.56*38+12<=1024-122,"the time stands between the last tab and 關閉");
+  assert.ok(tabPlaces(PAGES.slice(0,3))[0].w>places[0].w,"fewer pages, wider tabs");
+  assert.throws(()=>tabPlaces([...PAGES,...PAGES]),/放不下/,"too many pages are no silent loss");
 });
 test("rows are large enough for a finger and lead to controls that exist",()=>{
   for(const s of [awake(),awake(onGroundPower()),awake(withBothEngines()),awake({...withBothEngines(),flapLever:1})])for(const page of PAGES)for(let part=0;part<page.parts.length;part++){
@@ -121,14 +133,14 @@ test("a page can be left out, and the tablet still works without any",()=>{
 test("a page that fails says so, and every other touch goes on working",()=>{
   for(const rows of [()=>{throw new Error("broken");},()=>null]){
     const s=awake(),told=[],pages=PAGES.map(p=>p.id==="ground"?{...p,rows}:p),look=()=>tabletView(s,pages,(what,error)=>told.push([what,error instanceof Error]));
-    operateTablet(s,at(look(),320,58));
-    const view=look();assert.equal(view.tabs[1].current,true);assert.deepEqual(told[0],["tablet ground",true]);
+    const go=id=>operateTablet(s,at(look(),...tab(look(),id)));go("ground");
+    const view=look();assert.equal(view.tabs.find(t=>t.current).id,"ground");assert.deepEqual(told[0],["tablet ground",true]);
     assert.ok(words(view).includes("這一頁無法顯示"));assert.equal(at(view,500,270),null);
     operateTablet(s,at(view,960,160));assert.equal(look().part,1,"its parts can still be turned");
     told.length=0;
-    operateTablet(s,at(look(),650,58));assert.ok(words(look()).some(w=>w.includes("不是 Airbus")));
-    operateTablet(s,at(look(),100,58));told.length=0;assert.equal(look().rows.length,ROWS);assert.deepEqual(told,[],"the checklist is well");
-    operateTablet(s,at(look(),320,58));operateTablet(s,at(look(),950,58));assert.equal(look().on,false);
+    go("about");assert.ok(words(look()).some(w=>w.includes("不是 Airbus")));
+    go("checklist");told.length=0;assert.equal(look().rows.length,ROWS);assert.deepEqual(told,[],"the checklist is well");
+    go("ground");operateTablet(s,at(look(),960,58));assert.equal(look().on,false);
   }
 });
 test("the switch for both tablets goes with the pages, and with it their views",()=>{

@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import {TRANSITION_MS} from "../src/views.mjs";
+import {tabPlaces} from "../src/tablet-kit-logic.mjs";
+import {PAGES} from "../src/tablet-logic.mjs";
 export const browser=await chromium.launch({
   channel:process.env.SMOKE_CHANNEL??"chrome",headless:true,
   args:["--use-gl=angle","--use-angle=swiftshader","--enable-webgl"]
@@ -19,6 +21,8 @@ export const stateOf=(page,id)=>page.locator(controlIn(id)+" small").textContent
 /** What the bar of the selected control says, see src/grip-panel.mjs. */
 export const gripNote=page=>page.locator(".grip-bar p").textContent();
 export const press=(page,selector)=>page.locator(selector).click();
+/** The middle of a page's tab on a tablet, in the pixels of its page. */
+export const tabOf=id=>{const {x,w}=tabPlaces(PAGES)[PAGES.findIndex(p=>p.id===id)];return [x+w/2,55];};
 export const LAYOUTS={
   desktop:{viewport:{width:1280,height:800}},
   phone:{viewport:{width:393,height:851},isMobile:true,hasTouch:true},
@@ -53,10 +57,12 @@ export async function open(options){
     const real=requestAnimationFrame.bind(globalThis);let last=0;
     globalThis.requestAnimationFrame=run=>real(function next(now){if(now!==last&&now-last<ms){real(next);return;}last=now;run(now);});
   },FRAME_MS);
+  // Phones promise 16 pictures for one material, software drawing has 32: with 16, three.js says so when one wants more.
+  await page.addInitScript(()=>{const gl=WebGL2RenderingContext.prototype,real=gl.getParameter;gl.getParameter=function(id){return id===gl.MAX_TEXTURE_IMAGE_UNITS?16:real.call(this,id);};});
   const label=options.viewport.width+"x"+options.viewport.height;
   page.on("pageerror",error=>errors.push(label+": "+error.message));
   // Rejected shaders and optional parts that failed show up only here; the page itself carries on without them.
-  page.on("console",m=>{if(/THREE\.WebGLProgram|GL_INVALID|\[materials\]|\[viewer\] |載入失敗|無法使用/.test(m.text()))errors.push(label+": "+m.text().slice(0,300));});
+  page.on("console",m=>{if(/THREE\.WebGL(Program|Textures)|GL_INVALID|\[materials\]|\[viewer\] |載入失敗|無法使用/.test(m.text()))errors.push(label+": "+m.text().slice(0,300));});
   page.on("response",r=>{if(r.status()>=400&&!r.url().endsWith("favicon.ico"))errors.push(label+": "+r.status()+" "+r.url());});
   return page;
 }

@@ -41,7 +41,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
    * describes means that the site has been updated: the list is then read afresh (see download.mjs), so one more try helps.
    */
   async function fetchPart(id,create,signal,again=true){
-    const made=create({renderer,tier,uniforms,pictures});
+    const made=create({renderer,tier,uniforms,pictures,mirror:environment.mirror});
     let received=0;progress.start(id,{total:()=>made.bytes,received:()=>received});
     try{await made.load({signal,onProgress:n=>{received=n;}});signal.throwIfAborted();}
     catch(error){

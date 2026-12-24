@@ -5,7 +5,9 @@
 import * as THREE from "three";
 import {createMotion} from "./aircraft-logic.mjs";
 import {createPlaces} from "./aircraft-parts.mjs";
-import {createAircraftLights,GLASS_TINT} from "./aircraft-lights.mjs";
+import {createAircraftLights,seenFromOutside,GLASS_TINT} from "./aircraft-lights.mjs";
+import {LAMP} from "./aircraft-lamps.mjs";
+import {createCockpitGlass} from "./cockpit-glass.mjs";
 import {nameOfFixed} from "./aircraft-names.mjs";
 import {createOutsideMaterial,createShadowMaterial} from "./outside-material.mjs";
 import {download,readList,PRIORITY} from "./download.mjs";
@@ -28,11 +30,17 @@ function plainGeometry(source){
   return out;
 }
 
-/** pictures: see textures.mjs. */
-export function createAircraft({renderer,tier="medium",uniforms,pictures}){
+/** Corners in metres of the triangles of one fixed object. */
+function cornersOf(mesh,{start,count}){
+  const {position}=mesh.geometry.attributes,{index}=mesh.geometry,p=new THREE.Vector3();
+  return Array.from({length:count*3},(_,i)=>p.fromBufferAttribute(position,index.getX(start*3+i)).applyMatrix4(mesh.matrixWorld).toArray());
+}
+
+/** pictures: see textures.mjs. mirror: of the environment, what the windows of the flight deck show of it. */
+export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror}){
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const object=new THREE.Group();object.name="aircraft";
-  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),shadow=createShadowMaterial();
+  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),deck=createCockpitGlass({mirror,lamp:LAMP.cockpit,tier}),shadow=createShadowMaterial();
   object.add(lights.object);
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
   const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3();
@@ -49,8 +57,10 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
     });
     for(const [key,{map,list}] of [...byMaterial].sort((a,b)=>a[0]<b[0]?-1:1)){
       const glass=key==="glass",material=createOutsideMaterial({
-        map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass?null:lights.spots,tint:new THREE.Color().setScalar(glass?GLASS_TINT:1)
+        map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass?null:lights.spots,special:glass?deck.special:null,
+        tint:new THREE.Color().setScalar(glass?GLASS_TINT:1)
       },uniforms);
+      if(glass)deck.setPanes(cornersOf(list[0].mesh,meta.ranges.glass.find(r=>r.object==="Windsheild")));
       if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
       const geometries=list.map(x=>plainGeometry(x.mesh.geometry)),count=f=>geometries.reduce((s,g)=>s+f(g),0);
       const batch=new THREE.BatchedMesh(list.length,count(g=>g.attributes.position.count),count(g=>g.index.count),material);
@@ -100,14 +110,15 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       build(gltf,meta);place();ready=true;
       pictures.levels.add("outside",file,picturesOf(gltf,textures));
     },
-    setState(state){motion.setState(state);lights.setState(state);},
+    setState(state){motion.setState(state);lights.setState(state);deck.setState(state);},
     /** dt in seconds, height of the picture in pixels. True if a new picture is needed. */
     update(dt,height){
       const moved=motion.update(dt);if(moved&&ready)place();
-      return lights.update(dt,height)||moved;
+      const relit=deck.stale;if(relit)deck.relight(seenFromOutside(uniforms.night.value));
+      return lights.update(dt,height)||moved||relit;
     },
-    relight(){lights.relight();},
-    setTier(id){tier=id;for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));},
+    relight(){lights.relight();deck.relight(seenFromOutside(uniforms.night.value));},
+    setTier(id){tier=id;deck.setTier(id);for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));},
     pick(raycaster){
       const hits=[];for(const b of batches)b.raycast(raycaster,hits);
       if(!hits.length)return null;

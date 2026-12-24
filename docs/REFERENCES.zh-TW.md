@@ -269,6 +269,8 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 | 縫翼／襟翼速度 | 兩套液壓時每秒 1.35／1.1667 度，一套時減半 | 【單一】F1；沒有找到公開的全程時間 |
 | 機身尺寸 | 全長 37.57 m、翼展 35.80 m、輪距 7.59 m、軸距 12.64 m；機外模型用到的 31 個尺寸、出處與容許差在 `scripts/aircraft/dimensions.mjs`，沒有列入的外形都是示意 | 【單一，官方】A4 |
 | LEAP-1A 位置 | 引擎中心距中心線 5.75 m，進氣唇口距機頭 11.14 m；唇口到主噴口前緣 4.23 m、到尾錐末端 5.44 m | 【單一，官方】A4 圖 2-12-0-991-055 |
+| 駕駛艙玻璃 | 六片：左右各一片風擋、一片可滑開的側窗、一片固定的後側窗；多層玻璃，通電加熱 | 【單一】玻璃製造商 PPG 的[滑窗](https://www.airframer.com/news/release/ppg-introduces-qualified-redesigned-sliding-cockpit-windows-for-a320-family)與[維修](https://www.ppg.com/en-US/aerospace/a320-sliding-side-and-aft-window-repair)說明。反射率、透光率、弧度與黑色封邊的寬度沒有找到公布值，都是示意 |
+| 窗框外的黑色「面罩」 | A320neo 上依航空公司的塗裝而定，不是每架都有；本專案的塗裝沒有畫 | 【單一】[reisetopia](https://reisetopia.de/news/lufthansa-a320-maske/amp/)，網頁搜尋摘要 |
 | 艙門位置 | 距機頭：1 號門 5.04 m、前貨艙 8.16 m、後貨艙 22.69 m、4 號門 29.53 m；貨艙門都在右側 | 【單一，官方】A4 |
 | 起落架收放角度 | 主起落架向內 80°30′、前起落架向前 92°；主艙門地面維修開度 84°；鼻輪轉向左右各 75° | 【單一，官方】A4 圖 2-9-0、4-3-0。模型的主起落架用 81.1°，艙門才會與翼面齊平；艙門與支柱的先後次序與各段比例是上游模型的動畫，示意 |
 | 舵面行程 | 升降舵向上 30°、向下 17°；水平安定面抬頭 13.5°、低頭 4°；副翼與方向舵各 25°；擾流板最多 50° | 【單一】A320 舊款引擎的事故報告（[KNKT PK-AXC](https://www.aaiu.ie/sites/default/files/FRA/KNKT%20Indonesia%20Final%20Report%20PK-AXC%20Airbus%20A320-216%20Air%20Asia%20PT%20Indonesia%202015-12-01.pdf)、[NTSB DCA19LA134](https://data.ntsb.gov/Docket/Document/docBLOB?ID=10016489&FileExtension=pdf&FileName=DCA19LA134+-+Ops+HP+Group+Factual+-+FINAL-Rel.pdf)、[華沙 1993](https://rvs-bi.de/publications/Incidents/DOCS/ComAndRep/Warsaw/warsaw-report.html)）；方向舵只有[飛行員論壇](https://www.pprune.org/tech-log/379520-rudder-limit-based-airspeed.html)引用手冊。逐項列在 `src/aircraft-moves-logic.mjs` |
@@ -460,6 +462,25 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 | 光線折射 | 地球半徑乘 1.17 計算遮蔽 | 沿用原有場景的數值，示意 |
 
 起飛 3,000 呎以內看不到的地方只保留大略的形狀與顏色。
+
+## 13. 平板的航班、天氣與自動換頁
+
+查閱日期：2026-12-24。以下網頁與文件都只看了搜尋結果的摘要，**沒有核對原文**，所以最高只標【單一】。
+
+| 項目 | 內容 | 依據與可信度 |
+| --- | --- | --- |
+| 真的平板放什麼 | 起降性能、載重平衡、電子檢查單等 | [Airbus，Electronic Flight Bag](https://aircraft.airbus.com/en/newsroom/news/2021-02-electronic-flight-bag-the-new-standard)、[Flysmart+](https://aircraft.airbus.com/en/flysmart-0)，© Airbus，只作事實參考與連結【單一】。畫面與用詞自行設計，沒有參考任何公司的軟體畫面 |
+| 哪個階段看哪一頁 | 見 [ARCHITECTURE](ARCHITECTURE.zh-TW.md) 的表 | 沒有找到公開標準，本專案自訂 |
+| 班號 DEMOAIR 320 | 虛構，和塔台示範相同，不屬於任何航空公司 | 自訂 |
+| 旅客 144 人、組員 6 人 | 每人連同行李 95 公斤，合計 13.7 公噸，等於起飛示範使用的酬載 | 人數為示意。95 公斤是成人 84 公斤加國內線託運行李 11 公斤：[歐盟航空營運規則 CAT.POL.MAB.100 的標準重量，英國民航局刊載](https://regulatorylibrary.caa.co.uk/965-2012/Content/Regs/08830_CAT.POL.MAB.100.htm)【單一】；頁面打不開，數字只來自搜尋摘要 |
+| 計畫燃油 4.5 公噸 | 滑行 0.2、航程 1.7、應變 0.2、備降 1.3、預備 1.1 | 本專案估計，示意；沒有用性能資料計算 |
+| 計畫時間 | 後推在 45 分鐘後的下一個整點或半點，10 分鐘後起飛，後推後 60 分鐘抵達 | 示意。訂票網站列出的松山到台東班次約 60 到 65 分鐘，機型是螺旋槳客機；沒有找到官方時刻 |
+| 能見度的寫法 | 800 公尺以下每 50、5 公里以下每 100、10 公里以下每 1,000 公尺一級，往低取；10 公里以上只寫 10 公里 | [國際民航公約附約三，第 20 版勘誤](https://old.wmo.int/extranet/pages/prog/www/ISS/Meetings/IPET-CM_Marrakech2019/Documents/Annex%203_20ed_corr_01_en.pdf)【單一，官方】 |
+| 只有高雲時不逐層報 | 能見度 10 公里以上，而且 5,000 呎以下沒有雲、沒有天氣現象。真的規定還要看該區最低安全高度與積雨雲，這裡沒有做 | [WMO-No. 782，2025 版](https://amc2.namem.gov.mn/uploads/content/WMO/WMO-782-2025_en.pdf)【單一，官方】；簡化 |
+| 雲量的八分之幾 | 稀雲 1–2、疏雲 3–4、裂雲 5–7、密雲 8；圖示分別畫 2、4、6、8 | [SKYbrary，METAR](https://skybrary.aero/articles/meteorological-aerodrome-report-metar) 與美國氣象局的訓練教材【確認】 |
+| 能見度低於 5 公里用琥珀色 | 提醒用，不是起降限制 | 本專案自訂；5 公里是一般所知的目視飛行下限【未驗證】 |
+| 風 090 度 4 節、18°C、QNH 1015、露點 | 每種天氣都用同一組風、溫度與 QNH；露點 12 到 18°C，越濕越接近溫度 | 示意 |
+| 起霧的能見度 | 窗外由 620 改為 500 公尺，和通播念的一致 | 示意 |
 
 ## 天空與雲（`public/assets/sky/`）
 
