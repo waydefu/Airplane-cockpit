@@ -17,7 +17,7 @@ import {advanceInertial, inertialChanging, initialInertial, irReadout, settleIne
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {initialMotion} from "./motion-logic.mjs";
 import {advanceStandby, initialStandby, isisStarting, settleStandby} from "./standby-logic.mjs";
-import {initialTablet, touchTablet} from "./tablet-rules-logic.mjs";
+import {initialTablet, settleTablet, touchTablet} from "./tablet-rules-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
 import {controlById} from "./controls.mjs";
 import {positionsOf, turnGrip} from "./grip-logic.mjs";
@@ -92,6 +92,7 @@ export function settle(s) {
   settleFcu(s);
   settleStandby(s);
   settleInertial(s);
+  settleTablet(s);
   return told;
 }
 function finish(s, message) {

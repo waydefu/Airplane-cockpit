@@ -45,10 +45,10 @@ export const initialDeparture = () => ({
 });
 
 const underClouds = id => {const feet = ceiling(id); return feet === null ? null : Math.round(feet * FOOT);};
-/** What the weather of the page means for the runway and for how high the demonstration can be seen. ceiling: metres, of the clouds in the picture. 示意 */
+/** What the weather of the page, `id`, means for the runway and for how high the demonstration can be seen. ceiling: metres, of the clouds in the picture. 示意 */
 export const WEATHER = Object.freeze({
-  ...Object.fromEntries(Object.keys(PRESETS).map(id => [id, {wet: id === "rain", ceiling: underClouds(id)}])),
-  fog: {wet: true, ceiling: 60}
+  ...Object.fromEntries(Object.keys(PRESETS).map(id => [id, {id, wet: id === "rain", ceiling: underClouds(id)}])),
+  fog: {id: "fog", wet: true, ceiling: 60}
 });
 /** To be called with every change of the weather. A plan that is being flown does not change any more. */
 export function setWeather(departure, id) {

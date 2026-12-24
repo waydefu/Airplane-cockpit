@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The small instrument windows and the tablets in the real 3D view: what a tap on the glass answers from cold to
 // powered, the tablet's pages, the way from a row to its control, that neither the guide nor a subtitle covers a row,
-// the number of draws and stillness; then the same with a broken window and a broken page.
-//   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=windows,faults (default: both)
+// the number of draws and stillness; that the page turns with the phase of the flight, but not away from what the user has
+// chosen, and that 天氣 follows the weather outside; then the same with a broken window and a broken page.
+//   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=windows,pages,faults (default: all)
 import assert from "node:assert/strict";
 import {SCREENS} from "../src/screens-logic.mjs";
-import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
+import {PAGES,TABLET,TABLETS} from "../src/tablet-logic.mjs";
+import {initialRest} from "../src/tablet-phase-logic.mjs";
+import {REPORTED} from "../src/air-logic.mjs";
 import {PIECES,ROLES,heading,weakness} from "../src/chatter-scripts.mjs";
 import {SCENARIOS,ROLES as SPEAKERS} from "../src/atc.mjs";
-import {arrived,browser,deckPoint,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,tapTwice,text,view} from "./browser-kit.mjs";
+import {arrived,browser,deckPoint,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,tabOf,tapTwice,text,view} from "./browser-kit.mjs";
 
 const MAX_DRAWS={desktop:55,phone:45}; // all passes at the cheapest level; 52 and 42 when this was written
 const countDraws=page=>page.addInitScript(()=>{
@@ -26,7 +29,7 @@ const SPOKEN=[...PIECES.map(p=>({tag:heading(p),lines:p.lines,who:l=>ROLES[l.rol
 async function expectClear(page,id,corners){
   const places=[];
   for(let row=0;row<5;row++)for(const x of [50,280,512,740,985])places.push([x,218+row*110+55]);
-  for(const x of [93,279,465,651,950])places.push([x,55]);places.push([70,164],[512,164],[954,164]);
+  for(const p of PAGES)places.push(tabOf(p.id));places.push([960,55],[70,164],[512,164],[954,164]);
   const points=[];for(const [x,y] of places)points.push(await deckPoint(page,id,on(corners,x/TABLET[0],y/TABLET[1])));
   const covered=await page.evaluate(({points,sentences,spoken})=>{
     const $=id=>document.getElementById(id),found=[],put=(id,text)=>{$(id).textContent=text;$(id).hidden=!text;};
@@ -106,10 +109,10 @@ const parts={
 
     // A tablet: asleep, pages, a row that leads to its control, both sides together.
     assert.match(await tap("tablet",at(left,512,400)),/平板已開啟/);
-    assert.match(await tap("tablet",at(left,320,58)),/地勤/);
+    assert.match(await tap("tablet",at(left,...tabOf("ground"))),/地勤/);
     await expectClear(page,"tablet",left);
-    assert.match(await tap("tabletRight",at(right,650,58)),/關於/);await expectClear(page,"tabletRight",right);
-    assert.match(await tap("tabletRight",at(right,100,58)),/檢查單/);
+    assert.match(await tap("tabletRight",at(right,...tabOf("about"))),/關於/);await expectClear(page,"tabletRight",right);
+    assert.match(await tap("tabletRight",at(right,...tabOf("checklist"))),/檢查單/);
     assert.match(await tap("tabletRight",at(right,960,166)),/啟動引擎之前/);
     // Two quick taps are two pages on, not "back to the first picture"; beside its keys the tablet stays as it is.
     assert.match(await tap("tabletRight",at(right,960,166),true),/停妥之後/);assert.match(await tap("tabletRight",at(right,64,166),true),/啟動引擎之前/);
@@ -133,13 +136,54 @@ const parts={
     assert.match(await tap("tablet",at(left,400,270+330)),/平板：引擎周圍/);moved();
     assert.equal(await page.locator('.dock [data-sheet="ground"]').getAttribute("aria-expanded"),"true");
     await page.locator("#sheetClose").click();
-    assert.match(await tap("tablet",at(left,950,58)),/平板已關閉/);
+    assert.match(await tap("tablet",at(left,960,58)),/平板已關閉/);
 
     // A drawing budget: all windows together and both tablets are one draw each.
     await view(page,"captain");await page.waitForTimeout(900);await sheet(page,"settings");await page.waitForTimeout(1200);
     await page.waitForFunction(()=>/\d/.test(document.querySelector("#diagnostics").textContent),null,{timeout:30000}); // a busy computer writes them later
     const [draws]=(await text(page,"diagnostics")).match(/\d+/g).map(Number);console.log(" ",layout,"captain's seat",draws,"draws");
     assert.ok(draws>10&&draws<=MAX_DRAWS[layout],"draws "+draws);
+    await page.close();
+  },
+  /** What is written on the glass of the tablet, and which page it is, from cold to a truck at the stand. */
+  async pages(layout,options,touch){
+    const page=await enter(options,{coach:true,routes:async page=>{
+      await countDraws(page);
+      await page.addInitScript(()=>{
+        globalThis.written=[];const p=CanvasRenderingContext2D.prototype,real=p.fillText;p.fillText=function(...a){globalThis.written.push(String(a[0]));return real.apply(this,a);};
+      });
+    }});await expectReady(page);
+    const {tap,press}=hands(page,touch),tab=id=>tap("tablet",at(LEFT,...tabOf(id)));
+    const state=()=>page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state.tablet;});
+    const shows=async(phase,name,part,chosen)=>assert.deepEqual(await state(),{on:true,page:name,part,phase,chosen,rest:initialRest()});
+    /** Does something, and waits until lines that begin with all of these stand on the glass that was painted because of it. */
+    const paints=async(act,...words)=>{
+      await page.evaluate(()=>{written.length=0;});await act();
+      await page.waitForFunction(words=>words.every(w=>written.some(line=>line.startsWith(w))),words,{timeout:8000}).catch(async()=>assert.fail("not painted: "+words+" but "+(await page.evaluate(()=>written.join(" | ")))));
+    };
+    const click=selector=>page.evaluate(selector=>document.querySelector(selector).click(),selector),weather=id=>()=>click(`[data-weather="${id}"]`);
+
+    // 航班, cold: the next thing leads to its switch, and what is done there turns the page by itself, once.
+    await paints(()=>tap("tablet",at(LEFT,512,400)),"DEMOAIR 320（虛構）","松山 RCSS → 台東 RCFN","接通 1 號電池");await shows("cold","flight",0,false);
+    await expectClear(page,"tablet",LEFT);
+    await paints(()=>tap("tablet",at(LEFT,960,166)),"計畫燃油","6.0 公噸，足夠");
+    await paints(()=>tab("flight"),"接通 1 號電池");
+    await paints(()=>press("BatteryBtn1","BatteryBtn2"),"接上地面電源");await shows("cold","flight",0,false);
+    await paints(()=>press("ExtPwrBtn"),"供電與慣性");await shows("power","checklist",0,false);
+
+    // 天氣: the glass says what is set outside, changes with it, and is still while nothing changes.
+    await paints(()=>tab("weather"),"090 度，4 節",REPORTED.qnh+" hPa");await expectClear(page,"tablet",LEFT);
+    await paints(weather("fog"),"500 公尺，有霧","霧遮住天空");
+    await paints(weather("rain"),"5 公里，中雨");await paints(()=>tap("tablet",at(LEFT,960,166)),"雲層與跑道","濕，逆風 4 節");
+    await paints(weather("clear"),"乾，逆風 4 節");await shows("power","weather",1,true);
+    await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(3000);
+    const before=await page.evaluate(()=>{written.length=0;return drawCalls;});await page.waitForTimeout(2000);
+    assert.deepEqual(await page.evaluate(()=>[drawCalls,written.length]),[before,0],"painted while nothing changes");
+
+    // A truck comes: the chosen page stays, and the tab with the dot leads back to the pages that turn by themselves.
+    await click('[data-service="fuelling"]');await page.waitForTimeout(1500);await shows("service","weather",1,true);
+    await paints(()=>tab("ground"),"車輛與人員");await shows("service","ground",3,false);
+    await paints(()=>skip(page,200),"供電與慣性");await shows("power","checklist",0,false);
     await page.close();
   },
   /** One window and one tablet page are broken on purpose: only these two fail, once, and nothing else stops or shows a wrong place. */
@@ -159,11 +203,11 @@ const parts={
     const clock=await light("clock");assert.ok(clock<60,"the broken clock is not dark: "+clock);
     assert.match(await tap("power",glass("battery2")),/28\.0 V/);
     assert.match(await tap("tablet",at(LEFT,512,400)),/平板已開啟/);
-    assert.match(await tap("tablet",at(LEFT,320,58)),/平板：地勤/);
-    assert.match(await tap("tablet",at(LEFT,650,58)),/平板：關於/);
-    assert.match(await tap("tablet",at(LEFT,100,58)),/平板：檢查單/);
-    assert.match(await tap("tablet",at(LEFT,320,58)),/平板：地勤/);
-    assert.match(await tap("tablet",at(LEFT,950,58)),/平板已關閉/);
+    assert.match(await tap("tablet",at(LEFT,...tabOf("ground"))),/平板：地勤/);
+    assert.match(await tap("tablet",at(LEFT,...tabOf("about"))),/平板：關於/);
+    assert.match(await tap("tablet",at(LEFT,...tabOf("checklist"))),/平板：檢查單/);
+    assert.match(await tap("tablet",at(LEFT,...tabOf("ground"))),/平板：地勤/);
+    assert.match(await tap("tablet",at(LEFT,960,58)),/平板已關閉/);
     const told=errors.splice(0).map(e=>e.replace(/^\S+: /,""));
     assert.deepEqual(told.sort(),["[viewer] screen clock: broken on purpose","[viewer] screen tablet ground: broken on purpose"]);
     await page.close();

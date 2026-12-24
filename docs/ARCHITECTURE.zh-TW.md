@@ -65,7 +65,7 @@
 | 艙門、襟翼、液壓、引氣 | 從離開時的位置與壓力繼續 |
 | 許可啟動 | 保留；有艙門打開時照規則取消 |
 | 備用儀表 | 從已經過的秒數繼續；沒有直流電時照規則從頭來。它不算「進行中的程序」，不會讓螢幕一直亮著 |
-| 平板 | 開關、頁面與第幾部分都保留；頁面後來被拿掉時顯示第一頁 |
+| 平板 | 開關、頁面、第幾部分、飛行階段，這一頁是不是使用者自己選的，以及「停妥之後」是否完成過，都保留；頁面後來被拿掉時顯示第一頁，箭頭照常。舊存檔裡開著的頁面當成使用者選的；沒有頁名的舊存檔是檢查單 |
 | 時鐘 | 照設定裡的時間走，不另外存 |
 | 塔台、隨機對話 | 不保留 |
 
@@ -81,7 +81,7 @@
 ### 天空
 
 - 雲與天色是事先慢慢算好的，手機只查圖，不在每個像素裡走進雲中。做法：`scripts/sky/` 產生自創的雲層，算出三張灰階圖（透過多少天空、陽光、天光），再依太陽高度算出五張 64×64 的顏色表。同一片雲因此能用在一天裡的不同時刻，顏色與亮度由表決定。
-- 每種天氣的雲量、雲種與雲底只寫在 `sky-logic.mjs` 的 `PRESETS`；畫面、光和 ATIS 的文字都從這裡來。時刻只改變光與顏色，不換雲。改了雲量或雲底，要重新錄製通播（`scripts/build-atc.mjs --only`），測試會擋下不一致。
+- 每種天氣的雲量、雲種與雲底只寫在 `sky-logic.mjs` 的 `PRESETS`；畫面、光和 ATIS 的文字都從這裡來。時刻只改變光與顏色，不換雲。改了雲量或雲底，要重新錄製通播（`scripts/build-atc.mjs --only`）；`atc.json` 記著每段錄音當時的文字（雜湊），`tests/atc.test.mjs` 會擋下不一致。
 - 每片雲有三組光：從下方（太陽低於 2.6°）、從側面、從高處（14° 以上），由 `lightFor` 選擇；檔案寫在 `public/assets/sky/sky.json`。晴朗以外每種天氣都有兩到三層，各自移動：少雲、疏雲、多雲後面有卷雲，陰天與下雨後面是密閉的高層；疏雲、多雲、陰天、下雨前面再加低處的碎雲（`front`）。疏雲與多雲的卷雲不寫進報告：第三層要遮住天空八分之五以上才報。
 - 圖是圓的：正中央是天頂，圓周是地平線，所以頭頂不會擠成一點，也沒有接縫。
 - 場景的光也來自同一份表：霧與遠山的顏色、天光與陽光的色調、玻璃與水面的反射。太陽高時亮度沿用 `environment-logic.mjs` 的計算；太陽低時，天空的圖顯影得比較亮，地面、座艙與窗燈的亮度跟著它走。
@@ -167,7 +167,10 @@
 | `screen-isis-logic.mjs`、`screen-clock-logic.mjs`、`screen-battery-logic.mjs`、`screen-unbuilt-logic.mjs` | 備用儀表；時鐘；電池電壓；尚未實作而只寫明「未實作」的窗 |
 | `standby-logic.mjs` | 備用儀表初始化的規則 |
 | `tablet-logic.mjs`、`tablet-kit-logic.mjs`、`tablet-rules-logic.mjs` | 平板的分頁登記表；版面與可點的範圍；開關與換頁的規則 |
-| `tablet-checklist-logic.mjs`、`tablet-ground-logic.mjs`、`tablet-departure-logic.mjs`、`tablet-about-logic.mjs` | 平板的檢查單、地勤、離場、關於四頁 |
+| `tablet-phase-logic.mjs`、`tablet-marks-logic.mjs` | 現在是哪個飛行階段、那個階段看哪一頁；列前面的小圖示 |
+| `tablet-flight-logic.mjs`、`tablet-checklist-logic.mjs`、`tablet-ground-logic.mjs`、`tablet-departure-logic.mjs`、`tablet-weather-logic.mjs`、`tablet-about-logic.mjs` | 平板的航班、檢查單、地勤、離場、天氣、關於六頁 |
+| `flight-plan-logic.mjs` | 示範航班的計畫值：班號、起訖、人數、燃油與時間；全部是示意，模擬不讀它 |
+| `weather-logic.mjs` | 松山報告的天氣；通播與平板的天氣頁都問它，自己只存露點與天氣現象的用詞 |
 | `glass-logic.mjs`、`glass.mjs`、`viewer-screens.mjs` | 薄面的幾何、圖片排列與點擊位置；合成一次繪製的薄面；把小窗與平板放進座艙 |
 | `panel-names-logic.mjs` | 主要顯示器與沒有功能的按鍵，點到時說什麼 |
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
@@ -416,7 +419,23 @@
 每個小窗、每一個平板分頁都是一個獨立的 `*-logic.mjs`，登記在一張表。把那一筆的 `on` 改成 `false` 就會關閉，其他的照常運作；兩台平板整個拿掉，則把 `tablet-rules-logic.mjs` 的 `TABLETS_ON` 改成 `false`。執行時某一個小窗出錯，只有它變暗；某一個分頁出錯，只有它寫「這一頁無法顯示」，其他分頁仍可點。兩者都會列在「診斷」。
 
 - **小窗**：寫 `{id, on, name, size, places, lit, fields, paint, tell}`，登記在 `screens-logic.mjs` 的 `ALL_SCREENS`，欄位說明在該檔開頭。`fields` 和系統顯示頁相同：`paint` 只能用這裡列出的值。還沒有功能的窗寫在 `screen-unbuilt-logic.mjs`，不可顯示假數字。
-- **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`，登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。
+- **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`，登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。另有三個選用欄位：`mark` 是列前面的小圖示（種類在 `tablet-marks-logic.mjs`），`share` 是 0 到 1 的橫條，`tone` 是數值的顏色（`green` 正常、`amber` 要注意、`act` 藍色，下一個動作）。沒有資料時寫 `NO_DATA`，不留舊值也不猜。會一直跳動的數字不要放進列裡，否則平板會不停重畫。
+- **分頁列的寬度**：`tabPlaces()` 依名稱長短分配，放不下就丟出錯誤，單元測試會先擋下。現在六頁大約是上限：再加機場圖、航路圖、降落三頁時，要先改成兩排或另一種選單。
+- **依階段自動換頁**：`tablet-phase-logic.mjs` 的 `phaseOf()` 只看實際狀態（匯流排有沒有電、引擎有沒有運轉、停機位有沒有車輛或人員、離場走到哪個階段），不看選定的目標；`PHASES` 寫出每個階段看哪一頁的哪一部分。`sim.mjs` 每次改變狀態後呼叫 `settleTablet()`：階段改變時換頁一次，平板關著時也算。使用者自己選的頁面（`chosen`）不會被換掉；回到有藍點的分頁，或把平板關掉再開，就恢復自動。新增或改變階段只要改這一張表。
+
+| 階段 | 什麼時候 | 頁面 |
+| --- | --- | --- |
+| 冷艙 | 匯流排沒有交流電 | 航班 |
+| 供電與校準 | 有交流電 | 檢查單「供電與慣性」 |
+| 上客、裝貨、加油 | 停機位有車輛或人員 | 地勤「車輛與人員」 |
+| 準備啟動引擎 | 有電且防撞燈打開或 ENG MODE 轉到 IGN/START；正在確認或已取得許可啟動；或只有一具引擎啟動中、運轉中 | 離場 |
+| 引擎運轉 | 兩具引擎都在運轉 | 檢查單「啟動引擎之後」 |
+| 後推、滑行、起飛與爬升 | 離場的階段（網頁還不能開始） | 暫時是離場；機場圖與航路圖做好後改 |
+| 停妥關車 | 引擎運轉過，關掉其中一具的 MASTER 之後，直到開始準備下一次 | 檢查單「停妥之後」 |
+
+「開始準備下一次」是指：「停妥之後」整份完成過，然後又打開防撞燈、燃油泵，或把當時關著或之後關掉的電池、交流電、慣性系統、APU、IGN/START 重新打開。一直開著的不算，單純斷電也不算。這份記憶是平板的 `rest`，跟著存檔。
+
+- **天氣只有一份**：雲在 `sky-logic.mjs`，能見度在 `environment-logic.mjs`，風、溫度與 QNH 在 `air-logic.mjs`；`weather-logic.mjs` 把它們寫成報告的樣子，通播與天氣頁都用它，儀表的風也是同一個 `WIND`。改了任何一個會念出來的數值，通播要重新錄製（`scripts/build-atc.mjs --only`）；`tests/atc.test.mjs` 用上面說的雜湊擋下不一致。
 - **位置**：角點以公尺寫在表裡，順序是乘員看到的左上、右上、右下、左下。更換座艙模型後要重新核對。平板的兩個視角選在平板的列看起來水平的位置，畫面偏上，讓逐步引導蓋不到任何一列；`tests/tablet.test.mjs` 會檢查。在有 `across` 的視角，網頁加上 `is-reading`（`styles.css`）：字幕改到平板下方，訊息移開，橫向手機的狀態列改成直排；`tests/browser-screens.mjs` 用每一句字幕檢查。`tests/screens.test.mjs` 會檢查模型裡每一片螢幕玻璃都有人負責。
 
 全部小窗合成一次繪製、共用一張 512×512 的圖（約 1.4 MB）；兩台平板也是一次繪製，開啟時 1024×768（約 4.2 MB，低畫質 768×576），關閉時 512×384。只有內容改變時才重畫。
