@@ -2,7 +2,7 @@
 // Browser regression for the sound, as numbers: nobody can listen here. With the browser's own compressor and decoder it checks that
 // the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that a
 // voice is understood beside a running engine, that no change of view is sudden or has a hole in it, that an engine start and the PTU
-// are heard and startle nobody, that doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
+// are heard and startle nobody, that a take-off swells without a jump, that doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
 // SMOKE_LAYOUT=desktop|phone|landscape: the page of the last part, a phone if left out.
 import assert from "node:assert/strict";
 import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url} from "./browser-kit.mjs";
@@ -132,7 +132,8 @@ try{
     const op=(s,...ids)=>{for(const id of ids)sim.operate(s,id);return s;},run=(s,t)=>{for(let i=0;i<t;i+=.25)sim.advance(s,.25);return s;},ear=id=>{const e=[];writeOutsidePose(e,id,16/9);return e.slice(0,6);};
     const power=()=>run(op(sim.initialState(),"BatteryBtn1","BatteryBtn2","ExtPwrBtn"),3),apu=()=>{const s=run(op(power(),"APUMasterBtn","APUStartBtn"),72);s.externalConnected=false;return s;},packs=()=>run(op(apu(),"APUBleedBtn"),12);
     const engines=()=>{const s=packs();s.ground.services={};s.ground.startClearance=true;op(s,"LFuelTank1Btn","LFuelTank2Btn","RFuelTank1Btn","RFuelTank2Btn");s.engineMode=1;run(op(s,"Rcutoff"),70);run(op(s,"Lcutoff"),75);return run(op(s,"APUBleedBtn","APUMasterBtn"),220);};
-    const made={cold:sim.initialState(),power:power(),apu:apu(),packs:packs(),engines:engines()};
+    const made={cold:sim.initialState(),power:power(),apu:apu(),packs:packs(),engines:engines(),roll:engines(),climb:engines()};
+    for(const [name,motion] of [["roll",{phase:"roll",groundSpeed:73,airspeed:75,height:0}],["climb",{phase:"climb",groundSpeed:80,airspeed:82,height:600}]]){const s=made[name];Object.assign(s.motion,motion);for(const e of s.engines)Object.assign(e,{n1:84,n2:106.8});}
     const at=(s,id)=>{
       const place=id==="inside"?0:1,open=mix.openness(s),weather=samples.ambientLevels("clear",17.5,place),parts=[],add=(sample,gain,source,bus)=>parts.push({weight:weights[sample],gain:gain*volume[bus],way:source&&mix.wayTo(source,place?ear(id):null,open)});
       for(const [name,l] of Object.entries(samples.LOOPS))add(l.sample,l.gain*(l.hear?l.hear(s).level*(l.place[place]+(l.leak&&!place?l.leak*open:0)):weather[name]||0),l.from,l.bus||"cockpit");
@@ -154,16 +155,20 @@ try{
   const beside=await inPage(async({bench,createAudio,baseUrl,lufs,bothEngines})=>{
     const {outsideViews,writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),out={},volumes={master:.8,cockpit:.9,ambient:.6,atc:.9};
     const bytes=await(await fetch(baseUrl+"atc/clearance-2.mp3")).arrayBuffer();
-    const run=async(ear,voice)=>(await bench.record({createAudio,baseUrl,seconds:12,
-      begin:a=>{for(const [bus,v] of Object.entries(volumes))a.setVolume(bus,v);if(ear)a.setPlace("outside",ear);if(voice)for(const bus of ["cockpit","ambient"])a.setVolume(bus,0);a.sync(bothEngines());},
+    const thrust=()=>{const s=bothEngines();for(const e of s.engines)Object.assign(e,{n1:84,n2:106.8});Object.assign(s.motion,{phase:"roll",groundSpeed:73,airspeed:75});return s;};
+    const run=async(ear,voice,state=bothEngines())=>(await bench.record({createAudio,baseUrl,seconds:12,
+      begin:a=>{for(const [bus,v] of Object.entries(volumes))a.setVolume(bus,v);if(ear)a.setPlace("outside",ear);if(voice)for(const bus of ["cockpit","ambient"])a.setVolume(bus,0);a.sync(state);},
       ready:async(a,ctx)=>{if(!voice)return;const s=ctx.createBufferSource();s.buffer=await ctx.decodeAudioData(bytes.slice(0));s.connect(a.bus("atc"));s.start(7);},
       step:(t,a)=>{if(t===7)a.speech(6);}})).channels;
     const voice=lufs(await run(null,true),7.5,12);
-    for(const id of [null,...Object.keys(outsideViews)]){const ear=[];if(id)writeOutsidePose(ear,id,2);const bed=await run(id&&ear.slice(0,6));out[id||"inside"]=[voice-lufs(bed,7.5,12),lufs(bed,7.5,12)-lufs(bed,5,6.9)];}
+    for(const id of [null,...Object.keys(outsideViews)]){const ear=[];if(id)writeOutsidePose(ear,id,2);
+      for(const state of !id||id==="outEngine"?[bothEngines(),thrust()]:[bothEngines()]){
+        const bed=await run(id&&ear.slice(0,6),false,state);out[(id||"inside")+(state.motion.groundSpeed?" at take-off":"")]=[voice-lufs(bed,7.5,12),lufs(bed,7.5,12)-lufs(bed,5,6.9)];
+      }}
     return out;
   });
   console.log("a voice over both engines, LU above the background and what it steps back: "+Object.entries(beside).map(([n,v])=>n+" "+v.map(x=>x.toFixed(1)).join("/")).join(", "));
-  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name==="inside"?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>-16.5&&step<-5.5,name+": "+step);}
+  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name.startsWith("inside")?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>-16.5&&step<-5.5,name+": "+step);}
 
   // ---- changes of view: at once, but never suddenly loud, and without a hole ----
   const ways=await inPage(async({bench,createAudio,sim,baseUrl,lufs,bothEngines})=>{
@@ -214,6 +219,23 @@ try{
   console.log("machines that begin: "+Object.entries(starts).map(([n,{rise,more}])=>n+" at most +"+rise.toFixed(1)+" dB in half a second, later "+more.map(v=>(v>0?"+":"")+v.toFixed(1)).join(", ")).join("; "));
   for(const [name,{rise,more}] of Object.entries(starts)){assert.ok(rise<6.5,name+": suddenly loud, "+rise);assert.ok(Math.max(...more)>1,name+" is not heard");}
   assert.ok(starts.PTU.more[2]<starts.PTU.more[0],"the PTU rests when green has pressure");
+
+  // ---- a real take-off, from the line-up until it climbs: it swells, and nothing jumps ----
+  const takeoffs=await Promise.all(["inside","outEngine"].map(where=>inPage(async({bench,createAudio,baseUrl,lufs,db,rms},where)=>{
+    const from=f=>import(new URL(f,document.baseURI).href),[{writeOutsidePose},{aircraftAt,createFollower,pass}]=await Promise.all(["src/views-outside.mjs","src/depart-script-logic.mjs"].map(from));
+    const user=createFollower(),s=aircraftAt("lineUp",{user}),ear=[],marks={};writeOutsidePose(ear,"outEngine",2);pass(s,({motion})=>motion.phase==="roll",{user});
+    const {channels}=await bench.record({createAudio,baseUrl,seconds:60,begin:a=>{for(const [bus,v] of Object.entries({master:.8,cockpit:.9,ambient:.6,atc:.9}))a.setVolume(bus,v);if(where!=="inside")a.setPlace("outside",ear.slice(0,6));a.sync(s);},
+      step:(t,a)=>{if(t>6)pass(s,()=>false,{user,most:.25});if(s.motion.thrustSet)marks.thrust??=t;if(s.motion.height>1)marks.off??=t;a.sync(s);}});
+    const now=t=>lufs(channels,t-.1,t+.1);let rise=0,fall=0;for(let t=5;t<59;t+=.05){const step=now(t+.5)-now(t);rise=Math.max(rise,step);fall=Math.min(fall,step);}
+    const k=1-Math.exp(-2*Math.PI*120/48000),deep=channels[0].slice();for(let n=0;n<4;n++){let y=0;for(let i=0;i<deep.length;i++)deep[i]=y+=k*(deep[i]-y);} // below about 120 Hz
+    const bass=(a,b)=>db(rms(deep,Math.round(a*48000),Math.round(b*48000)));
+    return {rise,fall,marks,bass:bass(marks.thrust+1,marks.thrust+3)-bass(4.2,5.9),idle:lufs(channels,4.2,5.9),thrust:lufs(channels,marks.thrust+1,marks.thrust+3),fastest:lufs(channels,marks.off-3,marks.off-.5),climb:lufs(channels,marks.off+4,marks.off+7)};
+  },where)));
+  console.log("take-off: "+takeoffs.map((t,i)=>["inside","outEngine"][i]+" LUFS at idle "+t.idle.toFixed(1)+", thrust set ("+t.marks.thrust+" s) "+t.thrust.toFixed(1)+", before lift-off ("+t.marks.off+" s) "+t.fastest.toFixed(1)+", climbing "+t.climb.toFixed(1)+", with thrust "+t.bass.toFixed(1)+" dB more below 120 Hz; in half a second at most +"+t.rise.toFixed(1)+", "+t.fall.toFixed(1)+" dB").join("; "));
+  for(const [i,t] of takeoffs.entries()){
+    assert.ok(t.thrust>t.idle+.5&&t.climb>t.idle+.5,"thrust is not heard");assert.ok(t.bass>3,"thrust is not deep: "+t.bass);assert.ok(t.rise<4.5&&t.fall>-4.5,"a jump: "+t.rise+" "+t.fall);
+    if(!i)assert.ok(t.fastest>t.thrust+.5,"on the flight deck wheels and wind come on top");
+  }
 
   // ---- a door, and the six views ----
   const places=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
