@@ -24,9 +24,18 @@ export function ceiling(x){
   return size<=from?x:Math.sign(x)*(from+(to-from)*Math.tanh((size-from)/(to-from)));
 }
 
+// ---- the tone of the background ----
+/**
+ * What makes all loops fuller: [kind, Hz, Q, dB] of the browser's own filters. Switches, chimes, warnings and voices go past it (what is
+ * heard from the apron through an open door does not). Chosen by
+ * the maintainer by ear, 2026-12-24. weigh() counts it in, so whoever changes it changes the loudness of every place too.
+ */
+export const TONE=Object.freeze([["lowshelf",130,0,5],["peaking",190,.8,2]]);
+
 // ---- the background while somebody speaks ----
-// Switches, chimes and warnings go past this: they are never lowered.
-export const DUCK=Object.freeze({level:.5,least:.25,down:.15,hold:.8,up:1.6}); // -6 dB, and -12 at most; the rest in seconds
+// Switches, chimes and warnings go past this: they are never lowered. Only what is heard from the apron through an open door is.
+export const DUCK=Object.freeze({level:.5,least:.17,down:.15,hold:.8,up:1.6}); // -6 dB, and -15.4 at most, beside a running engine; the rest in seconds
+const RETURN=8; // straight pieces of the way back, which is even in dB: from far down it is no more sudden than from near
 /** Loudness of the speech files on both ears at full volume, LUFS; how far the background is kept below a voice, dB. */
 export const VOICE=-15.4,UNDER_SPEECH=-10.5;
 /** The factor for the background while somebody speaks: half where it is quiet, and less where it is louder. Both in LUFS. */
@@ -41,12 +50,17 @@ export function levelAt(plan,t){
   }
   return plan.at(-1)[1];
 }
-/** What the background does from `now` if somebody speaks until `end`; `plan` is what it was about to do. end=now: speech was stopped. */
+/** Up from a level at time t. */
+const climb=(t,from,to=1,seconds=DUCK.up)=>Array.from({length:RETURN+1},(_,i)=>[t+seconds*i/RETURN,i<RETURN?from*(to/from)**(i/RETURN):to]);
+/**
+ * What the background does from `now` if somebody speaks until `end`; `plan` is what it was about to do. end=now: speech was stopped. It is
+ * still lower than it has to be if the last line was beside the engines: then it comes up no faster than anything else, see CROSSING.
+ */
 export function duckPlan(plan,now,end,low=DUCK.level){
   const start=levelAt(plan,now);
-  if(end<=now)return start===1?[]:[[now,start],[now+DUCK.hold,start],[now+DUCK.hold+DUCK.up,1]];
-  const down=now+DUCK.down,until=Math.max(down,end)+DUCK.hold;
-  return [[now,start],[down,low],[until,low],[until+DUCK.up,1]];
+  if(end<=now)return start===1?[]:[[now,start],...climb(now+DUCK.hold,start)];
+  const takes=Math.max(DUCK.down,HALF*20*Math.log10(low/start)/CROSSING.most),until=Math.max(now+takes,end)+DUCK.hold;
+  return [...(low>start?climb(now,start,low,takes):[[now,start],[now+takes,low]]),...climb(until,low)];
 }
 
 // ---- from one place to another ----
@@ -78,8 +92,9 @@ export function arrivalPlan(now,loud,gone,seconds=CROSSING.seconds){
   plan.push([Math.max(over,there)+STEP,1]);
   return plan;
 }
-/** Seconds in which a machine comes in whose recording was late: the more it adds, the longer. rise: see riseOf(). */
-export const lateFade=rise=>Math.min(4,Math.max(1.5,HALF*Math.sqrt((10**(rise/10)-1)/(10**(CROSSING.most/10)-1))||0));
+/** Seconds in which a machine comes in whose recording was late: the more it adds, the longer. rise: see riseOf().
+ * A straight ramp of what adds `more` times the power grows fastest a little after its beginning; so long, it is `most` dB there. */
+export const lateFade=rise=>Math.min(4,Math.max(1.5,HALF*Math.sqrt(10**(rise/10)-1)/(10**(CROSSING.most/20)-10**(-CROSSING.most/20))||0));
 
 // ---- through the airframe ----
 /** What opens the flight deck to the outside, 0–1. The rear doors are 25 m away. The cargo doors lead to holds that are closed off. */
@@ -105,15 +120,17 @@ export const hull=opening=>({
  * of it make up for the panner, which gives each ear 3 dB less of a sound in the middle. rolloff: see ROLLOFF. shaded: the
  * fuselage may stand before it. clear: cutoff outside.
  */
-const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.44,rolloff:.5,faces:-1,back:[-9,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.2,rolloff:.5,faces:1,back:[-4,5000],hull:true,shaded:true});
+// The levels and rolloffs of engines, APU and power unit are fitted to the real dB(A) of tests/real-levels.mjs, whose differences are made
+// smaller for a phone; browser-sound.mjs compares every place.
+const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.4,rolloff:.25,faces:-1,back:[-8,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.85,rolloff:.25,faces:1,back:[0,5000],hull:true,shaded:true});
 const door=z=>({at:[2.9,-.3,z],ref:6,level:.5,clear:2500});
 export const SOURCES=Object.freeze({
   engine1:engine(5.75),engine2:engine(-5.75), // what comes out of the inlet: fan, shaft, starter
   jet1:jet(5.75),jet2:jet(-5.75),
-  apu:{at:[34.9,1.9,0],ref:22,level:3.75,rolloff:.5,faces:1,back:[-3,6000],inside:[4,2800]}, // stands out from the wind even in the first view, 72 m away on an upright phone
-  gpu:{at:[-5.6,-3,-4.7],ref:14,level:2.8,hull:true},
-  belly:{at:[17.5,-1.9,0],ref:20,level:1.4,inside:[3,CLEAR]}, // hydraulic pumps, flap motor: where exactly is not known
-  ptu:{at:[17.5,-1.9,0],ref:20,level:1.4,inside:[3,1000]}, // the same place; dull through the floor
+  apu:{at:[34.9,1.9,0],ref:22,level:4,rolloff:.42,faces:1,back:[-.8,6000],inside:[-2.4,2800]}, // at the wing and the tail it is louder than the flight deck with both engines at idle
+  gpu:{at:[-5.6,-3,-4.7],ref:14,level:2.4,rolloff:.6,hull:true},
+  belly:{at:[17.5,-1.9,0],ref:20,level:2.1,inside:[6.5,CLEAR]}, // hydraulic pumps, flap motor: where exactly is not known
+  ptu:{at:[17.5,-1.9,0],ref:20,level:2.1,inside:[6.5,1000]}, // the same place; dull through the floor
   doorL1:door(1.95),doorR1:door(-1.95), // what happens on the flight deck, heard from the apron while that door is open
   apron:{hull:true}
 });

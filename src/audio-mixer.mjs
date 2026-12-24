@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Builds the mix of mix-logic.mjs from Web Audio nodes:
-//   loop ─ way (lowpass, level, side) ─ scene (inside or outside) ─ background (steps back for speech) ─ volume of its bus ─ master ─ limiter ─ speaker
+//   loop ─ way (lowpass, level, side) ─ scene (inside or outside) ─ background (steps back for speech) ─ tone ─ volume of its bus ─ master ─ limiter ─ speaker
 //   switches, chimes, warnings ─────────────────────────────────────────────────────────────────── volume of the cockpit ┘
 //   speech ─────────────────────────────────────────────────────────────────────────────────────── its own volume ┘
 // Going in or out, or to another view outside, begins a new scene: what was heard fades with all its ways as they were, and what is heard now comes over it.
-import {AT_CUTOFF,CEILING,CROSSING,FIRST_EAR,FIRST_HEAD,LIMITER,SOURCES,arrivalPlan,ceiling,duckPlan,leavingPlan,levelAt,makeUp,wayTo} from "./mix-logic.mjs";
+import {AT_CUTOFF,CEILING,CROSSING,FIRST_EAR,FIRST_HEAD,LIMITER,SOURCES,TONE,arrivalPlan,ceiling,duckPlan,leavingPlan,levelAt,makeUp,wayTo} from "./mix-logic.mjs";
 
 export const BUSES=Object.freeze(["master","cockpit","ambient","atc","chatter"]);
 const LOWERED=["cockpit","ambient"]; // the buses whose loops step back while somebody speaks
@@ -19,6 +19,10 @@ function limiter(ctx,input,output){
   level.gain.value=1/(makeUp()*CEILING.range);shape.curve=curve;
   input.connect(press);press.connect(level);level.connect(shape);shape.connect(output);
 }
+/** Lays TONE behind a node and returns the last filter. */
+const toned=(ctx,from)=>TONE.reduce((node,[kind,hz,Q,db])=>{
+  const f=ctx.createBiquadFilter();f.type=kind;f.frequency.value=hz;f.gain.value=db;if(Q)f.Q.value=Q;node.connect(f);return f;
+},from);
 /** Lays a list of [time, level] on a gain, from now on. */
 function lay(param,plan,now){
   param.cancelScheduledValues(0);
@@ -32,7 +36,7 @@ export function createMixer(ctx,gainFor){
   let outside=false,ear=FIRST_EAR,head=FIRST_HEAD,opening=0,takes=0; // takes: seconds of the change that arrive() ends
   for(const bus of BUSES){buses[bus]=ctx.createGain();buses[bus].gain.value=gainFor(bus);}
   for(const bus of BUSES)if(bus!=="master")buses[bus].connect(buses.master);
-  for(const bus of LOWERED){background[bus]=ctx.createGain();background[bus].connect(buses[bus]);}
+  for(const bus of LOWERED){background[bus]=ctx.createGain();toned(ctx,background[bus]).connect(buses[bus]);}
   limiter(ctx,buses.master,ctx.destination);
   const target=(param,value,constant)=>param.setTargetAtTime(value,ctx.currentTime,constant);
   const wayNow=name=>wayTo(name,outside?ear:null,opening,head);

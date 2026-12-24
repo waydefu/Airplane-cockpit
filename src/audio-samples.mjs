@@ -67,7 +67,7 @@ export {apuSpeedSettles};
 /** Audible APU speed for simulated N 0..1: slow on the starter, then accelerating. */
 export function apuSpeed(progress){const p=clamp01(progress);return .3*p+.7*p*p*(3-2*p);}
 export const apuRate=n=>.22+.78*apuSpeed(n);
-export const apuLevel=n=>.32*Math.pow(apuSpeed(n),1.3);
+export const apuLevel=n=>.67*Math.pow(apuSpeed(n),1.3);
 /** The parts of the simulator state that cause one-shots or the APU sound. Writes into `out`. */
 export function readAudioState(s,out={}){
   out.bat1=!!s.batteries?.[0];out.bat2=!!s.batteries?.[1];

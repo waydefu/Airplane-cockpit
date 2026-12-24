@@ -35,6 +35,13 @@ test("the background steps back while somebody speaks and returns gently",()=>{
   for(const at of [12,10.05]){const stop=duckPlan(plan,at,at);assert.equal(levelAt(stop,at),levelAt(plan,at));assert.equal(levelAt(stop,at+DUCK.hold+DUCK.up+.01),1);}
   // Again while it returns: goes on from where it is.
   assert.ok(Math.abs(levelAt(duckPlan(plan,15.4,20),15.4)-levelAt(plan,15.4))<1e-9);
+  // The first line was beside the engines and the next one is not, whenever it begins and however short it is: never suddenly loud.
+  const deep=duckPlan([],10,14,DUCK.least);
+  for(const at of [10.05,12,14.5,14.9,15.3,16])for(const seconds of [.2,1,5]){
+    const next=duckPlan(deep,at,at+seconds,DUCK.level);assert.ok(Math.abs(levelAt(next,at)-levelAt(deep,at))<1e-9);assert.equal(next.at(-1)[1],1);
+    for(let i=1;i<next.length;i++)assert.ok(next[i][0]>next[i-1][0],"time goes on");
+    for(let t=at;t<at+seconds;t+=.05){assert.ok(db(levelAt(next,t+.5)/levelAt(next,t))<(t+.5<at+seconds+DUCK.hold?4.1:6),"from "+at+" at "+t);assert.ok(levelAt(next,t)<=Math.max(DUCK.level,levelAt(deep,at))+1e-9);}
+  }
 });
 test("the airframe muffles, and lets in as much as the doors are really open",()=>{
   const s=initialState();assert.equal(openness(s),0);assert.equal(openness(null),0);

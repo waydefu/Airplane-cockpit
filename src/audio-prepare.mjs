@@ -6,6 +6,7 @@ import {longLoopSteps,strokeSteps} from "./audio-texture.mjs";
 import {BEDS,renderBed} from "./audio-beds.mjs";
 import {SYNTHESISED,renderSynth} from "./audio-synth.mjs";
 import {weigh} from "./loudness-logic.mjs";
+import {TONE} from "./mix-logic.mjs";
 
 const LOOP_RATE=22050; // Hz: that of the files; decoded at the rate of the device they would take twice the memory
 const SLICE=4,REST=30; // milliseconds of work in one go; pause before each sound
@@ -72,7 +73,7 @@ export function createPreparer({getContext,Offline,fetchFile,isOver}){
       const sample=await(name in SAMPLES?fetchRecording(name):inTurn(()=>render(name))),{buffer}=sample,{length,numberOfChannels=1}=buffer;
       if(sample.loopEnd){
         const clock=meter(name,costs.get(name)),from=Math.round(sample.loopStart*buffer.sampleRate);
-        sample.weight=weigh(Array.from({length:numberOfChannels},(_,i)=>buffer.getChannelData(i).subarray(from)),buffer.sampleRate);clock.stop();
+        sample.weight=weigh(Array.from({length:numberOfChannels},(_,i)=>buffer.getChannelData(i).subarray(from)),buffer.sampleRate,TONE);clock.stop();
       }
       const cost=costs.get(name)||{ms:0,longest:0};
       costs.set(name,Object.assign(cost,{bytes:length*numberOfChannels*4}));return sample;
