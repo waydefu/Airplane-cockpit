@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Browser regression for the sound, as numbers: nobody can listen here. With the browser's own compressor and decoder it checks that
-// the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that
-// doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
+// the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that a
+// voice is understood beside a running engine, that no change of view is sudden or has a hole in it, that doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
+// SMOKE_LAYOUT=desktop|phone|landscape: the page of the last part, a phone if left out.
 import assert from "node:assert/strict";
 import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url} from "./browser-kit.mjs";
 const page=await open({viewport:{width:393,height:851}}),db=v=>20*Math.log10(v);
@@ -10,10 +11,17 @@ const cdp=await page.context().newCDPSession(page);
 async function inPage(f,value){
   return page.evaluate(async([body,value])=>{
     const from=f=>import(new URL(f,document.baseURI).href);
-    const [bench,{createAudio},samples,mix,sim]=await Promise.all(["tests/sound-bench.mjs","src/audio.mjs","src/audio-samples.mjs","src/mix-logic.mjs","src/sim.mjs"].map(from));
+    const [bench,{createAudio},samples,mix,sim,loud]=await Promise.all(["tests/sound-bench.mjs","src/audio.mjs","src/audio-samples.mjs","src/mix-logic.mjs","src/sim.mjs","src/loudness-logic.mjs"].map(from));
     const baseUrl=new URL("public/audio/",document.baseURI).href,db=v=>20*Math.log10(v);
     const rms=(data,a,b)=>{let s=0;for(let i=a;i<b;i++)s+=data[i]**2;return Math.sqrt(s/(b-a));};
-    return (0,eval)("("+body+")")({bench,createAudio,samples,mix,sim,baseUrl,db,rms},value);
+    /** Loudness of a part of a recording, seconds, in LUFS. */
+    const lufs=(channels,a,b)=>{
+      const parts=[],from=Math.round(a*48000),to=Math.round(b*48000),size=Math.min(32768,to-from); // weigh() hears all of so many samples
+      for(let i=from;i+size<=to;i+=size)parts.push(loud.loudness([{weight:loud.weigh(channels.map(c=>c.subarray(i,i+size)),48000),gain:1}]));
+      return 10*Math.log10(parts.reduce((sum,v)=>sum+10**(v/10),0)/parts.length);
+    };
+    const bothEngines=()=>{const s=sim.initialState();s.externalConnected=false;for(const e of s.engines)Object.assign(e,{phase:"idle",n1:20.1,n2:70.2,running:true});return s;};
+    return (0,eval)("("+body+")")({bench,createAudio,samples,mix,sim,baseUrl,db,rms,lufs,bothEngines},value);
   },[f.toString(),value]);
 }
 try{
@@ -112,6 +120,39 @@ try{
   for(const i of [0,1,5])assert.ok(Math.abs(duck[i])<.1,"at "+i);
   assert.ok(Math.abs(duck[2]+6)<.2&&Math.abs(duck[3]+6)<.2);assert.ok(duck[4]>-6&&duck[4]<-1);
 
+  // ---- a voice beside the engines, with the volumes of a new visitor ----
+  const beside=await inPage(async({bench,createAudio,baseUrl,lufs,bothEngines})=>{
+    const {outsideViews,writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),out={},volumes={master:.8,cockpit:.9,ambient:.6,atc:.9};
+    const bytes=await(await fetch(baseUrl+"atc/clearance-2.mp3")).arrayBuffer();
+    const run=async(ear,voice)=>(await bench.record({createAudio,baseUrl,seconds:9,
+      begin:a=>{for(const [bus,v] of Object.entries(volumes))a.setVolume(bus,v);if(ear)a.setPlace("outside",ear);if(voice)for(const bus of ["cockpit","ambient"])a.setVolume(bus,0);a.sync(bothEngines());},
+      ready:async(a,ctx)=>{if(!voice)return;const s=ctx.createBufferSource();s.buffer=await ctx.decodeAudioData(bytes.slice(0));s.connect(a.bus("atc"));s.start(4);},
+      step:(t,a)=>{if(t===4)a.speech(6);}})).channels;
+    const voice=lufs(await run(null,true),4.5,9);
+    for(const id of [null,...Object.keys(outsideViews)]){const ear=[];if(id)writeOutsidePose(ear,id,2);const bed=await run(id&&ear.slice(0,6));out[id||"inside"]=[voice-lufs(bed,4.5,9),lufs(bed,4.5,9)-lufs(bed,2.5,3.9)];}
+    return out;
+  });
+  console.log("a voice over both engines, LU above the background and what it steps back: "+Object.entries(beside).map(([n,v])=>n+" "+v.map(x=>x.toFixed(1)).join("/")).join(", "));
+  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name==="inside"?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>-13&&step<-5.5,name+": "+step);}
+
+  // ---- changes of view: at once, but never suddenly loud, and without a hole ----
+  const ways=await inPage(async({bench,createAudio,sim,baseUrl,lufs,bothEngines})=>{
+    const {writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),at=id=>{const ear=[];writeOutsidePose(ear,id,2);return ear.slice(0,6);},out={};
+    for(const [name,state] of Object.entries({engines:bothEngines(),cold:sim.initialState()})){
+      const {channels}=await bench.record({createAudio,baseUrl,seconds:15,begin:a=>a.sync(state),step:(t,a)=>{
+        if(t===3)a.setPlace("outside",at("outEngine"));if(t===7)a.setEar(at("outTail"),true);if(t===9)a.setEar(at("outWing"),true);if(t===12)a.setPlace("inside",[.24,.62,.52,-.55,.30,.35]);}});
+      const now=t=>lufs(channels,t-.1,t+.1);let rise=0,when=0;
+      for(let t=1.5;t<14;t+=.05){const grows=now(t+.5)-now(t);if(grows>rise){rise=grows;when=t;}}
+      const least=(a,b)=>{let low=0;for(let t=a;t<b;t+=.02)low=Math.min(low,now(t));return low;};
+      out[name]={rise,when,hole:[[2.9,3.7],[11.9,12.6]].map(([a,b])=>least(a,b)-Math.min(lufs(channels,a-1,a),lufs(channels,b+.3,b+1.5))),quick:Math.abs(now(7.3)-lufs(channels,7.5,8.8))};
+    }
+    return out;
+  });
+  console.log("changes of view: "+Object.entries(ways).map(([n,{rise,when,hole,quick}])=>n+": at most "+rise.toFixed(1)+" dB louder in half a second (at "+when.toFixed(1)+" s), lowest point going out and in "+hole.map(v=>v.toFixed(1)).join(" and ")+" dB from the quieter side, "+quick.toFixed(1)+" dB from the new level after 0.3 s").join("; "));
+  for(const [name,{rise,hole,quick}] of Object.entries(ways)){
+    assert.ok(rise<6.5,name+": suddenly loud, "+rise);if(name==="engines"){assert.ok(Math.min(...hole)>-1.5,"a hole in the sound: "+hole);assert.ok(quick<1.5,"the ear comes later than the eye");}
+  }
+
   // ---- a door, and the six views ----
   const places=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
     const {outsideViews,writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),out={};
@@ -146,7 +187,7 @@ try{
   assert.ok(first.apu>first.weather+4,"the APU is lost in the wind");assert.ok(first.engines>first.apu+4);assert.ok(first.cold>first.weather-12,"a cold flight deck is silent");
 
   // ---- the page itself: the last flight goes on, the page is hidden, the graphics context is lost ----
-  const flight=await open(LAYOUTS.phone);
+  const flight=await open(LAYOUTS[process.env.SMOKE_LAYOUT||"phone"]);
   await flight.addInitScript(()=>{
     localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,chatter:"off",toolsRest:false}));
     // Listens to what leaves for the loudspeaker.
