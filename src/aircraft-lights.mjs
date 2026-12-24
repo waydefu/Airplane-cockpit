@@ -9,18 +9,24 @@ import {LAMPS,LAMP} from "./aircraft-lamps.mjs";
 import {lampLevels} from "./aircraft-logic.mjs";
 import {exteriorLighting} from "./exterior-lights-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
+import {deckLights} from "./cockpit-glass-logic.mjs";
 import {ORIGIN} from "./aircraft-parts.mjs";
 import {fit} from "./aircraft-fit.mjs";
 import {airframeOf} from "./aircraft-moves-logic.mjs";
 import {GROUND_LEVEL} from "./outside-logic.mjs";
 
 const RED=[1,.06,.03],GREEN=[.05,1,.35],WHITE=[1,.95,.88],WARM=[1,.82,.60];
-/** Colour of a glowing lens. Window panes are nearly black, so theirs is large to show through (see GLASS_TINT). */
+/**
+ * Colour of a glowing lens. Cabin windows are nearly black, so theirs is large to show through (see GLASS_TINT); that of
+ * the cockpit is the light a white surface one metre below the dome light sends out.
+ */
 export const GLASS_TINT=.022;
+/** How bright what is lit inside looks from outside. Daylight outshines it: the exposure of the scenery is much lower then. */
+export const seenFromOutside=night=>.10+.90*night;
 const LENS={
   navRed:[RED,9],navGreen:[GREEN,7],navWhite:[WHITE,8],strobe:[WHITE,22],beaconTop:[RED,16],beaconBottom:[RED,16],
   landingLeft:[WHITE,14],landingRight:[WHITE,14],nose:[WHITE,14],turnoff:[WHITE,10],wingScan:[WHITE,8],
-  cabin:[WARM,.42/GLASS_TINT],cockpit:[WARM,.16/GLASS_TINT]
+  cabin:[WARM,.42/GLASS_TINT],cockpit:[WARM,1.7]
 };
 const at=(x,y,z,object="Fuselage")=>fit(object,[x+ORIGIN[0],z+ORIGIN[1],-y+ORIGIN[2]]); // moves with the object that carries it
 // lamp, place, size of the glare in metres, brightness, direction it shines (null: all round)
@@ -111,7 +117,7 @@ export function createAircraftLights({uniforms,calm=false}){
     setState(state){
       exteriorLighting(state,lighting);
       // The cockpit has no cabin light switch, so the cabin counts as lit while the aircraft has mains power (示意).
-      cabin.cabin=hasAc(state);cabin.cockpit=state.dome>0&&(hasAc(state)||state.batteries.some(Boolean));
+      cabin.cabin=hasAc(state);cabin.cockpit=deckLights(state).dome;
       cabin.noseGear=airframeOf(state).gear[0]===1; // the moment itself is a guess (示意)
       flashing=!calm&&(lighting.beacon||lighting.strobe);stale=true;
     },
@@ -128,7 +134,7 @@ export function createAircraftLights({uniforms,calm=false}){
       if(!changed()&&!relit)return false;
       relit=false;
       // Daylight outshines lamps: the exposure of the scenery is much lower then.
-      const night=uniforms.night.value,windows=.10+.90*night;own.strength.value=.22+.78*night;
+      const night=uniforms.night.value,windows=seenFromOutside(night);own.strength.value=.22+.78*night;
       LAMPS.forEach((name,i)=>{
         const [colour,power]=LENS[name];
         lamps[i].set(...colour).multiplyScalar(levels[i]*power*(i<lampCount?1:windows));

@@ -33,7 +33,7 @@ float meetsAircraft(vec3 p,vec3 r){
   return max(h,t<0.?0.:smoothstep(-.3,.3,min(min(q.x-28.6-.88*(q.y-2.),35.2-q.x),min(q.y-1.5,7.9-q.y))));
 }`;
 
-/** The column of the surroundings that lies in this direction, as panoU() in environment-logic.mjs. */
+/** GLSL: the column of the picture of the surroundings that lies in the direction d, as panoU() in environment-logic. */
 export const MIRROR_COLUMN=/*glsl*/`
 float mirrorColumn(vec2 d){
   float r=mod(degrees(atan(-d.y,-d.x))-(${f(L.PANO.left)}),360.),w=${f(L.PANO.right-L.PANO.left)};

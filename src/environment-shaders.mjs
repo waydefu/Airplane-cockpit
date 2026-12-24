@@ -48,7 +48,7 @@ void main(){
   #else
   if(uAway>.5)column=mirrorColumn(d.xz);
   #endif
-  vec2 m=vec2(column+rip*.0011*(1.2-pud),up*${f(1/(16*RAD))}+rip*.012);
+  vec2 m=vec2(column+rip*.0011*(1.2-pud),up*${f(1/(L.MIRROR_TOP*RAD))}+rip*.012);
   #ifdef OUTSIDE
   vec4 r=textureLod(uMirror,m,mix(4.2,2.8,pud)); // nearer to the ground than the cockpit, the picture is stretched more
   #else
