@@ -170,6 +170,8 @@ varying vec3 vWay;
 /** Light of the layer in the direction q without its forms: sun and sky as the tables have them half way up. */
 void lights(vec2 q,float y,out vec3 sun,out vec3 sky,out vec3 air){
   float x=mix(q.x,.42,.85);sun=colourOf(uColours,vec2(x,.5),2.)*2.8;sky=colourOf(uColours,vec2(x,.6),3.)*1.5;vec2 low=vec2(q.x,placeIn(vec3(1.,0.,0.)).y);air=thinAir(besides(colourOf(uColours,low,0.),uColours,low,y)+colourOf(uColours,low,1.)*(.15*uOpen));
+  // Over a closed layer the colours are those of a day without clouds, whose sunlight was never matched to any: next to the blue it may be as bright as with other clouds.
+  const vec3 L=vec3(.2126,.7152,.0722);sun*=min(1.,4.*dot(colourOf(uColours,vec2(x,.5),0.),L)/max(dot(sun,L),1e-6));
 }`;
 /** The layer from above: a level disc at its real place, so that aircraft and hills hide it and it hides the ground. */
 export const TOP_VS=/*glsl*/`varying vec3 vDir,vWay;uniform vec4 uSlab;uniform vec4 uFilm;${FAR_DEPTH}
