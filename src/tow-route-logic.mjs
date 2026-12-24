@@ -133,14 +133,16 @@ export function buildRoute() {
   return Object.assign(route, {pushEnd, hold: holdAt(route, pushEnd), end: route.s[route.count - 1]});
 }
 
-function holdAt(route, pushEnd) {
+/** Metres that are left in front of the runway-holding marking of W, measured at right angles to it; negative beyond it. */
+export function leftToHolding(u, v) {
   const {from: [u0, v0], to: [u1, v1]} = HOLDING_POSITION;
+  return ((u - u0) * (v1 - v0) - (v - v0) * (u1 - u0)) / Math.hypot(u1 - u0, v1 - v0);
+}
+function holdAt(route, pushEnd) {
   for (let i = 0; i < route.count; i++) {
     if (route.s[i] <= pushEnd) continue;
     const [u, v] = noseWheelOf({u: route.u[i], v: route.v[i], heading: route.heading[i]});
-    // The marking runs across W; metres that are left in front of it, measured at right angles to it.
-    const left = ((u - u0) * (v1 - v0) - (v - v0) * (u1 - u0)) / Math.hypot(u1 - u0, v1 - v0);
-    if (left <= NOSE_OVERHANG + HOLD_ROOM && v < Math.max(v0, v1) && u < 400) return route.s[i];
+    if (leftToHolding(u, v) <= NOSE_OVERHANG + HOLD_ROOM && v < Math.max(HOLDING_POSITION.from[1], HOLDING_POSITION.to[1]) && u < 400) return route.s[i];
   }
   throw Error("the route does not reach the holding position");
 }
