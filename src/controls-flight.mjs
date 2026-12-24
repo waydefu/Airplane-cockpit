@@ -65,8 +65,8 @@ const thrustLever = index => {
   return {
     id: "thr_" + side + "_body", label: "THR LEVER " + (index + 1), unavailable: true, views: ["pedestal"],
     parts: ["thr_" + side + "_button"],
-    help: "推力手柄固定在慢車，因為飛機停在輪擋前，加推力與滑行尚未實作。",
-    operate: () => "推力手柄固定在慢車；加推力與滑行尚未實作",
+    help: "推力手柄尚未實作，一直停在慢車位置；滑行與起飛的推力由示範程式直接給引擎，實際推力看 E/WD 的 N1。",
+    operate: () => "推力手柄尚未實作；滑行與起飛的推力由示範程式給",
     sound: "lever", motion: immovable()
   };
 };

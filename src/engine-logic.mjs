@@ -55,6 +55,8 @@ export const newEngine = () => ({
 });
 
 export const engineRunning = (s, i) => s.engines[i].phase === "idle";
+/** What a running engine does: "慢車", or its N1 once it gives more than that. */
+export const runningText = n1 => n1 > IDLE_N1 + 1 ? "N1 " + Math.round(n1) + "%" : "慢車";
 /** Turning or about to turn: nobody may be near it. */
 export const engineTurning = (s, i) => s.engines[i].phase !== "off";
 export const engineStarting = (s, i) => s.engines[i].phase === "motoring" || s.engines[i].phase === "lit";

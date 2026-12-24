@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// What the user reads and may press on the way, and where the outside camera may be while the aircraft moves.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {CONTROLS} from "../src/controls.mjs";
+import {haltTaxi,holdTakeoff,startDeparture} from "../src/departure-logic.mjs";
+import {BUTTONS} from "../src/departure-texts.mjs";
+import {departureView,movementText} from "../src/departure-view-logic.mjs";
+import {canReject} from "../src/motion-logic.mjs";
+import {clampFollowing,HULL} from "../src/outside-logic.mjs";
+import {poseMatrix,poseOf} from "../src/pose-logic.mjs";
+import {aircraftAt} from "../src/depart-script-logic.mjs";
+import {initialState,readouts} from "../src/sim.mjs";
+import {atStage,readyWithApu,until} from "./motion-kit.mjs";
+
+test("the bar: every stage has a title, at most two buttons with words, and leads to controls that exist",()=>{
+  const flight=readyWithApu(),{s}=flight,shown=new Map();startDeparture(s);
+  until(flight,atStage("over"),1800,()=>{
+    const v=departureView(s),id=s.departure.stage;shown.set(id,[...(shown.get(id)||[]),[v.main?.does,v.second?.does].join()]);
+    assert.ok(v.title.length>1,id);
+    for(const b of [v.main,v.second])if(b)assert.ok(b.label===BUTTONS[b.does]||b.does==="go"&&v.need,id+" "+b.does);
+    if(v.need)assert.ok(CONTROLS.some(c=>c.id===v.need.control),v.need.control);
+  });
+  const of=id=>[...new Set(shown.get(id))];
+  assert.deepEqual(of("taxi"),["halt,"]);assert.deepEqual(of("lineUp"),["hold,lineUp"]);
+  assert.deepEqual(of("takeoff"),["reject,",","],"given up before V1 only");assert.ok(of("clearing").includes(",stand"));
+  assert.deepEqual([departureView(s).main.does,departureView(s).second.does],["again","stand"]);
+});
+test("the bar: a cold aircraft is told what is missing first, and whoever stops can go on",()=>{
+  const cold=departureView(initialState());assert.equal(cold.main.does,"go");assert.ok(cold.need.control&&cold.detail);
+  const taxi=aircraftAt("700");assert.match(movementText(taxi),/^地速 \d+ 節$/);haltTaxi(taxi);assert.equal(departureView(taxi).main.does,"resumeTaxi");
+  const line=aircraftAt("lineUp");holdTakeoff(line);assert.deepEqual([departureView(line).main.does,departureView(line).second.does],["lineUp","stand"]);
+});
+test("speed, height and thrust are what the aircraft has",()=>{
+  const roll=aircraftAt("roll100"),up=aircraftAt("ft500");
+  assert.ok(canReject(roll));assert.equal(movementText(roll),"空速 100 節");assert.equal(canReject(up),false);assert.match(movementText(up),/^空速 1\d\d 節，離地 500 呎$/);
+  assert.equal(readouts(aircraftAt("stand")).engines,"OFF");assert.match(readouts(up).engines,/^2\/2 N1 [78]\d%$/);assert.equal(readouts(aircraftAt("hold")).engines,"2/2 慢車");
+});
+
+const matrix=pose=>{const e=poseMatrix(pose,new Float64Array(16));return {elements:e};};
+/** The same for a movement without stretching: transposed turn, and the way back. */
+const back=({elements:m})=>{const e=new Float64Array(16);e[15]=1;for(let i=0;i<3;i++)for(let k=0;k<3;k++)e[i+4*k]=m[k+4*i];for(let i=0;i<3;i++)e[i+12]=-(e[i]*m[12]+e[i+4]*m[13]+e[i+8]*m[14]);return {elements:e};};
+const move=({elements:m},[x,y,z])=>[0,1,2].map(i=>m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12]);
+test("the outside camera stays out of the aircraft and above the ground on the whole way",()=>{
+  let seed=7;const random=()=>(seed=seed*16807%2147483647)/2147483647;assert.ok(HULL);
+  for(const place of ["push60","700","lineUp","rotate","ft500"]){
+    const s=aircraftAt(place),pose=poseOf(s.motion),toScene=matrix(pose),ship={toScene,toShip:back(toScene)};
+    const level=matrix({...pose,pitch:0,roll:0}),follow={toScene:level,toFrame:back(level)};
+    for(let n=0;n<400;n++){
+      const p=[random()*60-12,random()*24-9,random()*50-25],free=[...p],moved=clampFollowing(p,[],follow,ship);
+      if(!moved)assert.deepEqual(p,free);
+      const again=[...p];clampFollowing(again,[],follow,ship);assert.ok(Math.hypot(...again.map((x,i)=>x-p[i]))<.02,place+": it has come to rest "+free);
+      assert.ok(move(follow.toScene,p)[1]>=-3.9,place+": under the ground "+move(follow.toScene,p)[1]);
+    }
+  }
+});

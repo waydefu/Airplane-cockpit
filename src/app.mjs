@@ -89,7 +89,7 @@ function refresh(){
   guiding=!!step;
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
-  lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT|校準/.test(r.ir));const idle=r.engines.includes("慢車");lamp("lampEngines",idle,!idle&&r.engines!=="OFF");
+  lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT|校準/.test(r.ir));const running=/慢車|N1/.test(r.engines);lamp("lampEngines",running,!running&&r.engines!=="OFF");
   refreshControlPanel(panelButtons,state,step&&!step.waiting?step.id:null,step?.position);showSteps();
   refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
   refreshPart();grip.refresh(state);

@@ -25,6 +25,6 @@ function rows(s) {
 
 export const DEPARTURE_PAGE = {
   id: "departure", on: true, title: "離場", parts: ["起飛計畫"],
-  note: "後推與滑行未實作。計畫值示意，非性能計算",
+  note: "後推到爬升為示範。計畫值示意，非性能計算",
   rows
 };

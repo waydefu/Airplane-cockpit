@@ -99,7 +99,7 @@ test("the ground page tells what the crew is doing now",()=>{
 test("the departure page shows the plan that is flown, says 示意, and does not invent one",()=>{
   const s=awake(withBothEngines()),rows=()=>Object.fromEntries(show(s,"departure",0).rows.map(r=>[r.label,r.value]));
   assert.match(tabletView(s).note,/檢查單/);assert.deepEqual([rows()["V1／VR／V2"],rows()["計畫"]],["XX",plannedTakeoff(s).refusal]);
-  assert.match(tabletView(s).note,/後推與滑行未實作。計畫值示意，非性能計算/);assert.equal(tabletView(s).rows[0].go.id,"FlapsLever");
+  assert.match(tabletView(s).note,/後推到爬升為示範。計畫值示意，非性能計算/);assert.equal(tabletView(s).rows[0].go.id,"FlapsLever");
   selectPosition(s,"FlapsLever",1);const {plan}=plannedTakeoff(s);
   assert.equal(rows()["V1／VR／V2"],[plan.v1,plan.vr,plan.v2].join("／")+" 節");assert.match(rows()["目前重量"],/^6\d\.\d 公噸（示意）$/);assert.match(rows()["襟翼、推力"],/1\+F，FLX/);
   const {kg}=s.fuel;s.fuel.kg=[400,0,400];assert.match(rows()["計畫"],/燃油/);assert.equal(tabletView(s).rows[0].go,undefined,"the flap lever is right already");s.fuel.kg=kg;

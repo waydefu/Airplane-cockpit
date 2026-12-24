@@ -94,9 +94,10 @@ const before=[0,0,0];
 export function clampFollowing(p,vehicles,{toScene,toFrame},ship){
   for(let i=0;i<3;i++)before[i]=p[i];
   through(toScene.elements,p);let moved=false;
-  for(let round=0;round<4;round++){
-    through(ship.toShip.elements,p);const out=clampOutside(p,[],-Infinity);through(ship.toScene.elements,p);
-    let up=false;if(p[1]<LOWEST){p[1]=LOWEST;up=true;}
+  for(let round=0;round<12;round++){
+    // How low the eye may be, in the frame of the aircraft: from between an engine and the ground the way leads to the side.
+    const above=p[1]-LOWEST;through(ship.toShip.elements,p);const out=clampOutside(p,[],p[1]-above);through(ship.toScene.elements,p);
+    let up=LOWEST-p[1]>.002;p[1]=Math.max(p[1],LOWEST);
     for(const box of vehicles||[])if(leaveVehicle(p,box))up=true;
     moved||=out||up;if(!up)break;
   }
