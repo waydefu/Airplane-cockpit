@@ -34,7 +34,7 @@ const VEHICLE_REACH=16; // metres from the origin of a vehicle to its farthest c
  * stand, whose lines and stains only it has, and a third of the way each second, so that no edge jumps.
  */
 const PICTURE_ALL=1e6,PICTURE_FROM=700;
-const stayingShip=()=>({away:false,toShip:new THREE.Matrix4(),turn:new THREE.Matrix3(),view:new THREE.Matrix4(),eye:new THREE.Vector3()});
+const stayingShip=()=>({away:false,toScene:new THREE.Matrix4(),toShip:new THREE.Matrix4(),turn:new THREE.Matrix3(),view:new THREE.Matrix4(),eye:new THREE.Vector3()});
 
 /**
  * textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen; it may resolve when the shaders are ready.
