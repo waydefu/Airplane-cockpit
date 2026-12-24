@@ -18,7 +18,7 @@ function watch([strip,patch]){
 }
 const at=id=>`#departPanel [data-at="${id}"]`,panel=page=>page.locator("#departPanel").textContent();
 
-const parts=process.env.SMOKE_PARTS?.split(",")||["way","switch"];
+const parts=process.env.SMOKE_PARTS?.split(",")||["way","switch","hand"];
 try{
   for(const layout of parts.includes("way")?wantedLayouts(["phone"]):[]){
     // As a user: only the buttons of the bar and what they lead to. The long ways between are jumped over.
@@ -102,5 +102,37 @@ try{
     assert.equal(await page.locator("#departPanel").count(),0);assert.deepEqual(fetched.filter(f=>/\/(depart|depart-script-logic|departure-bar|departure-view-logic|pavement|tug|tug-model)\.mjs/.test(f)),[],"without the switch");
     assert.deepEqual(errors,[],"browser page errors");
     console.log(layout,"passed");await page.close();
+  }
+  for(const layout of parts.includes("hand")?wantedLayouts(["phone"]):[]){
+    // The user steers: pad, keys and brake, off the line and off the pavement, and back to the demonstration without a jump.
+    const page=await open(LAYOUTS[layout]);await page.addInitScript(watch,[HORIZON,LAND]);
+    await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10})));
+    await page.goto(url+"?depart&alone&panel=0&run&at=300",{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
+    const bar=page.locator("#departBar"),pad=page.locator(".taxi-pad"),brake=page.locator(".taxi-brake"),map=page.locator(".taxi-map");
+    const press=async name=>{await page.waitForTimeout(450);await bar.getByRole("button",{name,exact:true}).click();};
+    const says=(goal,most=20000)=>page.waitForFunction(([source])=>new RegExp(source).test(document.querySelector("#departBar").innerText),[goal.source],{timeout:most}).catch(async()=>assert.fail(goal+" does not come: "+await bar.innerText()));
+    const most=()=>page.evaluate(async()=>{frames.length=0;await new Promise(done=>setTimeout(done,1500));return Math.max(...frames.map(f=>f.draws));});
+    assert.equal(await pad.isVisible(),false,"nothing is in the way of who does not choose");
+    await press("自己滑");await says(/示範程式操作，碰操縱板就換你/);await pad.waitFor({state:"visible"});await says(/地速 [1-9]/);
+    const box=await pad.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+    // Straight ahead where the line turns left: it leaves the line to the right and then the pavement.
+    await page.mouse.move(x,y);await page.mouse.down();await says(/你在操作/);await page.mouse.move(x,y-30,{steps:4});await says(/偏右 \d+ 公尺/);const hand=await most();
+    await says(/離開鋪面，陷住/,30000);await page.mouse.up();
+    await bar.getByRole("button",{name:"拖回黃線"}).waitFor({timeout:30000}); // it has come to a stop: the buttons stay where they are now
+    await press("交給自動");await page.locator("#targetInfo",{hasText:"接不回黃線"}).waitFor({timeout:5000});await says(/你在操作/);
+    await press("拖回黃線");await says(/你在操作(?![^]*陷住)(?![^]*偏[左右])/);
+    // The keys of a keyboard, although a button still has the focus.
+    await page.keyboard.down("ArrowUp");await says(/地速 [1-9]/,60000);await page.keyboard.up("ArrowUp");await page.keyboard.down("Space");await says(/你在操作・(?!地速)/,30000);await page.keyboard.up("Space");assert.match(await bar.innerText(),/交給自動/);
+    await press("交給自動");await says(/^(?![^]*你在操作)[^]*示範程式操作/);assert.equal(await pad.isVisible(),false);await says(/地速 [1-9]/,60000);const program=await most();
+    // Everything can be reached, upright and on its side: the brake for one hand, the pad for the other.
+    await press("自己滑");
+    for(const [width,height] of [[393,851],[360,640],[320,568],[915,412],[667,375]]){
+      await page.setViewportSize({width,height});await page.waitForTimeout(400);const [p,b,all]=[await pad.boundingBox(),await brake.boundingBox(),await bar.boundingBox()],size=width+"x"+height+" ";
+      for(const [name,r] of [["pad",p],["brake",b],["bar",all]])assert.ok(r.x>=0&&r.y>=0&&r.x+r.width<=width&&r.y+r.height<=height,size+name+" "+JSON.stringify(r));
+      assert.ok(p.width>=110&&p.height>=100&&b.width>=60&&b.height>=44&&b.x+b.width<=p.x,size+JSON.stringify([p,b]));if(width>350)assert.ok(await map.isVisible());
+      if(width>height)assert.ok(p.x>width*.6&&b.x+b.width<width*.4,size+"one at each side");
+      for(const key of await bar.locator(".depart-keys button:visible").all())assert.ok((await key.boundingBox()).height>=44,size+"a key");
+    }
+    assert.deepEqual(errors,[],"browser page errors");console.log(layout,"hand: draws",hand,"by hand,",program,"by the demonstration");await page.close();
   }
 }finally{await browser.close();}

@@ -37,7 +37,7 @@ export function createGroundTug({module, source, map, uniforms, ship}) {
   function wayShown({motion}) {
     poseMatrix(poseOf(motion, pose), frame);
     const drawn = ship.toScene.elements, off = i => frame[i] * MAIN_X + frame[i + 12] - drawn[i] * MAIN_X - drawn[i + 12], late = Math.hypot(off(0), off(2));
-    return Math.max(0, motion.way - (late < 3 ? late : 0));
+    return Math.max(0, Math.max(motion.way, motion.furthest || 0) - (late < 3 ? late : 0)); // it does not come back for an aircraft that turns round
   }
   return {
     object, box: machine.box, lead,
