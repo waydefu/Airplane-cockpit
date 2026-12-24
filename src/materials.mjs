@@ -29,7 +29,7 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   const light=computeLight({}),upgraded=new Set(),color=()=>({value:new THREE.Color(0)}); // daylight until setLight() is called
   const uniforms={uSfSky:color(),uSfGround:color(),uSfSun:color(),uSfCabin:color(),uSfRoom:color(),uSfGlow:color(),
     uSfSunDir:{value:new THREE.Vector3(0,1,0)},uSfCube:{value:null},uSfDetail:{value:null},uSfScreen:{value:1},
-    uSfSunMap:{value:null},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0}};
+    uSfSunMap:{value:null},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunMaps:{value:1},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0}};
   const complain=(what,error)=>console.warn("[materials] "+what+": "+(error?.message||error));
 
   function writeLight(){
@@ -42,10 +42,11 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   }
 
   // ---- what the sun reaches
-  // The texture holds two maps side by side: the last (uSfSunSide) and the one before; blend: ms in which the light goes over.
+  // The texture holds one map, and from the first turn on two side by side: the last (uSfSunSide) and the one before.
+  // blend: ms in which the light goes over.
   const sun={ready:false,failed:false,texture:null,target:null,frame:null,drawnFor:new THREE.Vector3(),blend:0,scene:null,camera:null,material:null,view:{value:new THREE.Matrix4()},drawn:-Infinity,renders:0,checked:false};
   function openSunMap(){ // a frame buffer with nothing but depth; three.js would add a colour texture nobody reads
-    const t=sun.texture||=new THREE.DepthTexture(2*SUN_MAP,SUN_MAP,THREE.UnsignedShortType);
+    const t=sun.texture||=new THREE.DepthTexture(uniforms.uSfSunMaps.value*SUN_MAP,SUN_MAP,THREE.UnsignedShortType);
     t.compareFunction=THREE.LessEqualCompare;t.magFilter=t.minFilter=THREE.LinearFilter;t.name="surface:sun";t.needsUpdate=true;
     renderer.initTexture(t);
     const state=renderer.state;sun.frame=gl.createFramebuffer();state.bindFramebuffer(gl.FRAMEBUFFER,sun.frame);
@@ -53,8 +54,13 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
     gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
     const complete=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;state.bindFramebuffer(gl.FRAMEBUFFER,null);
     if(!complete)throw new Error("no depth-only frame buffer");
-    sun.target||=new THREE.WebGLRenderTarget(2*SUN_MAP,SUN_MAP);
+    sun.target||=new THREE.WebGLRenderTarget(uniforms.uSfSunMaps.value*SUN_MAP,SUN_MAP);
     renderer.setRenderTargetFramebuffer(sun.target,sun.frame);uniforms.uSfSunMap.value=t;
+  }
+  /** Room for a second map. The first is lost with the old texture and is drawn again at once. */
+  function widenSunMap(){
+    uniforms.uSfSunMaps.value=2;if(sun.frame)gl.deleteFramebuffer(sun.frame);sun.texture?.dispose();sun.target?.dispose();
+    sun.texture=sun.target=sun.frame=null;sun.ready=false;
   }
   function collectOccluders(){ // after createFeedback(), which merges the moving parts
     const m=sun.material=new THREE.ShaderMaterial({vertexShader:SUN_VERTEX,fragmentShader:SUN_FRAGMENT,uniforms:{uSun:sun.view},side:THREE.DoubleSide,
@@ -66,6 +72,7 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
     g.setAttribute("position",new THREE.BufferAttribute(lid.position,3));g.setIndex(lid.index);add(g);
   }
   function drawSunMap(blend){
+    if(blend>0&&uniforms.uSfSunMaps.value===1)widenSunMap();
     const over=blend>0&&sun.ready; // the light has a map to come from
     const side=over?1-uniforms.uSfSunSide.value:uniforms.uSfSunSide.value,left=side*SUN_MAP;
     if(!sun.frame)openSunMap();
@@ -283,7 +290,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     /** For tests: how a place finds itself in the sun map. */
     get sunView(){return {matrix:uniforms.uSfSunView.value,direction:sun.drawnFor,texture:sun.texture,ready:sun.ready};},
     get info(){return {...applied,tier:level,tone,shading:off?"three":simple()?"plain":"full",samples:off?0:simple()?2:4,sunMaps:sun.renders,sun:sun.ready,
-      gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(sun.frame?2*SUN_MAP*SUN_MAP*2:0)};},
+      gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(sun.frame?uniforms.uSfSunMaps.value*SUN_MAP*SUN_MAP*2:0)};},
     dispose(){
       if(disposed)return;disposed=true;abort.abort();canvas.removeEventListener("webglcontextrestored",restored);
       room?.dispose();detail?.dispose();sun.texture?.dispose();sun.material?.dispose();sun.lid?.dispose();if(sun.frame&&!gl.isContextLost())gl.deleteFramebuffer(sun.frame);

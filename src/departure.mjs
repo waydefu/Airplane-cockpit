@@ -32,7 +32,7 @@ export function createDeparture({time, getState, importPart, change, notify, sho
       return stage || told;
     }
   });
-  let part = null, view = null, asked = -Infinity, panel = null;
+  let led = null, part = null, view = null, asked = -Infinity, panel = null;
   async function fetchPart() {
     if (performance.now() - asked < AGAIN_MS) return;
     asked = Infinity;
@@ -47,7 +47,7 @@ export function createDeparture({time, getState, importPart, change, notify, sho
     }
   }
   function press(does, need) {
-    if (does === "go") {showControl(need.control); return;}
+    if (does === "go") {led = need.control; showControl(led); return;}
     notify(change(() => {
       const text = PRESSES[does](getState());
       if (JUMPS.includes(does)) time.jumped();
@@ -69,6 +69,8 @@ export function createDeparture({time, getState, importPart, change, notify, sho
     update,
     /** The aircraft has begun to leave: the bar has the place of the guide. */
     get away() {return getState().departure.stage !== "parked";},
+    /** The control that the bar has led to, as long as it is what is missing: {id, position}, or null. */
+    get wanted() {return led && view?.need?.control === led ? {id: led, position: view.need.position} : null;},
     /** "" or why this control cannot be moved now. */
     held: id => heldText(getState(), id),
     /** "" or why nothing may come to the aircraft now. */

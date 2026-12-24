@@ -60,7 +60,7 @@
 | APU 啟動、停轉 | 從離開時的百分比繼續 |
 | 引擎啟動、停轉 | 從離開時的 N1、N2、EGT 與閥位繼續。供氣、供電、燃油照常檢查，條件不在就照規則中止。手柄與引擎狀態矛盾的存檔，該具引擎回到關閉 |
 | 慣性系統 | 從已校準的秒數繼續。與旋鈕不符、不可能的內容，或沒有這一項的舊存檔，那一組從頭校準，不當成已完成 |
-| 後推、滑行、起飛 | 回到同一個階段與位置，飛機停著等使用者繼續；起飛開始之後存的，回到跑道頭。網頁還不能開始這些階段 |
+| 後推、滑行、起飛 | 回到同一個階段與位置，飛機停著等使用者繼續；起飛開始之後存的，回到跑道頭 |
 | 地勤車輛與人員 | 從離開時的階段與進度繼續，加進去的油保留。「在等什麼」的文字重新計算 |
 | 艙門、襟翼、液壓、引氣 | 從離開時的位置與壓力繼續 |
 | 許可啟動 | 保留；有艙門打開時照規則取消 |
@@ -214,21 +214,21 @@
 | `atc.mjs` | 塔台示範的腳本 |
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
 | `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
-| `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；後推與滑行的路線、速度上限（網頁尚未使用） |
+| `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；後推與滑行的路線、速度上限 |
 | `tug-drive-logic.mjs`、`tug-logic.mjs`、`tug-crew-logic.mjs` | 航機拖車與拖桿的尺寸、互相牽引的規則、每一段路；每個機位一份計畫 `tugPlan(機位)`，依階段、秒數與已走的距離算出兩者的位置；耳機員與兩位翼尖人員的走位（網頁尚未使用） |
 | `pavement-logic.mjs` | 跑道、滑行道 W、CC、N1、3 號停機坪與航廈前混凝土（範圍為示意）的鋪面：外形、標線、燈位、四周的斜坡。`BAKED_GROUND` 圓內由烘焙的地面圖負責 |
 | `pavement-place-logic.mjs`、`pavement.mjs` | 把鋪面和滑行道的藍色邊燈、綠色中線燈放進場景；畫鋪面與標線（飛機可以離開時才下載，燈則一直都用） |
-| `depart-switch-logic.mjs`、`viewer-pose.mjs`、`sun-turn-logic.mjs` | 開發用開關 `?depart`；由飛機姿態決定畫窗外的鏡頭、窗外看得到什麼、陽光從哪裡照進座艙；轉彎時直射陽光變淡 |
+| `depart-switch-logic.mjs`、`viewer-pose.mjs`、`sun-turn-logic.mjs` | 開發用開關 `?depart`；由飛機姿態決定畫窗外的鏡頭、窗外看得到什麼、陽光從哪裡照進座艙；轉彎時座艙裡的光怎麼從一張陰影圖換到下一張 |
 | `depart.mjs`、`depart-script-logic.mjs` | 開發用面板：把飛機放到路線上任何一處，或跑完整個離場；照著要求操作的模擬使用者（只有加 `?depart` 時才下載） |
 | `motion-logic.mjs`、`departure-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；這些階段給使用者看的文字 |
 | `ground-tug.mjs`、`tug-people-logic.mjs` | 機外畫面裡的後推：拖車、三個人、影子與耳機線怎麼平順地跟著離場狀態；這三個人是誰、怎麼走過來、身體做什麼 |
 | `tug.mjs`、`tug-model.mjs` | 畫航機拖車與拖桿；它們的外形，全部在網頁裡用程式做出來，沒有下載檔。需要時才下載 |
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
 | `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕。需要時才下載 |
-| `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段（移動的部分只有加 `?depart` 時使用） |
-| `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組（由畫面推進的部分只有加 `?depart` 時使用） |
-| `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話（網頁尚未使用） |
-| `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱（沒有 `?depart` 時只用最後一個） |
+| `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段 |
+| `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組 |
+| `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話 |
+| `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱 |
 
 ## 新增一個控制器
 
@@ -448,7 +448,7 @@
 
 ## 飛機移動的規則
 
-這些模組已有測試，目前只有加 `?depart` 時接到網頁（見本節最後）；沒有它時 `sim.mjs` 只用它們寫出起始狀態，飛機不會移動。正式接上時：
+網頁由 `departure.mjs` 使用這些模組，移動與系統都走同一個時鐘。引導做完（或使用者關掉引導）而飛機有自己的電力時，才下載「離場」那一部分，離場列出現在引導列的位置。規則：
 
 1. 狀態已有 `motion`、`departure`、`airframe` 與 `groundSpoilers`。只有 `motion-logic.mjs` 可以寫 `state.motion`；FCU 的目標值不得進入它。
 2. 時間只由 `runner.mjs` 推進，見下一節：`motion` 步驟呼叫 `advanceMotion()`（回傳要喊的話），`system` 步驟先呼叫 `advance()` 再呼叫 `advanceDeparture()`。測試用 `tests/motion-kit.mjs`。`timeStops()`（`departure-time-logic.mjs`）為真時（在空中結束）在步驟裡呼叫 `runner.pause()`，否則引擎會繼續耗油；按「再起飛一次」或「回到停機位」後呼叫 `resume()` 與 `jumped()`。
@@ -469,19 +469,23 @@
 14. 其他車輛與飛機要避開 `ownReservation()` 占用的地面；`motion-logic.mjs` 不會避讓它們。
 15. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等航機拖車或等許可時保存的也一樣。
 
-### 開發用開關 `?depart`
+### 移動時的畫面與開發用開關 `?depart`
 
-網址加 `?depart` 後，飛機有自己的位置，可以離開停機位。這是開發中的畫面，網頁上不提到它；沒有這個開關時，畫面與以前完全相同。開關只有 `depart-switch-logic.mjs` 一處，正式開放離場時拿掉。
+使用者用離場列離開停機位，不需要開關。網址加 `?depart` 只多出開發用的面板，可以把飛機放到路上任何一處；網頁上不提到它。開關只有 `depart-switch-logic.mjs` 一處。
 
-- 參數：`&at=` 是 `depart-script-logic.mjs` 的地點（`stand`、`push60`、`push95`、`turn`、`taxi`、`hold`、`lineUp`、`roll100`、`rotate`、`ft500`、`ft2000`）或沿路線的公尺數；`&run` 立刻開始；`&speed=4`；`&panel=0` 隱藏面板。飛機不是直接擺過去，而是不畫圖地從停機位跑到那裡，所以速度、引擎與燈都對得上。
-- 這時不保存飛行，也不能看機外：機外視角還不會跟著飛機。
+- 參數：`&at=` 是 `depart-script-logic.mjs` 的地點（`stand`、`push60`、`push95`、`turn`、`taxi`、`hold`、`lineUp`、`roll100`、`rotate`、`ft500`、`ft2000`；下雨與起霧時示範在雲底結束，沒有 `ft2000`）、沿路線的公尺數，或某階段的第幾秒（`coupling:40`）；`&run` 立刻開始；`&speed=4`；`&panel=0` 隱藏面板。飛機不是直接擺過去，而是不畫圖地從停機位跑到那裡，所以速度、引擎與燈都對得上。
+- 加了開關就不保存飛行。
+- 機外鏡頭跟著飛機，但保持水平、轉得慢一點（`followFrame()`）；`clampFollowing()` 讓它不進入機身、地面與車輛。拖車與三個地勤人員只在機外畫面裡畫，從座艙看不到。
+- 飛機離開機位時，`viewer.leave()` 把鋪面與拖車交給窗外、請行駛的車輛等在路口（`roadHeld()`）。
 - 三個座標：場景固定；座艙、手指、標記與兩個既有鏡頭都在飛機座標；`viewer-pose.mjs` 的第三個鏡頭等於「飛機姿態 × 遠鏡頭」，只用來畫窗外。只設定它的位置與方向，不直接寫矩陣。
 - 每張畫面的次序：`runner.frame()` → 機外活動部件 → 兩步之間的姿態 → 鏡頭 → 窗外看得到什麼 → 顯示器（移動時每張畫面最多重畫一個）→ 陽光 → 繪製。飛機換了位置（`runner.jumps` 變大）時，不與之前的位置混合。
 - 屬於飛機、卻和窗外一起畫的東西（玻璃上的雨）使用飛機座標的矩陣，離原點幾公里也不會抖動。著色器裡的差異都在 `#ifdef DEPART` 內。
-- 一塊地只有一個主人：烘焙的地面圖只在它依 88 號停機位製作時才畫，而且只畫 `BAKED_GROUND` 圓內；其餘是 `pavement.mjs` 的鋪面。鋪面外是低 0.5 公尺的草地，跟著眼睛走，等真實地形接上後由它取代。
+- 一塊地只有一個主人：烘焙的地面圖只在它依 88 號停機位製作時才畫，而且只畫 `BAKED_GROUND` 圓內；其餘是 `pavement.mjs` 的鋪面。鋪面外是真實地面（`land.mjs`）；機場範圍內它放平並低 0.5 公尺。
+- 真實地面只列出看得到的塊。鏡頭轉動**或前進**都要重列：起飛滑跑時方向不變，只看轉動會在跑道旁留下一個洞。
 - 標線、瀝青、混凝土與烘焙的地面在同一平面上，深度依次往後推一小段（眼睛高度的千分之幾），否則會互相穿透。面的邊長不超過 160 公尺，太長的面在近處深度不準，標線會時有時無。
 - 天黑時，飛機的鼻輪燈、落地燈與轉彎燈會照亮鋪面與草地（強度為示意）；還沒有照亮建築與其他飛機。
-- 轉彎快於每秒 0.3 度時，座艙裡的直射陽光在 0.7 秒內降到 40%，陰影圖最多每 250 毫秒重畫一次，也不和顯示器在同一張畫面上傳；轉完再恢復。
+- 轉彎快於每秒 0.3 度時，座艙的陰影圖最多每 250 毫秒重畫一次，也不和顯示器在同一張畫面上傳。最近兩張並排放在同一張貼圖，光逐點從前一張換到這一張，亮度不變；每一點仍只讀一次。第二張的位置在第一次轉彎時才配置（多 2 MB 繪圖記憶體）。
+- 推力手柄沒有做，畫面上一直在慢車位置；實際推力看狀態列與 E/WD 的 N1（`runningText()`）。
 
 ## 記憶體與不繪製的時候
 
@@ -497,7 +501,7 @@
 
 `runner.mjs` 整頁只有一個，也只有它可以讓時間前進。它不認識飛機的移動：步驟、限制與進行中的程序都由網頁交給它。
 
-`time-control.mjs` 擁有它，並交給它一個步驟（`advance()`）、`timeLimits()` 與 `runningProcedures()`。沒有 `?depart` 時飛機不會移動，只由計時器推進。加了 `?depart` 時，`carry()` 換上 `depart.mjs` 的步驟、`needsFrames` 與 `isMoving`，仍是同一個 `runner`；下面第 1、3、4 點講畫面的部分只在那時有作用。由畫面推進時，網頁每 250 ms 才更新一次。
+`time-control.mjs` 擁有它，並交給它一個步驟（`advance()`）、`timeLimits()` 與 `runningProcedures()`。`departure.mjs` 用 `carry()` 交給它移動的步驟、`needsFrames` 與 `isMoving`；飛機停著時只由計時器推進，下面第 1、3、4 點講畫面的部分只在移動時有作用。加了 `?depart` 時換成 `depart.mjs` 的步驟，仍是同一個 `runner`。由畫面推進時，網頁每 250 ms 才更新一次。
 
 時間列的規則在 `time-view-logic.mjs`：
 
@@ -571,7 +575,7 @@ SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四
 node tests/browser-sound.mjs                                            # 音量、破音、準備時間；接著上次、隱藏網頁與顯示卡重設之後的聲音
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
-SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 開發用開關 ?depart：移動中的座艙
+SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

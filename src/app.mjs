@@ -90,7 +90,7 @@ function refresh(){
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
   lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT|校準/.test(r.ir));const running=/慢車|N1/.test(r.engines);lamp("lampEngines",running,!running&&r.engines!=="OFF");
-  refreshControlPanel(panelButtons,state,step&&!step.waiting?step.id:null,step?.position);showSteps();
+  const next=step?!step.waiting&&step:departure.wanted;refreshControlPanel(panelButtons,state,next?.id||null,next?.position);showSteps();
   refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
   refreshPart();grip.refresh(state);
   if(started&&settings.coach&&!departure.away)coach.update(step,sheet.at,pressed,!endSeen,closingText(state));else coach.clear();

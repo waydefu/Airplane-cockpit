@@ -354,7 +354,7 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 
 油量、CIDS、RMP、VHF、AEVC 的通電自檢，熱引擎的啟動前冷轉，以及兩具啟動的固定間隔（沒有這樣的秒數）。
 
-## 10. 後推、滑行與起飛（規則已寫好，網頁還不能使用）
+## 10. 後推、滑行與起飛（由示範程式操作）
 
 程式在 `airport-logic`、`tow-route-logic`、`motion-logic`、`flight-logic`、`takeoff-*-logic`、`engine-power-logic`、`departure-*-logic`、`reservation-logic`。**不是性能資料，不可用於飛行。**
 

@@ -3,22 +3,56 @@
 // they are, displays are painted one at a time, nothing is saved, and without the switch nothing of it is fetched.
 import assert from "node:assert/strict";
 import {LAYOUTS,browser,errors,expectReady,modelPoint,open,sheet,stateOf,text,url,view,wantedLayouts} from "./browser-kit.mjs";
+import {PATCH_TRIANGLES} from "../src/land-mesh-logic.mjs";
 
+const LAND=3*PATCH_TRIANGLES; // indices of a patch of the real ground
 const HORIZON=2880; // indices of a front strip of the far hills, see buildPanorama in environment.mjs; nothing else has as many
-/** Counts, for each frame of the page, how often a canvas goes to the graphics processor, how often something is drawn, and the strips of far hills. */
-function watch(strip){
-  const G=WebGL2RenderingContext.prototype,frames=globalThis.frames=[],now=globalThis.now={uploads:0,draws:0,hills:0};
+/** Counts, for each frame of the page, how often a canvas goes to the graphics processor, how often something is drawn, the strips of far hills and the patches of real ground. */
+function watch([strip,patch]){
+  const G=WebGL2RenderingContext.prototype,frames=globalThis.frames=[],now=globalThis.now={uploads:0,draws:0,hills:0,land:0};
   for(const name of ["texImage2D","texSubImage2D"]){const f=G[name];G[name]=function(...a){if(a.at(-1) instanceof HTMLCanvasElement)now.uploads++;return f.apply(this,a);};}
   for(const name of ["drawElements","drawArrays"]){const f=G[name];G[name]=function(...a){now.draws++;if(name==="drawElements"&&a[1]===strip)now.hills++;return f.apply(this,a);};}
+  const several=G.drawElementsInstanced;G.drawElementsInstanced=function(...a){now.draws++;if(a[1]===patch)now.land+=a[4];return several.apply(this,a);};
   const ask=globalThis.requestAnimationFrame.bind(globalThis);
-  globalThis.requestAnimationFrame=f=>ask(at=>{now.uploads=now.draws=now.hills=0;f(at);if(now.draws)frames.push({...now});});
+  globalThis.requestAnimationFrame=f=>ask(at=>{now.uploads=now.draws=now.hills=now.land=0;f(at);if(now.draws)frames.push({...now});});
 }
 const at=id=>`#departPanel [data-at="${id}"]`,panel=page=>page.locator("#departPanel").textContent();
 
+const parts=process.env.SMOKE_PARTS?.split(",")||["way","switch"];
 try{
-  for(const layout of wantedLayouts(["phone"])){
+  for(const layout of parts.includes("way")?wantedLayouts(["phone"]):[]){
+    // As a user: only the buttons of the bar and what they lead to. The long ways between are jumped over.
     const page=await open(LAYOUTS[layout]);
-    await page.addInitScript(watch,HORIZON);
+    await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10})));
+    const bar=page.locator("#departBar"),said=()=>bar.innerText(),led=[];
+    const begin=async place=>{
+      await page.goto(url+"?depart&at="+place,{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
+      await page.evaluate(()=>{const p=document.querySelector("#departPanel");p.querySelector("button").click();p.style.display="none";});
+    };
+    const press=async name=>{await page.waitForTimeout(450);await bar.getByRole("button",{name,exact:true}).click();await page.waitForTimeout(300);};
+    const comes=async(goal,seconds)=>{
+      for(const end=Date.now()+seconds*1000;Date.now()<end;await page.waitForTimeout(250)){
+        const now=await said();if(goal.test(now))return;
+        if(/帶我去/.test(now)){
+          await press("帶我去");const next=page.locator(".is-next");await next.waitFor({state:"visible",timeout:5000}).catch(async()=>assert.fail("nothing is highlighted for: "+await said()));
+          led.push(await next.getAttribute("data-control"));await next.click();await page.waitForTimeout(300);continue;
+        }
+        const wait=page.locator("#timeWait",{hasText:"等到完成"});if(!/起飛中/.test(now)&&await wait.isVisible())await wait.click({timeout:1000}).catch(()=>{});
+      }
+      assert.fail(goal+" does not come: "+await said());
+    };
+    await begin("stand");await comes(/地速 [1-9]/,90);await press("停下");await comes(/繼續後推/,10);await press("繼續後推");await comes(/停下/,5);
+    await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.ok(led.length>=3,"led to "+led);
+    await begin("lineUp");await press("先停在這裡");await page.waitForTimeout(12000);assert.match(await said(),/開始起飛/,"it waits for the user");
+    assert.equal(await text(page,"enginesReadout"),"2/2 慢車");await press("開始起飛");
+    await comes(/空速 [1-9]\d+ 節/,60);assert.match(await said(),/放棄起飛/);await comes(/離地 [1-9]/,120);
+    assert.match(await text(page,"enginesReadout"),/^2\/2 N1 [78]\d%$/,"the thrust that is there, not idle");assert.doesNotMatch(await said(),/放棄起飛/);
+    await begin("ft2000");await comes(/3,000 呎，示範結束/,120);await press("回到停機位");await comes(/88 號停機位/,20);
+    console.log(layout,"way: led to",led.join(" "));await page.close();
+  }
+  for(const layout of parts.includes("switch")?wantedLayouts(["phone"]):[]){
+    const page=await open(LAYOUTS[layout]);
+    await page.addInitScript(watch,[HORIZON,LAND]);
     await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10})));
     await page.goto(url+"?depart&at=push60",{waitUntil:"domcontentloaded",timeout:30000});
     await page.locator("#enterButton").click();
@@ -27,7 +61,7 @@ try{
 
     // Held in the middle of the turn a tap still finds its control.
     await view(page,"overhead");await page.waitForTimeout(900);
-    const id="SeatBeltSwtch",before=await stateOf(page,id),{x,y,hit}=await modelPoint(page,"overhead",id);
+    const id="ACPack1Btn",before=await stateOf(page,id),{x,y,hit}=await modelPoint(page,"overhead",id);
     assert.equal(hit,"world");await page.mouse.click(x,y);await page.waitForTimeout(400);
     assert.notEqual(await stateOf(page,id),before,"a control in the turned aircraft");
 
@@ -40,19 +74,19 @@ try{
     assert.ok(frames.some(f=>f.uploads===1),"the displays go on");
     console.log(layout,frames.length,"pictures,",frames.filter(f=>f.uploads).length,"with a display,",frames[0].draws,"draws");
 
-    // Far from the stand as well: the hills go with the aircraft, and must not be left out where the stand is no longer in the picture.
+    // Far from the stand as well there is something out there: the real ground, or the painted hills until it has come.
     for(const place of ["stand","taxi","hold","lineUp","rotate","ft2000"]){
       await page.evaluate(()=>{frames.length=0;});await page.locator(at(place)).click();await page.waitForTimeout(1200);
-      const last=await page.evaluate(()=>globalThis.frames.at(-1));assert.ok(last?.hills>=1,"far hills at "+place+": "+JSON.stringify(last));
+      const last=await page.evaluate(()=>globalThis.frames.at(-1));assert.ok(last?.hills>=1||last?.land>=1,"nothing on the horizon at "+place+": "+JSON.stringify(last));
     }
     await sheet(page,"views");await page.evaluate(()=>document.querySelector('[data-view="outFrontLeft"]').click());await page.waitForTimeout(500);
-    assert.equal(await text(page,"placeText"),"看機外","outside views are not there yet");
+    await page.waitForFunction(()=>document.querySelector("#placeText").textContent==="回座艙",null,{timeout:60000}); // the outside goes along
     assert.equal(await page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return localStorage.getItem("a320-save");}),null,"a flight of the switch is not kept");
 
     const fetched=[];page.on("request",r=>fetched.push(r.url()));
     await page.goto(url,{waitUntil:"domcontentloaded"});await page.locator("#enterButton").click();await expectReady(page);
-    assert.equal(await page.locator("#departPanel").count(),0);assert.deepEqual(fetched.filter(f=>/\/(depart(-script-logic)?|pavement[a-z-]*)\.mjs/.test(f)),[],"without the switch");
-    assert.deepEqual(errors.filter(e=>!/not with a moving aircraft yet/.test(e)),[],"browser page errors");
+    assert.equal(await page.locator("#departPanel").count(),0);assert.deepEqual(fetched.filter(f=>/\/(depart|depart-script-logic|departure-bar|departure-view-logic|pavement|tug|tug-model)\.mjs/.test(f)),[],"without the switch");
+    assert.deepEqual(errors,[],"browser page errors");
     console.log(layout,"passed");await page.close();
   }
 }finally{await browser.close();}

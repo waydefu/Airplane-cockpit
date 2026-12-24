@@ -37,6 +37,8 @@ export function createDepartureBar({after, deck, onPress, onSize}) {
   return {
     /** What the picture needs once the aircraft leaves. */
     scenery: {pavement, tug},
+    /** The control that is missing: {control, position}, or null. */
+    get need() {return view?.need || null;},
     /** Where it covers the page, or null. */
     box: () => box.offsetHeight ? box.getBoundingClientRect() : null,
     update(s) {

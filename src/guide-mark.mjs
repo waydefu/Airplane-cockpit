@@ -9,7 +9,7 @@ import {POSE_SIZE,TRANSITION_MS,views,writePose} from "./views.mjs";
 const GO_ON_MS=1100; // the tick of a step is seen before the picture goes on to the next control
 const WAIT_MS=300;   // and while the user has the picture in hand, this is how often it is asked again
 // The interface above the free part of the picture, and below it.
-const ABOVE=".topline > *, #placeButton, #netStatus, #subtitle",BELOW="#timeBox, #coach, .grip-back, .toast.is-on";
+const ABOVE=".topline > *, #placeButton, #netStatus, #subtitle",BELOW="#timeBox, #coach, #departBar, .grip-back, .toast.is-on";
 
 /**
  * getPose(): the pose the 3D picture has or is going to, or nothing without one. getSelected(): the control that is being
