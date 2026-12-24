@@ -71,6 +71,21 @@ export async function open(options){
 }
 /** Everything that was still on its way has arrived: the airport and the sharp pictures come after the cockpit can be used. */
 export const settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden,null,{timeout:60000});
+/** Counts what the page draws, in drawCalls. */
+export const countDraws=page=>page.addInitScript(()=>{
+  globalThis.drawCalls=0;const p=WebGL2RenderingContext.prototype;
+  for(const name of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]){const real=p[name];p[name]=function(...a){globalThis.drawCalls++;return real.apply(this,a);};}
+});
+/**
+ * Waits with reduced motion until nothing has been drawn for three seconds, half a minute at most. After a change of the
+ * weather the sky fades, on a slow machine for longer than any fixed wait. Before that the airport must have arrived: each
+ * part of it is drawn when it comes, on a slow machine many seconds after the one before. What keeps drawing fails the check that follows.
+ * A second only counts when the page had its turn to draw twice: a busy computer can hold back a picture that is due for longer than three.
+ */
+export async function comesToRest(page){
+  await page.emulateMedia({reducedMotion:"reduce"});await settled(page);
+  let before=-1;for(let i=0,quiet=0;i<30&&quiet<3;i++){const now=await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(drawCalls)))));quiet=now===before?quiet+1:0;before=now;await page.waitForTimeout(1000);}
+}
 export async function expectReady(page){
   await page.waitForFunction(()=>["ready","error"].includes(document.querySelector("#loadStatus")?.dataset.phase),null,{timeout:120000});
   const p=await phase(page),message=await text(page,"loadMessage");

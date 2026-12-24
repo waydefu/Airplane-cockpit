@@ -2,8 +2,8 @@
 // The small map beside the pad: the aircraft as it is, seen from above with its nose up, the painted line, the pavement, the
 // holding markings and what is solid. A flat canvas of its own, drawn ten times a second at most: the 3D picture gets no more to draw.
 import {WHEELBASE, pointOf} from "./aircraft-size-logic.mjs";
-import {HOLDING_POSITION} from "./airport-logic.mjs";
-import {SOLIDS, outlineAt, pavementAreas} from "./taxi-ground-logic.mjs";
+import {HOLDING} from "./pavement-logic.mjs";
+import {SOLIDS, outlineAt, pavementAreas, tugNow} from "./taxi-ground-logic.mjs";
 import {noseLine} from "./taxi-line-logic.mjs";
 
 const SIZE = 116, SCALE = .72;           // CSS pixels; pixels for each metre: about 160 m are seen
@@ -18,7 +18,7 @@ function build() {
   for (let i = 0; i < route.count; i += 6) line.lineTo(route.u[i], route.v[i]);
   line.lineTo(route.u.at(-1), route.v.at(-1));
   for (const {line: points} of SOLIDS) points.forEach(([u, v], i) => i ? solid.lineTo(u, v) : solid.moveTo(u, v));
-  hold.moveTo(...HOLDING_POSITION.from); hold.lineTo(...HOLDING_POSITION.to);
+  for (const {from, to} of HOLDING) {hold.moveTo(...from); hold.lineTo(...to);}
   return {pavement, line, solid, hold};
 }
 
@@ -42,6 +42,9 @@ export function createTaxiMap(parent) {
     pen.translate(SIZE / 2, SIZE / 2 + AHEAD); pen.rotate(-m.heading - Math.PI / 2); pen.scale(SCALE, SCALE); pen.translate(-u, -v);
     pen.fillStyle = COLOUR.pavement; pen.fill(paths.pavement);
     pen.strokeStyle = COLOUR.solid; pen.lineWidth = 2.5; pen.stroke(paths.solid);
+    pen.lineCap = "round"; pen.beginPath();  // the tractor and its people, who are not always at the same place
+    for (const {a, b} of tugNow(m.furthest)) {pen.moveTo(...a); pen.lineTo(...b);}
+    pen.stroke(); pen.lineCap = "butt";
     pen.strokeStyle = COLOUR.line; pen.lineWidth = 2.6; pen.stroke(paths.line);
     pen.strokeStyle = COLOUR.hold; pen.lineWidth = 4; pen.stroke(paths.hold);
     pen.fillStyle = COLOUR.own; pen.beginPath();
