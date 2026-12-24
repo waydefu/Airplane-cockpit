@@ -9,7 +9,7 @@ import {initialDeparture} from "./departure-logic.mjs";
 import {advanceDoors, doorsChanging, DOOR_IDS} from "./doors-logic.mjs";
 import {advanceEngine, engineChanging, engineRunning, engineStarting, engineTurning, newEngine} from "./engine-logic.mjs";
 import {fcuText, settleFcu} from "./fcu-logic.mjs";
-import {SPOILERS, advanceFlightControls, flightControlsChanging} from "./flight-controls-logic.mjs";
+import {SPOILERS, advanceFlightControls, flightControlsChanging, surfacesMoving} from "./flight-controls-logic.mjs";
 import {advanceFuel} from "./fuel-logic.mjs";
 import {advanceGround, groundBusy, initialGround, requestDoor, requestService as callService} from "./ground-logic.mjs";
 import {advanceHydraulics, hydraulicsChanging} from "./hydraulic-logic.mjs";
@@ -126,7 +126,7 @@ function step(s, seconds, tell) {
   advanceBleed(s, seconds);
   tell(advanceEngine(s, 0, seconds));
   tell(advanceEngine(s, 1, seconds));
-  advanceHydraulics(s, seconds);
+  advanceHydraulics(s, seconds, surfacesMoving(s));
   tell(advanceFlightControls(s, seconds));
   tell(advanceDoors(s, seconds));
   tell(advanceGround(s, seconds));

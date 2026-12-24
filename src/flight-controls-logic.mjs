@@ -63,8 +63,9 @@ export function selectSpeedBrake(s, position) {
   return "SPEED BRK → " + SPEED_BRAKE_POSITIONS[position] + (spoilerStuck(s) ? "；液壓不足，有擾流板不會動" : "");
 }
 
-export const flightControlsChanging = s => slatsMoving(s) || flapsMoving(s) ||
-  spoilersMoving(s) || s.aileronDroop !== aileronSag(s) || s.elevatorDroop !== elevatorSag(s);
+/** Something is moved by hydraulic pressure and uses it up. */
+export const surfacesMoving = s => slatsMoving(s) || flapsMoving(s) || spoilersMoving(s);
+export const flightControlsChanging = s => surfacesMoving(s) || s.aileronDroop !== aileronSag(s) || s.elevatorDroop !== elevatorSag(s);
 
 const sag = (value, target, seconds) => moveTowards(value, target, seconds / (target ? SAG_SECONDS : RISE_SECONDS));
 

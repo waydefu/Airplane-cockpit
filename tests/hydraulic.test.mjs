@@ -23,6 +23,13 @@ test("the PTU is settled, not flickering, once pressures are steady",()=>{
   for(let i=0;i<60;i++){run(s,1);if(s.hydraulics.ptuRunning!==was){changes++;was=s.hydraulics.ptuRunning;}}
   assert.equal(changes,0);assert.deepEqual(psi(s),pressures);
 });
+test("the PTU rests while nothing uses the pressure, and works again while flaps take it",()=>{
+  const s=onGroundPower(),work=seconds=>{let on=0,longest=0,now=0;for(let t=0;t<seconds;t+=.25){advance(s,.25);now=s.hydraulics.ptuRunning?now+.25:0;if(now)on+=.25;longest=Math.max(longest,now);}return {on,longest};};
+  press(s,"YellowElecPump");const start=work(30);assert.ok(start.longest>4&&start.longest<8&&start.on===start.longest,"once, until green has pressure");
+  assert.ok(s.hydraulics.psi.green>2700);assert.equal(work(60).on,0);
+  s.flapLever=2;const moving=work(20);assert.ok(moving.on>2&&moving.longest<2,"in short bursts");
+  work(60);assert.equal(work(30).on,0);press(s,"YellowElecPump");work(30);assert.deepEqual(psi(s),[0,0,0]);
+});
 test("the yellow electric pump needs AC and also serves the cargo doors by itself",()=>{
   const s=onGroundPower();press(s,"YellowElecPump");run(s,10);assert.equal(s.hydraulics.psi.yellow,NORMAL_PSI);
   press(s,"ExtPwrBtn");run(s,30);assert.equal(s.hydraulics.psi.yellow,0);
