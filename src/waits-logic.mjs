@@ -64,7 +64,7 @@ export function finishedText(s, id) {
  */
 export function chipView({list, stuck, pace, ready = "", news = ""}) {
   const others = list.length + stuck.length, plus = n => n > 0 ? "＋" + n : "", speed = pace.tone ? pace.speed : "";
-  if (ready || news) return {shown: true, name: ready || news, time: ready ? "下一步" : "", more: plus(others), tone: "ready", share: 1, speed};
+  if (ready || news) return {shown: true, name: ready || news, time: ready ? "跳到下一個" : "", more: plus(others), tone: "ready", share: 1, speed};
   const [first] = list, tone = pace.tone === "fast" ? "fast" : "";
   if (first) return {shown: true, name: first.name, time: first.time, more: plus(others - 1), tone, share: first.share, speed};
   if (stuck.length) return {shown: true, name: stuck[0].name, time: "要你處理", more: plus(others - 1), tone: "stuck", share: null, speed};

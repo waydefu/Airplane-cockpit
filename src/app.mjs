@@ -69,7 +69,7 @@ const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&i
 const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame,onNext:()=>coach.open(),onLook:away.look});
 const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,showControl:id=>guideTo({id}),getViewer:()=>viewer,bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},
   developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
-const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext(){refresh();bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
+const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext(jump){refresh();if(jump)goToStep();else bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
 /** A panel has been opened or closed, shows another page, or has another height; the phone may have been turned. */
 function sheetChanged(name){
   if(name&&name!==opened)viewer?.select(null);

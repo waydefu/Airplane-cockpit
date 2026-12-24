@@ -38,6 +38,9 @@ export const END = Object.freeze({index: STEPS.length - 1, total: STEPS.length, 
 /** How long the user is left to look at what a step has done, before the next one is asked for: 示意, our own choice. */
 export const LOOK_MS = 4000;
 
+/** What the way on is called when it leads to a control or a panel; the words between which a line may break. */
+export const JUMP = Object.freeze(["跳到", "下一個"]);
+
 const target = step => step.service || step.id;
 const sameTask = (a, b) => a.index === b.index && target(a) === target(b) && a.position === b.position;
 /**

@@ -282,7 +282,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 /* The name of the control as it stands on the plate. */
 #coachLabel{display:inline-block;border-radius:3px;padding:0 5px;background:linear-gradient(var(--plate-hi),var(--plate));box-shadow:var(--raised);letter-spacing:.02em;white-space:nowrap}
 #coachPlace{font-style:normal;color:var(--soft)}#coachPlace:before{content:"・"}
-#coachGo{grid-area:go;min-width:62px;min-height:48px!important;padding:0 7px}
+#coachGo{grid-area:go;min-width:62px;max-width:76px;line-height:1.25;min-height:48px!important;padding:0 7px}
+#coachGo span{display:inline-block}
 #coachGo:disabled{display:none}
 /* The control is highlighted on the open page already: that is what to press. */
 .is-here #coachGo{background:linear-gradient(var(--cap),var(--plate-deep));color:var(--act);box-shadow:var(--raised)}
@@ -295,8 +296,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .coach.is-done:not(.depart) #coachWhy{color:var(--engraved)!important;font-size:var(--t-text)}
 .coach.is-done #coachGo{background:linear-gradient(var(--cap),var(--plate-deep));color:var(--act);box-shadow:var(--raised)}
 .coach.is-done #coachText{color:var(--green)}.coach.is-done #coachText:before{content:"✓ ";font-size:18px}
-.coach.is-folded{width:auto;min-height:44px;padding:0 6px;grid-template:"count"/auto;justify-self:start}
-.is-folded>:not(#coachCount){display:none!important}.is-folded #coachCount{padding:0 8px}
+.coach.is-folded{width:auto;min-height:44px;padding:0 6px;grid-template:"count go"/auto auto;justify-self:start}
+.is-folded>:not(#coachCount,#coachGo){display:none!important}.is-folded #coachCount{padding:0 8px}
 .is-folded #coachCount:after{content:"引導";display:inline;margin-left:8px;font-size:14px;color:var(--engraved)}
 .coach.is-folded.is-done #coachCount:before{content:"✓ ";color:var(--green)}
 /* The bar of the departure (src/departure-bar.mjs), in the same place once the guide is done. */

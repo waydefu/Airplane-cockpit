@@ -145,7 +145,7 @@ const parts={
     await system(page,"fuel");for(const id of PUMP_BUTTONS)await page.locator(controlIn(id)).tap(); // what can be done meanwhile
     await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:8000});assert.equal(await text(page,"waitName"),"APU");
     await hurry(page);await says(page,"apuReadout",/AVAIL/,30000);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});
-    assert.equal(await text(page,"waitName")+await text(page,"waitTime"),"APU 好了下一步");await page.waitForTimeout(1500);assert.equal(await visible(page,"#coach"),false,"nothing comes by itself");
+    assert.equal(await text(page,"waitName")+await text(page,"waitTime"),"APU 好了跳到下一個");await page.waitForTimeout(1500);assert.equal(await visible(page,"#coach"),false,"nothing comes by itself");
     await page.locator("#waitChip").tap();await says(page,"coachText",/接通 APU 引氣/);assert.equal(await visible(page,"#coach"),true);
     // Who has asked the system for less motion gets the colour and the words, but nothing that blinks.
     const moves=()=>page.evaluate(()=>{document.querySelector("#timeBox").classList.add("is-calling");return getComputedStyle(document.querySelector("#waitChip")).animationName;});

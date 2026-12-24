@@ -231,10 +231,10 @@ export function slide(page,touch,{x,y,step},steps){
 }
 /**
  * As a user who has seen enough: ends the pause after a step, or goes on from the green countdown. Afterwards the guide
- * asks for something, or there is something to wait for.
+ * has led to what it asks for, or there is something to wait for.
  */
 export async function goOn(page){
-  const next=page.locator("#coach.is-done #coachGo",{hasText:"下一步"});if(await next.isVisible())await next.click();
+  const next=page.locator("#coach.is-done #coachGo",{hasText:/跳到下一個|繼續/});if(await next.isVisible())await next.click();
   if(await page.locator("#timeBox.leads-on #waitChip").isVisible())await page.locator("#waitChip").click();
 }
 /** Opens the list behind the countdown and waits in fast time for one line, the first without a name; or stops that. */

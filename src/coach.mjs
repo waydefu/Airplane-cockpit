@@ -3,20 +3,20 @@
 // waited for. Folded it is a small chip. After each step it says where to look and leaves the user a pause for that; while there
 // is only something to wait for it is away, and the countdown in the corner has its place (wait-chip.mjs).
 // The texts come from guide.mjs and coach-logic.mjs.
-import {END,LOOK_MS,achieved,doneText,isHere,phrases,quietNow,whereTexts} from "./coach-logic.mjs";
+import {END,JUMP,LOOK_MS,achieved,doneText,isHere,phrases,quietNow,whereTexts} from "./coach-logic.mjs";
 import {runningProcedures} from "./procedures-logic.mjs";
 import {finishedText} from "./waits-logic.mjs";
 import {qs} from "./ui.mjs";
 const put=(id,text)=>{const el=qs(id);if(el.textContent!==text)el.textContent=text;};
 /** The same, but a line breaks between two phrases rather than inside a word. */
-function putPhrases(id,text){
+function putPhrases(id,text,parts=phrases(text)){
   const el=qs(id);if(el.textContent===text)return;
-  el.replaceChildren(...phrases(text).map(words=>{const span=document.createElement("span");span.textContent=words;return span;}));
+  el.replaceChildren(...parts.map(words=>{const span=document.createElement("span");span.textContent=words;return span;}));
 }
 
 /**
  * onGo(): shows where the present step is done. onList(): the list of all steps. onFold(folded): to be remembered.
- * onNext(): the next step may be shown: update() is to be called. onEnd(look): put away after the last step; look: the user wants to see the wing.
+ * onNext(jump): the next step may be shown: update() is to be called; jump: the user has asked for it, so the picture goes there. onEnd(look): put away after the last step; look: the user wants to see the wing.
  */
 export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
   const box=qs("coach"),deck=qs("simulator");
@@ -39,12 +39,14 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     put("coachWhy",done?done.look:waits?"接著："+step.label+(step.goal&&" 到 "+step.goal):ended?beside+shown.why:shown.why);
     qs("coachBar").hidden=!waits||step.share===null;
     qs("coachBar").firstElementChild.style.transform="scaleX("+Math.min(1,Math.max(0,step?.share||0)).toFixed(3)+")";
-    put("coachGo",ended?"看機翼":done?"下一步":"帶我去");qs("coachGo").disabled=!asks&&!ended&&!done;
+    putPhrases("coachGo",ended?"看機翼":!done?"帶我去":leads()?JUMP.join(""):"繼續",done&&leads()?JUMP:undefined);qs("coachGo").disabled=!asks&&!ended&&!done;
   }
-  /** The user has looked long enough, or does not want to. */
-  function goOn(){clearTimeout(timer);done=null;render();onNext();}
+  /** Is there a place to go to for the next step? Not while there is only something to wait for, nor after the last one. */
+  const leads=()=>!!step&&!step.waiting;
+  /** The user has looked long enough: nothing moves. Or they do not want to and press: then they are taken to the next step. */
+  function goOn(jump){clearTimeout(timer);done=null;render();onNext(jump);}
   const fold=on=>{folded=on;onFold(on);render();(on?qs("coachCount"):qs("coachFold")).focus({preventScroll:true});};
-  const isEnd=()=>ending&&!done&&!step,go=()=>done?goOn():isEnd()?onEnd(true):onGo();
+  const isEnd=()=>ending&&!done&&!step,go=()=>done?goOn(true):isEnd()?onEnd(true):onGo();
   qs("coachGo").addEventListener("click",go);
   qs("coachWords").addEventListener("click",()=>{if(!qs("coachGo").disabled)go();});
   qs("coachCount").addEventListener("click",()=>box.classList.contains("is-folded")?fold(false):onList());
@@ -63,7 +65,7 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     update(next,{now,pressed,end,state,goesOn=""}){
       panel=now;ending=end;beside=goesOn;
       const isDone=achieved(step,next,pressed,state),before=quiet;
-      if(isDone){done=step;clearTimeout(timer);timer=setTimeout(goOn,LOOK_MS);}
+      if(isDone){done=step;clearTimeout(timer);timer=setTimeout(()=>goOn(false),LOOK_MS);}
       else if(pressed&&done){clearTimeout(timer);done=null;} // the user has gone on already
       quiet=quietNow(quiet,step,next,{pressed,isGoing:id=>runningProcedures(state).some(one=>one.id===id),finished:id=>finishedText(state,id)});
       if(next?.waiting)waited=next.waits;
@@ -73,8 +75,8 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     },
     /** For the countdown, see update() of time-control.mjs: nothing before the user has looked. */
     get wait(){return done?{}:{wanted:step?.waits||"",ready};},
-    /** The user has seen that it is ready: now the next step is shown. */
-    open(){quiet=ready="";render();onNext();},
+    /** The user has pressed the green countdown: the next step is shown, and they are taken there. */
+    open(){quiet=ready="";render();onNext(true);},
     /** The guide was switched off or starts again: nothing to confirm. */
     clear(){clearTimeout(timer);step=done=null;ending=false;quiet=ready="";render();}
   };

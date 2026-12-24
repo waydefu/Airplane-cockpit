@@ -78,7 +78,7 @@ test("a list that something covers is not open, so nothing invisible has to be c
 });
 test("what the guide has waited for calls softly, once more after half a minute, and opens nothing by itself",()=>{
   const p=page(aligning()),box=at("timeBox"),ready={ready:"APU 好了"};
-  p.control.update(ready);assert.deepEqual([at("waitName").textContent,at("waitTime").textContent,box.classes.has("is-ready"),box.classes.has("is-calling")],["APU 好了","下一步",true,true]);
+  p.control.update(ready);assert.deepEqual([at("waitName").textContent,at("waitTime").textContent,box.classes.has("is-ready"),box.classes.has("is-calling")],["APU 好了","跳到下一個",true,true]);
   assert.equal(at("waitSaid").textContent,"APU 好了");box.classes.delete("is-calling");
   p.control.update(ready);assert.equal(box.classes.has("is-calling"),false,"it does not go on");
   mock.timers.tick(30000);assert.equal(box.classes.has("is-calling"),true);box.classes.delete("is-calling");

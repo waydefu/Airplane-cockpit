@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Real fingers on a phone: what they start on decides whether a control moves or the page scrolls; two fingers never
 // enlarge the page; and the guide can be read and followed whatever is open.
-//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,rest,low,crew,waiting,look,hand,handSide (default: all)
+//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,rest,low,crew,waiting,look,jump,hand,handSide (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {arrived,browser,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn} from "./browser-kit.mjs";
@@ -290,6 +290,36 @@ const parts={
     await look("APU");await sheet(page,"views");await page.locator('[data-view="overhead"]').tap();await page.waitForTimeout(500);assert.equal(await back.isVisible(),false);
     await page.close();
   },
+  // 跳到下一個: one press shows the next step and leads there, exactly as 帶我去; without a press nothing moves.
+  async jump(){
+    const page=await enter(options(SIZES.small),{coach:true}),ring=page.locator(".guide-mark"),button=page.locator("#coachGo"),view=()=>page.locator("#viewMap .is-current").getAttribute("data-view");
+    const led=async(id,what)=>{await ring.waitFor({state:"visible",timeout:30000}).catch(()=>assert.fail(what+": no ring"));assert.equal(await page.locator(".is-next").getAttribute("data-control"),id,what);};
+    const offers=async(words=/^跳到下一個$/)=>{
+      assert.match(await button.textContent(),words);const box=await button.boundingBox();assert.ok(box.width>=44&&box.height>=44,JSON.stringify(box));
+      assert.ok(await button.evaluate(e=>e.scrollWidth<=e.clientWidth&&e.scrollHeight<=e.clientHeight),"the words are cut off");assert.equal(await free(page,"#coachGo"),true);
+    };
+    await expectReady(page);await allThere(page);const start=await view();
+    // Out of the pause. The step was done on a panel, the user looks at another one or at the aircraft from outside.
+    await system(page,"elec");await page.locator(controlIn("BatteryBtn1")).tap();await page.locator("#sheetClose").tap();await offers();
+    await waitWords(page,/^接通 2 號電池$/);await page.waitForTimeout(1500);assert.equal(await view(),start,"nobody has pressed");assert.equal(await ring.isVisible(),false);
+    await system(page,"elec");await page.locator(controlIn("BatteryBtn2")).tap();await page.locator("#sheetClose").tap();await offers();await page.screenshot({path:"a320-jump.png"});
+    await button.tap();await led("ExtPwrBtn","in the pause");
+    await system(page,"elec");await page.locator(controlIn("ExtPwrBtn")).tap();await sheet(page,"scene");await offers();await button.tap();
+    assert.equal(await page.locator('[data-tab][aria-selected="true"]').getAttribute("data-tab"),"irs","from another panel to the tab");await led("IR1ModeKnb","from another panel");
+    // Folded the chip still leads there with one press.
+    await page.locator("#sheetClose").tap();await page.locator("#coachFold").tap();await page.locator("#viewMap [data-view=\"captain\"]").evaluate(e=>e.click());await page.waitForTimeout(700);
+    await offers(/^帶我去$/);await button.tap();await led("IR1ModeKnb","folded");
+    const [at,strip]=[await placed(ring),await page.locator("#coach").boundingBox()];assert.ok(!overlap(at,strip),"the chip covers the control");await page.screenshot({path:"a320-jump-folded.png"});
+    // The crew is asked for: the panel opens. Then there is only a wait, and nowhere to go to.
+    await startAt(page,10);await expectReady(page);await allThere(page);await system(page,"elec");await page.locator(controlIn("ExtPwrBtn")).tap();await page.locator("#sheetClose").tap();
+    await offers();await button.tap();assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(400);await page.locator(".is-next").tap();
+    await offers();await button.tap();await page.waitForTimeout(400);await page.locator(".is-next").tap();await offers(/^繼續$/);await button.tap();await waitsFor(page,/^淨空檢查$/);
+    // From outside, on the green countdown.
+    await page.locator("#placeButton").evaluate(e=>e.click());await page.waitForFunction(()=>/回座艙/.test(document.querySelector("#placeButton").textContent),null,{timeout:60000});await allThere(page);
+    await skip(page,30);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});assert.equal(await text(page,"waitTime"),"跳到下一個");await page.waitForTimeout(1500);
+    assert.match(await text(page,"placeButton"),/回座艙/,"nothing moves by itself");await page.locator("#waitChip").tap();await led("BeaconLtSwtch","from outside");assert.match(await text(page,"placeButton"),/看機外/);
+    await page.close();
+  },
   // With the panel closed the same button turns the 3D view: the control gets a ring, and nothing covers it.
   async cockpit(name="small"){
     const page=await enter(options(SIZES[name]),{coach:true});await expectReady(page);await allThere(page);
@@ -304,17 +334,17 @@ const parts={
     await go(page);assert.equal(await visible(page,"#sidePanel"),false,"nothing opens over the cockpit");
     const point=await isFree(name);await page.touchscreen.tap(...point);
     assert.match(await text(page,"coachText"),/完成：BAT 1/,"the ring is around the control: "+await text(page,"targetInfo"));
-    await nextWords(page,/^接通 2 號電池$/);
+    await waitWords(page,/^接通 2 號電池$/); // nobody presses: the pause ends by itself, and the picture stays
     // The next one is in the same picture and has the ring already. A tap beside it changes nothing.
     const next=await isFree(name+", next");assert.ok(Math.hypot(next[0]-point[0],next[1]-point[1])>5,"the ring has moved on");
     await page.screenshot({path:"a320-guide-"+name+".png"});
-    await page.touchscreen.tap(...next);await nextWords(page,/^接上地面電源/);
+    await page.touchscreen.tap(...next);await waitWords(page,/^接上地面電源/);
     // The third one is out of this picture: the picture stays until the user asks. The three IR knobs stand close together, and each is hit.
     await page.waitForTimeout(1200);if(name==="small")assert.equal(await ring.isVisible(),false,"the picture has moved by itself");
-    await go(page);await page.waitForTimeout(700);await page.touchscreen.tap(...await isFree(name+", EXT PWR"));await nextWords(page,/1 號慣性系統/);
+    await go(page);await page.waitForTimeout(700);await page.touchscreen.tap(...await isFree(name+", EXT PWR"));await waitWords(page,/1 號慣性系統/);
     assert.equal(await ring.isVisible(),false,"another view is up to the user");await go(page);
     for(const n of [1,2,3]){
-      await nextWords(page,new RegExp(n+" 號慣性系統"));await page.waitForTimeout(500);const at=await isFree(name+", IR "+n);
+      await waitWords(page,new RegExp(n+" 號慣性系統"));await page.waitForTimeout(500);const at=await isFree(name+", IR "+n);
       if(n===1)await page.screenshot({path:"a320-guide-"+name+"-ir.png"});
       assert.match(await tapAndSet(page,at,1),new RegExp("IR "+n));
     }

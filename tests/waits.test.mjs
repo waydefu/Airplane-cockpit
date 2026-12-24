@@ -34,7 +34,7 @@ test("an engine that starts is in the list, but nobody is offered to hurry it",(
   assert.equal(going([task("apu",50)])[0].canWait,true);
 });
 test("ready is green and stays the guide's; amber is only for what needs the user",()=>{
-  assert.deepEqual(chip(going([task("inertial",90)]),{ready:"APU 好了"}),{shown:true,name:"APU 好了",time:"下一步",more:"＋1",tone:"ready",share:1,speed:""});
+  assert.deepEqual(chip(going([task("inertial",90)]),{ready:"APU 好了"}),{shown:true,name:"APU 好了",time:"跳到下一個",more:"＋1",tone:"ready",share:1,speed:""});
   assert.deepEqual(chip([],{news:"慣導好了"}).time,"");
   const s=initialState();operate(s,"BatteryBtn1");requestService(s,"loadForward");run(s,130);
   const [held]=stuck(s);assert.deepEqual([held.id,held.name],["loadForward","前貨艙"]);assert.match(held.reason,/沒有電力/);
