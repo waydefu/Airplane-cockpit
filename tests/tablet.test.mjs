@@ -125,7 +125,7 @@ test("after dark the app has its night colours, darker but as easy to read",()=>
   const s=awake(),darkAt=localText=>{s.scene={...scene,localText};return tabletView(s).dark;};
   assert.deepEqual(["05:14","05:15","14:30","18:59","19:00","23:59"].map(darkAt),[true,false,false,false,true,true]);s.scene={};assert.equal(tabletView(s).dark,false);
   const light=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
-  for(const [name,ink] of Object.entries({DAY,NIGHT}))for(const ground of ["body","bar","raised","now"])for(const text of ["text","soft","green","amber"])
+  for(const [name,ink] of Object.entries({DAY,NIGHT}))for(const ground of ["body","bar","raised","now"])for(const text of ["text","name","soft","green","amber","accent"])
     assert.ok((light(ink[text])+.05)/(light(ink[ground])+.05)>=4.5,name+": "+text+" on "+ground);
   assert.ok(light(NIGHT.body)<light(DAY.body)&&light(NIGHT.text)<light(DAY.text));
 });

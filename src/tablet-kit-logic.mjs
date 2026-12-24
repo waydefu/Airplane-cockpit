@@ -23,10 +23,11 @@ const TAB_LETTER = 42, TAB_AIR = 38, CLOCK = 126, MOST_AIR = 60;
 export const ROWS = 5;
 /** Size of the note's letters; it has to fit between the arrows. */
 export const NOTE = 32, NOTE_ROOM = TABLET[0] - 2 * ARROW;
-// Quiet colours of one family; each has one meaning. After dark the app changes to its night colours, as such apps do.
-export const DAY = {body: "#11171b", bar: "#1b2328", raised: "#263037", now: "#182127", line: "#2f3a42", text: "#e3e7e8", soft: "#acb8bf", faint: "#7b8992",
+// Quiet colours of one family; each has one meaning. name: what a value belongs to, a step below the value.
+// After dark the app changes to its night colours, as such apps do.
+export const DAY = {body: "#11171b", bar: "#1b2328", raised: "#263037", now: "#182127", line: "#2f3a42", text: "#e3e7e8", name: "#ccd4d8", soft: "#acb8bf", faint: "#7b8992",
   green: "#8ccfa3", ticked: "#2f4c3e", amber: "#dcab62", accent: "#82b4cc", edge: "#05070a"};
-export const NIGHT = {...DAY, body: "#0d1215", bar: "#151b1f", raised: "#1e272c", now: "#131a1f", line: "#263036", text: "#d3d8d9", soft: "#9ba7ae"};
+export const NIGHT = {...DAY, body: "#0d1215", bar: "#151b1f", raised: "#1e272c", now: "#131a1f", line: "#263036", text: "#dfe4e5", name: "#c8d0d4", soft: "#aeb9c0"};
 const CLOSE = {x: 1024 - 122, y: 0, w: 122, h: BAR}, BACK = {x: 0, y: BAR, w: ARROW, h: HEAD}, NEXT = {x: 1024 - ARROW, y: BAR, w: ARROW, h: HEAD};
 /** Where the tabs are: [{x, y, w, h}]. Throws when there are more than fit: a page must not be lost without a word. */
 export function tabPlaces(tabs) {
@@ -115,7 +116,7 @@ function paintRow(pen, words, ink, row, y, isNow) {
   if (isNow) { c.fillStyle = ink.now; c.fillRect(0, y, 1024, ROW); plate(c, 7, y + 22, 5, ROW - 44, 2, ink.accent); }
   if (row.mark) paintMark(pen, row.mark, SIDE + 28, middle, row.tone === "amber" ? ink.amber : ink.accent);
   else if (boxed) tick(c, ink, SIDE + 28, middle, row.done);
-  words(row.label, from, middle + 1, 40, row.done === false ? ink.text : ink.soft, "left", isNow ? 700 : 400);
+  words(row.label, from, middle + 1, 40, row.done ? ink.soft : row.done === false ? ink.text : ink.name, "left", isNow ? 700 : 400);
   const value = row.done ? ink.soft : {green: ink.green, amber: ink.amber, act: ink.accent}[row.tone] || (row.done === false && !isNow ? ink.soft : ink.text);
   words(row.value, 1024 - (row.go ? 76 : SIDE + 8), middle + 1, 36, value, "right");
   if (row.share !== undefined) {
