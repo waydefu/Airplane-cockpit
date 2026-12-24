@@ -43,6 +43,8 @@ export const giveApu=(s,apu)=>{restoreApu(s,{apu});return s;};
 export function withApuBleed(){
   const s=onGroundPower();press(s,"APUMasterBtn","APUStartBtn");run(s,APU_STARTS+1);press(s,"APUBleedBtn");run(s,2);return s;
 }
+/** On its own power, with the cable of the ground power taken away. */
+export function withoutCable(s){if(s.externalPower)operate(s,"ExtPwrBtn");requestService(s,"power");run(s,60);return s;}
 export function withEngine2(){
   const s=withApuBleed();press(s,"eng_mode","Rcutoff");run(s,60);return s;
 }

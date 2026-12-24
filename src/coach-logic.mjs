@@ -35,14 +35,35 @@ export const phrases = text => text.split(/(?<=[，、。：])/);
 /** The last words, once there is no step left. */
 export const END = Object.freeze({index: STEPS.length - 1, total: STEPS.length, text: "逐步引導完成", why: "可以到機外看襟翼。想再走一次，到「系統」的「引導」分頁重設為冷艙。"});
 
+/** How long the user is left to look at what a step has done, before the next one is asked for: 示意, our own choice. */
+export const LOOK_MS = 4000;
+
+/** What the way on is called when it leads to a control or a panel; the words between which a line may break. */
+export const JUMP = Object.freeze(["跳到", "下一個"]);
+
 const target = step => step.service || step.id;
 const sameTask = (a, b) => a.index === b.index && target(a) === target(b) && a.position === b.position;
 /**
  * Has the user just done what `before` asked for? `pressed` is the id of the control or service touched since then. A step
- * that only gave way to something else, because a switch was set back, is not done.
+ * that only gave way to something else, because a switch was set back, is not done. s: the state now.
  */
-export function achieved(before, after, pressed) {
+export function achieved(before, after, pressed, s) {
   if (!before || before.waiting) return false;
-  if (!after || after.index > before.index) return true;
+  if (!after) return true;
+  // The guide may go on ahead of a step that waits, and come back to it: what counts is the step itself.
+  if (after.index !== before.index) return STEPS[before.index].done(s) || after.index > before.index && pressed === target(before);
+  if (before.many && after.many) return false; // one of several buttons of the same step
   return after.index === before.index && pressed === target(before) && (after.waiting || !sameTask(before, after));
+}
+
+/**
+ * The strip steps back while there is only something to wait for: "waiting", then "ready" once that is done, until the user
+ * asks for the next step. "": the strip is there. before, after: steps; quiet: what it was. isGoing(id): the procedure
+ * still runs; finished(id): "" or what is said once it is done; pressed: what the user has just touched.
+ */
+export function quietNow(quiet, before, after, {isGoing, finished, pressed = null}) {
+  if (!after) return "";
+  if (after.waiting) return isGoing(after.waits) ? "waiting" : ""; // else it needs the user, and the strip says why
+  if (quiet === "waiting") return finished(before.waits) ? "ready" : "";
+  return quiet === "ready" && !pressed && sameTask(before, after) ? "ready" : "";
 }

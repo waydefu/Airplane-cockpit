@@ -2,7 +2,7 @@
 // What the strip of the guide says: where to press, when a step is ticked, and what is being waited for.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {END,achieved,answerOf,doneText,isHere,phrases,tabOf,whereTexts} from "../src/coach-logic.mjs";
+import {END,LOOK_MS,achieved,answerOf,doneText,isHere,phrases,quietNow,tabOf,whereTexts} from "../src/coach-logic.mjs";
 import {CONTROLS,CONTROL_GROUPS,controlById} from "../src/controls.mjs";
 import {STEPS,nextStep,stepList} from "../src/guide.mjs";
 import {advance,initialState,operate,requestService,selectPosition} from "../src/sim.mjs";
@@ -54,28 +54,28 @@ test("progress is only told where the state knows it, and only grows",()=>{
 });
 test("a step is ticked once it is done, and only by doing it",()=>{
   const s=initialState(),first=nextStep(s);
-  operate(s,"ExtPwrBtn");assert.equal(achieved(first,nextStep(s),"ExtPwrBtn"),false,"another button");
-  operate(s,"BatteryBtn1");const second=nextStep(s);assert.equal(achieved(first,second,"BatteryBtn1"),true);
-  operate(s,"BatteryBtn1");assert.equal(achieved(second,nextStep(s),"BatteryBtn1"),false,"a step back is no success");
-  assert.equal(achieved(null,first,null),false);assert.equal(achieved(second,second,null),false);
+  operate(s,"ExtPwrBtn");assert.equal(achieved(first,nextStep(s),"ExtPwrBtn",s),false,"another button");
+  operate(s,"BatteryBtn1");const second=nextStep(s);assert.equal(achieved(first,second,"BatteryBtn1",s),true);
+  operate(s,"BatteryBtn1");assert.equal(achieved(second,nextStep(s),"BatteryBtn1",s),false,"a step back is no success");
+  assert.equal(achieved(null,first,null,s),false);assert.equal(achieved(second,second,null,s),false);
 });
 test("turned to the wrong position, a knob gets no tick",()=>{
   const s=initialState();for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])operate(s,id);
-  const before=nextStep(s);selectPosition(s,"IR1ModeKnb",2);assert.equal(achieved(before,nextStep(s),"IR1ModeKnb"),false);
-  selectPosition(s,"IR1ModeKnb",1);assert.equal(achieved(before,nextStep(s),"IR1ModeKnb"),true);
+  const before=nextStep(s);selectPosition(s,"IR1ModeKnb",2);assert.equal(achieved(before,nextStep(s),"IR1ModeKnb",s),false);
+  selectPosition(s,"IR1ModeKnb",1);assert.equal(achieved(before,nextStep(s),"IR1ModeKnb",s),true);
 });
 test("something set back on the way is no tick for the step that has to wait for it",()=>{
   const s=initialState();operate(s,"BatteryBtn1");operate(s,"BatteryBtn2");
   const before=nextStep(s);operate(s,"BusTieBtn");const detour=nextStep(s);
-  assert.equal(detour.id,"BusTieBtn");assert.equal(achieved(before,detour,"BusTieBtn"),false);
-  operate(s,"BusTieBtn");assert.equal(achieved(detour,nextStep(s),"BusTieBtn"),true);
+  assert.equal(detour.id,"BusTieBtn");assert.equal(achieved(before,detour,"BusTieBtn",s),false);
+  operate(s,"BusTieBtn");assert.equal(achieved(detour,nextStep(s),"BusTieBtn",s),true);
 });
 test("the crew has been told, which is not the same as done",()=>{
   let seen=0;
   walk((s,step)=>{
     if(step.service!=="clearance"||step.waiting)return;
     const after=structuredClone(s);requestService(after,"clearance");run(after,1);
-    assert.equal(nextStep(after).waiting,true);assert.equal(achieved(step,nextStep(after),"clearance"),true);
+    assert.equal(nextStep(after).waiting,true);assert.equal(achieved(step,nextStep(after),"clearance",after),true);
     assert.match(doneText(step),/^已通知地勤/);seen++;
   });
   assert.equal(seen,1);
@@ -109,4 +109,37 @@ test("a line breaks between phrases, and nothing is lost by it",()=>{
 });
 test("after the last step the strip says so, with the count of the last step",()=>{
   assert.equal(END.index+1,STEPS.length);assert.match(END.text,/完成/);assert.match(END.why,/機外/);
+});
+test("after each step the strip says where to look, short enough to read in the pause",()=>{
+  assert.ok(LOOK_MS>=3500&&LOOK_MS<=5000);
+  walk((s,step)=>{if(!step.waiting)assert.ok(step.look.length>=8&&step.look.length<=30,step.label+": "+step.look);});
+});
+test("the six pumps are one task: one tick, once all of them are on",()=>{
+  let ticks=0,presses=0;
+  walk((s,step)=>{
+    if(step.waiting||!/燃油泵/.test(step.text))return;
+    const after=structuredClone(s);follow(after,step);presses++;if(achieved(step,nextStep(after),step.id,after))ticks++;
+  });
+  assert.deepEqual([presses,ticks],[6,1]);
+});
+test("while something is waited for the strip is away; ready calls once, and the next step comes when it is asked for",()=>{
+  const wait={index:8,id:"APUBleedBtn",waiting:true,waits:"apu"},step={index:8,id:"APUBleedBtn",waiting:false,waits:""},on={isGoing:id=>id==="apu",finished:()=>"APU 好了"};
+  assert.equal(quietNow("",null,wait,on),"waiting");
+  assert.equal(quietNow("",null,wait,{...on,isGoing:()=>false}),"","it needs the user: the strip says why");
+  assert.equal(quietNow("waiting",wait,step,on),"ready");
+  assert.equal(quietNow("waiting",wait,step,{...on,finished:()=>""}),"","not done: the strip says what to do");
+  assert.equal(quietNow("ready",step,step,on),"ready");assert.equal(quietNow("ready",step,step,{...on,pressed:"Gen1Btn"}),"");
+  assert.equal(quietNow("ready",step,{...step,index:9},on),"");assert.equal(quietNow("",step,step,on),"");assert.equal(quietNow("waiting",wait,null,on),"");
+});
+test("the guide may go on ahead of a step that waits, and come back: each is ticked for itself",()=>{
+  const s=initialState();for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","APUMasterBtn"])operate(s,id);
+  const start=nextStep(s);operate(s,"APUStartBtn");let step=nextStep(s);assert.equal(achieved(start,step,"APUStartBtn",s),true);
+  for(let i=0;i<5;i++){follow(s,step);step=nextStep(s);}
+  // The last pump leads back to the step that waits, or to that step once the APU is there.
+  for(const ready of [false,true]){
+    const now=structuredClone(s);if(ready)run(now,70);const last=nextStep(now,step.index);assert.equal(last.many,true);
+    follow(now,last);const after=nextStep(now,last.index);assert.equal(after.waiting,!ready);assert.ok(after.index<last.index);assert.equal(achieved(last,after,last.id,now),true);
+  }
+  // Without power the guide goes back as well, and nothing is ticked.
+  const before=nextStep(s);operate(s,"ExtPwrBtn");assert.equal(achieved(before,nextStep(s,before.index),"ExtPwrBtn",s),false);
 });

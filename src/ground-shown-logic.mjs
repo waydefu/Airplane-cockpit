@@ -2,10 +2,13 @@
 // The simulator reports four times a second; the picture runs evenly between two reports. Pure, no three.js.
 import {FACTORS} from "./clock-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
+import {movedShare, workedShare} from "./ground-time-logic.mjs";
 import {BEFORE_TUG} from "./tug-logic.mjs";
 
 const LEAD = 0.3; // seconds the picture may run ahead of the last report
 const FASTER = 1.5; // a report that brings this many times more than went by comes from fast time; less is only uneven timing
+
+const SKIPS = 2 * FACTORS.at(-1); // and this many times: the visit has left something out, no time ran
 
 /** Something that is reported now and then and goes on evenly in between, at the pace of the last reports. */
 export function createFlow() {
@@ -33,10 +36,16 @@ export function createFlow() {
 
 /** Keeps `state`, the part of the simulator state that the ground crew's picture needs. advance() does not allocate. */
 export function createShown() {
+  // For the picture, `progress` of a visit is the share of the movement and `worked` that of the work, see ground-time-logic.mjs.
+  // at: the share of the time, which both come from.
+  const share = visit => {
+    visit.stay.progress = movedShare(visit.service, visit.stay.phase, visit.at);
+    visit.stay.worked = workedShare(visit.service, visit.stay.phase, visit.at);
+  };
   // leaving: the tractor comes, so everything on the ground before the aircraft goes. ownTug: the one of tug.mjs is there.
   // takenOver: three of the crew are those of tug-people-logic.mjs now.
   const state = {ground: {services: {}, startClearance: false}, engines: [{phase: "off"}, {phase: "off"}], leaving: false, chocks: true, ownTug: false, takenOver: false};
-  const visits = SERVICES.map(service => ({service, stay: {phase: "", progress: 0, next: "", docked: false}, reported: 0, gone: 0, pace: 1})); // gone: seconds since the last report
+  const visits = SERVICES.map(service => ({service, stay: {phase: "", progress: 0, worked: 0, next: "", docked: false}, at: 0, reported: 0, gone: 0, pace: 1})); // gone: seconds since the last report
   return {
     state,
     set(simulator) {
@@ -61,28 +70,32 @@ export function createShown() {
         const length = seconds[real.phase] || 1,
           brought = (real.progress - visit.reported) * length;
         if (stay.phase !== real.phase) visit.pace = 1;
-        else if (brought > 0 && visit.gone > 0) visit.pace = brought / visit.gone > FASTER ? Math.min(brought / visit.gone, FACTORS.at(-1)) : 1;
+        else if (brought > 0 && visit.gone > 0) visit.pace = brought / visit.gone > FASTER && brought / visit.gone < SKIPS ? Math.min(brought / visit.gone, FACTORS.at(-1)) : 1;
         if (brought) visit.gone = 0;
-        const jumped = Math.abs(real.progress - stay.progress) * length > visit.pace;
-        if (stay.phase !== real.phase || jumped) stay.progress = real.progress;
+        const jumped = Math.abs(real.progress - visit.at) * length > visit.pace;
+        if (stay.phase !== real.phase || jumped) visit.at = real.progress;
         stay.phase = real.phase;
         stay.next = real.next || "active";
         stay.docked = real.docked ?? real.phase === "active";
         visit.reported = real.progress;
+        share(visit);
         state.ground.services[id] = stay;
       }
     },
     advance(dt) {
       for (let i = 0; i < visits.length; i++) {
-        const {
+        const visit = visits[i],
+          {
             service: {id, seconds},
             stay,
             reported,
             pace
-          } = visits[i],
+          } = visit,
           length = state.ground.services[id] && seconds[stay.phase];
-        visits[i].gone += dt;
-        if (length) stay.progress = Math.min(1, Math.max(stay.progress, Math.min(stay.progress + (dt * pace) / length, reported + (LEAD * pace) / length)));
+        visit.gone += dt;
+        if (!length) continue;
+        visit.at = Math.min(1, Math.max(visit.at, Math.min(visit.at + (dt * pace) / length, reported + (LEAD * pace) / length)));
+        share(visit);
       }
     }
   };

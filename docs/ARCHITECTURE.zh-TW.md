@@ -159,9 +159,11 @@
 | `panel-slide-logic.mjs`、`panel-slide.mjs` | 手指按住面板上的控制器時怎麼動；接到按鍵、手柄、旋鈕與橫向滑桿 |
 | `ui.mjs`、`guide.mjs` | 介面元件；燈號文字與逐步引導的步驟表 |
 | `tools-rest.mjs` | 手機上沒在用的工具先收起來，留一個鈕叫回來 |
-| `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾；顯示引導列 |
+| `look-hints-logic.mjs`、`look-away.mjs` | 清單裡的「去看」：每件進行中的事從哪個視角看、看什麼；過去，再用「退回」回來 |
+| `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾、何時讓開；顯示引導列 |
 | `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框 |
-| `time-control.mjs`、`time-view-logic.mjs` | 網頁的時間：擁有 `runner`、引導列上緣的時間列；這一列寫什麼、何時出現 |
+| `time-control.mjs`、`time-view-logic.mjs` | 網頁的時間：擁有 `runner`；倍率怎麼說、何時出現 |
+| `waits-logic.mjs`、`wait-chip.mjs` | 正在等什麼、排在第幾、好了怎麼說；角落的小倒數與它展開的清單 |
 | `bench-panel.mjs` | 「設定」頁的 20 秒幀率測試；下方放長時間測試，兩個不會同時跑 |
 | `long-bench-logic.mjs`、`long-bench.mjs` | 長時間幀率測試：每段的結果、有沒有降速的跡象、可以複製的文字；開始、停止、讓螢幕亮著、複製 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
@@ -229,6 +231,7 @@
 | `cockpit-glass-logic.mjs`、`cockpit-glass.mjs` | 從機外看的駕駛艙玻璃：六片的輪廓、後面簡化座艙的尺寸、艙內哪些燈亮著；畫在玻璃上的著色器 |
 | `environment-mirror.mjs` | 光亮的東西映出的四周：這個時刻的天空、雲、天際線與燈火，讀場景已有的圖片 |
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
+| `ground-time-logic.mjs` | 一次地勤的時間：開車與作業分開、動畫走到幾成、是否佔路、還要多久 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
@@ -360,10 +363,15 @@
 
 - 步驟表在 `guide.mjs`。`text` 說要做什麼，`why` 是一句給初學者的理由，`short` 用在步驟清單；`wait` 是正在等什麼，`share` 是等待的進度（0 到 1），狀態裡沒有這個數字就回傳 `null`，不要估計。
 - 手機上（直向，或高度 520 px 以下）工具用完 5 秒、或手指回到 3D 畫面 1.5 秒後收起（`tools-rest.mjs`，`.is-resting`）：狀態列、圓鈕、「看機外」和主功能列都不見，引導列縮成兩行小字，字幕變窄、半透明。右上角留一個鈕叫回來。開著面板、選時間倍率、看平板或用鍵盤操作時不收。工具收放時畫面不移動：沒開面板時，畫面的中央就是整個螢幕的中央（`createSheet` 的 `isWhole`）。「設定」的「操作」可以關掉。瀏覽器測試預設關掉，由 `browser-touch.mjs` 的 `rest` 檢查。
-- 引導列一直留在畫面上，不論開著哪個面板。`--coach` 與 `--sheet-now` 是引導列與面板目前的高度，其他提示與載入文字用它們讓開。
+- `needs` 是這一步真正需要的前提。前面的步驟在等時，`nextStep()` 挑第一個前提已滿足、自己不用等的步驟；沒有寫 `needs` 的步驟要等前面全部做完。現在 APU 啟動時先請使用者開燃油泵，等外部電源線時先開 APU。
+- 已經在問的那一步不會中途換掉：網頁把它的編號交給 `nextStep(s, keep)`，做得到就留著，即使前面的步驟剛好可以做了。
+- 啟動引擎之前，飛機先改用自己的電力、關掉 EXT PWR，再請地勤拔掉電源線；不必等線拔完。引擎啟動中，平板檢查單和引導一樣不指向 ENG MASTER（`engine-help-logic.mjs` 的 `startStep()`），因為再按一次會關掉啟動。
+- 步調由 `coach.mjs` 決定，一步有四段：要按什麼 → 按完先請使用者看一個地方（`look`，`LOOK_MS` 4 秒，示意；按「跳到下一個」會提早結束並帶過去）→ 只剩等待時引導列收起，只留小倒數 → 好了，小倒數轉綠寫「跳到下一個」，按了才出現下一步並帶過去。兩個「跳到下一個」都走 `app.mjs` 的 `goToStep()`，和「帶我去」相同；停頓自己過完時不動。前兩段之間使用者先按了別的，就直接往下走。同一步要按好幾個鈕（`many`，例如燃油泵）時中間不停。
+- 畫面不自己轉到下一個控制器。下一個在同一個畫面裡看得清楚就直接畫框；看不到就留在原處，由使用者按「帶我去」。只有手機轉向後會重新對準。
+- 有東西要按的時候，引導列留在畫面上，不論開著哪個面板。`--coach` 與 `--sheet-now` 是引導列與面板目前的高度，其他提示與載入文字用它們讓開。
 - 任何文字都不得疊在別的文字上。引導列打開時，`toast()` 的訊息顯示在引導列裡（`#coachSaid`），不另外浮在畫面上；訊息和引導列正在說的一樣時不重複顯示。控制器的名稱由 `answerOf()` 加在訊息前面，訊息自己有寫就不加。載入狀態與字幕在同一個欄位 `.above`，由上往下排，不必互相量位置。矮螢幕開著面板又有字幕時，引導列只剩一行，字幕省略英文。`tests/browser-touch.mjs` 的 `stack` 會檢查。
 - 只有真的完成那一步才會打勾（`achieved()`）。按了別的東西，引導列不變。
-- 「帶我去」：面板開著時切到對應的分頁並把控制器捲進畫面；關著時到控制器的正前方，在它周圍畫框。`squareView()` 把那個視角的眼睛左右平移到控制器的正對面（離中線不到 30 公分，在兩張座椅之間），所以控制器在畫面正中央，面板也是正的；從旁邊斜看頭頂的面板，整塊會歪。這是另一個固定的位置，到了以後一樣只能轉頭。只有被介面蓋住時才偏離中央。最近的鄰居不到 44 px 時再拉近到約 56 px，框也不會碰到鄰居；和手指點出來的拉近一樣有「退回」，連點兩下也會回去。下一步在同一個視角而使用者沒動過畫面時，框或畫面自己過去；手指還在畫面上或有控制器選取著時（`viewer.inHand`）先等，不搶畫面，也不收走操作列。
+- 「帶我去」：面板開著時切到對應的分頁並把控制器捲進畫面；關著時到控制器的正前方，在它周圍畫框。`squareView()` 把那個視角的眼睛左右平移到控制器的正對面（離中線不到 30 公分，在兩張座椅之間），所以控制器在畫面正中央，面板也是正的；從旁邊斜看頭頂的面板，整塊會歪。這是另一個固定的位置，到了以後一樣只能轉頭。只有被介面蓋住時才偏離中央。最近的鄰居不到 44 px 時再拉近到約 56 px，框也不會碰到鄰居；和手指點出來的拉近一樣有「退回」，連點兩下也會回去。手指還在畫面上或有控制器選取著時（`viewer.inHand`）先等，不搶畫面，也不收走操作列。
 - 在 3D 座艙裡操作的人，「帶我去」為他打開「地勤」後，下一步會收起面板、回到 3D 座艙（`app.mjs` 的 `lent`）。自己打開面板的人留在面板。
 - 高度 700 px 以下的直向螢幕開著面板時，上方只剩約一個框的高度，所以「退回」先收起，關掉面板後再出現。
 - 淺藍色的框是一般的 HTML 元素，由畫面現在的姿態（`viewer.goal`）與 `cockpit.opt.json` 算出，不會讓 3D 多畫一次。姿態由 `viewer-camera.mjs` 的 `onMoved()` 通知：使用者自己轉動時框消失；程式轉頭、拉近或「退回」時重新計算；換視角時收起。已選取的控制器由 3D 藍圈標示，框就不畫。
@@ -403,7 +411,7 @@
 
 ## 新增一項地勤服務
 
-1. 在 `src/ground-services.mjs` 加一筆：`label`、`help`、各階段秒數 `seconds`、訊息 `texts`、會擋住哪具引擎 `blocks`，以及需要的條件。面板按鈕會自動產生。
+1. 在 `src/ground-services.mjs` 加一筆：`label`、`help`、各階段秒數 `seconds`（引用 `timing-logic.mjs`）、其中開車的秒數 `drive`（示意，決定車速）、訊息 `texts`、會擋住哪具引擎 `blocks`，以及需要的條件。面板按鈕會自動產生。
 2. 在 `src/ground-layout.mjs` 寫車輛停放點、行進路線與使用的外形 `model`。服務會用到艙門時，在服務表寫 `door`：艙門就由服務負責，作業中不能從面板關上。`tests/ground.test.mjs` 會檢查車輛不碰到飛機、不停在危險區。
 3. 需要人員時，加到 `src/ground-crew-logic.mjs`；需要新的車型時，加到 `scripts/ground/vehicles.mjs`（會升到艙門的在 `vehicles-at-doors.mjs`，共用零件在 `vehicle-kit.mjs`，姿勢在 `poses.mjs`）並重建地勤素材。
 
@@ -561,14 +569,17 @@
 
 `time-control.mjs` 擁有它，並交給它一個步驟（`advance()`）、`timeLimits()` 與 `runningProcedures()`。`departure.mjs` 用 `carry()` 交給它移動的步驟、`needsFrames` 與 `isMoving`；飛機停著時只由計時器推進，下面第 1、3、4 點講畫面的部分只在移動時有作用。加了 `?depart` 時換成 `depart.mjs` 的步驟，仍是同一個 `runner`。由畫面推進時，網頁每 250 ms 才更新一次。
 
-時間列的規則在 `time-view-logic.mjs`：
+小倒數（`#timeBox`）的規則在 `waits-logic.mjs`，倍率的文字在 `time-view-logic.mjs`：
 
-- 有超過 10 秒的程序才出現；引擎啟動、艙門與襟翼不提供等待。出現後留到那件事完成，不會在最後幾秒消失。
-- 寫的是使用者正在等的那一件；沒有就寫引導在等的（`nextStep().waits`），再沒有就寫最久的。只有引導也在等時，「等到完成」才用強調色。
-- 選了倍率時，不到一秒半就結束的事不出現，免得這一列閃一下。介面隱藏或選取了控制器時，只有倍率不是照常速，才留下倍率鍵。
+- 超過 10 秒的程序才出現，艙門與襟翼不出現。出現後留到那件事完成。沒有已知的時間就寫「進行中」，不估計。
+- 平常只寫一件：使用者正在快轉等的，其次引導在等的（`nextStep().waits`），再來是最快好的；其餘是「＋1」。點開是全部的清單，每件有「等到完成」，下面是倍率。引擎啟動沒有「等到完成」。
+- 「好了」由 `finishedText()` 看實際狀態決定，不是看它從清單消失。引導等的那件好了，小倒數柔和地亮三下，半分鐘後再亮一次，之後安靜地等使用者按「下一步」（class `leads-on`）；清單開著時會先收起。其他事好了只說 6 秒。系統設定「減少動態效果」時不閃，只換顏色和文字。
+- 停在需要使用者的地方時是琥珀色的「要你處理」，清單裡寫缺什麼（`heldUp()`）。
+- 平常在左下角、引導列上方；蓋住下一個要按的控制器時換到右邊（`giveWay()`）。
+- 選了倍率時，不到一秒半就結束的事不出現，免得閃一下。介面隱藏時，只有時間不是照常速才留下；選取了控制器時，引導在等的也留下。
 - 等待結束時不說「完成」：事情可能停在需要使用者的地方。`heldUp()` 說明缺什麼，例如貨艙門沒有電力；沒有新的話就保留剛才那一句。新的警告先說原因。
 - 接著上次時，座艙準備好之前時間停住。選倍率、按「等到完成」或操作任何控制器都會讓它繼續。
-- 新增會跑一段時間的程序：在 `procedures-logic.mjs` 列出，引導的那一步加上 `waits`，限制加在 `timeLimits()`，並在 `LIMIT_TEXT` 寫一句理由。
+- 新增會跑一段時間的程序：在 `procedures-logic.mjs` 列出，「去看」的視角寫在 `look-hints-logic.mjs`，引導的那一步加上 `waits`，限制加在 `timeLimits()`，並在 `LIMIT_TEXT` 寫一句理由。
 - 選的倍率不存檔。重新開啟、重設或接著上次，都從 ×1 開始。
 - 語音永遠照常速，說話時時間回到 ×1，並且記得原來的選擇；時間加快時，隨機對話不會自己開始。APU 的聲音跟著倍率（`audio.setSpeed()`）。從機外看著車輛開動時最快 ×4，`ground-shown-logic.mjs` 由每次報告量出快慢，讓車輛平順地動。
 
@@ -625,7 +636,7 @@ SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每�
 node tests/browser-touch.mjs                                            # 真正的觸控：滑動、捲動、兩指、引導列、各頁是否放得下
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
-node tests/browser-time.mjs                                             # 時間列：放得下、按得到、倍率與限制
+node tests/browser-time.mjs                                             # 小倒數：放得下、按得到、倍率與限制
 SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、返回鍵、螢幕亮著、長時間幀率測試
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板

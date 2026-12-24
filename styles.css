@@ -43,13 +43,13 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 
 /* ---- the parts that everything is made of ---- */
 /* A slab of the case above the 3D picture. */
-.round,.place,.show,.toast,.card,.coach,.time,.subtitle,.net,.grip-bar,.grip-back,.grip-tag{background:linear-gradient(#1c252d,var(--night) 70%);border-radius:var(--r-box);box-shadow:var(--slab)}
+.round,.place,.show,.toast,.card,.coach,.wait-chip,.wait-list,.subtitle,.net,.grip-bar,.grip-back,.grip-tag{background:linear-gradient(#1c252d,var(--night) 70%);border-radius:var(--r-box);box-shadow:var(--slab)}
 /* A cap of the case that can be pressed: it sinks and the light on its upper edge goes. */
-.map button,.map-outside button,.quiet,.net button,.subtitle button,.list small,.grip-keys button,.time>button{background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised);border-radius:var(--r-cap)}
-.round,.place,.show,.map button,.map-outside button,.quiet,.solid,.net button,.subtitle button,.grip-keys button,.grip-back,#coachGo,.time>button,.dock button,.tabs button{transition:transform var(--quick),box-shadow var(--quick),background-color var(--quick)}
-.round:active,.place:active,.show:active,.map button:active,.map-outside button:active,.quiet:active,.solid:active,.net button:active,.subtitle button:active,.grip-keys button:active,.grip-back:active,#coachGo:active,.time>button:active{transform:translateY(1px);box-shadow:var(--sunk)}
+.map button,.map-outside button,.quiet,.net button,.subtitle button,.list small,.grip-keys button,.wait-list li button{background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised);border-radius:var(--r-cap)}
+.round,.place,.show,.map button,.map-outside button,.quiet,.solid,.net button,.subtitle button,.grip-keys button,.grip-back,#coachGo,.wait-chip,.wait-list button,.dock button,.tabs button{transition:transform var(--quick),box-shadow var(--quick),background-color var(--quick)}
+.round:active,.place:active,.show:active,.map button:active,.map-outside button:active,.quiet:active,.solid:active,.net button:active,.subtitle button:active,.grip-keys button:active,.grip-back:active,#coachGo:active,.wait-chip:active,.wait-list li button:active{transform:translateY(1px);box-shadow:var(--sunk)}
 /* The one thing to do next. */
-.solid,#coachGo,.is-wanted #timeWait{background:linear-gradient(var(--act),var(--act-deep));color:var(--ink);font-weight:700;border-radius:var(--r-cap);box-shadow:inset 0 1px 0 rgb(255 255 255/.6),inset 0 -2px 0 rgb(0 45 75/.35),0 1px 3px rgb(0 0 0/.6)}
+.solid,#coachGo{background:linear-gradient(var(--act),var(--act-deep));color:var(--ink);font-weight:700;border-radius:var(--r-cap);box-shadow:inset 0 1px 0 rgb(255 255 255/.6),inset 0 -2px 0 rgb(0 45 75/.35),0 1px 3px rgb(0 0 0/.6)}
 .solid{min-height:52px;font-size:17px;padding:0 24px}
 .quiet{flex:1;min-height:44px;font-size:var(--t-text);padding:0 8px}
 /* One of several: a groove, and in it a painted tile on the page that is open, a light cap on a value that is chosen. */
@@ -282,44 +282,63 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 /* The name of the control as it stands on the plate. */
 #coachLabel{display:inline-block;border-radius:3px;padding:0 5px;background:linear-gradient(var(--plate-hi),var(--plate));box-shadow:var(--raised);letter-spacing:.02em;white-space:nowrap}
 #coachPlace{font-style:normal;color:var(--soft)}#coachPlace:before{content:"・"}
-#coachGo{grid-area:go;min-width:62px;min-height:48px!important;padding:0 7px}
+#coachGo{grid-area:go;min-width:62px;max-width:76px;line-height:1.25;min-height:48px!important;padding:0 7px}
+#coachGo span{display:inline-block}
 #coachGo:disabled{display:none}
 /* The control is highlighted on the open page already: that is what to press. */
 .is-here #coachGo{background:linear-gradient(var(--cap),var(--plate-deep));color:var(--act);box-shadow:var(--raised)}
 /* The answer to the last action stands in the strip, for as long as the note would. Nothing lies over the picture then. */
 #coachSaid{display:none;color:var(--state)!important}
-.toast.is-on+.coach:not(.is-told) #coachSaid{display:block}.toast.is-on+.coach:not(.is-told) #coachWhy{display:none}
+.toast.is-on+.coach:not(.is-told,.is-done) #coachSaid{display:block}.toast.is-on+.coach:not(.is-told,.is-done) #coachWhy{display:none}
 .toast:has(+.coach:not([hidden],.is-folded)){position:absolute;clip-path:inset(50%)}
 .coach .bar{width:100%;margin-top:7px}
+/* The pause after a step: where to look is what counts now, and the way on is there for whoever has seen it. */
+.coach.is-done:not(.depart) #coachWhy{color:var(--engraved)!important;font-size:var(--t-text)}
+.coach.is-done #coachGo{background:linear-gradient(var(--cap),var(--plate-deep));color:var(--act);box-shadow:var(--raised)}
 .coach.is-done #coachText{color:var(--green)}.coach.is-done #coachText:before{content:"✓ ";font-size:18px}
-.coach.is-folded{width:auto;min-height:44px;padding:0 6px;grid-template:"count"/auto;justify-self:start}
-.is-folded>:not(#coachCount){display:none!important}.is-folded #coachCount{padding:0 8px}
+.coach.is-folded{width:auto;min-height:44px;padding:0 6px;grid-template:"count go"/auto auto;justify-self:start}
+.is-folded>:not(#coachCount,#coachGo){display:none!important}.is-folded #coachCount{padding:0 8px}
 .is-folded #coachCount:after{content:"引導";display:inline;margin-left:8px;font-size:14px;color:var(--engraved)}
 .coach.is-folded.is-done #coachCount:before{content:"✓ ";color:var(--green)}
 /* The bar of the departure (src/departure-bar.mjs), in the same place once the guide is done. */
 .coach.depart{grid-template:auto/1fr auto;gap:8px;min-height:78px;padding:6px 8px 6px 14px;line-height:1.35}
 .depart strong{display:block;font-size:15px}.depart p{font-size:var(--t-mark);color:var(--soft);margin-top:2px}.depart .depart-moving{color:var(--engraved)}
 .depart-words{min-width:0}.depart-keys{display:grid;gap:6px;min-width:96px}.depart button{padding:0 10px}
-/* What takes time (time-control.mjs): the upper edge of the strip of the guide, or alone in the same place. Its height never
-   changes, whatever it says, and the choice of speeds takes the place of the words. */
-.time{order:1;pointer-events:auto;display:flex;align-items:center;gap:6px;width:min(100%,460px);height:54px;padding:5px 5px 5px 12px;animation:rise var(--calm)}
+/* What is being waited for (wait-chip.mjs): one small countdown in the corner, and the list that it opens. It is a slab of its
+   own above the strip of the guide; while there is only something to wait for, it is all that is left. */
+.waits{order:1;pointer-events:auto;justify-self:start;max-width:100%;animation:rise var(--calm)}
+.waits.is-right:not(.is-open){justify-self:end}
 .coach{order:2}
-.time:has(~.coach:not([hidden],.is-folded)){border-radius:var(--r-box) var(--r-box) 0 0;margin-bottom:-8px}
-.time:not([hidden])~.coach:not(.is-folded){border-top-left-radius:0;border-top-right-radius:0}
-#timeWords{flex:1;min-width:0;line-height:1.35}
-#timeWords>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#timeWhat{font-size:var(--t-text)}#timeHint{font-size:var(--t-mark);color:var(--soft)}
-.time>button{flex:none;height:44px;min-width:48px;padding:0 10px;font-size:var(--t-text);font-weight:700}
-#timeButton{font-size:15px;padding:0 6px}
-/* Green: the fast time runs as wanted. Amber: something holds it back, and the line says what. */
-.is-fast #timeButton{color:var(--green);box-shadow:var(--raised),inset 0 0 0 2px var(--green)}
-.is-limited :is(#timeButton,#timeHint){color:var(--amber)}
-#timeSpeeds{flex:1}#timeSpeeds button{min-height:44px;font-weight:700}#timeSpeeds .is-dim:not(.is-current){color:#7e8d99;font-weight:400}
-.time.is-open{padding-left:5px}
-/* A selected control takes the room; only that time runs fast, or is held back, stays in sight, above the bar. */
-.notes:has(.grip-bar:not([hidden])) .time:not(.is-fast,.is-limited){display:none}
-.notes:has(.grip-bar:not([hidden])) .time{order:-1;margin:0}
-.notes:has(.grip-bar:not([hidden])) .time~.coach{border-radius:var(--r-box)}
+.wait-chip{display:flex;align-items:center;gap:7px;height:44px;min-width:112px;max-width:100%;padding:0 12px 0 10px;font-size:var(--t-text);line-height:1.2;white-space:nowrap}
+.wait-chip b{font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.wait-chip :is(i,em){font-style:normal}#waitMore{color:var(--soft)}#waitSpeed{color:var(--green);font-weight:700}
+.wait-chip :empty:not(.wait-dial){display:none}
+/* How much is done, where the state knows it; else only the ring. */
+.wait-dial{flex:none;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,var(--night) 5px,transparent 5.5px),conic-gradient(var(--act) calc(var(--share)*1turn),var(--line) 0)}
+.wait-chip:not(.is-counting) .wait-dial{background:radial-gradient(circle,var(--night) 5px,transparent 5.5px),var(--line)}
+/* Green: it is ready. Amber: it does not go on without the user. */
+.is-ready .wait-chip{color:var(--green)}.is-ready .wait-dial{background:var(--green)}.is-ready #waitTime{color:var(--act);font-weight:700}
+.is-stuck .wait-chip{color:var(--amber)}.is-stuck .wait-dial{background:var(--amber)!important}
+.is-limited #waitSpeed{color:var(--soft)}
+/* Three soft swells and no more; whoever asked for less motion only sees the colour and the words change. */
+.is-calling .wait-chip{animation:calling 1s ease-in-out 3}
+@keyframes calling{50%{box-shadow:var(--slab),0 0 0 3px var(--green)}}
+.wait-list{width:100%;max-height:max(148px,min(46dvh,100dvh - var(--dock) - var(--sheet-now) - 76px));overflow-y:auto;overscroll-behavior:contain;padding:2px 10px 10px 14px;font-size:var(--t-text)}
+.waits.is-open{width:min(100%,460px)}
+.wait-head{display:flex;align-items:center;justify-content:space-between}
+.wait-head button{display:grid;place-items:center;width:44px;height:44px;margin-right:-6px;color:var(--soft)}.wait-head svg{width:20px;height:20px}
+.wait-list ul{list-style:none;margin:0;padding:0}
+.wait-list li{display:flex;align-items:center;gap:10px;min-height:48px;border-top:1px solid var(--line)}
+.wait-list li span{flex:1;min-width:0;line-height:1.3;color:var(--soft)}.wait-list li.is-stuck span{color:var(--amber)}
+.wait-list li button{flex:none;min-height:44px;min-width:44px;padding:0 12px;font-weight:700}.wait-list li button+button{margin-left:-2px}.wait-list li button.is-current{color:var(--green)}
+#timeHint{padding:7px 0 6px;font-size:var(--t-mark);line-height:1.35;color:var(--soft);border-top:1px solid var(--line)}
+#timeSpeeds button{min-height:44px;min-width:0;font-weight:700}#timeSpeeds .is-dim:not(.is-current){color:#7e8d99;font-weight:400}
+.heard{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* The open list has the place of the strip. */
+.waits.is-open~.coach{display:none}
+/* A selected control takes the room; only that time runs fast, or the only thing there is to say, stays in sight. */
+.notes:has(.grip-bar:not([hidden])) .waits:not(.is-fast,.is-limited,.is-alone,.is-open){display:none}
+.notes:has(.grip-bar:not([hidden])) .waits:not(.is-open){order:-1}
 /* Around the control in the 3D cockpit that the guide points to (guide-mark.mjs). */
 .guide-mark{position:absolute;left:0;top:0;border:3px solid var(--act);border-radius:12px;pointer-events:none;box-shadow:0 0 0 2px rgb(11 19 28/.7),inset 0 0 0 2px rgb(11 19 28/.5);animation:mark .9s ease-in-out 3}
 @keyframes mark{50%{opacity:.35}}
@@ -412,16 +431,12 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .noscript{position:fixed;inset:0 0 auto;padding:14px;background:#7a2d24;z-index:20}.noscript.waiting{background:var(--sheet-bg)}.noscript .quiet{margin-left:12px;padding:0 20px}
 /* The dock keeps its place: ui.mjs measures it to know where the free part of the picture is, also on a phone that is turned meanwhile. */
 .deck.is-clean .dock{visibility:hidden}
-.deck.is-clean .topline,.deck.is-clean .place,.deck.is-clean .sheet,.deck.is-clean .coach,.deck.is-clean .time:not(.is-fast,.is-limited),.deck.is-clean .card,.deck.is-clean .net{display:none}
+.deck.is-clean .topline,.deck.is-clean .place,.deck.is-clean .sheet,.deck.is-clean .coach,.deck.is-clean .waits:not(.is-fast,.is-limited),.deck.is-clean .card,.deck.is-clean .net{display:none}
 
-/* Hidden interface: only that time runs fast, and the way back from it. */
-.deck.is-clean .time,.notes:has(.grip-bar:not([hidden])) .time{width:auto;height:54px;padding:5px;justify-self:end;border-radius:var(--r-box)}
-:is(.deck.is-clean,.notes:has(.grip-bar:not([hidden]))) :is(#timeWords,#timeWait){display:none}
-:is(.deck.is-clean,.notes:has(.grip-bar:not([hidden]))) #timeSpeeds button{min-width:46px}
 @media(hover:hover) and (pointer:fine){
   .moves .touch{display:none}.moves .mouse{display:block}
   .dock button:hover,.tabs button:hover,.segment button:not(.is-current):hover,.choices button:not(.is-current):hover,.sheet-head .round:hover{color:var(--engraved)}
-  .map button:not(.is-current):hover,.map-outside button:not(.is-current):hover,.quiet:hover,.topline .round:hover,.place:hover,.show:hover,.time:not(.is-wanted)>button:hover,.grip-keys button:not([aria-pressed=true]):hover,.grip-back:hover{background:var(--cap)}
+  .map button:not(.is-current):hover,.map-outside button:not(.is-current):hover,.quiet:hover,.topline .round:hover,.place:hover,.show:hover,.wait-list li button:hover,.grip-keys button:not([aria-pressed=true]):hover,.grip-back:hover{background:var(--cap)}
   .list>button:hover,.list>a:hover{background:rgb(255 255 255/.04)}
 }
 /* A small phone upright: the text of the first page still fits below the picture. */
@@ -470,15 +485,13 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .deck:not(.sheet-open,.is-reading) .notes{grid-template-columns:minmax(0,460px) min(340px,43%);justify-content:space-between;align-items:end}
   .deck:not(.sheet-open,.is-reading) .notes>:not(.grip-slot){grid-column:1;justify-self:start}
   .deck:not(.sheet-open,.is-reading) .notes>.card{grid-row:1}.deck:not(.sheet-open,.is-reading) .notes>.toast{grid-row:2}
-  .deck:not(.sheet-open,.is-reading) .notes>.time{grid-row:3}.deck:not(.sheet-open,.is-reading) .notes>.coach{grid-row:4}
+  .deck:not(.sheet-open,.is-reading) .notes>.waits{grid-row:3}.deck:not(.sheet-open,.is-reading) .notes>.coach{grid-row:4}
   .deck:not(.sheet-open,.is-reading) .grip-slot{display:grid;grid-area:1/2/span 4;justify-self:stretch}
 }
-/* Beside an open panel little width is left on a small phone: the words of the line about time stand above its buttons. */
+/* Beside an open panel little width is left on a small phone: the words of the list stand above their buttons. */
 @media(min-aspect-ratio:1/1) and (max-width:720px){
   .deck.sheet-open .notes{grid-template-columns:minmax(0,1fr)}
-  .deck.sheet-open .time{height:100px;flex-wrap:wrap;align-content:center;padding:6px 8px}
-  .deck.sheet-open #timeWords{flex:1 0 100%}.deck.sheet-open #timeWait{flex:1}
-  .deck.sheet-open #timeSpeeds{flex:1 0 100%}.deck.sheet-open #timeSpeeds button{min-width:0;padding:0}
+  .deck.sheet-open .wait-list li{flex-wrap:wrap;padding:6px 0}.deck.sheet-open .wait-list li button{flex:1 0 100%}
 }
 @media(min-aspect-ratio:1/1) and (max-height:340px){.net:not([hidden])+.subtitle :is(small,[lang=en]){display:none}}
 /* Little is left between the status and the panel of a small phone. A subtitle needs it: everything else is said shorter. */
@@ -492,9 +505,9 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 }
 /* On the smallest the strip between the readouts and an open panel is hardly higher than the ring of the guide: the way back
    from a closer picture returns with the picture. */
-@media(max-aspect-ratio:1/1) and (max-height:700px){.deck.sheet-open .grip-back{display:none}}
+@media(max-aspect-ratio:1/1) and (max-height:700px){.deck.sheet-open .grip-back{display:none}.deck.sheet-open .waits{margin-bottom:-6px}} /* every line is needed for the control above */
 @media(max-aspect-ratio:1/1) and (max-height:780px),(max-height:520px){
-  .deck.sheet-open:has(#subtitle:not([hidden])) .time{display:none}
+  .deck.sheet-open:has(#subtitle:not([hidden])) .waits:not(.is-alone,.is-open){display:none}
   .deck.sheet-open:has(#timeBox:not([hidden])) .net:has(button[hidden]){display:none}
 }
 /* And the note about a missing part waits until nobody speaks. */
@@ -504,12 +517,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 /* And while that line is there, the strip under it says one line less: the ring of the guide needs the height above them. */
 @media(max-aspect-ratio:1/1) and (max-height:700px){
   .deck.sheet-open:has(#timeBox:not([hidden])){
-    .time{height:48px;padding-block:2px}
     .coach:not(.is-folded){min-height:84px}
-    #coachWhy,.toast.is-on+.coach:not(.is-told) #coachWhere{display:none}
+    .coach:not(.is-done) #coachWhy,.toast.is-on+.coach:not(.is-told) #coachWhere{display:none}
   }
 }
-@media(min-aspect-ratio:1/1) and (max-height:322px){.deck:has(#subtitle:not([hidden])) .time{display:none}}
+@media(min-aspect-ratio:1/1) and (max-height:322px){.deck:has(#subtitle:not([hidden])) .waits:not(.is-alone,.is-open){display:none}}
 @keyframes slide{from{transform:translateX(24px);opacity:0}}
 @media(min-aspect-ratio:1/1) and (max-height:520px){
   .loading{gap:8px;padding:12px 24px}
@@ -535,10 +547,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .subtitle small{display:inline;margin-right:8px}
   .subtitle p{font-size:var(--t-text)}.subtitle p[lang=en],#subtitleWait{font-size:var(--t-mark)}
   .subtitle button{min-width:48px;background:none;box-shadow:none;color:var(--soft);font-size:var(--t-note)}
-  .time{width:auto;max-width:100%;height:48px;padding:2px 2px 2px 12px;margin:0;border-radius:var(--r-box)}
-  .time:not(.is-limited) #timeHint{display:none}
   .coach:not(.is-folded){width:auto;max-width:min(100%,460px);min-height:48px;padding:1px 2px 1px 0;grid-template:"count words go"/46px auto auto;border-radius:var(--r-box)}
-  .coach:not(.is-folded) #coachCount:after,#coachFold,#coachWhy,#coachPlace,.toast.is-on+.coach:not(.is-told) #coachWhere{display:none}
+  .coach:not(.is-folded) #coachCount:after,#coachFold,.coach:not(.is-done) #coachWhy,#coachPlace,.toast.is-on+.coach:not(.is-told) #coachWhere{display:none}
   .coach #coachWords{padding:3px 8px;line-height:1.3}#coachText{font-size:var(--t-text)}#coachWords p{margin-top:1px}
   .coach.depart:not(.is-folded){grid-template:auto/auto auto;min-height:0;padding:3px 4px 3px 12px}
   .depart:not(.is-missing) .depart-detail{display:none}.depart strong{font-size:var(--t-text)}.depart-words p{margin-top:0}
@@ -551,7 +561,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .is-reading:not(.sheet-open) .above{justify-content:flex-end}
 .is-reading:not(.sheet-open):has(#subtitle:not([hidden])) .above{bottom:calc(var(--dock) + 10px + var(--safe-b))}
 .is-reading:not(.sheet-open) .net:has(+#subtitle:not([hidden])){display:none}
-.is-reading:not(.sheet-open):has(#subtitle:not([hidden])) :is(.coach,.time){display:none}
+.is-reading:not(.sheet-open):has(#subtitle:not([hidden])) :is(.coach,.waits){display:none}
 .is-reading:not(.sheet-open):has(#subtitle:not([hidden])) .notes{top:calc(112px + var(--safe-t));bottom:auto}
 @media(min-aspect-ratio:1/1){
   /* Beside the glass: half the free width without half the tablet, which is as large as the height or the width allows. */
@@ -560,11 +570,12 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .is-reading:not(.sheet-open) .subtitle{margin-top:auto}
   .is-reading:not(.sheet-open) .net{max-width:var(--beside);margin-top:52px;flex-wrap:wrap}
   .is-reading:not(.sheet-open) .notes{left:auto;width:var(--beside)}
-  .is-reading:not(.sheet-open) .time{width:100%;height:auto;flex-wrap:wrap;padding:8px}
-  .is-reading:not(.sheet-open) #timeWords{flex:1 0 100%}.is-reading:not(.sheet-open) #timeWait{flex:1;padding:0 2px}
+  .is-reading:not(.sheet-open) .wait-chip{flex-wrap:wrap;gap:0 6px;height:auto;min-height:44px;min-width:0;padding:5px 8px;white-space:normal}
+  .is-reading:not(.sheet-open) .wait-dial{display:none}
+  .is-reading:not(.sheet-open) .waits.is-open{justify-self:end;width:min(340px,100vw - var(--rail) - var(--safe-r) - 20px);max-width:none} /* asked for, it may lie over the glass */
   .is-reading:not(.sheet-open) .coach:not(.is-folded){width:100%;padding:0 8px 8px;grid-template:"count fold" 44px "words words" auto "go go" auto/1fr 52px}
   .is-reading:not(.sheet-open) .coach:not(.is-folded) #coachWords{border-left:0;padding:0 2px 8px}
-  .is-reading:not(.sheet-open) .coach :is(#coachWhy,#coachPlace){display:none}
+  .is-reading:not(.sheet-open) .coach :is(.coach:not(.is-done) #coachWhy,#coachPlace){display:none}
   .is-reading:not(.sheet-open) .coach.depart{grid-template:auto auto/1fr;padding:8px 10px}
   .is-reading:not(.sheet-open):has(#subtitle:not([hidden])) .notes{top:calc(60px + var(--safe-t));bottom:auto}
 }

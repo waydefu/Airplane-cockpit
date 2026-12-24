@@ -6,23 +6,22 @@ import {CONTROLS,controlById} from "./controls.mjs";
 import {readList} from "./download.mjs";
 import {clearShift,cornersOf,gapBetween,isClear,isRoomy,ringAround,squareView} from "./guide-mark-logic.mjs";
 import {POSE_SIZE,TRANSITION_MS,views,writePose} from "./views.mjs";
-const GO_ON_MS=1100; // the tick of a step is seen before the picture goes on to the next control
-const WAIT_MS=300;   // and while the user has the picture in hand, this is how often it is asked again
+const WAIT_MS=300;   // while the user has the picture in hand, this is how often it is asked again
 // The interface above the free part of the picture, and below it.
 const ABOVE=".topline > *, #placeButton, #toolsButton, #netStatus, #subtitle",BELOW="#timeBox, #coach, #departBar, .grip-back, .toast.is-on";
 
 /**
  * getPose(): the pose the 3D picture has or is going to, or nothing without one. getSelected(): the control that is being
  * turned; it has a ring of its own in the 3D picture. isBusy(): the picture may not move by itself now, because a control
- * is selected or a finger is down. onAway(step): the user follows the ring, and the control of this step needs another
- * picture of the same view.
+ * is selected or a finger is down. onResized(step): the phone has been turned, and the control of this step needs another
+ * picture. Otherwise the picture never moves to a control unless the user asks for it.
  */
-export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy,onAway}){
+export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy,onResized}){
   const ring=document.createElement("div"),scratch=new Float64Array(POSE_SIZE);
   ring.className="guide-mark";ring.hidden=true;ring.setAttribute("aria-hidden","true");canvas.after(ring);
   // step: what the ring is around or, while it is waited for, will be. given: what frame() was told last, and led: what
   // it answered.
-  let loading=null,meta=null,step=null,height=0,given={right:0,bottom:0},led=null,drawing=0,going=0;
+  let loading=null,meta=null,step=null,height=0,given={right:0,bottom:0},led=null,drawn=null,drawing=0,going=0;
   const load=()=>loading||=readList(new URL("../public/assets/a320/cockpit.opt.json",import.meta.url))
     .then(list=>{meta={parts:new Map(list.parts.map(p=>[p.name,p])),axes:list.axes};}).catch(error=>{loading=null;throw error;});
   const placeOf=(e,box)=>{const {left,top,right,bottom}=e.getBoundingClientRect();return {left:left-box.left,top:top-box.top,right:right-box.left,bottom:bottom-box.top};};
@@ -60,14 +59,16 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
   }
   function draw(){
     const at=step&&!step.waiting&&step.id!==getSelected()&&now(step.id);
-    ring.hidden=!at||!inSight(at);if(ring.hidden)return;
+    ring.hidden=!at||!inSight(at);drawn=ring.hidden?null:at;if(!drawn)return;
     Object.assign(ring.style,{width:at.width+"px",height:at.height+"px",transform:"translate("+(at.x-at.width/2)+"px,"+(at.y-at.height/2)+"px)"});
   }
   /** The picture goes somewhere else by itself, or what covers it has changed. On the way the ring would be wrong. */
   function settle(){ring.hidden=true;clearTimeout(drawing);if(step)drawing=setTimeout(draw,TRANSITION_MS+60);}
+  /** With this shift the picture is as it was when the ring was drawn: then the ring stays, and does not blink. */
+  function isDrawn(at,{right,bottom}){return !ring.hidden&&!!drawn&&Math.hypot(at.x-right/2-drawn.x,at.y-bottom/2-drawn.y)<1&&Math.abs(at.width-drawn.width)<1;}
   function goOn(after){
     clearTimeout(going);
-    going=setTimeout(()=>{if(!step||step.waiting)return;if(isBusy())goOn(WAIT_MS);else onAway(step);},after);
+    going=setTimeout(()=>{if(!step||step.waiting)return;if(isBusy())goOn(WAIT_MS);else onResized(step);},after);
   }
   function hide(){clearTimeout(drawing);clearTimeout(going);step=led=null;ring.hidden=true;}
   return {
@@ -89,7 +90,11 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
      */
     frame(insets){
       const isSame=insets.right===given.right&&insets.bottom===given.bottom;given=insets;
-      if(!step)return insets;
+      if(!step||step.waiting&&isSame)return isSame&&led||insets; // nothing is pointed at: the picture stays as it is
+      if(height===canvas.clientHeight&&!isBusy()&&led){
+        const pose=getPose(),at=pose&&seen(step.id,pose),to=at&&lead(at);
+        if(at&&isDrawn(at,to)){draw();return led=to;}
+      }
       settle();
       if(height!==canvas.clientHeight){height=canvas.clientHeight;if(!step.waiting)goOn(TRANSITION_MS+60);} // on a turned phone everything has another size
       if(isBusy())return isSame&&led||(led=null,insets);
@@ -98,13 +103,12 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
     },
     /** Something above the free part has come or gone. Is the control covered now, and would frame() move it? */
     isDisplaced(){
-      const pose=step&&getPose(),at=pose&&seen(step.id,pose);if(!at||isClear(at,{x:pose[7],y:pose[8]},freePart()))return false;
+      const pose=step&&!step.waiting&&getPose(),at=pose&&seen(step.id,pose);if(!at||isClear(at,{x:pose[7],y:pose[8]},freePart()))return false;
       const to=lead(at);return Math.abs(to.right/2-pose[7])>1||Math.abs(to.bottom/2-pose[8])>1;
     },
     /**
      * The guide has gone on. A control that this picture shows as well gets the ring at once, also after something has
-     * been waited for; to another one of the same view the picture goes by itself, as soon as the user has let go of it.
-     * For another view the user asks.
+     * been waited for. For any other the user asks: the picture stays where it is, and the head turns only for a press.
      */
     follow(next){
       if(!step||next&&next.id===step.id&&next.position===step.position&&next.waiting===step.waiting)return;
@@ -112,7 +116,14 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
       step=next;clearTimeout(going);settle();
       if(next.waiting)return;
       const at=now(next.id);
-      if(at&&isRoomy(at.gap)&&isClear(at,NO_SHIFT,freePart()))draw();else goOn(GO_ON_MS);
+      if(at&&isRoomy(at.gap)&&isClear(at,NO_SHIFT,freePart()))draw();else step=null; // led is kept, so the picture does not even slide back
+    },
+    /** Does something at this place of the page lie over the control of a step, as the picture is now? */
+    isUnder(next,rect){
+      if(!next.id)return false;if(!meta){void load().catch(()=>{});return false;}
+      const at=meta.parts.has(next.id)&&now(next.id);if(!at)return false;
+      const {left,top}=canvas.getBoundingClientRect(),x=at.x+left,y=at.y+top;
+      return x+at.width/2>rect.left&&x-at.width/2<rect.right&&y+at.height/2>rect.top&&y-at.height/2<rect.bottom;
     }
   };
 }

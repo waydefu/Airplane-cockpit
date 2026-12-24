@@ -34,8 +34,9 @@ import {createLayers,elementLayer} from "./layers.mjs";
 import {DEPART} from "./depart-switch-logic.mjs";
 import {createDeparture} from "./departure.mjs";
 import {createToolsRest} from "./tools-rest.mjs";
+import {createLookAway} from "./look-away.mjs";
 const settings=loadSettings();
-let state=initialState(),viewer=null,started=false,busy=false,guiding=false; // guiding: a step of the guide is waiting for the user
+let state=initialState(),viewer=null,started=false,busy=false,due=null; // due: the step of the guide, as nextStep() has it
 let cockpitGone=false; // the GPU lost it while it was being built
 // Without a 3D view nobody else hears that it can be built again.
 const graphics=watchGraphics(qs("world"),{onBack:()=>{if(started&&!viewer&&!busy&&!codeBroken)void begin();}});
@@ -57,17 +58,18 @@ const subtitle=createSubtitle({onStop:()=>sounds.stopSpeech()});
 const progress=createProgress(),loading=createLoading({progress,downloads,onApply:retry,
   onStatus(){if(mark.isDisplaced())frame();}}); // the line about downloads takes room above the control that the guide points to
 const sounds=createSounds({settings,progress,subtitle,getState:()=>state,getPlace:()=>place,isFresh:()=>freshCode,
-  getFacts:()=>({state,inside:place==="inside",bare:!qs("showButton").hidden,loading:!viewer||busy||progress.loading.length>0,guideStep:guiding})});
+  getFacts:()=>({state,inside:place==="inside",bare:!qs("showButton").hidden,loading:!viewer||busy||progress.loading.length>0,guideStep:!!due})});
 /** Two controls or a panel and the bar do not fit into the picture of a phone. */
 const isSmall=matchMedia("(max-aspect-ratio:1/1),(max-height:520px)");
 // The control selected in the 3D cockpit: the bar and the finger on the control do the same.
-const grip=createGripPanel({slot:qs("gripSlot"),onTurn:turnSelected,onPosition:(id,index)=>choose(id,index,grip.say),onClose:()=>viewer?.select(null),onBack:()=>viewer?.goBack()});
-const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onAway:step=>void showMarked(step)});
+const grip=createGripPanel({slot:qs("gripSlot"),onTurn:turnSelected,onPosition:(id,index)=>choose(id,index,grip.say),onClose:()=>viewer?.select(null),onBack:()=>away.back()||viewer?.goBack()});
+const away=createLookAway({now:()=>place==="outside"?outsideView:seat,go(id){sheet.close();return setView(id,{isLook:true});},say:toast,offer:on=>grip.offerBack(on?{x:0,y:0}:null)});
+const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onResized:step=>void showMarked(step)});
 const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&isSmall.matches});
-const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame});
+const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame,onNext:()=>coach.open(),onLook:away.look});
 const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,showControl:id=>guideTo({id}),getViewer:()=>viewer,bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},
   developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
-const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext:bringNext,onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
+const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext(jump){refresh();if(jump)goToStep();else bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
 /** A panel has been opened or closed, shows another page, or has another height; the phone may have been turned. */
 function sheetChanged(name){
   if(name&&name!==opened)viewer?.select(null);
@@ -78,7 +80,7 @@ const tools=createToolsRest({onChange:frame,mayRest:()=>settings.toolsRest&&isSm
 /** Centres the 3D view in what the interface leaves free, and keeps the control that the guide points to in it. */
 function frame(){viewer?.setInsets(mark.frame(sheet.insets()));}
 /** Turns the head until the selected control lies beside the bar, the strip of the guide and the panel. */
-function uncover(){if(selected)viewer?.keepClear([grip.box(),coach.box()||departure.box()],sheet.cover());}
+function uncover(){if(selected)viewer?.keepClear([grip.box(),coach.box()||departure.box(),timeControl.box()],sheet.cover());}
 const onGrip={turn:turnSelected,tag:grip.tag,closer:grip.offerBack,resized(){grip.resized();uncover();},
   select(id){selected=id;timeControl.close();if(id&&sheet.current&&isSmall.matches)sheet.close();grip.show(id,state);uncover();mark.settle();},
   // The picture has moved. By hand, the ring of the guide goes; otherwise it is put where its control is now.
@@ -86,18 +88,17 @@ const onGrip={turn:turnSelected,tag:grip.tag,closer:grip.offerBack,resized(){gri
 function setText(el,text){if(el.textContent!==text)el.textContent=text;}
 function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);c.toggle("is-busy",!!busy);}
 function refresh(){
-  const r=readouts(state),step=settings.coach&&!guideDone&&!departure.away?nextStep(state):null;
-  if(settings.coach&&!step&&!departure.away)guideDone=true;
-  guiding=!!step;
+  const r=readouts(state),guides=settings.coach&&!departure.away;due=guides&&!guideDone?nextStep(state,due?.index):null;let step=due;
+  if(guides&&!due)guideDone=true;
+  if(started&&guides)step=coach.update(due,{now:sheet.at,pressed,end:!endSeen,state,goesOn:closingText(state)});else coach.clear();
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
   lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT|校準/.test(r.ir));const running=/慢車|N1/.test(r.engines);lamp("lampEngines",running,!running&&r.engines!=="OFF");
   const next=step?!step.waiting&&step:departure.wanted;refreshControlPanel(panelButtons,state,next?.id||null,next?.position);showSteps();
   refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
   refreshPart();grip.refresh(state);
-  if(started&&settings.coach&&!departure.away)coach.update(step,sheet.at,pressed,!endSeen,closingText(state));else coach.clear();
-  timeControl.update(step?.waits);if(started)departure.update(guideOn());
-  pressed=null;mark.follow(step);
+  timeControl.update(coach.wait);if(started)departure.update(guideOn());
+  pressed=null;mark.follow(step);timeControl.giveWay(at=>place==="inside"&&!!due&&mark.isUnder(due,at));
   setText(qs("coachToggle"),guideOn()?"關閉逐步引導":"顯示逐步引導");
   setText(qs("panelHint"),hasAc(state)?"按鍵沒有亮燈代表正常或自動，這是 A320 的暗座艙設計。":"目前沒有交流電，螢幕與 FCU 無法使用。");
   viewer?.updateDisplays();
@@ -175,7 +176,7 @@ function makeRoom(){qs("simulator").classList.toggle("is-reading",place==="insid
 // ---- the guide ----
 /** Shows where the present step is done, from wherever the user is: in the open panel and in the 3D view. */
 function goToStep(){
-  const step=settings.coach&&nextStep(state);if(!step||step.waiting)return;
+  const step=due;if(!step||step.waiting)return;
   if(step.service){const inPicture=sheet.current===null&&!!viewer;sheet.open("ground");sheet.selectPart("services");lent||=inPicture;}
   else{
     if(lent&&viewer)sheet.close(); // back to the 3D cockpit, where the user was
@@ -197,9 +198,7 @@ async function showMarked(step){
   if(closer)grip.offerBack(mark.spot()); // not over the control
 }
 /** Scrolls the open page to the highlighted control, if this step is done there. */
-function bringNext(step=nextStep(state)){
-  const target=step&&isHere(step,sheet.at)&&document.querySelector(".is-next");if(target)sheet.bring(target);
-}
+function bringNext(step=due){const target=step&&isHere(step,sheet.at)&&document.querySelector(".is-next");if(target)sheet.bring(target);}
 const guideOn=()=>settings.coach&&!(guideDone&&endSeen);
 /** Begins again, from what the aircraft needs now. */
 function restartGuide(){guideDone=endSeen=false;coach.clear();mark.hide();}
@@ -216,7 +215,7 @@ function toggleSteps(){
 }
 function showSteps(){
   const list=qs("stepList");if(!list.offsetParent)return;
-  stepList(state).forEach(({text,done,now},i)=>{
+  stepList(state,due?.index).forEach(({text,done,now},i)=>{
     const line=list.children[i]||list.appendChild(document.createElement("li"));
     setText(line,text);line.classList.toggle("is-done",done);line.classList.toggle("is-now",now);
     line.setAttribute("aria-label",text+(done?"，已完成":now?"，現在這一步":""));
@@ -226,8 +225,8 @@ function showSteps(){
  * Goes to a view of either place. The first outside view has to load its model; until then the present view stays.
  * closer: the pose {p, t, f} of the same inside view closer to something, see guide-mark.mjs.
  */
-async function setView(id,{closer=null}={}){
-  const outside=id in outsideViews;
+async function setView(id,{closer=null,isLook=false}={}){
+  const outside=id in outsideViews;if(!isLook)away.forget();
   showPart(null);mark.hide();frame();
   if(outside&&(!viewer||busy)){toast("3D 駕駛艙載入後才能看機外");return;}
   const turn=++asked;wish=outside?id:null;if(!outside)seat=id;
@@ -376,7 +375,7 @@ const layers=createLayers({inCockpit:()=>started,onHint(){keeper.write();toast("
   {isOpen:()=>isListOpen()&&!!listFrom?.page,close:toggleSteps}, // the list of steps, opened over a page of the panel
   elementLayer(qs("sidePanel"),qs("sheetClose")),
   elementLayer(document.querySelector(".grip-back"),document.querySelector(".grip-back")), // the picture came closer to a control
-  elementLayer(qs("showButton"),qs("showButton")), // the hidden interface
+  elementLayer(qs("showButton"),qs("showButton")), // the hidden interface; the card of a part
   {isOpen:()=>!qs("partCard").hidden,close:()=>showPart(null)}]});
 let lastTick=performance.now();
 setInterval(()=>{

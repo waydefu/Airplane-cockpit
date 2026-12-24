@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import {createOutsideMaterial, createShadowMaterial} from "./outside-material.mjs";
 import {APRON_Y, CHOCKS, CONES, CONES_TAKEN_AWAY, VEHICLES, VEHICLE_IDS, placeVehicle} from "./ground-layout.mjs";
-import {BAG_SECONDS, CREW, LOADING_SECONDS, loadingSeconds} from "./ground-crew-logic.mjs";
+import {BAG_SECONDS, CREW, loadingLasts, loadingSeconds} from "./ground-crew-logic.mjs";
 
 const RAD = Math.PI / 180;
 const BRIDGE_SLIDE = 2.05; // metres the bridge of the catering truck moves out
@@ -226,13 +226,13 @@ export function createVehicles({source, map, uniforms}) {
       const {vehicle, service, person} = BAG_LINES[Math.floor(n / BAGS.length)],
         k = n % BAGS.length,
         o = (firstBag + n) * 8;
-      const t = loadingSeconds(shown.ground.services[service]),
+      const t = loadingSeconds(service, shown.ground.services[service]),
         v = spots[vehicle];
       // Bag k is lifted at k, k + 4, … times BAG_SECONDS.
       const turn = Math.floor((t / BAG_SECONDS - k) / BAGS.length) * BAGS.length + k,
         age = t - turn * BAG_SECONDS,
         onBelt = (age - BAG_ON_BELT) * BELT_SPEED;
-      const visible = t > 0 && turn >= 0 && age >= BAG_LIFTED && onBelt < BELT_RUN && (turn + 1) * BAG_SECONDS <= LOADING_SECONDS;
+      const visible = t > 0 && turn >= 0 && age >= BAG_LIFTED && onBelt < BELT_RUN && (turn + 1) * BAG_SECONDS <= loadingLasts(service);
       if (visible || P[o + 5] > 0) any = true;
       P[o + 5] = visible ? 1 : 0;
       if (!visible) continue;

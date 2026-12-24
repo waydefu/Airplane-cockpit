@@ -5,12 +5,13 @@ import {initialState,operate,operateDoor,requestService,selectPosition} from "..
 import {controlById} from "../src/controls.mjs";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {serviceById} from "../src/ground-services.mjs";
-import {STEPS,closingText,nextStep} from "../src/guide.mjs";
-import {clearToStart,follow,onGroundPower,press,run,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
+import {hasAc} from "../src/electrical-logic.mjs";
+import {STEPS,closingText,nextStep,stepList} from "../src/guide.mjs";
+import {clearToStart,follow,onGroundPower,press,run,withApuBleed,withBothEngines,withoutCable} from "./aircraft-kit.mjs";
 
 /** The state in front of ENG MASTER 2, with everything before it done. */
 function readyToStart(){
-  const s=clearToStart(withApuBleed());press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS,"BeaconLtSwtch","eng_mode");
+  const s=clearToStart(withoutCable(withApuBleed()));press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS,"BeaconLtSwtch","eng_mode");
   assert.equal(nextStep(s).id,"Rcutoff");return s;
 }
 test("every step names a ground service or a control, and a position where the control has several",()=>{
@@ -44,12 +45,12 @@ test("whoever comes to the stand ends the clearance, and the guide asks for it a
 test("one step switches on all six fuel pumps, whichever are off",()=>{
   const s=withApuBleed();press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","CFuelTank1Btn");const total=nextStep(s).total,index=nextStep(s).index;
   for(let left=5;left>0;left--){const step=nextStep(s);assert.equal(step.index,index);assert.notEqual(step.id,"CFuelTank1Btn");assert.match(step.text,new RegExp("還有 "+left+" 個"));follow(s,step);}
-  assert.ok(s.fuel.pumps.every(Boolean));assert.equal(nextStep(s).service,"clearance");assert.equal(total,STEPS.length);
+  assert.ok(s.fuel.pumps.every(Boolean));assert.equal(nextStep(s).id,"ExtPwrBtn");assert.equal(total,STEPS.length);
 });
 test("the beacon is switched on before an engine is started, not after",()=>{
   const at=id=>STEPS.findIndex(step=>step.id===id||step.service===id);
   assert.ok(at("clearance")<at("BeaconLtSwtch")&&at("BeaconLtSwtch")<at("Rcutoff"));
-  const s=clearToStart(withApuBleed());press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS);assert.equal(nextStep(s).id,"BeaconLtSwtch");
+  const s=clearToStart(withoutCable(withApuBleed()));press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS);assert.equal(nextStep(s).id,"BeaconLtSwtch");
 });
 test("ENG MASTER names the first point that is still open",()=>{
   const started=prepare=>{const s=withApuBleed();selectPosition(s,"eng_mode",2);prepare(s);return press(s,"Rcutoff")[0];};
@@ -61,9 +62,10 @@ test("ENG MASTER names the first point that is still open",()=>{
   assert.doesNotMatch(started(s=>{clearToStart(s);press(s,"BeaconLtSwtch");}),/注意/);
 });
 test("without the ground power cable the guide asks the crew for it",()=>{
-  const s=initialState();press(s,"BatteryBtn1","BatteryBtn2");requestService(s,"power");run(s,12);
+  const s=initialState();press(s,"BatteryBtn1","BatteryBtn2");requestService(s,"power");run(s,51);
   assert.equal(s.externalConnected,false);assert.equal(nextStep(s).service,"power");
-  follow(s,nextStep(s));assert.equal(nextStep(s).waiting,true);run(s,12);assert.equal(nextStep(s).id,"ExtPwrBtn");
+  follow(s,nextStep(s));assert.deepEqual([nextStep(s).id,nextStep(s).waiting],["APUMasterBtn",false],"the battery is enough for that");
+  run(s,60);assert.deepEqual([nextStep(s).id,nextStep(s).waiting],["ExtPwrBtn",false]);
 });
 test("it waits for the engine instead of asking twice",()=>{
   const s=readyToStart();press(s,"Rcutoff");const step=nextStep(s);
@@ -72,7 +74,7 @@ test("it waits for the engine instead of asking twice",()=>{
 test("the guide ends, and a cold aircraft begins at the first step",()=>{
   assert.equal(nextStep(initialState()).index,0);assert.equal(nextStep(onGroundPower()).id,"IR1ModeKnb");
   const s=withBothEngines();press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS,"BeaconLtSwtch");
-  assert.equal(nextStep(s).id,"FlapsLever");operate(s,"FlapsLever");assert.equal(nextStep(s),null);
+  assert.equal(nextStep(s).service,"power");follow(s,nextStep(s));assert.equal(nextStep(s).id,"FlapsLever");operate(s,"FlapsLever");assert.equal(nextStep(s),null);
   assert.equal(closingText(s),"慣性系統還要校準 5:31。");run(s,331);assert.equal(closingText(s),"");
 });
 test("the alignment holds nobody up: the next step can be done at once, and none waits for it",()=>{
@@ -84,4 +86,34 @@ test("the alignment holds nobody up: the next step can be done at once, and none
   // From here the guide only ever waits for the APU, the crew and the engines.
   for(let i=0;i<4000&&nextStep(s);i++){const step=nextStep(s);if(step.waiting){assert.doesNotMatch(step.text,/慣性/);run(s,.25);}else follow(s,step);}
   assert.equal(nextStep(s),null);
+});
+/** While the APU starts: everything before it is done. */
+function apuStarts(){const s=onGroundPower();press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","APUMasterBtn","APUStartBtn");return s;}
+test("while the APU starts, the guide asks for what can be done now, and waits only when nothing is left",()=>{
+  const s=apuStarts();
+  for(let i=0;i<6;i++){const step=nextStep(s);assert.equal(step.waiting,false);assert.ok(PUMP_BUTTONS.includes(step.id),step.id);follow(s,step);}
+  const step=nextStep(s);assert.deepEqual([step.id,step.waiting,step.waits],["APUBleedBtn",true,"apu"]);
+  run(s,70);assert.deepEqual([nextStep(s).id,nextStep(s).waiting],["APUBleedBtn",false]);
+});
+test("what the user is asked for stays the same until it is done, although something earlier has become possible",()=>{
+  const s=apuStarts();follow(s,nextStep(s));const {index}=nextStep(s);run(s,70);
+  assert.equal(nextStep(s).id,"APUBleedBtn");assert.ok(PUMP_BUTTONS.includes(nextStep(s,index).id));
+  while(PUMP_BUTTONS.includes(nextStep(s,index).id))follow(s,nextStep(s,index));
+  assert.equal(nextStep(s,index).id,"APUBleedBtn");
+  // It does not stay when the power for it is gone.
+  const dark=apuStarts();follow(dark,nextStep(dark));press(dark,"ExtPwrBtn");assert.equal(nextStep(dark,nextStep(dark).index).id,"ExtPwrBtn");
+});
+test("the list ticks what is done, also ahead of the present step, but not what a cold aircraft is anyway",()=>{
+  const s=apuStarts();while(!nextStep(s).waiting)follow(s,nextStep(s));
+  const list=stepList(s),at=text=>list.find(line=>line.text===text);
+  assert.deepEqual([at("六個燃油泵").done,at("APU 引氣").done,at("APU 引氣").now],[true,false,true]);
+  assert.equal(stepList(initialState()).some(line=>line.done),false);
+});
+test("before the engines start the aircraft goes on its own power, and the crew takes the cable away",()=>{
+  const s=withApuBleed();press(s,"IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS);
+  assert.equal(nextStep(s).id,"ExtPwrBtn");press(s,"APUGenBtn");assert.equal(nextStep(s).id,"APUGenBtn","never switch the only source off");
+  press(s,"APUGenBtn");follow(s,nextStep(s));assert.ok(hasAc(s));assert.equal(s.externalPower,false);
+  const step=nextStep(s);assert.deepEqual([step.service,step.waiting],["power",false]);assert.match(step.text,/拔/);
+  follow(s,step);assert.equal(nextStep(s).service,"clearance","nobody has to wait for the cable");run(s,60);assert.equal(s.ground.services.power,undefined);assert.equal(s.externalConnected,false);
+  assert.equal(nextStep(s).service,"clearance","it is not asked for the cable again");
 });
