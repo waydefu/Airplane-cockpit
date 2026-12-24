@@ -9,7 +9,7 @@ import {initialDeparture} from "./departure-logic.mjs";
 import {advanceDoors, doorsChanging, DOOR_IDS} from "./doors-logic.mjs";
 import {advanceEngine, engineChanging, engineRunning, engineStarting, engineTurning, newEngine, runningText} from "./engine-logic.mjs";
 import {fcuText, settleFcu} from "./fcu-logic.mjs";
-import {SPOILERS, advanceFlightControls, flightControlsChanging} from "./flight-controls-logic.mjs";
+import {SPOILERS, advanceFlightControls, flightControlsChanging, takesPressure} from "./flight-controls-logic.mjs";
 import {advanceFuel} from "./fuel-logic.mjs";
 import {advanceGround, groundBusy, initialGround, requestDoor, requestService as callService} from "./ground-logic.mjs";
 import {advanceHydraulics, hydraulicsChanging} from "./hydraulic-logic.mjs";
@@ -48,7 +48,8 @@ export function initialState() {
     hydraulics: {
       psi: {green: 0, yellow: 0, blue: 0},
       enginePumps: {green: true, yellow: true}, bluePump: true, yellowElecPump: false, ptu: true, // button positions
-      ptuRunning: false, ptuHold: 0  // ptuHold: seconds the PTU stays inhibited after a cargo door
+      ptuRunning: false, ptuHold: 0, // ptuHold: seconds the PTU stays inhibited after a cargo door
+      ptuLifted: ""                  // the system that the PTU has brought up and that keeps its pressure while the PTU rests
     },
     flapLever: 0,                    // selected: index into FLAP_POSITIONS
     slats: 0, flaps: 0,              // actual: degrees
@@ -127,7 +128,7 @@ function step(s, seconds, tell) {
   advanceBleed(s, seconds);
   tell(advanceEngine(s, 0, seconds));
   tell(advanceEngine(s, 1, seconds));
-  advanceHydraulics(s, seconds);
+  advanceHydraulics(s, seconds, colour => takesPressure(s, colour));
   tell(advanceFlightControls(s, seconds));
   tell(advanceDoors(s, seconds));
   tell(advanceGround(s, seconds));

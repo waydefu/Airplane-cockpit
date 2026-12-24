@@ -148,7 +148,8 @@
 | `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾；顯示引導列 |
 | `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框 |
 | `time-control.mjs`、`time-view-logic.mjs` | 網頁的時間：擁有 `runner`、引導列上緣的時間列；這一列寫什麼、何時出現 |
-| `bench-panel.mjs` | 「設定」頁的幀率測試 |
+| `bench-panel.mjs` | 「設定」頁的 20 秒幀率測試；下方放長時間測試，兩個不會同時跑 |
+| `long-bench-logic.mjs`、`long-bench.mjs` | 長時間幀率測試：每段的結果、有沒有降速的跡象、可以複製的文字；開始、停止、讓螢幕亮著、複製 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
 | `engine-help-logic.mjs` | 還沒運轉的引擎下一步要按哪個開關，或只要等；離場列的「帶我去」用它。會中斷啟動的開關不會被指到 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
@@ -213,9 +214,10 @@
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
 | `audio.mjs`、`audio-samples.mjs`、`audio-items.mjs` | 播放音效；哪個控制器、哪個狀態用哪種聲音；每一種聲音現在與之前的做法，全在一張表 |
-| `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、講話時讓開、機身悶音、距離與方向；依規則接出 Web Audio 節點 |
+| `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、背景的低音、講話時讓開多少、換地方與換視角的交替、機身悶音與遮擋、距離與方向；依規則接出 Web Audio 節點 |
+| `loudness-logic.mjs` | 算出背景有多大聲（LUFS，連同加厚的低音）：每種聲音準備好時量一次，之後只做加法 |
 | `audio-prepare.mjs`、`audio-texture.mjs` | 逐一、分段準備聲音並記下耗時；把短錄音重新排列成長迴圈 |
-| `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、氣流、電源車、雨、APU；風與遠處機坪 |
+| `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、氣流、電源車、雨、APU、襟翼馬達、鐘聲、國道；風 |
 | `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
 | `sounds.mjs` | 啟動一切會發出聲音的東西：飛機音效、塔台示範、隨機對話；失敗時的重試與塔台清單 |
 | `atc.mjs` | 塔台示範的腳本 |
@@ -399,14 +401,25 @@
 ## 新增一種聲音
 
 1. 在 `src/audio-items.mjs` 的 `ITEMS` 加一筆。錄音寫在 `samples`，並在 `scripts/build-audio.sh` 加上來源與剪輯方式；合成音的波形寫在 `audio-beds.mjs`。
-2. 持續的聲音寫在 `loops`：`hear(state)` 決定何時多大聲，`place` 是座艙內與機外的音量，`from` 是它在飛機上的位置。位置登記在 `mix-logic.mjs` 的 `SOURCES`，距離、方向與機身悶音就會自動套用。
+2. 持續的聲音寫在 `loops`：`hear(state)` 決定何時多大聲，`place` 是座艙內與機外的音量，`from` 是它在飛機上的位置，`leak` 是艙門全開時座艙內再加多少。同一段樣本不要同時從內外兩條一起播：起點是隨機的，兩條會相加或相消。位置登記在 `mix-logic.mjs` 的 `SOURCES`，距離、方向、機身遮擋與悶音就會自動套用。各地方的音量、遮擋與退讓的數字只放在 `mix-logic.mjs`；`audio-items.mjs` 只寫聲音本身多大。持續的聲音都會經過 `TONE` 加厚低音；按鍵、鐘聲、警告與語音不會（在機外從開著的門聽到的繼電器與鐘聲例外，也會跟著退讓）。
+   每個地方該多大聲，寫在 `tests/real-levels.mjs`（真實分貝與換算）；`browser-sound.mjs` 逐格比對，差超過 1.5 dB 就失敗。加了或調了持續的聲音，要跟著調到過。
 3. 按下去的聲音寫在 `clicks`，由 `audio-samples.mjs` 的 `clickFor()` 指定給控制器；由狀態引起的寫在 `audioEvents()`。
-4. 警告音寫 `alert: true`，講話時不會變小。單次播放的聲音本來就不會。
+4. 警告音寫 `alert: true`，講話時不會變小。單次播放的聲音本來就不會。`audioEvents()` 的聲音（繼電器、鐘聲）是座艙自己發出的：在機外要從開著的 L1 或 R1 才聽得到；`press()` 是手指的回饋，在機外小聲保留。
 5. `audio.mjs` 只負責播放，通常不必改。先跑 `node --test tests/*.test.mjs`，再跑 `node tests/browser-sound.mjs`：它用瀏覽器算出最大聲時有沒有破音，以及準備聲音要花多久。
 
 **改回某一種聲音**：每一筆都有 `now` 與 `before`。把它的代號加進同一檔的 `PUT_BACK`，執行 `bash scripts/build-audio.sh`，錄音也會照以前的方式剪。
 
 **聲音跟著網頁走**：網頁隱藏時 `audio.mjs` 會停住整個聲音環境，回來時依當下的狀態重新套用；塔台示範則直接停止。接著上次時，`sounds.mjs` 用讀回的狀態開始播放。繪圖環境遺失只重建 3D 畫面，聲音環境不重建：位置先回到座艙內；使用者原本在機外時，`app.mjs` 的 `goOn()` 會重新打開機外視角，聲音跟著回到機外。`browser-sound.mjs` 的最後一段檢查這三種情形。
+
+**講話時退讓多少**：每種聲音準備好時，`loudness-logic.mjs` 量一次它有多大聲；`audio.mjs` 的 `backgroundNow()` 把正在播的加起來，就知道當下的背景。`speechLevel()` 讓背景至少退 6 dB，並比語音低約 10 LU，最多退 15.4 dB（引擎旁）；講完之後以每秒相同的 dB 回來。講話途中背景變大（換到引擎旁）會再退；下一句只需要退得較少時，背景以每半秒最多 4 dB 回升。不用邊播邊聽，換視角之前就算得出來。
+
+**換地方**：
+
+- 座艙內與機外之間：`audio-mixer.mjs` 開一個新的「場景」，原來的聲音連同路徑原封不動地淡出，新的淡入，0.5 秒，中間沒有洞。新的場景在 `arrive()` 之前沒有聲音。
+- 機外換機外：`app.mjs` 的 `placeChanged()` 立刻用 `setEar(位置, true)` 告訴聲音，同樣換場景，0.15 秒。手指拖著鏡頭時不換場景，維持 0.6 秒跟隨。
+- 不會突然變大：`arrivalPlan()` 把還在淡出的場景一起算進去，從最近半秒內最小聲的時候算起，每半秒最多大 4 dB。所以連續快按幾個視角，也不會比按一次更大聲。
+- 晚到的錄音（網路慢）用 1.5 到 4 秒淡入，加得越多越慢，見 `lateFade()`。
+- 座艙內：音量不隨視角改變，只有左右跟著頭轉，最多偏 0.35。
 
 **限幅**：從 −2 dBFS 開始作用，也就是語音檔的最高點，所以單獨一段語音不會被壓小；再高的部分由後面的圓滑上限接住。瀏覽器的壓縮器會自己加上增益（−2 dB 時約 1.1 dB），`makeUp()` 算出這個值再扣掉，所以平常的聲音不會變大。
 
@@ -593,7 +606,7 @@ node tests/browser-touch.mjs                                            # 真正
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
 node tests/browser-time.mjs                                             # 時間列：放得下、按得到、倍率與限制
-SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、返回鍵、螢幕亮著
+SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、返回鍵、螢幕亮著、長時間幀率測試
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
 SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四周不誤觸、太擠先拉近、操作列、靜止時不重畫

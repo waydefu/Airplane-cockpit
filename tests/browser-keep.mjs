@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// What a phone does to the page: it is closed and opened again, the "back" button, and the screen that goes dark.
-//   SMOKE_LAYOUT=desktop|phone (default: phone)   SMOKE_PARTS=save,back,screen,cockpit,hands (default: all)
+// What a phone does to the page: it is closed and opened again, the "back" button, the screen that goes dark, and the
+// long frame-rate test, which must keep that from happening.
+//   SMOKE_LAYOUT=desktop|phone (default: phone)   SMOKE_PARTS=save,back,screen,frames,cockpit,hands (default: all)
 //   SMOKE_PICTURES=folder: also saves the start screen in every size
-// All but "cockpit" and "hands" run without the 3D view, whose model never arrives: nothing here depends on it, and it is quicker.
+// All but "frames", "cockpit" and "hands" run without the 3D view, whose model never arrives: nothing here depends on it, and it is quicker.
 import assert from "node:assert/strict";
 import {TABLET, TABLETS} from "../src/tablet-logic.mjs";
 import {initialRest} from "../src/tablet-phase-logic.mjs";
@@ -14,7 +15,7 @@ const visible = (page, id) => page.locator("#" + id).isVisible(), eventually = (
 async function visit({model = false} = {}) {
   const page = await open(layout);
   page.asked = [];
-  page.on("request", r => page.asked.push(r.url()));
+  page.sent = []; page.on("request", r => { page.asked.push(r.url()); if (r.method() !== "GET" || r.postData()) page.sent.push(r.method() + " " + r.url()); });
   await page.addInitScript(() => {
     if (location.protocol === "about:") return;
     let ahead = 0; const real = performance.now.bind(performance);
@@ -125,6 +126,41 @@ const parts = {
     await sheet(page, "settings"); await until(1); assert.equal(await page.evaluate(() => globalThis.locks), 2);
     if (!await visible(page, "awakeToggle")) await press(page, '[data-show-part="picture"]');
     await press(page, "#awakeToggle"); await until(0); await reload(page); await cold(page); await page.waitForTimeout(500); assert.equal(await held(), 0, "the setting is kept");
+    await page.close();
+  },
+  // The long frame-rate test: what it says while it runs, stopping it, the text, and that it ends when nobody looks.
+  async frames() {
+    const page = await visit({model: true}), PART = 4; // seconds instead of a minute
+    await page.route("**/src/long-bench-logic.mjs", async route => {
+      const response = await route.fetch(), body = (await response.text()).replace("PART_SECONDS=60", "PART_SECONDS=" + PART);
+      assert.ok(body.includes("PART_SECONDS=" + PART)); await route.fulfill({response, body});
+    });
+    await reload(page); await cold(page); await expectReady(page); await sheet(page, "settings");
+    await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", {configurable: true, value: {async writeText(text) { if (globalThis.refuse) throw new Error("not allowed"); globalThis.copied = text; }}}); });
+    if (!await visible(page, "longBenchButton")) await press(page, '[data-show-part="picture"]');
+    const says = (id, pattern) => page.waitForFunction(([id, source]) => new RegExp(source).test(document.getElementById(id).textContent), [id, pattern.source], {timeout: 60000, polling: 50});
+    const before = await page.evaluate(() => globalThis.held), start = () => press(page, "#longBenchButton");
+    const asked = page.asked.length; await start(); await says("longBenchNote", /測試中：.*15 分鐘/); assert.equal(await page.locator("#benchButton").isDisabled(), true, "two tests at once");
+    await eventually(page, n => globalThis.held === n, before + 1); assert.equal(await text(page, "longBenchButton"), "停止測試");
+    await says("longBenchNote", /上一段：平均 [\d.]+ 幀/);
+    await start(); await says("longBenchResult", /中途按了停止/); const told = await text(page, "longBenchResult");
+    for (const pattern of [/第 1 段/, /第 2 段/, /機內，\d\d:\d\d，.*畫質 low/, /時間太短/, /網頁讀不到溫度/]) assert.match(told, pattern);
+    assert.equal(await page.evaluate(() => globalThis.held), before, "the screen stays on after the test"); assert.equal(await page.locator("#benchButton").isDisabled(), false);
+    await press(page, "#longBenchCopy"); await says("longBenchNote", /已複製/); assert.equal(await page.evaluate(() => globalThis.copied), told);
+    await page.evaluate(() => { globalThis.refuse = true; }); await press(page, "#longBenchCopy"); await says("longBenchNote", /請長按/);
+    assert.equal(await page.evaluate(() => getSelection().toString().replace(/\s/g, "")), told.replace(/\s/g, ""), "the text is marked for a copy by hand");
+    if (pictures) await page.locator("#sidePanel").screenshot({path: `${pictures}/long-test.png`});
+    // Hidden: nothing is drawn, so nothing can be measured. What there was is told on return, without the time in between.
+    const hide = on => page.evaluate(on => { Object.defineProperty(document, "hidden", {configurable: true, get: () => on}); document.dispatchEvent(new Event("visibilitychange")); }, on);
+    const free = () => page.waitForFunction(() => !document.getElementById("longBenchButton").disabled, null, {timeout: 60000});
+    await free(); const from = Date.now(), AWAY = 20000; await start(); await says("longBenchNote", /上一段/); await hide(true); await page.waitForTimeout(AWAY); await hide(false); await says("longBenchResult", /畫面被切走或螢幕關掉，所以中斷/);
+    const inSight = (Date.now() - from - AWAY) / 1000;
+    const seconds = Number((await text(page, "longBenchResult")).match(/跑了 0 分 (\d+) 秒/)[1]); assert.ok(seconds >= PART - 1 && seconds <= inSight + 1, `seconds: ${seconds} of ${inSight}`);
+    // Another weather makes other pictures: the minutes could not be compared. And a GPU that is lost gives none at all.
+    await free(); await start(); await says("longBenchNote", /上一段/); await page.evaluate(() => document.querySelector('[data-weather="rain"]').click()); await says("longBenchResult", /中途改了視角、時間、天氣或畫質/); assert.match(await text(page, "longBenchResult"), /，晴朗，/, "the weather it was measured in");
+    await free(); await start(); await says("longBenchNote", /上一段/); await page.evaluate(() => document.querySelector("#world").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext()); await says("longBenchResult", /3D 畫面停住|效能測試已取消/);
+    await free(); assert.equal(await page.locator("#benchButton").isDisabled(), false);
+    assert.deepEqual(page.asked.slice(asked).filter(address => !address.startsWith(new URL(url).origin) && !/^(blob|data|about):/.test(address)), [], "something was asked for elsewhere"); assert.deepEqual(page.sent, [], "something was sent");
     await page.close();
   },
   // With the 3D view: the lamps of the cockpit and the aircraft go on together.

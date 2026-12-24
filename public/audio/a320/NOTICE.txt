@@ -33,17 +33,20 @@ and ../../assets/a320/flightgear-audio-source.tar.gz, under vendor/flightgear-a3
 and scripts/build-audio.sh in this project's repository rebuilds every file here from them
 and from scripts/synth-aircond.mjs.
 
-The engine recordings (engine-inside, engine-outside) are of a CFM56 engine, as in the
+The engine recording (engine-outside) is of a CFM56 engine, as in the
 upstream project. The application shows an A320neo with LEAP-1A engines, which sound different. The strongest
-steady tones of the CFM56 have been cut out, so that these two files are used as background noise only.
+steady tones of the CFM56 have been cut out, so that this file is used as background noise only.
 The tones of the LEAP-1A are SYNTHESISED, not recorded: their frequencies are calculated from the type
-certificate data (N1 100 % = 3856 rpm, N2 100 % = 16645 rpm) and 18 fan blades; their levels are our own guess.
+certificate data (N1 100 % = 3856 rpm, N2 100 % = 16645 rpm), its gear ratio for the hydraulic pump and 18 fan blades.
+What is heard of them inside, and the growl after light-off, follows measurements of two cabin recordings
+(freesound.org 729477 by Ryding and 853381 by George_Papargyris, both CC BY 4.0). Only numbers were taken from
+them: neither recording is distributed or played here, and neither names its engine.
 The aircraft, engine and microphone position of every upstream recording are otherwise unknown; none of them is
 claimed to be an A320neo. "pump" is one recording used for both the yellow and the blue electric pump.
 Levels, and the change of pitch while a machine speeds up or slows down, are our own (illustrative).
 
 Only samples used by the application are distributed here. The master-warning recording is left out
 because that system is not simulated. Wind, rain, distant apron noise, the ground power unit, the airflow of the
-air conditioning, the engine and starter tones, the light-off, the APU starter and the sliding of a lever are not
-recorded: src/audio-synth.mjs and src/audio-beds.mjs synthesise them.
+air conditioning, the engine and starter tones, the noise of an idling engine inside, the light-off, the APU starter,
+the flap motor, the cabin chime and the sliding of a lever are not recorded: src/audio-synth.mjs and src/audio-beds.mjs synthesise them.
 The project does not imply endorsement by Airbus or FlightGear.

@@ -5,6 +5,8 @@ import {SAMPLES} from "./audio-samples.mjs";
 import {longLoopSteps,strokeSteps} from "./audio-texture.mjs";
 import {BEDS,renderBed} from "./audio-beds.mjs";
 import {SYNTHESISED,renderSynth} from "./audio-synth.mjs";
+import {weigh} from "./loudness-logic.mjs";
+import {TONE} from "./mix-logic.mjs";
 
 const LOOP_RATE=22050; // Hz: that of the files; decoded at the rate of the device they would take twice the memory
 const SLICE=4,REST=30; // milliseconds of work in one go; pause before each sound
@@ -20,8 +22,8 @@ export function createPreparer({getContext,Offline,fetchFile,isOver}){
     queue=turn.catch(()=>{});return turn;
   };
   /** Counts the time the main thread is busy with a sound: in all, and the longest piece. */
-  function meter(name){
-    const cost={ms:0,longest:0,bytes:0};let since=performance.now();costs.set(name,cost);
+  function meter(name,cost={ms:0,longest:0,bytes:0}){
+    let since=performance.now();costs.set(name,cost);
     return {
       cost,go(){since=performance.now();},get spent(){return performance.now()-since;},
       stop(){const ms=performance.now()-since;cost.ms+=ms;cost.longest=Math.max(cost.longest,ms);}
@@ -66,9 +68,13 @@ export function createPreparer({getContext,Offline,fetchFile,isOver}){
     const made=renderSynth(name,Offline,noise);clock.stop();return made;
   }
   return {
-    /** Resolves to {buffer, loopStart, loopEnd}. */
+    /** Resolves to {buffer, loopStart, loopEnd, weight}; weight: see weigh(), for loops. */
     async prepare(name){
-      const sample=await(name in SAMPLES?fetchRecording(name):inTurn(()=>render(name))),{length,numberOfChannels=1}=sample.buffer;
+      const sample=await(name in SAMPLES?fetchRecording(name):inTurn(()=>render(name))),{buffer}=sample,{length,numberOfChannels=1}=buffer;
+      if(sample.loopEnd){
+        const clock=meter(name,costs.get(name)),from=Math.round(sample.loopStart*buffer.sampleRate);
+        sample.weight=weigh(Array.from({length:numberOfChannels},(_,i)=>buffer.getChannelData(i).subarray(from)),buffer.sampleRate,TONE);clock.stop();
+      }
       const cost=costs.get(name)||{ms:0,longest:0};
       costs.set(name,Object.assign(cost,{bytes:length*numberOfChannels*4}));return sample;
     },

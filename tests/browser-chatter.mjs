@@ -27,18 +27,40 @@ async function visit(size,{next,coach=false}={}){
 const sounds=asked=>asked.filter(u=>/audio\/chatter\//.test(u));
 const shown=(page,pattern)=>page.waitForFunction(([id,p])=>{const el=document.querySelector(id);return !el.hidden&&new RegExp(p).test(el.textContent);},["#subtitle",pattern],{timeout:20000});
 async function gone(page){await page.waitForFunction(()=>document.querySelector("#subtitle").hidden,null,{timeout:5000});}
-/** The box lies on the page, and its button can be pressed. */
-async function expectFits(page){
-  const bad=await page.evaluate(()=>{
-    const box=document.querySelector("#subtitle").getBoundingClientRect(),stop=document.querySelector("#subtitleStop").getBoundingClientRect(),out=[];
-    if(box.left<0||box.right>innerWidth+.5||box.bottom>innerHeight)out.push("the subtitle leaves the page");
-    for(const el of document.querySelectorAll("#subtitle small,#subtitle b,#subtitle i,#subtitle p"))if(el.scrollWidth>el.clientWidth+1&&getComputedStyle(el).display!=="inline")out.push(el.id+" is cut off");
-    if(stop.width<44||stop.height<44)out.push("the stop button is too small");
-    if(document.elementFromPoint(stop.left+stop.width/2,stop.top+stop.height/2)?.id!=="subtitleStop")out.push("something covers the stop button");
-    if(document.documentElement.scrollWidth>innerWidth)out.push("the page scrolls sideways");
-    return out;
+/** What is wrong with the box on the page and its button. Runs in the page. */
+function misfits(){
+  const box=document.querySelector("#subtitle").getBoundingClientRect(),stop=document.querySelector("#subtitleStop").getBoundingClientRect(),out=[];
+  if(box.left<0||box.right>innerWidth+.5||box.bottom>innerHeight)out.push("the subtitle leaves the page");
+  for(const el of document.querySelectorAll("#subtitle small,#subtitle b,#subtitle i,#subtitle p"))if(el.scrollWidth>el.clientWidth+1&&getComputedStyle(el).display!=="inline")out.push(el.id+" is cut off");
+  if(stop.width<44||stop.height<44)out.push("the stop button is too small");
+  if(document.elementFromPoint(stop.left+stop.width/2,stop.top+stop.height/2)?.id!=="subtitleStop")out.push("something covers the stop button");
+  if(document.documentElement.scrollWidth>innerWidth)out.push("the page scrolls sideways");
+  return out;
+}
+const expectFits=async page=>assert.deepEqual(await page.evaluate(misfits),[]);
+/**
+ * Looks at the box in the moment it changes. "等待回覆…" stands for one second or two, less than a slow machine needs
+ * for one picture and one question from outside. When it comes, the panel is closed and the piece is stopped. Call it
+ * before the piece begins; heard() then waits for the end and tells what was seen.
+ */
+const listen=page=>page.evaluate(source=>{
+  const misfits=(0,eval)("("+source+")"),$=id=>document.getElementById(id),texts=()=>Object.fromEntries(["Tag","Who","Weak","Zh","En","Wait"].map(k=>[k,$("subtitle"+k).hidden?"":$("subtitle"+k).textContent]));
+  const heard=globalThis.heard={said:[],first:null,wait:null};
+  const watch=new MutationObserver(()=>{
+    if($("subtitle").hidden)return;
+    const now=texts();heard.said.push(now.Wait||now.En);
+    if(!heard.first&&/sitting on the taxiway/.test(now.En))heard.first={...now,bad:misfits()};
+    if(now.Wait!=="等待回覆…")return;
+    watch.disconnect();const bad=misfits();$("sheetClose").click();
+    heard.wait={...now,bad,badAlone:misfits(),alone:texts(),closed:$("sidePanel").hidden};
+    $("subtitleStop").click();heard.wait.gone=$("subtitle").hidden;
   });
-  assert.deepEqual(bad,[]);
+  watch.observe($("subtitle"),{childList:true,subtree:true,characterData:true,attributes:true});
+},misfits.toString());
+async function heard(page){
+  await page.waitForFunction(()=>globalThis.heard.wait,null,{timeout:20000}).catch(async error=>{
+    throw new Error("nobody was waited for; the box said: "+JSON.stringify(await page.evaluate(()=>[globalThis.heard.said,document.querySelector("#chatterStatus").textContent])),{cause:error});});
+  return page.evaluate(()=>globalThis.heard);
 }
 const parts={
   // Nothing before the cockpit; nothing by itself while the guide waits, without power, outside, or over a scenario.
@@ -67,14 +89,13 @@ const parts={
   // The button plays at once. Labels, weak proof, the silence before a reply, and the card with all sources.
   async piece(size,name){
     const piece=find("r-gator"),{page}=await visit(size,{next:piece.id});
-    await part(page,"radio","chatter");await press(page,"#chatterNow");
-    await shown(page,"sitting on the taxiway");
-    assert.equal(await text(page,"subtitleTag"),heading(piece));assert.equal(await text(page,"subtitleWho"),"機組");
-    assert.equal(await text(page,"subtitleWeak"),"證據較弱，僅見於 WSB-TV");assert.match(await text(page,"subtitleZh"),/短吻鱷/);
-    await expectFits(page);await picture(page,name+"-radio-sheet");
-    await shown(page,"等待回覆…");await expectFits(page);await press(page,"#sheetClose");await picture(page,name+"-radio-wait");
-    assert.equal(await visible(page,"subtitleZh"),true,"the last sentence stays during the silence");
-    await press(page,"#subtitleStop");await gone(page);await page.waitForTimeout(3500);assert.equal(await visible(page,"subtitle"),false,"a reply that was stopped must not come");
+    await part(page,"radio","chatter");await listen(page);await press(page,"#chatterNow");
+    if(process.env.SHOTS){await shown(page,"sitting on the taxiway");await picture(page,name+"-radio-sheet");}
+    const {first,wait}=await heard(page);
+    assert.equal(first.Tag,heading(piece));assert.equal(first.Who,"機組");assert.equal(first.Weak,"證據較弱，僅見於 WSB-TV");assert.match(first.Zh,/短吻鱷/);
+    assert.deepEqual([first.bad,wait.bad,wait.badAlone],[[],[],[]],"in the panel at the first words, during the silence, and then without the panel");
+    assert.ok(wait.closed);assert.equal(wait.alone.Zh,first.Zh,"the last sentence stays during the silence");assert.ok(wait.gone,"the button ends it at once");
+    await page.waitForTimeout(3500);assert.equal(await visible(page,"subtitle"),false,"a reply that was stopped must not come");
     await part(page,"radio","chatter");await press(page,"#chatterCard summary");await picture(page,name+"-radio-card");
     const card=await text(page,"chatterCard");
     for(const part of [piece.title,"真實通話重現・合成語音",piece.date,piece.place,piece.cuts,piece.weak,"證據較弱","不是原始錄音"])assert.ok(card.includes(part),part);

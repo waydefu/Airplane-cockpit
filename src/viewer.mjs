@@ -70,10 +70,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   // --- camera -------------------------------------------------------------------------------------------------
   const cameras=createViewerCamera({canvas,near:camera,far:outsideCamera,grab:!!settings.lookGrab,
     mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate,onCloser:onGrip.closer,onMoved:onGrip.moved});
-  function goInside(){
-    if(!stage.active)return;
-    stage.setActive(false);textures.levels.go("inside");updateDisplays();dirty=true;onPlace?.("inside");
-  }
+  function leaveOutside(){stage.setActive(false);textures.levels.go("inside");updateDisplays();dirty=true;}
   /**
    * Inside views change at once; closer: see showInside() of viewer-camera.mjs. For an outside view a promise tells
    * whether it was reached: the first one has to load.
@@ -82,7 +79,9 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const turn=++viewTurn;
     pointer.leave();
     if(isOutside(id))return showOutside(id,turn);
-    goInside();cameras.showInside(id,{instant,closer});
+    const back=stage.active;if(back)leaveOutside();
+    cameras.showInside(id,{instant,closer});
+    if(back)onPlace?.("inside"); // once the eye is there, see get eye()
     return true;
   }
   /** turn: tells whether the user has chosen another view while this one was loading, or before it was tried again. */
@@ -488,8 +487,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     select:pointer.select,keepClear:pointer.keepClear,bringIn:pointer.bringIn,
     /** From a close view back to where the user was. */
     goBack(){pointer.leave();cameras.back();},
-    /** Outside: where the camera stands and the point it looks at, [x, y, z, x, y, z]; inside null. For the sound. */
-    get eye(){const p=outsideCamera.position,t=cameras.target;return stage.active?[p.x,p.y,p.z,t.x,t.y,t.z]:null;},
+    /** Where the camera stands, or inside is going to, and the point it looks at, [x, y, z, x, y, z]. For the sound. */
+    get eye(){const p=outsideCamera.position,t=cameras.target;return stage.active?[p.x,p.y,p.z,t.x,t.y,t.z]:[...cameras.goal.slice(0,6)];},
     setHaptics(on){haptics=on;call(feedback,"setHaptics",on);},
     /** true: dragging moves the picture along; false: dragging points where to look. */
     setLookGrab:cameras.setGrab,

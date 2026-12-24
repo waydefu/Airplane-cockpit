@@ -5,7 +5,7 @@
  "correspondingSource": "public/assets/a320/flightgear-source.tar.gz",
  "moreCorrespondingSource": "public/assets/a320/flightgear-audio-source.tar.gz",
  "builtBy": "scripts/build-audio.sh",
- "totalBytes": 276540,
+ "totalBytes": 203267,
  "files": {
   "avionics.mp3": {
    "source": "Sounds/SASA/A320_cabin.wav",
@@ -31,22 +31,12 @@
   "apu.mp3": {
    "source": "Sounds/SASA/x320_apu.wav",
    "sourceSha256": "2cb6651f37bef312e6cd9e7bcc6f6c08fb441eb8c95d6c682441e4b47d2c5004",
-   "sha256": "49c8b346003823921c35d8646c99fd0274ca6b34a6ce75b0101de0b671a77540",
+   "sha256": "7d97270ac64723de47ac26289ad1c12f6fe71f2ca15b841d17611836d8c94f48",
    "bytes": 21804,
    "kind": "loop",
-   "edits": "resample 22050 Hz; highpass=f=45,lowpass=f=2600:p=1; from sample 4410; 4410-sample tri cross-fade; -3 dB; MP3 56 kbit/s mono",
+   "edits": "resample 22050 Hz; equalizer=f=1190:width_type=h:width=30:g=-6,equalizer=f=2154:width_type=h:width=40:g=-6,highpass=f=45,lowpass=f=2600:p=1; from sample 4410; 4410-sample tri cross-fade; -3 dB; MP3 56 kbit/s mono",
    "loopStart": 0.149977,
    "loopEnd": 2.871066
-  },
-  "engine-inside.mp3": {
-   "source": "Sounds/SASA/CFM56B/cockpit/cfm-idle.wav",
-   "sourceSha256": "0db5e1ac4634ce044adb1cd5129f5eed636db3d348182d563d180930d5ff7595",
-   "sha256": "861e8ee13f1be21e7c80fa945a8028f8ab3d97711b796914b76b175f59c32939",
-   "bytes": 37712,
-   "kind": "loop",
-   "edits": "resample 22050 Hz; equalizer=f=69.3:width_type=h:width=8:g=-12,equalizer=f=131.9:width_type=h:width=10:g=-18,equalizer=f=264.5:width_type=h:width=12:g=-24,equalizer=f=390.3:width_type=h:width=12:g=-12,equalizer=f=528.2:width_type=h:width=14:g=-10,equalizer=f=818.3:width_type=h:width=14:g=-8,equalizer=f=2160.7:width_type=h:width=24:g=-9,equalizer=f=3173.5:width_type=h:width=24:g=-11,equalizer=f=3661:width_type=h:width=24:g=-7,equalizer=f=3961:width_type=h:width=24:g=-9,equalizer=f=4075.2:width_type=h:width=30:g=-13,equalizer=f=4102:width_type=h:width=24:g=-9,equalizer=f=4225.2:width_type=h:width=30:g=-13,equalizer=f=4489.7:width_type=h:width=24:g=-22,equalizer=f=4753.5:width_type=h:width=22:g=-15,highpass=f=30,lowpass=f=5000:p=1; from sample 2205; 8820-sample qsin cross-fade; 0 dB; MP3 56 kbit/s mono",
-   "loopStart": 0.149977,
-   "loopEnd": 5.149977
   },
   "engine-outside.mp3": {
    "source": "Sounds/SASA/CFM56B/external/cfm-idle.wav",
@@ -57,16 +47,6 @@
    "edits": "resample 22050 Hz; equalizer=f=131.9:width_type=h:width=10:g=-7,equalizer=f=148:width_type=h:width=10:g=-8,equalizer=f=220:width_type=h:width=14:g=-21,equalizer=f=295.4:width_type=h:width=12:g=-16,equalizer=f=339.8:width_type=h:width=12:g=-15,equalizer=f=2087.4:width_type=h:width=20:g=-8,equalizer=f=4251.5:width_type=h:width=24:g=-7,equalizer=f=5610.5:width_type=h:width=26:g=-21,equalizer=f=6284:width_type=h:width=44:g=-15,equalizer=f=6937:width_type=h:width=30:g=-9,equalizer=f=7083.1:width_type=h:width=36:g=-12,equalizer=f=7352.9:width_type=h:width=24:g=-5,equalizer=f=7828.7:width_type=h:width=24:g=-7,highpass=f=30; from sample 2205; 6615-sample qsin cross-fade; -1 dB; MP3 56 kbit/s mono",
    "loopStart": 0.149977,
    "loopEnd": 6.049977
-  },
-  "flaps.mp3": {
-   "source": "Sounds/SASA/A320_flapmotor.wav",
-   "sourceSha256": "2773a99fc053c9b3ca32717507d57c7c8b1e195850c51012b83690e2b585b7b9",
-   "sha256": "7f9a8dd66beeac14e94b6bc4c8e7a62d90018c84a46203bb6ee690d5e57746b5",
-   "bytes": 27289,
-   "kind": "loop",
-   "edits": "resample 22050 Hz; highpass=f=45; from sample 4410; 6615-sample qsin cross-fade; -3 dB; MP3 56 kbit/s mono",
-   "loopStart": 0.149977,
-   "loopEnd": 3.649977
   },
   "pump.mp3": {
    "source": "Sounds/Hydraulic/yellowHydPump.wav",
@@ -178,14 +158,6 @@
    "bytes": 3918,
    "kind": "shot",
    "edits": "atrim=start=0:duration=0.120,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=0.09:d=0.030,volume=2dB; 16000 Hz"
-  },
-  "chime.mp3": {
-   "source": "Sounds/Cockpit/cabin-chime.wav",
-   "sourceSha256": "40c620f1d270762573764fcc7b29715c380d98420c01e3d877e1d630fae2e0e0",
-   "sha256": "b445f28c74ca2e91971337ebd11bee0f14e6a655fd9462c3840e147119ff8b81",
-   "bytes": 8272,
-   "kind": "shot",
-   "edits": "atrim=start=0:duration=1.075,asetpts=PTS-STARTPTS,afade=t=in:d=0.001,afade=t=out:st=1.015:d=0.060,volume=0dB; 22050 Hz"
   }
  }
 }
