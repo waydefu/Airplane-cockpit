@@ -7,7 +7,7 @@ import {createAtc,SCENARIOS,ROLES,DISCLAIMER_ZH,MANIFEST_FILE} from "../src/atc.
 import {timing} from "../src/speech-player.mjs";
 import {REPLY} from "../src/speech-logic.mjs";
 import {speechBench} from "./speech-kit.mjs";
-import {toSpeech,VOICES} from "../scripts/build-atc.mjs";
+import {textHash,toSpeech,VOICES} from "../scripts/build-atc.mjs";
 
 const DIR=new URL("../public/audio/atc/",import.meta.url);
 const manifest=JSON.parse(readFileSync(new URL(MANIFEST_FILE,DIR)));
@@ -31,6 +31,10 @@ for(let i=1;i<clip.cues.length;i++)assert.ok(clip.cues[i]>clip.cues[i-1]);
 assert.ok(clip.cues.at(-1)<clip.duration);
 }
 assert.ok(total<1e6,"total "+total);
+});
+test("every recording says the text of today",()=>{
+for(const l of lines)assert.equal(manifest.clips[l.id].text,textHash(l),l.id+" has to be recorded again: scripts/build-atc.mjs --only "+l.id);
+const [clear]=lines;assert.notEqual(textHash({...clear,cues:clear.cues.map(c=>({...c,en:c.en.replace("090","100")}))}),textHash(clear),"another wind is another text");
 });
 test("scripts fit a parked aircraft, state no frequency and are marked as a demonstration",()=>{
 for(const {en,zh} of cues){

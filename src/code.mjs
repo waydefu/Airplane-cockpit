@@ -15,15 +15,15 @@ export const PARTS=Object.freeze({
     pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
     sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
-    panel-names-logic tablet-logic tablet-kit-logic tablet-checklist-logic tablet-ground-logic tablet-departure-logic
-    tablet-about-logic
+    panel-names-logic tablet-logic tablet-kit-logic tablet-ground-logic tablet-departure-logic
+    tablet-about-logic tablet-flight-logic flight-plan-logic tablet-weather-logic tablet-marks-logic weather-logic
     environment environment-outside environment-shaders sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic traffic-logic pavement-logic pavement-place-logic scene-frame-logic
     land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic`),
   outside:modules(`outside outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic aircraft-lamps aircraft-lights aircraft-logic aircraft-names
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-people
     ground-pick ground-shown-logic ground-vehicles`),
   sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic"),
-  radio:modules("atc speech-player speech-logic"),
+  radio:modules("atc weather-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin")
 });
 const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./atc.mjs"),

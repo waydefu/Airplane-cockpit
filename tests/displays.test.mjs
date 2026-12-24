@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+import {WIND} from "../src/air-logic.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {initialState,operate,operateDoor,advance,hasAc,selectPosition} from "../src/sim.mjs";
@@ -214,7 +215,7 @@ test("all the way into the climb PFD, ND and standby data are those of flightDat
     near((m.heading-d.headingMag+540)%360-180,0,.25,"heading"+at);near(n.groundSpeed,d.gs,1,"ground speed"+at);assert.equal(n.heading,m.heading);
     if(d.ralt<=2500)near(m.radio,d.ralt,10,"radio height"+at);else assert.equal(m.radio,null);
     if(d.tas<60)assert.equal(n.tas,null);else near(n.tas,d.tas,1,"true airspeed"+at);
-    assert.deepEqual(n.wind,d.tas<100?null:{from:97,kt:4});
+    assert.deepEqual(n.wind,d.tas<100?null:{...WIND});
     if(m.trend)near(m.trend,d.accel*10,1,"trend"+at);else assert.ok(Math.abs(d.accel*10)<2.5||d.ias<30.3,"trend"+at);
     const {vertical}=d.modes,p=paint("PFD",s);assert.ok(["SRS","OP CLB"].includes(vertical),at);
     assert.deepEqual([m.selected.speed,m.selected.managed],[vertical==="SRS"?s.motion.plan.v2:null,true],at);

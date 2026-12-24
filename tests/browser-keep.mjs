@@ -5,7 +5,8 @@
 // All but "cockpit" and "hands" run without the 3D view, whose model never arrives: nothing here depends on it, and it is quicker.
 import assert from "node:assert/strict";
 import {TABLET, TABLETS} from "../src/tablet-logic.mjs";
-import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, expectReady, modelPoint, open, press, sheet, skip, stateOf, system, text, url, view} from "./browser-kit.mjs";
+import {initialRest} from "../src/tablet-phase-logic.mjs";
+import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, expectReady, modelPoint, open, press, sheet, skip, stateOf, system, text, url, view, tabOf} from "./browser-kit.mjs";
 
 const layout = LAYOUTS[process.env.SMOKE_LAYOUT || "phone"], pictures = process.env.SMOKE_PICTURES;
 const visible = (page, id) => page.locator("#" + id).isVisible(), eventually = (page, run, arg) => page.waitForFunction(run, arg, {timeout: 8000, polling: 50});
@@ -166,9 +167,9 @@ const parts = {
     // Inertial selector, dimmer, annunciator, tablet: other than in the cold aircraft, also after a reload in front of the tablet.
     await set(page, "irs", "IR1ModeKnb", 2); await set(page, "light", "AnnunciatorLtSwtch", 0); await page.locator('[data-turn="integ_lt"]').last().click(); await close(page);
     await view(page, "tablet"); const [a, b, , d] = TABLETS[0].corners, glass = (px, py) => deckPoint(page, "tablet", a.map((x, i) => x + (b[i] - x) * px / TABLET[0] + (d[i] - x) * py / TABLET[1]));
-    await tap(await glass(512, 380)); await tap(await glass(324, 55)); await tap(await glass(954, 164));
+    await tap(await glass(512, 380)); await tap(await glass(...tabOf("ground"))); await tap(await glass(954, 164));
     const saved = async () => (await page.evaluate(() => { dispatchEvent(new Event("pagehide")); return JSON.parse(localStorage.getItem("a320-save")); })), before = await saved();
-    assert.deepEqual(before.state.tablet, {on: true, page: "ground", part: 1}); assert.deepEqual(before.state.ir, [2, 0, 0]); assert.equal(before.state.crossBleed, 2); assert.equal(before.state.lights.panel, .8); assert.equal(before.state.annunciator, 0);
+    assert.deepEqual(before.state.tablet, {on: true, page: "ground", part: 1, phase: "power", chosen: true, rest: initialRest()}); assert.deepEqual(before.state.ir, [2, 0, 0]); assert.equal(before.state.crossBleed, 2); assert.equal(before.state.lights.panel, .8); assert.equal(before.state.annunciator, 0);
     assert.ok(before.state.standby.isisSeconds > 1); assert.equal(before.seat, "tablet");
     await reload(page); assert.equal(await page.evaluate(() => document.getElementById("simulator").classList.contains("is-reading")), false);
     await press(page, "#resumeButton"); await expectReady(page); await page.waitForTimeout(SETTLE);
