@@ -34,6 +34,7 @@ import * as RCSS from "../src/airport-logic.mjs";
 import * as PLAN from "./airport-plan.mjs";
 import * as AROUND from "./surroundings.mjs";
 import {buildSurroundings,motorwayLamps} from "./surroundings-mesh.mjs";
+import {paintOut} from "./aircraft/marks.mjs";
 import {noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
 import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
 
@@ -703,7 +704,7 @@ function buildAirframe(dir,simp,budget){
 }
 async function planeAtlas(sharp,dir){
   const read=async(f,w,h)=>(await sharp(path.join(dir,f)).ensureAlpha().resize(w,h,{kernel:"lanczos3"}).raw().toBuffer());
-  const S=4096,big=await sharp(path.join(dir,"Models/Liveries/CFM-NEO/4k/SAS-fuselage.png")).ensureAlpha().raw().toBuffer();
+  const S=4096,big=paintOut("SAS-fuselage.png",await sharp(path.join(dir,"Models/Liveries/CFM-NEO/4k/SAS-fuselage.png")).ensureAlpha().raw().toBuffer(),S,4);
   // Remove the airline identity: letters, registration, flags and blue areas become our own plain scheme.
   const k6=S/640;
   for(let y=0;y<S;y++)for(let x=0;x<S;x++){const k=(y*S+x)*4,X=x/k6,Y=y/k6;let r=big[k],gg=big[k+1],b=big[k+2];
@@ -717,7 +718,8 @@ async function planeAtlas(sharp,dir){
     }
     big[k]=r;big[k+1]=gg;big[k+2]=b;}
   const fus=await sharp(big,{raw:{width:S,height:S,channels:4}}).resize(2048,2048,{kernel:"lanczos3"}).raw().toBuffer();
-  const eng=await read("Models/Fuselage/res/engine-leap1a.png",512,512),gear=await read("Models/Fuselage/res/LandingGears.png",512,512);
+  const cowl=paintOut("engine-leap1a.png",await sharp(path.join(dir,"Models/Fuselage/res/engine-leap1a.png")).ensureAlpha().raw().toBuffer(),2048,4);
+  const eng=await sharp(cowl,{raw:{width:2048,height:2048,channels:4}}).resize(512,512,{kernel:"lanczos3"}).raw().toBuffer(),gear=await read("Models/Fuselage/res/LandingGears.png",512,512);
   const day=Buffer.alloc(PLANE.w*PLANE.h*4,200),night=Buffer.alloc(PLANE.w*PLANE.h*4);
   const put=(src,w,h,X,Y)=>{for(let y=0;y<h;y++)src.copy(day,((Y+y)*PLANE.w+X)*4,y*w*4,(y+1)*w*4);};
   put(fus,2048,2048,0,0);put(eng,512,512,0,2048);put(gear,512,512,512,2048);
