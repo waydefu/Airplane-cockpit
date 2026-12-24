@@ -89,7 +89,7 @@ test("digit geometry and UVs",()=>{
   const uv=new Float32Array(88);
   assert.equal(writeDigitUvs(uv,"25000101000"),true);assert.equal(writeDigitUvs(uv,"25000101000"),false);assert.equal(writeDigitUvs(uv,"25100101000"),true);
   near(uv[16],GLYPHS.indexOf("1")/GLYPHS.length);
-  assert.equal(new Set(Object.values(SEGMENTS)).size,GLYPHS.length);
+  assert.equal(Object.keys(SEGMENTS).length,GLYPHS.length);assert.equal(new Set(Object.values(SEGMENTS)).size,GLYPHS.length-1,"only the two empty ones are alike");
 });
 test("lamp triangles are split from a merged index without losing any",()=>{
   assert.equal(isLampUv(30/1024,80/1024),true);assert.equal(isLampUv(30/1024,160/1024),false);assert.equal(isLampUv(96/1024,160/1024),false);

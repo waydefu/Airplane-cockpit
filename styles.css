@@ -8,26 +8,31 @@
    paint  --plate, --plate-hi     the panels of the aircraft; only controls of the aircraft stand on it
    glass  --glass                 black, for everything that shows a value or a lamp
    case   --night, --sheet, --cap the simulator's own interface
-   Colours: --act is what to do next, --engraved is chosen, --green normal or done, --amber a caution. */
+   Colours: --act is what to do next, --engraved is chosen, --green normal or done, --amber a caution. All are quiet and
+   none glows: a lamp is brighter than its surroundings, not hazy. */
 @font-face{font-family:B612;font-weight:400;font-display:swap;src:url(./public/fonts/b612-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:B612;font-weight:700;font-display:swap;src:url(./public/fonts/b612-latin-700-normal.woff2) format("woff2")}
 :root{color-scheme:dark;
-  --night:#10161c;--sheet:#182027;--sheet-bg:rgb(24 32 39/.985);--dock-bg:rgb(13 18 23/.985);--glass:#06090c;--glass-hi:#0f1419;
-  --plate:#435562;--plate-hi:#4d606e;--plate-deep:#28323b;--cap:#36424d;
-  --engraved:#f1f4f5;--soft:#a9b6c1;--state:#dde5ea;--line:#323d47;--act:#8bd8ff;--act-deep:#74caf5;--ink:#071b27;
-  --amber:#ffb143;--green:#62e08f;--blue:#62c8ff;
+  --night:#10161c;--sheet:#192025;--sheet-bg:rgb(25 32 37/.985);--dock-bg:rgb(14 18 21/.985);--glass:#080b0d;--glass-hi:#101518;
+  --plate:#454f59;--plate-hi:#4e5964;--plate-deep:#2a3239;--cap:#353f48;
+  --engraved:#e9edee;--soft:#a4b0b8;--state:#d5dcdf;--line:#2f3940;--act:#9fd0e8;--mark:#b3daeb;--amber:#e0a850;--green:#7fc79a;--blue:#86bfda;
+  /* The key for the next step: its upper and lower half, its lettering, its edge. The chosen one of several: a light cap. */
+  --act-hi:#a5cbdc;--act-deep:#8fb9cc;--ink:#0f1c25;--act-edge:rgb(255 255 255/.35);--on-hi:#e3e7e8;--on:#c6cdd0;--on-ink:#12181c;
+  --readout:#e0ab4a; /* the figures in a window of the FCU, as in the 3D cockpit */
   /* Edges: raised above its ground, sunk into it, and a sheet of the case above the 3D picture. */
-  --raised:inset 0 1px 0 rgb(255 255 255/.16),inset 0 -1px 0 rgb(0 0 0/.3),0 1px 2px rgb(0 0 0/.5);
-  --sunk:inset 0 1px 3px rgb(0 0 0/.85),0 1px 0 rgb(255 255 255/.1);
-  --slab:inset 0 1px 0 rgb(255 255 255/.12),0 0 0 1px rgb(0 0 0/.5),0 3px 9px rgb(0 0 0/.35);
+  --raised:inset 0 1px 0 rgb(255 255 255/.11),inset 0 -1px 0 rgb(0 0 0/.28),0 1px 2px rgb(0 0 0/.45);
+  --sunk:inset 0 1px 3px rgb(0 0 0/.8),0 1px 0 rgb(255 255 255/.07);
+  --slab:inset 0 1px 0 rgb(255 255 255/.08),0 0 0 1px rgb(0 0 0/.45),0 4px 12px -2px rgb(0 0 0/.45);
+  --window:inset 0 2px 4px #000,inset 0 0 0 1px rgb(255 255 255/.05); /* a pane set back in its frame */
   /* Sizes of type: engraved names, notes, text, what matters most in a box, figures. */
   --t-mark:12px;--t-note:13px;--t-text:14px;--t-lead:16px;--t-figure:22px;
-  --r-cap:6px;--r-box:10px;--quick:.09s ease-out;--calm:.18s cubic-bezier(.2,.7,.3,1);
+  --r-glass:4px;--r-cap:5px;--r-box:9px;--r-sheet:14px;--quick:.09s ease-out;--calm:.18s cubic-bezier(.2,.7,.3,1);
   --rail:0px;--dock:64px;--sheet-h:min(49dvh,400px);--sheet-now:0px;--coach:0px;--time:0px;--korry:54px;
   --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px);
   font-family:B612,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;font-size:16px;line-height:1.55;font-variant-numeric:tabular-nums}
 /* After dark the paint is darker and its names are lit from within; the case is dimmer. Set by setTime() in app.mjs. */
-.deck[data-light=night]{--plate:#26313a;--plate-hi:#2e3a44;--plate-deep:#222a32;--cap:#2d3740;--sheet:#12181e;--sheet-bg:rgb(18 24 30/.985);--dock-bg:rgb(9 13 17/.985);--engraved:#f3ecdd;--name-light:0 0 7px rgb(255 226 170/.4)}
+.deck[data-light=night]{--plate:#272f36;--plate-hi:#2f3840;--plate-deep:#20272d;--cap:#2a3339;--sheet:#13191d;--sheet-bg:rgb(19 25 29/.985);--dock-bg:rgb(10 13 16/.985);--engraved:#e6dfd0;--name-light:0 0 2px rgb(255 226 170/.25);
+  --act-hi:#33424c;--act-deep:#2c3943;--ink:#e8edf0;--act-edge:#9fd0e8;--on-hi:#bcc1bf;--on:#a3aaaa}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overscroll-behavior:none}
 body{background:var(--night);color:var(--engraved);-webkit-tap-highlight-color:transparent}
@@ -43,19 +48,22 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 
 /* ---- the parts that everything is made of ---- */
 /* A slab of the case above the 3D picture. */
-.round,.place,.show,.toast,.card,.coach,.wait-chip,.wait-list,.subtitle,.net,.grip-bar,.grip-back,.grip-tag{background:linear-gradient(#1c252d,var(--night) 70%);border-radius:var(--r-box);box-shadow:var(--slab)}
+.round,.place,.show,.card,.coach,.wait-chip,.wait-list,.grip-bar,.grip-back{background:linear-gradient(#1a2228,var(--night) 60%);border-radius:var(--r-box);box-shadow:var(--slab)}
+.round,.place,.show,.wait-chip,.grip-back{border-radius:7px}
+/* What is only read, a note or a subtitle, is a plain pane without an edge of light. */
+.toast,.subtitle,.net,.grip-tag{background:var(--dock-bg);border-radius:var(--r-cap);box-shadow:0 0 0 1px rgb(255 255 255/.07),0 2px 6px rgb(0 0 0/.3)}
 /* A cap of the case that can be pressed: it sinks and the light on its upper edge goes. */
 .map button,.map-outside button,.quiet,.net button,.subtitle button,.list small,.grip-keys button,.wait-list li button{background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised);border-radius:var(--r-cap)}
 .round,.place,.show,.map button,.map-outside button,.quiet,.solid,.net button,.subtitle button,.grip-keys button,.grip-back,#coachGo,.wait-chip,.wait-list button,.dock button,.tabs button{transition:transform var(--quick),box-shadow var(--quick),background-color var(--quick)}
 .round:active,.place:active,.show:active,.map button:active,.map-outside button:active,.quiet:active,.solid:active,.net button:active,.subtitle button:active,.grip-keys button:active,.grip-back:active,#coachGo:active,.wait-chip:active,.wait-list li button:active{transform:translateY(1px);box-shadow:var(--sunk)}
 /* The one thing to do next. */
-.solid,#coachGo{background:linear-gradient(var(--act),var(--act-deep));color:var(--ink);font-weight:700;border-radius:var(--r-cap);box-shadow:inset 0 1px 0 rgb(255 255 255/.6),inset 0 -2px 0 rgb(0 45 75/.35),0 1px 3px rgb(0 0 0/.6)}
+.solid,#coachGo{background:linear-gradient(var(--act-hi),var(--act-deep));color:var(--ink);font-weight:700;border-radius:var(--r-cap);box-shadow:inset 0 0 0 1px var(--act-edge),inset 0 -1px 0 rgb(0 0 0/.25),0 1px 2px rgb(0 0 0/.5)}
 .solid{min-height:52px;font-size:17px;padding:0 24px}
 .quiet{flex:1;min-height:44px;font-size:var(--t-text);padding:0 8px}
 /* One of several: a groove, and in it a painted tile on the page that is open, a light cap on a value that is chosen. */
-.segment,.choices,.tabs{background:rgb(5 8 11/.6);box-shadow:var(--sunk);border-radius:8px}
-.segment button,.choices button{min-height:44px;font-size:var(--t-text);color:var(--soft);white-space:nowrap;border-radius:7px}
-.choices .is-current,.map .is-current,.map-outside .is-current{background:linear-gradient(#fff,#d3dade);color:#10161c;font-weight:700;box-shadow:0 1px 3px rgb(0 0 0/.8)}
+.segment,.choices,.tabs{background:rgb(5 8 11/.6);box-shadow:var(--sunk);border-radius:7px}
+.segment button,.choices button{min-height:44px;font-size:var(--t-text);color:var(--soft);white-space:nowrap;border-radius:var(--r-cap)}
+.choices .is-current,.map .is-current,.map-outside .is-current{background:linear-gradient(var(--on-hi),var(--on));color:var(--on-ink);font-weight:700;box-shadow:0 1px 2px rgb(0 0 0/.7)}
 .segment .is-current,.tabs [aria-selected=true]{background:linear-gradient(var(--plate-hi),var(--plate));color:var(--engraved);font-weight:700;box-shadow:var(--raised)}
 .choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 .choices button{min-height:46px}
@@ -69,14 +77,14 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .topline{position:absolute;top:calc(8px + var(--safe-t));left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r) + var(--rail));display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;pointer-events:none}
 .topline>*{pointer-events:auto}
 /* The state of the aircraft: a window of glass, like the readouts of the panel. */
-.status,.fps{background:linear-gradient(var(--glass-hi),var(--glass) 60%);border-radius:8px;box-shadow:inset 0 0 0 1px #29333c,0 0 0 1px rgb(0 0 0/.6),0 3px 9px rgb(0 0 0/.35);pointer-events:none}
+.status,.fps{background:linear-gradient(172deg,#161c20,var(--glass-hi) 38%,var(--glass) 40%);border-radius:var(--r-glass);box-shadow:var(--window),0 0 0 1px #2b343a,0 0 0 2px rgb(0 0 0/.45);pointer-events:none}
 .status{display:flex;padding:0 4px;margin-right:auto}
 .lamp{display:grid;padding:4px 8px;line-height:1.3;position:relative}
-.lamp+.lamp:before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:1px;background:#29333c}
+.lamp+.lamp:before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:1px;background:rgb(255 255 255/.1)}
 .lamp b{font-weight:400;font-size:var(--t-mark);color:var(--soft)}
 .lamp i{font-style:normal;font-weight:700;font-size:13px;color:var(--state);white-space:nowrap}
-.lamp.is-live i{color:var(--green);text-shadow:0 0 8px rgb(98 224 143/.45)}
-.lamp.is-busy i{color:var(--amber);text-shadow:0 0 8px rgb(255 177 67/.45)}
+.lamp.is-live i{color:var(--green)}
+.lamp.is-busy i{color:var(--amber)}
 .fps{padding:9px 10px;font-size:13px;font-weight:700}
 .round{flex:none;width:44px;height:44px;display:grid;place-items:center}
 /* Upright, the longest readouts need the whole width: the buttons go below them, beside the one for the place. */
@@ -85,7 +93,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .lamp{padding:4px 6px}
   .lamp i{font-size:12px}
 }
-.place{position:absolute;left:calc(10px + var(--safe-l));top:calc(60px + var(--safe-t));display:flex;align-items:center;gap:7px;min-height:44px;font-size:var(--t-text);font-weight:700;padding:0 14px 0 10px}
+.place{position:absolute;left:calc(10px + var(--safe-l));top:calc(60px + var(--safe-t));display:flex;align-items:center;gap:7px;min-height:44px;font-size:var(--t-text);padding:0 14px 0 10px}
 .place svg{width:20px;height:20px;color:var(--soft)}
 .show{position:absolute;right:calc(12px + var(--safe-r));top:calc(12px + var(--safe-t));min-height:44px;padding:0 16px;font-size:var(--t-text)}
 
@@ -94,11 +102,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .dock button:active{transform:translateY(1px)}
 .dock button[aria-expanded=true]{color:var(--engraved);font-weight:700}
 .dock [aria-expanded=true] svg{fill:rgb(255 255 255/.13)}
-.dock button:before{content:"";position:absolute;top:0;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--engraved);box-shadow:0 0 8px rgb(255 255 255/.5);transform:scaleX(0);transition:transform var(--calm)}
+.dock button:before{content:"";position:absolute;top:0;left:32%;right:32%;height:2px;background:var(--engraved);transform:scaleX(0);transition:transform var(--calm)}
 .dock button[aria-expanded=true]:before{transform:none}
 
 /* ---- the panel ---- */
-.sheet{position:absolute;left:0;right:0;bottom:calc(var(--dock) + var(--safe-b));max-height:var(--sheet-h);overflow-y:auto;overscroll-behavior:contain;background:var(--sheet-bg);box-shadow:inset 0 1px 0 rgb(255 255 255/.16);border-radius:14px 14px 0 0;--end:16px;padding:0 calc(16px + var(--safe-r)) var(--end) calc(16px + var(--safe-l));z-index:2;contain:content;scrollbar-width:thin;scrollbar-color:var(--plate) transparent}
+.sheet{position:absolute;left:0;right:0;bottom:calc(var(--dock) + var(--safe-b));max-height:var(--sheet-h);overflow-y:auto;overscroll-behavior:contain;background:var(--sheet-bg);box-shadow:inset 0 1px 0 rgb(255 255 255/.1);border-radius:var(--r-sheet) var(--r-sheet) 0 0;--end:16px;padding:0 calc(16px + var(--safe-r)) var(--end) calc(16px + var(--safe-l));z-index:2;contain:content;scrollbar-width:thin;scrollbar-color:var(--plate) transparent}
 .sheet.is-opening{animation:rise var(--calm)}
 @keyframes rise{from{transform:translateY(24px);opacity:0}}
 .sheet-head{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:var(--sheet-bg);z-index:1;margin:1px -6px 6px 0;padding-top:6px}
@@ -161,23 +169,23 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .korry>span,.control .title{font-size:var(--t-mark);font-weight:700;line-height:1.2;letter-spacing:.02em;white-space:nowrap}
 /* A push-button: the well in the plate, the cap in it, and the lamps behind the cap. Without light it is black. */
 .korry{display:grid;align-content:start;justify-items:center;gap:5px;min-width:0}
-.korry i{position:relative;display:grid;width:min(var(--korry),100%);aspect-ratio:1.12;padding:3px;border-radius:5px;background:#080b0e;box-shadow:0 -1px 0 rgb(0 0 0/.45),0 1px 0 rgb(255 255 255/.28),0 0 0 1px #1b2329;font-style:normal}
+.korry i{position:relative;display:grid;width:min(var(--korry),100%);aspect-ratio:1.12;padding:3px;border-radius:5px;background:#080b0e;box-shadow:0 -1px 0 rgb(0 0 0/.45),0 1px 0 rgb(255 255 255/.2),0 0 0 1px #1c2328;font-style:normal}
 .korry b{display:grid;justify-items:center;align-items:end;padding:5px 0;border-radius:3px;background:radial-gradient(ellipse at 50% var(--lamp,80%),var(--shine,transparent),transparent 68%),linear-gradient(#3a444c,#20272d 14%,#151a1f 55%,#0d1013);
   box-shadow:inset 0 1px 0 rgb(255 255 255/.26),inset 1px 0 0 rgb(255 255 255/.07),inset -1px 0 0 rgb(255 255 255/.04),inset 0 -2px 0 #050708,0 2px 2px #000;transition:transform var(--quick),box-shadow var(--quick)}
-.korry em{font-style:normal;font-weight:700;font-size:13px;line-height:15px;letter-spacing:.02em;color:var(--lit);text-shadow:0 0 9px var(--shine)}
+.korry em{font-style:normal;font-weight:700;font-size:13px;line-height:15px;letter-spacing:.02em;color:var(--lit)}
 .korry:active b{transform:translateY(2px) scale(.965);box-shadow:inset 0 2px 3px #000,inset 0 0 0 1px rgb(255 255 255/.05)}
 .korry small{font-size:var(--t-mark);line-height:1.25;color:var(--state);white-space:nowrap}
-.korry [data-tone=white]{--lit:#fff;--frame:rgb(255 255 255/.6);--shine:rgb(255 255 255/.3)}.korry [data-tone=blue]{--lit:var(--blue);--frame:rgb(98 200 255/.75);--shine:rgb(70 170 255/.42)}
+.korry [data-tone=white]{--lit:#eceae2;--frame:rgb(236 234 226/.55);--shine:rgb(236 234 226/.12)}.korry [data-tone=blue]{--lit:var(--blue);--frame:rgb(134 191 218/.7);--shine:rgb(110 170 200/.17)}
 /* The lower lamp has a frame, as on the panel in the 3D cockpit. */
 .korry :is([data-tone=white],[data-tone=blue]) em{border:1px solid var(--frame);border-radius:2px;padding:1px 4px 0;line-height:1.05}
 /* Lamps of the upper half: available, and a caution. */
 .korry [data-tone=green],.korry [data-tone=amber]{--lamp:28%}.korry [data-tone=green] b,.korry [data-tone=amber] b{align-items:start}
-.korry [data-tone=green]{--lit:var(--green);--shine:rgb(60 220 120/.36)}.korry [data-tone=amber]{--lit:var(--amber);--shine:rgb(255 150 30/.4)}
+.korry [data-tone=green]{--lit:var(--green);--shine:rgb(110 180 135/.15)}.korry [data-tone=amber]{--lit:var(--amber);--shine:rgb(214 150 70/.17)}
 /* A guard over the button that is not simulated: its hinge and its two sides, standing open. */
 .has-cover i:before{content:"";position:absolute;inset:-2px -7px 4px;border:solid #0f1419;border-width:3px 4px 0;border-radius:4px 4px 1px 1px;box-shadow:0 -1px 0 rgb(255 255 255/.2),1px 0 0 rgb(255 255 255/.12),0 2px 2px rgb(0 0 0/.4)}
-/* What the guide asks for: a ring that breathes a few times and then stays. */
-.korry.is-next i:after,.body.is-next i:after,.name.is-next span:after{content:"";position:absolute;inset:-5px;border:3px solid var(--act);border-radius:9px;box-shadow:0 0 10px rgb(100 200 255/.5);pointer-events:none;animation:next 1.5s ease-in-out 8}
-@keyframes next{50%{opacity:.4}}
+/* What the guide asks for: a thin line with a dark rim that comes in from a little further out, once, and then stays. */
+.korry.is-next i:after,.body.is-next i:after,.name.is-next span:after{content:"";position:absolute;inset:-5px;border:2px solid var(--mark);border-radius:8px;box-shadow:0 0 0 1px rgb(9 14 18/.6),inset 0 0 0 1px rgb(9 14 18/.6);pointer-events:none;animation:approach .5s cubic-bezier(.2,.7,.3,1)}
+@keyframes approach{from{transform:scale(1.22);opacity:0}}
 
 /* Knobs, switches and levers. The drawing shows where the control stands, the names around it set a position. This is
    painted hardware: nothing here lights up. --above and --below: space around the middle of a knob, from the script.
@@ -197,12 +205,12 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .grip.ball{fill:url(#ball) #c3cbd1}.grip.top{fill:url(#metal) #98a4ae}
 .grip.ribbed{fill:none;stroke:#27313a;stroke-width:5;stroke-dasharray:2.2 1.5}.rim{fill:#8b98a3}
 .shade{fill:url(#shade)}
-.groove{fill:none;stroke:#141a1f;stroke-width:4.6}.mark{fill:none;stroke:#fff;stroke-width:2.2}.mark-fill{fill:#f1f4f5}
-.scale{fill:none;stroke:#e6ecef;stroke-width:1.5}
+.groove{fill:none;stroke:#141a1f;stroke-width:4.6}.mark{fill:none;stroke:#eceae2;stroke-width:2.2}.mark-fill{fill:#eceae2}
+.scale{fill:none;stroke:#d3d9db;stroke-width:1.3}
 .control .name{font-size:var(--t-mark);font-weight:700;line-height:1.15;color:var(--state)}
 .name span{position:relative;display:inline-block;border-radius:4px;padding:3px 4px;margin:0 -1px;transition:background-color var(--quick)}
 /* The position in use stands in a window, white on black: readable in the sun, and not mistaken for a lamp. */
-.name[aria-pressed=true] span{background:#0a0e12;color:#fff;box-shadow:0 1px 0 rgb(255 255 255/.25),inset 0 1px 2px #000;text-shadow:none}
+.name[aria-pressed=true] span{background:#0b0f12;color:#eceae2;box-shadow:0 1px 0 rgb(255 255 255/.17),inset 0 1px 2px #000;text-shadow:none}
 .name.is-next span:after{border-radius:7px;inset:-4px}
 .dial{height:calc(var(--above) + var(--below) + 42px)}
 .dial .body{display:block;width:60px;height:60px;margin:calc(var(--above) - 30px) auto 0}
@@ -224,8 +232,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .control .step:active{transform:translateY(1px);box-shadow:var(--sunk)}.step[aria-disabled=true]{color:#7e8d99}
 .level{display:block;margin:-6px 0 0;font-size:13px;line-height:1.3}
 /* The window over a knob of the FCU shows the selected value, never what the aircraft does. */
-.encoder output{display:block;background:linear-gradient(#020303,var(--glass-hi));box-shadow:inset 0 2px 4px #000,0 1px 0 rgb(255 255 255/.28),0 0 0 1px #1b2329;color:var(--amber);text-shadow:0 0 10px rgb(255 150 30/.5);border-radius:4px;font-size:var(--t-figure);font-weight:700;line-height:38px;margin-bottom:8px}
-.encoder output[data-dark=true]{color:transparent;text-shadow:none}
+.encoder output{display:block;background:linear-gradient(172deg,#171b1c,#0d1011 45%,#0a0c0d 47%);box-shadow:var(--window),0 1px 0 rgb(255 255 255/.2),0 0 0 1px #1c2328;color:var(--readout);border-radius:var(--r-glass);font-size:var(--t-figure);font-weight:700;line-height:38px;margin-bottom:8px}
+.encoder output[data-dark=true]{color:transparent}
 .encoder .steps{margin-top:8px}
 
 /* ---- pages of the case ---- */
@@ -233,16 +241,16 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .slider{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:var(--t-text);margin-top:6px}
 .slider output{font-weight:700;font-size:var(--t-figure);line-height:1.2}
 /* A fader: its groove is light up to where it stands. --at (0 to 1) comes from showRange() in panel-slide.mjs. */
-.slider input{grid-column:1/-1;width:100%;height:44px;margin:0;touch-action:pan-y;appearance:none;-webkit-appearance:none;background:none;--groove:linear-gradient(var(--soft),var(--soft)) 0/calc(12px + (100% - 24px)*var(--at,.5)) no-repeat var(--glass);--cap-face:linear-gradient(90deg,transparent 45%,#10161c 45% 55%,transparent 55%) 0 50%/100% 16px no-repeat,linear-gradient(#fff,#b9c3ca)}
-.slider input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--groove);box-shadow:var(--sunk)}
-.slider input::-moz-range-track{height:8px;border-radius:4px;background:var(--groove);box-shadow:var(--sunk)}
-.slider input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:24px;height:30px;margin-top:-11px;border-radius:5px;background:var(--cap-face);box-shadow:inset 0 -2px 0 rgb(0 0 0/.25),0 2px 4px rgb(0 0 0/.7)}
-.slider input::-moz-range-thumb{width:24px;height:30px;border:0;border-radius:5px;background:var(--cap-face);box-shadow:inset 0 -2px 0 rgb(0 0 0/.25),0 2px 4px rgb(0 0 0/.7)}
+.slider input{grid-column:1/-1;width:100%;height:44px;margin:0;touch-action:pan-y;appearance:none;-webkit-appearance:none;background:none;--groove:linear-gradient(var(--soft),var(--soft)) 0/calc(11px + (100% - 22px)*var(--at,.5)) no-repeat var(--glass);--cap-face:linear-gradient(90deg,transparent 46%,#2a3238 46% 54%,transparent 54%) 0 50%/100% 16px no-repeat,linear-gradient(var(--on-hi),var(--on))}
+.slider input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--groove);box-shadow:var(--sunk)}
+.slider input::-moz-range-track{height:6px;border-radius:3px;background:var(--groove);box-shadow:var(--sunk)}
+.slider input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:22px;height:30px;margin-top:-12px;border-radius:4px;background:var(--cap-face);box-shadow:inset 0 -2px 0 rgb(0 0 0/.25),0 2px 4px rgb(0 0 0/.7)}
+.slider input::-moz-range-thumb{width:22px;height:30px;border:0;border-radius:4px;background:var(--cap-face);box-shadow:inset 0 -2px 0 rgb(0 0 0/.25),0 2px 4px rgb(0 0 0/.7)}
 .level-row{grid-template-columns:7.6em 1fr;margin:0}.level-row input{grid-column:auto}
 .switch{display:flex;justify-content:space-between;align-items:center;min-height:48px;font-size:var(--t-text);cursor:pointer}
 .switch input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;margin:0;border-radius:15px;background:var(--glass);box-shadow:var(--sunk);cursor:pointer;transition:background-color var(--calm)}
-.switch input:before{content:"";display:block;width:24px;height:24px;margin:3px;border-radius:50%;background:linear-gradient(#a9b6c1,#6f7d88);box-shadow:0 1px 3px #000;transition:transform var(--calm)}
-.switch input:checked{background:var(--engraved)}.switch input:checked:before{transform:translateX(20px);background:linear-gradient(#46535e,#1a2228)}
+.switch input:before{content:"";display:block;width:24px;height:24px;margin:3px;border-radius:50%;background:linear-gradient(#a4afb6,#76828b);box-shadow:0 1px 2px rgb(0 0 0/.8);transition:transform var(--calm)}
+.switch input:checked{background:var(--on)}.switch input:checked:before{transform:translateX(20px);background:linear-gradient(#46535e,#1a2228)}
 .bench{display:grid;gap:8px;margin-top:4px}.bench p{font-size:var(--t-text);white-space:pre-line}.bench .quiet{min-height:48px;font-weight:700}.bench-text{user-select:text;-webkit-user-select:text}
 .list{display:grid}
 .list>button,.list>a{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;min-height:50px;border-radius:0;border-bottom:1px solid var(--line);color:var(--engraved);font-size:15px;padding:8px 2px;text-decoration:none}
@@ -256,7 +264,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .list .is-playing{color:var(--act)}
 .list em[data-tone=green]{color:var(--green)}.list em[data-tone=amber]{color:var(--amber)}
 .list [aria-disabled=true]{cursor:default}
-.list .is-next{outline:3px solid var(--act);outline-offset:-3px;border-radius:var(--r-cap);padding-inline:9px}
+.list .is-next{outline:2px solid var(--mark);outline-offset:-2px;border-radius:var(--r-cap);padding-inline:9px}
 #doorList{grid-template-columns:1fr 1fr;column-gap:16px}
 .parts{display:grid;gap:4px;margin-top:14px;font-size:var(--t-note)}
 .parts div{display:grid;grid-template-columns:8.5em 1fr;gap:8px}.parts dt{color:var(--soft)}.parts dd{overflow-wrap:anywhere}
@@ -271,7 +279,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 /* The guide keeps this place above whatever is open. Its height hardly changes, so nothing around it jumps. */
 .coach{pointer-events:auto;display:grid;grid-template:"count words go" 1fr "fold words go" 1fr/52px 1fr auto;align-items:center;width:min(100%,460px);min-height:96px;padding:3px 8px 3px 0;font-size:var(--t-text)}
 .coach button{min-height:44px}
-#coachCount{grid-area:count;color:var(--act);font-size:var(--t-text);font-weight:700;line-height:1.15}
+#coachCount{grid-area:count;color:var(--state);font-size:var(--t-text);line-height:1.15}
 #coachCount:after{content:"步驟";display:block;font-size:var(--t-mark);font-weight:400;color:var(--soft)}
 #coachFold{grid-area:fold;display:grid;place-items:center;color:var(--soft)}#coachFold svg{width:20px;height:20px}
 #coachWords{grid-area:words;min-width:0;padding:4px 6px 4px 9px;line-height:1.35;border-left:1px solid var(--line)}
@@ -280,7 +288,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 #coachWords p{font-size:var(--t-mark);color:var(--soft);margin-top:3px}
 #coachWhere{color:var(--engraved)!important}
 /* The name of the control as it stands on the plate. */
-#coachLabel{display:inline-block;border-radius:3px;padding:0 5px;background:linear-gradient(var(--plate-hi),var(--plate));box-shadow:var(--raised);letter-spacing:.02em;white-space:nowrap}
+#coachLabel{display:inline-block;border-radius:3px;padding:0 5px;background:linear-gradient(var(--plate-hi),var(--plate));box-shadow:inset 0 1px 0 rgb(255 255 255/.1),0 0 0 1px rgb(0 0 0/.35);letter-spacing:.02em;white-space:nowrap}
 #coachPlace{font-style:normal;color:var(--soft)}#coachPlace:before{content:"・"}
 #coachGo{grid-area:go;min-width:62px;max-width:76px;line-height:1.25;min-height:48px!important;padding:0 7px}
 #coachGo span{display:inline-block}
@@ -320,9 +328,9 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .is-ready .wait-chip{color:var(--green)}.is-ready .wait-dial{background:var(--green)}.is-ready #waitTime{color:var(--act);font-weight:700}
 .is-stuck .wait-chip{color:var(--amber)}.is-stuck .wait-dial{background:var(--amber)!important}
 .is-limited #waitSpeed{color:var(--soft)}
-/* Three soft swells and no more; whoever asked for less motion only sees the colour and the words change. */
-.is-calling .wait-chip{animation:calling 1s ease-in-out 3}
-@keyframes calling{50%{box-shadow:var(--slab),0 0 0 3px var(--green)}}
+/* One soft swell and no more; whoever asked for less motion only sees the colour and the words change. */
+.is-calling .wait-chip{animation:calling 1.2s ease-in-out}
+@keyframes calling{50%{box-shadow:var(--slab),0 0 0 2px var(--green)}}
 .wait-list{width:100%;max-height:max(148px,min(46dvh,100dvh - var(--dock) - var(--sheet-now) - 76px));overflow-y:auto;overscroll-behavior:contain;padding:2px 10px 10px 14px;font-size:var(--t-text)}
 .waits.is-open{width:min(100%,460px)}
 .wait-head{display:flex;align-items:center;justify-content:space-between}
@@ -340,8 +348,12 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .notes:has(.grip-bar:not([hidden])) .waits:not(.is-fast,.is-limited,.is-alone,.is-open){display:none}
 .notes:has(.grip-bar:not([hidden])) .waits:not(.is-open){order:-1}
 /* Around the control in the 3D cockpit that the guide points to (guide-mark.mjs). */
-.guide-mark{position:absolute;left:0;top:0;border:3px solid var(--act);border-radius:12px;pointer-events:none;box-shadow:0 0 0 2px rgb(11 19 28/.7),inset 0 0 0 2px rgb(11 19 28/.5);animation:mark .9s ease-in-out 3}
-@keyframes mark{50%{opacity:.35}}
+/* Four corners, a pale line with a dark rim. They come in once for a new step (is-arriving), then stand still. */
+.guide-mark{position:absolute;left:0;top:0;pointer-events:none}
+.guide-mark:before,.guide-mark:after{content:"";position:absolute;--ends:#000 var(--corner),transparent 0 calc(100% - var(--corner)),#000 0;--corner:clamp(12px,30%,20px);--corners:linear-gradient(var(--ends)),linear-gradient(90deg,var(--ends));-webkit-mask-image:var(--corners);mask-image:var(--corners);-webkit-mask-composite:source-in;mask-composite:intersect}
+.guide-mark:before{inset:-1px;border:4px solid rgb(9 14 18/.62);border-radius:10px;--corner:clamp(14px,30%,22px)}
+.guide-mark:after{inset:0;border:2px solid var(--mark);border-radius:9px}
+.guide-mark.is-arriving:before,.guide-mark.is-arriving:after{animation:approach .5s cubic-bezier(.2,.7,.3,1)}
 .deck.is-clean .guide-mark{display:none}
 /* The control selected in the 3D cockpit (src/grip-panel.mjs): a bar above the strip of the guide, which keeps its place.
    Its keys are caps of the case and its window is glass, like the window over a knob of the FCU in the panel. */
@@ -352,12 +364,13 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .grip-head span{color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .grip-close{margin-left:auto;flex:none;width:44px;height:44px;margin-right:-6px;color:var(--soft);font-size:16px}
 .grip-keys{display:flex;gap:4px}
-.grip-keys button{flex:1 1 44px;min-width:44px;height:48px;padding:0 2px;font-size:15px;font-weight:700;touch-action:none}
+.grip-keys button{flex:1 1 44px;min-width:44px;height:48px;padding:0 2px;font-size:15px;touch-action:none}
+.grip-keys button[aria-pressed]{font-weight:700}
 /* The position in use: a light cap, as everywhere else. */
-.grip-keys button[aria-pressed=true]{background:linear-gradient(#fff,#d3dade);color:#10161c;box-shadow:0 1px 3px rgb(0 0 0/.8)}
-.grip-keys output{flex:1.4 1 64px;background:linear-gradient(#020303,var(--glass-hi));box-shadow:inset 0 2px 4px #000,0 0 0 1px #29333c;color:var(--amber);text-shadow:0 0 10px rgb(255 150 30/.5);border-radius:4px;text-align:center;font-size:var(--t-figure);font-weight:700;line-height:48px}
+.grip-keys button[aria-pressed=true]{background:linear-gradient(var(--on-hi),var(--on));color:var(--on-ink);box-shadow:0 1px 2px rgb(0 0 0/.7)}
+.grip-keys output{flex:1.4 1 64px;background:linear-gradient(172deg,#171b1c,#0d1011 45%,#0a0c0d 47%);box-shadow:var(--window),0 0 0 1px #2b343a;color:var(--readout);border-radius:var(--r-glass);text-align:center;font-size:var(--t-figure);font-weight:700;line-height:48px}
 .grip-bar p{font-size:var(--t-note);line-height:1.4;color:var(--soft);padding:6px 4px 0;min-height:24px}
-.grip-back{pointer-events:auto;min-height:48px;min-width:96px;font-size:var(--t-text);font-weight:700;padding:0 20px}
+.grip-back{pointer-events:auto;min-height:48px;min-width:96px;font-size:var(--t-text);padding:0 20px}
 .grip-back.is-behind{display:none}
 .grip-tag{position:absolute;left:0;top:0;z-index:4;pointer-events:none;padding:6px 12px;font-size:15px;font-weight:700;white-space:nowrap}
 .deck.sheet-open .notes{bottom:calc(var(--dock) + var(--safe-b) + var(--sheet-now) + 10px)}
@@ -385,7 +398,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .net button{flex:none;min-width:64px;min-height:44px;color:var(--act);font-size:var(--t-text);font-weight:700;pointer-events:auto}
 
 /* Dock and system panel stay usable while the cockpit is loading. */
-.loading{position:absolute;inset:0 0 calc(var(--dock) + var(--safe-b) + var(--coach) + var(--time)) 0;display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;background:radial-gradient(ellipse 90% 60% at 50% 45%,#1b242c,var(--night));text-align:center;z-index:1}
+.loading{position:absolute;inset:0 0 calc(var(--dock) + var(--safe-b) + var(--coach) + var(--time)) 0;display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;background:radial-gradient(ellipse 90% 60% at 50% 45%,#1a2126,var(--night));text-align:center;z-index:1}
 .loading strong{font-size:20px}.loading p{font-size:var(--t-text);color:var(--soft);max-width:32em}
 .loading .numbers{display:grid;min-height:3.2em}.loading .numbers b{color:var(--engraved);font-weight:400}
 .loading .ahead{font-size:var(--t-note)}
@@ -395,8 +408,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .loading[data-phase=ready],.loading[data-phase=idle]{display:none}
 .loading[data-phase=error]{top:auto;background:var(--sheet-bg)}
 .loading[data-phase=error] .bar{display:none}
-.bar{width:min(280px,70vw);height:8px;border-radius:4px;background:var(--glass);box-shadow:var(--sunk);overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(#fff,#b9c3ca);transform-origin:left;transform:scaleX(0);transition:transform .2s}
+.bar{width:min(280px,70vw);height:5px;border-radius:3px;background:var(--glass);box-shadow:var(--sunk);overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(var(--on-hi),var(--on));transform-origin:left;transform:scaleX(0);transition:transform .2s}
 
 /* ---- the pages before and beside the cockpit ---- */
 .gate{position:fixed;inset:0;z-index:10;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--night)}
@@ -406,7 +419,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 /* The first thing to see is the aircraft as it waits: the overhead panel in the dark, and ground power available. */
 .gate-hero{--korry:84px;--plate:#141b21;--plate-hi:#222c34;--name-light:none;color:#8f9ca6;height:clamp(150px,25dvh,230px);margin:calc(-28px - var(--safe-t)) -22px 6px;padding-top:var(--safe-t);display:grid;overflow:hidden;--fade:linear-gradient(#000 62%,transparent),linear-gradient(90deg,var(--left,#000),#000 45%,#000 60%,var(--right,#000));-webkit-mask-image:var(--fade);mask-image:var(--fade);-webkit-mask-composite:source-in;mask-composite:intersect}
 @media(min-width:681px){.gate-hero{--left:transparent;--right:transparent}}
-.gate-hero .plate{grid-template-columns:repeat(4,112px)!important;justify-content:center;align-content:center;padding:8px 0 22px;border-radius:0;background:radial-gradient(circle at calc(50% + 59px) 48%,rgb(60 220 120/.2),transparent 110px),linear-gradient(var(--plate-hi),var(--plate))}
+.gate-hero .plate{grid-template-columns:repeat(4,112px)!important;justify-content:center;align-content:center;padding:8px 0 22px;border-radius:0;background:radial-gradient(circle at calc(50% + 59px) 48%,rgb(110 180 135/.07),transparent 90px),linear-gradient(var(--plate-hi),var(--plate))}
 .gate-hero .korry{gap:8px}.gate-hero .korry>span{font-size:14px}.gate-hero em{font-size:18px;line-height:22px}
 .gate h1{font-size:clamp(28px,8vw,44px);line-height:1.2;font-weight:700;text-wrap:balance}
 .gate p{margin-top:14px}
@@ -450,7 +463,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 @media(min-aspect-ratio:1/1){
   :root{--rail:76px;--dock:0px;--sheet-w:min(360px,46vw);--sheet-h:auto}
   .dock{left:auto;top:0;height:auto;width:calc(var(--rail) + var(--safe-r));padding:calc(4px + var(--safe-t)) var(--safe-r) calc(4px + var(--safe-b)) 0;grid-auto-flow:row;grid-auto-columns:auto;grid-auto-rows:minmax(0,96px);align-content:center;box-shadow:inset 1px 0 0 rgb(255 255 255/.09)}
-  .dock button:before{top:22%;bottom:22%;left:0;right:auto;width:3px;height:auto;border-radius:0 3px 3px 0;transform:scaleY(0)}
+  .dock button:before{top:22%;bottom:22%;left:0;right:auto;width:2px;height:auto;transform:scaleY(0)}
   .sheet{left:auto;right:calc(var(--rail) + var(--safe-r));top:0;bottom:0;width:var(--sheet-w);max-height:none;border-radius:0;box-shadow:inset 1px 0 0 rgb(255 255 255/.12);--end:calc(14px + var(--safe-b));padding:0 14px var(--end)}
   .sheet.is-opening{animation-name:slide}
   .sheet-head .round svg{transform:rotate(-90deg)}
@@ -484,9 +497,10 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   /* The bar of a selected control stands beside the strip of the guide, which keeps its place at the left for that. */
   .deck:not(.sheet-open,.is-reading) .notes{grid-template-columns:minmax(0,460px) min(340px,43%);justify-content:space-between;align-items:end}
   .deck:not(.sheet-open,.is-reading) .notes>:not(.grip-slot){grid-column:1;justify-self:start}
-  .deck:not(.sheet-open,.is-reading) .notes>.card{grid-row:1}.deck:not(.sheet-open,.is-reading) .notes>.toast{grid-row:2}
+  .deck:not(.sheet-open,.is-reading) .notes>.toast{grid-row:2}
   .deck:not(.sheet-open,.is-reading) .notes>.waits{grid-row:3}.deck:not(.sheet-open,.is-reading) .notes>.coach{grid-row:4}
   .deck:not(.sheet-open,.is-reading) .grip-slot{display:grid;grid-area:1/2/span 4;justify-self:stretch}
+  .grip-keys output{font-size:18px;padding:0 6px} /* the figures keep a margin in the narrower window */
 }
 /* Beside an open panel little width is left on a small phone: the words of the list stand above their buttons. */
 @media(min-aspect-ratio:1/1) and (max-width:720px){
@@ -530,20 +544,39 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .gate-body{position:static}
   .gate-hero{--korry:62px;position:absolute;top:0;right:0;width:290px;height:128px;margin:0;padding:0;--right:#000;--left:transparent}
   .gate-hero em{font-size:15px}.gate-hero .korry>span{font-size:12px}
-  .gate-hero .plate{grid-template-columns:repeat(4,84px)!important;justify-content:end;margin-right:calc(-30px + var(--safe-r));background:radial-gradient(circle at calc(100% - 132px) 45%,rgb(60 220 120/.2),transparent 100px),linear-gradient(var(--plate-hi),var(--plate))}
+  .gate-hero .plate{grid-template-columns:repeat(4,84px)!important;justify-content:end;margin-right:calc(-30px + var(--safe-r));background:radial-gradient(circle at calc(100% - 132px) 45%,rgb(110 180 135/.07),transparent 80px),linear-gradient(var(--plate-hi),var(--plate))}
   .gate h1{font-size:26px}.gate .lead{font-size:15px;margin-top:6px;max-width:min(27em,100% - 250px)}.moves{margin-top:12px;gap:5px;font-size:14px}.moves svg{width:20px;height:20px}.gate .truth{margin-top:10px;font-size:13px}
   .gate-foot{grid-template-columns:auto 1fr;align-items:center;gap:18px;width:min(100%,820px);padding-top:8px;padding-bottom:calc(8px + var(--safe-b))}
   .gate-foot p{margin:0;text-align:left}
   .gate-foot.has-offer{grid-template-columns:1fr auto auto;gap:6px 12px}.gate-foot .resume{line-height:1.35}
   .gate-foot.has-offer button{white-space:nowrap}.gate-foot.has-offer .solid{order:1}.gate-foot.has-offer .quiet{padding:0 18px}.gate-foot.has-offer>p{grid-column:1/-1}
 }
+/* ---- the card about a part of the aircraft on a phone: it stays below the part that was tapped, or beside it ---- */
+@media(max-aspect-ratio:1/1),(max-height:520px){
+  .card{gap:2px;padding:8px 14px 10px;line-height:1.35}.card strong{font-size:15px}.card p{font-size:var(--t-note);line-height:1.4}.card .quiet{margin-top:5px}
+  /* The bar of the departure says no more than when the tools are put away; what is missing stays, and so do its buttons. */
+  .notes:has(.card:not([hidden])) .depart{min-height:0;padding-block:4px}
+  .notes:has(.card:not([hidden])) .depart:not(.is-missing) .depart-detail{display:none}
+}
+@media(max-aspect-ratio:1/1){
+  /* A message stands beside the countdown, not in a line of its own: the button does not move under the finger. */
+  .notes:has(.card:not([hidden])){grid-template-columns:auto minmax(0,1fr);grid-auto-flow:dense}
+  .notes:has(.card:not([hidden]))>:not(.toast,.waits:not(.is-open)){grid-column:1/-1}
+  .notes:has(.card:not([hidden]))>.toast{grid-column:2;align-self:center;padding-inline:10px;font-size:var(--t-note);line-height:1.35}
+}
+/* On a short one the countdown waits, as beside a selected control, and a message stands above the card. */
+@media(max-aspect-ratio:1/1) and (max-height:700px){
+  .notes:has(.card:not([hidden])) .waits:not(.is-fast,.is-limited,.is-alone,.is-open){display:none}
+  .notes:has(.card:not([hidden]))>.toast{position:absolute;bottom:calc(100% + 8px);justify-self:center}
+}
+@media(min-aspect-ratio:1/1) and (max-height:520px){.deck:not(.sheet-open,.is-reading) .notes>.card{grid-area:1/2/span 4;align-self:end;justify-self:stretch}}
 /* ---- a phone whose tools are put away (tools-rest.mjs): the picture has the page, the words are few and small ---- */
 .tools{position:absolute;right:calc(10px + var(--safe-r));top:calc(8px + var(--safe-t));opacity:.8}
 .deck.is-resting{--rail:0px;--dock:0px}
 .deck.is-resting :is(.topline,.place,.dock){visibility:hidden}.deck.is-resting .fps{visibility:visible;margin-right:52px}
 .deck.is-resting{
   .above{top:calc(8px + var(--safe-t));left:calc(62px + var(--safe-l));right:calc(62px + var(--safe-r))} /* beside the button that is left */
-  .subtitle{width:auto;max-width:100%;padding:3px 2px 3px 12px;background:rgb(13 18 23/.72);box-shadow:none;line-height:1.35}
+  .subtitle{width:auto;max-width:100%;padding:3px 2px 3px 12px;background:rgb(14 18 21/.72);box-shadow:none;line-height:1.35}
   .subtitle small{display:inline;margin-right:8px}
   .subtitle p{font-size:var(--t-text)}.subtitle p[lang=en],#subtitleWait{font-size:var(--t-mark)}
   .subtitle button{min-width:48px;background:none;box-shadow:none;color:var(--soft);font-size:var(--t-note)}

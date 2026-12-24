@@ -3,7 +3,7 @@
 import {DOOR_IDS} from "./doors-logic.mjs";
 import {SPOILERS, spoilerPowered} from "./flight-controls-logic.mjs";
 import {usablePressure} from "./hydraulic-logic.mjs";
-import {COLORS as C} from "./displays-pen-logic.mjs";
+import {COLORS as C, LINES} from "./displays-pen-logic.mjs";
 
 const CENTRE = 256;
 // Where each door is drawn on the fuselage, and what the label says when it is not closed.
@@ -15,8 +15,8 @@ const DOOR_MARKS = Object.freeze({
 
 function paintDoor(p, m) {
   const {line, text, box, zh, c} = p;
-  c.strokeStyle = C.white;
-  c.lineWidth = 2.6;
+  c.strokeStyle = C.scale;
+  c.lineWidth = LINES.symbol;
   c.beginPath();
   c.moveTo(204, 404);
   c.lineTo(204, 118);
@@ -78,10 +78,10 @@ function paintWheel(p, m) {
   gear(382, 200);
   // Four main wheels; brake temperature and pressure are not simulated.
   for (const [x, first] of [[130, 1], [382, 3]]) for (const [i, dx] of [[0, -34], [1, 34]]) {
-    line(C.white, 2.4, x + dx - 18, 268, x + dx + 18, 268);
+    line(C.scale, LINES.scale, x + dx - 18, 268, x + dx + 18, 268);
     text("XX", x + dx, 288, 14, C.amber, .5);
     text(first + i, x + dx, 312, 13, C.white, .5);
-    line(C.white, 2.4, x + dx - 18, 328, x + dx + 18, 328);
+    line(C.scale, LINES.scale, x + dx - 18, 328, x + dx + 18, 328);
   }
   text("°C", CENTRE, 288, 12, C.cyan, .5);
   text("REL", CENTRE, 312, 12, C.white, .5);
@@ -98,7 +98,7 @@ const FULL_UP = 30, FULL_DOWN = 17; // degrees of the elevator, the ends of its 
 function paintFlightControls(p, m) {
   const {line, text, poly, box, zh} = p;
   const flag = (x, y, colours) => [...colours].forEach((letter, i) => {
-    box(x + i * 19 - 8, y - 9, 16, 18, null, 0, "#39434c");
+    box(x + i * 19 - 8, y - 9, 16, 18, null, 0, C.plate);
     text(letter, x + i * 19, y, 12, m[letter] ? C.green : C.amber, .5);
   });
   spoilerRow(p, m, 98);
@@ -107,8 +107,8 @@ function paintFlightControls(p, m) {
   // A scale with a marker: 0 is level, 1 fully drooped.
   const surface = (x, y, side, name, droop, powered, colours) => {
     const color = powered ? C.green : C.amber, at = y + Math.max(-1, Math.min(1, droop)) * 44;
-    line(C.white, 2.4, x, y - 44, x, y + 44);
-    for (const dy of [-44, 0, 44]) line(C.white, 2.4, x, y + dy, x + side * 8, y + dy);
+    line(C.scale, LINES.scale, x, y - 44, x, y + 44);
+    for (const dy of [-44, 0, 44]) line(C.scale, LINES.scale, x, y + dy, x + side * 8, y + dy);
     poly([x + side * 4, at, x + side * 18, at - 8, x + side * 18, at + 8], null, color, 2.6);
     text(name, x - side * 40, y - 40, 11, C.white, .5);
     flag(x - side * 40 - 9, y - 18, colours);
@@ -120,7 +120,7 @@ function paintFlightControls(p, m) {
   surface(366, 330, 1, "R ELEV", m.elevator - raised, m.G || m.B || m.Y, "YB");
   text("RUD", CENTRE, 262, 12, C.white, .5);
   flag(CENTRE - 19, 282, "GBY");
-  line(C.white, 2.4, CENTRE - 46, 370, CENTRE + 46, 370);
+  line(C.scale, LINES.scale, CENTRE - 46, 370, CENTRE + 46, 370);
   const rudder = m.G || m.B || m.Y ? C.green : C.amber;
   const {c} = p;
   c.save(); c.translate(CENTRE, 306); c.rotate(-m.rudder * Math.PI / 180);

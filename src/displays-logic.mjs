@@ -5,7 +5,7 @@
 // Convention: an amber XX is a value this demonstrator does not know or simulate. It is never replaced by a guess.
 import {busSource,hasAc} from "./electrical-logic.mjs";
 import {irAir,irAligning,irAttitude,irHeading,irMode,irNavigates,irPhase,irShown} from "./inertial-logic.mjs";
-import {COLORS,createPen} from "./displays-pen-logic.mjs";
+import {COLORS,LINES,createPen} from "./displays-pen-logic.mjs";
 import {EWD_FIELDS,ewdModel,paintEwd,shownPlan} from "./displays-ewd-logic.mjs";
 import {flightData} from "./flight-data-logic.mjs";
 import {interpolate} from "./rates-logic.mjs";
@@ -19,7 +19,7 @@ export const DISPLAY_SIZE=Object.freeze({PFD:576,ND:512,EWD:576,ECAM:576,MCDU:51
 export const FO_SPLIT_SIZE=384;
 export const APU_PAGE_HOLD_MS=10000;
 export const displayBytes=size=>Math.ceil(size*size*4*4/3);
-const C=COLORS,wrap=v=>((v%360)+360)%360,p3=v=>String(v).padStart(3,"0");
+const C=COLORS,W=LINES,wrap=v=>((v%360)+360)%360,p3=v=>String(v).padStart(3,"0");
 /** To the nearest multiple of `size`; null for what is no number, so that it is flagged and never drawn. */
 const step=(v,size)=>Number.isFinite(v)?Math.round(v/size)*size||0:null;
 /** The source of the captain's side; the other side when AC 1 is dead. */
@@ -166,9 +166,9 @@ const DEG=Math.PI/180;
 /** The mode columns. The temperature for the reduced thrust is not known here, so it is an amber XX. */
 function annunciator(p,m){
   const {line,text,box,zh}=p,{thrust,vertical,lateral,ap,fd,athr}=m.modes;
-  for(const x of [100,196,292,392])line(C.grey,2,x,14,x,78);
+  for(const x of [100,196,292,392])line(C.frame,W.frame,x,14,x,78);
   if(thrust.startsWith("MAN ")){
-    box(7,13,86,52,C.white,2.2);text("MAN",50,28,15,C.white,.5);
+    box(7,13,86,52,C.scale,W.scale);text("MAN",50,28,15,C.white,.5);
     if(thrust==="MAN FLX"){text("FLX",14,50,15,C.white);text("XX",87,50,15,C.amber,1);}
     else text(thrust.slice(4),50,50,15,C.white,.5);
   }else text(thrust,50,28,12.5,C.green,.5);
@@ -194,17 +194,17 @@ function pfd(p,m){
   const {c,line,text,box,poly,arc,clip}=p,cy=252,top=122,bottom=382,cx=228;
   annunciator(p,m);
   // Speed scale. A parked aircraft reads the lowest value of the scale, 30 kt.
-  if(m.flags.SPD){line(C.red,2.5,22,top,84,top);line(C.red,2.5,84,top,84,bottom);line(C.red,2.5,22,bottom,84,bottom);text("SPD",52,cy,17,C.red,.5);}
+  if(m.flags.SPD){line(C.red,W.symbol,22,top,84,top,84,bottom,22,bottom);text("SPD",52,cy,17,C.red,.5);}
   else{
     const v=m.airspeed,k=3.1,y=s=>cy+(v-s)*k;
     c.fillStyle=C.grey;c.fillRect(22,top,62,bottom-top);
     clip(20,top,80,bottom-top,()=>{
-      for(let s=Math.max(LOWEST_KT,Math.floor(v/10)*10-50);s<=v+50;s+=10){line(C.white,2.2,s%20?74:70,y(s),84,y(s));if(s%20===0)text(p3(s),63,y(s),13.5,C.white,1);}
-      line(C.white,2.5,84,top,84,y(LOWEST_KT));
+      for(let s=Math.max(LOWEST_KT,Math.floor(v/10)*10-50);s<=v+50;s+=10){line(C.scale,s%20?W.tick:W.scale,s%20?75:71,y(s),84,y(s));if(s%20===0)text(p3(s),63,y(s),13.5,C.white,1);}
+      line(C.scale,W.scale,84,top,84,y(LOWEST_KT));
       if(m.trend){const to=y(v+m.trend),up=Math.sign(m.trend);line(C.yellow,3,77,cy,77,to);line(C.yellow,3,71,to+up*9,77,to,83,to+up*9);}
     });
-    line(C.white,2.5,22,top,96,top);line(C.white,2.5,22,bottom,96,bottom);
-    line(C.yellow,4,14,cy,84,cy);poly([86,cy,100,cy-7,100,cy+7],C.yellow);
+    line(C.scale,W.scale,22,top,96,top);line(C.scale,W.scale,22,bottom,96,bottom);
+    line(C.yellow,W.reference,14,cy,84,cy);poly([86,cy,100,cy-7,100,cy+7],C.yellow);
     const t=m.selected.speed,color=m.selected.managed?C.magenta:C.cyan,seen=s=>Math.abs(s-v)<=(cy-top)/k;
     if(t===null){p.zh("FCU 速度目標",14,475,15,C.dim);p.zh("示範不採用",14,492,15,C.dim);}
     else if(!seen(t))text(p3(t),96,t>v?106:398,16,color,1);
@@ -218,48 +218,48 @@ function pfd(p,m){
     const r=136,hw=104,a=Math.acos(hw/r);
     c.arc(cx,cy,r,-Math.PI+a,-a);c.arc(cx,cy,r,a,Math.PI-a);c.closePath();c.clip();
     c.translate(cx,cy);c.rotate(-m.roll*DEG);c.translate(0,m.pitch*4.6);
-    c.fillStyle=C.sky;c.fillRect(-200,-400,400,400);c.fillStyle=C.ground;c.fillRect(-200,0,400,400);
-    line(C.white,2.5,-200,0,200,0);
+    p.half(C.sky,-200,400,-170);p.half(C.ground,-200,400,170);
+    line(C.white,2.2,-200,0,200,0);
     for(let q=-20;q<=20;q+=2.5)if(q){
       const w=q%10===0?38:q%5===0?19:9,yy=-q*4.6;
-      line(C.white,2.2,-w,yy,w,yy);
-      if(q%10===0){text(Math.abs(q),-w-10,yy,12,C.white,1);text(Math.abs(q),w+10,yy,12,C.white);}
+      line(C.white,q%5?W.tick:W.scale,-w,yy,w,yy);
+      if(q%10===0){text(Math.abs(q),-w-10,yy,12.5,C.white,1,.18);text(Math.abs(q),w+10,yy,12.5,C.white,0,.18);} // on colour, so bolder than on black
     }
     c.restore();
     for(const d of [-45,-30,-20,-10,10,20,30,45]){
       const s=Math.sin(d*DEG),q=-Math.cos(d*DEG),r1=r+(d%30===0?14:9);
-      line(C.white,2.2,cx+s*(r+1),cy+q*(r+1),cx+s*r1,cy+q*r1);
+      line(C.scale,d%30?W.tick:W.scale,cx+s*(r+1),cy+q*(r+1),cx+s*r1,cy+q*r1);
     }
     poly([cx,cy-r+1,cx-8,cy-r-12,cx+8,cy-r-12],null,C.yellow,2.5);
     c.save();c.translate(cx,cy);c.rotate(-m.roll*DEG);
     poly([0,3-r,-8,15-r,8,15-r],null,C.yellow,2.5);poly([-10,18-r,10,18-r,13,24-r,-13,24-r],null,C.yellow,2.2);
     c.restore();
-    for(const s of [-1,1])poly([cx+s*88,cy-4,cx+s*40,cy-4,cx+s*40,cy+19,cx+s*48,cy+19,cx+s*48,cy+4,cx+s*88,cy+4],"#000",C.yellow,2);
-    box(cx-4,cy-4,8,8,C.yellow,2,"#000");
+    for(const s of [-1,1])poly([cx+s*88,cy-4,cx+s*40,cy-4,cx+s*40,cy+19,cx+s*48,cy+19,cx+s*48,cy+4,cx+s*88,cy+4],C.well,C.yellow,2);
+    box(cx-4,cy-4,8,8,C.yellow,2,C.well);
     // Height above the ground: it follows from the movement, not from a radio altimeter.
-    if(m.radio!==null){box(cx-37,cy+106,74,25,null,0,"#000");text(m.radio,cx,cy+119,18,C.green,.5);}
+    if(m.radio!==null){box(cx-37,cy+106,74,25,null,0,C.well);text(m.radio,cx,cy+119,18,C.green,.5);}
   }
   // Altitude scale.
   const ax=376,aw=48;
-  if(m.flags.ALT){line(C.red,2.5,ax,top,ax+aw+18,top);line(C.red,2.5,ax+aw,top,ax+aw,bottom);line(C.red,2.5,ax,bottom,ax+aw+18,bottom);text("ALT",ax+23,cy,14.5,C.red,.5);}
+  if(m.flags.ALT){line(C.red,W.symbol,ax,top,ax+aw+18,top);line(C.red,W.symbol,ax+aw,top,ax+aw,bottom);line(C.red,W.symbol,ax,bottom,ax+aw+18,bottom);text("ALT",ax+23,cy,14.5,C.red,.5);}
   else{
     const h=m.altitude,k=.232,y=v=>cy+(h-v)*k,t=m.selected.altitude;
     c.fillStyle=C.grey;c.fillRect(ax,top,aw,bottom-top);
     clip(ax-14,top,aw+30,bottom-top,()=>{
       for(let v=Math.ceil((h-600)/100)*100;v<=h+600;v+=100){
-        line(C.white,2.2,ax+aw-(v%500?6:10),y(v),ax+aw,y(v));
+        line(C.scale,v%500?W.tick:W.scale,ax+aw-(v%500?6:10),y(v),ax+aw,y(v));
         if(v%500===0&&Math.abs(v-h)>90)text(p3(Math.abs(v)/100),ax+2,y(v),12,C.white);
       }
-      line(C.white,2.5,ax+aw,top,ax+aw,bottom);
+      line(C.scale,W.scale,ax+aw,top,ax+aw,bottom);
       if(Math.abs(t-h)<=(cy-top)/k){
         const ty=y(t);
         poly([ax-10,ty-26,ax+8,ty-26,ax+8,ty-8,ax-2,ty,ax+8,ty+8,ax+8,ty+26,ax-10,ty+26],null,C.cyan,2.5);
       }
     });
-    line(C.white,2.5,ax,top,ax+aw+20,top);line(C.white,2.5,ax,bottom,ax+aw+20,bottom);
+    line(C.scale,W.scale,ax,top,ax+aw+20,top);line(C.scale,W.scale,ax,bottom,ax+aw+20,bottom);
     if(Math.abs(t-h)>(cy-top)/k)text(t,ax+aw+14,t>h?106:398,16,C.cyan,1);
     // Digital window: hundreds, and a rolling drum in steps of 20 ft.
-    box(ax-4,cy-15,aw+4,30,null,0,"#000");box(ax+aw,cy-24,32,48,null,0,"#000");
+    box(ax-4,cy-15,aw+4,30,null,0,C.well);box(ax+aw,cy-24,32,48,null,0,C.well);
     line(C.yellow,2.5,ax-4,cy-15,ax+aw,cy-15,ax+aw,cy-24,ax+aw+32,cy-24,ax+aw+32,cy+24,ax+aw,cy+24,ax+aw,cy+15,ax-4,cy+15);
     // Rounded to the nearest 20 ft first, so hundreds and drum can never disagree.
     const mag=Math.abs(h),near=Math.round(mag/20)*20,hundreds=Math.floor(near/100);
@@ -271,7 +271,7 @@ function pfd(p,m){
         text(String(((v%100)+100)%100).padStart(2,"0"),ax+aw+4,dy,14,C.green);
       }
     });
-    p.zh("氣壓設定",438,425,15,C.amber,"center");p.zh("未實作",438,443,15,C.amber,"center");
+    p.zh("氣壓設定",438,425,15,C.scale,"center");p.zh("未實作",438,443,15,C.amber,"center");
   }
   // Vertical speed.
   const vx=470;
@@ -281,29 +281,29 @@ function pfd(p,m){
     const v=m.verticalSpeed,up=Math.sign(v),at=cy-up*interpolate(VS_SCALE,Math.abs(v)),digits=Math.abs(v)>=200?at-up*13:NaN;
     // A mark beside the digits would be read together with them, so its number is left out.
     for(const [n,o] of [["6",104],["2",82],["1",54]])for(const s of [-1,1]){
-      line(C.white,2.6,vx+13,cy+s*o,vx+20,cy+s*o);if(!(Math.abs(cy+s*o-digits)<14))text(n,vx+9,cy+s*o,11,C.white,1);
+      line(C.scale,W.scale,vx+13,cy+s*o,vx+20,cy+s*o);if(!(Math.abs(cy+s*o-digits)<14))text(n,vx+9,cy+s*o,11,C.white,1);
     }
-    for(const s of [-1,1]){line(C.white,1.8,vx+14,cy+s*27,vx+20,cy+s*27);line(C.white,1.8,vx+14,cy+s*68,vx+20,cy+s*68);line(C.white,1.8,vx+14,cy+s*93,vx+20,cy+s*93);}
-    line(C.yellow,3,vx+6,cy,vx+20,cy);
-    line(C.green,3.5,vx+17,at,vx+36,cy+(at-cy)*.72);
-    if(digits){box(vx+11,digits-9,31,18,null,0,"#000");text(p3(Math.round(Math.abs(v)/100)).slice(1),vx+40,digits,14.5,C.green,1);}
+    for(const s of [-1,1])for(const o of [27,68,93])line(C.scale,W.tick,vx+14,cy+s*o,vx+20,cy+s*o);
+    line(C.yellow,W.arc,vx+6,cy,vx+20,cy);
+    p.needle(vx+17,at,vx+36,cy+(at-cy)*.72,3.5);
+    if(digits){box(vx+11,digits-9,31,18,null,0,C.well);text(p3(Math.round(Math.abs(v)/100)).slice(1),vx+40,digits,14.5,C.green,1);}
   }
   // Heading scale.
   const hx=cx-104,hy=432,hh=34;
-  if(m.flags.HDG){line(C.red,2.5,hx,hy+hh,hx,hy,hx+208,hy,hx+208,hy+hh);text("HDG",cx,hy+20,21,C.red,.5);}
+  if(m.flags.HDG){line(C.red,W.symbol,hx,hy+hh,hx,hy,hx+208,hy,hx+208,hy+hh);text("HDG",cx,hy+20,21,C.red,.5);}
   else{
     const h=m.heading,k=4.4,sel=(m.selected.heading-h+540)%360-180;
     c.fillStyle=C.grey;c.fillRect(hx,hy,208,hh);
     clip(hx,hy,208,hh,()=>{
       for(let v=Math.ceil((h-26)/5)*5;v<=h+26;v+=5){
-        const x=cx+(v-h)*k;line(C.white,2.2,x,hy,x,hy+(v%10?6:10));
+        const x=cx+(v-h)*k;line(C.scale,v%10?W.tick:W.scale,x,hy,x,hy+(v%10?6:10));
         if(v%10===0)text(wrap(v)/10,x,hy+23,wrap(v)%30?11:15,C.white,.5);
       }
     });
-    line(C.white,2.5,hx,hy+hh,hx,hy,hx+208,hy,hx+208,hy+hh);
+    line(C.scale,W.scale,hx,hy+hh,hx,hy,hx+208,hy,hx+208,hy+hh);
     if(Math.abs(sel)<=23)poly([cx+sel*k,hy-2,cx+sel*k-7,hy-15,cx+sel*k+7,hy-15],null,C.cyan,2.5);
     else text(p3(m.selected.heading),sel>0?hx+208:hx,hy-13,14,C.cyan,sel>0?1:0);
-    line(C.yellow,4,cx,hy-14,cx,hy+10);
+    p.reference([cx,hy-14,cx,hy+10]);
   }
   p.mark(cx);
 }
@@ -321,12 +321,12 @@ function nd(p,m){
   else{
     const h=m.heading;
     clip(0,60,512,390,()=>{
-      arc(cx,cy,r,-Math.PI,0,C.white,2.2);
-      c.setLineDash([11,9]);for(const f of [.25,.5,.75])arc(cx,cy,r*f,-Math.PI*.985,-Math.PI*.015,C.dim,1.6);c.setLineDash([]);
+      arc(cx,cy,r,-Math.PI,0,C.scale,W.scale);
+      c.setLineDash([11,9]);for(const f of [.25,.5,.75])arc(cx,cy,r*f,-Math.PI*.985,-Math.PI*.015,C.dim,W.tick);c.setLineDash([]);
       for(let v=Math.ceil((h-60)/5)*5;v<=h+60;v+=5){
         const a=(v-h)*DEG;
         c.save();c.translate(cx,cy);c.rotate(a);
-        line(C.white,2.2,0,-r,0,-r-(v%10?8:15));
+        line(C.scale,v%10?W.tick:W.scale,0,-r,0,-r-(v%10?8:15));
         if(v%10===0)text(wrap(v)/10,0,-r-31,wrap(v)%30?12:17,C.white,.5);
         c.restore();
       }
@@ -339,10 +339,10 @@ function nd(p,m){
       const track=m.track===null?NaN:(m.track-h+540)%360-180; // pushed backwards, the aircraft goes where the rose does not reach
       if(Math.abs(track)<=48){c.save();c.translate(cx,cy);c.rotate(track*DEG);poly([0,-r+1,-6,-r+10,0,-r+19,6,-r+10],null,C.green,2.6);c.restore();}
     });
-    line(C.yellow,4.5,cx,cy-r-18,cx,cy-r+16);
+    p.reference([cx,cy-r-18,cx,cy-r+16]);
   }
   // Own aircraft symbol, only meaningful with a heading reference.
-  if(!m.flags.HDG){line(C.yellow,4.5,cx,cy-15,cx,cy+25);line(C.yellow,4.5,cx-20,cy,cx+20,cy);line(C.yellow,4.5,cx-9,cy+19,cx+9,cy+19);}
+  if(!m.flags.HDG)p.reference([cx,cy-15,cx,cy+25],[cx-20,cy,cx+20,cy],[cx-9,cy+19,cx+9,cy+19]);
   text(m.map,cx,m.flags.HDG?236:274,19,C.red,.5);
   p.zh("FMS 地圖未實作",cx,m.flags.HDG?266:300,15,C.amber,"center");
   if(m.note)p.zh(m.note,cx,136,15,C.amber,"center");
@@ -356,12 +356,12 @@ function mcdu(p,m){
     const y=row(i*1.55+.35);
     text("<"+n,x0,y,18,C.dim);zh("未實作",x1,y,20,C.amber,"right");
   });
-  line(C.grey,1.5,x0,246,x1,246);
+  line(C.frame,W.tick,x0,246,x1,246);
   text("SIM STATUS",x0,264,13,C.white);
   text("AC",x0,292,17,C.white);text(m.source,x1,292,17,C.green,1);
   m.ir.forEach((mode,i)=>{const y=322+i*27;text("ADIRS "+(i+1),x0,y,17,C.white);text(mode,x1,y,17,mode==="NAV"?C.green:C.white,1);});
   zh(m.ir.includes("ATT")?"ATT 的航向輸入未實作，只有姿態":"ADIRS 校準時間為示意",x0,404,15,m.ir.includes("ATT")?C.amber:C.dim);
-  line(C.grey,1.5,x0,424,x1,424);
+  line(C.frame,W.tick,x0,424,x1,424);
   zh("MCDU 按鍵未接入，無法輸入航路",256,454,20,C.amber,"center");
   p.mark();
 }
@@ -370,7 +370,8 @@ export function paintDisplay(c,m,size=512,trace=null){
   c.setTransform(1,0,0,1,0,0);
   c.fillStyle=m.on?C.bg:C.off;c.fillRect(0,0,size,size);
   if(!m.on)return;
-  const k=size/512;c.setTransform(k,0,0,k,0,0);c.lineCap="round";c.lineJoin="round";
+  const k=size/512;c.setTransform(k,0,0,k,0,0);c.lineJoin="round";
+  c.lineCap=m.kind==="EWD"||m.kind==="ECAM"?"square":"butt"; // pipes and wires close their corners, marks of a scale end where they should
   const p=createPen(c,trace);
   if(m.kind==="PFD")pfd(p,m);
   else if(m.kind==="ND")nd(p,m);
