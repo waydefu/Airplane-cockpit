@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Browser regression for the sound, as numbers: nobody can listen here. With the browser's own compressor and decoder it checks that
 // the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that a
-// voice is understood beside a running engine, that no change of view is sudden or has a hole in it, that doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
+// voice is understood beside a running engine, that no change of view is sudden or has a hole in it, that an engine start and the PTU
+// are heard and startle nobody, that doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
 // SMOKE_LAYOUT=desktop|phone|landscape: the page of the last part, a phone if left out.
 import assert from "node:assert/strict";
 import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url} from "./browser-kit.mjs";
@@ -152,6 +153,25 @@ try{
   for(const [name,{rise,hole,quick}] of Object.entries(ways)){
     assert.ok(rise<6.5,name+": suddenly loud, "+rise);if(name==="engines"){assert.ok(Math.min(...hole)>-1.5,"a hole in the sound: "+hole);assert.ok(quick<1.5,"the ear comes later than the eye");}
   }
+
+  // ---- machines that begin to work: heard, but nothing jumps ----
+  const starts=await inPage(async({bench,createAudio,sim,baseUrl,lufs})=>{
+    const run=async(state,seconds,begin)=>{
+      const {channels}=await bench.record({createAudio,baseUrl,seconds,begin:a=>a.sync(state),step:(t,a)=>{if(t===4)begin(state);if(t>0)sim.advance(state,.25);a.sync(state);}});
+      const now=t=>lufs(channels,t-.1,t+.1);let rise=0;for(let t=1.5;t<seconds-1;t+=.05)rise=Math.max(rise,now(t+.5)-now(t));
+      return {rise,more:[[5,8],[9,12],[13,16]].map(([a,b])=>lufs(channels,a,b)-lufs(channels,1.5,3.9))};
+    };
+    const power=()=>{const s=sim.initialState();for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])sim.operate(s,id);for(let i=0;i<12;i++)sim.advance(s,.25);return s;};
+    const engine=power();Object.assign(engine.engines[1],{phase:"motoring",starterTurning:true,startValve:true,n2:28.4,n1:4});
+    return {
+      "engine after light-off":await run(engine,17,s=>Object.assign(s.engines[1],{phase:"lit"})),
+      "PTU":await run(power(),17,s=>{s.hydraulics.yellowElecPump=true;}),
+      "flaps":await run(Object.assign(power(),{hydraulics:{...power().hydraulics,yellowElecPump:true,psi:{green:2760,yellow:3000,blue:0}}}),17,s=>{s.flapLever=2;})
+    };
+  });
+  console.log("machines that begin: "+Object.entries(starts).map(([n,{rise,more}])=>n+" at most +"+rise.toFixed(1)+" dB in half a second, later "+more.map(v=>(v>0?"+":"")+v.toFixed(1)).join(", ")).join("; "));
+  for(const [name,{rise,more}] of Object.entries(starts)){assert.ok(rise<6.5,name+": suddenly loud, "+rise);assert.ok(Math.max(...more)>1,name+" is not heard");}
+  assert.ok(starts.PTU.more[2]<starts.PTU.more[0],"the PTU rests when green has pressure");
 
   // ---- a door, and the six views ----
   const places=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
