@@ -149,13 +149,18 @@ export function networkParts(browser){
       const list=await diagnostics(page);assert.match(list["座艙材質與陰影"],/失敗：伺服器回應 404（cockpit\.surface\.bin\.gz）/);assert.match(list["地面"],/^失敗：伺服器回應 404/);
       assert.equal(await page.locator("#world").getAttribute("data-surfaces"),"none");
       await page.locator("[data-sheet=systems]").tap();await page.locator('[data-control="BatteryBtn1"]').tap();await page.locator("#sheetClose").tap();
+      // On the machine of the checks the view was sometimes another one afterwards; the message says what the taps reached.
+      const chosen=()=>page.evaluate(()=>[...document.querySelectorAll("[data-view][aria-pressed=true]")].map(b=>b.dataset.view).join());
+      await page.evaluate(()=>{globalThis.reached=[];for(const type of ["click","popstate"])addEventListener(type,e=>{const at=e.target.closest?.("button,[id]");reached.push(type+" "+(at?.dataset.view||at?.dataset.sheet||at?.id||""));},true);});
+      const reached=async()=>(await page.evaluate(()=>globalThis.reached||["a new page"])).join(", ");
       await page.locator("[data-sheet=views]").tap();await page.locator("[data-view=overhead]").tap();
+      assert.equal(await chosen(),"overhead","right after the tap: "+await reached());
       server.fault=()=>null;const model=server.log.filter(e=>/opt\.glb/.test(e.path)).length;
       await page.locator("#netButton").tap();
       await page.waitForFunction(()=>/套用/.test(document.querySelector("#netText").textContent)&&!document.querySelector("#netButton").hidden,null,{timeout:60000});
       await page.locator("#netButton").tap();await reach(page,"loading");await reach(page,"ready");
       assert.equal(await stateOf(page,"BatteryBtn1"),"自動","the aircraft keeps its state");
-      assert.equal(await page.locator("[data-view=overhead]").getAttribute("aria-pressed"),"true");
+      assert.equal(await chosen(),"overhead","after the late files were put in: "+await reached());
       assert.equal(server.log.filter(e=>/opt\.glb/.test(e.path)).length,model,"the model comes from the browser store");
       await expectComplete(page);
     }),

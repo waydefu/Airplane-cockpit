@@ -167,11 +167,12 @@ export function createSheet({onChange,isWhole=()=>false}){
   function tellMore(){qs("moreBelow").hidden=current===null||sheet.scrollHeight-sheet.clientHeight-sheet.scrollTop<12;}
   sheet.addEventListener("scroll",tellMore,{passive:true});
   // The page grows and shrinks with its texts, and the phone may be turned.
-  new ResizeObserver(()=>{
+  const sizes=new ResizeObserver(()=>{
     if(current===null)return;
     tellMore();tellLeaf();
     if(sheet.offsetHeight!==height){measure();onChange?.(current,insets());}
-  }).observe(sheet);
+  });
+  for(const e of [sheet,...sheet.querySelectorAll(".page")])sizes.observe(e); // a sheet that is as high as it gets stays so while its page still grows
   addEventListener("resize",()=>{measure();onChange?.(current,insets());}); // on a turned phone the dock moves to another side
 
   selectTab(tabs[0].dataset.tab);

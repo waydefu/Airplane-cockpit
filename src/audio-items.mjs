@@ -7,29 +7,38 @@ import {packFlowing,apuBleedOpen} from "./bleed-logic.mjs";
 import {yellowPumpRunning,bluePumpRunning} from "./hydraulic-logic.mjs";
 import {flapsMoving,slatsMoving} from "./flight-controls-logic.mjs";
 import {IDLE_N1,IDLE_N2,LIGHT_OFF_N2} from "./engine-logic.mjs";
+import {interpolate} from "./rates-logic.mjs";
+import {CRANK_HZ,DING_HZ,GROWL_HZ,LEAP} from "./audio-beds.mjs";
 
 /** Ids of ITEMS that sound as they did before. */
 export const PUT_BACK=Object.freeze([]);
 
 const clamp=v=>Math.min(1,Math.max(0,v)),OFF=Object.freeze({level:0,rate:1});
 const on=(test,rate=1)=>({level:test?1:0,rate});
+// Percent N2 to Hz and to loudness, measured in a cabin during an engine start (REFERENCES). The growl does not follow the shaft.
+const GROWL=[[29.5,136],[33,140],[36,142],[39,147],[42,151],[44,155],[47,162],[50,173],[52,193],[55,197]];
+const GROWLS=[[29.5,0],[33,.8],[36,1],[50,1],[52.5,.6],[55,0]],CRANKS=[[4,0],[20,1],[25,1],[28,.16],[34,0]];
 /**
  * One engine as layers that follow their own shaft. N1 and N2 in percent.
- * core: broadband noise of a CFM56 recording. shaft: tones of the core shaft, follow N2. fan: blade passing tones, follow N1.
- * The shaft is a little louder on the starter than at idle: then there is little else to hear.
- * startAir: the starter's air. burner: the light-off.
+ * core: broadband noise. shaft: tones of the core shaft and its pump, follow N2. fan: blade passing tones, follow N1.
+ * deep: a family of deep tones that follow N2 from the first turn on.
+ * startAir: the starter's air, which steps back once the engine burns. crank: the hum of the shaft on the starter.
+ * burner: the light-off. growl: the low tones after it, for some 24 seconds.
  */
 export function engineLayers({n1,n2,phase,starterTurning}){
   const fast=clamp(n2/IDLE_N2),slow=clamp(n1/IDLE_N1),burning=phase==="lit"||phase==="idle";
-  if(n2<1.5)return {core:OFF,shaft:OFF,fan:OFF,startAir:starterTurning?{level:.35,rate:.7}:OFF,burner:OFF};
+  if(n2<1.5)return {core:OFF,shaft:OFF,deep:OFF,fan:OFF,startAir:starterTurning?{level:.35,rate:.7}:OFF,crank:OFF,burner:OFF,growl:OFF};
   // Rises from light-off, is strongest a little later and has gone at idle.
   const since=clamp((n2-LIGHT_OFF_N2)/(IDLE_N2-LIGHT_OFF_N2));
   return {
     core:{level:fast**1.6*(burning?1:.6),rate:.3+.7*fast},
-    shaft:{level:fast**.35*(2.4-1.4*fast),rate:Math.max(.05,fast)},
+    shaft:{level:fast**.7,rate:Math.max(.05,fast)},
+    deep:{level:fast**.6,rate:Math.max(.05,fast)},
     fan:{level:slow**1.5,rate:Math.max(.05,slow)},
-    startAir:starterTurning?{level:.45+.55*clamp(n2/30),rate:.75+.5*clamp(n2/50)}:OFF,
-    burner:phase==="lit"?{level:(.45+.55*Math.min(1,since*8))*(1-since)**1.3,rate:.85+.5*since}:OFF
+    startAir:starterTurning?{level:(.45+.55*clamp(n2/30))*(burning?1-.37*Math.min(1,since*8):1),rate:.75+.5*clamp(n2/50)}:OFF,
+    crank:{level:starterTurning?interpolate(CRANKS,n2):0,rate:Math.max(.05,n2/100*LEAP.n2Hz/CRANK_HZ)},
+    burner:phase==="lit"?{level:(.45+.55*Math.min(1,since*8))*(1-since)**1.3,rate:.85+.5*since}:OFF,
+    growl:phase==="lit"?{level:interpolate(GROWLS,n2),rate:interpolate(GROWL,n2)/GROWL_HZ}:OFF
   };
 }
 /** The same layer of both engines. They never turn at exactly the same speed, and the slight beat between them is heard in reality too. */
@@ -40,7 +49,8 @@ export function apuStartLayers(starting,n){
   if(!starting)return {motor:OFF,light:OFF};
   return {motor:{level:n<.5?clamp(.5+n*2):clamp(1-(n-.5)*4),rate:.25+1.5*n},light:{level:n<.14?0:clamp((n-.14)*8)*clamp(1-(n-.3)*1.6),rate:.9+.5*n}};
 }
-/** While the intake flap opens, nothing turns yet. */
+/** The START button is on and the intake flap opens: nothing turns yet. */
+const apuFlapOpening=s=>s.apuN===0&&(s.apu.phase==="waiting"||s.apu.phase==="starting");
 const apuStart=s=>apuStartLayers(s.apu.phase==="starting",s.apuN/100);
 const packs=s=>packFlowing(s,0)+packFlowing(s,1);
 
@@ -56,11 +66,11 @@ const before=(sample,gain,rate)=>rnd=>[[sample,gain,rate||.96+.08*rnd(),0]];
  *            loop that is made from the short one (steady: false if it must not run backwards); slots, strokes: see strokes()
  *   loops    sample: a recording, or a sound of audio-beds.mjs or audio-synth.mjs; gain; place: loudness [inside, outside];
  *            hear(state): level 0–1 and playback rate; from: a source of mix-logic.mjs, left out for what is everywhere;
- *            leak: heard inside as far as something is open; fade: seconds [in, out]; runUp: [first share of the pitch, seconds];
+ *            leak: how much is added inside when all is open, in proportion to the opening; fade: seconds [in, out]; runUp: [first share of the pitch, seconds];
  *            fromStart: begins with what stands before the loop; bus: volume control, "cockpit" if left out;
  *            alert: a warning, which is never lowered while somebody speaks (there is none yet)
  *   clicks   what a movement sounds like, see audio-samples.mjs for who uses which
- * All levels are our own choice (示意).
+ * sinks: [share of the pitch, seconds]: it slowly gets that much lower while it runs. All levels are our own choice (示意).
  */
 export const ITEMS=Object.freeze({
   starter:{
@@ -68,27 +78,31 @@ export const ITEMS=Object.freeze({
     before:{samples:{starter:{file:"starter.mp3",loopStart:.149977,loopEnd:4.649977}},
       loops:{starter:{sample:"starter",gain:.4,place:[1,0],fade:[1.5,2.5],hear:s=>on(s.engines.some(e=>e.starterTurning))}}}
   },
-  lightoff:{now:{loops:both("Burner","burner",{sample:"burner",gain:.16,place:[1,2.2],fade:[.8,.6]})},before:{}},
-  "idle-inside":{ // the noise is a CFM56 without its steady tones, not a LEAP; the tones are calculated for the LEAP-1A
-    now:{samples:{engineInside:{file:"engine-inside.mp3",loopStart:.149977,loopEnd:5.149977,long:21}},loops:{
-      ...both("Core","core",{sample:"engineInside",gain:.28,place:[1,0]}),
-      ...both("Shaft","shaft",{sample:"shaft",gain:.09,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.03,place:[1,0]})}},
+  lightoff:{now:{loops:{...both("Burner","burner",{sample:"burner",gain:.16,place:[1,2.2],fade:[.8,.6]}),
+    ...both("Growl","growl",{sample:"growl",gain:.35,place:[1,1],fade:[.6,.6]}),...both("Crank","crank",{sample:"crank",gain:.12,place:[1,.6]})}},before:{}},
+  "idle-inside":{ // calculated: noise with the octaves of two cabin recordings that fit the LEAP-1A, and its tones. The deep ones are not in those recordings (示意).
+    // An open door makes them louder here. The same tones from outside would add to these or cancel them, as chance has it.
+    now:{loops:{
+      ...both("Core","core",{sample:"rumble",gain:.16,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.062,place:[1,0],leak:.77}),
+      ...both("Shaft","shaft",{sample:"shaft",gain:.07,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.03,place:[1,0]})}},
     before:{samples:{engineInside:{file:"engine-inside.mp3",loopStart:.149977,loopEnd:5.149977}},
       loops:both("Core","core",{sample:"engineInside",gain:.5,place:[1,0]})}
   },
   "idle-outside":{
     now:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977,long:22}},loops:{
-      ...both("CoreOutside","core",{sample:"engineOutside",gain:.42,place:[0,1],from:"jet",leak:true}),
-      ...both("ShaftOutside","shaft",{sample:"shaft",gain:.09,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.15,place:[0,1]})}},
+      ...both("CoreOutside","core",{sample:"engineOutside",gain:.32,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.095,place:[0,1],from:"jet"}),
+      ...both("ShaftOutside","shaft",{sample:"shaft",gain:.075,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.15,place:[0,1]})}},
     before:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977}},
-      loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:true})}
+      loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:1})}
   },
   "apu-start":{now:{loops:{
-    apuMotor:{sample:"apuMotor",gain:.05,place:[1,1.4],from:"apu",hear:s=>apuStart(s).motor},
-    apuLight:{sample:"burner",gain:.09,place:[1,1.1],from:"apu",hear:s=>apuStart(s).light}}},before:{}},
+    apuMotor:{sample:"apuMotor",gain:.07,place:[2,1.4],from:"apu",hear:s=>apuStart(s).motor},
+    apuLight:{sample:"burner",gain:.09,place:[2,1.1],from:"apu",hear:s=>apuStart(s).light},
+    // The motor of the intake flap: that it is heard is only known from a simulator, its pitch is a guess.
+    apuFlap:{sample:"flapMotor",gain:.035,place:[2,1],from:"apu",fade:[.4,.4],runUp:[.5,.4],hear:s=>on(apuFlapOpening(s),.72)}}},before:{}},
   "apu-run":{ // the running APU is not a loop of this table: its run-up is scheduled in one go by audio.mjs
     now:{samples:{apu:{file:"apu.mp3",loopStart:.149977,loopEnd:2.871066,long:18}},
-      loops:{apuAir:{sample:"airflow",gain:.07,place:[1,2.2],from:"apu",fade:[1,.8],hear:s=>on(apuBleedOpen(s),1.5)}}},
+      loops:{apuAir:{sample:"airflow",gain:.07,place:[2,1.1],from:"apu",fade:[1,.8],hear:s=>on(apuBleedOpen(s),1.5)}}},
     before:{samples:{apu:{file:"apu.mp3",loopStart:.149977,loopEnd:2.871066}}}
   },
   aircond:{
@@ -100,33 +114,35 @@ export const ITEMS=Object.freeze({
   },
   avionics:{
     now:{samples:{avionics:{file:"avionics.mp3",loopStart:.149977,loopEnd:4.068345,long:19}},
-      loops:{avionics:{sample:"avionics",gain:.32,place:[1,0],fade:[2.5,1.4],hear:s=>on(hasAc(s))}}},
+      loops:{avionics:{sample:"avionics",gain:.5,place:[1,0],fade:[2.5,1.4],hear:s=>on(hasAc(s))}}},
     before:{samples:{avionics:{file:"avionics.mp3",loopStart:.149977,loopEnd:4.068345}},
       loops:{avionics:{sample:"avionics",gain:.32,place:[1,0],fade:[2.5,1.4],hear:s=>on(hasAc(s))}}}
   },
   pump:{ // one recording for both. Half as loud for the blue one: how much of it is heard in the flight deck is not known
     now:{samples:{pump:{file:"pump.mp3",loopStart:.149977,loopEnd:1.964036,long:17}},loops:{
-      yellowPump:{sample:"pump",gain:.18,place:[.5,1],fade:[.35,.7],runUp:[.45,.6],hear:s=>on(yellowPumpRunning(s))},
-      bluePump:{sample:"pump",gain:.09,place:[.5,1],fade:[.35,.7],runUp:[.45,.6],hear:s=>on(bluePumpRunning(s),1.06)}}},
+      yellowPump:{sample:"pump",gain:.18,from:"belly",place:[.5,1],fade:[.35,.7],runUp:[.45,.3],hear:s=>on(yellowPumpRunning(s))},
+      bluePump:{sample:"pump",gain:.09,from:"belly",place:[.5,1],fade:[.35,.7],runUp:[.45,.3],hear:s=>on(bluePumpRunning(s),1.003)}}},
     before:{loops:{
       yellowPump:{sample:"oldPump",gain:.12,place:[.5,1],fade:[.5,.7],hear:s=>on(yellowPumpRunning(s))},
       bluePump:{sample:"oldPump",gain:.12,place:[.5,1],fade:[.5,.7],hear:s=>on(bluePumpRunning(s),1.06)}}}
   },
-  ptu:{
+  ptu:{ // half as loud as that of older aircraft: the A320neo has dampers against the barking (REFERENCES); how much they take away is a guess
     now:{samples:{ptu:{file:"ptu.mp3",slots:[[0,.44],[.44,.44],[.88,.48],[1.36,1.06]],strokes:11}},
-      loops:{ptu:{sample:"ptu",gain:.6,place:[.8,1],fade:[.02,.15],fromStart:true,hear:s=>on(s.hydraulics.ptuRunning)}}},
+      loops:{ptu:{sample:"ptu",gain:.3,from:"ptu",place:[.8,1],fade:[.02,.15],fromStart:true,hear:s=>on(s.hydraulics.ptuRunning)}}},
     before:{samples:{ptu:{file:"ptu.mp3",loopStart:.149977,loopEnd:1.449388}},
       loops:{ptu:{sample:"ptu",gain:.5,place:[.8,1],fade:[.05,.15],hear:s=>on(s.hydraulics.ptuRunning)}}}
   },
-  flaps:{
-    now:{samples:{flaps:{file:"flaps.mp3",loopStart:.149977,loopEnd:3.649977,long:17,steady:false}},
-      loops:{flaps:{sample:"flaps",gain:.35,place:[.35,1],fade:[.2,.3],runUp:[.7,.25],hear:s=>on(flapsMoving(s)||slatsMoving(s))}}},
+  flaps:{ // about 560 and 1120 Hz in three cabin recordings of older A320s, a little lower towards the end of the way
+    now:{loops:{flaps:{sample:"flapMotor",gain:.2,from:"belly",place:[.6,1],fade:[.25,.3],runUp:[.35,.4],sinks:[.96,8],hear:s=>on(flapsMoving(s)||slatsMoving(s))}}},
     before:{samples:{flaps:{file:"flaps.mp3",loopStart:.149977,loopEnd:3.649977}},
       loops:{flaps:{sample:"flaps",gain:.35,place:[.35,1],fade:[.3,.4],hear:s=>on(flapsMoving(s)||slatsMoving(s))}}}
   },
   // The unit runs as long as it stands there connected, whether or not the aircraft uses its power.
-  gpu:{now:{loops:{gpu:{sample:"gpu",gain:.3,bus:"ambient",place:[1.8,1],from:"gpu",fade:[2,2],hear:s=>on(s.externalConnected)}}},
+  gpu:{now:{loops:{gpu:{sample:"gpu",gain:.23,bus:"ambient",place:[1.8,1],from:"gpu",fade:[2,2],hear:s=>on(s.externalConnected)}}},
     before:{loops:{gpu:{sample:"oldGpu",gain:.3,bus:"ambient",place:[1.8,1],from:"gpu",fade:[2,2],hear:s=>on(s.externalConnected)}}}},
+  // The motorway beside the airport, by its spectrum; inside louder than a real closed flight deck
+  // lets it in, for the speaker of a phone; outside it must leave room for the APU.
+  apron:{now:{loops:{apron:{sample:"road",gain:.19,place:[1.55,.42],bus:"ambient",from:"apron"}}},before:{loops:{apron:{sample:"apron",gain:.3,bus:"ambient",from:"apron"}}}},
   rain:{now:{loops:{rain:{sample:"rain",gain:.6,bus:"ambient"}}},before:{loops:{rain:{sample:"oldRain",gain:.6,bus:"ambient"}}}},
 
   button:{
@@ -166,6 +182,10 @@ export const ITEMS=Object.freeze({
   master:{ // lifted, then thrown
     now:{clicks:{master(rnd){const [g,r]=vary(rnd,.04,1.5);return [["switch",.36*g,1.15*r,0],["switch",.8*g,.82*r,.12+.02*rnd()]];}}},
     before:{clicks:{master:before("lever",.55)}}
+  },
+  chime:{ // one for the seat belts; before an announcement a higher one of 587 Hz comes first
+    now:{clicks:{chime:()=>[["ding",.35,1,0]],call:()=>[["ding",.29,587/DING_HZ,0],["ding",.29,1,1.03]]}},
+    before:{samples:{chime:{file:"chime.mp3"}},clicks:{chime:()=>[["chime",.35,1,0]],call:()=>[["chime",.29,.84,0]]}}
   },
   relay:{
     now:{samples:{relay:{file:"relay.wav"},relayBattery:{file:"relay-battery.wav"}},clicks:{

@@ -56,7 +56,7 @@ const RULES = {
   crossBleed: positionOf(CROSS_BLEED_POSITIONS), bleedPsi: twice(range(0, SUPPLY_PSI)),
   hydraulics: {
     psi: each(["green", "yellow", "blue"], range(0, NORMAL_PSI)), enginePumps: each(["green", "yellow"], bool),
-    bluePump: bool, yellowElecPump: bool, ptu: bool, ptuRunning: bool, ptuHold: range(0, 600)
+    bluePump: bool, yellowElecPump: bool, ptu: bool, ptuRunning: bool, ptuHold: range(0, 600), ptuLifted: oneOf(["", "green", "yellow"])
   },
   flapLever: positionOf(FLAP_POSITIONS), slats: range(0, SLAT_DEGREES.at(-1)), flaps: range(0, FLAP_DEGREES.at(-1)),
   speedBrakeLever: share, spoilers: SPOILERS.map(() => range(0, 50)), aileronDroop: share, elevatorDroop: share,

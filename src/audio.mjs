@@ -3,19 +3,21 @@
 // beds. The tables and rules are in audio-samples.mjs, the mix in audio-mixer.mjs. Nothing is created or downloaded before
 // unlock(), and nothing here runs per frame: fades and spool-ups are scheduled on the audio thread when the state changes.
 import {CLICKS,LOOPS,SAMPLES,ambientLevels,apuLater,apuLevel,apuRate,apuSpeedSettles,audioEvents,clamp01,clickFor,placeNumber,readAudioState} from "./audio-samples.mjs";
+import {BEDS} from "./audio-beds.mjs";
 import {createPreparer} from "./audio-prepare.mjs";
 import {BUSES,createMixer} from "./audio-mixer.mjs";
-import {FIRST_EAR,openness} from "./mix-logic.mjs";
+import {FIRST_EAR,FIRST_HEAD,VOICE,lateFade,levelAt,openness,riseOf,speechLevel} from "./mix-logic.mjs";
+import {loudness} from "./loudness-logic.mjs";
 
 const used=new Set(Object.values(LOOPS).map(loop=>loop.sample));
-// Everything that answers a press, first of all. "slide" is the one of them that is not a recording.
-const ESSENTIAL=[...Object.keys(SAMPLES).filter(n=>!SAMPLES[n].loopEnd&&!SAMPLES[n].strokes),"slide"];
-// So that a start is heard at once. What is heard only outside comes last.
-const EARLY=["avionics","apu","airflow","aircond","shaft","startAir","engineInside","fan","burner","starter","engineOutside"].filter(n=>n==="apu"||used.has(n));
+// Everything that answers a press, first of all. A few of them are beds, not recordings.
+const ESSENTIAL=[...Object.keys(SAMPLES).filter(n=>!SAMPLES[n].loopEnd&&!SAMPLES[n].strokes),...Object.keys(BEDS).filter(n=>BEDS[n].shot)];
+// So that a start is heard at once, and the machines of the hydraulics with their first sound. What is heard only outside comes last.
+const EARLY=["avionics","apu","airflow","aircond","shaft","startAir","rumble","engineInside","deep","fan","crank","burner","growl","starter","pump","ptu","flapMotor","engineOutside"].filter(n=>n==="apu"||used.has(n));
 const FOLLOW=.3; // seconds: the state arrives every quarter of a second, each step fades into the next
 const CLICKS_FIRST=1000; // milliseconds that the loops wait for the clicks at most: one stalled file must not silence every machine
-const CROSS_FADE=.5; // seconds between inside and outside
-const OUTSIDE_CLICKS=.6;
+const AT_ONCE=.12,TURNING=.6; // seconds in which the ear follows a jump to another view inside, and a camera that is moved
+const OUTSIDE_CLICKS=.3; // outside, a press only tells the finger that it has hit
 const GESTURES=["pointerup","touchend","keydown","click"];
 /**
  * baseUrl is the audio directory that contains a320/; leave it out for the project's own.
@@ -30,7 +32,8 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   const cache=new Map(),loaded=new Map(),failures=new Map(),wanted=new Map(),playing=new Map(),lastPlayed=new Map();
   const abort=new AbortController();
   let ctx=null,mixer=null,muted=false,disposed=false,armed=false,unlocking=null;
-  let heard=null,next={},lastState=null,apu=null,speed=1,weather="clear",hours=12,place=0,ear=FIRST_EAR,presses=0;
+  let heard=null,next={},lastState=null,apu=null,speed=1,weather="clear",hours=12,place=0,presses=0;
+  let ear=FIRST_EAR,head=FIRST_HEAD,crossing=false,late=0,voiceBus="atc"; // crossing: to another place or view, right now; late: seconds for what comes in now, because its recording was late
   const preparer=createPreparer({getContext:()=>ctx,Offline:env.OfflineAudioContext||env.webkitOfflineAudioContext,isOver:()=>disposed,
     fetchFile:(file,cache)=>fetchBytes(new URL("a320/"+file,base).href,{signal:abort.signal,cache})});
 
@@ -55,8 +58,10 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     return p;
   }
   function startWaiting(key){
+    if(ctx)late=lateFade(riseOf(backgroundNow({without:key}),backgroundNow()));
     for(const name of wanted.keys())if(LOOPS[name].sample===key)applyLoop(name);
     if(key==="apu")applyApu();
+    late=0;
   }
   function retry(){
     const names=[...failures.keys()];if(names.length){failures.clear();onFailures();}
@@ -87,23 +92,25 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(!on){
       if(!voice)return;
       const fade=want?.fade??.4;
-      if(row.runUp)glide(voice,voice.rate*row.runUp[0],fade);
+      if(row.runUp)glide(voice,(want?.rate??1)*row.runUp[0],fade);
       playing.delete(name);ramp(voice,0,fade);voice.source.stop(ctx.currentTime+fade+.05);
       return;
     }
     const sample=loaded.get(row.sample);
     if(!sample){load(row.sample);return;}
     const level=want.gain*row.gain;
-    const loop=voice||startVoice(sample,mixer.out(row.from,busOf(name),row.alert),row.fromStart);
-    if(!voice){playing.set(name,loop);if(row.runUp)loop.rate=want.rate*row.runUp[0];}
-    if(!voice||voice.to!==level)ramp(loop,level,want.fade);
-    if(loop.rate!==want.rate)glide(loop,want.rate,voice?FOLLOW:row.runUp?.[1]);
+    // At the other place it goes on in the middle of what it does.
+    const loop=voice||startVoice(sample,mixer.out(row.from,busOf(name),row.alert),row.fromStart&&!crossing);
+    if(!voice){playing.set(name,loop);loop.calm=ctx.currentTime+late;if(row.runUp&&!crossing)loop.rate=want.rate*row.runUp[0];}
+    if(!voice||voice.to!==level)ramp(loop,level,crossing?0:Math.max(want.fade,loop.calm-ctx.currentTime)); // what was late takes its time, whatever happens meanwhile
+    if(loop.rate!==want.rate)glide(loop,want.rate,voice?FOLLOW:row.runUp?.[1],row.sinks);
   }
-  /** Changes the pitch; a new voice without a run-up starts with the right one. */
-  function glide(voice,rate,seconds=FOLLOW){
-    const param=voice.source.playbackRate,t=ctx.currentTime;
-    param.cancelScheduledValues(0);param.setValueAtTime(voice.rate||rate,t);
-    if(voice.rate)param.linearRampToValueAtTime(rate,t+seconds);
+  /** Changes the pitch; a new voice without a run-up starts with the right one. sinks: [share, seconds], where it goes slowly from there. */
+  function glide(voice,rate,seconds=FOLLOW,[share,later]=[1,0]){
+    const param=voice.source.playbackRate,t=ctx.currentTime,now=voice.rate?levelAt(voice.pitch||[[t,voice.rate]],t):rate;
+    voice.pitch=[[t,now],[t+(voice.rate?seconds:0),rate]];if(later)voice.pitch.push([t+seconds+later,rate*share]);
+    param.cancelScheduledValues(0);param.setValueAtTime(now,t);
+    for(const [at,value] of voice.pitch.slice(1))if(at>t)param.linearRampToValueAtTime(value,at);
     voice.rate=rate;
   }
   /** Turns a looping sound on or off. Returns false for a name that is not a loop; the APU follows sync(). */
@@ -116,10 +123,11 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
 
   // ---- APU: one loop whose pitch and level follow the simulated speed ----
   const APU_POINTS=48;
+  const apuGrown=at=>apu.late?Math.min(1,(at-apu.born)/apu.late):1; // see lateFade()
   const apuNow=()=>apuLater(apu.unit,(ctx.currentTime-apu.at)*apu.speed);
   function dropApu(){
     const t=ctx.currentTime,level=apu.gain.gain;
-    level.cancelScheduledValues(0);level.setValueAtTime(apuLevel(apuNow()),t);level.linearRampToValueAtTime(0,t+.4);
+    level.cancelScheduledValues(0);level.setValueAtTime(apuLevel(apuNow())*apuGrown(t),t);level.linearRampToValueAtTime(0,t+.4);
     apu.source.stop(t+.45);apu=null;
   }
   function applyApu(){
@@ -133,17 +141,17 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(apu?.mode===mode&&apu.speed===speed&&Math.abs(apuNow()-n)<.08)return;
     if(apu?.mode==="stop")dropApu(); // that voice already has a stop time
     const fresh=!apu;
-    if(fresh)apu=Object.assign(startVoice(sample,mixer.out("apu","cockpit")),{unit,mode,speed,at:ctx.currentTime});
+    if(fresh)apu=Object.assign(startVoice(sample,mixer.out("apu","cockpit")),{unit,mode,speed,at:ctx.currentTime,born:ctx.currentTime,late});
     // Present values come from the schedule itself: AudioParam.value ignores automation in some browsers.
     const t=ctx.currentTime,present=apuNow(),{source:{playbackRate:rate},gain:{gain:level}}=apu;
     Object.assign(apu,{unit,mode,speed,at:t});
     rate.cancelScheduledValues(0);rate.setValueAtTime(apuRate(present),t);
-    level.cancelScheduledValues(0);level.setValueAtTime(fresh?0:apuLevel(present),t);
+    level.cancelScheduledValues(0);level.setValueAtTime(fresh&&!crossing?0:apuLevel(present)*apuGrown(t),t);
     // Closer together at the beginning, where a run-down is steep.
-    const seconds=mode==="run"?.4:Math.max(.05,apuSpeedSettles(unit)/speed),steps=mode==="run"?1:APU_POINTS;
+    const seconds=mode==="run"?Math.max(.4,apu.born+apu.late-t):Math.max(.05,apuSpeedSettles(unit)/speed),steps=mode==="run"?1:APU_POINTS;
     for(let i=1;i<=steps;i++){
       const after=seconds*(i/steps)**1.5,at=t+after,step=mode==="run"?1:apuLater(unit,after*speed);
-      rate.linearRampToValueAtTime(apuRate(step),at);level.linearRampToValueAtTime(apuLevel(step),at);
+      rate.linearRampToValueAtTime(apuRate(step),at);level.linearRampToValueAtTime(apuLevel(step)*apuGrown(at),at);
     }
     if(mode==="stop")apu.source.stop(t+seconds+.05);
   }
@@ -163,7 +171,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     lastPlayed.set(kind,t);presses++;
     for(const [name,level,speed,delay] of parts)if(loaded.has(name)){
       const source=ctx.createBufferSource(),volume=ctx.createGain();
-      source.buffer=loaded.get(name).buffer;source.playbackRate.value=rate*speed;volume.gain.value=gain*level*(place?OUTSIDE_CLICKS:1);
+      source.buffer=loaded.get(name).buffer;source.playbackRate.value=rate*speed;volume.gain.value=gain*level*(place&&!to?OUTSIDE_CLICKS:1);
       source.connect(volume);volume.connect(to||mixer.buses.cockpit);
       source.onended=()=>{source.disconnect();volume.disconnect();};
       source.start(delay?t+delay:0);
@@ -172,6 +180,12 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   }
   /** What a control sounds like when it is pressed or moved on by one step. */
   function press(id){return play(clickFor(id));}
+  /** What the flight deck does by itself, such as a relay: from outside it is heard through an open door and not at all when they are shut. */
+  function happens(kind){
+    const {L1=0,R1=0}=lastState.doors||{},open=Math.max(L1,R1);
+    if(!place||kind==="dimmerEnd")return play(kind);
+    return open>0&&!!mixer&&audible("cockpit")&&play(kind,{gain:open,to:mixer.out(L1>=R1?"doorL1":"doorR1","cockpit")});
+  }
 
   // ---- state ----
   /**
@@ -182,7 +196,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(disposed||!state)return;
     lastState=state;readAudioState(state,next);
     const before=heard||(prev&&prev!==state?readAudioState(prev):null);
-    if(before)audioEvents(before,next,play);
+    if(before)audioEvents(before,next,happens);
     const spare=heard||{};heard=next;next=spare;
     applyLoops(state);
     if(heard.master)load("apu"); // ahead of the START press
@@ -190,28 +204,63 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   }
   /** How many times faster than real the aircraft's time runs, to be told before sync(): the APU runs up and down with it. */
   function setSpeed(factor){speed=factor;}
-  /** Levels of all aircraft loops from the state and the place of the listener. `crossing`: the place has just changed. */
-  function applyLoops(state,crossing=false){
+  /**
+   * How loud all that plays is, in LUFS before the voice pushes it back and before the volume of everything. reached: as far as each
+   * has come by now; without: a recording that is left out.
+   */
+  function backgroundNow({reached=false,without=""}={}){
+    const t=ctx.currentTime,parts=[],add=(sample,gain,from,bus)=>sample!==without&&parts.push({weight:loaded.get(sample)?.weight,gain:gain*volumes[bus],way:mixer.way(from)});
+    for(const [name,{on,gain}] of wanted)if(on){
+      const {sample,from,gain:own}=LOOPS[name],voice=playing.get(name);
+      add(sample,!reached?gain*own:voice?levelNow(voice,t):0,from,busOf(name));
+    }
+    if(apu)add("apu",apuLevel(apuNow())*(reached?apuGrown(t):1),"apu","cockpit");
+    else if(!reached&&heard?.apu&&heard.apu!=="off")add("apu",apuLevel(heard.apuN),"apu","cockpit"); // about to begin
+    return loudness(parts);
+  }
+  const depth=()=>speechLevel(backgroundNow(),VOICE+20*Math.log10(volumes[voiceBus]||1));
+  /** Whoever speaks stays above a background that grows. */
+  function keepBelow(){if(mixer?.speaking)mixer.deepen(depth());}
+  /** Levels of all aircraft loops from the state and the place of the listener. */
+  function applyLoops(state){
     const open=openness(state);
-    mixer?.listen(place?ear:null,open,crossing?CROSS_FADE:FOLLOW*3);
+    if(!crossing)mixer?.listen(place?ear:head,open,FOLLOW*3);
     for(const [name,{hear,place:loudness,leak,fade}] of Object.entries(LOOPS)){
       if(!hear)continue; // follows the weather
-      const {level,rate}=hear(state),gain=level*(leak&&!place?open:loudness[place]);
-      setLoop(name,gain>0,{gain:gain||1,rate,fade:crossing?CROSS_FADE:!fade?FOLLOW:fade[gain>0?0:1]});
+      const {level,rate}=hear(state),gain=level*(loudness[place]+(leak&&!place?leak*open:0));
+      setLoop(name,gain>0,{gain:gain||1,rate,fade:!fade?FOLLOW:fade[gain>0?0:1]});
     }
+    if(!crossing)keepBelow();
   }
   /** "inside" the cockpit or "outside" on the apron. at: see setEar(). */
   function setPlace(name,at){
-    if(at)ear=at;
-    if(placeNumber(name)===place)return;
-    place=placeNumber(name);
-    if(lastState)applyLoops(lastState,true);
-    applyAmbience(CROSS_FADE);
+    const there=placeNumber(name);
+    if(there===place){setEar(at,true);return;}
+    if(at)turnTo(at,there);
+    if(mixer)moveTo(there);else place=there;
   }
-  /** Where the listener stands outside and what he looks at, [x, y, z, x, y, z] in metres of the aircraft. Call it as often as the camera moves. */
-  function setEar(at){
-    if(!at||!place)return;
-    ear=at;if(lastState)mixer?.listen(ear,openness(lastState),FOLLOW*2);
+  /** All that plays goes with the old place or view, and begins again at the new one, each in full: the mixer fades the two. */
+  function moveTo(there){
+    const loud=backgroundNow({reached:true});place=there;
+    const over=ctx.currentTime+mixer.cross(!!place,place?ear:head,openness(lastState),loud)+.05;
+    for(const voice of [...playing.values(),apu])voice?.source.stop(over);
+    playing.clear();apu=null;crossing=true;
+    if(lastState)applyLoops(lastState);
+    applyAmbience(FOLLOW);for(const loop of wanted.keys())applyLoop(loop);
+    if(lastState)applyApu();
+    crossing=false;mixer.arrive(backgroundNow());keepBelow();
+  }
+  function turnTo(at,there){if(there)ear=at;else head=at;}
+  /**
+   * Where the listener stands and what he looks at, [x, y, z, x, y, z] in metres of the aircraft, inside or outside. Call it as often
+   * as the camera moves. jump: another view, which the ear follows at once.
+   */
+  function setEar(at,jump=false){
+    if(!at)return;
+    const was=ear;turnTo(at,place);
+    if(!lastState||!mixer)return;
+    if(jump&&place){if(at.some((v,i)=>Math.abs(v-was[i])>=.02))moveTo(place);return;}
+    mixer.listen(at,openness(lastState),jump?AT_ONCE:TURNING);keepBelow();
   }
   // Weather and local time select the synthesised outside noise.
   function applyAmbience(fade){
@@ -274,7 +323,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(!Context)return Promise.resolve(false);
     try{ctx=new Context({latencyHint:"interactive"});}
     catch(error){ctx=null;fail("context",error);return Promise.resolve(false);}
-    mixer=createMixer(ctx,gainFor);mixer.listen(place?ear:null,openness(lastState),0);
+    mixer=createMixer(ctx,gainFor);mixer.stand(!!place,place?ear:head,openness(lastState));
     ctx.addEventListener?.("statechange",onStateChange);
     doc?.addEventListener("visibilitychange",onVisibility);
     arm();
@@ -301,7 +350,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     get pending(){return [...cache.keys()].filter(name=>!loaded.has(name)&&!failures.has(name));},
     unlock,retry,setVolume,setMuted,bus:name=>mixer?.buses[name]||null,
     /** Somebody speaks on this bus for so many seconds from now, 0: no longer. Loops step back meanwhile; presses, chimes and warnings do not. */
-    speech(seconds,bus="atc"){if(!seconds||audible(bus))mixer?.speech(seconds);},
+    speech(seconds,bus="atc"){if(seconds)voiceBus=bus;if(!seconds||audible(bus))mixer?.speech(seconds,depth());},
     play,press,setLoop,setWeather,setTime,setPlace,setEar,setSpeed,sync,dispose
   };
 }

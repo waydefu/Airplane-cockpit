@@ -101,19 +101,19 @@ SLOT_SILENCE=0.06
 #    name     source                     start fade period curve gain  filters
 loop avionics SASA/A320_cabin.wav        2205  3307 86400  tri   3     "highpass=f=45"
 synth aircond synth-aircond.mjs 75000   # upstream's recording is marked GPL v3, see docs/LICENSE-REVIEW.zh-TW.md
-loop apu      SASA/x320_apu.wav          4410  4410 60000  tri   -3    "highpass=f=45,lowpass=f=2600:p=1"
 
-# Engines: the archive has CFM56 recordings, not the LEAP-1A of the A320neo. The steady tones, which give the CFM56 away,
-# are cut out; only the broadband noise is kept. The tones for the LEAP-1A are synthesised in the browser.
+# Engines: the archive has CFM56 recordings, not the LEAP-1A of the A320neo. From outside, the steady tones, which give the CFM56
+# away, are cut out; only the broadband noise is kept. All else of the LEAP-1A is synthesised in the browser.
 cut(){ local out="" f w g p; for p in "$@"; do IFS=: read -r f w g <<<"$p"; out+=",equalizer=f=$f:width_type=h:width=$w:g=-$g"; done; echo "${out#,}"; } # FREQUENCY:WIDTH_HZ:DB
-INSIDE_TONES="$(cut 69.3:8:12 131.9:10:18 264.5:12:24 390.3:12:12 528.2:14:10 818.3:14:8 2160.7:24:9 3173.5:24:11 3661:24:7 3961:24:9 4075.2:30:13 4102:24:9 4225.2:30:13 4489.7:24:22 4753.5:22:15)"
+# Two whistles in the recording of the APU; the one at 1190 Hz is probably an electric pump that ran at the same time.
+APU_TONES="$(cut 1190:30:6 2154:40:6),"; if before apu-run; then APU_TONES=""; fi
+loop apu      SASA/x320_apu.wav          4410  4410 60000  tri   -3    "${APU_TONES}highpass=f=45,lowpass=f=2600:p=1"
 OUTSIDE_TONES="$(cut 131.9:10:7 148:10:8 220:14:21 295.4:12:16 339.8:12:15 2087.4:20:8 4251.5:24:7 5610.5:26:21 6284:44:15 6937:30:9 7083.1:36:12 7352.9:24:5 7828.7:24:7)"
-if before idle-inside; then INSIDE_GAIN=-1 INSIDE_TONES=""; else INSIDE_GAIN=0 INSIDE_TONES+=","; fi
 if before idle-outside; then OUTSIDE_TONES=""; else OUTSIDE_TONES+=","; fi
-loop engine-inside  SASA/CFM56B/cockpit/cfm-idle.wav  2205  8820 110250 qsin  $INSIDE_GAIN  "${INSIDE_TONES}highpass=f=30,lowpass=f=5000:p=1"
+if before idle-inside; then loop engine-inside SASA/CFM56B/cockpit/cfm-idle.wav 2205 8820 110250 qsin -1 "highpass=f=30,lowpass=f=5000:p=1"; fi
 loop engine-outside SASA/CFM56B/external/cfm-idle.wav 2205  6615 130095 qsin  -1 "${OUTSIDE_TONES}highpass=f=30"
 if before starter; then loop starter SASA/CFM56B/start/A320_cockpit_starter.wav 44100 11025 99225 qsin 14 "highpass=f=30,lowpass=f=3000:p=1"; fi
-loop flaps          SASA/A320_flapmotor.wav           4410  6615 77175  qsin  -3 "highpass=f=45"
+if before flaps; then loop flaps SASA/A320_flapmotor.wav 4410 6615 77175 qsin -3 "highpass=f=45"; fi
 if ! before pump; then loop pump Hydraulic/yellowHydPump.wav 1102  6615 40000  tri   -4 "highpass=f=60"; fi
 # Power transfer unit: its start, and the only three strokes of the take that are not copies of each other.
 # Before: four strokes, cut in the pauses between two of them.
@@ -138,7 +138,7 @@ else
   shot relay  Cockpit/relay-external.wav 0.046  0.355 0.040 16000 -4
   shot relay-battery Cockpit/relay-battery.wav 0 0.120 0.030 16000 2
 fi
-shot chime    Cockpit/cabin-chime.wav    0      1.075 0.060 22050 0 mp3
+if before chime; then shot chime Cockpit/cabin-chime.wav 0 1.075 0.060 22050 0 mp3; fi
 
 cp "$TMP/$ROOT/LICENSE" "$OUT/LICENSE.txt"
 {
@@ -168,19 +168,22 @@ and ../../assets/a320/flightgear-audio-source.tar.gz, under $ROOT/Sounds/ in bot
 and scripts/build-audio.sh in this project's repository rebuilds every file here from them
 and from scripts/synth-aircond.mjs.
 
-The engine recordings (engine-inside, engine-outside) are of a CFM56 engine, as in the
+The engine recording (engine-outside) is of a CFM56 engine, as in the
 upstream project. The application shows an A320neo with LEAP-1A engines, which sound different. The strongest
-steady tones of the CFM56 have been cut out, so that these two files are used as background noise only.
+steady tones of the CFM56 have been cut out, so that this file is used as background noise only.
 The tones of the LEAP-1A are SYNTHESISED, not recorded: their frequencies are calculated from the type
-certificate data (N1 100 % = 3856 rpm, N2 100 % = 16645 rpm) and 18 fan blades; their levels are our own guess.
+certificate data (N1 100 % = 3856 rpm, N2 100 % = 16645 rpm), its gear ratio for the hydraulic pump and 18 fan blades.
+What is heard of them inside, and the growl after light-off, follows measurements of two cabin recordings
+(freesound.org 729477 by Ryding and 853381 by George_Papargyris, both CC BY 4.0). Only numbers were taken from
+them: neither recording is distributed or played here, and neither names its engine.
 The aircraft, engine and microphone position of every upstream recording are otherwise unknown; none of them is
 claimed to be an A320neo. "pump" is one recording used for both the yellow and the blue electric pump.
 Levels, and the change of pitch while a machine speeds up or slows down, are our own (illustrative).
 
 Only samples used by the application are distributed here. The master-warning recording is left out
 because that system is not simulated. Wind, rain, distant apron noise, the ground power unit, the airflow of the
-air conditioning, the engine and starter tones, the light-off, the APU starter and the sliding of a lever are not
-recorded: src/audio-synth.mjs and src/audio-beds.mjs synthesise them.
+air conditioning, the engine and starter tones, the noise of an idling engine inside, the light-off, the APU starter,
+the flap motor, the cabin chime and the sliding of a lever are not recorded: src/audio-synth.mjs and src/audio-beds.mjs synthesise them.
 The project does not imply endorsement by Airbus or FlightGear.
 NOTICE
 [[ -z "$PUT_BACK" ]] || printf '\nThese items are as they were in an earlier version, unlike what is said above: %s\n' "$PUT_BACK"

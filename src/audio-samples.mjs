@@ -11,12 +11,7 @@ import {controlById} from "./controls.mjs";
 
 /** What was never changed. */
 const KEPT=Object.freeze({
-  samples:{chime:{file:"chime.mp3"}},
-  loops:{
-    wind:{sample:"wind",gain:.3,bus:"ambient",from:"apron"},gust:{sample:"gust",gain:.3,bus:"ambient",from:"apron"},
-    apron:{sample:"apron",gain:.3,bus:"ambient",from:"apron"}
-  },
-  clicks:{chime:()=>[["chime",.35,1,0]]} // also rung before an announcement, see chatter.mjs
+  loops:{wind:{sample:"wind",gain:.3,bus:"ambient",from:"apron"},gust:{sample:"gust",gain:.3,bus:"ambient",from:"apron"}}
 });
 /** The tables {samples, loops, clicks} with these items as they were before. */
 export function tablesWith(putBack){
@@ -47,7 +42,7 @@ const AMBIENT_PLACE=Object.freeze({wind:[2.1,1.2],gust:[2.3,1.3],apron:[3.2,1.8]
 /** Levels of the weather beds for weather, local time and place; Songshan's apron is quiet at night. */
 export function ambientLevels(weather,hours=12,place=0){
   const w=WEATHER[weather]||WEATHER.clear,h=((Number(hours)||0)%24+24)%24,levels={};
-  for(const name of Object.keys(w))levels[name]=w[name]*AMBIENT_PLACE[name][place]*(name==="apron"&&(h>=23||h<6)?.3:1);
+  for(const name of Object.keys(w))levels[name]=w[name]*AMBIENT_PLACE[name][place]*(LOOPS[name].place?.[place]??1)*(name==="apron"&&(h>=23||h<6)?.3:1);
   return levels;
 }
 
@@ -72,7 +67,7 @@ export {apuSpeedSettles};
 /** Audible APU speed for simulated N 0..1: slow on the starter, then accelerating. */
 export function apuSpeed(progress){const p=clamp01(progress);return .3*p+.7*p*p*(3-2*p);}
 export const apuRate=n=>.22+.78*apuSpeed(n);
-export const apuLevel=n=>.22*Math.pow(apuSpeed(n),1.3);
+export const apuLevel=n=>.67*Math.pow(apuSpeed(n),1.3);
 /** The parts of the simulator state that cause one-shots or the APU sound. Writes into `out`. */
 export function readAudioState(s,out={}){
   out.bat1=!!s.batteries?.[0];out.bat2=!!s.batteries?.[1];

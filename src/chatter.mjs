@@ -7,7 +7,7 @@ import {between} from "./speech-logic.mjs";
 import {markChoice} from "./ui.mjs";
 
 const HEARD="a320-chatter-v1";
-const CHIME={rate:.84,gain:.82,seconds:[1.9,2.3]}; // the seat belt chime, lower and softer; then a breath before speaking
+const CHIME_SECONDS=[2.7,3.1]; // two tones, then a breath before speaking
 const element=(tag,text="",className="")=>{const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;};
 function readHeard(){try{const list=JSON.parse(localStorage.getItem(HEARD));return Array.isArray(list)?list:[];}catch{return [];}}
 function writeHeard(ids){try{localStorage.setItem(HEARD,JSON.stringify(ids));}catch{/* private mode: remembered for this visit */}}
@@ -24,10 +24,10 @@ export function connect({ctx,bus},line){
 
 /** The chime before an announcement, at the volume of the announcement. Returns the seconds until somebody speaks. */
 export function chime(audio,ends,random){
-  const {seconds,...sound}=CHIME,bus=audio?.bus("chatter");
+  const bus=audio?.bus("chatter");
   if(!bus)return .3;
   const way=audio.ctx.createGain();way.connect(bus);ends(()=>way.disconnect());
-  return audio.play("chime",{...sound,to:way})?between(seconds,random):.3;
+  return audio.play("call",{to:way})?between(CHIME_SECONDS,random):.3;
 }
 
 /**
