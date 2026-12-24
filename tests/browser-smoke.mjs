@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Browser regression: load phase, real 3D picking, touch layout and the interface shell.
-// SMOKE_PARTS=fallback,desktop,scenery,mobile,landscape,network runs a subset; default is all of them, one after another.
+// SMOKE_PARTS=fallback,desktop,twilight,scenery,mobile,landscape,network runs a subset; default is all of them, one after another.
 // network:slow and so on run one case of tests/browser-network.mjs.
 import assert from "node:assert/strict";
 import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,part,system,view,modelPoint,keepTools,risen} from "./browser-kit.mjs";
@@ -91,6 +91,15 @@ const parts={
     assert.equal(await page.locator("#retryButton").isVisible(),true);
     await system(page,"elec");await press(page,'[data-control="ExtPwrBtn"]');
     assert.equal(await text(page,"powerReadout"),"AC POWER");
+    await page.close();
+  },
+  // Opened before sunrise, with neither sun nor moon: the graphics driver once refused to draw the flight deck then, see `errors`.
+  async twilight(){
+    const page=await open({viewport:{width:640,height:400}});
+    await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,toolsRest:false,time:5.25,weather:"clear"})));
+    await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});await press(page,"#enterButton");
+    await expectReady(page);await page.waitForTimeout(1500);
+    assert.deepEqual([...new Set(errors)],[],"the flight deck in the twilight");
     await page.close();
   },
   async desktop(){

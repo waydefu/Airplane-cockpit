@@ -4,7 +4,8 @@
 //   SMOKE_LAYOUT=desktop|phone (default: both)
 import assert from "node:assert/strict";
 import {outsideViews} from "../src/views-outside.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,part,text,skip,outsidePoint,fingers} from "./browser-kit.mjs";
+import {standRefusal} from "../src/departure-logic.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,part,text,skip,outsidePoint,fingers,open,url} from "./browser-kit.mjs";
 
 const MAX_DRAWS=130,MAX_TRIANGLES=450000;
 const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb",EQUIPMENT="**/public/assets/aircraft/equipment.glb";
@@ -63,6 +64,31 @@ async function expectOwnPlace(page,{width,height}){
   assert.ok(moved>12&&same<moved/4,"the usual picture has changed");assert.ok(back<moved/4,"the place the user had walked to is lost");
   await outsideView(page,"outFrontLeft");const again=await difference(page,usual,await shoot());assert.ok(again<moved/4,"chosen again: "+again);
   await page.emulateMedia({reducedMotion:"no-preference"});
+}
+/**
+ * On a phone, while the bar of the departure is open, the card about a cowl leaves the engine in sight, the point that was
+ * tapped above all. It is there as a whole, and its button is as large as ever.
+ */
+const ENGINE=[[10.2,-2.3,7],[9.7,-2.3,5.6],[10.2,-1.3,6.4],[11.5,-2.3,7]];
+async function expectEngineInSight(options,{width,height}){
+  const page=await open({...options,viewport:{width,height}}),label=width+"x"+height;
+  await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:12,toolsRest:false})));
+  await page.goto(url+"?depart&alone&at=stand",{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
+  await page.evaluate(()=>{const p=document.querySelector("#departPanel");p.querySelector("button").click();p.style.display="none";});
+  await outsideView(page,"outEngine");await page.locator("#departBar").waitFor({state:"visible",timeout:30000});await page.waitForTimeout(700);
+  const points=[];for(const point of ENGINE)points.push(await outsidePoint(page,"outEngine",point));
+  const [[x,y]]=points,near=[];for(const [dx,dy] of [[0,0],[-6,0],[6,0],[0,-8],[0,8]])near.push([x+dx,y+dy]);
+  await find(page,true,/1 號引擎左側風扇罩/,near);
+  const seen=await page.evaluate(points=>{
+    const box=id=>document.getElementById(id).getBoundingClientRect(),card=box("partCard"),key=box("partAction"),bar=box("departBar"),words=document.getElementById("partText");
+    return {covered:points.filter(([x,y])=>document.elementFromPoint(x,y)?.id!=="world"),key:[key.width,key.height],card:card.width,
+      whole:card.left>=0&&card.top>=0&&card.right<=innerWidth&&card.bottom<=innerHeight&&key.bottom<=card.bottom&&words.scrollHeight<=words.clientHeight+1,
+      apart:card.bottom<=bar.top||card.left>=bar.right,pressed:document.elementFromPoint(key.left+key.width/2,key.top+key.height/2)?.id};
+  },points);
+  assert.deepEqual([seen.covered,seen.whole,seen.apart,seen.pressed],[[],true,true,"partAction"],"the card at "+label+": "+JSON.stringify(seen));
+  assert.ok(seen.key[1]>=44&&seen.key[0]>=seen.card-30,"the button of the card at "+label);
+  // Nothing opens once the aircraft is about to leave; the press is answered all the same.
+  await page.locator("#partAction").click();assert.equal(await text(page,"targetInfo"),standRefusal({departure:{stage:"leaving"}}));await page.close();
 }
 const tap=async(page,touch,x,y)=>touch?page.touchscreen.tap(x,y):page.mouse.click(x,y);
 /**
@@ -151,6 +177,7 @@ try{
     const inside=await counts(page);console.log(" ",layout,"captain",inside.draws,"draws",inside.triangles,"triangles");
     await expectStill(page,"inside");
     await page.screenshot({path:"a320-outside-"+layout+".png"});await page.close();
+    if(touch)for(const size of width<height?[{width,height},{width:360,height:640}]:[{width,height}])await expectEngineInSight(options,size);
     console.log(layout,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
   }
   // The refused aircraft is reported by the page itself, once in each layout.

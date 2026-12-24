@@ -3,7 +3,7 @@
 // To add a page: write {fields, paint} in one of the displays-sd-*-logic modules and register it in PAGES.
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {TAKEOFF_PHASES} from "./takeoff-program-logic.mjs";
-import {COLORS as C, readFields, textWidth} from "./displays-pen-logic.mjs";
+import {COLORS as C, LINES, readFields, textWidth} from "./displays-pen-logic.mjs";
 import {APU_PAGE, BLEED_PAGE, ELEC_PAGE} from "./displays-sd-power-logic.mjs";
 import {ENGINE_PAGE, FUEL_PAGE, HYDRAULIC_PAGE} from "./displays-sd-engine-logic.mjs";
 import {DOOR_PAGE, FLIGHT_CONTROL_PAGE, WHEEL_PAGE} from "./displays-sd-aircraft-logic.mjs";
@@ -43,9 +43,9 @@ export function clockText(raw) {
 function frame(p, m) {
   const {line, text} = p, time = clockText(m.time);
   text(m.page, 16, 24, 19, C.white);
-  line(C.white, 2.2, 14, 40, 18 + textWidth(m.page, 19), 40);
-  line(C.white, 2.4, 8, 436, 504, 436);
-  for (const x of [164, 338]) line(C.white, 2.4, x, 436, x, 488);
+  line(C.white, LINES.scale, 14, 40, 18 + textWidth(m.page, 19), 40);
+  line(C.scale, LINES.frame, 8, 436, 504, 436);
+  for (const x of [164, 338]) line(C.scale, LINES.frame, x, 436, x, 488);
   // Air temperatures and gross weight are not simulated.
   [["TAT", 452], ["SAT", 474]].forEach(([name, y]) => {
     text(name, 16, y, 12, C.white);

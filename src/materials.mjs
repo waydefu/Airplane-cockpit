@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import {ROOM_SIZE,DETAIL_SIZE,DETAIL_LAYERS,readSidecar,sliceRoom,detailLayer,detailLevels,DETAIL_BYTES,ROOM_BYTES,
   computeLight,SUN_MAP,sunMatrix,SUN_VERTEX,SUN_FRAGMENT,VERTEX_PARS,VERTEX_MAIN,FRAGMENT_PARS,FRAGMENT_ALBEDO,FRAGMENT_MAIN,
-  SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
+  SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,LAMP_PARS,LAMP_FRAGMENT,screenRim,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
 import {sunLid} from "./sun-lid-logic.mjs";
 import {openFile,readList,fetchKept,DownloadError,PRIORITY} from "./download.mjs";
 import {gunzip} from "./model-pack-logic.mjs";
@@ -18,6 +18,11 @@ const SUN_STEP=Math.cos(.2*Math.PI/180),SUN_GAP_MS=150; // the sun map is redraw
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 // GLTFLoader drops ":" and "." from object names but keeps the original in userData.name.
 const nameOf=o=>{for(let p=o;p;p=p.parent)if(p.userData?.sourceName||p.userData?.name)return p.userData.sourceName||p.userData.name;return o.name||"";};
+/** What screenRim() needs of a mesh: its corners in metres, and where they are in the picture. */
+function rimOf({geometry:{attributes:{position,uv}},matrixWorld}){
+  const v=new THREE.Vector3(),corners=Array.from({length:position.count},(_,i)=>v.fromBufferAttribute(position,i).applyMatrix4(matrixWorld).toArray());
+  return screenRim(corners.flat(),corners.flatMap((_,i)=>[uv.getX(i),uv.getY(i)]));
+}
 const swap=(text,from,to)=>{if(!text.includes(from))throw new Error("shader chunk "+from+" is missing");return text.replace(from,to);};
 const REMOVED=["roughnessmap_fragment","metalnessmap_fragment","normal_fragment_maps","lights_fragment_begin","lights_fragment_maps","lights_fragment_end","aomap_fragment"];
 
@@ -27,9 +32,12 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   let level=tier,data=null,room=null,detail=null,disposed=false,pending=false,anisotropy=1,maxAnisotropy=1,applied=null;
   let plain=false,off=false,making=null; // plain: without micro-detail, as on "low"; off: three.js' own shading
   const light=computeLight({}),upgraded=new Set(),color=()=>({value:new THREE.Color(0)}); // daylight until setLight() is called
+  // While there is no map, all shadow. Just before sunrise and after sunset none is drawn, neither sun nor moon shines, and a device
+  // may refuse to make one: without any, three.js binds a colour picture instead, and WebGL then refuses to draw the whole flight deck.
+  const noSunMap=new THREE.DepthTexture(1,1,THREE.UnsignedShortType);noSunMap.compareFunction=THREE.LessEqualCompare;noSunMap.name="surface:no sun";noSunMap.needsUpdate=true;
   const uniforms={uSfSky:color(),uSfGround:color(),uSfSun:color(),uSfCabin:color(),uSfRoom:color(),uSfGlow:color(),
-    uSfSunDir:{value:new THREE.Vector3(0,1,0)},uSfCube:{value:null},uSfDetail:{value:null},uSfScreen:{value:1},
-    uSfSunMap:{value:null},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunMaps:{value:1},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0}};
+    uSfSunDir:{value:new THREE.Vector3(0,1,0)},uSfCube:{value:null},uSfDetail:{value:null},uSfDim:{value:0},
+    uSfSunMap:{value:noSunMap},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunMaps:{value:1},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0}};
   const complain=(what,error)=>console.warn("[materials] "+what+": "+(error?.message||error));
 
   function writeLight(){
@@ -38,7 +46,7 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
     }
     uniforms.uSfSunDir.value.fromArray(light.direction);
     const shine=sun.ready?1:0;uniforms.uSfSun.value.setRGB(light.sun[0]*shine,light.sun[1]*shine,light.sun[2]*shine);
-    uniforms.uSfToe.value=light.toe;pending=true;
+    uniforms.uSfToe.value=light.toe;uniforms.uSfDim.value=light.dim;pending=true;
   }
 
   // ---- what the sun reaches
@@ -60,7 +68,7 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   /** Room for a second map. The first is lost with the old texture and is drawn again at once. */
   function widenSunMap(){
     uniforms.uSfSunMaps.value=2;if(sun.frame)gl.deleteFramebuffer(sun.frame);sun.texture?.dispose();sun.target?.dispose();
-    sun.texture=sun.target=sun.frame=null;sun.ready=false;
+    sun.texture=sun.target=sun.frame=null;sun.ready=false;uniforms.uSfSunMap.value=noSunMap;
   }
   function collectOccluders(){ // after createFeedback(), which merges the moving parts
     const m=sun.material=new THREE.ShaderMaterial({vertexShader:SUN_VERTEX,fragmentShader:SUN_FRAGMENT,uniforms:{uSun:sun.view},side:THREE.DoubleSide,
@@ -225,6 +233,19 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     });
   }
   /**
+   * Lamps and lit figures, which feedback.mjs has made after apply(): materials with the name "lamp" or "figures"; userData.fcu:
+   * those of the flight control unit, which are all of one colour.
+   */
+  function applyLamps(model){
+    model.traverse(({material:m})=>{
+      if(!m?.isMeshBasicMaterial||m.name!=="lamp"&&m.name!=="figures")return;
+      chain(m,m.userData.fcu?"sfa":"sfl",shader=>{
+        const f=(m.userData.fcu?"#define SF_AMBER\n":"")+shader.fragmentShader;
+        shader.fragmentShader=swap(swap(f,"#include <common>","#include <common>"+LAMP_PARS),"#include <opaque_fragment>","#include <opaque_fragment>"+LAMP_FRAGMENT);
+      });
+    });
+  }
+  /**
    * Adds the baked attributes and upgrades the materials in place. Call before createFeedback(), which then chains its
    * own shader changes behind these. A material is only touched when every mesh using it has matching data.
    */
@@ -235,7 +256,13 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     model.traverse(o=>{
       if(!o.isMesh||Array.isArray(o.material))return;
       const m=o.material,g=o.geometry;
-      if(m.isMeshBasicMaterial){if(m.map?.isCanvasTexture)screens.add(m);return;}
+      if(m.isMeshBasicMaterial){
+        if(!m.map?.isCanvasTexture)return;
+        const rim=g.attributes.aSfRim?null:rimOf(o);
+        if(rim)g.setAttribute("aSfRim",new THREE.BufferAttribute(rim,4));
+        if(g.attributes.aSfRim)screens.add(m);else complain("apply",nameOf(o)+" is not a flat screen");
+        return;
+      }
       if(!m.isMeshStandardMaterial||m.transparent||!g.attributes.normal)return;
       if(!seen.has(g)){
         const name=nameOf(o),primitive=counts.get(name)||0;counts.set(name,primitive+1);
@@ -269,7 +296,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     refresh();return false;
   }
   return {
-    load,apply,verify,
+    load,apply,applyLamps,verify,
     /** Same fields as environment.getInteriorLight(): ambient* are accepted for sky*. Cheap; call when something changed. */
     setLight(l={}){
       if(!changed(l))return; // rain repaints every frame; that must not cost anything here
@@ -293,7 +320,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
       gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(sun.frame?uniforms.uSfSunMaps.value*SUN_MAP*SUN_MAP*2:0)};},
     dispose(){
       if(disposed)return;disposed=true;abort.abort();canvas.removeEventListener("webglcontextrestored",restored);
-      room?.dispose();detail?.dispose();sun.texture?.dispose();sun.material?.dispose();sun.lid?.dispose();if(sun.frame&&!gl.isContextLost())gl.deleteFramebuffer(sun.frame);
+      room?.dispose();detail?.dispose();noSunMap.dispose();sun.texture?.dispose();sun.material?.dispose();sun.lid?.dispose();if(sun.frame&&!gl.isContextLost())gl.deleteFramebuffer(sun.frame);
       upgraded.clear();data=null;sun.scene=sun.model=null;
     }
   };

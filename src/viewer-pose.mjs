@@ -8,7 +8,8 @@
 import * as THREE from "three";
 import {writeAirframe} from "./airframe-logic.mjs";
 import {inMotion} from "./displays-logic.mjs";
-import {exteriorLighting} from "./exterior-lights-logic.mjs";
+import {exteriorLighting, noseLegDown} from "./exterior-lights-logic.mjs";
+import {LAMPS_AT, carryLight} from "./ground-light-logic.mjs";
 import {createOutlook} from "./outlook-logic.mjs";
 import {followFrame, poseBetween, poseMatrix, poseOf, poseQuaternion} from "./pose-logic.mjs";
 import {createSunTurn} from "./sun-turn-logic.mjs";
@@ -20,9 +21,11 @@ export function createViewerPose({far, canvas, getState, runner, isStill = () =>
   const outlook = createOutlook(), toPicture = new THREE.Matrix4(), world = new THREE.PerspectiveCamera();
   const now = {}, shown = {}, after = {}, turn = new THREE.Quaternion(), four = [0, 0, 0, 1];
   // For what belongs to the aircraft but is drawn with the scenery: rain on the glass, and the ground in its own lights.
-  // nose: where it is on the ground and where it points, [x, z, x, z]; beams: how bright its nose, landing and turn-off lights are.
+  // at: where it is on the ground, [x, z]; beams: how bright its nose, landing and turn-off lights are (示意); noseRays, wingRays: where
+  // their light goes, see ground-light-logic.mjs.
   // away: it is not on its stand any more, or was turned there.
-  const lamps = {}, ship = {away: false, nose: new THREE.Vector4(), beams: new THREE.Vector3(), toScene: new THREE.Matrix4(), toShip: new THREE.Matrix4(), turn: new THREE.Matrix3(), view: far.matrixWorldInverse, eye: far.position};
+  const lamps = {}, ship = {away: false, at: new THREE.Vector2(), beams: new THREE.Vector3(), noseRays: new THREE.Matrix3(), wingRays: new THREE.Matrix3(),
+    toScene: new THREE.Matrix4(), toShip: new THREE.Matrix4(), turn: new THREE.Matrix3(), view: far.matrixWorldInverse, eye: far.position};
   // The frame of the outside camera, and the same turn as a quaternion.
   const follow = {toScene: new THREE.Matrix4(), toFrame: new THREE.Matrix4(), turn: new THREE.Quaternion(), pose: null};
   const sun = createSunTurn(), sunlight = {sunDirection: [0, 1, 0]};
@@ -42,8 +45,9 @@ export function createViewerPose({far, canvas, getState, runner, isStill = () =>
     ship.toShip.copy(ship.toScene).invert();
     ship.turn.setFromMatrix4(ship.toScene);
     turn.fromArray(poseQuaternion(now, four));
-    const m = ship.toScene.elements, level = Math.hypot(m[0], m[2]);
-    ship.nose.set(m[12], m[14], -m[0] / level, -m[2] / level);
+    const m = ship.toScene.elements;
+    ship.at.set(m[12], m[14]);
+    carryLight(m, LAMPS_AT.nose, ship.noseRays.elements); carryLight(m, LAMPS_AT.wing, ship.wingRays.elements);
   }
   poseOf(getState().motion, now); place(); goWith(0);
   return {
@@ -72,7 +76,8 @@ export function createViewerPose({far, canvas, getState, runner, isStill = () =>
       rate = moved && !jumped ? turned() / real : 0;
       if (jumped) sun.reset();
       exteriorLighting(state, lamps);
-      ship.beams.set([0, .5, 1][lamps.nose], (lamps.landingLeft + lamps.landingRight) / 2, lamps.turnoff ? .4 : 0);
+      const leg = +noseLegDown(state);
+      ship.beams.set([0, .5, 1][lamps.nose] * leg, (lamps.landingLeft + lamps.landingRight) / 2, lamps.turnoff ? .4 * leg : 0);
       if (moved) {place(); Object.assign(shown, now);}
       // A camera that has fallen behind in a turn comes up again while the aircraft stands already.
       const swings = Math.abs(Math.sin((follow.pose.heading - now.heading) / 2)) > 1e-6;

@@ -26,7 +26,7 @@ import {crewAtStand, requestService} from "./ground-logic.mjs";
 import {pumpOff} from "./hydraulic-logic.mjs";
 import {inertialLeft} from "./inertial-cycle-logic.mjs";
 import {IR_NAV, irAligning, irNavigates} from "./inertial-logic.mjs";
-import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion, placeOnRunway, stopTakeoff} from "./motion-logic.mjs";
+import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion, placeOnRunway, steerByHand, stopTakeoff} from "./motion-logic.mjs";
 import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
 import {PRESETS, ceiling} from "./sky-logic.mjs";
 import {END_HEIGHT, TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
@@ -42,6 +42,7 @@ export const initialDeparture = () => ({
   stage: "parked", seconds: 0,                 // in this stage; at the line-up: since everything is ready
   chocks: true, tug: "away",                   // away, coming, attached, leaving
   stoppedByUser: false,                        // on the way: waits until the user lets it go on
+  byHand: false,                               // the user wants to steer on the way to the runway, see taxi-control-logic.mjs
   held: false,                                 // no take-off by itself, the runway is only reached
   conditions: {...WEATHER.clear}               // for the plan of the take-off, see setWeather()
 });
@@ -195,6 +196,7 @@ export const STAGES = Object.freeze([
   {
     id: "lineUp", button: BUTTONS.lineUp, radio: "takeoff", seconds: REPLY_SECONDS, auto: true, needs: TO_FLY,
     enter: s => {
+      s.departure.byHand = false;              // from here on the demonstration flies
       for (const side of [0, 1]) selectLanding(s, side, LANDING_POSITIONS.indexOf("ON"));
       selectNose(s, NOSE_POSITIONS.indexOf("T.O"));
       return ANSWERS.takeoffLights;
@@ -247,6 +249,7 @@ export function stageText(s) {
 function enter(s, id) {
   const stage = STAGES[indexOf(id)];
   Object.assign(s.departure, {stage: id, seconds: 0});
+  if (s.departure.byHand && s.motion.groundSpeed === 0) steerByHand(s); // nothing sets out by itself then
   const added = stage.enter?.(s) || "";
   if (stage.goal) driveTo(s, stage.goal);
   stage.during?.(s);

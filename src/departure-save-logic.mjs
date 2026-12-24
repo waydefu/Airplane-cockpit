@@ -5,8 +5,11 @@
 // A resumed aircraft always stands, and does not move before the user lets it go on, not even when only the tractor or an
 // answer on the radio was awaited. In the take-off, or after it, it stands at the beginning of the runway again. Whoever has
 // left the stand once: no take-off begins by itself after a visit.
+//
+// Where the user has steered, the place beside the line and the choice are kept too, if the aircraft could stand there.
 import {STAGES, initialDeparture, stageSeconds, stopReason, waitOnRunway} from "./departure-logic.mjs";
-import {haltAircraft, initialMotion, routeGoal, standingAt} from "./motion-logic.mjs";
+import {haltAircraft, initialMotion, placeBesideLine, routeGoal, standingAt, steerByHand} from "./motion-logic.mjs";
+import {mayChoose} from "./taxi-control-logic.mjs";
 import {TAKEOFF_FLAPS} from "./takeoff-speeds-logic.mjs";
 
 const record = value => value !== null && typeof value === "object" ? value : {};
@@ -19,6 +22,13 @@ function legOf(index) {
   return [routeGoal(reached), routeGoal(STAGES[index].goal || reached)];
 }
 const tugAt = id => ({coupling: "coming", pushback: "attached", pushed: "attached", uncoupling: "leaving"})[id] || "away";
+
+function restoreSteering(s, saved, motion, waits, dropped) {
+  s.departure.byHand = saved.byHand === true;
+  const steered = ["hand", "join"].includes(motion.driver);
+  if (steered && !placeBesideLine(s, motion, s.departure.byHand ? "hand" : "join", waits)) dropped.push(".motion.place");
+  if (s.departure.byHand) steerByHand(s);
+}
 
 /**
  * Writes s.motion, s.departure and s.groundSpoilers, and after a take-off the flaps, from `raw`, the saved state. `s` is the
@@ -43,5 +53,6 @@ export function restoreDeparture(s, raw, dropped = []) {
   s.motion = standingAt(goal ? within(motion.way, from, to) : to, to);
   s.departure.stage = id;
   Object.assign(s.departure, {held: true, stoppedByUser: true, seconds: within(saved.seconds, 0, stageSeconds(s)), tug: tugAt(id), chocks: index < STAGES.findIndex(stage => stage.goal)});
+  if (mayChoose(s)) restoreSteering(s, saved, motion, !goal, dropped);
   if (goal) haltAircraft(s, stopReason(s) !== "");
 }

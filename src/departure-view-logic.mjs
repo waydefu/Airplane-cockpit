@@ -6,6 +6,9 @@ import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
 import {openNeeds, stageText, underWay} from "./departure-logic.mjs";
 import {BUTTONS, NOTES} from "./departure-texts.mjs";
 import {canReject, inTakeoff} from "./motion-logic.mjs";
+import {steersByHand} from "./taxi-control-logic.mjs";
+import {OVERRAN} from "./taxi-texts.mjs";
+import {handView, switchKey, whoSteers} from "./taxi-view-logic.mjs";
 
 const HERE = "帶我去";
 /** Each button by what it does: see PRESSES in departure.mjs. "go" leads to the control that is missing. */
@@ -26,13 +29,13 @@ export function movementText(s) {
 }
 
 /**
- * {title, detail, moving, main, second, need}. title: what goes on. detail: what is missing, or the note about what the demonstration
- * does. moving: numbers that change all the time, not to be read aloud. main, second: {does, label} or null. need: {control, position} for "go".
+ * {title, detail, moving, who, main, second, third, need}. title: what goes on. detail: what is missing, or the note about what the demonstration
+ * does. moving: numbers that change all the time, not to be read aloud. who: steers now. main, second: {does, label} or null; third: the change between user and demonstration. need: {control, position} for "go".
  */
 export function departureView(s) {
   const {stage, held, stoppedByUser} = s.departure, open = openNeeds(s), moves = underWay(s);
   const missing = open.find(({control}) => control) || null, first = open[0];
-  const view = {title: stageText(s), detail: first?.text || NOTES[NOTE[stage]] || "", moving: movementText(s), main: null, second: null, need: null};
+  const view = {title: stageText(s), detail: first?.text || NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: switchKey(s), need: null};
   const stand = button("stand");
   if (stage === "over") return {...view, main: button("again"), second: stand};
   if (stage === "takeoff") return {...view, main: canReject(s) ? button("reject") : null};
@@ -40,11 +43,14 @@ export function departureView(s) {
     const pushes = stage === "pushback";
     view.main = stoppedByUser ? button(pushes ? "resumePush" : "resumeTaxi") : button("halt");
     if (s.motion.halted) view.second = stand;
+    if (steersByHand(s)) return {...view, ...handView(s, stand), ...(stoppedByUser && {main: view.main})};
+    if (s.motion.trouble) Object.assign(view, handView(s, stand));
     return view;
   }
   if (missing) Object.assign(view, {need: {control: missing.control, position: missing.position}, main: button("go", HERE), detail: missing.text});
   else if (stage === "parked" && !open.length) view.main = button("parked");
   else if (stage === "lineUp" && !open.length) view.main = held ? button("lineUp") : button("hold");
+  else if (s.motion.overran && steersByHand(s)) view.detail = OVERRAN;
   if (stage === "lineUp" && !held && !open.length) view.second = button("lineUp");
   else if (stage !== "parked") view.second = stand;
   return view;

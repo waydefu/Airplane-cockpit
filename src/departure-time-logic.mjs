@@ -5,16 +5,20 @@ import {PROCEDURE_TEXT} from "./departure-texts.mjs";
 import {openNeeds, stageOf, stageSeconds, underWay} from "./departure-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {inTakeoff, routeGoal} from "./motion-logic.mjs";
+import {steersByHand} from "./taxi-control-logic.mjs";
 import {parkedLimits} from "./time-logic.mjs";
 import {TURNING, largestTurn, ourRoute, reachIn} from "./tow-route-logic.mjs";
 
 const LOOK_AHEAD = 4, LOOK_BACK = 2;           // s: the speed of time runs smoothly, so it has to begin before the turn
+const RESTING = 20000;                         // N of both engines, idle being 16500: less than what gets the wheels to turn
 const NEAR_RUNWAY = 110;                       // m before the holding position: real time is reached before the last 60
 
 /** Really has speed: only then a change of the speed of time runs smoothly. */
 export const isMoving = s => s.motion.groundSpeed > 0 && s.motion.phase !== "ended";
+/** The user has the aircraft standing with the hands off the controls: nothing moves before they are touched. */
+const restsByHand = ({motion: {driver, hand, noseWheel, thrust}}) => driver === "hand" && !hand.power && !hand.steer && Math.abs(noseWheel) < .001 && thrust[0] + thrust[1] < RESTING;
 /** Moves, or may start to within this stage: the pictures carry the time. */
-export const needsFrames = s => isMoving(s) || underWay(s) && !s.motion.halted ||
+export const needsFrames = s => isMoving(s) || underWay(s) && !s.motion.halted && !restsByHand(s) ||
   inTakeoff(s) && s.motion.phase !== "ended" && s.motion.phase !== "stopped";
 /** The demonstration ended in the air: the picture stands still, and so must the clock, else the engines go on burning fuel. */
 export const timeStops = s => s.motion.phase === "ended";
@@ -40,14 +44,14 @@ export function taxiShare(s) {
 }
 
 const only = (most, why) => Object.freeze([Object.freeze({most, why})]);
-const RADIO = only(1, "radio"), STARTING = only(1, "starting"), RUNWAY = only(1, "runway"),
+const HAND = only(1, "hand"), RADIO = only(1, "radio"), STARTING = only(1, "starting"), RUNWAY = only(1, "runway"),
   TURN = only(2, "turning"), STRAIGHT = only(4, "taxiing"), CLIMB = only(4, "climbing"), CLIMB_OUT = only(1, "climbing"), NONE = Object.freeze([]);
 const ahead = {};
 function taxiLimit(s) {
   const m = s.motion;
   if (routeAhead(s, LOOK_AHEAD, ahead).metres < NEAR_RUNWAY) return RUNWAY;
   const behind = largestTurn(ourRoute().route, m.way - LOOK_BACK * m.groundSpeed, m.way);
-  return Math.max(ahead.turn, behind) > TURNING ? TURN : STRAIGHT;
+  return Math.max(ahead.turn, behind, Math.abs(m.noseWheel)) > TURNING ? TURN : STRAIGHT;
 }
 /**
  * The limits of a stage in which the aircraft moves, is about to, or somebody speaks on the radio; [] when it just stands:
@@ -57,6 +61,7 @@ export function movingLimits(s) {
   const {stage} = s.departure, m = s.motion;
   if (underWay(s) && m.halted && !isMoving(s) || stage === "lineUp" && (s.departure.held || openNeeds(s).length)) return NONE;
   if (stage === "pushback") return engineRunning(s, 0) && engineRunning(s, 1) ? TURN : STARTING;
+  if (underWay(s) && m.driver === "hand") return HAND;
   if (stage === "taxi") return taxiLimit(s);
   if (stage === "liningUp" || stage === "lineUp") return RUNWAY;
   if (stage === "takeoff") return m.phase === "accelerate" ? CLIMB : m.height > 0 ? CLIMB_OUT : RUNWAY;
@@ -74,7 +79,7 @@ export function timeLimits(s, {voice = false, running = [], outside = false} = {
  */
 export function departureProcedures(s) {
   const stage = stageOf(s), text = PROCEDURE_TEXT[stage.id], {seconds} = s.departure, all = stageSeconds(s), open = openNeeds(s);
-  if (!text || s.motion.halted && underWay(s) || open.some(({control}) => control)) return [];
+  if (!text || steersByHand(s) || s.motion.halted && underWay(s) || open.some(({control}) => control)) return [];
   if (stage.goal) return [{id: stage.id, text, left: null, share: taxiShare(s)}];
   if (!all) return [{id: stage.id, text, left: null, share: null}];
   return [{id: stage.id, text, left: open.length ? null : Math.max(0, all - seconds), share: Math.min(1, seconds / all)}];

@@ -163,7 +163,7 @@
 | `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾、何時讓開；顯示引導列 |
 | `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框 |
 | `time-control.mjs`、`time-view-logic.mjs` | 網頁的時間：擁有 `runner`；倍率怎麼說、何時出現 |
-| `waits-logic.mjs`、`wait-chip.mjs` | 正在等什麼、排在第幾、好了怎麼說；角落的小倒數與它展開的清單 |
+| `waits-logic.mjs`、`wait-chip.mjs` | 正在等什麼、排在第幾、好了怎麼說；角落的小倒數與它展開的清單，變綠時響一次提示音 |
 | `bench-panel.mjs` | 「設定」頁的 20 秒幀率測試；下方放長時間測試，兩個不會同時跑 |
 | `long-bench-logic.mjs`、`long-bench.mjs` | 長時間幀率測試：每段的結果、有沒有降速的跡象、可以複製的文字；開始、停止、讓螢幕亮著、複製 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
@@ -193,6 +193,7 @@
 | `glass-logic.mjs`、`glass.mjs`、`viewer-screens.mjs` | 薄面的幾何、圖片排列與點擊位置；合成一次繪製的薄面；把小窗與平板放進座艙 |
 | `panel-names-logic.mjs` | 主要顯示器與沒有功能的按鍵，點到時說什麼 |
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
+| `glass-light-logic.mjs` | 顯示器、小窗、平板與燈號的玻璃和光：反光、斜看變暗、邊緣陰影、夜間調暗 |
 | `sun-lid-logic.mjs` | 只給日光計算看的遮板，補上模型沒有封起來的地方 |
 | `rain.mjs` | 雨：眼睛四周的雨絲、地上的水花、擋風玻璃的水珠；第一次下雨才做 |
 | `glass-drops-logic.mjs` | 擋風玻璃上的水有多大（公釐）：雨滴攤開後的寬度、多寬會滑下、靜止水珠的圖；細水痕的尺寸 |
@@ -252,6 +253,7 @@
 | `tug-drive-logic.mjs`、`tug-logic.mjs`、`tug-crew-logic.mjs` | 航機拖車與拖桿的尺寸、互相牽引的規則、每一段路；每個機位一份計畫 `tugPlan(機位)`，依階段、秒數與已走的距離算出兩者的位置；耳機員與兩位翼尖人員的走位（網頁尚未使用） |
 | `pavement-logic.mjs` | 跑道、滑行道 W、CC、N1、3 號停機坪與航廈前混凝土（範圍為示意）的鋪面：外形、標線、燈位、四周的斜坡。`BAKED_GROUND` 圓內由烘焙的地面圖負責 |
 | `pavement-place-logic.mjs`、`pavement.mjs` | 把鋪面和滑行道的藍色邊燈、綠色中線燈放進場景；畫鋪面與標線（飛機可以離開時才下載，燈則一直都用） |
+| `ground-light-logic.mjs` | 飛機抬頭、傾斜或離地後，自己的燈照在地面的哪裡、剩下多少 |
 | `depart-switch-logic.mjs`、`viewer-pose.mjs`、`sun-turn-logic.mjs` | 開發用開關 `?depart`；由飛機姿態決定畫窗外的鏡頭、窗外看得到什麼、陽光從哪裡照進座艙；轉彎時座艙裡的光怎麼從一張陰影圖換到下一張 |
 | `depart.mjs`、`depart-script-logic.mjs` | 開發用面板：把飛機放到路線上任何一處，或跑完整個離場；照著要求操作的模擬使用者（只有加 `?depart` 時才下載） |
 | `motion-logic.mjs`、`departure-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；這些階段給使用者看的文字 |
@@ -260,6 +262,10 @@
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
 | `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
 | `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段 |
+| `taxi-ground-logic.mjs`、`taxi-line-logic.mjs` | 自己滑行時哪裡是鋪面、什麼不能碰、有沒有越過等待線；離黃線多遠、下一個轉彎在哪裡 |
+| `taxi-hand-logic.mjs`、`taxi-join-logic.mjs` | 自己滑行時飛機怎麼動、什麼會讓它停下；示範程式怎麼開回黃線，接不回去的原因。兩者都由移動的模組呼叫 |
+| `taxi-control-logic.mjs`、`taxi-view-logic.mjs`、`taxi-texts.mjs` | 使用者與示範程式怎麼互換；離場列寫什麼；文字 |
+| `taxi-panel.mjs`、`taxi-map.mjs` | 操縱板、煞車鍵與鍵盤；小地圖（自己的 2D 畫布，每秒最多 10 次）。樣式在 `public/taxi.css`。需要時才下載 |
 | `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組 |
 | `flight-logic.mjs`、`air-logic.mjs`、`engine-power-logic.mjs`、`takeoff-speeds-logic.mjs`、`takeoff-program-logic.mjs` | 起飛的受力；大氣；慢車以上的引擎；重量與速度；示範如何操作與喊話 |
 | `airframe-logic.mjs`、`scene-frame-logic.mjs`、`pose-logic.mjs`、`flight-data-logic.mjs` | 由飛機的動作寫出機外活動部件的數值；跑道座標在場景中的位置；飛機姿態的矩陣與跟隨座標；儀表可顯示的數值與示範模式名稱 |
@@ -342,12 +348,13 @@
 | 黑玻璃 | `--glass` | 會顯示數值或亮燈的地方：按鍵、FCU 數字窗、上方的狀態列 |
 | 機殼 | `--night`、`--sheet`、`--cap` | 模擬器自己的介面：功能列、設定、引導、提示 |
 
-- 顏色只有一個意思：`--act` 是下一步該做的事（引導、主要按鈕、可以執行的動作），`--engraved` 是名稱與選定的項目，`--green` 是正常或完成，`--amber` 是注意。琥珀色不得當裝飾，否則會和 FAULT 混淆。燈號另有 `--blue`。
-- 立體感只用三組陰影：`--raised`（凸起、可以按）、`--sunk`（凹下的溝槽，也是按下的樣子）、`--slab`（浮在 3D 畫面上）。新按鈕把選擇器加進「the parts that everything is made of」那幾條規則即可，不要另寫底色。
+- 顏色只有一個意思：`--act` 是下一步該做的事（引導、主要按鈕、可以執行的動作），`--engraved` 是名稱與選定的項目，`--green` 是正常或完成，`--amber` 是注意。琥珀色不得當裝飾，否則會和 FAULT 混淆。燈號另有 `--blue`；FCU 數字窗的 `--readout` 是飛機的顏色，只出現在玻璃窗裡。
+- 顏色都不飽和，也沒有光暈：亮的東西比周圍亮，不會糊開（`tests/style.test.mjs` 會檢查）。「帶我去」白天是淺色鍵，夜間換成暗底淺邊（`--act-hi`、`--act-deep`、`--ink`、`--act-edge`），才不會變成全畫面最亮的一塊。選定的項目用 `--on-hi`、`--on`，夜間也會變暗。
+- 立體感只用三組陰影：`--raised`（凸起、可以按）、`--sunk`（凹下的溝槽，也是按下的樣子）、`--slab`（浮在 3D 畫面上、可以操作）。只供閱讀的提示、字幕與下載狀態是平的，沒有上緣的亮線。圓角依用途分四種：玻璃 `--r-glass`、鍵帽 `--r-cap`、引導與操作列 `--r-box`、面板 `--r-sheet`。新按鈕把選擇器加進「the parts that everything is made of」那幾條規則即可，不要另寫底色。
 - 字級只用 `--t-*`；數字一律等寬，跳動時不會左右移動。
 - 夜間由 `setTime()` 設定 `data-light="night"`，只換變數；時間界線是 `guide.mjs` 的 `isDark()`，測試確認它和窗外的日夜一致。
 - `tests/style.test.mjs` 計算日夜兩組顏色的對比，文字至少 4.5 比 1。新增底色或文字顏色時，把組合加進表裡。
-- 動畫只動 `transform` 與 `opacity`，而且只回應操作；引導的框閃幾次就停住：面板上八次，3D 畫面上三次。系統要求減少動態效果時全部關閉。3D 畫面上方不得使用 `backdrop-filter`。
+- 動畫只動 `transform` 與 `opacity`，而且只回應操作；引導的框對每一步只靠近一次（0.5 秒，`approach`），之後靜止。系統要求減少動態效果時全部關閉。3D 畫面上方不得使用 `backdrop-filter`。
 - 貼在或浮在 3D 畫面上方的元件（`position` 為 `sticky`、`absolute` 或 `fixed`），底色只能用略透明的 `--sheet-bg` 或 `--dock-bg`，不能用整片不透明的顏色。否則 Chromium 會省掉被蓋住的那塊畫布，而且上下算反，畫面上別處會出現一條黑帶。`tests/style.test.mjs` 檢查樣式，`browser-touch.mjs` 的 `low` 檢查整頁截圖；只截一小塊看不到這個錯。
 
 ### 手指按在哪裡，就由誰動
@@ -372,11 +379,12 @@
 - 畫面不自己轉到下一個控制器。下一個在同一個畫面裡看得清楚就直接畫框；看不到就留在原處，由使用者按「帶我去」。只有手機轉向後會重新對準。
 - 有東西要按的時候，引導列留在畫面上，不論開著哪個面板。`--coach` 與 `--sheet-now` 是引導列與面板目前的高度，其他提示與載入文字用它們讓開。
 - 任何文字都不得疊在別的文字上。引導列打開時，`toast()` 的訊息顯示在引導列裡（`#coachSaid`），不另外浮在畫面上；訊息和引導列正在說的一樣時不重複顯示。控制器的名稱由 `answerOf()` 加在訊息前面，訊息自己有寫就不加。載入狀態與字幕在同一個欄位 `.above`，由上往下排，不必互相量位置。矮螢幕開著面板又有字幕時，引導列只剩一行，字幕省略英文。`tests/browser-touch.mjs` 的 `stack` 會檢查。
+- 手機上點飛機部位的說明卡不蓋住那個部位：直向時排在畫面下方，離場列縮短，訊息排在倒數旁邊（高度 700 px 以下，倒數先收起，訊息在卡片上方）；橫向時放在右邊。「開啟」鈕維持整條寬、44 px 高。`tests/browser-outside.mjs` 在離場列打開時檢查引擎沒有被蓋住。
 - 只有真的完成那一步才會打勾（`achieved()`）。按了別的東西，引導列不變。
 - 「帶我去」：面板開著時切到對應的分頁並把控制器捲進畫面；關著時到控制器的正前方，在它周圍畫框。`squareView()` 把那個視角的眼睛左右平移到控制器的正對面（離中線不到 30 公分，在兩張座椅之間），所以控制器在畫面正中央，面板也是正的；從旁邊斜看頭頂的面板，整塊會歪。這是另一個固定的位置，到了以後一樣只能轉頭。只有被介面蓋住時才偏離中央。最近的鄰居不到 44 px 時再拉近到約 56 px，框也不會碰到鄰居；和手指點出來的拉近一樣有「退回」，連點兩下也會回去。手指還在畫面上或有控制器選取著時（`viewer.inHand`）先等，不搶畫面，也不收走操作列。
 - 在 3D 座艙裡操作的人，「帶我去」為他打開「地勤」後，下一步會收起面板、回到 3D 座艙（`app.mjs` 的 `lent`）。自己打開面板的人留在面板。
 - 高度 700 px 以下的直向螢幕開著面板時，上方只剩約一個框的高度，所以「退回」先收起，關掉面板後再出現。
-- 淺藍色的框是一般的 HTML 元素，由畫面現在的姿態（`viewer.goal`）與 `cockpit.opt.json` 算出，不會讓 3D 多畫一次。姿態由 `viewer-camera.mjs` 的 `onMoved()` 通知：使用者自己轉動時框消失；程式轉頭、拉近或「退回」時重新計算；換視角時收起。已選取的控制器由 3D 藍圈標示，框就不畫。
+- 淺藍色的框只有四個角，中間留空，不遮住控制器和它的名稱。它是一般的 HTML 元素，由畫面現在的姿態（`viewer.goal`）與 `cockpit.opt.json` 算出，不會讓 3D 多畫一次。姿態由 `viewer-camera.mjs` 的 `onMoved()` 通知：使用者自己轉動時框消失；程式轉頭、拉近或「退回」時重新計算；換視角時收起。已選取的控制器由 3D 藍圈標示，框就不畫。
 
 ## 新增一個視角
 
@@ -464,7 +472,7 @@
 每個小窗、每一個平板分頁都是一個獨立的 `*-logic.mjs`，登記在一張表。把那一筆的 `on` 改成 `false` 就會關閉，其他的照常運作；兩台平板整個拿掉，則把 `tablet-rules-logic.mjs` 的 `TABLETS_ON` 改成 `false`。執行時某一個小窗出錯，只有它變暗；某一個分頁出錯，只有它寫「這一頁無法顯示」，其他分頁仍可點。兩者都會列在「診斷」。
 
 - **小窗**：寫 `{id, on, name, size, places, lit, fields, paint, tell}`，登記在 `screens-logic.mjs` 的 `ALL_SCREENS`，欄位說明在該檔開頭。`fields` 和系統顯示頁相同：`paint` 只能用這裡列出的值。還沒有功能的窗寫在 `screen-unbuilt-logic.mjs`，不可顯示假數字。
-- **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`，登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。另有三個選用欄位：`mark` 是列前面的小圖示（種類在 `tablet-marks-logic.mjs`），`share` 是 0 到 1 的橫條，`tone` 是數值的顏色（`green` 正常、`amber` 要注意、`act` 藍色，下一個動作）。沒有資料時寫 `NO_DATA`，不留舊值也不猜。會一直跳動的數字不要放進列裡，否則平板會不停重畫。
+- **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`，登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法、日夜兩組顏色與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。沒有模擬的電量與網路不畫圖示。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。另有三個選用欄位：`mark` 是列前面的小圖示（種類在 `tablet-marks-logic.mjs`），`share` 是 0 到 1 的橫條，`tone` 是數值的顏色（`green` 正常、`amber` 要注意、`act` 藍色，下一個動作）。沒有資料時寫 `NO_DATA`，不留舊值也不猜。會一直跳動的數字不要放進列裡，否則平板會不停重畫。
 - **分頁列的寬度**：`tabPlaces()` 依名稱長短分配，放不下就丟出錯誤，單元測試會先擋下。現在六頁大約是上限：再加機場圖、航路圖、降落三頁時，要先改成兩排或另一種選單。
 - **依階段自動換頁**：`tablet-phase-logic.mjs` 的 `phaseOf()` 只看實際狀態（匯流排有沒有電、引擎有沒有運轉、停機位有沒有車輛或人員、離場走到哪個階段），不看選定的目標；`PHASES` 寫出每個階段看哪一頁的哪一部分。`sim.mjs` 每次改變狀態後呼叫 `settleTablet()`：階段改變時換頁一次，平板關著時也算。使用者自己選的頁面（`chosen`）不會被換掉；回到有藍點的分頁，或把平板關掉再開，就恢復自動。新增或改變階段只要改這一張表。
 
@@ -536,8 +544,9 @@
     - 後推前要求的項目（自己的電力、慣導、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
     - `openNeeds()` 的 `control` 永遠是下一個有用的動作，沒有就是只能等待。`stageText()` 在飛機停在路上時就是 `stopReason()`。
 13. 天氣改變時呼叫 `setWeather(s.departure, id)`，頁面開啟與恢復飛行後也要呼叫一次。起飛開始後，計畫不再改變。
-14. 其他車輛與飛機要避開 `ownReservation()` 占用的地面；`motion-logic.mjs` 不會避讓它們。
-15. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等航機拖車或等許可時保存的也一樣。
+14. `motion.driver` 是誰真的在操作：`route` 照路線表走，`hand` 是使用者，`join` 是示範程式從使用者手上接回去之後。使用者的選擇是 `departure.byHand`。只有 `route` 的位置等於路線表；其他時候 `motion.way` 是離飛機最近的路線位置，`furthest` 是到過的最遠處（拖車依它離開）。設計見 [HAND-TAXI](HAND-TAXI.zh-TW.md)。
+15. 其他車輛與飛機要避開 `ownReservation()` 占用的地面；`motion-logic.mjs` 不會避讓它們。
+16. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，以及自己滑行時站得住的位置，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等航機拖車或等許可時保存的也一樣。
 
 ### 移動時的畫面與開發用開關 `?depart`
 
@@ -553,7 +562,8 @@
 - 一塊地只有一個主人：烘焙的地面圖只在它依 88 號停機位製作時才畫，而且只畫 `BAKED_GROUND` 圓內；其餘是 `pavement.mjs` 的鋪面。鋪面外是真實地面（`land.mjs`）；機場範圍內它放平並低 0.5 公尺。
 - 真實地面只列出看得到的塊。鏡頭轉動**或前進**都要重列：起飛滑跑時方向不變，只看轉動會在跑道旁留下一個洞。
 - 標線、瀝青、混凝土與烘焙的地面在同一平面上，深度依次往後推一小段（眼睛高度的千分之幾），否則會互相穿透。面的邊長不超過 160 公尺，太長的面在近處深度不準，標線會時有時無。
-- 天黑時，飛機的鼻輪燈、落地燈與轉彎燈會照亮鋪面與草地（強度為示意）；還沒有照亮建築與其他飛機。
+- 天黑時，飛機的鼻輪燈、落地燈與轉彎燈會照亮鋪面與鋪面邊緣（強度與形狀為示意）；還沒有照亮外面的草地、建築與其他飛機。
+- 地上的燈光只有一份形狀，寫在 `pavement.mjs` 的 `levelLight()`：飛機停在地上時的樣子。光線固定在飛機上，抬頭、傾斜或離地後，每一條照到更遠、更斜的地方，`ground-light-logic.mjs` 的 `carryLight()` 算出地上某一點接到的是哪一條、剩下多少；機外的近處光斑（`aircraft-lights.mjs` 的 `POOLS`）用同一個算法。不要另外寫離地的開關或高度淡出。燈的位置取自模型；真機的燈朝下幾度沒有來源，沒有寫進去。
 - 轉彎快於每秒 0.3 度時，座艙的陰影圖最多每 250 毫秒重畫一次，也不和顯示器在同一張畫面上傳。最近兩張並排放在同一張貼圖，光逐點從前一張換到這一張，亮度不變；每一點仍只讀一次。第二張的位置在第一次轉彎時才配置（多 2 MB 繪圖記憶體）。
 - 推力手柄沒有做，畫面上一直在慢車位置；實際推力看狀態列與 E/WD 的 N1（`runningText()`）。
 
@@ -649,7 +659,7 @@ node tests/browser-sound.mjs                                            # 音量
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
-SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch
+SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch,hand（自己滑行）
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

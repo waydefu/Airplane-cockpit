@@ -12,7 +12,7 @@ jobs:
       matrix:
         include:
           - name: views
-            parts: fallback,desktop,scenery,mobile,landscape
+            parts: fallback,desktop,twilight,scenery,mobile,landscape
           - name: network
             parts: network
     steps:
