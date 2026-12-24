@@ -15,7 +15,7 @@ export const outsideViews=Object.freeze({
   outEngine:outside("en","引擎近看",[4.5,-2.2,11.5],[11,-2.3,5.6],45,[4,14],{radius:2}),
   outWing:outside("wg","機翼與襟翼",[27.5,3.2,15.5],[16.5,-1.1,7.5],50,[6,30],{radius:5}),
   // At the height of the tail cone: the terminal and the apron lie behind the exhaust of the APU, or its hot air would not show.
-  outTail:outside("tl","機尾",[44,1.9,16],[34,2.2,0],45,[10,45],{radius:7,tall:[[42,1.9,20],[36,2.2,0]]}),
+  outTail:outside("tl","機尾",[43,1.9,14],[34,2.2,0],48,[10,45],{radius:7,tall:[[44,1.9,13],[33,1.9,0]]}),
   outTerminal:outside("tm","右側",[2,3,-27],[14,-.5,0],50,[10,58],{tall:[[-10,5,-26],[16.5,-.5,0]]})
 });
 export const isOutside=id=>id in outsideViews;

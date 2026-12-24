@@ -89,7 +89,7 @@ export function createJets(){
     engineKelvin[i]=approach(engineKelvin[i],aboveAir(e),dt,.5,.5); // the state comes four times a second
     jet.kelvin=engineKelvin[i];
     // Turning without fire an engine soon blows itself cool: what is left comes off the hot parts.
-    jet.flow=Math.max(Math.min(1,share/IDLE_SHARE),DRAUGHT)*(burning?1:.5);
+    jet.flow=Math.max(Math.min(1,share / IDLE_SHARE),DRAUGHT)*(burning?1:.5);
     jet.reach=interpolate(ENGINE_REACH,share)*jet.flow;jet.push=ENGINE_PUSH*Math.sqrt(Math.max(share,IDLE_SHARE*DRAUGHT)/IDLE_SHARE);
   }
   /** Half the way to the length is enough to know the bend: sideways and upwards both grow with the square of the distance. */
@@ -179,7 +179,7 @@ export function swirls(size,random){
     const v=Float32Array.from({length:cells*cells},random),get=(x,y)=>v[((y+cells)%cells)*cells+(x+cells)%cells];
     for(let y=0;y<size;y++)for(let x=0;x<size;x++){
       const p=x/size*cells,q=y/size*cells,i=Math.floor(p),j=Math.floor(q),smooth=t=>t*t*t*(t*(t*6-15)+10),a=smooth(p-i),b=smooth(q-j);
-      field[y*size+x]+=share/cells*8*((get(i,j)*(1-a)+get(i+1,j)*a)*(1-b)+(get(i,j+1)*(1-a)+get(i+1,j+1)*a)*b);
+      field[y*size+x]+=share / cells*8*((get(i,j)*(1-a)+get(i+1,j)*a)*(1-b)+(get(i,j+1)*(1-a)+get(i+1,j+1)*a)*b);
     }
   }
   const out=new Uint8Array(size*size*2),slope=new Float32Array(out.length);let sum=0;
