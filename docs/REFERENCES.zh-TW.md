@@ -224,6 +224,21 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 
 實際音量、頻譜與各架差異：【未驗證】，沒有使用任何錄音作為依據。空調聲自 2026-12-23 起由本專案合成；頻譜與響度照網站原本的聲音量測設定，不代表真機。
 
+### 各個地方有多大聲
+
+網站的音量只保留真實差距的一部分：座艙內的變化約 40%，內外之間約 20%，機外各視角之間約 50%。否則手機上座艙會聽不見，或引擎旁太大聲。
+
+| 事實 | 可信度 |
+| --- | --- |
+| A320 座艙一趟飛行平均 74 dB(A)（A320-111，不是 neo） | 【單一】[Inter-Noise 1996](https://generic.wordpress.soton.ac.uk/isvr-new/wp-content/uploads/sites/422/2022/07/Inter96air.pdf) |
+| 六種客機的前座與觀察員座位只差 −1 到 +5 dB，A320 是 0。所以座艙內各視角音量相同 | 【單一】同上 |
+| 滑行中的 A320neo 引擎：由倫敦蓋威克機場的量測推算，雙發慢車在引擎旁約 99 dB(A)，機身前後約 87 到 91 | 自行計算，誤差約 3 dB。[Gatwick PEIR 附錄 14.9.3](https://www.gatwickairport.com/on/demandware.static/-/Sites-Gatwick-Library/default/dw3e8b36c6/images/Corporate-PDFs/Northern-Runway/PEIR_VOLUME_3/APPENDIX_14/peir-appendix-14.9.3.pdf) |
+| APU 81 dB(A)（A300，30 m）；電源車約 72 dB(A)（10 m） | 【單一】[EPA](https://nonoise.org/epa%20index/roll7/roll7doc2.pdf)，不是 A320 |
+| 內外音量建議只差 2 LU，靠音色分別 | 【單一】[微軟飛行模擬 2024 混音標準](https://docs.flightsimulator.com/msfs2024/retail/sound/audio-mixing-standards/index.md)，是模擬器的做法 |
+| 機身擋住引擎時小 2 到 3 dB，因為聲音從機腹下繞過去；地面反射也被擋住時約 7 dB | 自行計算，沒有實測 |
+
+其餘數字（每個地方的目標音量、APU 傳進座艙的悶度、液壓泵與襟翼馬達的位置）都是示意。
+
 ## 6. 臺北松山機場（RCSS）
 
 | 項目 | 數據 | 可信度 |
