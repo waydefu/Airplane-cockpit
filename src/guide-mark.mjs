@@ -61,7 +61,7 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
   function draw(){
     const at=step&&!step.waiting&&step.id!==getSelected()&&now(step.id);
     ring.hidden=!at||!inSight(at);drawn=ring.hidden?null:at;if(!drawn)return;
-    const which=step.id+" "+step.position;if(which!==arrived){arrived=which;ring.classList.add("is-arriving");}
+    const which=step.id+" "+step.position;if(which!==arrived){arrived=which;void ring.offsetWidth;ring.classList.add("is-arriving");} // measured in between, or the class that has just gone would not begin anew
     const width=Math.round(at.width),height=Math.round(at.height); // whole pixels: thin lines stay sharp
     Object.assign(ring.style,{width:width+"px",height:height+"px",transform:"translate("+Math.round(at.x-width/2)+"px,"+Math.round(at.y-height/2)+"px)"});
   }
