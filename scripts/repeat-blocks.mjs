@@ -9,20 +9,30 @@ const RECENT=3,LOOK_BACK=600,CHOICES=12;
 
 /**
  * blocks: the encoded picture. shown: what it decodes to, RGBA. wanted: the original, `channels` numbers per texel.
- * errorPerByte: how much more squared error, summed over a block, is worth one byte less. Returns the new blocks.
+ * errorPerByte: how much more squared error, summed over a block, is worth one byte less. care: 1 for each texel that can be
+ * seen, 0 for the space between the pieces of a sheet, where any colour will do. Returns the new blocks.
  */
-export function repeatBlocks({blocks,shown,wanted,channels,width,height,errorPerByte=20}){
+export function repeatBlocks({blocks,shown,wanted,channels,width,height,errorPerByte=20,care=null}){
   const across=Math.ceil(width/4),down=Math.ceil(height/4),count=across*down,used=channels===4?4:3,size=16*used;
+  const mask=new Uint16Array(count).fill(0xffff),ALL=0xffff;
   const A=new Uint8Array(count*size),W=new Uint8Array(count*size),meanA=new Float32Array(count*used),meanW=new Float32Array(count*used);
   for(let b=0;b<count;b++)for(let t=0;t<16;t++){
     const x=Math.min(width-1,b%across*4+(t&3)),y=Math.min(height-1,(b/across|0)*4+(t>>2)),p=y*width+x;
+    if(care&&!care[p])mask[b]&=~(1<<t);
     for(let c=0;c<used;c++){
       const i=b*size+t*used+c;A[i]=shown[p*4+c];W[i]=wanted[p*channels+c];meanA[b*used+c]+=A[i]/16;meanW[b*used+c]+=W[i]/16;
     }
   }
   // A wrong average of a block shows as a tile, wrong grain does not: it counts three times. So does alpha, the shape of the lettering.
   const ALPHA=3;
+  function seenError(at,from){ // of a block at the rim of a piece
+    let sum=0,seen=0;const off=[0,0,0,0];
+    for(let t=0;t<16;t++)if(mask[at]>>t&1){seen++;for(let c=0;c<used;c++){const d=W[at*size+t*used+c]-A[from*size+t*used+c];off[c]+=d;sum+=d*d*(c===3?ALPHA:1);}}
+    for(let c=0;c<used;c++)sum+=(off[c]/seen)**2*2*seen*(c===3?ALPHA:1);
+    return sum;
+  }
   function error(at,from,most=Infinity){
+    if(!mask[at])return 0;if(mask[at]!==ALL)return seenError(at,from);
     let sum=0;for(let c=0;c<used;c++)sum+=(meanW[at*used+c]-meanA[from*used+c])**2*32*(c===3?ALPHA:1);
     for(let i=at*size,j=from*size,end=i+size;i<end&&sum<=most;i+=used,j+=used){
       sum+=(W[i]-A[j])**2+(W[i+1]-A[j+1])**2+(W[i+2]-A[j+2])**2;if(used===4)sum+=(W[i+3]-A[j+3])**2*ALPHA;
@@ -35,7 +45,8 @@ export function repeatBlocks({blocks,shown,wanted,channels,width,height,errorPer
     for(let i=0;i<size;i++)spread+=(W[b*size+i]-m(i%used))**2;
     spread=Math.sqrt(spread/size);own[b]=error(b,b);
     weight[b]=1+Math.max(0,1-spread/4); // on even paint an error is seen first
-    limit[b]=own[b]+Math.min(6,1.8+.12*spread)**2*size;
+    let seen=0;for(let t=0;t<16;t++)seen+=mask[b]>>t&1;
+    limit[b]=own[b]+Math.min(6,1.8+.12*spread)**2*seen*used;
     key[b]=luma/2|(m(0)-luma)/4+32<<7|(m(2)-luma)/4+32<<13|Math.min(7,Math.round(Math.log2(1+spread)))<<19|(used===4?m(3)>>3:0)<<22;
   }
 
@@ -70,6 +81,7 @@ export function repeatBlocks({blocks,shown,wanted,channels,width,height,errorPer
   for(let at=0;at<count;){
     let {length,distance,gain}=search(at);
     if(length&&length<8&&at+1<count){from[at]=at;if(search(at+1).gain>gain+errorPerByte)length=0;} // a better run begins one later
+    if(!length&&at&&!mask[at]){from[at]=from[at-1];at++;continue;}
     if(!length){from[at]=at;const list=alike.get(key[at]);if(list)list.push(at);else alike.set(key[at],[at]);at++;continue;}
     for(let k=0;k<length;k++)from[at+k]=from[at+k-distance];
     recent=[distance,...recent.filter(d=>d!==distance)].slice(0,RECENT);at+=length;

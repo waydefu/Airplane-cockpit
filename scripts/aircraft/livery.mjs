@@ -5,6 +5,8 @@
 import path from "node:path";
 import {partOfObject} from "../../src/aircraft-parts.mjs";
 import {DISC,FAN} from "./engine.mjs";
+import {cowlSeams,createSeams,distanceTo,outline} from "./seams.mjs";
+import {wear} from "./wear.mjs";
 import {buildBvh,trace} from "../raytrace.mjs";
 
 const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x,mix=(a,b,t)=>a+(b-a)*t;
@@ -13,7 +15,7 @@ const blend=(c,d,t)=>{for(let k=0;k<3;k++)c[k]=mix(c[k],d[k],t);};
 
 // sRGB, 0 to 255
 const WHITE=[213,216,219],BELLY=[150,156,163],TEAL=[13,84,96],TEAL_LIGHT=[24,120,130],AMBER=[226,150,42],
-  WING_TOP=[166,171,176],WING_UNDER=[152,158,164],DARK=[24,26,29],ALUMINIUM=[205,208,212],LINER=[142,145,148],RED=[186,34,30];
+  WING_TOP=[166,171,176],WING_UNDER=[152,158,164],DARK=[24,26,29],ALUMINIUM=[205,208,212],LINER=[104,107,110],RED=[186,34,30];
 
 const SHEETS=["Fuse-Main.png","engine-leap1a.png","LandingGears.png","Static-Elements.png"];
 /** Loads the upstream pictures, plus a median of the first one that knows the colour around every line. */
@@ -41,6 +43,12 @@ const REGISTRATIONS=[[.648,.110,.697,.123],[.648,.308,.697,.322]];
 /** Strips the upstream artist left black because other parts cover them; nothing drawn there is kept. */
 const BLANKS=[[.3265,.117,.357,.318],[.5245,.127,.584,.303]];
 const LOGOS=[[.14,.07,.24,.12],[.14,.262,.24,.298],[.14,.706,.24,.735],[.14,.889,.24,.92]];
+/** The parts of the hot section as the upstream artist painted them, with bright bands of a reflection that does not turn with the light; plain metal instead. */
+const HOT=[
+  [[.4315,.018,.5295,.225],[126,119,112]],[[.4315,.776,.5295,.985],[126,119,112]],   // cone behind the turbine: heat-tinted alloy
+  [[.4027,.016,.4315,.227],[168,166,162]],[[.4027,.774,.4315,.986],[168,166,162]],   // cowl around the core
+  [[.3190,.016,.4027,.227],[40,41,42]],[[.3190,.774,.4027,.986],[40,41,42]]          // its part inside the duct
+];
 const PURPLE=c=>c[0]>90&&c[2]>90&&c[1]<c[0]*.45&&c[1]<c[2]*.45; // marker patches of the upstream author
 
 // ---------------------------------------------------------------- colour scheme
@@ -65,29 +73,13 @@ function sharkletColour(p,n,out,aa){
 
 // ---------------------------------------------------------------- windows
 
-/** Segments of the outline of the windscreen, to paint its dark frame. */
-function outline(triangles){
-  const edges=new Map(),key=p=>p.map(x=>Math.round(x*500)).join();
-  for(const t of triangles)for(let k=0;k<3;k++){
-    const a=t.corners[k].p,b=t.corners[(k+1)%3].p,id=[key(a),key(b)].sort().join("|");
-    edges.set(id,edges.has(id)?null:[a,b]);
-  }
-  return [...edges.values()].filter(Boolean);
-}
-function distanceTo(segments,p){
-  let best=1e9;
-  for(const [a,b] of segments){
-    const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy+(p[2]-a[2])*dz)/(dx*dx+dy*dy+dz*dz||1));
-    best=Math.min(best,(p[0]-a[0]-dx*t)**2+(p[1]-a[1]-dy*t)**2+(p[2]-a[2]-dz*t)**2);
-  }
-  return Math.sqrt(best);
-}
 export const WINDOW={width:.245,height:.345,round:.105};
 /** Signed distance to a cabin window outline, metres; negative inside. */
 export function windowDistance(dx,dy){
   const x=Math.abs(dx)-WINDOW.width/2+WINDOW.round,y=Math.abs(dy)-WINDOW.height/2+WINDOW.round;
   return Math.hypot(Math.max(x,0),Math.max(y,0))+Math.min(Math.max(x,y),0)-WINDOW.round;
 }
+const EXITS=[1574,1666]; // the windows in the overwing exits, texels of the upstream sheet
 /** Middles of the cabin windows, found as grey spots in the olive window row of the upstream sheet: [{x,y,side,open}]. */
 export function findWindows(skins,triangles){
   const skin=skins["Fuse-Main.png"],S=skin.size,out=[],body=triangles.filter(t=>t.object==="Fuselage");
@@ -99,7 +91,7 @@ export function findWindows(skins,triangles){
       if(!dark&&start>=0){
         if(x-start>.004*S){
           const u=((start+x)/2+.5)/S,hit=body.map(t=>locate(t,u,row)).find(Boolean);
-          if(hit&&Math.sign(hit[2])===side)out.push({x:hit[0],y:hit[1],side});
+          if(hit&&Math.sign(hit[2])===side)out.push({x:hit[0],y:hit[1],side,exit:EXITS.some(at=>Math.abs(u*4096-at)<8)});
         }
         start=-1;
       }
@@ -132,11 +124,11 @@ function stickers(placards,skin){
 
 /** Returns colour(triangle, p, n, uv, texel, out): sRGB 0 to 255 for one point of the skin. */
 export function createPainter({skins,triangles,placards,windows}){
-  const frame=outline(triangles.filter(t=>t.object==="Windsheild")),sticker=stickers(placards,skins.placards);
-  const c=[0,0,0],around=[0,0,0],BODY=/^(Fuselage|Door|Cargo|GPUServiceDoor|AvionicsVentDoor|OutflowValve|Antenna|AOASensor|ApuFlap|NLG|MLGGearDoor|RatDoor|Rudder)/;
+  const frame=outline(triangles.filter(t=>t.object==="Windsheild")),sticker=stickers(placards,skins.placards),seams=createSeams(triangles,windows);
+  const c=[0,0,0],around=[0,0,0],BODY=/^(Fuselage|Radome$|Hatch(?!FuelPort)\w+$|Door|Cargo|GPUServiceDoor|AvionicsVentDoor|OutflowValve|Antenna|AOASensor|ApuFlap|NLG|MLGGearDoor|RatDoor|Rudder)/;
   return (t,p,n,uv,texel,out)=>{
     const skin=skins[t.texture],[u,v]=uv,aa=texel*.6;
-    if(!skin){for(let k=0;k<3;k++)out[k]=clamp(t.colour[k])*170+20;return out;}
+    if(!skin){for(let k=0;k<3;k++)out[k]=t.colour.rgb?t.colour.rgb[k]:clamp(t.colour[k])*170+20;wear(t,p,n,out);return out;}
     sample(skin,skin.data,3,u,v,c);
     if(t.texture!=="Fuse-Main.png"){
       for(let k=0;k<3;k++)out[k]=c[k];
@@ -145,23 +137,28 @@ export function createPainter({skins,triangles,placards,windows}){
         if(white)for(let k=0;k<3;k++)out[k]=WHITE[k];
         if(/^Intake/.test(t.object))for(let k=0;k<3;k++)out[k]=ALUMINIUM[k]; // upstream paints a reflection on the polished lip
         if(/^EngineLEAP/.test(t.object)&&p[0]<FAN[0]+.06&&n[1]*(p[1]-FAN[1])+n[2]*(p[2]-Math.sign(p[2])*FAN[2])<0)blend(out,LINER,.7); // pale lining in front of the fan, near black upstream
+        const hot=/^Exhaust|\.Inner$/.test(t.object)&&HOT.find(([r])=>inside(u,v,r));
+        if(hot)for(let k=0;k<3;k++)out[k]=hot[1][k];else if(/^Exhaust/.test(t.object)){const grey=(c[0]+c[1]+c[2])/3;for(let k=0;k<3;k++)out[k]=grey*[1.03,1,.96][k];}
         if(partOfObject(t.object)?.disc)for(let k=0;k<3;k++)out[k]*=DISC.paint;
         // One coloured ring just behind the inlet, matching the tail.
-        if(/^(EngineLEAP[LR]$|Reverser.DoorLEAP$)/.test(t.object)&&white){
+        if(/^(EngineLEAP[LR]|FanCowl\d[LR]|OilDoor\d|Reverser.DoorLEAP)$/.test(t.object)&&white){
           const x=p[0]-FAN[0]+.12,ring=(a,b)=>smooth(a-aa,a+aa,x)*(1-smooth(b-aa,b+aa,x));
           blend(out,TEAL,ring(0,.30));blend(out,AMBER,ring(.34,.39));
         }
+        cowlSeams(t,p,out,texel);
       }else if(PURPLE(c))for(let k=0;k<3;k++)out[k]=150;
-      sticker(p,n,out);
+      sticker(p,n,out);wear(t,p,n,out);
       return out;
     }
     sample(skin,skin.around,3,u,v,around);
     const light=around[0]+around[1]+around[2],primer=Math.max(...around)-Math.min(...around)>12||light<40;
     // At the rim of a painted area the surroundings are blank paper: a ratio there would draw dark wedges.
     const rim=!primer&&Math.max(...c)-Math.min(...c)>12;
-    const nose=t.object==="Fuselage"&&p[0]<.15; // a black radome upstream, white here
+    const nose=/^(Fuselage|Radome)$/.test(t.object)&&p[0]<.15; // a black radome upstream, white here
     const tip=p[1]>7.65; // the picture is black and blank paper around the top of the fin, never a drawing
-    const lines=light<40||light>700||rim||nose||tip||[...REGISTRATIONS,...BLANKS].some(r=>inside(u,v,r))?1:clamp((c[0]+c[1]+c[2]+6)/(light+6),.25,1);
+    // Grey outlines with a white glow around the doors and exits: seams.mjs draws them from the shapes.
+    const drawn=BODY.test(t.object)&&primer&&light>200&&Math.max(...c)-Math.min(...c)<.35*(Math.max(...around)-Math.min(...around))+6&&Math.min(...c)>120;
+    const lines=drawn||light<40||light>700||rim||nose||tip||[...REGISTRATIONS,...BLANKS].some(r=>inside(u,v,r))?1:clamp((c[0]+c[1]+c[2]+6)/(light+6),.25,1);
     const red=clamp((c[0]-Math.max(c[1],c[2])-70)/90);
     if(BODY.test(t.object)||t.object==="Fuselage"){
       bodyColour(p,n,out,aa);
@@ -189,6 +186,8 @@ export function createPainter({skins,triangles,placards,windows}){
       for(let k=0;k<3;k++)out[k]=base[k]*mix(1,lines,.9);
       blend(out,RED,red);
     }else for(let k=0;k<3;k++)out[k]=c[k]*.82; // grey parts keep the upstream drawing
+    wear(t,p,n,out);
+    if(BODY.test(t.object)||/^(Wings|HatchFuelPort)$/.test(t.object))seams(t,p,out,texel);
     sticker(p,n,out);
     return out;
   };

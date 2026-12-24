@@ -15,4 +15,5 @@ export function modelInputs(){
   return createHash("sha256").update(JSON.stringify([parts,LAMPS,texts])).digest("hex");
 }
 // What gives the upstream model its published dimensions, and the shapes of our own.
-const SHAPES=["aircraft/dimensions","aircraft/nose","aircraft/parts","aircraft/round","../src/aircraft-fit","../src/aircraft-linkage-logic"];
+const SHAPES=["aircraft/dimensions","aircraft/nose","aircraft/parts","aircraft/round","aircraft/shapes","aircraft/cowls","aircraft/accessories","aircraft/hatches","aircraft/mend","aircraft/seals","aircraft/seams","aircraft/wear","aircraft/wells",
+  "../src/access-parts","../src/service-parts","../src/aircraft-fit","../src/aircraft-linkage-logic"];
