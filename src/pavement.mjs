@@ -73,7 +73,11 @@ void main(){
   float slope=smoothstep(.02,.15,${f(GROUND)}-vPos.y);
   alb=mix(alb,mix(vec3(.052,.092,.02),vec3(.13,.128,.04),broad),slope);
   // Floodlights stand along the terminal, at the far side of the aprons.
-  vec3 light=levelLight(vPos.xz)+vec3(.25,.225,.19)*(uLamp*vApron*exp(-max(0.,510.-vAt.y)/110.));
+  vec3 flood=vec3(.25,.225,.19)*(uLamp*vApron*exp(-max(0.,510.-vAt.y)/110.));
+  #ifdef OUTSIDE
+  flood*=lampReaches(vPos); // as on the picture of the ground, so that the shadow crosses its edge
+  #endif
+  vec3 light=levelLight(vPos.xz)+flood;
   gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4)),1.);${FINISH}
 }`;
 // A line thinner than a pixel would flicker: it gets the width of a pixel and is as much paler instead.

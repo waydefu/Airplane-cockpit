@@ -205,6 +205,7 @@
 | `traffic-logic.mjs` | 窗外行駛車輛的路線、尺寸與間距；需要機頭前的道路時可請它們停等 |
 | `outside.mjs`、`outside-logic.mjs` | 機外場景的組合；機外鏡頭可到達的範圍 |
 | `outside-solids-logic.mjs` | 滑行沿途機外鏡頭不能進入的建築與停著的飛機 |
+| `outside-contact-logic.mjs`、`outside-contact.mjs` | 夜裡輪胎、輪擋、三角錐、樓梯腳、機腹與引擎下的軟影：位置與濃度；畫出來 |
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
 | `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場的「接著上次」 |
