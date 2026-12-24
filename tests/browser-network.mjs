@@ -63,6 +63,18 @@ export function networkParts(browser){
   const failed=/沒有載入成功/,
     // A failure is said at once, while the rest is still arriving; settled: nothing is on its way any more.
     settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden||!document.querySelector("#netButton").hidden&&!/其餘下載中|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:90000,polling:200});
+  /** Counts in the page itself how much of the files that match it has read so far. */
+  const countRead=(page,pattern)=>page.addInitScript(([source])=>{
+    const pattern=new RegExp(source),real=globalThis.fetch;globalThis.bytesRead=0;
+    globalThis.fetch=async(...asked)=>{
+      const response=await real(...asked),body=pattern.test(response.url)&&response.body;
+      if(body){
+        const open=body.getReader.bind(body);
+        body.getReader=()=>{const reader=open(),read=reader.read.bind(reader);reader.read=async()=>{const part=await read();globalThis.bytesRead+=part.value?.length||0;return part;};return reader;};
+      }
+      return response;
+    };
+  },[pattern.source]);
   /** An audited file with a few wrong bytes. */
   function wrong(name,at){const bytes=fs.readFileSync(new URL("../public/assets/"+name,import.meta.url));for(let i=at;i<at+300;i++)bytes[i]^=0x5a;return {bytes};}
   const OUTSIDE_PARTS=["機外的飛機","地勤人員與車輛","停機坪近景"],outsideShown=page=>page.waitForFunction(()=>document.querySelector("#placeButton").textContent==="回座艙",null,{timeout:90000,polling:100});
@@ -279,16 +291,21 @@ export function networkParts(browser){
         server.fault=()=>null;await page.locator("#netButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
       });
       const old=name=>{const list=read(name),file=list.asset||list;file.bytes-=1000;file.sha256="0".repeat(64);return {bytes:Buffer.from(JSON.stringify(list))};};
+      let halfRead=null; // done when the page has read a good part of the aircraft
       const DAMAGED={"aircraft/aircraft.glb":300000,"ground/ground.glb":0,"rcss/apron.ktx2":0};
       for(const [what,fault] of [["damaged",path=>{const name=Object.keys(DAMAGED).find(n=>path.endsWith(n));return name&&wrong(name,DAMAGED[name]);}],
-        ["breaks off",path=>/aircraft\.glb/.test(path)?{drop:2e6}:/ground\.(glb|json)/.test(path)?"refuse":null],
+        ["breaks off",path=>/aircraft\.glb/.test(path)?{drop:2e6,until:()=>halfRead}:/ground\.(glb|json)/.test(path)?"refuse":null],
         ["the site is updated",path=>{const name=["aircraft/aircraft.json","ground/ground.json"].find(n=>path.endsWith(n));return name&&old(name);}]])
         await visit({fault:({path,count})=>count?null:fault(path)},async(page,server)=>{
-          await limit(page,3e6);
-          await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);
+          await countRead(page,/aircraft\.glb/);await limit(page,3e6);
+          await enter(page,server);await reach(page,"ready");
+          // When a connection breaks, browsers throw away what has arrived but was not read yet: with a page that is busy
+          // from before the first byte until after the break, that is everything. So the break waits until some was read.
+          let atBreak=0;halfRead=page.waitForFunction(()=>globalThis.bytesRead>=1.2e6&&globalThis.bytesRead,null,{timeout:60000,polling:20}).then(async n=>{atBreak=await n.jsonValue();},()=>{});
+          await page.locator("#placeButton").tap();await outsideShown(page);
           assert.doesNotMatch(await text(page,"netText"),failed,what);await limit(page,0);await expectComplete(page,OUTSIDE_PARTS);console.log("healed:",what);
           const parts=server.log.filter(e=>/aircraft\.glb/.test(e.path)),sum=parts.reduce((n,e)=>n+e.sent,0),size=read("aircraft/aircraft.json").bytes;
-          if(what==="breaks off"){assert.ok(parts.some(e=>e.from>0),"goes on where it stopped");assert.ok(sum<size+1e6,"what came before the break is fetched again: "+sum);}
+          if(what==="breaks off"){const next=Math.max(...parts.map(e=>e.from));assert.ok(atBreak>0&&next>=atBreak,"goes on where it stopped: read "+atBreak+" before the break, asked again from "+next);assert.ok(sum<size+1e6,"what came before the break is fetched again: "+sum);}
         });
     },
     // The program of the outside views.
