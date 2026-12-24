@@ -123,10 +123,12 @@ export const hull=opening=>({
 // The levels and rolloffs of engines, APU and power unit are fitted to the real dB(A) of tests/real-levels.mjs, whose differences are made
 // smaller for a phone; browser-sound.mjs compares every place.
 const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.4,rolloff:.25,faces:-1,back:[-8,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.85,rolloff:.25,faces:1,back:[0,5000],hull:true,shaded:true});
+const plume=z=>({...jet(z),at:[23,-2.3,z],back:[-3,4000]});
 const door=z=>({at:[2.9,-.3,z],ref:6,level:.5,clear:2500});
 export const SOURCES=Object.freeze({
   engine1:engine(5.75),engine2:engine(-5.75), // what comes out of the inlet: fan, shaft, starter
   jet1:jet(5.75),jet2:jet(-5.75),
+  plume1:plume(5.75),plume2:plume(-5.75), // with thrust the roar comes from where the jet tears the air, some metres behind the nozzle
   apu:{at:[34.9,1.9,0],ref:22,level:4,rolloff:.42,faces:1,back:[-.8,6000],inside:[-2.4,2800]}, // at the wing and the tail it is louder than the flight deck with both engines at idle
   gpu:{at:[-5.6,-3,-4.7],ref:14,level:2.4,rolloff:.6,hull:true},
   belly:{at:[17.5,-1.9,0],ref:20,level:2.1,inside:[6.5,CLEAR]}, // hydraulic pumps, flap motor: where exactly is not known

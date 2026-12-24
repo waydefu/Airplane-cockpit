@@ -12,18 +12,18 @@
 
 | 現況（2026-12-24 晚上，台灣時間） | |
 | --- | --- |
-| 已上線 | PR #63、#64、#67 到 #73，都由使用者同意後合併，公開網站逐檔核對過，也實際打開過。**真機都還沒測** |
+| 已上線 | PR #63、#64、#67 到 #73、#77，都由使用者同意後合併，公開網站逐檔核對過，也實際打開過。**真機都還沒測** |
 | 聲音 | [PR #73](https://github.com/waydefu/Airplane-cockpit/pull/73) **已上線**。使用者聽過試聽檔後決定照真實分貝等比例縮小、加厚低音；完成版還沒聽過 |
-| 起飛 | [PR #74](https://github.com/waydefu/Airplane-cockpit/pull/74)，草稿，分支 `claude/takeoff-joined`。沒有參與的人複查過，兩個問題已修；排在 #77 之後 |
-| 疊在起飛上面 | [PR #78](https://github.com/waydefu/Airplane-cockpit/pull/78) 教學步調、[PR #76](https://github.com/waydefu/Airplane-cockpit/pull/76) 雨滴與雲與熱浪、[PR #79](https://github.com/waydefu/Airplane-cockpit/pull/79) 夜裡的影子（疊在 #76 上）。都是草稿 |
+| 起飛 | [PR #74](https://github.com/waydefu/Airplane-cockpit/pull/74)，草稿，分支 `claude/takeoff-joined`。沒有參與的人複查過，兩個問題已修。起飛的聲音在 [PR #80](https://github.com/waydefu/Airplane-cockpit/pull/80)（`claude/takeoff-sound`），疊在它上面，建議一起上線，否則加推力時引擎聲不會變大 |
+| 疊在起飛上面 | [PR #78](https://github.com/waydefu/Airplane-cockpit/pull/78) 教學步調、跳轉鈕、真實地勤時間，[PR #76](https://github.com/waydefu/Airplane-cockpit/pull/76) 雨滴與雲與熱浪，[PR #79](https://github.com/waydefu/Airplane-cockpit/pull/79) 夜裡的影子（疊在 #76 上）。都是草稿 |
 | 研究文件 | [PR #75](https://github.com/waydefu/Airplane-cockpit/pull/75)，草稿，分支 `claude/flow-research`，只有文件：物件與材質、教學步調、可動機構、真實程序。合併前這樣讀：`git show origin/claude/flow-research:docs/research/<檔名>` |
 | 檢查工具更新 | PR #65，機器人開的，還沒合併。看不出更新本身有問題；它失敗的是原因還沒找到的 `network:missing` |
-| 雲端工作（12/24 晚上） | 進行中：飛機外觀與可打開的機械結構（`claude/aircraft-look`，之後才做漆面反光與燈光）、教學步調（`claude/teaching-pace`）、夜裡的影子收尾（`claude/night-shadow`）。使用者要求省額度：做完一組才開下一組，各組自己做、不再派子代理 |
+| 雲端工作（12/24 晚上） | 進行中：飛機外觀與可打開的機械結構（`claude/aircraft-look`，之後才做漆面反光與燈光）。教學步調（#78）與夜裡的影子（#79）做完了，等使用者決定。使用者要求省額度：做完一組才開下一組，各組自己做、不再分派 |
 | 接下來可以開的 | 警告聲與警告燈（#35）；氣壓設定（QNH）；iPhone 與 Firefox 的自動測試；順序 6 的儀表質感、震動與聲音（等 #74） |
 
 合併照這個順序，做可以同時做：
 
-1. 問使用者要不要合併 #77，再問 #74，然後 #76、#79 與 #78。沒有明確說可以就不合併；**同意只對那一個 PR 有效**。
+1. 問使用者要不要合併 #74 與 #80，然後 #76、#79 與 #78。沒有明確說可以就不合併；**同意只對那一個 PR 有效**。
 2. #74 已接上 #73 與 #77；合併後，疊在上面的幾個把 main 接進去再重跑測試。
 3. 起飛上線後**先做一輪真機基線**，再疊新的外觀：請使用者用手機測 #63 到 #74 的手感、聲音、機外幀率、雨夜幀率與 10 到 15 分鐘長測（#20）。
 4. 開一個小 PR 拆 `app.mjs`（399 行，上限 400）與 `viewer.mjs`（起飛分支 499 行，上限 500）。
