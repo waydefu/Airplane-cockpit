@@ -27,10 +27,11 @@ export const GROUND_SPOILERS = 50;              // degrees of every panel, accid
 const SPOILER_RATE = GROUND_SPOILERS / TIMES.spoilerTravel.value; // degrees per second
 const SAG_SECONDS = 20, RISE_SECONDS = 3;       // 示意: surfaces sink slowly without pressure and rise quickly with it
 
-const count = (a, b) => (a ? 1 : 0) + (b ? 1 : 0);
-/** Speeds in degrees per second: slats use blue and green, flaps green and yellow. The computers need DC. */
-const slatRate = s => hasDc(s) ? SLAT_RATE * count(usablePressure(s, "blue"), usablePressure(s, "green")) : 0;
-const flapRate = s => hasDc(s) ? FLAP_RATE * count(usablePressure(s, "green"), usablePressure(s, "yellow")) : 0;
+/** The hydraulic systems whose motors drive them, each with half the speed. */
+const SLAT_SYSTEMS = Object.freeze(["green", "blue"]), FLAP_SYSTEMS = Object.freeze(["green", "yellow"]);
+/** Speeds in degrees per second. The computers need DC. */
+const rate = (s, systems, each) => hasDc(s) ? each * systems.filter(colour => usablePressure(s, colour)).length : 0;
+const slatRate = s => rate(s, SLAT_SYSTEMS, SLAT_RATE), flapRate = s => rate(s, FLAP_SYSTEMS, FLAP_RATE);
 
 export const slatsInPlace = s => s.slats === SLAT_DEGREES[s.flapLever];
 export const flapsInPlace = s => s.flaps === FLAP_DEGREES[s.flapLever];
@@ -43,9 +44,9 @@ const spoilerTarget = (s, i) => Math.max(SPOILERS[i].speedBrake * s.speedBrakeLe
 /** How far the panels really are out, 0 to 1: the average of all. */
 export const spoilersOut = s => s.spoilers.reduce((sum, degrees) => sum + degrees, 0) / GROUND_SPOILERS / SPOILERS.length;
 const spoilerStuck = s => SPOILERS.some((_, i) => s.spoilers[i] !== spoilerTarget(s, i) && !spoilerPowered(s, i));
-const spoilersMoving = s => SPOILERS.some((_, i) => s.spoilers[i] !== spoilerTarget(s, i) && spoilerPowered(s, i));
+const spoilerMoving = (s, i) => s.spoilers[i] !== spoilerTarget(s, i) && spoilerPowered(s, i);
 /** The hydraulic systems, any of which would let slats and flaps go where the lever wants them; [] when nothing is stuck. */
-export const flapsWaitFor = s => !slatsInPlace(s) && !slatRate(s) ? ["green", "blue"] : !flapsInPlace(s) && !flapRate(s) ? ["green", "yellow"] : [];
+export const flapsWaitFor = s => !slatsInPlace(s) && !slatRate(s) ? SLAT_SYSTEMS : !flapsInPlace(s) && !flapRate(s) ? FLAP_SYSTEMS : [];
 /** The hydraulic systems that a stuck spoiler panel waits for. */
 export const spoilersWaitFor = s => SPOILERS.filter((_, i) => s.spoilers[i] !== spoilerTarget(s, i) && !spoilerPowered(s, i)).map(({system}) => system);
 // Ailerons are driven by green and blue, elevators by all three systems (FlightGear A320-family).
@@ -63,9 +64,10 @@ export function selectSpeedBrake(s, position) {
   return "SPEED BRK → " + SPEED_BRAKE_POSITIONS[position] + (spoilerStuck(s) ? "；液壓不足，有擾流板不會動" : "");
 }
 
-/** Something is moved by hydraulic pressure and uses it up. */
-export const surfacesMoving = s => slatsMoving(s) || flapsMoving(s) || spoilersMoving(s);
-export const flightControlsChanging = s => surfacesMoving(s) || s.aileronDroop !== aileronSag(s) || s.elevatorDroop !== elevatorSag(s);
+/** Slats, flaps or a spoiler panel are moved by this hydraulic system and take its pressure. */
+export const takesPressure = (s, colour) => slatsMoving(s) && SLAT_SYSTEMS.includes(colour) || flapsMoving(s) && FLAP_SYSTEMS.includes(colour) ||
+  SPOILERS.some(({system}, i) => system === colour && spoilerMoving(s, i));
+export const flightControlsChanging = s => slatsMoving(s) || flapsMoving(s) || SPOILERS.some((_, i) => spoilerMoving(s, i)) || s.aileronDroop !== aileronSag(s) || s.elevatorDroop !== elevatorSag(s);
 
 const sag = (value, target, seconds) => moveTowards(value, target, seconds / (target ? SAG_SECONDS : RISE_SECONDS));
 

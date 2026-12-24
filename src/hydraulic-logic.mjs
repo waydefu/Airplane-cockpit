@@ -32,12 +32,22 @@ const PUMPS = {
   green: s => engineOutput(s, 0, s.hydraulics.enginePumps.green),
   yellow: s => Math.max(engineOutput(s, 1, s.hydraulics.enginePumps.yellow), yellowPumpRunning(s) ? NORMAL_PSI : 0)
 };
-/** used: flaps, slats or spoilers move and take pressure. */
-function targetOf(s, own, other, used = false) {
-  const h = s.hydraulics, supply = h.psi[other], lifted = supply > h.psi[own] ? supply * PTU_EFFICIENCY : 0;
-  // 示意: what the PTU has brought up stays while the pumps of the other system work and nothing takes it, so that the PTU can rest.
-  const rests = h.ptu && hasDc(s) && !ptuInhibited(s) && !used && supply >= NORMAL_PSI && PUMPS[other](s) >= NORMAL_PSI && supply - h.psi[own] <= PTU_START;
-  return Math.max(PUMPS[own](s), h.ptuRunning ? lifted : 0, rests ? Math.min(h.psi[own], supply * PTU_EFFICIENCY) : 0);
+const OTHER = {green: "yellow", yellow: "green"};
+/**
+ * 示意: what the PTU has brought up stays while only the pumps of the other system work and nothing takes it, so that the PTU can
+ * rest. Tells which system that is, "" for none. It must have worked first: a pump that fails lets its system sink.
+ */
+function liftedSystem(s, running) {
+  const h = s.hydraulics, supplied = colour => PUMPS[colour](s) >= NORMAL_PSI;
+  if (!h.ptu || !hasDc(s) || ptuInhibited(s) || supplied("green") === supplied("yellow")) return "";
+  const own = supplied("green") ? "yellow" : "green";
+  return h.ptuLifted === own || h.ptuRunning && !running ? own : "";
+}
+/** lifted: see liftedSystem(). taken: flaps, slats or spoilers take pressure from this system. */
+function targetOf(s, own, lifted, taken = false) {
+  const h = s.hydraulics, supply = h.psi[OTHER[own]], reach = supply > h.psi[own] ? supply * PTU_EFFICIENCY : 0;
+  const rests = lifted === own && !taken && supply >= NORMAL_PSI && supply - h.psi[own] <= PTU_START;
+  return Math.max(PUMPS[own](s), h.ptuRunning ? reach : 0, rests ? Math.min(h.psi[own], reach) : 0);
 }
 const blueTarget = s => bluePumpRunning(s) ? NORMAL_PSI : 0;
 
@@ -69,16 +79,19 @@ export function togglePtu(s) {
 }
 
 export function hydraulicsChanging(s) {
-  const h = s.hydraulics;
-  return h.ptuHold > 0 && !cargoPumpNeeded(s) || ptuWanted(s) !== h.ptuRunning || h.psi.green !== targetOf(s, "green", "yellow") || h.psi.yellow !== targetOf(s, "yellow", "green") || h.psi.blue !== blueTarget(s);
+  const h = s.hydraulics, wanted = ptuWanted(s), lifted = liftedSystem(s, wanted);
+  return h.ptuHold > 0 && !cargoPumpNeeded(s) || wanted !== h.ptuRunning || h.psi.green !== targetOf(s, "green", lifted) || h.psi.yellow !== targetOf(s, "yellow", lifted) || h.psi.blue !== blueTarget(s);
 }
 
 const settle = (psi, target, seconds) => moveTowards(psi, target, (target > psi ? RISE : DECAY) * seconds);
-export function advanceHydraulics(s, seconds, used) {
+/** takes(colour): something moves now and takes pressure from that system. */
+export function advanceHydraulics(s, seconds, takes) {
   const h = s.hydraulics, psi = h.psi;
   h.ptuHold = cargoPumpNeeded(s) ? PTU_HOLD_SECONDS : Math.max(0, h.ptuHold - seconds);
-  h.ptuRunning = ptuWanted(s);
-  const green = targetOf(s, "green", "yellow", used), yellow = targetOf(s, "yellow", "green", used);
+  const wanted = ptuWanted(s);
+  h.ptuLifted = liftedSystem(s, wanted);
+  h.ptuRunning = wanted;
+  const green = targetOf(s, "green", h.ptuLifted, takes("green")), yellow = targetOf(s, "yellow", h.ptuLifted, takes("yellow"));
   psi.green = settle(psi.green, green, seconds);
   psi.yellow = settle(psi.yellow, yellow, seconds);
   psi.blue = settle(psi.blue, blueTarget(s), seconds);
