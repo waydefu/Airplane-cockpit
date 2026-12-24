@@ -5,6 +5,7 @@ import {doorName, doorStatus, serviceStatus} from "./ground-panel-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
 import {DOOR_IDS, doorsClosed} from "./doors-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
+import {tons} from "./tablet-kit-logic.mjs";
 
 const go = {service: true};
 const door = (s, id) => { const {text, tone} = doorStatus(s, id); return {label: doorName(id), value: text, tone, go}; };
@@ -12,13 +13,12 @@ function service(s, id) {
   const stay = s.ground.services[id], {text, tone} = serviceStatus(s, id);
   return {label: serviceById(id).label, value: stay || tone === "green" ? text : "尚未呼叫", tone, go};
 }
-const tons = s => Math.round(totalFuel(s) / 100) / 10;
 const isCargo = id => id.startsWith("cargo");
 const PARTS = [
   {title: "飛機狀態", rows: s => [
     {label: "外部電源", value: s.externalPower ? "使用中" : s.externalConnected ? "已接上，未使用" : "未接上", tone: s.externalPower ? "green" : "", go},
     {label: "艙門", value: doorsClosed(s) ? "全部關閉" : DOOR_IDS.filter(id => s.doors[id] > 0).length + " 個未關", tone: doorsClosed(s) ? "" : "amber", go},
-    {label: "燃油", value: tons(s).toFixed(1) + " 公噸（示意）", tone: "", go},
+    {label: "燃油", value: tons(totalFuel(s)) + " 公噸（示意）", tone: "", go},
     {label: "啟動許可", value: s.ground.startClearance ? "已許可" : "尚未許可", tone: s.ground.startClearance ? "green" : "", go}
   ]},
   {title: "登機門與服務門", rows: s => DOOR_IDS.filter(id => !isCargo(id)).map(id => door(s, id))},

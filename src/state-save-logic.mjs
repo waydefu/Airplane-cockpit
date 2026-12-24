@@ -26,6 +26,7 @@ import {NORMAL_PSI} from "./hydraulic-logic.mjs";
 import {IR_POSITIONS, restoreInertial} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {ISIS_INIT_SECONDS} from "./standby-logic.mjs";
+import {PHASES as FLIGHT_PHASES} from "./tablet-phase-logic.mjs";
 import {dryCranking, runningProcedures} from "./procedures-logic.mjs";
 
 export const VERSION = 1;
@@ -75,7 +76,7 @@ const RULES = {
   speed: whole(100, 399), heading: whole(0, 359), altitude: whole(100, 49000), sdPage: oneOf(SD_PAGES),
   standby: {isisSeconds: range(0, ISIS_INIT_SECONDS)},
   // Which pages there are is known to tablet-logic.mjs, which loads with the cockpit; it shows its first page for another name or part.
-  tablet: {on: bool, page: v => typeof v === "string" && /^[a-z]{0,20}$/.test(v), part: whole(0, 99)}
+  tablet: {on: bool, page: v => typeof v === "string" && /^[a-z]{0,20}$/.test(v), part: whole(0, 99), phase: oneOf(Object.keys(FLIGHT_PHASES)), chosen: bool}
 };
 /** Not kept: which way the next tap goes, the last sentence, and the moving parts, which writeAirframe() works out again. */
 const NOT_KEPT = ["sweep", "last", "airframe"];
@@ -152,6 +153,8 @@ export function restoreState(raw) {
   restoreApu(s, raw, dropped);
   for (const i of [0, 1]) takeEngine(s, raw, i, dropped);
   takeGround(s, raw, dropped);
+  const {on, page, chosen} = record(raw.tablet);
+  if (on === true && page && chosen === undefined) s.tablet.chosen = true; // from before pages turned by themselves
   restoreInertial(s, raw.inertial, dropped); // needs the selectors
   restoreDeparture(s, raw, dropped); // needs the flap lever
   settle(s); // what one dropped part means for the others, for example an APU without any power

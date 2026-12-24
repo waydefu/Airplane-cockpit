@@ -3,15 +3,18 @@
 // To add a page: a module with {id, on, title, parts: [names], note, rows(s, part)} and one entry here. on: false takes a
 // page away; without any page, TABLETS_ON in tablet-rules-logic.mjs has to be false as well. At most ROWS rows fit on a part; see tablet-kit-logic.mjs for the fields of a row.
 import {createPen} from "./displays-pen-logic.mjs";
+import {FLIGHT_PAGE} from "./tablet-flight-logic.mjs";
 import {CHECKLIST_PAGE} from "./tablet-checklist-logic.mjs";
 import {GROUND_PAGE} from "./tablet-ground-logic.mjs";
 import {DEPARTURE_PAGE} from "./tablet-departure-logic.mjs";
+import {WEATHER_PAGE} from "./tablet-weather-logic.mjs";
 import {ABOUT_PAGE} from "./tablet-about-logic.mjs";
 import {TABLET, paintAsleep, paintTablet, touchAt} from "./tablet-kit-logic.mjs";
+import {PHASES} from "./tablet-phase-logic.mjs";
 import {TABLETS_ON} from "./tablet-rules-logic.mjs";
 
 export {TABLET} from "./tablet-kit-logic.mjs";
-export const ALL_PAGES = Object.freeze([CHECKLIST_PAGE, GROUND_PAGE, DEPARTURE_PAGE, ABOUT_PAGE]);
+export const ALL_PAGES = Object.freeze([FLIGHT_PAGE, CHECKLIST_PAGE, GROUND_PAGE, DEPARTURE_PAGE, WEATHER_PAGE, ABOUT_PAGE]);
 export const PAGES = Object.freeze(ALL_PAGES.filter(page => page.on));
 
 /** The glass of both tablets in the model, seen from the seat beside them; corners see glass-logic.mjs. */
@@ -31,10 +34,11 @@ function rowsOf(page, s, part, onBroken) {
 export function tabletView(s, pages = PAGES, onBroken = () => {}) {
   const time = s.scene?.localText || "";
   if (!s.tablet.on || !pages.length) return {on: false, time: time || "--:--"};
-  const page = pages.find(p => p.id === s.tablet.page) || pages[0], part = page.parts[s.tablet.part] ? s.tablet.part : 0;
+  const wanted = pages.find(p => p.id === s.tablet.page), page = wanted || pages[0], part = wanted?.parts[s.tablet.part] ? s.tablet.part : 0;
+  const now = PHASES[s.tablet.phase]?.page;
   const count = page.parts.length > 1 ? "（" + (part + 1) + "／" + page.parts.length + "）" : "";
   return {
-    on: true, time, tabs: pages.map(({id, title}) => ({id, title, current: id === page.id})),
+    on: true, time, tabs: pages.map(({id, title}) => ({id, title, current: id === page.id, now: id === now})),
     title: page.parts[part] + count, note: page.note, part, titles: page.parts, rows: rowsOf(page, s, part, onBroken)
   };
 }
