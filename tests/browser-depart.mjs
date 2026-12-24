@@ -2,7 +2,7 @@
 // The developer switch ?depart: an aircraft that turns, taxies and climbs, seen from the flight deck. Controls are found where
 // they are, displays are painted one at a time, nothing is saved, and without the switch nothing of it is fetched.
 import assert from "node:assert/strict";
-import {LAYOUTS,browser,errors,expectReady,modelPoint,open,sheet,stateOf,text,url,view,wantedLayouts} from "./browser-kit.mjs";
+import {LAYOUTS,browser,errors,expectReady,modelPoint,open,sheet,stateOf,system,text,url,view,wantedLayouts} from "./browser-kit.mjs";
 import {PATCH_TRIANGLES} from "../src/land-mesh-logic.mjs";
 
 const LAND=3*PATCH_TRIANGLES; // indices of a patch of the real ground
@@ -48,6 +48,9 @@ try{
     await comes(/空速 [1-9]\d+ 節/,60);assert.match(await said(),/放棄起飛/);await comes(/離地 [1-9]/,120);
     assert.match(await text(page,"enginesReadout"),/^2\/2 N1 [78]\d%$/,"the thrust that is there, not idle");assert.doesNotMatch(await said(),/放棄起飛/);
     await begin("ft2000");await comes(/3,000 呎，示範結束/,120);await press("回到停機位");await comes(/88 號停機位/,20);
+    // The guide that was asked for in the air goes on at the stand with what is missing there; it has not come to its end.
+    await begin("ft2000");await system(page,"guide");await page.locator("#coachToggle").click();await page.locator("#sheetClose").click();await comes(/示範結束/,120);await press("回到停機位");
+    await page.locator("#coach").waitFor({state:"visible",timeout:10000});assert.match(await text(page,"coachText"),/襟翼手柄放到 1/,"the guide after a flight");
     console.log(layout,"way: led to",led.join(" "));await page.close();
     // The tools of a phone put themselves away: the bar gets small, but says what is missing, who flies, and keeps its buttons.
     const small=await open(LAYOUTS[layout]);

@@ -87,7 +87,7 @@ function setText(el,text){if(el.textContent!==text)el.textContent=text;}
 function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);c.toggle("is-busy",!!busy);}
 function refresh(){
   const r=readouts(state),step=settings.coach&&!guideDone&&!departure.away?nextStep(state):null;
-  if(settings.coach&&!step)guideDone=true;
+  if(settings.coach&&!step&&!departure.away)guideDone=true;
   guiding=!!step;
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
