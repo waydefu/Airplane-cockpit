@@ -143,8 +143,11 @@ export function cutHatches(triangles){
   const cap=list.filter(t=>t.object==="Radome"),rim=outline(cap).filter(e=>e.every(p=>Math.abs(p[0]-RADOME.x)<1e-6));
   if(rim.length<20)throw new Error("No joint at the radome");
   extra.push(...innerSide("Radome.Inner",cap,.018,SHELL),...seals(cap,e=>e.every(p=>Math.abs(p[0]-RADOME.x)<1e-6)&&"Fuselage"),...radarBay(rim));
-  // Between the front doors of the nose gear, or its lamps shine through the joint at night. The left one carries it.
-  extra.push(...seals(list.filter(t=>t.object==="NLGForewardDoorL"),e=>e.every(p=>Math.abs(p[2])<.012)&&"NLGForewardDoorL",.004));
+  // Around the front doors of the nose gear, or its lamps shine through the joints at night. The left one carries the one
+  // between them. None behind them: that edge lies free while the gear is down.
+  const along=([a,b])=>Math.abs(b[0]-a[0])>Math.abs(b[2]-a[2]);
+  for(const side of ["L","R"])extra.push(...seals(list.filter(t=>t.object==="NLGForewardDoor"+side),e=>
+    e.every(p=>Math.abs(p[2])<.012)?side==="L"&&"NLGForewardDoorL":(e.every(p=>p[0]<.7)||along(e)&&e.every(p=>Math.abs(p[2])>.3))&&"Fuselage"));
   // Upstream their inner sides end level with the skin there, and the two flicker through each other. They go behind the seal.
   const joint=c=>Math.abs(c.p[2])<.003?{...c,p:add(c.p,[0,1,0],.006)}:c;
   list=list.map(t=>/^NLGForewardDoor[LR]\.Inner$/.test(t.object)?{...t,corners:t.corners.map(joint)}:t);
