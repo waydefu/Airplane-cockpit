@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Shimmering air behind the APU and the engines. Nothing hazy is painted: what lies behind the hot air is drawn once more
 // into a small picture of its own, before the main picture is begun, and shown again bent. haze-logic.mjs knows how hot the
-// air is and where it goes.
+// air is and where it goes. Everything here is in the frame of the aircraft, which carries its hot air along.
 //
 // Copying the finished picture instead would make the graphics chip of a phone put the whole picture down and take it up
 // again in the middle of its work. The small picture is a separate, short piece of work, and it never contains the haze.
 import * as THREE from "three";
-import {createJets,coveredBy,pictureSize,swirls,FAINTER} from "./haze-logic.mjs";
+import {createJets,coveredBy,pictureSize,swirls,keptAt,FAINTER} from "./haze-logic.mjs";
 
 /** Share of the points of the screen that the picture may have; beyond it, it gets coarser. Nothing at the lowest level. */
 const SHARES={low:0,medium:.18,high:.5};
@@ -31,13 +31,13 @@ void main(){
   if(uShape[j].x<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
   float s=position.x*uShape[j].x;vec3 middle=uFrom[j]+uAlong[j]*s+uBend[j]*(s*s),side=normalize(cross(uAlong[j],vec3(0.,1.,0.))),up=cross(side,uAlong[j]);
   vPos=middle+(side*position.y+up*position.z)*((uShape[j].y+uShape[j].z*s)*1.12)-uAlong[j]*(position.x<=0.?.05:0.);
-  gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(vPos,1.);
   // As far away as the middle of the jet, so that whatever stands before that hides it, and what stands behind does not.
-  vec4 m=projectionMatrix*viewMatrix*vec4(middle,1.);
+  vec4 m=projectionMatrix*modelViewMatrix*vec4(middle,1.);
   gl_Position.z=m.w>1.?m.z/m.w*gl_Position.w:-.9999*gl_Position.w;
 }`;
 const FRAGMENT=/*glsl*/`
-uniform vec3 uFrom[3],uAlong[3],uBend[3],uRight,uUp,uAhead;uniform vec4 uShape[3],uDrift[3],uPart;uniform float uAngle[3];
+uniform vec3 uFrom[3],uAlong[3],uBend[3],uEye,uRight,uUp,uAhead;uniform vec4 uShape[3],uDrift[3],uPart;uniform float uAngle[3],uKept; // uKept: share of the shimmer that is left, less at night
 uniform vec2 uPerRadian,uInPicture,uPoint,uDepthRange;uniform sampler2D uPicture,uSwirls;uniform highp sampler2D uDepth;
 varying vec3 vPos;flat varying int vJet;
 // Metres of depth in the small picture, and how far light bent at a depth of dist still goes: nothing that touches the hot air
@@ -45,7 +45,7 @@ varying vec3 vPos;flat varying int vJet;
 float farOf(vec2 at){float d=texture2D(uDepth,at).r*2.-1.,n=uDepthRange.x,f=uDepthRange.y;return 2.*n*f/(f+n-d*(f-n));}
 float roomAt(vec2 at,float dist){float f=farOf(at);return max(0.,1.-dist/f)*smoothstep(1.,14.,f-dist);}
 void main(){
-  vec3 from=uFrom[vJet]-cameraPosition,along=uAlong[vJet],bend=uBend[vJet],ray=normalize(vPos-cameraPosition);vec4 shape=uShape[vJet];
+  vec3 from=uFrom[vJet]-uEye,along=uAlong[vJet],bend=uBend[vJet],ray=normalize(vPos-uEye);vec4 shape=uShape[vJet];
   // Where the line of sight comes nearest to the jet, once for a straight jet and once more for the bent one.
   float same=dot(ray,along),across=max(1.-same*same,.02),s=clamp((same*dot(ray,from)-dot(along,from))/across,0.,shape.x);
   vec3 middle=from+along*s+bend*(s*s);float t=dot(middle,ray),deep=min((shape.y+shape.z*s)/sqrt(across),shape.x*.5);
@@ -60,7 +60,7 @@ void main(){
   }
   // The pattern's usual slope is a third of its range, two layers and three depths: times 2.4 makes the usual angle uAngle.
   vec2 here=(gl_FragCoord.xy-uPart.xy)*uPart.zw,angle=sum*(uAngle[vJet]*2.4);
-  angle/=1.+length(angle)*${(1/MOST).toFixed(1)};
+  angle*=uKept/(1.+length(angle)*${(1/MOST).toFixed(1)});
   // It goes for what is found at the other end too: the edge of the nozzle must not appear a second time beside itself.
   float dist=dot(middle,uAhead),room=roomAt(here,dist);
   // Beside the edge of something near the smooth edge of the main picture stays.
@@ -68,7 +68,7 @@ void main(){
   vec2 there=here+angle*uPerRadian*room;
   room=min(room,roomAt(there,dist));there=here+angle*uPerRadian*room;
   if(roomAt(there,dist)<room*.5||any(lessThan(there,vec2(0.)))||any(greaterThan(there,uInPicture)))there=here;
-  float points=most*uAngle[vJet]*uPerRadian.y*room/uPoint.y; // how many points of the picture it moves things by
+  float points=most*uAngle[vJet]*uKept*uPerRadian.y*room/uPoint.y; // how many points of the picture it moves things by
   // Swirls smaller than a point only blur, a little.
   vec2 soft=uPoint*min(.3+points*.2,1.5);
   // Four samples side by side; one that would catch the edge of something nearer is left out, or it would draw a thin line there.
@@ -91,21 +91,22 @@ function tube(rings=9,sides=10){
   return g;
 }
 
-export function createHaze({renderer,tier="medium"}){
+/** ship: where the aircraft is, see viewer-pose.mjs. */
+export function createHaze({renderer,tier="medium",ship}){
   const logic=createJets(),{jets}=logic,vectors=()=>jets.map(()=>new THREE.Vector3()),fours=()=>jets.map(()=>new THREE.Vector4());
   let seed=4711;const random=()=>(seed=seed*16807%2147483647)/2147483647;
   const pattern=new THREE.DataTexture(swirls(PATTERN,random),PATTERN,PATTERN,THREE.RGFormat);
   pattern.wrapS=pattern.wrapT=THREE.RepeatWrapping;pattern.magFilter=THREE.LinearFilter;pattern.minFilter=THREE.LinearMipmapLinearFilter;pattern.generateMipmaps=true;pattern.needsUpdate=true;
   const u={
     uFrom:{value:jets.map(j=>new THREE.Vector3(...j.source.from))},uAlong:{value:jets.map(j=>new THREE.Vector3(...j.source.along))},uBend:{value:vectors()},
-    uShape:{value:fours()},uDrift:{value:fours()},uAngle:{value:new Float32Array(jets.length)},
-    uRight:{value:new THREE.Vector3()},uUp:{value:new THREE.Vector3()},uAhead:{value:new THREE.Vector3()},uPart:{value:new THREE.Vector4()},
+    uShape:{value:fours()},uDrift:{value:fours()},uAngle:{value:new Float32Array(jets.length)},uKept:{value:1},
+    uEye:{value:new THREE.Vector3()},uRight:{value:new THREE.Vector3()},uUp:{value:new THREE.Vector3()},uAhead:{value:new THREE.Vector3()},uPart:{value:new THREE.Vector4()},
     uPerRadian:{value:new THREE.Vector2()},uInPicture:{value:new THREE.Vector2()},uPoint:{value:new THREE.Vector2()},uDepthRange:{value:new THREE.Vector2()},
     uPicture:{value:null},uDepth:{value:null},uSwirls:{value:pattern}
   };
   const material=new THREE.ShaderMaterial({vertexShader:VERTEX,fragmentShader:FRAGMENT,uniforms:u,transparent:true,depthWrite:false,toneMapped:false});
   const object=new THREE.Mesh(tube(),material);object.name="haze";object.frustumCulled=false;object.matrixAutoUpdate=false;object.renderOrder=BEFORE;object.visible=false;
-  const second=new THREE.Camera(),crop=new THREE.Matrix4(),matrix=new THREE.Matrix4(),before=new THREE.Matrix4(),rect=[0,0,0,0,0],size=new THREE.Vector2(),drawn=new THREE.Vector2(),scale=[1,1],hidden=[];
+  const second=new THREE.Camera(),crop=new THREE.Matrix4(),matrix=new THREE.Matrix4(),view=new THREE.Matrix4(),before=new THREE.Matrix4(),rect=[0,0,0,0,0],size=new THREE.Vector2(),drawn=new THREE.Vector2(),scale=[1,1],hidden=[];
   second.matrixAutoUpdate=second.matrixWorldAutoUpdate=false;
   let target=null,on=true,any=false,idle=0,age=Infinity,part=null,triangles=0,calm=1;const ahead=new THREE.Vector3();
 
@@ -122,16 +123,16 @@ export function createHaze({renderer,tier="medium"}){
     target.depthTexture.minFilter=target.depthTexture.magFilter=THREE.NearestFilter;
     u.uPicture.value=target.texture;u.uDepth.value=target.depthTexture;
   }
-  /** What the jets cover of this picture, or null. Leaves out what is too far away to be seen shimmering. */
+  /** What the jets cover of this picture, or null. view: the camera in the frame of the aircraft. Leaves out what is too far away to be seen shimmering. */
   function place(camera){
-    const p=camera.projectionMatrix.elements,e=camera.matrixWorld.elements,perRadian=size.y*p[5]/2;let shown=false;
+    const p=camera.projectionMatrix.elements,e=view.elements,perRadian=size.y*p[5]/2;let shown=false;
     jets.forEach((jet,i)=>{
       const {from,along}=jet.source,k=Math.min(3,jet.length*.4),distance=Math.hypot(from[0]+along[0]*k-e[12],from[1]+along[1]*k-e[13],from[2]+along[2]*k-e[14]);
-      const points=jet.angle*perRadian*Math.min(1,jet.half/k)**FAINTER*Math.min(1,30/distance)*calm;
+      const points=jet.angle*u.uKept.value*perRadian*Math.min(1,jet.half/k)**FAINTER*Math.min(1,30/distance)*calm;
       jet.shown=jet.length>0&&points>LEAST_POINTS;shown||=jet.shown;
       u.uAngle.value[i]=jet.angle*calm;u.uBend.value[i].fromArray(jet.bend);u.uShape.value[i].set(jet.shown?jet.length:0,jet.source.radius,jet.source.spread,jet.half);
     });
-    matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);scale[0]=p[0];scale[1]=p[5];
+    matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(ship.toScene);scale[0]=p[0];scale[1]=p[5];
     if(!shown||!coveredBy(jets,matrix.elements,scale,rect))return null;
     const found=pictureSize(rect,size.x,size.y,SHARES[tier]);
     return found.width>8&&found.height>8?found:null;
@@ -152,14 +153,14 @@ export function createHaze({renderer,tier="medium"}){
     target.viewport.set(0,0,w,h);renderer.setRenderTarget(target);renderer.render(scene,second);triangles=renderer.info.render.triangles-count;
     target.viewport.set(0,0,target.width,target.height);renderer.setRenderTarget(was);renderer.autoClear=auto;
     for(const o of hidden)o.visible=true;hidden.length=0;
-    const px=1/target.width,py=1/target.height,p=camera.projectionMatrix.elements,e=camera.matrixWorld.elements;
+    const px=1/target.width,py=1/target.height,p=camera.projectionMatrix.elements,e=view.elements;
     u.uPart.value.set(x,y,k*px,k*py);u.uPoint.value.set(px,py);u.uInPicture.value.set((w-.5)*px,(h-.5)*py);
     u.uPerRadian.value.set(p[0]*X/2*k*px,p[5]*Y/2*k*py);u.uDepthRange.value.set(near,far);
-    u.uRight.value.set(e[0],e[1],e[2]);u.uUp.value.set(e[4],e[5],e[6]);u.uAhead.value.set(-e[8],-e[9],-e[10]);
+    u.uEye.value.set(e[12],e[13],e[14]);u.uRight.value.set(e[0],e[1],e[2]);u.uUp.value.set(e[4],e[5],e[6]);u.uAhead.value.set(-e[8],-e[9],-e[10]);
   }
   /** Swirls go with the jet. Two layers at two speeds: they never look the same twice. */
-  function drift(dt,camera){
-    const e=camera.matrixWorld.elements,fraction=x=>x-Math.floor(x);
+  function drift(dt){
+    const e=view.elements,fraction=x=>x-Math.floor(x);
     jets.forEach(({source:{id,along},flow},i)=>{
       const v=DRIFT[id==="apu"?"apu":"engine"]*Math.max(.12,Math.sqrt(Math.min(1.5,flow)))*dt,d=u.uDrift.value[i];
       const x=along[0]*e[0]+along[1]*e[1]+along[2]*e[2],y=along[0]*e[4]+along[1]*e[5]+along[2]*e[6];
@@ -171,11 +172,11 @@ export function createHaze({renderer,tier="medium"}){
     object,jets,
     setState(state){logic.setState(state);},
     /**
-     * dt in seconds. flap: how far the intake of the APU stands open; rain: whether it falls. Returns true when the shimmer
+     * dt in seconds. rain: whether it falls; night: how far the lamps are lit, 0 to 1. Returns true when the shimmer
      * asks for a new picture: not more often than the traffic does, so an aircraft at the stand is drawn no oftener than before.
      */
-    update(dt,options){
-      const had=any;any=logic.update(dt,options)&&on&&SHARES[tier]>0;idle+=dt;age+=dt;
+    update(dt,{rain=0,night=0}={}){
+      const had=any;u.uKept.value=keptAt(night);any=logic.update(dt,{rain:rain>0})&&on&&SHARES[tier]>0;idle+=dt;age+=dt;
       if(any!==had){if(!any){release();part=null;}return true;}
       return any&&idle>=(part||calm<1?EVERY:LOOKS);
     },
@@ -184,10 +185,11 @@ export function createHaze({renderer,tier="medium"}){
       renderer.getDrawingBufferSize(size);if(!size.equals(drawn)){drawn.copy(size);release();}
       const dt=Math.min(.1,idle),e=camera.matrixWorld.elements,turned=Math.acos(Math.min(1,-(ahead.x*e[8]+ahead.y*e[9]+ahead.z*e[10])));idle=0;
       ahead.set(-e[8],-e[9],-e[10]);if(dt>0)calm=Math.max(0,Math.min(1,calm+(turned/dt>RUSH?-dt:dt)/FADES_IN));
-      part=any?place(camera):null;object.visible=!!part;
+      view.multiplyMatrices(ship.toShip,camera.matrixWorld);part=any?place(camera):null;object.visible=!!part;
       if(!part)return;
-      drift(dt,camera);
-      if(age<(logic.rolling>.1?0:KEPT)&&before.equals(matrix)&&target)return;
+      object.matrix.copy(ship.toScene);object.matrixWorldNeedsUpdate=true;
+      drift(dt);
+      if(age<(logic.speed>.1?0:KEPT)&&before.equals(matrix)&&target)return;
       before.copy(matrix);age=0;takePicture(scene,camera);
     },
     /** While nobody looks from outside the small picture is given back, and the heat is afterwards what the state says. */

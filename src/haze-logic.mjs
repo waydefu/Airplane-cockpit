@@ -2,12 +2,11 @@
 // Hot air behind the APU and the engines: how hot it is, how far it reaches, where the wind takes it, and how strongly it
 // bends what is seen through it. Pure rules, no three.js. haze.mjs draws it.
 //
-// It follows what the machines really do: speed, exhaust temperature, thrust, the intake flap as it stands, the wind.
+// It follows what the machines really do: speed, exhaust temperature, thrust, the intake flap as it stands, its own way and the wind.
 // [A] Airbus, A320 Aircraft Characteristics, Jul 01/26, read off the figures by eye: 6-4-1 (APU), 6-1-1 to 6-1-6 (LEAP-1A).
 // [G] Gladstone and Dale: air bends light in proportion to its density; n - 1 = 2.77e-4 at 15 °C and 1013 hPa.
 // 示意 marks our own choice.
-import {STAND} from "./environment-logic.mjs";
-import {airframeOf} from "./aircraft-moves-logic.mjs";
+import {headingTrue} from "./motion-logic.mjs";
 import {thrustShare} from "./engine-power-logic.mjs";
 import {approach,interpolate} from "./rates-logic.mjs";
 
@@ -42,6 +41,11 @@ export const FAINTER=.65;
 const LEAST_K=6;                                 // less than this above the air around is not drawn
 const RAIN_KEEPS=.45;                            // share of the shimmer left in rain: drops cool the jet and veil it. 示意
 
+/** Lit windows and lamps before the dark show every wave: at night this share of the bend is left, and with it of the blur. 示意 */
+export const NIGHT_KEEPS=.5;
+/** lamps: how far the lights of the airport are on, 0 to 1. */
+export const keptAt=lamps=>1-(1-NIGHT_KEEPS)*Math.min(1,Math.max(0,lamps));
+
 // Where the hot gas leaves, in the frame of the aircraft: metres, +x aft, +y up, +z to the left wing. Read off our model.
 export const SOURCES=Object.freeze([
   {id:"apu",from:[35.1,1.2,0],along:[Math.cos(5.9*RAD),Math.sin(5.9*RAD),0],radius:.24,spread:.105,longest:13}, // rises by 5.9 degrees [A]
@@ -53,7 +57,7 @@ export const SOURCES=Object.freeze([
 export const bending=kelvin=>SWIRLS*REFRACTION*kelvin/(AIR_K+kelvin);
 
 /** Speed of the air past the aircraft, metres per second along +x and +z. from: true bearing the wind comes from. */
-export function airPast({from,knots},trueHeading=STAND.trueHeadingDeg,forward=0){
+export function airPast({from,knots},trueHeading,forward=0){
   const a=(from-trueHeading)*RAD,v=knots*KNOT; // a: how far to the right of the nose it comes from
   return [v*Math.cos(a)+forward,v*Math.sin(a)];
 }
@@ -108,14 +112,14 @@ export function createJets(){
   return {
     jets,air,
     /** Metres per second over the ground. */
-    get rolling(){return state?airframeOf(state).wheelSpeed[0]:0;},
+    get speed(){return state?.motion.groundSpeed||0;},
     setState(next){const other=next!==state;state=next;if(other)settle();},
     settle,
-    /** dt in seconds; flap: how far the intake of the APU stands open; rain: whether it falls. True while any jet can be seen. */
-    update(dt,{flap=1,rain=false}={}){
+    /** dt in seconds; rain: whether it falls. True while any jet can be seen. */
+    update(dt,{rain=false}={}){
       if(!state)return false;
-      raining=rain;const past=airPast(state.wind||REPORTED_WIND,STAND.trueHeadingDeg,airframeOf(state).wheelSpeed[0]);air[0]=past[0];air[1]=past[1];
-      apu(jets[0],flap,dt);engine(jets[1],0,dt);engine(jets[2],1,dt);
+      raining=rain;const m=state.motion,past=airPast(state.wind||REPORTED_WIND,headingTrue(m),m.phase==="pushback"?-m.groundSpeed:m.groundSpeed);air[0]=past[0];air[1]=past[1];
+      apu(jets[0],state.apu.flap,dt);engine(jets[1],0,dt);engine(jets[2],1,dt);
       let any=false;for(const jet of jets){shape(jet);any||=jet.length>0;}
       return any;
     }

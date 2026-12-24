@@ -121,7 +121,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
         // Aircraft and crew each ask for one new shadow when they stop, so a walking loader does not hold up the flaps.
         if(p.moving)underway.add(p);else if(underway.delete(p))shadowStale=true;
       }
-      if(aircraft&&haze.update(dt,{rain:environment.getOutsideLight().rain>0}))changed=true;
+      if(aircraft&&haze.update(dt,environment.getOutsideLight()))changed=true;
       shadowAge+=dt;if(underway.size&&shadowAge>=SHADOW_SECONDS)shadowStale=true;
       if(shadowStale&&aircraft){shadow.draw(scene);shadowStale=false;shadowAge=0;changed=true;}
       return changed;
