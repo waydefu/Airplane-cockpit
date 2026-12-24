@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// A fingerprint of everything in this repository that shapes aircraft.glb. The build stores it in aircraft.json and
+// A fingerprint of everything in this repository that shapes aircraft.glb and equipment.glb. The build stores it in aircraft.json and
 // tests/aircraft.test.mjs compares it, so a forgotten rebuild is noticed. Texts in src/aircraft-parts.mjs may change
 // freely: there only the numbers count. src/model-pack-logic.mjs is the format in which glb.mjs writes the file.
 import fs from "node:fs";
@@ -16,4 +16,5 @@ export function modelInputs(){
 }
 // What gives the upstream model its published dimensions, and the shapes of our own.
 const SHAPES=["aircraft/dimensions","aircraft/nose","aircraft/parts","aircraft/round","aircraft/shapes","aircraft/cowls","aircraft/accessories","aircraft/hatches","aircraft/mend","aircraft/seals","aircraft/seams","aircraft/wear","aircraft/wells",
+  "aircraft/fairing","aircraft/finish","aircraft/lamps","aircraft/nodes","aircraft/pieces","aircraft/rolling","aircraft/smooth","aircraft/tyres",
   "../src/access-parts","../src/service-parts","../src/aircraft-fit","../src/aircraft-linkage-logic"];

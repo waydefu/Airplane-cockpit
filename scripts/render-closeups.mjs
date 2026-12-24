@@ -16,7 +16,7 @@ import {execFileSync} from "node:child_process";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {buildBvh,trace} from "./raytrace.mjs";
 import {initialAccess} from "../src/access-logic.mjs";
-import {AIRCRAFT_PARTS,placesOf} from "../src/aircraft-parts.mjs";
+import {AIRCRAFT_PARTS,placesOf,uncovered} from "../src/aircraft-parts.mjs";
 import {doorsShut} from "../src/aircraft-gear.mjs";
 import {moved} from "../src/aircraft-linkage-logic.mjs";
 import {parkedAirframe,travelTo} from "../src/aircraft-moves-logic.mjs";
@@ -75,27 +75,31 @@ if(!process.env.A320_TOOLS)throw new Error("Set A320_TOOLS to a directory contai
 const require=createRequire(path.join(path.resolve(process.env.A320_TOOLS),"index.js")),sharp=require("sharp"),KTX=process.env.KTX_BIN||"ktx";
 const {MeshoptDecoder}=await import(pathToFileURL(require.resolve("meshoptimizer")).href);await MeshoptDecoder.ready;
 
-// ---- the model: triangles with corners {p, n, uv, surface}
-const file=fs.readFileSync(path.join(MODEL,"aircraft.glb"));
-const glb=ktx2.unpackGlb?Buffer.from((await ktx2.unpackGlb(new Uint8Array(file))).buffer):file; // packed since scripts/glb.mjs
-const jsonLength=glb.readUInt32LE(12),gltf=JSON.parse(glb.subarray(20,20+jsonLength)),body=glb.subarray(28+jsonLength);
+// ---- the model: triangles with corners {p, n, uv, surface}, of both files
 const TYPES={5120:Int8Array,5121:Uint8Array,5122:Int16Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array},FULL={5120:127,5121:255,5122:32767,5123:65535};
-function accessor(id){
-  const a=gltf.accessors[id],view=gltf.bufferViews[a.bufferView],packed=view.extensions?.EXT_meshopt_compression,Type=TYPES[a.componentType];
-  let bytes,stride;
-  if(packed){
-    stride=packed.byteStride;bytes=new Uint8Array(packed.count*stride);
-    MeshoptDecoder.decodeGltfBuffer(bytes,packed.count,stride,body.subarray(packed.byteOffset,packed.byteOffset+packed.byteLength),packed.mode,packed.filter);
-  }else{bytes=Uint8Array.from(body.subarray(view.byteOffset||0,(view.byteOffset||0)+view.byteLength));stride=view.byteStride||bytes.length/a.count;}
-  const data=new Type(bytes.buffer),step=stride/Type.BYTES_PER_ELEMENT,scale=a.normalized?FULL[a.componentType]:1,first=(a.byteOffset||0)/Type.BYTES_PER_ELEMENT;
-  return (i,k)=>data[first+i*step+k]/scale;
+async function open(name){
+  const file=fs.readFileSync(path.join(MODEL,name)),glb=Buffer.from((await ktx2.unpackGlb(new Uint8Array(file))).buffer),jsonLength=glb.readUInt32LE(12); // packed, see scripts/glb.mjs
+  return {gltf:JSON.parse(glb.subarray(20,20+jsonLength)),body:glb.subarray(28+jsonLength)};
 }
-const triangles=[];
-for(const node of gltf.nodes)for(const p of gltf.meshes[node.mesh].primitives){
-  const [position,normal,uv,surface]=["POSITION","NORMAL","TEXCOORD_0","_SURFACE"].map(n=>accessor(p.attributes[n])),index=accessor(p.indices),count=gltf.accessors[p.indices].count;
-  const corner=v=>({p:[0,1,2].map(k=>position(v,k)*(node.scale?.[k]??1)+(node.translation?.[k]??0)),n:[0,1,2].map(k=>normal(v,k)),uv:[uv(v,0),uv(v,1)],surface:[surface(v,0),surface(v,1),surface(v,3)],gear:Math.round(surface(v,2)*255)});
-  for(let i=0;i<count;i+=3)triangles.push({node:node.name,material:p.material,corners:[0,1,2].map(k=>corner(index(i+k,0)))});
+function readTriangles({gltf,body}){
+  const accessor=id=>{
+    const a=gltf.accessors[id],view=gltf.bufferViews[a.bufferView],packed=view.extensions?.EXT_meshopt_compression,Type=TYPES[a.componentType];
+    let bytes,stride;
+    if(packed){
+      stride=packed.byteStride;bytes=new Uint8Array(packed.count*stride);
+      MeshoptDecoder.decodeGltfBuffer(bytes,packed.count,stride,body.subarray(packed.byteOffset,packed.byteOffset+packed.byteLength),packed.mode,packed.filter);
+    }else{bytes=Uint8Array.from(body.subarray(view.byteOffset||0,(view.byteOffset||0)+view.byteLength));stride=view.byteStride||bytes.length/a.count;}
+    const data=new Type(bytes.buffer),step=stride/Type.BYTES_PER_ELEMENT,scale=a.normalized?FULL[a.componentType]:1,first=(a.byteOffset||0)/Type.BYTES_PER_ELEMENT;
+    return (i,k)=>data[first+i*step+k]/scale;
+  },out=[];
+  for(const node of gltf.nodes)for(const p of gltf.meshes[node.mesh].primitives){
+    const [position,normal,uv,surface]=["POSITION","NORMAL","TEXCOORD_0","_SURFACE"].map(n=>accessor(p.attributes[n])),index=accessor(p.indices),count=gltf.accessors[p.indices].count;
+    const corner=v=>({p:[0,1,2].map(k=>position(v,k)*(node.scale?.[k]??1)+(node.translation?.[k]??0)),n:[0,1,2].map(k=>normal(v,k)),uv:[uv(v,0),uv(v,1)],surface:[surface(v,0),surface(v,1),surface(v,3)],gear:Math.round(surface(v,2)*255)});
+    for(let i=0;i<count;i+=3)out.push({node:node.name,material:p.material,clear:gltf.materials[p.material].name==="clear",corners:[0,1,2].map(k=>corner(index(i+k,0)))});
+  }
+  return out;
 }
+const main=await open("aircraft.glb"),{gltf,body}=main,triangles=[...readTriangles(main),...fs.existsSync(path.join(MODEL,"equipment.glb"))?readTriangles(await open("equipment.glb")):[]];
 const pictures=[],temp=fs.mkdtempSync(path.join(os.tmpdir(),"closeups-"));
 for(const [i,image] of gltf.images.entries()){
   const view=gltf.bufferViews[image.bufferView],name=path.join(temp,"skin-"+i);fs.writeFileSync(name+".ktx2",body.subarray(view.byteOffset||0,(view.byteOffset||0)+view.byteLength));
@@ -130,7 +134,7 @@ function posed(pose){
   Object.assign(state.access.at,pose.access);
   for(const [id,share] of Object.entries(pose.travel||{}))travelTo(state,id,share);
   const places=placesOf(state,{fan:[12,40],disc:[0,0],blur:[0,0],wiper:[0,0],wheel:[0,0,0]});
-  const hidden=new Set(AIRCRAFT_PARTS.filter(p=>p.under&&!p.under.some(id=>state.access.at[id]>0)).map(p=>p.id));
+  const hidden=new Set(AIRCRAFT_PARTS.filter(p=>!uncovered(p,state)).map(p=>p.id));
   const list=triangles.filter(t=>!t.node.startsWith("FanSpinning")&&!hidden.has(t.node)),points=new Float32Array(list.length*9),normals=new Float32Array(list.length*9);
   list.forEach((t,i)=>t.corners.forEach((c,k)=>{const m=places.get(t.node);points.set(m?moved(m,c.p):c.p,i*9+k*3);normals.set(m?moved(m,c.n,0):c.n,i*9+k*3);}));
   return {list,normals,bvh:buildBvh(points),shut:[0,1,2].map(i=>doorsShut(state,i))};
@@ -147,6 +151,10 @@ function picture({list,normals,bvh,shut},eye,ray){
       return RGB.map(c=>APRON[c]*joint*(sunColor[c]*SUN[1]*sun+skyColor[c]*open));
     }
     const {t:far,u,v,id,front}=hit;
+    if(front&&list[id].clear){ // the clear cover of a lamp: what it mirrors, over what is behind it
+      const n=unit(RGB.map(k=>normals[id*9+k]*(1-u-v)+normals[id*9+3+k]*u+normals[id*9+6+k]*v)),facing=dot(n,ray),f=.04+.96*(1-clamp(-facing))**5,seen=surroundings(ray.map((x,k)=>x-2*facing*n[k]),.04);
+      const behind=picture({list,normals,bvh,shut},from.map((x,k)=>x+ray[k]*(far+2e-4)),ray);return RGB.map(k=>behind[k]*(.95-f)+seen[k]*f);
+    }
     if(!front){from=from.map((x,k)=>x+ray[k]*(far+2e-4));continue;}
     const t=list[id],[a,b,c]=t.corners,w=1-u-v,of=(key,k)=>a[key][k]*w+b[key][k]*u+c[key][k]*v,p=from.map((x,k)=>x+ray[k]*far),o=id*9;
     const n=unit(RGB.map(k=>normals[o+k]*w+normals[o+3+k]*u+normals[o+6+k]*v)),rough=of("surface",0),metal=of("surface",1);let open=of("surface",2),paint=GLASS;

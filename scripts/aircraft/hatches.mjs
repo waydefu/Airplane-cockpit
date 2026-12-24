@@ -4,6 +4,7 @@
 import {HATCHES,RADOME,bayId,hatchId} from "../../src/service-parts.mjs";
 import {PALE,RED,STEEL} from "./cowls.mjs";
 import {mend} from "./mend.mjs";
+import {piecesOf} from "./pieces.mjs";
 import {patchOf,seals} from "./seals.mjs";
 import {mainEdges,outline,rings} from "./seams.mjs";
 import {BELOW,add,circle,cross,dot,facing,length,loft,minus,mix,paintOf,pipe,rod,solid,split,unit} from "./shapes.mjs";
@@ -15,7 +16,9 @@ const PRIMER=paintOf([143,146,118],[.62,0],"primer"),EDGE=paintOf([150,153,156],
 const middle=t=>t.corners.reduce((s,c)=>add(s,c.p,1/3),[0,0,0]);
 
 /** Skin of the same shape, further in, seen from inside; and a band along the edge from the outer to the inner one. */
-function innerSide(object,list,thick,paint){
+function innerSide(object,cover,thick,paint){
+  // Without the small things that stand on it: their inner sides would stand outside.
+  const {list}=piecesOf(cover).reduce((a,b)=>b.list.length>a.list.length?b:a);
   const at=c=>add(c.p,c.n,-thick),out=list.map(t=>({object,texture:null,colour:paint,corners:[t.corners[0],t.corners[2],t.corners[1]].map(c=>({p:at(c),n:c.n.map(x=>-x),uv:[c.p[0],c.p[2]+c.p[1]*.01]}))}));
   const {centre,normalAt}=patchOf(list);
   // A drain pipe goes through one of the doors: its hole is closed on the inside.
@@ -140,6 +143,8 @@ export function cutHatches(triangles){
   const cap=list.filter(t=>t.object==="Radome"),rim=outline(cap).filter(e=>e.every(p=>Math.abs(p[0]-RADOME.x)<1e-6));
   if(rim.length<20)throw new Error("No joint at the radome");
   extra.push(...innerSide("Radome.Inner",cap,.018,SHELL),...seals(cap,e=>e.every(p=>Math.abs(p[0]-RADOME.x)<1e-6)&&"Fuselage"),...radarBay(rim));
+  // Between the front doors of the nose gear, or its lamps shine through the joint at night. The left one carries it.
+  extra.push(...seals(list.filter(t=>t.object==="NLGForewardDoorL"),e=>e.every(p=>Math.abs(p[2])<.012)&&"NLGForewardDoorL",.004));
   for(const [id,{x,z,hinge,depth,on}] of Object.entries(HATCHES)){
     const [[,y0],[,y1]]=hinge,low=Math.min(y0,y1)-.35,high=Math.max(y0,y1)+.35;
     const across=(t,k,from,to)=>Math.min(...t.corners.map(q=>q.p[k]))<to&&Math.max(...t.corners.map(q=>q.p[k]))>from;
@@ -152,7 +157,7 @@ export function cutHatches(triangles){
       own=own.map(q=>({...q,object:hatchId(id)}));patch.push(...own);return [...rest,...own];
     });
     // Where the two doors of the APU meet, the left one carries it.
-    extra.push(...seals(patch,e=>depth||e.some(p=>Math.abs(p[2])>.01)?on:id==="apuL"&&hatchId(id)));
+    extra.push(...seals(patch,e=>depth||e.some(p=>Math.abs(p[2])>.01)?on:id==="apuL"&&hatchId(id),depth?undefined:.0055));
     const corners=patch.flatMap(t=>t.corners.map(c=>c.p));
     for(const h of hinge){const off=Math.min(...corners.map(p=>length(minus(p,h))));if(!(off<.012))throw new Error(id+": no corner of the cover at its hinge, nearest "+off.toFixed(3)+" m");}
     extra.push(...innerSide(hatchId(id)+".Inner",patch.filter(t=>t.corners.every(c=>c.n[1]<-.3)),depth?.010:.02,PRIMER));

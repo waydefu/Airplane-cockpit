@@ -7,6 +7,9 @@ import {partOfObject} from "../../src/aircraft-parts.mjs";
 import {DISC,FAN} from "./engine.mjs";
 import {cowlSeams,createSeams,distanceTo,outline} from "./seams.mjs";
 import {wear} from "./wear.mjs";
+import {fairingLines} from "./fairing.mjs";
+import {lensColour} from "./lamps.mjs";
+import {CONE} from "./finish.mjs";
 import {buildBvh,trace} from "../raytrace.mjs";
 
 const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x,mix=(a,b,t)=>a+(b-a)*t;
@@ -64,7 +67,7 @@ function bodyColour(p,n,out,aa){
   blend(out,AMBER,band(-.42,-.24));
   blend(out,TEAL_LIGHT,band(-.80,-.74));
   // The cone behind the tail stays bare: it surrounds the APU exhaust.
-  blend(out,[150,152,154],smooth(-aa,aa,p[0]-34.25)*(1-smooth(2.2,2.6,p[1])));
+  blend(out,[164,163,161],smooth(-aa,aa,p[0]-CONE.x)*(1-smooth(CONE.top-.2,CONE.top+.2,p[1])));
 }
 function sharkletColour(p,n,out,aa){
   const rise=p[1]-.55;for(let k=0;k<3;k++)out[k]=WING_TOP[k];
@@ -122,12 +125,17 @@ function stickers(placards,skin){
   };
 }
 
-/** Returns colour(triangle, p, n, uv, texel, out): sRGB 0 to 255 for one point of the skin. */
-export function createPainter({skins,triangles,placards,windows}){
+const STRIP=[150,152,154]; // metal strips on the radome that lead lightning past the radar
+/** Returns colour(triangle, p, n, uv, texel, out): sRGB 0 to 255 for one point of the skin. strips: see pieces.mjs. */
+export function createPainter({skins,triangles,placards,windows,strips=[]}){
   const frame=outline(triangles.filter(t=>t.object==="Windsheild")),sticker=stickers(placards,skins.placards),seams=createSeams(triangles,windows);
   const c=[0,0,0],around=[0,0,0],BODY=/^(Fuselage|Radome$|Hatch(?!FuelPort)\w+$|Door|Cargo|GPUServiceDoor|AvionicsVentDoor|OutflowValve|Antenna|AOASensor|ApuFlap|NLG|MLGGearDoor|RatDoor|Rudder)/;
   return (t,p,n,uv,texel,out)=>{
     const skin=skins[t.texture],[u,v]=uv,aa=texel*.6;
+    if(t.look?.paint){
+      if(skin)sample(skin,skin.data,3,u,v,c);t.look.paint(p,n,c,out,texel);wear(t,p,n,out);if(skin)sticker(p,n,out);return out;
+    }
+    if(t.colour.lens){lensColour(t.colour.lens,p,out);return out;}
     if(!skin){for(let k=0;k<3;k++)out[k]=t.colour.rgb?t.colour.rgb[k]:clamp(t.colour[k])*170+20;wear(t,p,n,out);return out;}
     sample(skin,skin.data,3,u,v,c);
     if(t.texture!=="Fuse-Main.png"){
@@ -176,6 +184,8 @@ export function createPainter({skins,triangles,placards,windows}){
       if(t.object==="Fuselage"&&p[0]<3.2&&p[1]>.1&&p[1]<1.2)blend(out,DARK,1-smooth(.028-aa,.028+aa,distanceTo(frame,p))); // below the frames of nose.mjs
       for(let k=0;k<3;k++)out[k]*=keep;
       blend(out,RED,red);
+      if(t.object==="Radome")blend(out,STRIP,.75*(1-smooth(.005-aa,.005+aa,distanceTo(strips,p))));
+      if(t.object==="Fuselage")fairingLines(p,out,texel);
     }else if(/^Sharklet/.test(t.object)){
       if(t.colour[0]===1&&t.colour[1]===1&&primer===false&&light<600)for(let k=0;k<3;k++)out[k]=c[k];
       else{sharkletColour(p,n,out,aa);for(let k=0;k<3;k++)out[k]*=mix(1,lines,.8);}

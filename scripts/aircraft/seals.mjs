@@ -22,8 +22,8 @@ function inOrder(edges){
   }
   return out;
 }
-/** Seals along the edges of the cover made of these triangles, mitred at the corners. object: function (edge) to what carries it, "" for none. */
-export function seals(cover,object){
+/** Seals along the edges of the cover made of these triangles, mitred at the corners. object: function (edge) to what carries it, "" for none. under: how far below the skin; more where that bends beside the joint, or the flat rubber comes through. */
+export function seals(cover,object,under=UNDER){
   const {centre,normalAt}=patchOf(cover),out=[],corners=new Map(),ring=inOrder(mainEdges(cover)).filter(([a,b])=>key(a)!==key(b));let run=80;
   for(const [a,b] of ring){
     const v=unit(cross(minus(b,a),normalAt(a))),away=dot(v,minus(mix(a,b,.5),centre))<0?v.map(x=>-x):v;
@@ -32,7 +32,7 @@ export function seals(cover,object){
   const mitre=p=>{const all=corners.get(key(p)),m=unit(all.reduce((s,v)=>add(s,v,1)));return m.map(x=>x/Math.max(.6,dot(m,all[0])));};
   for(const edge of ring){
     const [a,b]=edge,on=object(edge),l=length(minus(b,a));if(!on)continue;
-    const at=(p,d,x)=>({p:add(add(p,normalAt(p),-UNDER),mitre(p),d),n:normalAt(p),uv:[x,d+INWARDS]}),q=[at(a,-INWARDS,run),at(b,-INWARDS,run+l),at(b,OUTWARDS,run+l),at(a,OUTWARDS,run)];
+    const at=(p,d,x)=>({p:add(add(p,normalAt(p),-under),mitre(p),d),n:normalAt(p),uv:[x,d+INWARDS]}),q=[at(a,-INWARDS,run),at(b,-INWARDS,run+l),at(b,OUTWARDS,run+l),at(a,OUTWARDS,run)];
     out.push(...facing([[0,1,2],[0,2,3]].map(f=>({object:on,texture:null,colour:RUBBER,corners:f.map(k=>q[k])})),()=>normalAt(a)));run+=l;
   }
   return out;
