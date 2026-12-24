@@ -26,13 +26,14 @@ export function ceiling(x){
 
 // ---- the tone of the background ----
 /**
- * What makes all loops fuller: [kind, Hz, Q, dB] of the browser's own filters. Switches, chimes, warnings and voices go past it. Chosen by
+ * What makes all loops fuller: [kind, Hz, Q, dB] of the browser's own filters. Switches, chimes, warnings and voices go past it (what is
+ * heard from the apron through an open door does not). Chosen by
  * the maintainer by ear, 2026-12-24. weigh() counts it in, so whoever changes it changes the loudness of every place too.
  */
 export const TONE=Object.freeze([["lowshelf",130,0,5],["peaking",190,.8,2]]);
 
 // ---- the background while somebody speaks ----
-// Switches, chimes and warnings go past this: they are never lowered.
+// Switches, chimes and warnings go past this: they are never lowered. Only what is heard from the apron through an open door is.
 export const DUCK=Object.freeze({level:.5,least:.17,down:.15,hold:.8,up:1.6}); // -6 dB, and -15.4 at most, beside a running engine; the rest in seconds
 const RETURN=8; // straight pieces of the way back, which is even in dB: from far down it is no more sudden than from near
 /** Loudness of the speech files on both ears at full volume, LUFS; how far the background is kept below a voice, dB. */
@@ -49,14 +50,17 @@ export function levelAt(plan,t){
   }
   return plan.at(-1)[1];
 }
-/** From a level at time t back to 1. */
-const back=(t,from)=>Array.from({length:RETURN+1},(_,i)=>[t+DUCK.up*i/RETURN,i<RETURN?from**(1-i/RETURN):1]);
-/** What the background does from `now` if somebody speaks until `end`; `plan` is what it was about to do. end=now: speech was stopped. */
+/** Up from a level at time t. */
+const climb=(t,from,to=1,seconds=DUCK.up)=>Array.from({length:RETURN+1},(_,i)=>[t+seconds*i/RETURN,i<RETURN?from*(to/from)**(i/RETURN):to]);
+/**
+ * What the background does from `now` if somebody speaks until `end`; `plan` is what it was about to do. end=now: speech was stopped. It is
+ * still lower than it has to be if the last line was beside the engines: then it comes up no faster than anything else, see CROSSING.
+ */
 export function duckPlan(plan,now,end,low=DUCK.level){
   const start=levelAt(plan,now);
-  if(end<=now)return start===1?[]:[[now,start],...back(now+DUCK.hold,start)];
-  const down=now+DUCK.down,until=Math.max(down,end)+DUCK.hold;
-  return [[now,start],[down,low],...back(until,low)];
+  if(end<=now)return start===1?[]:[[now,start],...climb(now+DUCK.hold,start)];
+  const takes=Math.max(DUCK.down,HALF*20*Math.log10(low/start)/CROSSING.most),until=Math.max(now+takes,end)+DUCK.hold;
+  return [...(low>start?climb(now,start,low,takes):[[now,start],[now+takes,low]]),...climb(until,low)];
 }
 
 // ---- from one place to another ----

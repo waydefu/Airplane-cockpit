@@ -20,9 +20,10 @@ export const DING_HZ=494,GROWL_HZ=160,CRANK_HZ=LEAP.n2Hz*.25; // at rate 1; audi
  */
 export const BEDS=Object.freeze({
   // Measured in two cabin recordings that fit the LEAP-1A, see REFERENCES: the core shaft and the pump, about equally strong,
-  // and next to nothing else. The multiples of the pump are stronger here than there, for the speaker of a phone (示意).
+  // and next to nothing else there. The multiples of the pump are stronger here than there, for the speaker of a phone (示意).
   shaft:{seconds:9.3,base:SHAFT_IDLE_HZ,wander:.0028,sway:.38,partials:[[1,.3],[PUMP_TONE,.3],[2*PUMP_TONE,.06],[3*PUMP_TONE,.06]],blur:.8,q:20},
-  // The deep tones below the shaft, which glide up together during a start. That they do is known from another simulator only (示意).
+  // The deep tones below the shaft, which glide up together during a start. That they do is known from another simulator only,
+  // and the two recordings do not have them: they are here because it sounds better (示意).
   deep:{seconds:10.7,base:DEEP_IDLE_HZ,wander:.003,sway:.16,partials:[[1,.42],[1.57,.36],[2.5,.27],[3.9,.17]],blur:.3,q:10},
   fan:{seconds:8.3,base:FAN_IDLE_HZ,wander:.006,partials:[[1,.26],[2,.15],[3,.08]],blur:2.2,q:16},
   // The low growl after light-off. Measured: the first two equally strong, the third 8 dB weaker; third and fourth raised for a phone (示意).

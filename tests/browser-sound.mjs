@@ -7,7 +7,6 @@
 import assert from "node:assert/strict";
 import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url} from "./browser-kit.mjs";
 import {PLACES,REAL,target} from "./real-levels.mjs";
-import {DUCK} from "../src/mix-logic.mjs";
 const page=await open({viewport:{width:393,height:851}}),db=v=>20*Math.log10(v);
 const cdp=await page.context().newCDPSession(page);
 /** Runs f(modules, value) in a page without the program itself. */
@@ -136,7 +135,7 @@ try{
     const made={cold:sim.initialState(),power:power(),apu:apu(),packs:packs(),engines:engines()};
     const at=(s,id)=>{
       const place=id==="inside"?0:1,open=mix.openness(s),weather=samples.ambientLevels("clear",17.5,place),parts=[],add=(sample,gain,source,bus)=>parts.push({weight:weights[sample],gain:gain*volume[bus],way:source&&mix.wayTo(source,place?ear(id):null,open)});
-      for(const [name,l] of Object.entries(samples.LOOPS))add(l.sample,l.gain*(l.hear?l.hear(s).level*(l.leak&&!place?open:l.place[place]):weather[name]||0),l.from,l.bus||"cockpit");
+      for(const [name,l] of Object.entries(samples.LOOPS))add(l.sample,l.gain*(l.hear?l.hear(s).level*(l.place[place]+(l.leak&&!place?l.leak*open:0)):weather[name]||0),l.from,l.bus||"cockpit");
       if(s.apu.phase==="available")add("apu",samples.apuLevel(s.apuN/100),"apu","cockpit");
       return loud.loudness(parts)+db(volume.master);
     };
@@ -164,8 +163,7 @@ try{
     return out;
   });
   console.log("a voice over both engines, LU above the background and what it steps back: "+Object.entries(beside).map(([n,v])=>n+" "+v.map(x=>x.toFixed(1)).join("/")).join(", "));
-  const most=20*Math.log10(DUCK.least); // the program never lowers it further
-  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name==="inside"?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>most-1&&step<-5.5,name+": "+step);}
+  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name==="inside"?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>-16.5&&step<-5.5,name+": "+step);}
 
   // ---- changes of view: at once, but never suddenly loud, and without a hole ----
   const ways=await inPage(async({bench,createAudio,sim,baseUrl,lufs,bothEngines})=>{
@@ -220,17 +218,18 @@ try{
   // ---- a door, and the six views ----
   const places=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
     const {outsideViews,writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),out={};
-    const run=async(name,door,ear)=>{
+    const run=async(name,door,ear,seed)=>{
+      let x=seed;const random=seed?()=>(x=x*16807%2147483647)/2147483647:undefined; // where the loops begin is chance
       const s=sim.initialState();Object.assign(s.engines[0],{phase:"idle",n1:20.1,n2:70.2,running:true});s.doors.L1=door;s.externalConnected=false;
-      const {channels:[l,r]}=await bench.record({createAudio,baseUrl,seconds:7,begin:a=>{a.setVolume("ambient",0);if(ear)a.setPlace("outside",ear);a.sync(s);}}); // the engine alone
+      const {channels:[l,r]}=await bench.record({createAudio,baseUrl,seconds:7,random,begin:a=>{a.setVolume("ambient",0);if(ear)a.setPlace("outside",ear);a.sync(s);}}); // the engine alone
       out[name]=[l,r].map(d=>db(rms(d,240000,336000)));
     };
-    await run("closed",0);await run("open",1);
+    for(const seed of [0,12345,424242,5550123,8675309]){await run("closed "+seed,0,null,seed);await run("open "+seed,1,null,seed);}
     for(const id of Object.keys(outsideViews)){const ear=[];writeOutsidePose(ear,id,.46);await run(id,0,ear.slice(0,6));}
     return out;
   });
   console.log("engine 1 at idle, left/right dBFS: "+Object.entries(places).map(([n,v])=>n+" "+v.map(x=>x.toFixed(1)).join("/")).join(", "));
-  assert.ok(places.open[0]>places.closed[0]+1,"an open door lets the engine in");
+  for(const [name,[left]] of Object.entries(places))if(name.startsWith("open"))assert.ok(left>places[name.replace("open","closed")][0]+1,"an open door lets the engine in: "+name);
   const views=Object.entries(places).filter(([n])=>n.startsWith("out"));
   assert.equal(views.toSorted((a,b)=>b[1][0]+b[1][1]-a[1][0]-a[1][1])[0][0],"outEngine");
   assert.ok(places.outFront[1]>places.outFront[0]+1,"seen from the front, engine 1 is on the right");

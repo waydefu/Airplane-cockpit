@@ -227,7 +227,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(!crossing)mixer?.listen(place?ear:head,open,FOLLOW*3);
     for(const [name,{hear,place:loudness,leak,fade}] of Object.entries(LOOPS)){
       if(!hear)continue; // follows the weather
-      const {level,rate}=hear(state),gain=level*(leak&&!place?open:loudness[place]);
+      const {level,rate}=hear(state),gain=level*(loudness[place]+(leak&&!place?leak*open:0));
       setLoop(name,gain>0,{gain:gain||1,rate,fade:!fade?FOLLOW:fade[gain>0?0:1]});
     }
     if(!crossing)keepBelow();

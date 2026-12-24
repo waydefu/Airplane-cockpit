@@ -66,7 +66,7 @@ const before=(sample,gain,rate)=>rnd=>[[sample,gain,rate||.96+.08*rnd(),0]];
  *            loop that is made from the short one (steady: false if it must not run backwards); slots, strokes: see strokes()
  *   loops    sample: a recording, or a sound of audio-beds.mjs or audio-synth.mjs; gain; place: loudness [inside, outside];
  *            hear(state): level 0–1 and playback rate; from: a source of mix-logic.mjs, left out for what is everywhere;
- *            leak: heard inside as far as something is open; fade: seconds [in, out]; runUp: [first share of the pitch, seconds];
+ *            leak: how much is added inside when all is open, in proportion to the opening; fade: seconds [in, out]; runUp: [first share of the pitch, seconds];
  *            fromStart: begins with what stands before the loop; bus: volume control, "cockpit" if left out;
  *            alert: a warning, which is never lowered while somebody speaks (there is none yet)
  *   clicks   what a movement sounds like, see audio-samples.mjs for who uses which
@@ -80,19 +80,20 @@ export const ITEMS=Object.freeze({
   },
   lightoff:{now:{loops:{...both("Burner","burner",{sample:"burner",gain:.16,place:[1,2.2],fade:[.8,.6]}),
     ...both("Growl","growl",{sample:"growl",gain:.35,place:[1,1],fade:[.6,.6]}),...both("Crank","crank",{sample:"crank",gain:.12,place:[1,.6]})}},before:{}},
-  "idle-inside":{ // calculated: noise with the octaves of two cabin recordings that fit the LEAP-1A, and its tones
+  "idle-inside":{ // calculated: noise with the octaves of two cabin recordings that fit the LEAP-1A, and its tones. The deep ones are not in those recordings (示意).
+    // An open door makes them louder here. The same tones from outside would add to these or cancel them, as chance has it.
     now:{loops:{
-      ...both("Core","core",{sample:"rumble",gain:.16,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.062,place:[1,0]}),
+      ...both("Core","core",{sample:"rumble",gain:.16,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.062,place:[1,0],leak:.77}),
       ...both("Shaft","shaft",{sample:"shaft",gain:.07,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.03,place:[1,0]})}},
     before:{samples:{engineInside:{file:"engine-inside.mp3",loopStart:.149977,loopEnd:5.149977}},
       loops:both("Core","core",{sample:"engineInside",gain:.5,place:[1,0]})}
   },
   "idle-outside":{
     now:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977,long:22}},loops:{
-      ...both("CoreOutside","core",{sample:"engineOutside",gain:.32,place:[0,1],from:"jet",leak:true}),...both("DeepOutside","deep",{sample:"deep",gain:.095,place:[0,1],from:"jet",leak:true}),
+      ...both("CoreOutside","core",{sample:"engineOutside",gain:.32,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.095,place:[0,1],from:"jet"}),
       ...both("ShaftOutside","shaft",{sample:"shaft",gain:.075,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.15,place:[0,1]})}},
     before:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977}},
-      loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:true})}
+      loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:1})}
   },
   "apu-start":{now:{loops:{
     apuMotor:{sample:"apuMotor",gain:.07,place:[2,1.4],from:"apu",hear:s=>apuStart(s).motor},
