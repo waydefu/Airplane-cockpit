@@ -242,7 +242,7 @@ async function setView(id,{closer=null,isLook=false}={}){
 /** view: the outside view that has been reached. */
 function placeChanged(next,view){
   if(view){outsideView=view;markChoice("view",view);}
-  if(next===place)return;
+  if(next===place){sounds.audio?.setEar(viewer?.eye,true);return;}
   place=next;mark.hide();makeRoom();sounds.audio?.setPlace(next,viewer?.eye);showViewsOf(next);showPart(null);
   setText(qs("placeText"),next==="outside"?"回座艙":"看機外");
 }
@@ -381,7 +381,7 @@ let lastTick=performance.now();
 setInterval(()=>{
   const now=performance.now(),elapsed=(now-lastTick)/1000;lastTick=now;
   awake.tick();layers.sync();timeControl.tick(now);
-  if(place==="outside")sounds.audio?.setEar(viewer?.eye);
+  sounds.audio?.setEar(viewer?.eye);
   sounds.tick(elapsed,!busy&&viewer&&!progress.loading.length,timeControl.factor>1);
 },250);
 document.addEventListener("visibilitychange",()=>{if(document.hidden){sounds.stopSpeech();timeControl.stopWaiting();}});

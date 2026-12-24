@@ -79,7 +79,15 @@ export async function expectReady(page){
 export async function sheet(page,name){
   const button=page.locator(`.dock [data-sheet="${name}"]`);
   if(await button.getAttribute("aria-expanded")!=="true")await button.click();
+  await risen(page,name);
 }
+/**
+ * The panel is open and has come to rest. Its first pictures show it 24 pixels lower, and on a busy machine it stands still
+ * there for a while. If it moves between the touch and the click, the click goes to whatever holds both places, and
+ * nothing happens. So a test presses what is in the panel only afterwards.
+ */
+export const risen=(page,name)=>page.waitForFunction(name=>document.querySelector(`.dock [data-sheet="${name}"]`).getAttribute("aria-expanded")==="true"
+  &&!document.querySelector("#sidePanel").getAnimations().length,name,{timeout:20000});
 export async function system(page,tab){await sheet(page,"systems");await press(page,`[data-tab="${tab}"]`);}
 /**
  * The picture is where it was going, and a press operates again instead of stopping it. The page moves things by the time

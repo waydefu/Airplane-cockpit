@@ -243,7 +243,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .switch input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;margin:0;border-radius:15px;background:var(--glass);box-shadow:var(--sunk);cursor:pointer;transition:background-color var(--calm)}
 .switch input:before{content:"";display:block;width:24px;height:24px;margin:3px;border-radius:50%;background:linear-gradient(#a9b6c1,#6f7d88);box-shadow:0 1px 3px #000;transition:transform var(--calm)}
 .switch input:checked{background:var(--engraved)}.switch input:checked:before{transform:translateX(20px);background:linear-gradient(#46535e,#1a2228)}
-.bench{display:grid;gap:8px;margin-top:4px}.bench p{font-size:var(--t-text);white-space:pre-line}.bench .quiet{min-height:48px;font-weight:700}
+.bench{display:grid;gap:8px;margin-top:4px}.bench p{font-size:var(--t-text);white-space:pre-line}.bench .quiet{min-height:48px;font-weight:700}.bench-text{user-select:text;-webkit-user-select:text}
 .list{display:grid}
 .list>button,.list>a{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;min-height:50px;border-radius:0;border-bottom:1px solid var(--line);color:var(--engraved);font-size:15px;padding:8px 2px;text-decoration:none}
 .list>:last-child{border-bottom:0}

@@ -4,7 +4,7 @@
 //   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,rest,low,crew,waiting,look,jump,hand,handSide (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
-import {arrived,browser,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn} from "./browser-kit.mjs";
+import {arrived,browser,risen,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn} from "./browser-kit.mjs";
 
 // The last three are phones on which the browser keeps its address bar.
 const SIZES={small:[360,740],phone:[393,851],large:[412,915],smallSide:[740,360],side:[851,393],largeSide:[915,412],barred:[360,640],barredSide:[851,330],barredSmallSide:[780,304]};
@@ -142,7 +142,7 @@ const parts={
     for(const [name,size] of Object.entries(SIZES)){
       await turn(page,size);await sheet(page,"systems");
       const found=await page.evaluate(async()=>{
-        const out=[],s=document.querySelector("#sidePanel"),more=document.querySelector("#moreBelow"),settle=()=>new Promise(r=>setTimeout(r,40));
+        const out=[],s=document.querySelector("#sidePanel"),more=document.querySelector("#moreBelow"),settle=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,40)))); // sizes are told with a frame
         for(const tab of document.querySelectorAll("[data-tab]")){
           tab.click();await settle();const over=s.scrollHeight-s.clientHeight;
           if(tab.dataset.tab!=="guide"&&over>0)out.push(tab.textContent+" needs "+over+" px more");
@@ -162,6 +162,15 @@ const parts={
       long.push(...found.map(f=>name+": "+f));
     }
     assert.deepEqual(long,[]);
+    // A page that just fits the highest sheet and then grows says so as well, though the sheet stays as it is.
+    await turn(page,SIZES.small);await sheet(page,"settings");await page.locator("[data-show-part=sound]").tap();
+    const grown=await page.evaluate(async()=>{
+      const s=document.querySelector("#sidePanel"),more=document.querySelector("#moreBelow"),extra=document.createElement("div"),wait=()=>new Promise(r=>setTimeout(r,300)),say=()=>[s.offsetHeight,s.scrollHeight-s.clientHeight,!more.hidden];
+      [...s.querySelectorAll(".page")].find(p=>p.offsetParent).append(extra);extra.style.height="2000px";await wait();
+      extra.style.height=2000-(s.scrollHeight-s.clientHeight)+"px";await wait();const fits=say();
+      extra.style.height=parseFloat(extra.style.height)+60+"px";await wait();const now=say();extra.remove();return {fits,now};
+    });
+    assert.deepEqual([grown.fits[0],grown.fits[2],grown.now[2]],[grown.now[0],false,true],JSON.stringify(grown));
     await page.close();
   },
   // Whatever is on show at the same time, nothing lies over anything else: the longest subtitle, what is still arriving with
@@ -362,8 +371,8 @@ const parts={
       const [width,height]=SIZES[name],page=await enter(options(SIZES[name]),{coach:true,rest:true}),tools=[".dock",".status","#placeButton","#hideButton"];await expectReady(page);
       const button=page.locator("#toolsButton"),away=()=>button.waitFor({state:"visible",timeout:20000}),each=async on=>{for(const id of tools)assert.equal(await visible(page,id),on,name+": "+id);};
       await away();await each(false);
+      await page.waitForFunction(()=>!document.querySelector("#targetInfo").classList.contains("is-on"),null,{timeout:10000}); // while something is said, the strip says it in place of the label
       const strip=await page.locator("#coach").boundingBox();assert.ok(strip.height<=60&&strip.width<width*.9,name+": the strip is small, "+JSON.stringify(strip));
-      await page.waitForFunction(()=>!document.querySelector(".toast.is-on")); // a message takes the place of the name of the control
       for(const id of ["#coachText","#coachLabel","#coachGo","#coachCount","#toolsButton"])assert.equal(await free(page,id),true,name+": "+id);
       await button.tap();await each(true);assert.equal(await button.isVisible(),false);
       await sheet(page,"scene");await page.waitForTimeout(6500);assert.equal(await visible(page,".dock"),true,name+": a panel is open, the dock stays");await page.locator("#sheetClose").tap();await away();
@@ -398,7 +407,7 @@ const parts={
     };
     await sheet(page,"systems");
     for(const index of [0,1]){await go(page);await page.waitForTimeout(700);await inSight("step "+(index+1));await page.locator(".is-next").tap();await page.waitForTimeout(1300);}
-    await page.locator(controlIn("ExtPwrBtn")).tap();await page.locator('.dock [data-sheet="views"]').tap();await page.locator('[data-view="main"]').tap();
+    await page.locator(controlIn("ExtPwrBtn")).tap();await page.locator('.dock [data-sheet="views"]').tap();await risen(page,"views");await page.locator('[data-view="main"]').tap();
     await sheet(page,"systems");const holes=[];
     for(const tab of await page.locator("[data-tab]").all()){
       await tab.tap();await page.waitForTimeout(400);const rows=await band();if(rows>40)holes.push(await tab.textContent()+": "+rows+" px");
