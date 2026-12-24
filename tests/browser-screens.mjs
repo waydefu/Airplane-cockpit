@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import {SCREENS} from "../src/screens-logic.mjs";
 import {PAGES,TABLET,TABLETS} from "../src/tablet-logic.mjs";
+import {initialRest} from "../src/tablet-phase-logic.mjs";
 import {REPORTED} from "../src/air-logic.mjs";
 import {PIECES,ROLES,heading,weakness} from "../src/chatter-scripts.mjs";
 import {SCENARIOS,ROLES as SPEAKERS} from "../src/atc.mjs";
@@ -154,7 +155,7 @@ const parts={
     }});await expectReady(page);
     const {tap,press}=hands(page,touch),tab=id=>tap("tablet",at(LEFT,...tabOf(id)));
     const state=()=>page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state.tablet;});
-    const shows=async(phase,name,part,chosen)=>assert.deepEqual(await state(),{on:true,page:name,part,phase,chosen});
+    const shows=async(phase,name,part,chosen)=>assert.deepEqual(await state(),{on:true,page:name,part,phase,chosen,rest:initialRest()});
     /** Does something, and waits until lines that begin with all of these stand on the glass that was painted because of it. */
     const paints=async(act,...words)=>{
       await page.evaluate(()=>{written.length=0;});await act();

@@ -26,7 +26,7 @@ import {NORMAL_PSI} from "./hydraulic-logic.mjs";
 import {IR_POSITIONS, restoreInertial} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {ISIS_INIT_SECONDS} from "./standby-logic.mjs";
-import {PHASES as FLIGHT_PHASES} from "./tablet-phase-logic.mjs";
+import {PHASES as FLIGHT_PHASES, initialRest} from "./tablet-phase-logic.mjs";
 import {dryCranking, runningProcedures} from "./procedures-logic.mjs";
 
 export const VERSION = 1;
@@ -76,7 +76,8 @@ const RULES = {
   speed: whole(100, 399), heading: whole(0, 359), altitude: whole(100, 49000), sdPage: oneOf(SD_PAGES),
   standby: {isisSeconds: range(0, ISIS_INIT_SECONDS)},
   // Which pages there are is known to tablet-logic.mjs, which loads with the cockpit; it shows its first page for another name or part.
-  tablet: {on: bool, page: v => typeof v === "string" && /^[a-z]{0,20}$/.test(v), part: whole(0, 99), phase: oneOf(Object.keys(FLIGHT_PHASES)), chosen: bool}
+  tablet: {on: bool, page: v => typeof v === "string" && /^[a-z]{0,20}$/.test(v), part: whole(0, 99), phase: oneOf(Object.keys(FLIGHT_PHASES)), chosen: bool,
+    rest: Object.fromEntries(Object.keys(initialRest()).map(key => [key, bool]))}
 };
 /** Not kept: which way the next tap goes, the last sentence, and the moving parts, which writeAirframe() works out again. */
 const NOT_KEPT = ["sweep", "last", "airframe"];
@@ -145,6 +146,11 @@ export function packSave({state, guideDone, endSeen, seat, outside}, at) {
   return {v: VERSION, at, state: kept, guide: {done: guideDone, told: endSeen}, seat, outside};
 }
 
+/** A tablet from before its pages turned by themselves. Without a name it showed its first page, then 檢查單, and nobody had chosen that. */
+function takeOldTablet(t) {
+  t.chosen = t.on && (t.page !== "" || t.part > 0);
+  t.page ||= "checklist";
+}
 /** {state, dropped: paths of the parts that could not be believed}, or null when there is no state at all. */
 export function restoreState(raw) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -153,8 +159,7 @@ export function restoreState(raw) {
   restoreApu(s, raw, dropped);
   for (const i of [0, 1]) takeEngine(s, raw, i, dropped);
   takeGround(s, raw, dropped);
-  const {on, page, chosen} = record(raw.tablet);
-  if (on === true && page && chosen === undefined) s.tablet.chosen = true; // from before pages turned by themselves
+  if (record(raw.tablet).chosen === undefined && record(raw.tablet).page !== undefined) takeOldTablet(s.tablet);
   restoreInertial(s, raw.inertial, dropped); // needs the selectors
   restoreDeparture(s, raw, dropped); // needs the flap lever
   settle(s); // what one dropped part means for the others, for example an APU without any power

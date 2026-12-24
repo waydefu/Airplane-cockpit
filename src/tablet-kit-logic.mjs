@@ -3,7 +3,7 @@
 // What is painted and what can be touched come from the same numbers. No three.js, no DOM.
 //
 // view: {tabs: [{id, title, current, now}], title, note, part, titles, rows: [{label, value, tone, done, mark, share, go}]}
-//   now    the page of the present phase of the flight: a dot on its tab while another one is open
+//   now    a dot: this tab leads back to what belongs to the present phase of the flight
 //   done   true ticked, false open, undefined no box          tone   green | amber | act (what to do next) | "" colour of the value
 //   mark   a symbol in the place of the box, see tablet-marks-logic.mjs          share   0 to 1: a bar along the foot of the row
 //   go     what a touch on the row asks for, or nothing
@@ -42,7 +42,7 @@ export function touchAt(view, x, y) {
   if (tab) return {page: tab.id, title: tab.title};
   for (const [place, step] of [[BACK, -1], [NEXT, 1]]) {
     const part = view.part + step;
-    if (view.titles[part] !== undefined && inside(place, x, y)) return {part, title: view.titles[part]};
+    if (view.titles[part] !== undefined && inside(place, x, y)) return {part, of: view.tabs.find(tab => tab.current)?.id, title: view.titles[part]};
   }
   const row = view.rows.slice(0, ROWS).find((_, i) => inside(rowAt(i), x, y));
   return row?.go ? {go: row.go, title: row.label} : null;
@@ -62,7 +62,7 @@ export function paintTablet(p, view) {
     const r = places[i];
     if (tab.current) { fill(r, INK.night); fill({...r, h: 8}, INK.blue); }
     words(tab.title, r.x + r.w / 2, BAR / 2 + 4, TAB_LETTER, tab.current ? INK.text : INK.soft, "center");
-    if (tab.now && !tab.current) p.arc(r.x + r.w / 2, BAR - 14, 3.5, 0, Math.PI * 2, INK.blue, 7);
+    if (tab.now) p.arc(r.x + r.w / 2, BAR - 14, 3.5, 0, Math.PI * 2, INK.blue, 7);
   });
   words(view.time, (last.x + last.w + CLOSE.x) / 2, BAR / 2 + 4, 38, INK.soft, "center");
   p.line(INK.line, 2, CLOSE.x, 24, CLOSE.x, BAR - 24);

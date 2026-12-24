@@ -38,7 +38,7 @@ export function tabletView(s, pages = PAGES, onBroken = () => {}) {
   const now = PHASES[s.tablet.phase]?.page;
   const count = page.parts.length > 1 ? "（" + (part + 1) + "／" + page.parts.length + "）" : "";
   return {
-    on: true, time, tabs: pages.map(({id, title}) => ({id, title, current: id === page.id, now: id === now})),
+    on: true, time, tabs: pages.map(({id, title}) => ({id, title, current: id === page.id, now: id === now && (id !== page.id || s.tablet.chosen)})),
     title: page.parts[part] + count, note: page.note, part, titles: page.parts, rows: rowsOf(page, s, part, onBroken)
   };
 }

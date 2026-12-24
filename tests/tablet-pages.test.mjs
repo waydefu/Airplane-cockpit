@@ -8,6 +8,9 @@ import {initialState,operate,operateDoor,operateTablet,requestService,selectPosi
 import {KNOT,REPORTED,WIND} from "../src/air-logic.mjs";
 import {SCENARIOS,ROLES} from "../src/atc.mjs";
 import {STAGES,WEATHER,setWeather} from "../src/departure-logic.mjs";
+import {hasAc} from "../src/electrical-logic.mjs";
+import {controlById} from "../src/controls.mjs";
+import {packSave,restoreState} from "../src/state-save-logic.mjs";
 import {WEATHERS} from "../src/environment-logic.mjs";
 import {flightData} from "../src/flight-data-logic.mjs";
 import {FLIGHT,FUEL_PLAN,PASSENGER_WITH_BAGS,PEOPLE,plannedFuel,plannedTimes} from "../src/flight-plan-logic.mjs";
@@ -16,7 +19,7 @@ import {nextStep} from "../src/guide.mjs";
 import {NEED_TEXT,STAGE_TEXT} from "../src/departure-texts.mjs";
 import {CLOUD_WIND,PRESETS,ceiling} from "../src/sky-logic.mjs";
 import {MARKS,paintMark} from "../src/tablet-marks-logic.mjs";
-import {PAGES,paintTabletView,tabletView} from "../src/tablet-logic.mjs";
+import {PAGES,paintTabletView,tabletView,touchTabletView} from "../src/tablet-logic.mjs";
 import {NO_DATA} from "../src/tablet-kit-logic.mjs";
 import {PHASES,PHASE_OF_STAGE,phaseOf} from "../src/tablet-phase-logic.mjs";
 import {shortly} from "../src/tablet-flight-logic.mjs";
@@ -67,6 +70,21 @@ test("a selected target never makes a phase",()=>{
   // Switches without what they ask for: the master is on, but nothing turns.
   const cold=awake(initialState());press(cold,"APUMasterBtn","eng_mode","BeaconLtSwtch");assert.equal(cold.tablet.phase,"cold");
   press(cold,"BatteryBtn1","BatteryBtn2","ExtPwrBtn");assert.equal(cold.tablet.phase,"start","with power they count");
+});
+test("a dot on the open tab leads back when only the part was turned",()=>{
+  const s=awake(onGroundPower()),dots=()=>tabletView(s).tabs.filter(t=>t.now).map(t=>t.id);assert.deepEqual(dots(),[],"nothing was chosen");
+  operateTablet(s,{part:2,of:"checklist",title:""});assert.deepEqual([s.tablet.chosen,dots()],[true,["checklist"]]);
+  const trace=[];const c=new Proxy({},{get:(t,k)=>k in t?t[k]:(...a)=>{if(k==="arc")trace.push(a);},set:(t,k,v)=>{t[k]=v;return true;}});
+  paintTabletView(c,tabletView(s),1024);assert.ok(trace.length,"the dot is painted");
+  operateTablet(s,{page:"checklist",title:""});assert.deepEqual([shown(s),s.tablet.chosen,dots()],[["power","checklist",0],false,[]]);
+});
+test("arrows work on whatever the glass shows, also when the wanted page is switched off",()=>{
+  for(const gone of ["ground","flight","checklist"]){
+    const pages=PAGES.filter(p=>p.id!==gone),s=awake(onGroundPower());operateTablet(s,{page:gone,title:""});
+    const view=()=>tabletView(s,pages),press=x=>operateTablet(s,touchTabletView(view(),x/1024,166/768)),first=pages[0];
+    assert.equal(view().tabs[0].current,true);press(960);assert.deepEqual([view().tabs[0].current,view().part],[true,1],gone);assert.equal(s.tablet.page,first.id);
+    press(64);assert.equal(view().part,0);
+  }
 });
 test("the way out is known from its stage",()=>{
   for(const [stage,phase] of Object.entries(PHASE_OF_STAGE)){const s=initialState();s.departure.stage=stage;assert.equal(phaseOf(s,"start"),phase);}
@@ -129,9 +147,76 @@ test("the next thing is that of the guide, all the way, short enough and without
   run(s,400);assert.match(values(s,"flight",0)["下一件事"],/後推與滑行未實作/);
 });
 test("after the engines were shut down the next thing comes from the checklist for that",()=>{
-  const s=awake(withBothEngines());press(s,"Lcutoff","Rcutoff");const next=()=>show(s,"flight",0).at(-1);
-  assert.match(next().value,/^關車檢查：引擎/);run(s,90);press(s,"BeaconLtSwtch");for(let i=0;i<9&&next().go;i++)operate(s,next().go.id);
-  run(s,40);assert.equal(next().value,"關車檢查已完成");
+  const s=awake(withBothEngines());press(s,"BeaconLtSwtch","Lcutoff","Rcutoff");const next=()=>show(s,"flight",0).at(-1);
+  assert.deepEqual([next().value,next().go],["等待：引擎停轉",undefined],"both masters are off: nothing to press");
+  assert.deepEqual(show(s,"checklist",3).slice(1,3).map(r=>[r.value,!!r.go]),[["仍在轉動",false],["開",true]]);
+  press(s,"BeaconLtSwtch");assert.equal(show(s,"checklist",3)[2].go,undefined,"off already: a tap would lead to switching it on");press(s,"BeaconLtSwtch");
+  run(s,90);assert.equal(next().value,"停妥之後：防撞燈");press(s,"BeaconLtSwtch");for(let i=0;i<9&&next().go;i++)operate(s,next().go.id);
+  run(s,40);assert.equal(next().value,"「停妥之後」已完成");
+});
+test("with one engine master still on it names that one",()=>{
+  const s=awake(withBothEngines());press(s,"Lcutoff");assert.deepEqual([show(s,"flight",0).at(-1).value,show(s,"flight",0).at(-1).go],["停妥之後：引擎 1、2",{id:"Rcutoff"}]);
+});
+/** Follows the guide to its end, or until `stop` says so. each(step) looks on before anything is done. */
+function guided(s,each=()=>{},stop=()=>false){
+  for(let i=0;i<4000;i++){const step=nextStep(s);each(step);if(!step||stop())return s;if(step.waiting)run(s,1);else follow(s,step);}
+  assert.fail("the guide does not end");
+}
+/** Does what 下一件事 leads to after a flight, by pressing the control it links to. Returns what it said. */
+function putAway(s){
+  const said=[],now=()=>show(s,"flight",0).at(-1);
+  for(let i=0;i<400&&!s.tablet.rest.done;i++){
+    const {value,go}=now();if(said.at(-1)!==value)said.push(value);assert.ok(wide(value)<=19,value);
+    if(!go)run(s,1);else if(go.service)requestService(s,"power");else{assert.ok(controlById(go.id),go.id+" is no control");follow(s,{id:go.id,position:go.id==="FlapsLever"?0:undefined});}
+  }
+  assert.ok(s.tablet.rest.done,"never finished: "+said);return said;
+}
+test("from the real end of the guide the flaps come in, and the tablet says what they lack",()=>{
+  const s=awake(guided(initialState()));assert.equal(s.flapLever,1);run(s,200);press(s,"Lcutoff","Rcutoff");
+  const said=putAway(s);
+  assert.deepEqual(said,["等待：引擎停轉","停妥之後：防撞燈","停妥之後：燃油泵","停妥之後：襟翼","停妥之後：襟翼沒液壓，打開 EXT PWR","停妥之後：襟翼沒液壓，打開 ELEC 黃","等待：液壓建立中","等待：襟翼收回中"]);
+  assert.equal(s.slats+s.flaps+s.flapLever,0);assert.equal(show(s,"flight",0).at(-1).value,"「停妥之後」已完成");assert.equal(s.tablet.phase,"shutdown");
+});
+test("the way to pressure when a line, a tie or the PTU is missing",()=>{
+  const s=awake(guided(initialState()));run(s,200);press(s,"Lcutoff","Rcutoff");run(s,90);selectPosition(s,"FlapsLever",0);
+  const flaps=()=>{const {value,go}=show(s,"checklist",3).at(-1);return [value,go];};
+  assert.deepEqual(flaps(),["手柄 0，沒有液壓",{id:"ExtPwrBtn"}]);
+  requestService(s,"power");run(s,60);assert.equal(s.externalConnected,false);assert.deepEqual(flaps()[1],{service:true},"the cable is away");
+  requestService(s,"power");assert.deepEqual([s.externalConnected,flaps()[1]],[false,undefined],"on its way");run(s,60);assert.equal(s.externalConnected,true);
+  press(s,"ExtPwrBtn","BusTieBtn");assert.equal(hasAc(s),false);assert.deepEqual(flaps()[1],{id:"BusTieBtn"});press(s,"BusTieBtn");
+  assert.deepEqual(flaps()[1],{id:"YellowElecPump"});press(s,"PTU2","YellowElecPump");run(s,10);assert.deepEqual(flaps()[1],{id:"PTU2"});
+  press(s,"PTU2");run(s,8);assert.deepEqual(flaps(),["手柄 0，尚未到位",undefined]);run(s,60);assert.deepEqual(flaps(),["手柄 0，已到位",{id:"FlapsLever"}]);
+});
+test("a second start after a complete shutdown: phase and next thing agree with the guide all the way",()=>{
+  for(const variant of ["power stays on","power off in between","saved in between"]){
+    let s=awake(guided(initialState()));run(s,200);press(s,"Lcutoff","Rcutoff");putAway(s);
+    if(variant==="power off in between"){press(s,"YellowElecPump","ExtPwrBtn");run(s,60);assert.equal(s.tablet.phase,"shutdown","no power alone ends nothing");press(s,"BatteryBtn1","BatteryBtn2");run(s,60);assert.equal(s.tablet.phase,"shutdown");}
+    if(variant==="saved in between"){s=restoreState(JSON.parse(JSON.stringify(packSave({state:s},1).state))).state;s.scene=scene;assert.equal(s.tablet.phase,"shutdown");assert.ok(s.tablet.rest.done);}
+    const phases=[];let first=true;
+    guided(s,step=>{
+      const {value,go}=show(s,"flight",0).at(-1);if(phases.at(-1)!==s.tablet.phase)phases.push(s.tablet.phase);
+      if(first){first=false;assert.equal(value,"「停妥之後」已完成");return;}
+      assert.notEqual(s.tablet.phase,"shutdown",variant+" while the guide says "+step?.text);
+      if(!step)return;
+      if(step.waiting)assert.match(value,/^等待：/);else assert.deepEqual([value,go],[shortly(step.text),step.service?{service:true}:{id:step.id}],variant);
+    });
+    assert.equal(phases[0],"shutdown");assert.deepEqual(phases.slice(-2),["start","running"],variant+": "+phases);
+    assert.equal(s.tablet.rest.done,false,"the next flight starts anew");
+  }
+});
+test("what was left on is no new preparation, and an unfinished list is not over",()=>{
+  const s=awake(withBothEngines());press(s,"APUMasterBtn","APUStartBtn");run(s,80);press(s,"Lcutoff","Rcutoff");run(s,90);assert.equal(s.tablet.phase,"shutdown");
+  press(s,"ExtPwrBtn");assert.equal(s.tablet.phase,"shutdown","the list is not complete: power for the flaps");
+  putAway(s);run(s,60);assert.equal(s.tablet.phase,"shutdown","APU, ground power and IRS were on all the time");
+  press(s,"APUMasterBtn");run(s,200);assert.equal(s.tablet.phase,"shutdown","switching off is no beginning");press(s,"APUMasterBtn");assert.equal(s.tablet.phase,"power");
+  for(const act of [s=>press(s,"BeaconLtSwtch"),s=>press(s,"eng_mode"),s=>operate(s,show(s,"checklist",1)[0].go.id)]){
+    const again=awake(withBothEngines());press(again,"Lcutoff","Rcutoff");run(again,90);putAway(again);assert.equal(again.tablet.phase,"shutdown");act(again);assert.notEqual(again.tablet.phase,"shutdown",String(act));
+  }
+});
+test("no word is said twice, and nobody is told that the ground crew has done what it is to be asked for",()=>{
+  assert.equal(shortly("請地勤確認引擎周圍淨空，等指揮員許可開車"),"請地勤確認引擎周圍淨空");assert.equal(shortly("請打開液壓泵"),"打開液壓泵");
+  const s=awake(initialState()),said=[];guided(s,()=>said.push(show(s,"flight",0).at(-1).value));
+  assert.ok(said.includes("請地勤確認引擎周圍淨空"));assert.deepEqual(said.filter(v=>/等待：\s*等待|^等待：$/.test(v)),[]);assert.ok(said.some(v=>v.startsWith("等待：")));
 });
 test("on the way out it says what the stage waits for",()=>{
   const s=awake(withBothEngines());

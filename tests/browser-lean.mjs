@@ -4,6 +4,7 @@
 //   SMOKE_LAYOUT=desktop|phone (default: phone)
 import assert from "node:assert/strict";
 import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
+import {initialRest} from "../src/tablet-phase-logic.mjs";
 import {initialState} from "../src/sim.mjs";
 import {arrived,browser,deckPoint,errors,LAYOUTS,enter,expectReady,view,sheet,text,press,url,controlIn,stateOf,modelPoint,gripPoint,slide,tabOf} from "./browser-kit.mjs";
 
@@ -124,7 +125,7 @@ try{
   await tap(page,await modelPoint(page,"overhead","XbleedKnb"));await bar(page).waitFor({state:"visible",timeout:5000});await page.locator(".grip-close").click();
   // On its page 地勤 the tablet answers there with a row or an arrow; asleep, or on the first page, it would say something else.
   await view(page,"tabletRight");await page.waitForTimeout(900);await tap(page,await onTablet(page,954,164));assert.match(await text(page,"targetInfo"),/^平板：/);
-  assert.deepEqual(await page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state.tablet;}),{on:true,page:"ground",part:1,phase:"cold",chosen:true});
+  assert.deepEqual(await page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state.tablet;}),{on:true,page:"ground",part:1,phase:"cold",chosen:true,rest:initialRest()});
   await view(page,"overhead");
 
   // A context that never returns: the button opens the page anew, with the aircraft as it was.

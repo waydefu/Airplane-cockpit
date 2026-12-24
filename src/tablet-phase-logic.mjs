@@ -4,7 +4,7 @@
 // tablet-rules-logic.mjs turns the page when the phase changes. No published standard says which page belongs to which
 // phase: the table is our own, see issue #66. Charts and the landing page are not built, so they are not named here; the
 // phases of the way out show 離場 until they are.
-import {hasAc} from "./electrical-logic.mjs";
+import {hasAc, hasDc} from "./electrical-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {crewAtStand} from "./ground-logic.mjs";
 
@@ -31,18 +31,31 @@ export const PHASE_OF_STAGE = Object.freeze({
 const either = test => s => test(s, 0) || test(s, 1);
 const starting = either(engineStarting), running = either(engineRunning);
 
+/** What may stay on after a flight, and what counts as the next preparation once it is switched on again. */
+const stillOn = s => ({dc: hasDc(s), ac: hasAc(s), irs: s.ir.some(Boolean), apu: s.apuMaster, ignition: s.engineMode === 1});
+/** The flight that ended. done: its list 停妥之後 was complete once; the others: on ever since then. Kept in the save. */
+export const initialRest = () => ({done: false, dc: false, ac: false, irs: false, apu: false, ignition: false});
+/** To be called while the phase is "shutdown". complete: the list is, now. */
+export function restNow(s, rest, complete) {
+  const on = stillOn(s);
+  if (!rest.done) return complete ? {done: true, ...on} : rest;
+  return {done: true, ...Object.fromEntries(Object.keys(on).map(key => [key, rest[key] && on[key]]))};
+}
+/** Something is switched on for the next flight. Only what was off counts: ground power that never left is no beginning. */
+const preparing = (s, rest) => rest.done && (s.beacon || s.fuel.pumps.some(Boolean) || Object.entries(stillOn(s)).some(([key, on]) => on && !rest[key]));
+
 /**
- * The phase now, a key of PHASES. before: the phase until now. One engine running is on the way up or on the way down, and a
+ * The phase now, a key of PHASES. rest: see initialRest(). before: the phase until now. One engine running is on the way up or on the way down, and a
  * cockpit with everything off is cold or has just been left: only what was before can tell.
  */
-export function phaseOf(s, before = "") {
+export function phaseOf(s, before = "", rest = initialRest()) {
   const onTheWay = PHASE_OF_STAGE[s.departure.stage];
   if (onTheWay) return onTheWay;
   if (engineRunning(s, 0) && engineRunning(s, 1)) return "running";
   if (before === "running" && s.engineMasters.every(Boolean)) return "running"; // one went out by itself: nobody is shutting down
   if (crewAtStand(s)) return "service";
   const wasRunning = before === "running" || before === "shutdown";
-  if (wasRunning && !starting(s) && !s.ground.services.clearance) return "shutdown";
+  if (wasRunning && !starting(s) && !s.ground.services.clearance && !preparing(s, rest)) return "shutdown";
   if (starting(s) || running(s) || s.ground.startClearance || s.ground.services.clearance) return "start";
   if (!hasAc(s)) return "cold"; // also with a switch turned: nothing follows from it yet
   return s.engineMode === 1 || s.beacon ? "start" : "power";

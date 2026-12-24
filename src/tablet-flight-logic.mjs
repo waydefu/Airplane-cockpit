@@ -11,11 +11,16 @@ import {NO_DATA, tons} from "./tablet-kit-logic.mjs";
 import {PHASES} from "./tablet-phase-logic.mjs";
 
 const ACTION = /^(?:請|把|打開|關閉|接|啟動|確認|先)/;
-/** The clause that says what to do, or the first one: without the reason, and without a countdown that would paint the tablet all the time. */
+/**
+ * The clause that says what to do, or the first one: without the reason, and without a countdown that would paint the tablet
+ * all the time. 請 stays before 地勤: without it the sentence would say that they have done it.
+ */
 export function shortly(sentence) {
   const clauses = sentence.split(/[，。：]/).filter(Boolean);
-  return (clauses.find(clause => ACTION.test(clause)) || clauses[0]).replace(/（.*?）/g, "").replace(/^請/, "");
+  return (clauses.find(clause => ACTION.test(clause)) || clauses[0]).replace(/（.*?）/g, "").replace(/^請(?!地勤)/, "");
 }
+/** For something that goes on by itself; some of these sentences begin with the same word. */
+const waitingFor = text => ({value: "等待：" + shortly(text).replace(/^等待\s*/, ""), tone: ""});
 const wayTo = ({service, id, control}) => service ? {service: true} : id || control ? {id: id || control} : undefined;
 
 /** {value, tone, go}: what the guide, the checklist after the flight or the stage of the departure asks for now. */
@@ -25,12 +30,13 @@ export function nextThing(s) {
     return open ? {value: shortly(open.text), tone: "act", go: wayTo(open)} : {value: shortly(stageText(s)), tone: ""};
   }
   if (s.tablet.phase === "shutdown") {
-    const open = CHECKLIST_PAGE.rows(s, PHASES.shutdown.part).find(row => !row.done);
-    return open ? {value: "關車檢查：" + open.label, tone: "act", go: open.go} : {value: "關車檢查已完成", tone: "green"};
+    const {part} = PHASES.shutdown, list = CHECKLIST_PAGE.parts[part], open = CHECKLIST_PAGE.rows(s, part).find(row => !row.done);
+    if (!open) return {value: "「" + list + "」已完成", tone: "green"};
+    return open.wait ? waitingFor(open.wait) : {value: list + "：" + open.todo, tone: "act", go: open.go};
   }
   const step = nextStep(s);
-  if (step) return step.waiting ? {value: "等待：" + shortly(step.text), tone: ""} : {value: shortly(step.text), tone: "act", go: wayTo(step)};
-  return irSecondsLeft(s) ? {value: "等待：慣性系統校準", tone: ""} : {value: "引導完成。後推與滑行未實作", tone: "green"};
+  if (step) return step.waiting ? waitingFor(step.text) : {value: shortly(step.text), tone: "act", go: wayTo(step)};
+  return irSecondsLeft(s) ? waitingFor("慣性系統校準") : {value: "引導完成。後推與滑行未實作", tone: "green"};
 }
 
 function fuelOnBoard(s) {
