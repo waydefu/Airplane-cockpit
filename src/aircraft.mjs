@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The aircraft as seen from outside. All parts that share a picture are one draw call (THREE.BatchedMesh); each part
-// keeps its own matrix. aircraft-parts.mjs says what moves, aircraft-logic.mjs when, scripts/build-aircraft.mjs makes
-// the model.
+// keeps its own matrix. aircraft-parts.mjs says what moves and where to, aircraft-logic.mjs when,
+// scripts/build-aircraft.mjs makes the model.
 import * as THREE from "three";
 import {createMotion} from "./aircraft-logic.mjs";
+import {createPlaces} from "./aircraft-parts.mjs";
 import {createAircraftLights,GLASS_TINT} from "./aircraft-lights.mjs";
 import {nameOfFixed} from "./aircraft-names.mjs";
 import {createOutsideMaterial,createShadowMaterial} from "./outside-material.mjs";
@@ -34,7 +35,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
   const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),shadow=createShadowMaterial();
   object.add(lights.object);
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
-  const matrix=new THREE.Matrix4(),turn=new THREE.Matrix4(),axis=new THREE.Vector3(),unit=new THREE.Vector3();
+  const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3();
   let ready=false,disposed=false,bytes=0,scale=1;
 
   function build(gltf,meta){
@@ -48,7 +49,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
     });
     for(const [key,{map,list}] of [...byMaterial].sort((a,b)=>a[0]<b[0]?-1:1)){
       const glass=key==="glass",material=createOutsideMaterial({
-        map,occlusion:map?"alpha":false,surface:true,lamps:lights.lamps,spots:glass?null:lights.spots,tint:new THREE.Color().setScalar(glass?GLASS_TINT:1)
+        map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass?null:lights.spots,tint:new THREE.Color().setScalar(glass?GLASS_TINT:1)
       },uniforms);
       if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
       const geometries=list.map(x=>plainGeometry(x.mesh.geometry)),count=f=>geometries.reduce((s,g)=>s+f(g),0);
@@ -66,14 +67,17 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
     }
   }
   function place(){
+    places.update(motion.poses);gearShut.fromArray(motion.shut);
     motion.parts.forEach((part,i)=>{
       const list=instances.get(part);if(!list)return;
-      const pose=motion.poses[i],visible=motion.visible(part);
-      // Turned about an axis through the pivot, which is the origin of the node.
-      matrix.makeRotationAxis(axis.fromArray(part.axis),pose.angle*Math.PI/180).scale(unit.setScalar(scale));
-      matrix.setPosition(part.pivot[0]+pose.x,part.pivot[1]+pose.y,part.pivot[2]+pose.z);
+      const visible=motion.visible(part),turned=places.changed[i];
+      if(turned){
+        // The pivot is the origin of the node; the file counts in whole steps, hence the scale.
+        const m=places.matrices[i],[x,y,z]=part.pivot,s=scale,to=k=>m[k]*x+m[k+1]*y+m[k+2]*z+m[k+3];
+        matrix.set(m[0]*s,m[1]*s,m[2]*s,to(0),m[4]*s,m[5]*s,m[6]*s,to(4),m[8]*s,m[9]*s,m[10]*s,to(8),0,0,0,1);
+      }
       for(const {mesh,id} of list){
-        mesh.getMatrixAt(id,turn);if(!turn.equals(matrix))mesh.setMatrixAt(id,matrix);
+        if(turned)mesh.setMatrixAt(id,matrix);
         if(mesh.getVisibleAt(id)!==visible)mesh.setVisibleAt(id,visible);
       }
     });
@@ -82,7 +86,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
     object,uniforms,
     get bytes(){return bytes;},
     get ready(){return ready;},
-    /** True while something other than fans and wipers moves; the shadow is drawn anew once it stops. */
+    /** True while something moves that changes the shadow, see aircraft-logic.mjs; it is drawn anew once that stops. */
     get moving(){return motion.moving;},
     async load({signal,onProgress}={}){
       const meta=await readList(new URL("aircraft.json",FOLDER),signal);bytes=meta.bytes;

@@ -6,7 +6,6 @@ import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
 import {RUNWAY, trueBearing} from "./airport-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
 import {magneticHeading} from "./environment-logic.mjs";
-import {PARKED_TURN} from "./scene-frame-logic.mjs";
 import {TAKEOFF_PHASES} from "./takeoff-program-logic.mjs";
 
 const DEG = 180 / Math.PI;
@@ -52,7 +51,7 @@ export function flightData(s, out = {}) {
   out.vs = m.verticalSpeed / FOOT * 60;
   out.pitch = m.pitch * DEG;
   out.roll = m.roll * DEG;
-  out.headingMag = magneticHeading(trueBearing(m.heading) - (m.phase === "parked" ? PARKED_TURN : 0));
+  out.headingMag = magneticHeading(trueBearing(m.heading));
   // Pushed backwards it goes where the tail points. The wind lies along the runway, so in flight it causes no drift.
   out.trackMag = m.phase === "pushback" ? (out.headingMag + 180) % 360 : out.headingMag;
   out.onGround = m.height === 0;

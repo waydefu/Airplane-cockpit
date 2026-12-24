@@ -9,8 +9,8 @@ const REAR = [1.42, 1.66, -.55, 1.68, 1.68];
 const POST = [[-.436, .813, .012], [-.4442, .813, -.0095], [-.4627, .813, -.0553], [-.473, .811, -.071], [-.485, .8095, -.0785], [-.497, .807, -.084], [-.512, .805, -.091]];
 const POST_HEIGHT = .06;
 // The slot of the sun visor above the front window is a groove of thin sheet with nothing over it; in the afternoon light
-// came through as ragged specks. A roof over the groove, a wall behind it and one at each end stand on the ceiling panel. Outer and inner
-// end: [x of the front edge, y of the roof, y of the foot of the wall, z].
+// came through as ragged specks. A roof over the groove and a wall on each of its four sides stand on the ceiling panel: with the nose to the
+// south, as on stand 88, the sun comes from the side and in front of the edge. Outer and inner end: [x of the front edge, y of the roof, y of the foot of the wall, z].
 const VISOR = [[-.152, .873, .847, .606], [-.4805, .852, .825, .085]], VISOR_DEPTH = .06;
 
 /** Corners as x, y, z triples and triangles of all of them, both sides of the aircraft. Facing does not matter. */
@@ -32,6 +32,7 @@ export function sunLid() {
     const [[outer, outerEdge], [inner, innerEdge]] = along(0), [[outerBack, outerFoot], [innerBack, innerFoot]] = along(VISOR_DEPTH);
     quad(outer, outerBack, inner, innerBack);
     quad(outerBack, outerFoot, innerBack, innerFoot);
+    quad(outer, outerEdge, inner, innerEdge);
     quad(outer, outerBack, outerEdge, outerFoot);
     quad(inner, innerBack, innerEdge, innerFoot);
   }

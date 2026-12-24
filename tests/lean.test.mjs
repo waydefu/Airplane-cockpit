@@ -68,7 +68,8 @@ test("lamps flash in the rules as they do in the shader",()=>{
   for(const kind of FLASHING){const seen=Array.from({length:4000},(_,i)=>glow(kind,.3,i/100,1));assert.ok(Math.min(...seen)<.01&&Math.max(...seen)>2);}
   assert.equal(glow(1,0,5,1),glow(1,0,9,1));assert.equal(glow(4,0,.48,0),0,"switched off");
   const view=airport(),lamps=flashingLamps(view("lights.position"),view("lights.info"));
-  assert.ok(lamps.length>20&&lamps.every(l=>FLASHING.includes(l.kind)&&Number.isFinite(l.x+l.y+l.z+l.phase)));
+  // 13: seven at the ends of the runway and six beacons. The parked aircraft that stood where the charts have none took theirs with them.
+  assert.ok(lamps.length>10&&lamps.every(l=>FLASHING.includes(l.kind)&&Number.isFinite(l.x+l.y+l.z+l.phase)));
 });
 test("a calm scene asks for a picture only when something in view has moved visibly",()=>{
   const all=()=>true,none=()=>false,outlook=sees=>({open:true,pixels:1000,eye:[0,0,0],sees}),car={x:100,z:0,turn:0,radius:4};

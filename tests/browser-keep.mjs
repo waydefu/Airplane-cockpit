@@ -176,7 +176,8 @@ const parts = {
     const after = await saved();
     for (const part of ["tablet", "ir", "crossBleed", "lights", "annunciator", "batteries", "externalPower"]) assert.deepEqual(after.state[part], before.state[part], part);
     assert.ok(after.state.standby.isisSeconds >= before.state.standby.isisSeconds, "it goes on, not from the beginning");
-    await skip(page, 30); assert.match(await text(page, "irsReadout"), /ATT/, "the attitude is there half a minute after the knob was turned");
+    // The readout follows with the next tick, which a busy machine may give later than skip() waits. Without the skipped time it would take ten seconds and more.
+    await skip(page, 30); await page.waitForFunction(() => /ATT/.test(document.querySelector("#irsReadout").textContent), null, {timeout: 5000}).catch(() => {}); assert.match(await text(page, "irsReadout"), /ATT/, "the attitude is there half a minute after the knob was turned");
     await tap(await glass(70, 164)); assert.equal((await saved()).state.tablet.part, 0, "the glass shows the page that was left");
     await page.close();
   }

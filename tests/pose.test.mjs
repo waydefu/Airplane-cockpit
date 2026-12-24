@@ -37,12 +37,12 @@ test("every corner of the outline stands where the runway frame has it",()=>{
     }
   }
 });
-test("parked at stand 88 the flight deck stands at 15.29, 45.37, turned by 32 degrees",()=>{
+test("parked at stand 88 the flight deck is the origin of the scene, not turned",()=>{
   const m=poseMatrix(parked,new Float64Array(16));
   const wheels=apply(m,[MAIN_X,STAND.groundY,0]),deck=apply(m,[0,0,0]);
-  near(wheels[0],15.29,.005,"main wheels x");near(wheels[2],45.37,.005,"main wheels z");
-  near(deck[0],2.28,.005,"x");near(deck[1],0,1e-9,"y");near(deck[2],37.24,.005,"z");
-  near(Math.atan2(-m[2],m[0])/RAD,-32,1e-9,"turn");
+  near(wheels[0],MAIN_X,.005,"main wheels x");near(wheels[2],0,.005,"main wheels z");
+  near(deck[0],0,.005,"x");near(deck[1],0,1e-9,"y");near(deck[2],0,.005,"z");
+  near(Math.atan2(-m[2],m[0])/RAD,0,1e-6,"turn");
 });
 test("nose up lifts the flight deck about the main wheels, a right roll lowers the right wing",()=>{
   const eye=pose=>apply(poseMatrix(pose,new Float64Array(16)),[0,0,0])[1];
@@ -56,7 +56,7 @@ test("the matrix is the plan's order of moves, with any pitch, roll and heading"
   /** Main wheels to the origin, roll about x, pitch about z, turn about y, then to the place in the scene. */
   const byHand=(pose,[x,y,z])=>{
     x-=15.34;y+=4;
-    [y,z]=turned(y,z,-pose.roll);[x,y]=turned(x,y,-pose.pitch);[z,x]=turned(z,x,58*RAD-pose.heading);
+    [y,z]=turned(y,z,-pose.roll);[x,y]=turned(x,y,-pose.pitch);[z,x]=turned(z,x,90*RAD-pose.heading);
     const place=toScene(pose.u,pose.v,[]);return [x+place[0],y+pose.height-4,z+place[1]];
   };
   for(const pose of [{...runway,pitch:15*RAD},{...runway,pitch:-15*RAD},{...hold,roll:10*RAD},{...hold,roll:-10*RAD},{u:900,v:-40,height:33,heading:-9,pitch:.2,roll:-.3}]){

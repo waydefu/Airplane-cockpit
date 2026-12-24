@@ -5,18 +5,20 @@ import {startServer} from "./net-server.mjs";
 import fs from "node:fs";
 import {PARTS} from "../src/code.mjs";
 import {stateOf} from "./browser-kit.mjs";
-const ASSET=/\.(glb|bin|ktx2|gz)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$/;
+const ASSET=/\.(glb|bin|ktx2|gz|land)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$/;
 const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 const text=(page,id)=>page.locator("#"+id).textContent();
 const hidden=(page,id)=>page.waitForFunction(id=>document.getElementById(id).hidden,id,{timeout:90000,polling:200});
 const reach=(page,...wanted)=>page.waitForFunction(w=>w.includes(document.querySelector("#loadStatus").dataset.phase),wanted,{timeout:90000,polling:200});
 const read=name=>JSON.parse(fs.readFileSync(new URL("../public/assets/"+name,import.meta.url)));
-/** Bytes of everything that comes without being asked for: all but the outside views. */
+/** Bytes of everything that comes without being asked for: all but the outside views, the pictures that replace the real ground when it fails, and the ground itself (groundBytes). */
 const CONTENT=(()=>{const {files}=read("rcss/manifest.json"),size=name=>fs.statSync(new URL("../public/assets/a320/"+name,import.meta.url)).size;
-  return size("cockpit.opt.glb")+size("cockpit.surface.bin.gz")+size("surface-detail.bin.gz")+Object.entries(files).filter(([name])=>name!=="apron.ktx2"&&!/clouds-(broken|overcast)/.test(name)).reduce((sum,[,bytes])=>sum+bytes,0);})();
+  return size("cockpit.opt.glb")+size("cockpit.surface.bin.gz")+size("surface-detail.bin.gz")+Object.entries(files).filter(([name])=>!/^(apron|pano-|clouds-(broken|overcast))/.test(name)).reduce((sum,[,bytes])=>sum+bytes,0);})();
 const ONLY_OUTSIDE={test:path=>/assets\/(aircraft|ground)\/|apron/.test(path)||PARTS.outside.some(name=>path==="src/"+name)};
 /** Modules of the page itself: the browser fetches them before any program runs; index.html tells when one is missing. */
 const ownModule=path=>/src\/[a-z-]+\.mjs$/.test(path)&&!Object.values(PARTS).flat().includes(path.split("/").pop());
+/** Files of the real ground that were asked for; which ones depends on where the eye is. */
+const groundBytes=server=>[...new Set(server.log.map(e=>e.path).filter(path=>path.endsWith(".land")))].reduce((sum,path)=>sum+fs.statSync(new URL("../"+path,import.meta.url)).size,0);
 const loaded=server=>server.log.filter(e=>ASSET.test(e.path)).reduce((sum,e)=>sum+e.sent,0);
 
 export function networkParts(browser){
@@ -33,7 +35,11 @@ export function networkParts(browser){
     if(await page.locator("[data-sheet=settings]").getAttribute("aria-expanded")!=="true")await page.locator("[data-sheet=settings]").tap();
     // The page writes the list anew by its own timer, and only while it is on show: emptied, it tells when that has happened.
     await page.evaluate(()=>{const list=document.querySelector("#partsList");list.textContent="";delete list.dataset.shown;});
-    await page.locator("[data-show-part=about]").tap();await page.waitForFunction(()=>document.querySelector("#partsList div"),null,{timeout:20000});
+    await page.locator("[data-show-part=about]").tap();
+    await page.waitForFunction(()=>document.querySelector("#partsList div"),null,{timeout:20000,polling:100}).catch(async error=>{ // say what is on show instead
+      throw new Error("no diagnostics: "+JSON.stringify(await page.evaluate(()=>({part:document.querySelector("#partSwitch .is-current")?.textContent,sheet:document.querySelector("[data-sheet][aria-expanded=true]")?.dataset.sheet,
+        shown:!!document.querySelector("#partsList").offsetParent,phase:document.querySelector("#loadStatus").dataset.phase,status:document.querySelector("#netText").textContent}))),{cause:error});
+    });
     const list=await page.locator("#partsList div").evaluateAll(rows=>Object.fromEntries(rows.map(r=>[r.firstChild.textContent,r.lastChild.textContent])));
     await page.locator("#sheetClose").tap();return list;
   }
@@ -65,13 +71,13 @@ export function networkParts(browser){
   async function expectComplete(page,more=[]){
     await hidden(page,"netStatus");
     const list=await diagnostics(page);
-    for(const name of ["3D 程式","座艙外形與面板","座艙材質與陰影","按鈕動畫與燈號","遠山與市區","機場與停放的飛機","地面","雲",...more])assert.match(list[name]||"missing",/^正常/,name);
+    for(const name of ["3D 程式","座艙外形與面板","座艙材質與陰影","按鈕動畫與燈號","遠山與地形","市區","機場與停放的飛機","地面","雲",...more])assert.match(list[name]||"missing",/^正常/,name);
     assert.ok(["full","plain"].includes(await page.locator("#world").getAttribute("data-surfaces")));
   }
   return {
     // The first request for every file is refused or breaks off, and one stalls until the stall limit.
     "network:drops":()=>visit({fault:({path,count})=>count||path==="index.html"||ownModule(path)?null
-      :/pano-night/.test(path)?"stall":/\.mjs$|json$|color/.test(path)?"refuse":ASSET.test(path)?{drop:50000}:null},async(page,server)=>{
+      :/city-night/.test(path)?"stall":/\.mjs$|json$|color/.test(path)?"refuse":ASSET.test(path)?{drop:50000}:null},async(page,server)=>{
       await enter(page,server);await reach(page,"ready","error");assert.equal(await phase(page),"ready",await text(page,"loadMessage"));
       await expectComplete(page);
       assert.ok(page.scripts.size>60);
@@ -85,17 +91,17 @@ export function networkParts(browser){
       await context.setOffline(false);await expectComplete(page);console.log("complete after",((Date.now()-began)/1000).toFixed(1),"s back online");
     }),
     // Without the lists of optional files the cockpit still opens, in its plain look and without the airport.
-    "network:lists":()=>visit({fault:({path})=>/cockpit\.surface\.json|rcss\/manifest\.json/.test(path)?404:null},async(page,server)=>{
+    "network:lists":()=>visit({fault:({path})=>/cockpit\.surface\.json|(rcss\/manifest|taiwan\/index)\.json/.test(path)?404:null},async(page,server)=>{
       await enter(page,server);await reach(page,"ready","error");assert.equal(await phase(page),"ready",await text(page,"loadMessage"));
-      await settled(page);assert.match(await text(page,"netText"),/^沒有載入成功：座艙材質與陰影、遠山與市區、機場與停放的飛機、地面、雲/);
+      await settled(page);assert.match(await text(page,"netText"),/^沒有載入成功：座艙材質與陰影、遠山與地形、市區、機場與停放的飛機、地面、雲/);
       server.fault=()=>null;await page.locator("#netButton").tap();
       // The numbers are empty as well while a size is not known yet; the words tell whether something is still on its way.
       await page.waitForFunction(()=>/套用/.test(document.querySelector("#netText").textContent)&&!/其餘下載中|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:60000});
-      const list=await diagnostics(page);for(const name of ["遠山與市區","機場與停放的飛機","地面","雲"])assert.match(list[name],/^正常/,name);
+      const list=await diagnostics(page);for(const name of ["遠山與地形","市區","機場與停放的飛機","地面","雲"])assert.match(list[name],/^正常/,name);
     }),
     // Bytes that arrive wrong once, in a part that is used before the whole file can be checked, must not stay.
     "network:damaged":async()=>{
-      for(const [what,files] of [["header of the model",{"a320/cockpit.opt.glb":0}],["header and content of two pictures",{"rcss/pano-color.ktx2":0,"rcss/ground-color.ktx2":120000}]])
+      for(const [what,files] of [["header of the model",{"a320/cockpit.opt.glb":0}],["header and content of two pictures",{"rcss/city-color.ktx2":0,"rcss/ground-color.ktx2":120000}]])
         await visit({fault:({path,count})=>{const name=Object.keys(files).find(f=>path.endsWith(f));return name&&!count?wrong(name,files[name]):null;}},async(page,server)=>{
           await limit(page,2.5e6,200);await enter(page,server);await reach(page,"ready","error");
           assert.equal(await phase(page),"ready",what+": "+await text(page,"loadMessage"));
@@ -125,7 +131,7 @@ export function networkParts(browser){
     "network:missing":()=>visit({fault:({path})=>OUTSIDE.test(path)||/cockpit\.surface\.bin/.test(path)?404:null},async(page,server)=>{
       await enter(page,server);await reach(page,"ready");
       await settled(page);assert.ok(await page.locator("#netButton").isVisible());
-      assert.match(await text(page,"netText"),/沒有載入成功：座艙材質與陰影、遠山與市區/);
+      assert.match(await text(page,"netText"),/沒有載入成功：座艙材質與陰影、遠山與地形、市區/);
       for(const viewport of [{width:412,height:915},{width:915,height:412}]){
         await page.setViewportSize(viewport);await page.waitForTimeout(300);
         const [button,box,coach]=await Promise.all(["#netButton","#netStatus","#coach"].map(s=>page.locator(s).boundingBox()));
@@ -204,7 +210,8 @@ export function networkParts(browser){
       server.fault=()=>null;await page.locator("#netButton").tap();
       await page.waitForFunction(()=>document.querySelector("#netStatus").hidden||/^清晰圖片/.test(document.querySelector("#netText").textContent),null,{timeout:60000,polling:200});const outside=seconds();
       await expectComplete(page);console.log("cockpit",open.toFixed(1),"s, outside",outside.toFixed(1),"s, everything",seconds().toFixed(1),"s");
-      const total=loaded(server);assert.ok(total<CONTENT+200e3,"nothing is fetched twice: "+total+" of "+CONTENT);
+      const total=loaded(server),content=CONTENT+groundBytes(server);assert.ok(total<content+200e3,"nothing is fetched twice: "+total+" of "+content);
+      assert.ok(!server.log.some(e=>/pano-/.test(e.path)),"the pictures of the horizon are only for when the ground fails");
       // A reload finds everything in the browser store.
       await limit(page,0);
       await enter(page,server);await reach(page,"ready");await expectComplete(page);
@@ -230,17 +237,22 @@ export function networkParts(browser){
       await page.locator("#placeButton").tap();const began=Date.now();
       await page.waitForFunction(()=>/機外的飛機.*下載中/.test(document.querySelector("#netText").textContent)&&/／[34]\.\d MB/.test(document.querySelector("#netNumbers").textContent),null,{timeout:30000,polling:50});
       const queued=server.log.length; // the status names it: from here on it stands in the line
-      await outsideShown(page);const {asked,others}=arrived;
+      await outsideShown(page);const {others}=arrived;
+      // The browser reports the last bytes a moment later than the page uses them.
+      for(let i=0;i<30&&arrived.asked<=4.1e6;i++)await page.waitForTimeout(100);
+      const {asked}=arrived;
       console.log("outside view after",((Date.now()-began)/1000).toFixed(1),"s,",(asked/1e6).toFixed(1),"MB, other downloads meanwhile",(others/1e6).toFixed(1),"MB, under way before",(underWay/1e6).toFixed(1),"MB");assert.ok(asked>4.1e6);
       const isAsked=e=>/(aircraft|ground)\.glb/.test(e.path),later=server.log.slice(queued,server.log.findLastIndex(isAsked)+1);
       assert.deepEqual(later.filter(e=>ASSET.test(e.path)&&!isAsked(e)).map(e=>e.path),[],"nothing else is requested before all that is asked for");
       assert.ok(others-underWay<asked/2,"what is asked for goes first: "+others+", under way before "+underWay);
       // The apron can wait for what every view shows. The status says that there is more to come: on a slow computer only the apron is left.
       assert.match(await text(page,"netText"),/(清晰圖片|停機坪近景)下載中$/);await limit(page,1.5e6);await settled(page);
-      const first=re=>server.log.findIndex(e=>re.test(e.path));for(const name of [/pano-color/,/airport\.bin/,/ground-color/])assert.ok(first(name)>=0&&first(name)<first(/apron\.ktx2/),name+" before the apron");
+      const first=re=>server.log.findIndex(e=>re.test(e.path));for(const name of [/city-color/,/airport\.bin/,/ground-color/])assert.ok(first(name)>=0&&first(name)<first(/apron\.ktx2/),name+" before the apron");
       await limit(page,0);await expectComplete(page,OUTSIDE_PARTS);
-      const total=loaded(server);await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
-      assert.ok(loaded(server)-total<100e3,"the second visit downloads "+(loaded(server)-total));
+      const visits=server.log.length;await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
+      // Ground that only the cockpit sees may be new: on the first visit the eye had left before its turn came. Nothing is fetched twice.
+      const known=new Set(server.log.slice(0,visits).map(e=>e.path)),again=server.log.slice(visits).filter(e=>ASSET.test(e.path)&&!(e.path.endsWith(".land")&&!known.has(e.path)));
+      assert.ok(again.reduce((sum,e)=>sum+e.sent,0)<100e3,"the second visit downloads again: "+again.map(e=>e.path+" from "+e.from+": "+e.sent).join());
     }),
     // Whatever is wrong with the files of the outside views, the cockpit stays and one button, or nothing at all, repairs it.
     "network:outside-faults":async()=>{

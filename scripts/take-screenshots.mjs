@@ -22,7 +22,9 @@ async function go(page,id){
 // More pixels, scaled down again, because software rendering makes the page lower its own resolution. Reduced motion:
 // without the moving scenery only the needed pictures are drawn.
 const sharp=layout=>({...LAYOUTS[layout],deviceScaleFactor:1.6,reducedMotion:"reduce"});
-const shoot=async(page,name)=>{await page.waitForTimeout(3500);await page.screenshot({path:OUT+name+".jpg",type:"jpeg",quality:82,scale:"css"});console.log(name);};
+/** Everything has arrived, and nobody speaks: a subtitle would lie over the picture. */
+const calm=async page=>{await page.waitForTimeout(3500);await page.waitForFunction(()=>document.querySelector("#netStatus").hidden&&document.querySelector("#subtitle").hidden,null,{timeout:120000});await page.waitForTimeout(1500);};
+const shoot=async(page,name)=>{await calm(page);await page.screenshot({path:OUT+name+".jpg",type:"jpeg",quality:82,scale:"css"});console.log(name);};
 async function power(page){
   for(const [tab,id] of [["elec","BatteryBtn1"],["elec","BatteryBtn2"],["elec","ExtPwrBtn"]])await press(page,tab,id);
   await system(page,"irs");for(const n of [1,2,3])await page.locator(controlIn(`IR${n}ModeKnb`,1)).click();
@@ -41,7 +43,7 @@ async function share(){
   await power(page);await sheet(page,"scene");await page.locator('[data-time="18.6"]').click();
   await go(page,"captain");await close(page);
   await page.addStyleTag({content:".deck>:not(canvas){visibility:hidden}"});
-  await page.waitForTimeout(6000);await page.screenshot({path:fileURLToPath(new URL("../public/share/preview.jpg",import.meta.url)),type:"jpeg",quality:78,scale:"css"});await page.close();
+  await calm(page);await page.screenshot({path:fileURLToPath(new URL("../public/share/preview.jpg",import.meta.url)),type:"jpeg",quality:78,scale:"css"});await page.close();
 }
 const sets={
   share,
@@ -70,7 +72,7 @@ const sets={
   async phone(){
     const page=await enter(sharp("phone"),{coach:true,tier:"medium"});await expectReady(page);
     await go(page,"outFrontLeft");await sheet(page,"ground");await shoot(page,"phone-ground");
-    await page.setViewportSize({width:851,height:393});await close(page);await shoot(page,"phone-landscape");await page.close();
+    await page.setViewportSize({width:851,height:393});await go(page,"outFrontLeft");await close(page);await shoot(page,"phone-landscape");await page.close();
   }
 };
 try{for(const name of process.argv.length>2?process.argv.slice(2):Object.keys(sets))await sets[name]();}

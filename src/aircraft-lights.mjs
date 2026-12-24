@@ -10,6 +10,8 @@ import {lampLevels} from "./aircraft-logic.mjs";
 import {exteriorLighting} from "./exterior-lights-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {ORIGIN} from "./aircraft-parts.mjs";
+import {fit} from "./aircraft-fit.mjs";
+import {airframeOf} from "./aircraft-moves-logic.mjs";
 import {GROUND_LEVEL} from "./outside-logic.mjs";
 
 const RED=[1,.06,.03],GREEN=[.05,1,.35],WHITE=[1,.95,.88],WARM=[1,.82,.60];
@@ -20,17 +22,17 @@ const LENS={
   landingLeft:[WHITE,14],landingRight:[WHITE,14],nose:[WHITE,14],turnoff:[WHITE,10],wingScan:[WHITE,8],
   cabin:[WARM,.42/GLASS_TINT],cockpit:[WARM,.16/GLASS_TINT]
 };
-const at=(x,y,z)=>[x+ORIGIN[0],z+ORIGIN[1],-y+ORIGIN[2]];
+const at=(x,y,z,object="Fuselage")=>fit(object,[x+ORIGIN[0],z+ORIGIN[1],-y+ORIGIN[2]]); // moves with the object that carries it
 // lamp, place, size of the glare in metres, brightness, direction it shines (null: all round)
 const AHEAD=[-.97,-.24,0];
 const GLARE=[
-  ["navRed",at(1.50,-16.42,.33),.55,1.1,[-.7,0,.7]],["navGreen",at(1.50,16.42,.33),.55,1.1,[-.7,0,-.7]],
+  ["navRed",at(1.50,-16.42,.33,"Wings"),.55,1.1,[-.7,0,.7]],["navGreen",at(1.50,16.42,.33,"Wings"),.55,1.1,[-.7,0,-.7]],
   ["navWhite",at(18.86,.05,.67),.5,1,[1,0,0]],
-  ["strobe",at(2.25,-17.2,.72),1.7,3,null],["strobe",at(2.25,17.2,.72),1.7,3,null],["strobe",at(18.86,-.05,.67),1.5,3,[1,0,0]],
+  ["strobe",at(2.25,-17.2,.72,"SharkletL"),1.7,3,null],["strobe",at(2.25,17.2,.72,"SharkletR"),1.7,3,null],["strobe",at(18.86,-.05,.67),1.5,3,[1,0,0]],
   ["beaconTop",at(-3.586,0,2.05),1.1,2,null],["beaconBottom",at(-3.97,0,-2.62),1.1,2,null],
-  ["landingLeft",at(-2.20,-2.22,-1.72),1.9,3.2,AHEAD],["landingRight",at(-2.20,2.22,-1.72),1.9,3.2,AHEAD],
-  ["nose",at(-13.62,-.185,-2.31),1.5,3,AHEAD],["nose",at(-13.57,.204,-2.29),1.5,3,AHEAD],
-  ["turnoff",at(-13.60,-.21,-2.84),1,2,[-.80,-.1,.6]],["turnoff",at(-13.60,.21,-2.84),1,2,[-.80,-.1,-.6]],
+  ["landingLeft",at(-2.20,-2.22,-1.72,"LightWing"),1.9,3.2,AHEAD],["landingRight",at(-2.20,2.22,-1.72,"LightWing"),1.9,3.2,AHEAD],
+  ["nose",at(-13.62,-.185,-2.31,"NLGFitting"),1.5,3,AHEAD],["nose",at(-13.57,.204,-2.29,"NLGFitting"),1.5,3,AHEAD],
+  ["turnoff",at(-13.60,-.21,-2.84,"NLGFitting"),1,2,[-.80,-.1,.6]],["turnoff",at(-13.60,.21,-2.84,"NLGFitting"),1,2,[-.80,-.1,-.6]],
   ["wingScan",at(-10.0,-2.02,-.2),.5,1,[.6,0,.8]],["wingScan",at(-10.0,2.02,-.2),.5,1,[.6,0,-.8]]
 ];
 // Pools on the apron: lamp, middle x and z, half length along x and half width, brightness.
@@ -72,7 +74,7 @@ void main(){float r=dot(vUv,vUv);if(r>1.)discard;gl_FragColor=vec4(vColor*streng
 
 /** `uniforms` are the shared ones of the outside views. calm: lamps do not flash. */
 export function createAircraftLights({uniforms,calm=false}){
-  const levels=new Float32Array(LAMPS.length),lighting={},cabin={cabin:false,cockpit:false,calm};
+  const levels=new Float32Array(LAMPS.length),lighting={},cabin={cabin:false,cockpit:false,calm,noseGear:true};
   const lamps=LAMPS.map(()=>new THREE.Vector3());
   const spots={from:[],to:[],color:[],on:{value:false}};
   for(const s of SPOTS){spots.from.push(new THREE.Vector3(...s.from));spots.to.push(new THREE.Vector3(...s.to));spots.color.push(new THREE.Vector3());}
@@ -110,6 +112,7 @@ export function createAircraftLights({uniforms,calm=false}){
       exteriorLighting(state,lighting);
       // The cockpit has no cabin light switch, so the cabin counts as lit while the aircraft has mains power (示意).
       cabin.cabin=hasAc(state);cabin.cockpit=state.dome>0&&(hasAc(state)||state.batteries.some(Boolean));
+      cabin.noseGear=airframeOf(state).gear[0]===1; // the moment itself is a guess (示意)
       flashing=!calm&&(lighting.beacon||lighting.strobe);stale=true;
     },
     /** dt in seconds, height of the picture in pixels. Returns true when a lamp changed. */

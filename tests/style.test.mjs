@@ -11,7 +11,7 @@ const MAX_LINE=260;
 const DENSE=new Set(["scripts/bake-surface.mjs","scripts/build-terrain.mjs","src/environment-shaders.mjs","src/environment.mjs"]);
 
 test("new files have lines that fit on a screen",()=>{
-  for(const f of ["src/","scripts/","scripts/aircraft/","scripts/ground/"].flatMap(folder=>filesIn(folder,/\.mjs$/))){
+  for(const f of ["src/","scripts/","scripts/aircraft/","scripts/ground/","scripts/land/"].flatMap(folder=>filesIn(folder,/\.mjs$/))){
     const long=read(f).split("\n").findIndex(line=>line.length>MAX_LINE);
     if(DENSE.has(f))assert.ok(long>=0,f+" is readable now: take it off the list");
     else assert.ok(long<0,f+":"+(long+1)+" is too long, break it up");

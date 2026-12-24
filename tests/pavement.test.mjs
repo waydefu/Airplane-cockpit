@@ -7,6 +7,7 @@ import {HOLDING_POSITION,OBSTACLES,OUR_STAND,POINTS,RUNWAY,STANDS,TAXIWAY_WIDTH}
 import {OUTER_WHEEL,OUTLINE,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
 import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
 import {BAKED_GROUND,LAMPS,PAINT,SLOPE,layoutPavement,pavementMesh,roomAt} from "../src/pavement-logic.mjs";
+import {BLUE,GREEN,joinLamps} from "../src/pavement-place-logic.mjs";
 import {SCENE_ORIGIN,clearance,fromScene,solidPoints} from "./baked-airport-kit.mjs";
 
 const layout=layoutPavement(),mesh=pavementMesh(layout),route=buildRoute();
@@ -175,14 +176,19 @@ test("the scene of the baked airport has its origin where the runway frame puts 
   assert.deepEqual(fromScene(0,-4,0).map(x=>x+0),[SCENE_ORIGIN.u,SCENE_ORIGIN.v,0]);
 });
 
-// What the baked airport still puts in the way, metres of the way from and to. OPEN POINT: the terminal and parked aircraft
-// of the invented layout stand on the real taxiway W. When the layout is rebuilt this test fails, because the stretch is
-// clear; then empty the list, and from then on the whole way has to be clear.
-const STILL_IN_THE_WAY=[[508,806]];
-test("nothing baked comes within 7 m of the aircraft, except on the stretches known to be blocked",()=>{
-  const solids=solidPoints(),room=s=>clearance(solids,poseAt(route,s,{})),listed=s=>STILL_IN_THE_WAY.some(([from,to])=>s>=from&&s<=to);
+test("nothing baked comes within 7 m of the aircraft on the whole way",()=>{
+  const solids=solidPoints(),room=s=>clearance(solids,poseAt(route,s,{}));
   assert.ok(solids.size>200,"the baked airport is read");
-  for(let s=0;s<=route.end;s+=2)if(!listed(s))assert.ok(room(s)>=7,room(s).toFixed(1)+" m at "+s);
-  for(const [from,to] of STILL_IN_THE_WAY)for(const s of [from,(from+to)/2,to])
-    assert.ok(room(s)<7,"clear now at "+s+": take the stretch off the list");
+  for(let s=0;s<=route.end;s+=2)assert.ok(room(s)>=7,room(s).toFixed(1)+" m at "+s);
+});
+
+test("the lamps of the taxiways join the baked ones, each where the chart has it",()=>{
+  const baked={position:new Float32Array([1,2,3]),color:new Uint8Array([9,8,7,6]),info:new Float32Array([1.5,2,.3])},all=joinLamps(baked,mesh.lamps),n=mesh.lamps.position.length/3;
+  assert.deepEqual([[...all.position.slice(0,3)],[...all.color.slice(0,4)],all.info[1]],[[1,2,3],[9,8,7,6],2],"the baked ones stay first");
+  assert.deepEqual([all.position.length,all.color.length,all.info.length],[3*(n+1),4*(n+1),3*(n+1)]);
+  for(let i=0;i<n;i++){
+    const [u,v,up]=fromScene(...all.position.slice(3*i+3,3*i+6)),[wu,h,wv]=mesh.lamps.position.slice(3*i,3*i+3);
+    near(u,wu,.01,"u of "+i);near(v,wv,.01,"v of "+i);near(up,h,.01,"height of "+i);
+    assert.deepEqual([...all.color.slice(4*i+4,4*i+8)],[...(i<mesh.lamps.blue?BLUE:GREEN)]);assert.equal(all.info[3*i+4],0,"they do not flash");
+  }
 });

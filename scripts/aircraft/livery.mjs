@@ -144,7 +144,7 @@ export function createPainter({skins,triangles,placards,windows}){
         const white=Math.min(...c)>225||LOGOS.some(r=>inside(u,v,r));
         if(white)for(let k=0;k<3;k++)out[k]=WHITE[k];
         if(/^Intake/.test(t.object))for(let k=0;k<3;k++)out[k]=ALUMINIUM[k]; // upstream paints a reflection on the polished lip
-        if(/^EngineLEAP/.test(t.object)&&p[0]<9.8&&n[1]*(p[1]-FAN[1])+n[2]*(p[2]-Math.sign(p[2])*FAN[2])<0)blend(out,LINER,.7); // pale lining in front of the fan, near black upstream
+        if(/^EngineLEAP/.test(t.object)&&p[0]<FAN[0]+.06&&n[1]*(p[1]-FAN[1])+n[2]*(p[2]-Math.sign(p[2])*FAN[2])<0)blend(out,LINER,.7); // pale lining in front of the fan, near black upstream
         if(partOfObject(t.object)?.disc)for(let k=0;k<3;k++)out[k]*=DISC.paint;
         // One coloured ring just behind the inlet, matching the tail.
         if(/^(EngineLEAP[LR]$|Reverser.DoorLEAP$)/.test(t.object)&&white){
@@ -176,7 +176,7 @@ export function createPainter({skins,triangles,placards,windows}){
           blend(out,near.open?DARK:[205,205,200],1-smooth(-aa,aa,d));
         }
       }
-      if(t.object==="Fuselage"&&p[0]<3.2&&p[1]>.1&&p[1]<1.2)blend(out,DARK,1-smooth(.045-aa,.045+aa,distanceTo(frame,p)));
+      if(t.object==="Fuselage"&&p[0]<3.2&&p[1]>.1&&p[1]<1.2)blend(out,DARK,1-smooth(.028-aa,.028+aa,distanceTo(frame,p))); // below the frames of nose.mjs
       for(let k=0;k<3;k++)out[k]*=keep;
       blend(out,RED,red);
     }else if(/^Sharklet/.test(t.object)){

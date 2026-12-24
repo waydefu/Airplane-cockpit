@@ -11,7 +11,7 @@ const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/g
 // View, name on the card, and where to tap: metres in the frame of the aircraft. The door comes last, its card is used on.
 const NAMED=[
   ["outEngine",/引擎/,[[9.7,-2.3,5.6]]],
-  ["outFront",/指揮員/,[[-11.4,-2.7,1.7],[-11.4,-3.2,1.7]]],
+  ["outFront",/指揮員/,[[-17.2,-2.7,3.2],[-17.2,-3.2,3.2]]],
   ["outFrontLeft",/左前.*門/,[[2.7,.6,1.95]]]
 ];
 const isOutside=page=>page.waitForFunction(()=>document.querySelector("#placeButton").textContent==="回座艙",null,{timeout:90000});
@@ -31,7 +31,9 @@ const countDraws=page=>page.addInitScript(()=>{
 /** With reduced motion and nothing going on, not a single picture may be drawn. */
 async function expectStill(page,where){
   await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(4000);
-  const before=await page.evaluate(()=>drawCalls);await page.waitForTimeout(2000);
+  // The finer ground of the last view may still be on its way, on a slow machine for longer than that.
+  let before=-1;for(let i=0;i<30;i++){const now=await page.evaluate(()=>drawCalls);if(now===before)break;before=now;await page.waitForTimeout(1000);}
+  await page.waitForTimeout(2000);
   assert.equal(await page.evaluate(()=>drawCalls)-before,0,"draws while nothing moves, "+where);
   await page.emulateMedia({reducedMotion:"no-preference"});
 }

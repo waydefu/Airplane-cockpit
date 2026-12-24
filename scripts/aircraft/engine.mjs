@@ -5,7 +5,7 @@ import {partOfObject} from "../../src/aircraft-parts.mjs";
 
 /** Middle of the left fan: metres aft, up, left. */
 export const FAN=partOfObject("FanLEAPL").pivot;
-const FRONT=10.72,REAR=10.98;            // metres aft: behind the struts the upstream model has there, before its duct
+const FRONT=FAN[0]+.98,REAR=FAN[0]+1.24; // metres aft: behind the struts the upstream model has there, before its duct
 const INSIDE=.2,OUTSIDE=1.21,VANES=40;
 const GREY=Object.assign([.40,.41,.42],{material:"vane"});
 export const isVane=object=>object.startsWith("GuideVanes");

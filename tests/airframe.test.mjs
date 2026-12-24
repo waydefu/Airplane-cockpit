@@ -8,7 +8,7 @@ import {flightData,flightModes} from "../src/flight-data-logic.mjs";
 import {initialMotion,stopTakeoff} from "../src/motion-logic.mjs";
 import {STAND,magneticHeading} from "../src/environment-logic.mjs";
 import {poseOf} from "../src/pose-logic.mjs";
-import {PARKED_TURN,sceneYaw} from "../src/scene-frame-logic.mjs";
+import {sceneYaw} from "../src/scene-frame-logic.mjs";
 import {initialState} from "../src/sim.mjs";
 import {takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
 import {rolling,until} from "./motion-kit.mjs";
@@ -71,12 +71,10 @@ test("the rudder is pushed over within half a second and does not jump",()=>{
   assert.equal(written(state(flying({airspeed:85*KNOT}),[false,true])).rudder,10,"just above 80 kt");
 });
 
-// When the pictures around stand 88 are there, PARKED_TURN goes and both are 187.22.
 test("the parked aircraft has one heading, on the instruments and through the windows",()=>{
   const m=initialMotion(),shown=flightData(state({})).headingMag;
-  near(shown,155,1e-9,"parked");near(shown,magneticHeading(STAND.trueHeadingDeg),1e-9,"the scene, which is drawn without a pose");
-  near(PARKED_TURN,-sceneYaw(poseOf(m).heading)/DEGREE,.3,"what the pose will turn it by");
-  // Once it has left the stand it is drawn where it is, so the instruments say where that is.
+  near(shown,187.22,.01,"parked at stand 88");near(shown,magneticHeading(STAND.trueHeadingDeg),1e-6,"the scene, which is drawn without a pose");
+  near(sceneYaw(poseOf(m).heading)/DEGREE,0,1e-6,"the pose leaves the parked aircraft as it is");
   near(flightData(state({...m,phase:"pushback"})).headingMag,187.22,.01,"stand 88");
 });
 

@@ -14,7 +14,7 @@ import {advanceMotion} from "../src/motion-logic.mjs";
 import {rolling,until} from "./motion-kit.mjs";
 import {OTHERS_MS,REPAINT_MS,inMotion,nextRepaint,repaint,KINDS,DISPLAY_SIZE,FO_SPLIT_SIZE,COLORS,displayBytes,irFor,syncInputs,displayModel,paintDisplay,canWrite,sdPage,acSource,clockText,apuN} from "../src/displays-logic.mjs";
 const scene={headingDeg:97.4,elevationFt:18,timeText:"14:32",icao:"RCSS"}; // heading and height of the scene are never shown
-const PARKED={heading:155,altitude:10}; // as the windows look, 13 ft; 187.25 once they show stand 88, see PARKED_TURN
+const PARKED={heading:187.25,altitude:10}; // stand 88, 187.22, and 13 ft, in the steps of the displays
 const make=(o={})=>({...initialState(),scene,...o});
 const powered=(o={})=>make({externalPower:true,batteries:[true,true],...o});
 /** With the units as they are `seconds` after their selectors were turned: by then everything is aligned. */
