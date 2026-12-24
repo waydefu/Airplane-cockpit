@@ -30,6 +30,22 @@ test("three of the crew take over without a jump, walk at a human pace and show 
     }
   });
 });
+test("the arms of the headset person go up and down, they do not snap", () => {
+  const weights = ({a, b, mix}) => {const w = Array(POSES.length).fill(0); w[a] += 1 - mix; w[b] += mix; return w;}, out = {};
+  for (const stage of ["coupling", "uncoupling"]) {
+    let before = null;
+    for (let t = 0; t <= seconds[stage]; t += 1 / 60) {
+      placeTugPerson(0, {stage, seconds: t, way: stage === "coupling" ? 0 : pushEnd, speed: 0}, 0, out);
+      const now = weights(out), hands = ["reach", "operate", "thumb"].map(name => now[POSES.indexOf(name)]);
+      if (before) hands.forEach((v, i) => assert.ok(Math.abs(v - before[i]) < .2, stage + " " + t.toFixed(2) + ": " + [before[i], v]));
+      before = hands;
+    }
+  }
+  for (const [stage, at, name] of [["coupling", 8.5, "reach"], ["coupling", 18.5, "operate"], ["coupling", 54, "reach"], ["uncoupling", 21.4, "operate"], ["uncoupling", 52, "reach"], ["uncoupling", 80, "thumb"]]) {
+    placeTugPerson(0, {stage, seconds: at, way: stage === "coupling" ? 0 : pushEnd, speed: 0}, 0, out);
+    assert.ok(weights(out)[POSES.indexOf(name)] > .99, "all the way up: " + stage + " " + at);
+  }
+});
 test("the headset person looks at the aircraft while it is pushed straight back", () => {
   const out = {};
   placeTugPerson(0, {stage: "pushback", seconds: 10, way: 20, speed: 1}, 0, out);
