@@ -30,6 +30,7 @@ export const BEDS=Object.freeze({
   growl:{seconds:8.9,base:GROWL_HZ,wander:.0035,sway:.14,partials:[[1,.25],[2,.25],[3,.18],[4,.11]],blur:1.2,q:12},
   crank:{seconds:6.1,base:CRANK_HZ,wander:.003,sway:.2,partials:[[1,.6],[2,.06]],blur:.5,q:12}, // the core shaft on the starter
   rumble:{seconds:11.3,lows:[[130,.2],[600,1.1],[4000,.02]],floor:45,swell:.05},             // an idling engine behind the cabin wall
+  roar:{seconds:5.9,lows:[[70,8],[150,1.6],[480,.4],[2200,.1]],floor:32,swell:.17},          // the jets above idle: deep, with enough above 300 Hz for the speaker of a phone (示意)
   road:{seconds:12.1,lows:[[70,2.41],[250,.687],[900,.417],[2500,.036]],floor:35,swell:.12}, // the motorway beside Songshan, far away
   flapMotor:{seconds:4.7,base:560,wander:.0015,sway:.12,partials:[[1,.26],[2,.24],[3,.1],[4,.08],[6,.05],[8,.035]],blur:.5,q:16},
   startAir:{seconds:7.7},burner:{seconds:6.7},airflow:{seconds:12.7},
