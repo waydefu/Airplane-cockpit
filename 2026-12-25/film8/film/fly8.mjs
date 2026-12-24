@@ -5,7 +5,7 @@ const n=(a,b,u)=>a+(b-a)*u,mix=(a,b,u)=>a.map((v,i)=>n(v,b[i],u)),ease=u=>u*u*(3
 const move=(p0,p1,t0,t1,f0,f1=f0,more={})=>u=>({p:mix(p0,p1,u),t:mix(t0,t1,u),fov:n(f0,f1,u),...more}),PFD=[[-.06,.40,.62],[-.07,.40,.62],[-.55,.236,.592],[-.55,.236,.592]];
 const A=(ty,tz,f0,f1=f0)=>move([.21,.63,.52],[.19,.63,.52],[-2,ty,tz],[-2,ty,tz],f0,f1,{inside:true}),B=(ty,x0=.30,x1=.22,f=36)=>move([x0,.66,0],[x1,.66,0],[-2,ty,0],[-2,ty,0],f,f,{inside:true}); // out of the window: what is not made yet stays below the picture
 export const clips={
- beacon:{at:"coupling:4",time:4.92,s:2.6,before:["BeaconLtSwtch"],events:[[.25,"BeaconLtSwtch"]],cam:move([-3.6,-3.38,-2.5],[-2.6,-3.34,-2.1],[14,-1.95,0],[14,-1.95,0],27)},
+ beacon:{at:"coupling:4",time:4.92,s:2.6,skip:2,before:["BeaconLtSwtch"],events:[[1,"BeaconLtSwtch"]],cam:move([-3.6,-3.38,-2.5],[-2.6,-3.34,-2.1],[14,-1.95,0],[14,-1.95,0],27)},
  couple:{at:"coupling:36",time:4.93,s:4,skip:2,cam:move([-12.6,-2.75,8.6],[-11.8,-2.6,8.0],[-1.6,-1.9,0],[-1.2,-1.8,0],37)},
  towbar:{at:"coupling:88",time:4.93,s:2.6,cam:move([-9.4,-3.3,-4.6],[-8.6,-3.25,-4.2],[-1.5,-3.0,0],[-1.2,-2.9,0],34)},
  pushB:{at:"pushback:6",time:4.94,s:4,cam:move([-21,.9,-15],[-19,1.3,-16.5],[3,-1.1,0],[4,-1.0,0],36)},
@@ -14,7 +14,7 @@ export const clips={
  pylon:{at:"pushback:40",time:4.99,s:3,adv:2,cam:move([1.5,-3.0,-13.2],[3.2,-2.9,-12.6],[11.5,-1.7,-5.2],[11.5,-1.7,-5.2],34)},
  hot:{at:"pushback:46",time:5.0,s:3.8,adv:2,cam:move([27.6,-2.62,-6.75],[26.2,-2.62,-6.6],[13.5,-1.75,-6.35],[13.5,-1.75,-6.3],14.5)},
  pushC:{at:"push95",time:5.01,s:3.6,cam:move([-24,6,-22],[-20,5.4,-25],[6,-1,0],[6,-1,0],34)},
- leave:{at:"uncoupling:52",time:5.02,s:3.6,cam:move([-19,-2.6,10],[-18,-2.5,9.4],[0,-1.2,0],[0,-1.2,0],40)},
+ leave:{at:"uncoupling:50",time:5.02,s:3.6,skip:2,cam:move([-19,-2.6,10],[-18,-2.5,9.4],[0,-1.2,0],[0,-1.2,0],40)},
  go:{at:"taxi",time:5.02,s:3,cam:move([-23,-3.1,-3.2],[-22,-3.0,-3.8],[4,-.8,0],[4,-.7,0],34)},
  taxi:{at:"taxi",time:5.05,s:4,cam:move([50,5,13],[45,3.8,14.6],[-4,0,0],[-4,0,0],36)},
  nosewheel:{at:"taxi",time:5.05,s:3.6,skip:3,cam:move([-9.5,-3.05,-3.0],[-9.0,-3.0,-2.7],[3,-3.0,0],[3,-2.8,0],46)},

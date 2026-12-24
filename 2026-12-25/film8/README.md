@@ -12,12 +12,14 @@
 | `radio/`、`film/voices8.mjs` | 無線電（虛構腳本，電腦合成）；`hear8.py`、`film/hearmix.py` 用語音辨識檢查聽不聽得懂 |
 | `film/sfxplan8.py`、`sfx8.mjs`、`mix8.py` | 用網站自己的錄音做機器聲與按鍵聲；混音到 −14 LUFS |
 | `film/picture8.py`、`render8.sh` | 合成畫面 |
-| `film/smooth.py`、`tugprobe.mjs`、`tuglive.mjs` | 檢查有沒有重複或突然跳動的畫面；拖車每一張移動多少 |
+| `film/smooth.py`、`still.py`、`tugprobe.mjs`、`tuglive.mjs` | 檢查有沒有重複或突然跳動的畫面；`still.py` 找畫面裡最大的局部變化；拖車每一張移動多少 |
 | `film/count.mjs` | 數操作得了的開關：73 個裡有 3 個標明未實作，所以片尾寫 70 |
 
 踩過的坑：
 
 - 縮圖看不出順不順。逐張相減才抓到拖車每秒只動 4 下，那是網站真的有的毛病（PR #88）。
+- 有車有人在動的機外鏡頭，開拍前要先走 2 秒（`skip:2`），不然第一秒會補一次跳動。
+- ffmpeg 內建的 AAC 會把峰值推高將近 3 dB，超過 0 dBFS。加 `-aac_pns 0 -aac_is 0 -aac_tns 0` 就好，壓完一定要再量一次。
 - 片裡的數字出片前重新數，並寫下怎麼數的。
 - 座艙鏡頭要照流程先關 APU 再放襟翼、開滑行燈，不然畫面角落的燈會說出順序不對。
 
