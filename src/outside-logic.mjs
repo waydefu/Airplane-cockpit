@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Where an outside camera may be. Pure calculations, cockpit metres.
 import {STAND} from "./environment-logic.mjs";
+import {BUILDING_BOXES,PARKED_AIRCRAFT} from "./outside-solids-logic.mjs";
 
 export const GROUND_LEVEL=STAND.groundY;
 const LOWEST=GROUND_LEVEL+.8;        // eye of someone crouching
@@ -32,11 +33,21 @@ const depthInHull=p=>{
   return depth;
 };
 const ROOM=.5,trial=[0,0,0]; // metres kept free around a vehicle, for the near plane
+const NONE=[];
+/** Whether p is in one of the boxes, or nearer to it than ROOM. */
+function inBoxes(p,boxes){
+  for(const {place,size,raisedBy} of boxes){
+    const c=Math.cos(place.heading*Math.PI/180),s=Math.sin(place.heading*Math.PI/180),dx=p[0]-place.x,dz=p[2]-place.z;
+    if(Math.abs(dx*c+dz*s)<size[0]/2+ROOM-1e-6&&Math.abs(dz*c-dx*s)<size[1]/2+ROOM-1e-6&&p[1]<GROUND_LEVEL+size[2]+raisedBy*place.raise+ROOM-1e-6)return true;
+  }
+  return false;
+}
 /**
  * Moves p out of one vehicle by the shortest way that does not lead into the aircraft. box: {place, size, raisedBy} with
- * place = {x, z, heading, raise} as placeVehicle() writes it and size = [length, width, height].
+ * place = {x, z, heading, raise} as placeVehicle() writes it and size = [length, width, height]. beside: boxes that
+ * stand wall to wall with it, so that the way out of one does not lead into the next.
  */
-function leaveVehicle(p,{place,size,raisedBy}){
+function leaveVehicle(p,{place,size,raisedBy},beside=NONE){
   const c=Math.cos(place.heading*Math.PI/180),s=Math.sin(place.heading*Math.PI/180),dx=p[0]-place.x,dz=p[2]-place.z;
   const along=dx*c+dz*s,across=dz*c-dx*s,length=size[0]/2+ROOM,width=size[1]/2+ROOM,up=GROUND_LEVEL+size[2]+raisedBy*place.raise+ROOM-p[1];
   if(Math.abs(along)>=length-1e-6||Math.abs(across)>=width-1e-6||up<=1e-6)return false;
@@ -44,7 +55,7 @@ function leaveVehicle(p,{place,size,raisedBy}){
   for(let way=0;way<5;way++){
     const a=way===0?length-along:way===1?-length-along:0,b=way===2?width-across:way===3?-width-across:0,h=way===4?up:0;
     trial[0]=p[0]+a*c-b*s;trial[1]=p[1]+h;trial[2]=p[2]+a*s+b*c;
-    const cost=Math.abs(a)+Math.abs(b)+h+depthInHull(trial)*20;
+    const cost=Math.abs(a)+Math.abs(b)+h+depthInHull(trial)*20+(inBoxes(trial,beside)?1000:0);
     if(cost<best){best=cost;[x,y,z]=trial;}
   }
   p[0]=x;p[1]=y;p[2]=z;return true;
@@ -86,9 +97,19 @@ export function clampOutside(p,vehicles=[],lowest=LOWEST){
 function through(m,p){
   const [x,y,z]=p;for(let i=0;i<3;i++)p[i]=m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12];
 }
-const before=[0,0,0];
+const before=[0,0,0],NEARBY=90; // metres: farther away no building and no other aircraft can reach the camera
+/** Moves p, in the scene, out of the buildings and the parked aircraft on the way to the runway. True if it moved. */
+function leaveSolids(p){
+  let moved=false;
+  for(const box of BUILDING_BOXES)if(Math.abs(p[0]-box.place.x)<NEARBY&&Math.abs(p[2]-box.place.z)<NEARBY&&leaveVehicle(p,box,BUILDING_BOXES))moved=true;
+  for(const {toShip,toScene} of PARKED_AIRCRAFT){
+    if(Math.hypot(p[0]-toScene.elements[12],p[2]-toScene.elements[14])>NEARBY)continue;
+    through(toShip.elements,p);if(depthInHull(p)>1e-4&&clampOutside(p))moved=true;through(toScene.elements,p);
+  }
+  return moved;
+}
 /**
- * The same for an aircraft that is under way. p is in the frame of the camera, the vehicles and the apron are in the scene. The matrices
+ * The same for an aircraft that is under way, which also comes past buildings and other aircraft. p is in the frame of the camera, the vehicles and the apron are in the scene. The matrices
  * lead from one frame to the other: camera to scene and back, aircraft to scene and back.
  */
 export function clampFollowing(p,vehicles,{toScene,toFrame},ship){
@@ -99,6 +120,7 @@ export function clampFollowing(p,vehicles,{toScene,toFrame},ship){
     const above=p[1]-LOWEST;through(ship.toShip.elements,p);const out=clampOutside(p,[],p[1]-above);through(ship.toScene.elements,p);
     let up=LOWEST-p[1]>.002;p[1]=Math.max(p[1],LOWEST);
     for(const box of vehicles||[])if(leaveVehicle(p,box))up=true;
+    if(leaveSolids(p))up=true;
     moved||=out||up;if(!up)break;
   }
   if(moved)through(toFrame.elements,p);else for(let i=0;i<3;i++)p[i]=before[i];

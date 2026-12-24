@@ -204,6 +204,7 @@
 | `land-store.mjs` | 經共用的下載取得地面塊檔，在背景解開後交出；不決定抓什麼，也不繪製。背景程式整頁只有一份，畫面重建時接著用；停止回應會自動換新的 |
 | `traffic-logic.mjs` | 窗外行駛車輛的路線、尺寸與間距；需要機頭前的道路時可請它們停等 |
 | `outside.mjs`、`outside-logic.mjs` | 機外場景的組合；機外鏡頭可到達的範圍 |
+| `outside-solids-logic.mjs` | 滑行沿途機外鏡頭不能進入的建築與停著的飛機 |
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
 | `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場的「接著上次」 |
@@ -367,7 +368,7 @@
 
 **機內**：在 `src/views.mjs` 加一筆：位置 `p`、注視點 `t`（公尺；+x 向機尾、+y 向上、+z 向機長側）、垂直視角 `f`、需要看清楚文字時的最小水平視角 `across`（可省略；兩個數字，直向與橫向螢幕各一）、按鈕文字 `title`，以及選單位置 `area`。然後把 `area` 加進 `styles.css` 的 `.map`。按鈕會自動產生。
 
-**機外**：在 `src/views-outside.mjs` 加一筆，另外要寫鏡頭離注視點的最近與最遠距離，以及窄螢幕上必須看得到的半徑 `radius`；`tall` 是直向螢幕專用的位置。`area` 加進 `styles.css` 的 `.map-outside`。手機轉向時，沒動過的視角會重新取景；使用者自己繞過或拉近過的，位置與注視點不變，只換視角大小（`writeOutsidePose()` 的 `own`）。`tests/outside.test.mjs` 會檢查鏡頭不會進入機身或地面。
+**機外**：在 `src/views-outside.mjs` 加一筆，另外要寫鏡頭離注視點的最近與最遠距離，以及窄螢幕上必須看得到的半徑 `radius`；`tall` 是直向螢幕專用的位置。`area` 加進 `styles.css` 的 `.map-outside`。手機轉向時，沒動過的視角會重新取景；使用者自己繞過或拉近過的，位置與注視點不變，只換視角大小（`writeOutsidePose()` 的 `own`）。`tests/outside.test.mjs` 會檢查鏡頭不會進入機身或地面。滑行時另外避開 `outside-solids-logic.mjs` 裡的建築與停著的飛機；改了機場的建築、停著的飛機或滑行路線，`tests/outside-solids.test.mjs` 會拿實際畫出來的機場檔案核對這份表。高 2.7 公尺的圍籬不在內。
 
 ## 新增機外活動部件或名稱
 
