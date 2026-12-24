@@ -21,7 +21,7 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
   ring.className="guide-mark";ring.hidden=true;ring.setAttribute("aria-hidden","true");canvas.after(ring);
   // step: what the ring is around or, while it is waited for, will be. given: what frame() was told last, and led: what
   // it answered.
-  let loading=null,meta=null,step=null,height=0,given={right:0,bottom:0},led=null,drawing=0,going=0;
+  let loading=null,meta=null,step=null,height=0,given={right:0,bottom:0},led=null,drawn=null,drawing=0,going=0;
   const load=()=>loading||=readList(new URL("../public/assets/a320/cockpit.opt.json",import.meta.url))
     .then(list=>{meta={parts:new Map(list.parts.map(p=>[p.name,p])),axes:list.axes};}).catch(error=>{loading=null;throw error;});
   const placeOf=(e,box)=>{const {left,top,right,bottom}=e.getBoundingClientRect();return {left:left-box.left,top:top-box.top,right:right-box.left,bottom:bottom-box.top};};
@@ -59,11 +59,13 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
   }
   function draw(){
     const at=step&&!step.waiting&&step.id!==getSelected()&&now(step.id);
-    ring.hidden=!at||!inSight(at);if(ring.hidden)return;
+    ring.hidden=!at||!inSight(at);drawn=ring.hidden?null:at;if(!drawn)return;
     Object.assign(ring.style,{width:at.width+"px",height:at.height+"px",transform:"translate("+(at.x-at.width/2)+"px,"+(at.y-at.height/2)+"px)"});
   }
   /** The picture goes somewhere else by itself, or what covers it has changed. On the way the ring would be wrong. */
   function settle(){ring.hidden=true;clearTimeout(drawing);if(step)drawing=setTimeout(draw,TRANSITION_MS+60);}
+  /** With this shift the picture is as it was when the ring was drawn: then the ring stays, and does not blink. */
+  function isDrawn(at,{right,bottom}){return !ring.hidden&&!!drawn&&Math.hypot(at.x-right/2-drawn.x,at.y-bottom/2-drawn.y)<1&&Math.abs(at.width-drawn.width)<1;}
   function goOn(after){
     clearTimeout(going);
     going=setTimeout(()=>{if(!step||step.waiting)return;if(isBusy())goOn(WAIT_MS);else onResized(step);},after);
@@ -89,6 +91,10 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
     frame(insets){
       const isSame=insets.right===given.right&&insets.bottom===given.bottom;given=insets;
       if(!step||step.waiting&&isSame)return isSame&&led||insets; // nothing is pointed at: the picture stays as it is
+      if(height===canvas.clientHeight&&!isBusy()&&led){
+        const pose=getPose(),at=pose&&seen(step.id,pose),to=at&&lead(at);
+        if(at&&isDrawn(at,to)){draw();return led=to;}
+      }
       settle();
       if(height!==canvas.clientHeight){height=canvas.clientHeight;if(!step.waiting)goOn(TRANSITION_MS+60);} // on a turned phone everything has another size
       if(isBusy())return isSame&&led||(led=null,insets);

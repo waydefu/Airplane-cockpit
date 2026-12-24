@@ -12,6 +12,8 @@ const options=([width,height])=>({viewport:{width,height},isMobile:true,hasTouch
 /** Without the 3D library the interface works alone, and nothing has to be drawn. */
 const flat=(size,more)=>enter(options(size),{...more,routes:page=>page.route("https://cdn.jsdelivr.net/**",route=>route.abort())});
 const turn=async(page,[width,height])=>{await page.setViewportSize({width,height});await page.waitForTimeout(350);};
+/** Where something stands. When the interface around it changes, the ring goes away for a moment and is drawn again: wait for it. */
+const placed=async locator=>{for(let i=0;i<20;i++){await locator.waitFor({state:"visible",timeout:5000});const box=await locator.boundingBox();if(box)return box;}assert.fail("it does not stay");};
 const middle=async locator=>{const b=await locator.boundingBox();return [b.x+b.width/2,b.y+b.height/2];};
 const scrolled=page=>page.locator("#sidePanel").evaluate(s=>s.scrollTop+[...s.querySelectorAll(".leaves")].reduce((sum,l)=>sum+l.scrollLeft,0));
 const visible=(page,selector)=>page.locator(selector).isVisible();
@@ -294,8 +296,9 @@ const parts={
     const ring=page.locator(".guide-mark"),covers="#coach,#timeBox,.status,.round,#placeButton,.dock,#sidePanel,#netStatus,#subtitle,.toast.is-on";
     const clipped=box=>box.evaluate(e=>getComputedStyle(e).clipPath!=="none");
     const isFree=async what=>{
-      await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);const at=await ring.boundingBox();
-      for(const other of await page.locator(covers).all())if(await other.isVisible()&&!await clipped(other))assert.ok(!overlap(at,await other.boundingBox()),what+": the ring is covered by "+await other.evaluate(e=>e.id||e.className)+" "+JSON.stringify(at));
+      await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);const at=await placed(ring);
+      // Without a box it has gone since: then it covers nothing.
+      for(const other of await page.locator(covers).all()){const box=await other.isVisible()&&!await clipped(other)&&await other.boundingBox();if(box)assert.ok(!overlap(at,box),what+": the ring is covered by "+await other.evaluate(e=>e.id||e.className)+" "+JSON.stringify(at));}
       return [at.x+at.width/2,at.y+at.height/2];
     };
     await go(page);assert.equal(await visible(page,"#sidePanel"),false,"nothing opens over the cockpit");
@@ -330,6 +333,7 @@ const parts={
       const button=page.locator("#toolsButton"),away=()=>button.waitFor({state:"visible",timeout:20000}),each=async on=>{for(const id of tools)assert.equal(await visible(page,id),on,name+": "+id);};
       await away();await each(false);
       const strip=await page.locator("#coach").boundingBox();assert.ok(strip.height<=60&&strip.width<width*.9,name+": the strip is small, "+JSON.stringify(strip));
+      await page.waitForFunction(()=>!document.querySelector(".toast.is-on")); // a message takes the place of the name of the control
       for(const id of ["#coachText","#coachLabel","#coachGo","#coachCount","#toolsButton"])assert.equal(await free(page,id),true,name+": "+id);
       await button.tap();await each(true);assert.equal(await button.isVisible(),false);
       await sheet(page,"scene");await page.waitForTimeout(6500);assert.equal(await visible(page,".dock"),true,name+": a panel is open, the dock stays");await page.locator("#sheetClose").tap();await away();
@@ -359,8 +363,8 @@ const parts={
     const inSight=async what=>{
       // Pressed while finer pictures still arrive, the control makes room for the line about them; then it has to come back.
       await allThere(page);
-      await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);const at=await ring.boundingBox();
-      for(const other of [".status","#coach",".grip-back","#sidePanel"])if(await visible(page,other))assert.ok(!overlap(at,await page.locator(other).boundingBox()),what+": "+other+" lies over the ring "+JSON.stringify(at));
+      await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);const at=await placed(ring);
+      for(const other of [".status","#coach",".grip-back","#sidePanel"]){const box=await visible(page,other)&&await page.locator(other).boundingBox();if(box)assert.ok(!overlap(at,box),what+": "+other+" lies over the ring "+JSON.stringify(at));}
     };
     await sheet(page,"systems");
     for(const index of [0,1]){await go(page);await page.waitForTimeout(700);await inSight("step "+(index+1));await page.locator(".is-next").tap();await page.waitForTimeout(1300);}
@@ -371,6 +375,11 @@ const parts={
     }
     assert.deepEqual(holes,[],"a part of the picture is not drawn");
     await startAt(page,14);await expectReady(page);await sheet(page,"systems");await go(page);await page.waitForTimeout(700);await inSight("step 15");
+    // The crew at the nose is done and its countdown goes: the picture does not move, so the ring stays as it is.
+    const ringAt=()=>ring.evaluate(e=>e.style.transform),stood=await ringAt();
+    await ring.evaluate(e=>{globalThis.blinks=0;new MutationObserver(()=>{if(e.hidden)globalThis.blinks++;}).observe(e,{attributes:true,attributeFilter:["hidden"]});});
+    const names=()=>text(page,"waitName"),was=await names();await skip(page,60);await page.waitForTimeout(1500);assert.notEqual(await names(),was,"nothing has changed in the corner");
+    assert.equal(await ringAt(),stood);assert.equal(await page.evaluate(()=>blinks),0,"the ring blinks");
     await page.locator(".is-next").tap();await nextWords(page,/^打開 ENG MASTER/);await go(page);await page.waitForTimeout(1500);await inSight("step 16");
     await page.screenshot({path:"a320-guide-low.png"});await page.close();
   },

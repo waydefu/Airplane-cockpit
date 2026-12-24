@@ -183,7 +183,7 @@ const parts={
     // A truck comes: the chosen page stays, and the tab with the dot leads back to the pages that turn by themselves.
     await click('[data-service="fuelling"]');await page.waitForTimeout(1500);await shows("service","weather",1,true);
     await paints(()=>tab("ground"),"車輛與人員");await shows("service","ground",3,false);
-    await paints(()=>skip(page,200),"供電與慣性");await shows("power","checklist",0,false);
+    await paints(async()=>{for(let i=0;i<7;i++)await skip(page,90);},"供電與慣性");await shows("power","checklist",0,false);
     await page.close();
   },
   /** One window and one tablet page are broken on purpose: only these two fail, once, and nothing else stops or shows a wrong place. */
