@@ -211,9 +211,9 @@ test("the chime has the volume of the announcement, and ends when the user stops
     const {atc:player,ctx,log,bus,advance}=bench(),played=[];
     const audio={ctx,bus:name=>{assert.equal(name,"chatter");return bus;},play:(name,how)=>{played.push([name,how.to]);return true;}};
     player.play(piece,set(piece,{intro:ends=>chime(audio,ends,()=>.5)}));await advance(1);
-    const way=log.nodes[0];assert.deepEqual(played,[["chime",way]]);assert.equal(way.to,bus);assert.equal(log.sources.length,0,"nobody speaks yet");
+    const way=log.nodes[0];assert.deepEqual(played,[["call",way]]);assert.equal(way.to,bus);assert.equal(log.sources.length,0,"nobody speaks yet");
     if(stopped){player.stop();assert.equal(way.to,null,"the chime is cut off");await advance(10);assert.equal(log.sources.length,0);}
-    else{await advance(2);assert.equal(log.sources.length,1);assert.equal(way.to,null);}
+    else{await advance(1.6);assert.equal(log.sources.length,0,"the second tone still sounds");await advance(1);assert.equal(log.sources.length,1);assert.equal(way.to,null);}
   }
   assert.equal(chime(null,()=>assert.fail("no sound, nothing to end"),()=>.5),.3);
 });

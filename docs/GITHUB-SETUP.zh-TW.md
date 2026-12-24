@@ -4,12 +4,12 @@
 
 | 順序 | 設定 | 在哪裡 | 保護什麼 | 確認日期 |
 | --- | --- | --- | --- | --- |
-| 1 | 私下漏洞回報 | Settings → Security and quality → Advanced Security → Private vulnerability reporting → Enable | 沒開之前，SECURITY.md 的連結不能用 | 未開 |
+| 1 | 私下漏洞回報 | Settings → Security and quality → Advanced Security → Private vulnerability reporting → Enable | 沒開之前，SECURITY.md 的連結不能用 | 2026-12-24 已開 |
 | 2 | 密碼掃描、推送攔截 | 同一頁 → Secret Protection、Push protection → Enable | 金鑰在推送時就被擋下 | 未確認 |
 | 3 | Actions 唯讀 | Settings → Actions → General → Workflow permissions → 選唯讀的那一項；不勾「Allow GitHub Actions to create and approve pull requests」 → Save | 沒寫明權限的自動檢查不能改倉庫 | 未確認 |
 | 4 | 外人的 PR 先批准才跑 | 同一頁 → Approval for running fork pull request workflows from contributors → Require approval for all external contributors → Save | 陌生人不能任意使用自動檢查 | 未確認 |
-| 5 | 標籤 | Issues → Labels → New label：`status:needs-decision`，顏色與說明照 [labels.json](../governance/labels.json) | 一眼看到等維護者的事 | 未建 |
-| 6 | 主分支規則 | 見下 | main 不會被刪除、改寫，沒過檢查不能合併 | 未生效 |
+| 5 | 標籤 | Issues → Labels → New label：`status:needs-decision`，顏色與說明照 [labels.json](../governance/labels.json) | 一眼看到等維護者的事 | 2026-12-24 已建 |
+| 6 | 主分支規則 | 見下 | main 不會被刪除、改寫，沒過檢查不能合併 | 未生效（2026-12-24 查過） |
 
 ## 主分支規則
 
