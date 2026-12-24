@@ -3,7 +3,7 @@
 // squawk and weather values are invented, and no real frequency is stated anywhere.
 // scripts/build-atc.mjs renders the audio from SCENARIOS, so subtitles and speech share one source.
 import {createPlayer} from "./speech-player.mjs";
-import {AMOUNTS,weatherReport} from "./weather-logic.mjs";
+import {AMOUNTS,visibilityText,weatherReport} from "./weather-logic.mjs";
 
 export const DISCLAIMER_ZH="預錄腳本示範，非真實塔台通話；呼號、許可、應答機碼與氣象數值皆為虛構，不可用於航行。";
 
@@ -31,7 +31,7 @@ const WIND_EN=degrees(WIND.from)+" degrees, "+WIND.kt+" knots.",WIND_ZH="風向 
 /** Visibility, what falls or lies, and the clouds, as the picture outside has them: [en, zh] for each cue. */
 function conditions({cavok,visibility,event,layers}){
 if(cavok)return [["CAVOK.","雲幕與能見度良好（CAVOK）。"]];
-const [far,unit,unitZh]=visibility<5000?[visibility,"metres","公尺"]:[visibility/1000,"kilometres","公里"];
+const {number:far,unit:short}=visibilityText(visibility),[unit,unitZh]={m:["metres","公尺"],km:["kilometres","公里"]}[short];
 return [["Visibility "+far+" "+unit+(event?", "+event.en:"")+"."+layers.map(l=>` ${AMOUNTS[l.amount].en}, ${l.feet} feet.`).join(""),
 "能見度 "+far+" "+unitZh+(event?"，"+event.zh:"")+"。"+(layers.length?layers.map(l=>`${AMOUNTS[l.amount].zh}，雲底 ${l.feet} 呎`).join("；")+"。":"")]];
 }

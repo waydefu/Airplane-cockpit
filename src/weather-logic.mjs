@@ -26,6 +26,9 @@ export function reportedVisibility(metres) {
   return metres >= FAR ? FAR : Math.floor(metres / step) * step;
 }
 
+/** How a report writes them: {number, unit: "m" | "km", more}, more for 10 km and beyond. */
+export const visibilityText = metres => metres < 5000 ? {number: metres, unit: "m", more: false} : {number: metres / 1000, unit: "km", more: metres >= FAR};
+
 /**
  * What is reported for a weather of the page, or null for a name that is none.
  * wind {from, kt}: degrees magnetic; visibility: metres, 10000 stands for that and more; event {en, zh} or null;

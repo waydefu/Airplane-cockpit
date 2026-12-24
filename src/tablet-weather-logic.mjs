@@ -2,12 +2,15 @@
 // Tablet page 天氣: what weather-logic.mjs reports for the weather that is set, the same as the ATIS says and the windows
 // show. Each row has a symbol of tablet-marks-logic.mjs. Not a forecast and not of today, and the page says so.
 import {NO_DATA} from "./tablet-kit-logic.mjs";
-import {AMOUNTS, KINDS, runwayWind, weatherReport} from "./weather-logic.mjs";
+import {AMOUNTS, KINDS, runwayWind, visibilityText, weatherReport} from "./weather-logic.mjs";
 
 const feet = n => n.toLocaleString("en-US") + " 呎", degrees = n => String(n).padStart(3, "0");
 const LOW_VISIBILITY = 5000; // m: below it the value is amber. Our own choice, near the usual limit for flying by sight
 
-const distance = metres => metres >= 10000 ? "10 公里以上" : metres >= 5000 ? metres / 1000 + " 公里" : metres.toLocaleString("en-US") + " 公尺";
+function distance(metres) {
+  const {number, unit, more} = visibilityText(metres);
+  return number.toLocaleString("en-US") + (unit === "km" ? " 公里" : " 公尺") + (more ? "以上" : "");
+}
 /** The clouds in one line: the lowest, and the layer that counts as the ceiling. */
 function cloudText({cavok, layers, ceiling, fogTop}) {
   if (fogTop !== null) return "霧遮住天空";
