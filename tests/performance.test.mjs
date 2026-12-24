@@ -23,12 +23,12 @@ test("tier detection knows the target phone, weak phones, desktops and software 
   for(const [name,v] of Object.entries(TIERS))assert.equal(v.name,name);
 });
 test("pixel ratio honours the DPR cap, the pixel budget and the governor scale",()=>{
-  const poco={tier:"medium",devicePixelRatio:3.5,width:412,height:915};
-  const r=pixelRatio(poco);
+  const phone={tier:"medium",devicePixelRatio:3.5,width:412,height:915};
+  const r=pixelRatio(phone);
   assert.ok(r<=TIERS.medium.dprCap&&r>1.9);
   assert.ok(412*915*r*r<=TIERS.medium.maxPixels+1);
-  assert.equal(pixelRatio({...poco,scale:.5}),r*.5);
-  assert.equal(pixelRatio({...poco,devicePixelRatio:1}),1);
+  assert.equal(pixelRatio({...phone,scale:.5}),r*.5);
+  assert.equal(pixelRatio({...phone,devicePixelRatio:1}),1);
   const big=pixelRatio({tier:"high",devicePixelRatio:2,width:2560,height:1440});
   assert.ok(2560*1440*big*big<=TIERS.high.maxPixels+1);
 });

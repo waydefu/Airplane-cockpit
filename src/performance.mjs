@@ -3,7 +3,7 @@
 export const TARGET_FPS=60;
 const TARGET_MS=1000/TARGET_FPS;
 // dprCap and maxPixels bound the drawing buffer; minScale is how far the governor may shrink it.
-// "medium" is the phone budget (Poco F6 Pro class); "high" is for desktops or a deliberate user choice.
+// "medium" is the phone budget (Adreno 740 class); "high" is for desktops or a deliberate user choice.
 // No tier uses shadow maps, post-processing or real-time reflections.
 export const TIERS=Object.freeze({
   low:Object.freeze({name:"low",dprCap:1.25,maxPixels:0.9e6,minScale:.6,anisotropy:2,decodeWorkers:2}),
