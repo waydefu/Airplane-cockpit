@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import {outsideViews} from "../src/views-outside.mjs";
 import {standRefusal} from "../src/departure-logic.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,part,text,skip,outsidePoint,fingers,open,url} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,part,text,skip,outsidePoint,fingers,open,url,countDraws,comesToRest} from "./browser-kit.mjs";
 
 const MAX_DRAWS=130,MAX_TRIANGLES=450000;
 const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb",EQUIPMENT="**/public/assets/aircraft/equipment.glb";
@@ -26,15 +26,10 @@ async function counts(page){
   const [draws,triangles]=(await text(page,"diagnostics")).match(/\d+/g).map(Number);
   await page.locator("#sheetClose").click();return {draws,triangles};
 }
-const countDraws=page=>page.addInitScript(()=>{
-  globalThis.drawCalls=0;const p=WebGL2RenderingContext.prototype;
-  for(const name of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]){const real=p[name];p[name]=function(...a){globalThis.drawCalls++;return real.apply(this,a);};}
-});
 /** With reduced motion and nothing going on, not a single picture may be drawn. */
 async function expectStill(page,where){
-  await page.emulateMedia({reducedMotion:"reduce"});await settled(page);await page.waitForTimeout(4000);
-  // The finer ground of the last view may still be on its way, on a slow machine for longer than that.
-  let before=-1;for(let i=0;i<30;i++){const now=await page.evaluate(()=>drawCalls);if(now===before)break;before=now;await page.waitForTimeout(1000);}
+  await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(4000); // the finer ground of the last view may still be on its way
+  await comesToRest(page);const before=await page.evaluate(()=>drawCalls);
   const from=await page.evaluate(()=>performance.now());await page.waitForTimeout(2000);
   const drawn=await page.evaluate(()=>drawCalls)-before;
   // Should it happen, tell what has just arrived and what is still under way.

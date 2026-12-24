@@ -32,7 +32,7 @@ test("something solid is met from every side, and nothing is said to be closer t
   const {line}=SOLIDS.find(({id})=>id==="stand 90"),ahead={u:line[0][0],v:line[0][1]-25,heading:Math.PI/2};
   assert.ok(clearance({...ahead,v:ahead.v+20},solidsNow(route.end)).metres<=0,"inside each other");
   assert.equal(clearance({u:600,v:0,heading:0},solidsNow(route.end),20).metres,20);
-  assert.equal(clearance({u:1398,v:236,heading:0},solidsNow(route.end)).what==="tug",false,"the tractor has gone by then");
+  assert.equal(clearance({u:1398,v:236,heading:0},solidsNow(route.end)).metres<=0,true,"the tractor stays where it is drawn");
 });
 test("the line knows how far off a nose wheel is, on which side, and what comes next",()=>{
   for(const way of [140,345,700,1200,1640,1800,2050]){

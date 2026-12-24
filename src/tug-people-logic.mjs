@@ -11,14 +11,16 @@ import {tugPlan} from "./tug-logic.mjs";
 const RAD = Math.PI / 180, pose = Object.fromEntries(POSES.map((name, i) => [name, i]));
 /** Seconds of the stage "askPushback" in which they walk to where the push-back begins for them. */
 const COMES = [.5, 9.5];
-/** Seconds of a stage in which somebody works with his hands: [from, to, pose]. The times are those of tug-crew-logic.mjs. */
+/** Seconds of a stage in which somebody stands and works with his hands: [from, to, pose]. The times are those of tug-crew-logic.mjs. */
 const HANDS = {
   headset: {
-    coupling: [[5, 12, "reach"], [18, 25, "operate"], [31, 32.2, "reach"], [52, 57, "reach"]],
-    uncoupling: [[3.7, 5, "reach"], [8.4, 9, "reach"], [14.4, 17, "reach"], [21, 27, "operate"], [43.2, 43.5, "reach"], [50, 55, "reach"], [75.5, 83, "thumb"]],
+    coupling: [[5, 12, "reach"], [18, 19, "operate"], [31, 32.2, "reach"], [52, 57, "reach"]],
+    uncoupling: [[3.7, 5, "reach"], [8.4, 9, "reach"], [14.4, 17, "reach"], [20.8, 22, "operate"], [43.2, 43.5, "reach"], [50, 55, "reach"], [75.5, 83, "thumb"]],
     pushback: [[0, Infinity, "talk"]]
   }
 };
+/** Seconds in which the arms go up or down. */
+const RAISING = .5;
 const wears = id => CREW.find(member => member.id === id);
 const person = (id, name, text, was) => Object.freeze({id, name, text, was, tint: wears(was).tint, height: wears(was).height});
 /** As CREW. was: whom of CREW this person was until then. */
@@ -54,7 +56,11 @@ export function placeTugPerson(index, now, clock, out) {
   } else if (place.walking) walkPose(out, place.walked, height);
   else {
     const doing = HANDS[id]?.[stage]?.find(([from, to]) => seconds >= from && seconds < to);
-    if (doing) out.a = out.b = pose[doing[2]];
+    if (doing) {
+      const [from, to, hands] = doing, there = Math.min(seconds - from, to - seconds);
+      out.b = pose[hands];
+      out.mix = travelled(Math.min(1, there / RAISING));
+    }
   }
   return out;
 }

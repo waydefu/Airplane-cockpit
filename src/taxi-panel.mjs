@@ -67,9 +67,14 @@ export function createTaxiPanel({parent, onAsk}) {
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) brake.addEventListener(type, brakeUp);
   for (const el of [pad, brake]) el.addEventListener("contextmenu", e => e.preventDefault());
 
-  const isOurs = e => shown && KEYS[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.("input,select,textarea,[role=tab],[role=dialog]");
+  // The space bar brakes, unless somebody has gone with the tab key to a button of another part of the page and wants to press it.
+  let tabs = false;
+  const presses = e => e.code === "Space" && tabs && e.target.closest?.("button,a,summary,[role=button]") && !parent.contains(e.target);
+  addEventListener("pointerdown", () => {tabs = false;}, true);
+  const isOurs = e => shown && KEYS[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey && !presses(e) && !e.target.closest?.("input,select,textarea,[role=tab],[role=dialog]");
   // Before a button that still has the focus takes the space bar for a press.
   addEventListener("keydown", e => {
+    if (e.code === "Tab") tabs = true;
     if (!isOurs(e)) return;
     e.preventDefault();
     if (!e.repeat) {held.add(KEYS[e.code]); ask();}

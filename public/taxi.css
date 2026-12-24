@@ -15,14 +15,16 @@
 .depart .taxi-brake.is-on{background:linear-gradient(#ffc56b,var(--amber));color:var(--ink)}
 .taxi-map{width:116px;height:116px;border-radius:var(--r-box);opacity:.985}
 /* The words and their buttons above, below them over the whole width the brake for the left hand and the pad for the right thumb. */
-.deck .coach.depart.is-by-hand:not(.is-folded){width:min(100%,460px);max-width:none;grid-template:auto auto 116px/196px minmax(0,1fr);padding:6px 8px 8px 12px}
-.is-by-hand .depart-words{grid-area:1/1/2/3;min-height:50px}
-.is-by-hand .depart-keys{grid-area:1/2;justify-self:end;align-self:start;min-width:0}
-.is-by-hand .depart-words:has(+.depart-keys button:not([hidden])){margin-right:104px}
+.deck .coach.depart.is-by-hand:not(.is-folded){width:min(100%,460px);max-width:none;grid-template:var(--above,auto) auto 116px/196px minmax(0,1fr);padding:6px 8px 8px 12px}
+.is-by-hand:has(.depart-keys button:not(:nth-child(3),[hidden])){--above:44px}
+.is-by-hand .depart-words{grid-area:2/1/3/3;min-height:50px;margin-right:104px}
 .is-by-hand .taxi-side{grid-area:3/1}.is-by-hand .taxi-pad{grid-area:3/2}
-/* More than one button: a row of their own. */
-.is-by-hand .depart-keys:has(button:not([hidden])~button:not([hidden])){grid-area:2/1/3/3;grid-auto-flow:column;grid-auto-columns:1fr;justify-self:stretch}
-.is-by-hand .depart-words:has(+.depart-keys button:not([hidden])~button:not([hidden])){margin-right:0}
+/* The change to the demonstration always stays beside the words, under the thumb that is about to press it. The bar grows upwards, so what comes besides, a tow or the way back to the stand, comes in a row above. */
+.is-by-hand .depart-keys{grid-area:1/1/3/3;display:grid;grid-template:auto auto/1fr 1fr;align-self:stretch;justify-self:stretch;align-content:space-between;gap:8px;min-width:0;pointer-events:none}
+.is-by-hand .depart-keys:not(:has(button:not([hidden]))){display:none}
+.is-by-hand .depart-keys button{pointer-events:auto}
+.is-by-hand .depart-keys button:nth-child(1){grid-area:1/1}.is-by-hand .depart-keys button:nth-child(2){grid-area:1/2}
+.is-by-hand .depart-keys button:nth-child(3){grid-area:2/1/3/3;justify-self:end}
 .is-by-hand .depart-keys button{min-height:44px;padding:0 6px;font-size:var(--t-text);white-space:nowrap}
 /* Little width: the map gives way before the pad does. */
 @media(max-width:350px){.deck .coach.depart.is-by-hand:not(.is-folded){grid-template-columns:72px minmax(0,1fr)}.taxi-side{grid-template-columns:72px}.taxi-map{display:none}}
@@ -33,8 +35,10 @@
     .taxi-side{grid-area:1/1/3/2;grid-template-columns:116px}
     .taxi-brake{min-height:0;height:64px;order:2}
     .taxi-map{height:96px;object-fit:cover}
-    .depart-words,.depart-words:has(+.depart-keys button:not([hidden])){grid-area:1/2;margin-right:0}
-    .depart-keys,.depart-keys:has(button:not([hidden])~button:not([hidden])){grid-area:2/2;grid-auto-flow:column;grid-auto-columns:auto;justify-self:stretch;align-self:end}
+    .depart-words{grid-area:1/2;margin-right:0}
+    /* Three places that stay as they are, whichever of the buttons is there. */
+    .depart-keys{grid-area:2/2;grid-template:auto/repeat(3,minmax(0,1fr));align-self:end}
+    .depart-keys button:nth-child(3){grid-area:1/1;justify-self:stretch}.depart-keys button:nth-child(1){grid-area:1/2}.depart-keys button:nth-child(2){grid-area:1/3}
     .taxi-pad{position:absolute;right:0;bottom:0;width:min(200px,30vw);height:150px;background:rgb(13 18 23/.72);box-shadow:var(--slab)}
     .taxi-left,.taxi-right{top:69px}
   }
