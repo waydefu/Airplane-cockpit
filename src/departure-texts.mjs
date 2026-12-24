@@ -25,7 +25,7 @@ export const STAGE_TEXT = Object.freeze({
   uncoupling: "航機拖車脫離",
   afterStart: "準備滑行",
   askTaxi: "等待滑行許可",
-  taxi: "停留煞車放開，滑行往 10 跑道",
+  taxi: "滑行往 10 跑道，停留煞車已放開",
   holding: "在等待點停下，等待許可",
   askLineUp: "等待塔台許可進入跑道",
   liningUp: "進入跑道 10",
