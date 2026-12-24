@@ -95,6 +95,14 @@ try{
     }
     await sheet(page,"views");await page.evaluate(()=>document.querySelector('[data-view="outFrontLeft"]').click());await page.waitForTimeout(500);
     await page.waitForFunction(()=>document.querySelector("#placeText").textContent==="回座艙",null,{timeout:60000}); // the outside goes along
+    // Somewhere else while the user sits inside, and at rest there: outside, the aircraft stands where it is now. A finger finds it.
+    const choose=q=>page.evaluate(q=>document.querySelector(q).click(),q);
+    await choose('[data-view="captain"]');await page.waitForFunction(()=>document.querySelector("#placeText").textContent!=="回座艙");await page.waitForTimeout(1200);
+    await choose(at("hold"));await page.waitForTimeout(1200);await choose('[data-view="outFrontLeft"]');
+    await page.waitForFunction(()=>document.querySelector("#placeText").textContent==="回座艙",null,{timeout:60000});await page.waitForTimeout(1500);
+    const {width,height}=page.viewportSize();let found="";
+    for(const up of [.5,.46,.54,.42])if(!found){await page.touchscreen.tap(width/2,height*up);await page.waitForTimeout(600);if(await page.locator("#partCard").isVisible())found=await page.locator("#partName").textContent();}
+    assert.ok(found,"the aircraft is not where it stands");console.log(layout,"outside at the holding point:",found);
     assert.equal(await page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return localStorage.getItem("a320-save");}),null,"a flight of the switch is not kept");
 
     const fetched=[];page.on("request",r=>fetched.push(r.url()));

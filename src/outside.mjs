@@ -29,7 +29,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
   let aircraft=null,ground=null,abort=null,state=null,active=false,disposed=false,idle=0;
   const running=new Map(); // name of a part to its load: whoever asks meanwhile shares it
   const underway=new Set(); // parts that were moving at the last update
-  let light=0,shadowStale=true,shadowAge=0,ambientMotion=true,tug=null;
+  let light=0,shadowStale=true,shadowAge=0,ambientMotion=true,tug=null,opened=false; // opened: the aircraft may have moved while nobody looked from outside
 
   const parts=()=>[aircraft,ground].filter(Boolean);
   function takeLight(){
@@ -97,7 +97,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     setActive(on){
       if(on===active)return;
       active=on;clearTimeout(idle);haze.setActive(on);
-      if(on){scene.add(environment.scene);light=NaN;}
+      if(on){scene.add(environment.scene);light=NaN;opened=true;}
       else{scene.remove(environment.scene);idle=setTimeout(()=>{if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
       share();
     },
@@ -116,7 +116,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
      */
     update(dt,outlook,moved){
       let changed=takeLight();
-      if(moved){aircraft?.place(craft.ship.toScene);if(!shadow.follow()||ground&&leavesStand())shadowStale=true;}
+      if(moved||opened){opened=false;aircraft?.place(craft.ship.toScene);if(!shadow.follow()||ground&&leavesStand())shadowStale=true;}
       renderer.getDrawingBufferSize(size);
       for(const p of parts()){
         if(p.update(dt,size.y,outlook))changed=true;
