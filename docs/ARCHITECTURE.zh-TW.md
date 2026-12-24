@@ -215,6 +215,7 @@
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
 | `audio.mjs`、`audio-samples.mjs`、`audio-items.mjs` | 播放音效；哪個控制器、哪個狀態用哪種聲音；每一種聲音現在與之前的做法，全在一張表 |
+| `audio-moving-logic.mjs` | 飛機動起來之後多出來的聲音：推力、輪胎、風各有多大聲、多高，只看實際的 N1、地速與空速 |
 | `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、背景的低音、講話時讓開多少、換地方與換視角的交替、機身悶音與遮擋、距離與方向；依規則接出 Web Audio 節點 |
 | `loudness-logic.mjs` | 算出背景有多大聲（LUFS，連同加厚的低音）：每種聲音準備好時量一次，之後只做加法 |
 | `audio-prepare.mjs`、`audio-texture.mjs` | 逐一、分段準備聲音並記下耗時；把短錄音重新排列成長迴圈 |

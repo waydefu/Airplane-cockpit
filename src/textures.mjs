@@ -46,8 +46,9 @@ export function createTextures({renderer,workers,onChange=()=>{},onFail,onDone})
   /**
    * Gives textures in use (several may share one picture) the mipmaps of `picture`. The size of a texture on the GPU is
    * fixed, so it is made anew; nothing is drawn between the steps. More mipmaps come into view gradually.
+   * seen(): false if nobody sees them now. Then the screen stays as it is: a page at rest draws nothing.
    */
-  async function replace(textures,picture){
+  async function replace(textures,picture,seen=()=>true){
     const levels=levelsBetween(largeSide(textures[0]),largeSide(picture)),made=[];
     await upload(null,()=>{
       for(const texture of textures)texture.dispose(); // all before the first upload: they may share one object on the GPU
@@ -58,7 +59,7 @@ export function createTextures({renderer,workers,onChange=()=>{},onFail,onDone})
       }
       limit(made,levels);dropUploaded(textures);
     });
-    onChange();
+    if(seen())onChange();
     if(made.length)void ease(made,levels);
   }
   /** Sets the finest mipmap that is read, for those textures that have not been replaced since. */

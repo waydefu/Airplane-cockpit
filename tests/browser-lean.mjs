@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
 import {initialRest} from "../src/tablet-phase-logic.mjs";
 import {initialState} from "../src/sim.mjs";
-import {arrived,browser,deckPoint,errors,LAYOUTS,enter,expectReady,view,sheet,text,press,url,controlIn,stateOf,modelPoint,gripPoint,slide,tabOf} from "./browser-kit.mjs";
+import {arrived,browser,deckPoint,errors,LAYOUTS,enter,expectReady,view,sheet,text,press,url,controlIn,stateOf,modelPoint,gripPoint,slide,tabOf,settled} from "./browser-kit.mjs";
 
 const layout=process.env.SMOKE_LAYOUT||"phone",KEPT=3000;
 /** Counts draw calls, uploads and the live textures by size, from the outside of the renderer. */
@@ -40,7 +40,6 @@ const kept=page=>page.evaluate(()=>gpu.marked.filter(t=>gpu.textures.get(t)>1024
 /** Large pictures that were not there then. */
 const fresh=page=>page.evaluate(()=>[...gpu.textures].filter(([t,side])=>side>1024&&!gpu.marked.includes(t)).length);
 const drawn=async(page,ms)=>{const before=await page.evaluate(()=>gpu.draws);await page.waitForTimeout(ms);return await page.evaluate(()=>gpu.draws)-before;};
-const settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden,null,{timeout:60000});
 async function until(page,what,count,run){
   for(let i=0;i<60;i++){if(run(await count(page)))return;await page.waitForTimeout(500);}
   assert.fail(what+": "+await count(page)+" large pictures");
