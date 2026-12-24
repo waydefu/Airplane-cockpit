@@ -6,13 +6,13 @@ import {DOOR_IDS} from "../src/doors-logic.mjs";
 import {SERVICES} from "../src/ground-services.mjs";
 import {positionsOf, roomOf} from "../src/grip-logic.mjs";
 import {ISIS_INIT_SECONDS} from "../src/standby-logic.mjs";
-import {PAGES, tabletView} from "../src/tablet-logic.mjs";
+import {PAGES, tabletView, touchTabletView} from "../src/tablet-logic.mjs";
 import {adjustFcu, advance, initialState, needsTick, operate, operateDoor, operateTablet, requestService, selectPosition, turnControl} from "../src/sim.mjs";
 import {nextStep} from "../src/guide.mjs";
 import {runningProcedures} from "../src/procedures-logic.mjs";
 import {KNOWN_PARTS, VERSION, isCold, isRecent, openSave, packSave, restoreState, whatText, whenText} from "../src/state-save-logic.mjs";
 import {setWeather, startDeparture} from "../src/departure-logic.mjs";
-import {follow, withApuBleed} from "./aircraft-kit.mjs";
+import {follow, onGroundPower, withApuBleed} from "./aircraft-kit.mjs";
 import {moving, readyWithApu, wait} from "./motion-kit.mjs";
 
 const VIEWS = {inside: ["captain", "fcu"], outside: ["outWing"]}, AT = Date.UTC(2026, 11, 22, 8);
@@ -78,6 +78,20 @@ test("the tablets come back awake, on the same page and part", () => {
   s.tablet.on = true; const gone = save(s); Object.assign(gone.state.tablet, {page: "charts", part: 7});
   assert.equal(tabletView(openSave(gone, VIEWS).state).tabs[0].current, true);
   gone.state.tablet.page = "../x"; assert.deepEqual(openSave(gone, VIEWS).dropped, [".tablet.page"]);
+});
+test("a save from before the pages turned by themselves goes on where it was, with arrows that work", () => {
+  const old = tablet => { const s = onGroundPower(), kept = save(s); kept.state.tablet = tablet; const {state, dropped} = openSave(kept, VIEWS); assert.deepEqual(dropped, []); return state; };
+  const page = s => tabletView(s).tabs.find(t => t.current).id, next = s => operateTablet(s, touchTabletView(tabletView(s), 960 / 1024, 166 / 768));
+  // Without a name the old tablet showed 檢查單, whichever part.
+  const second = old({on: true, page: "", part: 1}); assert.deepEqual([page(second), tabletView(second).part, second.tablet.chosen], ["checklist", 1, true]);
+  next(second); assert.deepEqual([page(second), tabletView(second).part], ["checklist", 2]);
+  // Nobody had touched it: it follows the phases.
+  const first = old({on: true, page: "", part: 0}); assert.deepEqual([page(first), first.tablet.chosen], ["checklist", false]);
+  requestService(first, "stairs"); assert.deepEqual([page(first), tabletView(first).part], ["ground", 3]);
+  const cold = save(initialState()); cold.state.tablet = {on: true, page: "", part: 0}; assert.equal(page(openSave(cold, VIEWS).state), "checklist", "the glass shows what was left");
+  const named = old({on: true, page: "departure", part: 0}); assert.deepEqual([page(named), named.tablet.chosen], ["departure", true]);
+  requestService(named, "stairs"); assert.equal(page(named), "departure", "a page that was gone to is a choice");
+  const dark = old({on: false, page: "", part: 0}); operateTablet(dark, {wake: true}); assert.deepEqual([page(dark), dark.tablet.chosen], ["checklist", false]);
 });
 test("the standby instrument goes on finding the horizon, and forgets it without power", () => {
   const s = initialState(); operate(s, "BatteryBtn1"); pass(s, 40);

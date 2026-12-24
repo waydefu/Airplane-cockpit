@@ -2,6 +2,7 @@
 // Which sky belongs to a weather and a height of the sun, how its colours are read and blended, how the clouds move and when
 // one set of pictures gives way to the next. No "three", so that node can test it. Lengths km, angles degrees.
 // The weather is made up; the height and bearing of the sun come from outside.
+import {WIND} from "./air-logic.mjs";
 
 export const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x;
 export const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
@@ -169,8 +170,8 @@ export function paintAir({a,b,t},mood,size,out=new Float32Array(size*size*4),fil
 }
 
 // ---- movement
-/** The wind of the scene (090 degrees, as the radio reports it), as fast as it may be at the height of the clouds. 示意. */
-export const CLOUD_WIND=Object.freeze({from:90,low:.007,high:.011}); // km/s
+/** The wind of the scene, from where the radio reports it, as fast as it may be at the height of the clouds. 示意. */
+export const CLOUD_WIND=Object.freeze({from:WIND.from,low:.007,high:.011}); // km/s
 /** So far may a picture be moved from where it was made, as a share of the height of its layer; beyond, clouds overhead are drawn out. */
 export const REACH=.42;
 /** Seconds: change of the clouds in the course of time; after a choice of the user; without motion. */

@@ -5,8 +5,10 @@ export const KNOT = 1852 / 3600, FOOT = .3048, GRAVITY = 9.80665;
 const GAS = 287.053, LAPSE = .0065, STANDARD_PRESSURE = 101325, STANDARD_DENSITY = 1.225;
 const EXPONENT = GRAVITY / GAS / LAPSE, GAMMA = 1.4;
 
-/** What the ATIS demonstration of atc.mjs reports: QNH 1015, 18 °C, wind 090 at 4 kt, which is a headwind on runway 10. */
-export const REPORTED = Object.freeze({qnh: 1015, celsius: 18, headwind: 4 * KNOT});
+/** The wind of the scene, the same in every weather, degrees magnetic: for the clouds, the instruments and the reports. 示意 */
+export const WIND = Object.freeze({from: 90, kt: 4});
+/** The rest of the air of the scene, 示意. The wind counts as a pure headwind on runway 10; the 7 degrees between them are left out. */
+export const REPORTED = Object.freeze({qnh: 1015, celsius: 18, headwind: WIND.kt * KNOT});
 
 /** Air `height` metres above the runway, which lies practically at sea level. */
 export function airAt({qnh, celsius}, height) {

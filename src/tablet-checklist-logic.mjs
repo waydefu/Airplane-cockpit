@@ -5,8 +5,9 @@ import {batteryVolts, busSource, generatorOnline, hasAc, hasDc} from "./electric
 import {doorsClosed} from "./doors-logic.mjs";
 import {engineRunning, engineTurning} from "./engine-logic.mjs";
 import {SUPPLY_PSI} from "./bleed-logic.mjs";
-import {FLAP_POSITIONS, flapsInPlace, slatsInPlace} from "./flight-controls-logic.mjs";
+import {FLAP_POSITIONS, flapsInPlace, flapsWaitFor, slatsInPlace} from "./flight-controls-logic.mjs";
 import {pumpsOff} from "./fuel-logic.mjs";
+import {yellowPumpRunning} from "./hydraulic-logic.mjs";
 import {IR_NAV, irNavigates, irSecondsLeft} from "./inertial-logic.mjs";
 import {isisReady, isisSecondsLeft, isisStarting} from "./standby-logic.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
@@ -24,7 +25,26 @@ function inertialNow(s) {
 const running = s => [0, 1].filter(i => engineRunning(s, i)).length;
 const onOff = on => on ? "開" : "關";
 
-/** label; done(s): what is ticked; now(s): the state at present in words; go(s): the control or service to go to. */
+const mastersOff = s => !s.engineMasters.some(Boolean);
+/**
+ * What the flaps need to go in, with the engines off: {go, todo} for what the user can do, {wait} for what goes on by itself.
+ * The yellow electric pump is the only one that turns then; the slats get its pressure through the PTU.
+ */
+function flapsIn(s) {
+  if (s.flapLever !== 0 || flapsInPlace(s) && slatsInPlace(s)) return {go: {id: "FlapsLever"}};
+  if (!flapsWaitFor(s).length) return {wait: "襟翼收回中"};
+  const ask = (go, what) => ({go, todo: "襟翼沒液壓，" + what});
+  if (!s.externalConnected && s.ground.services.power) return {wait: "接上外部電源線"};
+  if (!hasAc(s)) return !s.externalConnected ? ask({service: true}, "請地勤接電源") : s.externalPower ? ask({id: "BusTieBtn"}, "打開 BUS TIE") : ask({id: "ExtPwrBtn"}, "打開 EXT PWR");
+  if (!yellowPumpRunning(s)) return ask({id: "YellowElecPump"}, "打開 ELEC 黃");
+  return s.hydraulics.ptu ? {wait: "液壓建立中"} : ask({id: "PTU2"}, "打開 PTU");
+}
+const flapsNow = s => flapsInPlace(s) && slatsInPlace(s) ? "已到位" : s.flapLever !== 0 || !flapsWaitFor(s).length ? "尚未到位" : "沒有液壓";
+
+/**
+ * label; done(s): what is ticked; now(s): the state at present in words; go(s): the control or service to go to.
+ * wait(s): what goes on by itself, so that there is nothing to press; todo(s): what to do when the label does not say it.
+ */
 const PARTS = [
   {title: "供電與慣性", items: [
     {label: "電池 1、2", done: s => s.batteries.every(Boolean), now: s => s.batteries.map((on, i) => (on ? "AUTO " : "OFF ") + batteryVolts(s, i).toFixed(1) + " V").join("　"),
@@ -52,20 +72,23 @@ const PARTS = [
   ]},
   {title: "停妥之後", items: [
     {label: "停留煞車", done: s => s.parkingBrake, now: s => s.parkingBrake ? "已設定" : "已放開", go: () => ({id: "ParkBrk"})},
-    {label: "引擎 1、2", done: s => !either(engineTurning)(s), now: s => either(engineTurning)(s) ? "仍在轉動" : "已停止", go: s => ({id: s.engineMasters[0] ? "Lcutoff" : "Rcutoff"})},
-    {label: "防撞燈", done: s => !s.beacon && !either(engineTurning)(s), now: s => onOff(s.beacon), go: () => ({id: "BeaconLtSwtch"})},
+    {label: "引擎 1、2", done: s => !either(engineTurning)(s), now: s => either(engineTurning)(s) ? "仍在轉動" : "已停止",
+      wait: s => either(engineTurning)(s) && mastersOff(s) ? "引擎停轉" : "", go: s => ({id: s.engineMasters[0] ? "Lcutoff" : "Rcutoff"})},
+    {label: "防撞燈", done: s => !s.beacon && !either(engineTurning)(s), now: s => onOff(s.beacon),
+      wait: s => !s.beacon && either(engineTurning)(s) ? "引擎停轉" : "", go: () => ({id: "BeaconLtSwtch"})},
     {label: "燃油泵", done: s => pumpsOff(s).length === PUMPS, now: s => (PUMPS - pumpsOff(s).length) + "／" + PUMPS + " 開啟",
       go: s => ({id: PUMP_BUTTONS[Math.max(0, s.fuel.pumps.indexOf(true))]})},
     {label: "襟翼", done: s => s.flapLever === 0 && flapsInPlace(s) && slatsInPlace(s),
-      now: s => "手柄 " + FLAP_POSITIONS[s.flapLever] + (flapsInPlace(s) && slatsInPlace(s) ? "，已到位" : "，尚未到位"), go: () => ({id: "FlapsLever"})}
+      now: s => "手柄 " + FLAP_POSITIONS[s.flapLever] + "，" + flapsNow(s), wait: s => flapsIn(s).wait, todo: s => flapsIn(s).todo, go: s => flapsIn(s).go}
   ]}
 ];
 
 export const CHECKLIST_PAGE = {
   id: "checklist", on: true, title: "檢查單", parts: PARTS.map(part => part.title),
   note: "簡化示範，非真實檢查單。點一列帶你過去",
-  rows: (s, part) => PARTS[part].items.map(({label, done, now, go}) => {
-    const ok = !!done(s);
-    return {label, value: now(s), done: ok, tone: ok ? "green" : "", go: go(s)};
+  rows: (s, part) => PARTS[part].items.map(({label, done, now, go, wait, todo}) => {
+    const ok = !!done(s), waiting = wait?.(s) || "";
+    return {label, value: now(s), done: ok, tone: ok ? "green" : "", go: waiting ? undefined : go(s), wait: waiting, todo: todo?.(s) || label};
   })
 };
+export const partDone = (s, part) => PARTS[part].items.every(item => item.done(s));
