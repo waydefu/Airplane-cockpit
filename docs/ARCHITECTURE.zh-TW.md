@@ -148,7 +148,8 @@
 | `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾；顯示引導列 |
 | `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框 |
 | `time-control.mjs`、`time-view-logic.mjs` | 網頁的時間：擁有 `runner`、引導列上緣的時間列；這一列寫什麼、何時出現 |
-| `bench-panel.mjs` | 「設定」頁的幀率測試 |
+| `bench-panel.mjs` | 「設定」頁的 20 秒幀率測試；下方放長時間測試，兩個不會同時跑 |
+| `long-bench-logic.mjs`、`long-bench.mjs` | 長時間幀率測試：每段的結果、有沒有降速的跡象、可以複製的文字；開始、停止、讓螢幕亮著、複製 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
 | `viewer.mjs`、`performance.mjs` | 渲染生命週期；畫質分級、幀率與幀率測試 |
@@ -578,7 +579,7 @@ node tests/browser-touch.mjs                                            # 真正
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
 node tests/browser-time.mjs                                             # 時間列：放得下、按得到、倍率與限制
-SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、返回鍵、螢幕亮著
+SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、返回鍵、螢幕亮著、長時間幀率測試
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
 SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四周不誤觸、太擠先拉近、操作列、靜止時不重畫

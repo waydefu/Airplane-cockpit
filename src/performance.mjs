@@ -116,23 +116,31 @@ export function createBenchmark({targetMs=TARGET_MS,capacity=7200}={}){
 /**
  * One frame-rate test. home: pose (views.mjs) to sweep around. In the cockpit the captain's head turns left and right;
  * outside the camera walks to and fro around the aircraft, looking at the same point.
+ * seconds: how long, or for a long test {seconds, part, onPart(result), stopped()}: what was measured is handed over after
+ * every `part` seconds, and at the end, which comes early once stopped() is true. The governor goes on all the while.
+ * The seconds of a part are those that were drawn, without the time in which the page was hidden.
  */
-export function createBenchmarkRun({seconds,home,outside=false}){
-  const meter=createBenchmark(),from=outside?3:0,to=3-from; // turn the camera around the target, or the target around the camera
+export function createBenchmarkRun({seconds:plan,home,outside=false}){
+  const {seconds,part=Infinity,onPart,stopped}=typeof plan==="number"?{seconds:plan}:plan;
+  const from=outside?3:0,to=3-from; // turn the camera around the target, or the target around the camera
   const dx=home[to]-home[from],dz=home[to+2]-home[from+2];
-  let started=0,js=0,frames=0,minScale=1;
+  let started=0,begun=0,meter,js,frames,minScale,drawn;
+  const clear=()=>{meter=createBenchmark();js=frames=drawn=0;minScale=1;};clear();
+  const result=span=>({...meter.result(),jsMs:Math.round(js/Math.max(1,frames)*100)/100,seconds:span,minScale});
+  function handOver(t){if(onPart&&meter.samples){onPart(result(drawn/1000));clear();}begun=t;}
   return {
     /** Writes the pose for this moment; false once the time is over. */
     move(now,pose){
       started||=now;
-      const t=(now-started)/1000;
-      if(t>=seconds)return false;
+      const t=(now-started)/1000,over=t>=seconds||!!stopped?.();
+      if(over||t-begun>=part)handOver(t);
+      if(over)return false;
       const a=Math.sin(t*.7)*(outside?.6:.9),c=Math.cos(a),s=Math.sin(a);
       pose.set(home);pose[to]=home[from]+dx*c-dz*s;pose[to+2]=home[from+2]+dx*s+dz*c;
       return true;
     },
-    addGap(ms){meter.add(ms);},
+    addGap(ms){meter.add(ms);drawn+=ms;},
     addWork(ms,scale){js+=ms;frames++;minScale=Math.min(minScale,scale);},
-    result:()=>({...meter.result(),jsMs:Math.round(js/Math.max(1,frames)*100)/100,seconds,minScale})
+    result:()=>result(seconds)
   };
 }

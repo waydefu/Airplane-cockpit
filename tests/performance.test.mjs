@@ -157,3 +157,17 @@ test("the frame-rate test keeps its distance, inside from the seat and outside f
     const r=run.result();assert.equal(r.jsMs,2);assert.equal(r.minScale,.8);assert.equal(r.seconds,2);
   }
 });
+test("a long frame-rate test hands over what it measured part by part, and what there is when it is stopped",()=>{
+  const home=writePose(new Float32Array(POSE_SIZE),views.captain),pose=new Float32Array(POSE_SIZE);
+  const test=(until,gapAt=()=>20)=>{
+    const parts=[];let stop=false,now=1000,t=0;
+    const run=createBenchmarkRun({seconds:{seconds:6,part:2,onPart:p=>parts.push(p),stopped:()=>stop},home});
+    for(;;t++){if(!run.move(now,pose))break;const gap=gapAt(t);if(gap){run.addGap(gap);run.addWork(t<100?1:3,t<100?1:.8);}now+=20;if(now-1000>=until*1000)stop=true;}
+    return {parts,seconds:(now-1000)/1000};
+  };
+  const whole=test(99);assert.equal(whole.seconds,6);assert.equal(whole.parts.length,3);
+  for(const p of whole.parts){assert.equal(p.samples,100);assert.equal(p.avgFps,50);assert.equal(p.seconds,2);}
+  assert.deepEqual(whole.parts.map(p=>p.jsMs),[1,3,3],"each part starts from nothing");assert.deepEqual(whole.parts.map(p=>p.minScale),[1,.8,.8]);
+  const early=test(3);assert.equal(early.seconds,3);assert.deepEqual(early.parts.map(p=>p.seconds),[2,1]);
+  assert.deepEqual(test(3,t=>t>=100?0:20).parts.map(p=>p.seconds),[2],"a part in which nothing was drawn");
+});
