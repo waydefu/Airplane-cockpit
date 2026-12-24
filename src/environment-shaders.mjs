@@ -3,6 +3,7 @@
 // materials from them; OUTSIDE marks what only the ground of the outside views has (environment-outside.mjs). uAway is 1
 // as soon as the aircraft has left its stand: until then the eye is always near the origin, for which the pictures were made.
 import * as L from "./environment-logic.mjs";
+import * as D from "./glass-drops-logic.mjs";
 import {AIRCRAFT_MIRROR,MIRROR_COLUMN,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outside.mjs";
 
 const {RAD,STAND}=L,GROUND=STAND.groundY,EYE=GROUND+STAND.eyeHeight;
@@ -175,14 +176,32 @@ varying vec2 vUv;varying vec3 vDir;
 uniform mat4 uShipView;uniform mat3 uShipTurn;uniform vec3 uShipEye; // the glass belongs to the aircraft: seen in its frame, which is also exact far from the origin
 void main(){vUv=uv;vDir=uShipTurn*(position-uShipEye);vec4 p=projectionMatrix*uShipView*vec4(position,1.);p.z=-p.w*.9995;gl_Position=p;}`;
 export const PANE_FS=/*glsl*/`${SCENERY_PARS}
-varying vec2 vUv;varying vec3 vDir;uniform sampler2D uDrops;uniform float uTime;
+varying vec2 vUv;varying vec3 vDir;uniform sampler2D uDrops;uniform float uTime,uBlown; // vUv: metres on the glass
+float h1(float p){return fract(sin(p*91.7+3.1)*4758.5453);}
+/** How much of a point is covered by something round that is r wide, as d from its middle; what is smaller than a point fades. */
+float cover(float d,float r,float px){return clamp((r-d)/px+.5,0.,1.)*min(1.,2.*r/px);}
+/** Now and then a drop runs down, by fits and starts. The thread behind it soon falls to beads, which stay where they are. xy as in the picture of the drops, z water, w how much of a thread it is. */
+vec4 runner(vec2 g,float px){
+  const float WIDE=.043,LONG=.34;
+  float x=(g.x+g.y*.10)/WIDE,i=floor(x),own=h1(i),t=uTime*(.08+.09*own)+own*9.;
+  float s=g.y/LONG+t+.045*sin(t*31.),n=floor(s),one=h1(i*1.7+n*5.3);if(one<.25)return vec4(0.);
+  float up=(fract(s)-.06)*LONG,r=mix(${f(D.RUNNER.least)},${f(D.RUNNER.most)},h1(one*7.)),wave=.0016*sin(g.y*47.+own*40.)+.0008*sin(g.y*113.+own*9.);
+  float side=(x-i-.5-.5*(h1(one*3.)-.5))*WIDE+wave,behind=up/r;
+  vec2 q=vec2(side/mix(1.,.45,clamp(behind*.4,0.,1.)),behind>0.?up*.42:up);
+  float head=cover(length(q),r,px);vec4 a=vec4(clamp(q/r,-1.,1.),head,0.);
+  float along=up/(${f(D.RUNNER.longest)}*(.45+.55*h1(one*11.)));if(up<0.||along>1.)return a;
+  float k=g.y*105.+own*17.,m=floor(k),pick=h1(m+i*3.1),b=${f(D.RUNNER.bead)}*(.45+.75*pick);vec2 e=vec2(side,(fract(k)-.5-.3*(pick-.5))/105.);
+  float bead=cover(length(e),b,px)*step(.25,pick)*(1.-along*along),thread=cover(abs(side),${f(D.RUNNER.thread)},px)*smoothstep(.42,.05,along);
+  float w=max(bead,thread);return w>head?vec4(bead>thread?clamp(e/b,-1.,1.):vec2(clamp(side/${f(D.RUNNER.thread)},-1.,1.),0.),w,bead>thread?.35:1.):a;
+}
 void main(){
-  vec4 a=texture2D(uDrops,vUv*2.3);float life=fract(a.b*7.13+uTime*.055),ma=a.a*smoothstep(0.,.04,life)*(1.-smoothstep(.55,.98,life));
-  vec2 q=vUv*vec2(3.1,1.05)+vec2(.31,0.);float sp=fract(sin(floor(q.x*6.)*91.7)*47.3);q.y+=uTime*(.012+.09*sp*sp)+sp;
-  vec4 b=texture2D(uDrops,q);float mb=b.a*step(.45,sp)*.9;
-  float m=max(ma,mb);if(m<.03)discard;vec2 n=(ma>mb?a.rg:b.rg)*2.-1.;
-  // Drops invert the scene: bright sky low in the drop, dark ground at its top edge.
-  vec3 d=normalize(vDir),s=skyAt(normalize(vec3(d.x+n.x*.3,.16+.5*max(-n.y,0.),d.z)));
-  vec3 c=mix(s*1.25,uAmb*.07+uLamp*vec3(.035,.03,.022),smoothstep(-.35,.75,n.y))+s*(pow(max(dot(normalize(vec3(n,.8)),vec3(-.38,-.525,.76)),0.),22.)*.9);
-  gl_FragColor=vec4(c,1.);${FINISH} gl_FragColor.a=m*.5;
+  float px=max(length(dFdx(vUv)),length(dFdy(vUv)))*.8;vec2 at=vUv*${f(1/D.TILE)};
+  vec4 a=texture2D(uDrops,at,-.8);float life=fract(a.b*7.13+h1(dot(floor(at),vec2(1.,7.)))+uTime*.021),lies=a.a*smoothstep(0.,.03,life)*(1.-smoothstep(.62,.66,life));
+  vec4 b=runner(vUv,px);float m=max(lies,b.z)*(1.-uBlown);if(m<.03)discard;
+  bool runs=b.z>lies;vec2 n=runs?b.xy:a.rg*2.-1.;float thread=runs?b.w:0.,r=min(length(n),1.);
+  // Drops invert the scene: bright sky low in the drop, dark ground at its top edge. A thread only gathers light.
+  vec3 d=normalize(vDir),s=skyAt(normalize(vec3(d.x+n.x*.3,.12+.55*max(-n.y,0.),d.z)));
+  vec3 c=mix(s*1.22,uAmb*.16+uLamp*vec3(.075,.062,.045),smoothstep(-.25,.95,n.y))+(s*.9+uLamp*vec3(.05,.045,.036))*pow(max(dot(normalize(vec3(n,.8)),vec3(-.38,-.525,.76)),0.),22.);
+  c=mix(c,s*(1.27+.3*n.x)+uLamp*vec3(.05,.043,.033),thread);
+  gl_FragColor=vec4(c,1.);${FINISH} gl_FragColor.a=m*mix(.55+.35*r*r,.62,thread)*(1.-.55*uLamp);
 }`;

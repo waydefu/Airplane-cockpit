@@ -89,7 +89,21 @@
 - 先用小圖，再換清晰圖；換天氣或時刻時交叉淡入（使用者選的 3 秒、時間自然經過的 60 秒、減少動態效果時 1.2 秒）。一次最多留兩片雲。淡入時兩片雲用同一個混合後的陽光與天光，同一個畫面不會有兩種顏色的雲；只有高度差很多的雲受光才不同。
 - 飄動：雲跟著風走，走到一片圖的盡頭之前，換成同一片雲的鏡像。風向與風速在 `CLOUD_WIND`。
 - 離地飛行：雲底以下改用可以重複的雲塊（每塊 25.6 公里），進雲時眼前變白，出雲後從上方看同一片雲。前方那層低處的小雲只適合從地面看，爬升時會淡出。起飛示範爬升時會走到這裡。
+- 從上方看、飛進雲裡，都沿著視線一層層把雲疊起來，沒有「表面」，所以沒有尖頂、硬邊與鋸齒。細節由 `storeys()` 按高度分層取自同一張雲塊圖；斜切一張平面圖會在雲壁上拉出條紋。
+- 夜裡市區的燈從下面照亮雲：`cityGlow` 依太陽高度決定多強，`CITY` 是市區的方向，靠近市區與地平線的雲較暖；月亮的光另外加，仍偏藍。
 - 只畫一個方塊。需要月亮、淡入或雲塊時，才換成對應的著色器；沒有用到的功能不花時間。
+
+### 熱浪
+
+- 不畫任何霧或煙。主畫面開始之前，`haze.mjs` 先把熱空氣後面那一小塊景物用同一批材質另外畫成一張小圖（含深度），再於主畫面裡把它彎著貼回去。主畫面的繪製不會中斷，也不複製主畫面。
+- `haze-logic.mjs` 只讀實際狀態：APU 轉速與是否燃燒、進氣門的實際開度（`s.apu.flap`）、引擎 N1、EGT、燃油流量、風、飛機的方向與速度。`state.wind` 是 `{from: 真方位, knots}`，沒有時採塔台示範的 090/04。
+- 小圖的點數上限在 `SHARES`：中等畫質是主畫面的 18%，超過就畫得較粗；低畫質不畫。減少動態、看座艙或彎折不到約三分之一點時也不畫。
+- 小圖會把後方的飛機、地勤、機場與地面再送一次，重畫的那一張最多約多 35 萬個三角形，所以含小圖的畫面以 75 萬為上限（其餘仍為 45 萬）。省下來的方法：鏡頭不動時小圖每秒只重畫約 10 次，熱浪每秒動 30 次；鏡頭轉得快（每秒約 40 度以上）時熱浪淡出，不畫小圖。滑行時不沿用舊的小圖。
+- 彎折角度刻意放大（`MAGNIFIED`），否則在手機上看不出來；同時有上限（`MOST`），太大時背景會碎成一塊一塊，看起來像煙。
+- 熱空氣跟著飛機走：計算都在飛機座標裡，`viewer-pose.mjs` 的矩陣把它放進場景，離停機位幾公里也不會抖動。
+- 夜裡亮窗與燈光反差大，彎折與模糊只留一半（`NIGHT_KEEPS`，示意）。
+- 離熱空氣只有幾公尺的東西（例如自己的機身）幾乎不彎，它的邊緣直接用主畫面，所以保持平滑。
+- 從座艙回到機外、重設或讀回進度時，熱度直接照當時的狀態決定；離開機外就釋放小圖。
 
 ### 真實地面
 
@@ -154,6 +168,7 @@
 | `engine-help-logic.mjs` | 還沒運轉的引擎下一步要按哪個開關，或只要等；離場列的「帶我去」用它。會中斷啟動的開關不會被指到 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
 | `viewer.mjs`、`performance.mjs` | 渲染生命週期；畫質分級、幀率與幀率測試 |
+| `viewer-benchmark.mjs` | 效能測試：鏡頭自動轉動、連續繪製，最後交出結果 |
 | `viewer-camera.mjs`、`viewer-light.mjs`、`viewer-surfaces.mjs`、`viewer-outside.mjs` | 機內與機外鏡頭、換視角的過程；座艙燈光；座艙材質的載入；機外視角的載入與切換 |
 | `look-logic.mjs`、`look.mjs` | 座艙內轉頭與縮放的計算；轉頭、縮放與滑行 |
 | `pointer.mjs`、`gesture-logic.mjs` | 3D 畫面上唯一的手指與滑鼠監聽；每根手指的用途（按、滑、看四周、縮放） |
@@ -178,6 +193,7 @@
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
 | `sun-lid-logic.mjs` | 只給日光計算看的遮板，補上模型沒有封起來的地方 |
 | `rain.mjs` | 雨：眼睛四周的雨絲、地上的水花、擋風玻璃的水珠；第一次下雨才做 |
+| `glass-drops-logic.mjs` | 擋風玻璃上的水有多大（公釐）：雨滴攤開後的寬度、多寬會滑下、靜止水珠的圖；細水痕的尺寸 |
 | `environment-logic.mjs`、`environment.mjs`、`environment-shaders.mjs` | 太陽、天氣等計算；窗外場景；它的著色器 |
 | `sky-logic.mjs`、`sky.mjs`、`sky-shaders.mjs`、`sky-shapes.mjs` | 天空：每種天氣的雲量、雲種與雲底（通播的文字也由此而來）、哪個時刻用哪一組光、顏色表的混合、風；下載、替換與繪製；它的著色器；畫天空用的形狀 |
 | `region-logic.mjs`、`ground-height-logic.mjs` | 經緯度、區域公尺與機場公尺之間的換算，地球曲率；某一點的地面高度，機場內只用公布的標高 |
@@ -206,6 +222,7 @@
 | `progress-logic.mjs`、`loading.mjs` | 每一部分的進度、失敗原因與文字；載入畫面、狀態列與診斷清單 |
 | `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；把上游模型移到公布的尺寸；固定部件的名稱與說明；燈具表 |
 | `aircraft-moves-logic.mjs`、`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs` | 每個動作的行程、來源與輸入 `state.airframe`；起落架與艙門；撐桿、連桿與致動器的幾何 |
+| `haze-logic.mjs`、`haze.mjs` | APU 與引擎後方的熱空氣：溫度、長度、被風吹的方向、彎折多少；繪製熱浪 |
 | `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
 | `cockpit-glass-logic.mjs`、`cockpit-glass.mjs` | 從機外看的駕駛艙玻璃：六片的輪廓、後面簡化座艙的尺寸、艙內哪些燈亮著；畫在玻璃上的著色器 |
 | `environment-mirror.mjs` | 光亮的東西映出的四周：這個時刻的天空、雲、天際線與燈火，讀場景已有的圖片 |
@@ -613,6 +630,7 @@ SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型
 SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四周不誤觸、太擠先拉近、操作列、靜止時不重畫
 node tests/browser-sound.mjs                                            # 音量、破音、準備時間；接著上次、隱藏網頁與顯示卡重設之後的聲音
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
+node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
 SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch
 ```

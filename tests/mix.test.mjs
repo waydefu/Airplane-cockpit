@@ -89,7 +89,9 @@ test("the six outside views sound different, by distance and direction",()=>{
   for(const aspect of [2,.46]){ // a phone on its side and upright
     const heard={};for(const id of Object.keys(outsideViews)){const ear=[];writeOutsidePose(ear,id,aspect);heard[id]=Object.fromEntries(Object.keys(SOURCES).map(n=>[n,wayTo(n,ear.slice(0,6))]));}
     const loudest=name=>Object.keys(heard).sort((a,b)=>heard[b][name].gain-heard[a][name].gain)[0];
-    assert.equal(loudest("engine1"),"outEngine");assert.equal(loudest("apu"),"outTail");assert.equal(loudest("gpu"),aspect>1?"outFront":"outEngine","upright, the first of them stands further back");
+    assert.equal(loudest("engine1"),"outEngine");assert.equal(loudest("gpu"),aspect>1?"outFront":"outEngine","upright, the first of them stands further back");
+    // Upright the whole tail is to be seen, from 22 m instead of 17; the view at the wing is 18 m from the APU.
+    assert.equal(loudest("apu"),aspect>1?"outTail":"outWing");assert.ok(db(heard.outTail.apu.gain/heard.outWing.apu.gain)>-1,"and still it is about as loud at the tail");
     assert.ok(heard.outTail.jet1.gain>heard.outTail.engine1.gain,"behind the aircraft the jet is louder than the fan");
     assert.ok(heard.outTail.jet1.cutoff>heard.outFront.jet1.cutoff,"and brighter than from the front");
     assert.ok(heard.outTerminal.engine2.gain>heard.outTerminal.engine1.gain,"the terminal is on the right");
