@@ -14,9 +14,9 @@ const put=(el,text)=>{if(el.textContent!==text)el.textContent=text;};
 /**
  * onWait(id): the user waits for this one in fast time, or no longer. onSpeed(factor). onNext(): the guide may go on.
  * onLook({view, text}): the user wants to watch what goes on, see look-hints-logic.mjs.
- * onSize(): the chip or the list has come, gone or changed its size.
+ * onReady(): the chip has just turned green. onSize(): the chip or the list has come, gone or changed its size.
  */
-export function createWaitChip({onWait,onSpeed,onNext,onLook,onSize}){
+export function createWaitChip({onWait,onSpeed,onNext,onLook,onReady,onSize}){
   const box=qs("timeBox"),chip=qs("waitChip"),list=qs("waitList"),rows=qs("waitRows"),deck=qs("simulator"),speeds=qs("timeSpeeds");
   const chips=[...speeds.querySelectorAll("[data-factor]")],lines=new Map();
   let open=false,said={list:[],stuck:[],pace:null,ready:"",wanted:""},news="",newsAt=-Infinity,due=null,again=0,fading=0,waking=0,called="",calling="",leads=false;
@@ -43,7 +43,7 @@ export function createWaitChip({onWait,onSpeed,onNext,onLook,onSize}){
     const call=ready||news;
     if(call!==calling){
       calling=call;clearTimeout(again);box.classList.remove("is-calling");
-      if(call)blink();if(ready)again=setTimeout(blink,AGAIN_MS);
+      if(call){blink();if(!box.hidden)onReady();}if(ready)again=setTimeout(blink,AGAIN_MS);
     }
   }
   /** A line stays where it is while the list is open: the finger may be on its way to the button. */

@@ -143,7 +143,7 @@ function complete({samples,loops,clicks},what){
     assert.ok(Math.max(...loop.place)>0,name);const {level,rate}=loop.hear(initialState());assert.ok(level>=0&&level<=1&&rate>0,name);
   }
   for(const make of Object.values(clicks))for(const [sample] of [...make(()=>.5,0),...make(()=>.5,1)])exists(sample);
-  for(const name of ["relay","relayGen","relayBattery","chime","call"])assert.ok(clicks[name],what+": "+name);
+  for(const name of ["relay","relayGen","relayBattery","chime","call","ready"])assert.ok(clicks[name],what+": "+name);
   // A brightness knob turns without a sound, but its ends are heard, unless it is put back.
   assert.ok(clicks.dimmer||clicks.dimmerEnd,what);
   for(const id of Object.keys(CONTROL_LABELS)){const kind=clickFor(id);assert.ok(kind==="dimmer"||clicks[kind],what+": "+id+" "+kind);}
@@ -172,7 +172,7 @@ test("what a control sounds like follows its mechanism, and two presses are neve
   for(const [name,make] of Object.entries(CLICKS)){
     const a=make(rnd,0),b=make(rnd,1);
     for(const [sample,gain,rate,delay] of a){assert.ok(oneShot(sample),sample);assert.ok(gain>0&&gain<1&&rate>.4&&rate<1.4&&delay>=0&&(delay<.3||name==="call"),name);} // the call is no control: its second tone comes a second later
-    if(name!=="chime"&&name!=="call")assert.notDeepEqual(a,b,name);
+    if(!["chime","call","ready"].includes(name))assert.notDeepEqual(a,b,name);
   }
 });
 test("sounds follow state changes, not key presses",()=>{
@@ -384,6 +384,16 @@ test("a one-shot can go to another volume than that of the cockpit",async()=>{
   assert.equal(audio.play("call",{to:way}),true);const [,high,low]=beds("ding"); // 587, then 494 Hz, a second later
   assert.ok(Math.abs(494*high.playbackRate.value-587)<1&&low.playbackRate.value===1&&Math.abs(low.started[0]-high.started[0]-1.03)<1e-9);
   audio.dispose();
+});
+test("the chime of the countdown rises, is softer than those of the cabin, and is as loud outside as inside",async()=>{
+  const [low,high]=CLICKS.ready(),[belts]=CLICKS.chime();assert.ok(high[2]>low[2]&&high[3]>low[3],"the call of the cabin falls");
+  assert.ok(low[1]+high[1]<belts[1],"even both together");
+  const {audio,beds}=setup();assert.equal(audio.announce(),false,"nothing before the first gesture");await audio.unlock();await settle();
+  const levels=[];for(const place of ["inside","outside"]){
+    audio.setPlace(place);const before=beds("ding").length;audio.ctx.currentTime+=5;assert.equal(audio.announce(),true);
+    const [voice]=beds("ding").slice(before);assert.deepEqual(voice.outputs[0].outputs,[audio.bus("cockpit")]);levels.push(voice.outputs[0].gain.value);
+  }
+  assert.equal(levels[0],levels[1]);audio.setVolume("cockpit",0);assert.equal(audio.announce(),false,"the volume of the cockpit counts");audio.dispose();
 });
 test("samples load from a320/ under the given audio root",async()=>{
   const urls=[],{env}=setup(),fetchBytes=async url=>{urls.push(url);throw new Error("HTTP 404");};

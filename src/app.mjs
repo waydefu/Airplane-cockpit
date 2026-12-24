@@ -66,7 +66,7 @@ const grip=createGripPanel({slot:qs("gripSlot"),onTurn:turnSelected,onPosition:(
 const away=createLookAway({now:()=>place==="outside"?outsideView:seat,go(id){sheet.close();return setView(id,{isLook:true});},say:toast,offer:on=>grip.offerBack(on?{x:0,y:0}:null)});
 const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onResized:step=>void showMarked(step)});
 const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&isSmall.matches});
-const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame,onNext:()=>coach.open(),onLook:away.look});
+const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame,onNext:()=>coach.open(),onLook:away.look,onReady:()=>sounds.announce()});
 const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,showControl:id=>guideTo({id}),getViewer:()=>viewer,bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},
   developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
 const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext(jump){refresh();if(jump)goToStep();else bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});

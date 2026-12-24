@@ -191,9 +191,11 @@ export const ITEMS=Object.freeze({
     now:{clicks:{master(rnd){const [g,r]=vary(rnd,.04,1.5);return [["switch",.36*g,1.15*r,0],["switch",.8*g,.82*r,.12+.02*rnd()]];}}},
     before:{clicks:{master:before("lever",.55)}}
   },
-  chime:{ // one for the seat belts; before an announcement a higher one of 587 Hz comes first
-    now:{clicks:{chime:()=>[["ding",.35,1,0]],call:()=>[["ding",.29,587/DING_HZ,0],["ding",.29,1,1.03]]}},
-    before:{samples:{chime:{file:"chime.mp3"}},clicks:{chime:()=>[["chime",.35,1,0]],call:()=>[["chime",.29,.84,0]]}}
+  // One for the seat belts; before an announcement a higher one of 587 Hz comes first. ready is no sound of the aircraft: 523 and
+  // 659 Hz, softer and rising, so that nobody takes it for a call from the cabin. A guess.
+  chime:{
+    now:{clicks:{chime:()=>[["ding",.35,1,0]],call:()=>[["ding",.29,587/DING_HZ,0],["ding",.29,1,1.03]],ready:()=>[["ding",.15,523/DING_HZ,0],["ding",.15,659/DING_HZ,.16]]}},
+    before:{samples:{chime:{file:"chime.mp3"}},clicks:{chime:()=>[["chime",.35,1,0]],call:()=>[["chime",.29,.84,0]],ready:()=>[["chime",.15,.9,0],["chime",.15,1.13,.16]]}}
   },
   relay:{
     now:{samples:{relay:{file:"relay.wav"},relayBattery:{file:"relay-battery.wav"}},clicks:{
