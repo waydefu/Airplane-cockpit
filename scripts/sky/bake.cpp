@@ -7,7 +7,7 @@
 #include <string>
 using std::vector; typedef float f;
 std::map<std::string,std::string> A; double num(const char*k,double d){return A.count(k)?atof(A[k].c_str()):d;}
-f endk=0,L,z0,H,gam,basew,sigma,erode_,soft_,aper; double sunE; int NM=2048;
+f endk=0,L,z0,H,gam,basew,sigma,erode_,soft_,aper,lift=0,fray=70,foot=.45; double sunE; int NM=2048;
 static inline f sat(f x){return x<0?0:x>1?1:x;}
 struct Map{ vector<vector<f>> m; int n; void load(const char*p){n=NM;m.push_back(vector<f>(n*n));FILE*q=fopen(p,"rb");if(!q||fread(m[0].data(),4,n*n,q)!=(size_t)n*n){puts("map?");exit(1);}fclose(q);
     for(int k=n/2;k>=8;k/=2){auto&a=m.back();vector<f>b(k*k);for(int j=0;j<k;j++)for(int i=0;i<k;i++)b[j*k+i]=.25f*(a[2*j*2*k+2*i]+a[2*j*2*k+2*i+1]+a[(2*j+1)*2*k+2*i]+a[(2*j+1)*2*k+2*i+1]);m.push_back(b);} }
@@ -27,23 +27,25 @@ void fbm(Vol&v,int n,f size,int p0,int oct,int sd,f wor,f gain=.55f){v.n=n;v.siz
   double m=0,q=0;for(f x:v.m[0]){m+=x;q+=x*x;}m/=n*n*n;q=sqrt(q/(n*n*n)-m*m);for(f&x:v.m[0])x=(x-m)/q;v.mips();}
 f large(f x,f y){ auto g=[&](f X,f Y,int sd){return perlin(X+1000,Y+1000,.5f,4096,sd);}; return g(x/47000,y/47000,900)*1.5f+g(x/19000+7,y/19000,901)*.8f; }
 struct Q{f x,y,z;};
+// Underside: at another height in every place, and higher where the cloud gets thin, so that it is round and not cut off.
+static inline f under(f t,f b){f e=1-sat(t*2.2f);return z0+basew*b+lift*e*e;}
 inline f rho(f x,f y,f z,f lod,int q){                      // lod: log2 of the size in metres that can still be seen
-  f far_=endk>0?-1.1f*sat((sqrtf(x*x+y*y)/1000-endk+endk*.3f*large(x*2,y*2))/(endk*.5f)):0;f t=T2.at(x,y,lod-3.64f)+aper*large(x,y)+far_; if(t<-.35f)return 0; f b=B2.at(x,y,lod-3.64f),zb=z0+basew*b,th=H*powf(max(t,0.f),gam);
+  f far_=endk>0?-1.1f*sat((sqrtf(x*x+y*y)/1000-endk+endk*.3f*large(x*2,y*2))/(endk*.5f)):0;f t=T2.at(x,y,lod-3.64f)+aper*large(x,y)+far_; if(t<-.35f)return 0; f b=B2.at(x,y,lod-3.64f),zb=under(t,b),th=H*powf(max(t,0.f),gam);
   if(z<zb-130||z>zb+th+170)return 0;
   f u=(z-zb)/max(th,60.f); f wa=55*(.6f+.8f*sat(u)); f wx=0,wy=0,wz=0; if(q>0){wx=wa*Wx.at(x,y,z*1.3f,lod-4.5f);wy=wa*Wy.at(x,y,z*1.3f,lod-4.5f);wz=.5f*wa*Wz.at(x,y,z*1.3f,lod-4.5f);}
   if(q>1){ t=T2.at(x+wx,y+wy,lod-3.64f)+aper*large(x,y)+far_; th=H*powf(max(t,0.f),gam); }
-  f v=min((z+.6f*wz-zb)/70,(zb+th-z-wz)/110); v=min(v,1.4f)+min(t,0.f)*4;
+  f v=min((z+.6f*wz-zb)/fray,(zb+th-z-wz)/110); v=min(v,1.4f)+min(t,0.f)*4;
   f n=Det.at(x+wx,y+wy,z*1.15f+wz,lod-2.f); v+=erode_*(n*.55f-.25f);
-  if(v<=0)return 0; f d=sat(v/soft_); d=d*d*(3-2*d); return d*(.45f+.55f*sat((z-zb)/(.6f*H)));
+  if(v<=0)return 0; f d=sat(v/soft_); d=d*d*(3-2*d); return d*(foot+(1-foot)*sat((z-zb)/(.6f*H)));
 }
 int main(int c,char**v){
   for(int i=1;i<c;i++){std::string s=v[i];auto e=s.find('=');A[s.substr(0,e)]=s.substr(e+1);}
-  L=num("L",25600);z0=num("z0",2300);H=num("H",500);gam=num("gamma",.8);basew=num("base",50);sigma=num("sigma",.03);erode_=num("erode",.4);soft_=num("soft",.3);endk=num("end",0);aper=num("aper",.35);
+  L=num("L",25600);z0=num("z0",2300);H=num("H",500);gam=num("gamma",.8);basew=num("base",50);sigma=num("sigma",.03);erode_=num("erode",.4);soft_=num("soft",.3);endk=num("end",0);aper=num("aper",.35);lift=num("lift",0);fray=num("fray",70);foot=num("foot",.45);
   sunE=num("sun",38);double spread=num("spread",0);f eye=num("eye",5);int DW=num("w",2048),DH=num("h",512),SS=num("ss",1);std::string in=A["field"],out=A["out"];
   T2.load((in+".t").c_str());B2.load((in+".b").c_str());
   fbm(Det,128,420,4,4,1,.55f,.6f);fbm(Wx,64,900,3,4,20,0);fbm(Wy,64,900,3,4,30,0);fbm(Wz,64,900,3,4,40,0);
   // light on a coarse grid
-  const int GX=1024,DX=512;f zl=z0-3*basew-60,zt=z0+3*basew+H*1.25f+120;const int GZ=40;f dz=(zt-zl)/GZ,gx=L/GX;fprintf(stderr,"slab %.0f..%.0f dz %.1f\n",zl,zt,dz);
+  const int GX=1024,DX=512;f zl=z0-3*basew-60,zt=z0+3*basew+lift+H*1.25f+120;const int GZ=40;f dz=(zt-zl)/GZ,gx=L/GX;fprintf(stderr,"slab %.0f..%.0f dz %.1f\n",zl,zt,dz);
   vector<f> R((size_t)GX*GX*GZ),Ta((size_t)GX*GX*GZ);
   par(GX,[&](int j){for(int k=0;k<GZ;k++)for(int i=0;i<GX;i++){f X=(i+.5f)*gx,Y=(j+.5f)*gx;if(X>L/2)X-=L;if(Y>L/2)Y-=L;R[((size_t)k*GX+j)*GX+i]=sigma*rho(X,Y,zl+(k+.5f)*dz,4.7f,1);}});
   double cov=0;for(int j=0;j<GX*GX;j++){f s=0;for(int k=0;k<GZ;k++)s+=R[(size_t)k*GX*GX+j]*dz;cov+=s>.5;}fprintf(stderr,"cover (depth over .5) %.2f\n",cov/GX/GX);
@@ -57,7 +59,7 @@ int main(int c,char**v){
     TA.push_back(t);}
   if(A.count("near")){ // small map for clouds close to the eye: top, base, light at the base and at a third of the height
     vector<uint8_t> o(512*512*4),v(64*64*64);par(512,[&](int j){for(int i=0;i<512;i++){f X=(i+.5f)*50,Y=(j+.5f)*50;if(X>L/2)X-=L;if(Y>L/2)Y-=L;f t=T2.at(X,Y,2.f)+aper*large(X,Y),b=B2.at(X,Y,2.f);uint8_t*p=&o[(j*512+i)*4];p[0]=255*sat((t+.5f)/2)+.5f;p[1]=255*sat((b+3)/6)+.5f;
-      for(int q=0;q<2;q++){f z=z0+basew*b+(q?.45f:.08f)*H;int g=max(0,min(GZ-1,(int)((z-zl)/dz)));f s=0;for(int c=0;c<4;c++)s+=expf(-.3f*TA[0][((size_t)g*GX+2*j+(c>>1))*GX+2*i+(c&1)]);p[2+q]=255*sat(s/4)+.5f;}}});
+      for(int q=0;q<2;q++){f z=under(t,b)+(q?.45f:.08f)*H;int g=max(0,min(GZ-1,(int)((z-zl)/dz)));f s=0;for(int c=0;c<4;c++)s+=expf(-.3f*TA[0][((size_t)g*GX+2*j+(c>>1))*GX+2*i+(c&1)]);p[2+q]=255*sat(s/4)+.5f;}}});
     for(size_t i=0;i<v.size();i++)v[i]=255*sat(.5f+Det.m[1][i]/6)+.5f;FILE*q=fopen(A["near"].c_str(),"wb");fwrite(o.data(),1,o.size(),q);fwrite(v.data(),1,v.size(),q);fclose(q);printf("near zl %.0f zt %.0f\n",zl,zt);return 0;}
   // many times scattered light: diffusion, columns solved exactly
   const int NZ=GZ/2;f dh=dz*2,dl=L/DX;auto pool=[&](auto fn){vector<f>o((size_t)DX*DX*NZ);par(DX,[&](int j){for(int k=0;k<NZ;k++)for(int i=0;i<DX;i++){f s=0;for(int q=0;q<8;q++)s+=fn(((size_t)(2*k+(q>>2))*GX+2*j+((q>>1)&1))*GX+2*i+(q&1));o[((size_t)k*DX+j)*DX+i]=s/8;}});return o;};

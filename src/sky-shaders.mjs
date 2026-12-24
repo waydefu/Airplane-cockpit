@@ -128,12 +128,16 @@ void main(){
   float cm=dot(d,uMoonDir);c+=moon(d,cm);
   #endif
   #ifdef LAYER
-  Light la=lightIn(uColours,q);Cloud a=lowCloud(uThrough,uLight,uFill,la,d,uTurn,uDeck,uMove.xy,TILED);
+  Light la=lightIn(uColours,q);
+  #ifdef FADE
+  Light lb=lightIn(uColours2,q);la=Light(mix(la.air,lb.air,uFade),mix(la.sun,lb.sun,uFade),mix(la.sky,lb.sky,uFade)); // one sun: going and coming clouds have the same light
+  #endif
+  Cloud a=lowCloud(uThrough,uLight,uFill,la,d,uTurn,uDeck,uMove.xy,TILED);
   #ifdef NIGHT
   a.colour+=vec3(.55,.66,.9)*(uMoon*(.007+(.045+.22*a.through)*exp(-(1.-cm)*26.))); // thin rims before the moon are the brightest
   #endif
   #ifdef FADE
-  Light lb=lightIn(uColours2,q);Cloud b=lowCloud(uThrough2,uLight2,uFill2,lb,d,uTurn2,uDeck2,uMove2.xy,0.);
+  Cloud b=lowCloud(uThrough2,uLight2,uFill2,la,d,uTurn2,uDeck2,uMove2.xy,0.);
   #ifdef NIGHT
   b.colour+=vec3(.55,.66,.9)*(uMoon*(.007+(.045+.22*b.through)*exp(-(1.-cm)*26.)));
   #endif
@@ -142,10 +146,7 @@ void main(){
   #endif
   c=c*a.through+(1.-a.through)*a.colour;
   #ifdef FRONT
-  #ifdef FADE
-  la=Light(mix(la.air,lb.air,uFade),mix(la.sun,lb.sun,uFade),mix(la.sky,lb.sky,uFade)); // they thin out and come back: sky.mjs changes them half way
-  #endif
-  c=before(c,uFrontThrough,uFrontLight,la,d,uFrontTurn,uFrontSide,uFront,uFrontMove);
+  c=before(c,uFrontThrough,uFrontLight,la,d,uFrontTurn,uFrontSide,uFront,uFrontMove); // in a change they thin out and come back: sky.mjs changes them half way
   #endif
   #endif
   gl_FragColor=vec4(developed(c),1.);
