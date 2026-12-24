@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Control tables: ENG MASTER 1/2, the mode selector and the two manual start buttons.
 import {hasDc} from "./electrical-logic.mjs";
-import {ENGINE_MODES, engineRunning, engineStarting, selectEngineMode, toggleEngineMaster, toggleManualStart} from "./engine-logic.mjs";
+import {ENGINE_MODES, engineRunning, engineStarting, runningText, selectEngineMode, toggleEngineMaster, toggleManualStart} from "./engine-logic.mjs";
 import {startBlockedBy} from "./ground-logic.mjs";
 import {openStartCheck} from "./start-checks-logic.mjs";
 import {NONE, ON, overheadButton, multiPosition, twoPosition} from "./controls-kit.mjs";
@@ -24,7 +24,7 @@ function withClearArea(s, index, action) {
 function engineState(s, i) {
   const e = s.engines[i];
   if (e.fault) return "啟動失敗";
-  if (engineRunning(s, i)) return "慢車";
+  if (engineRunning(s, i)) return runningText(e.n1);
   if (engineStarting(s, i)) return "N2 " + Math.floor(e.n2) + "%";
   return e.phase === "stopping" ? "停轉中" : s.engineMasters[i] ? "未啟動" : "關閉";
 }

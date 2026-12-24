@@ -80,6 +80,16 @@ export function createGroundCables({uniforms, vehicles, people}) {
     cables.radius(BONDING, out >= 1 ? RADIUS[BONDING] : 0);
   }
 
+  /** To somebody who walks along with the aircraft: man, or null when the lead is unplugged. toScene: elements of the frame of the aircraft. */
+  function layLead(man, toScene) {
+    cables.radius(HEADSET, man ? RADIUS[HEADSET] : 0);
+    if (!man) return;
+    const [x, y, z] = [0, 1, 2].map(i => toScene[i] * JACK[0] + toScene[i + 4] * JACK[1] + toScene[i + 8] * JACK[2] + toScene[i + 12]);
+    cables.point(HEADSET, 0, man.x, APRON_Y + 1.32, man.z);
+    cables.point(HEADSET, 1, mix(man.x, x, 0.1), APRON_Y - 0.7, mix(man.z, z, 0.1));
+    cables.point(HEADSET, 2, mix(man.x, x, 0.8), APRON_Y - 0.8, mix(man.z, z, 0.8));
+    cables.point(HEADSET, 3, x, y, z);
+  }
   function layHeadset() {
     cables.point(HEADSET, 0, headsetMan.x, APRON_Y + 1.32, headsetMan.z);
     cables.point(HEADSET, 1, headsetMan.x + 0.3, APRON_Y - 0.7, headsetMan.z - 0.2);
@@ -90,11 +100,12 @@ export function createGroundCables({uniforms, vehicles, people}) {
 
   return {
     object: cables.object,
-    /** services: the visits as they are shown; connected: the aircraft has ground power. */
-    update(services, connected) {
+    /** services: the visits as they are shown; connected: the aircraft has ground power; lead: {man, toScene} once the push-back has begun. */
+    update(services, connected, lead) {
       layPower(services.power, connected);
       layFuel(services.fuelling);
-      layHeadset();
+      if (lead) layLead(lead.man, lead.toScene);
+      else layHeadset();
     },
     dispose: cables.dispose
   };

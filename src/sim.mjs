@@ -7,7 +7,7 @@ import {advanceApu, apuChanging, apuCoolingLeft, apuSpoolingDown, apuStartPercen
 import {advanceBleed, bleedChanging} from "./bleed-logic.mjs";
 import {initialDeparture} from "./departure-logic.mjs";
 import {advanceDoors, doorsChanging, DOOR_IDS} from "./doors-logic.mjs";
-import {advanceEngine, engineChanging, engineRunning, engineStarting, engineTurning, newEngine} from "./engine-logic.mjs";
+import {advanceEngine, engineChanging, engineRunning, engineStarting, engineTurning, newEngine, runningText} from "./engine-logic.mjs";
 import {fcuText, settleFcu} from "./fcu-logic.mjs";
 import {SPOILERS, advanceFlightControls, flightControlsChanging, takesPressure} from "./flight-controls-logic.mjs";
 import {advanceFuel} from "./fuel-logic.mjs";
@@ -167,8 +167,8 @@ function apuReadout(s) {
 function engineReadout(s) {
   const starting = [0, 1].find(i => engineStarting(s, i));
   if (starting !== undefined) return "N2 " + Math.floor(s.engines[starting].n2) + "%";
-  const running = [0, 1].filter(i => engineRunning(s, i)).length;
-  return running ? running + "/2 慢車" : [0, 1].some(i => engineTurning(s, i)) ? "停轉中" : "OFF";
+  const running = [0, 1].filter(i => engineRunning(s, i));
+  return running.length ? running.length + "/2 " + runningText(Math.max(...running.map(i => s.engines[i].n1))) : [0, 1].some(i => engineTurning(s, i)) ? "停轉中" : "OFF";
 }
 
 /** Short status texts for the interface. */

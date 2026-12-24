@@ -73,7 +73,7 @@ test("each part of the way has its own fastest time",()=>{
   assert.deepEqual(list,{
     clearing:["16 "],askPushback:["1 radio"],coupling:["16 "],pushback:["1 starting","2 turning"],pushed:["16 "],
     uncoupling:["16 "],afterStart:list.afterStart,askTaxi:["1 radio"],taxi:["1 runway","2 turning","4 taxiing"],askLineUp:["1 radio"],
-    liningUp:["1 runway"],lineUp:["1 runway"],takeoff:["1 runway","4 climbing"],...(list.holding?{holding:list.holding}:{})
+    liningUp:["1 runway"],lineUp:["1 runway"],takeoff:["1 climbing","1 runway","4 climbing"],...(list.holding?{holding:list.holding}:{})
   });
   assert.deepEqual(timeLimits(lineUp().s,{running:[]}),[{most:1,why:""}]);
 });

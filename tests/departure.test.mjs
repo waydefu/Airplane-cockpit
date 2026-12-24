@@ -74,8 +74,8 @@ test("what is missing is named with the control that helps",()=>{
   const ids=openNeeds(s).map(n=>n.control);
   assert.deepEqual(ids,["BatteryBtn1","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","BeaconLtSwtch","alt-sel"]);
   const now=value=>typeof value==="function"?value(s):value;
-  for(const {needs=[]} of STAGES)for(const {text,control:of,position} of needs){
-    const control=now(of);
+  for(const {needs=[]} of STAGES)for(const {text,control:of,position:at} of needs){
+    const control=now(of),position=now(at);
     assert.ok(now(text).length>5);
     if(control)assert.ok(controlById(control),control);
     if(position!==undefined)assert.ok(controlById(control).positions[position],control+" "+position);
@@ -222,7 +222,7 @@ test("whoever is called although the aircraft leaves makes the tractor stop at o
     startDeparture(s);assert.match(standRefusal(s),/不能再呼叫/);
     until(flight,atStage("pushback"),400);wait(flight,30);assert.ok(s.motion.groundSpeed>1);
     const at=s.motion.way;requestService(s,id);wait(flight,8);
-    assert.match(stopReason(s),text);assert.match(stopReason(s),/推機車停下$/);assert.equal(s.motion.groundSpeed,0);assert.ok(s.motion.way-at<4,id+" rolls on for "+(s.motion.way-at)+" m");
+    assert.match(stopReason(s),text);assert.match(stopReason(s),/航機拖車停下$/);assert.equal(s.motion.groundSpeed,0);assert.ok(s.motion.way-at<4,id+" rolls on for "+(s.motion.way-at)+" m");
     requestService(s,id);until(flight,atStage("pushed"),400);assert.notEqual(standRefusal(s),"");
   }
 });
@@ -236,7 +236,7 @@ test("the engines are started during the push-back while the tractor holds the a
   until(flight,s2=>engineRunning(s2,0)&&engineRunning(s2,1),70,()=>{assert.equal(stopReason(s),"");});
   assert.ok(["pushback","pushed"].includes(s.departure.stage));
   until(flight,atStage("pushed"),60);
-  if(engineRunning(s,0)){operate(s,"ParkBrk");assert.equal(stageText(s),"後推完成，推機車準備脫離");operate(s,"ParkBrk");}
+  if(engineRunning(s,0)){operate(s,"ParkBrk");assert.equal(stageText(s),"後推完成，航機拖車準備脫離");operate(s,"ParkBrk");}
   wait(flight,30);assert.equal(s.departure.stage,"pushed");
   operate(s,"ParkBrk");until(flight,atStage("uncoupling"),1);assert.equal(heldByTractor(s),false);
   // The steps after the start in their order; released meanwhile, the brake is asked for first.
@@ -252,7 +252,7 @@ test("a brake that is released too early keeps the tractor's crew at the aircraf
 });
 test("in the push-back and while taxiing it stops for an open door, the brake and the user, and goes on from there",()=>{
   const flight=readyToLeave(),{s}=flight,m=s.motion;startDeparture(s);
-  for(const [stage,words,brake] of [["pushback",/推機車/,.3],["taxi",/飛機/,.4]]){
+  for(const [stage,words,brake] of [["pushback",/航機拖車/,.3],["taxi",/飛機/,.4]]){
     until(flight,atStage(stage),600);wait(flight,40);assert.ok(m.groundSpeed>1);
     let hardest=0;
     const stopped=()=>{wait(flight,30,()=>{hardest=Math.max(hardest,Math.abs(m.accel));});assert.equal(m.groundSpeed,0);assert.equal(needsFrames(s),false,"nothing to be drawn");return m.way;};

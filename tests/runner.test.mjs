@@ -153,7 +153,7 @@ test("a pause holds everything, needs every reason back and is not made up",()=>
   for(let i=0;i<50;i++){t.tick();t.frame();}
   t.runner.resume("start screen");for(let i=0;i<50;i++)t.tick();
   assert.equal(t.runner.seconds,before);
-  t.runner.resume("picture lost");t.tick();assert.equal(t.runner.seconds,before,"this call only says what time it is");
+  assert.equal(t.runner.resume("never held"),false,"nothing was lifted, so nobody starts the clock again");assert.equal(t.runner.resume("picture lost"),true);t.tick();assert.equal(t.runner.seconds,before,"this call only says what time it is");
   t.tick();near(t.runner.seconds-before,.25);
   const inside=counter({events:{2:()=>{inside.runner.pause("ended");}}});inside.tick();inside.tick(60000);
   assert.equal(inside.s.turns,2);assert.equal(inside.runner.seconds,.5);

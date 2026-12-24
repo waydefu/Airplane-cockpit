@@ -121,11 +121,13 @@ export function beginTakeoff(s, plan) {
   });
   return true;
 }
-/** Gives the take-off up. Only before V1: later there is not enough runway left. */
+/** The take-off can be given up. Only before V1: later there is not enough runway left. */
+export function canReject({motion: m}) {
+  return m.phase === "roll" && indicated(m.airspeed, airAt(m.plan.weather, 0)) / KNOT < m.plan.v1;
+}
 export function stopTakeoff(s) {
-  const m = s.motion;
-  if (m.phase !== "roll" || indicated(m.airspeed, airAt(m.plan.weather, 0)) / KNOT >= m.plan.v1) return false;
-  m.phase = "stopping";
+  if (!canReject(s)) return false;
+  s.motion.phase = "stopping";
   return true;
 }
 

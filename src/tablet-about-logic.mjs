@@ -4,7 +4,7 @@ import {PHASES} from "./tablet-phase-logic.mjs";
 const line = (label, value, tone = "") => ({label, value, tone});
 const PARTS = [
   {title: "這台平板", rows: () => [
-    line("用途", "地面展示，不可用於飛行"),
+    line("用途", "網頁展示，不可用於飛行"),
     line("資料", "模擬中的飛機狀態與計畫值"),
     line("左右平板", "顯示同一頁（簡化）"),
     line("電源", "自帶電池，電量沒有模擬"),

@@ -104,7 +104,7 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
     uniforms.uAnchor.value.set(e*ex-s*ez,-eye.y,e*ez+s*ex);
     const {west,north}=catalogue.grid,turn=v=>v/PERIOD-Math.floor(v/PERIOD);
     uniforms.uSeaPattern.value.set(turn(rx-west),turn(north-ry));
-    if(paved)uniforms.uFlat.value.set(paved.x-eye.x,paved.z-eye.z,paved.height,paved.shown?1:0);
+    if(paved)uniforms.uFlat.value.set(paved.x-eye.x,paved.z-eye.z,paved.height,paved.shown?paved.level?2:1:0);
     if(spot.field){const {x,z,axis,half}=spot.field;uniforms.uField.value.set(x-eye.x,z-eye.z,...half);uniforms.uFieldAxis.value.set(...axis);uniforms.uRunway.value.set(...spot.field.runway);}
     return [rx,ry,eye.y+spot.height];
   }
@@ -134,7 +134,7 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
   }
   /** Fills the lists of the meshes: what the camera can see, the nearest first, each tile with the coarsest mesh that will do. */
   function list(camera,here){
-    mustList=false;
+    mustList=false;listedFrom=here;
     turned.copy(camera.matrixWorldInverse).setPosition(0,0,0);frustum.setFromProjectionMatrix(seenFrom.multiplyMatrices(camera.projectionMatrix,turned),camera.coordinateSystem);
     const [ex,ez]=spot.east,place={x:here[0],y:here[1],height:here[2]},found=[];
     const comes=new Set(coming),look=(key,direction)=>{
@@ -164,7 +164,7 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
     }
     sea.visible=shown.length>0&&seaInSight(atSea,place);lastSeen.copy(seenFrom);counts.tiles=found.length;counts.triangles=total;
   }
-  const counts={tiles:0,triangles:0};
+  const counts={tiles:0,triangles:0};let listedFrom=[NaN,NaN,NaN];
   function speed(here,dt){
     if(dt>0&&Number.isFinite(lastEye[0])){
       const v=here.map((x,i)=>(x-lastEye[i])/dt),fast=Math.hypot(...v)>FASTEST; // a jump of the camera, not a flight: nothing to prepare
@@ -204,7 +204,8 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
       }
       if(fade===1&&(mustLook||sinceLook>=LOOK_S&&away(here))){mustLook=false;sinceLook=0;choose(here);if(fade<1){uniforms.uFadeNow.value=0;changed=true;}}
       turned.copy(camera.matrixWorldInverse).setPosition(0,0,0);seenFrom.multiplyMatrices(camera.projectionMatrix,turned);
-      if(shown.length&&(mustList||!seenFrom.equals(lastSeen))){changed||=mustList;list(camera,here);}
+      if(shown.length&&(mustList||!seenFrom.equals(lastSeen)||here.some((x,i)=>x!==listedFrom[i]))){ // straight on, other ground comes into view as well
+        changed||=mustList;list(camera,here);}
       return changed;
     },
     setTier(id){

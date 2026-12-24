@@ -99,6 +99,15 @@ const parts={
     assert.match(await told(page),/時間回到 ×1/);assert.equal(await page.locator("#timeBox").isVisible(),false);
     await sheet(page,"systems");await followGuide(page,{fast:true});
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"irsReadout"),"3/3 NAV");
+    // The bar of the departure takes the place of the guide. It leads to what is missing, one after the other, until the aircraft may leave.
+    const bar=page.locator("#departBar"),asked=[];await bar.waitFor({state:"visible",timeout:30000});
+    for(let i=0;i<30&&!/開始後推/.test(await bar.innerText());i++){
+      const go=bar.getByRole("button",{name:"帶我去",exact:true});if(!await go.isVisible()){await skip(page,5);continue;}
+      await go.click();const next=page.locator(".is-next");
+      await next.waitFor({state:"visible",timeout:5000}).catch(async()=>assert.fail("nothing is highlighted for: "+await bar.innerText()));
+      asked.push(await next.getAttribute("data-control"));await page.waitForTimeout(450);await next.click();await page.waitForTimeout(450);
+    }
+    assert.match(await bar.innerText(),/開始後推/,"asked for "+asked);console.log("  before the push-back:",asked.join(" "));
   },
   // Nothing is skipped and nothing runs fast: the first steps up to the bleed air of the APU, as long as they take.
   async real(page){

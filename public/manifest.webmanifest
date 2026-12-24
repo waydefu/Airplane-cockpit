@@ -1,7 +1,7 @@
 {
   "name": "A320neo 3D 駕駛艙",
   "short_name": "A320 駕駛艙",
-  "description": "A320neo 開源 3D 駕駛艙的地面展示。非航空訓練用途。",
+  "description": "A320neo 開源 3D 駕駛艙的網頁展示。非航空訓練用途。",
   "lang": "zh-Hant-TW",
   "start_url": "../",
   "scope": "../",

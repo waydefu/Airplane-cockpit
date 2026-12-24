@@ -10,7 +10,7 @@ function reach(names,seen=new Set()){for(const n of names)if(!seen.has(n)){seen.
 const page=reach(["app.mjs"]),cockpit=reach(["viewer.mjs"]);
 
 test("every module is fetched, with retries, before it is imported",()=>{
-  const there={cockpit:page,outside:new Set([...page,...cockpit]),sound:page,radio:page,chatter:new Set([...page,...reach(["atc.mjs"])])};
+  const there={cockpit:page,outside:new Set([...page,...cockpit]),sound:page,radio:page,chatter:new Set([...page,...reach(["atc.mjs"])]),departure:new Set([...page,...cockpit]),depart:new Set([...page,...cockpit])};
   assert.deepEqual(Object.keys(PARTS),Object.keys(there));
   for(const [part,list] of Object.entries(PARTS)){
     assert.deepEqual([...list].sort(),[...reach([list[0]])].filter(n=>!there[part].has(n)).sort(),part);

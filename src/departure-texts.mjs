@@ -4,7 +4,7 @@
 
 /** To be shown beside the buttons and in the manual. */
 export const NOTES = Object.freeze({
-  push: "後推約 130 公尺，直到飛機與滑行道 N1 平行；推機車的速度與等待塔台的時間為示意。",
+  push: "後推約 130 公尺，直到飛機與滑行道 N1 平行；航機拖車的速度與等待塔台的時間為示意。",
   taxi: "滑行由示範程式操作：速度、引擎推力與轉彎為示意。",
   takeoff: "示範程式模擬自動駕駛：推力、煞車、起落架與航跡由程式操作，不是認證的自動飛行系統。數值為示意。",
   path: "航跡為示意，不是公布的離場程序。"
@@ -15,17 +15,17 @@ export const STAGE_TEXT = Object.freeze({
   parked: "停在 88 號停機位",
   clearing: "地勤撤離車輛、關閉艙門、拔除電源線",
   askPushback: "等待塔台許可後推",
-  coupling: "推機車接上鼻輪，移開輪擋",
+  coupling: "航機拖車接上鼻輪，移開輪擋",
   pushback: "後推中，可以啟動引擎",
   pushbackRunning: "後推中，兩具引擎運轉中",
   pushed: "後推完成：請設定停留煞車",
   pushedStart: "後推完成：請啟動引擎",
   pushedWaiting: "後推完成，等待引擎穩定",
-  pushedReady: "後推完成，推機車準備脫離",
-  uncoupling: "推機車脫離",
+  pushedReady: "後推完成，航機拖車準備脫離",
+  uncoupling: "航機拖車脫離",
   afterStart: "準備滑行",
   askTaxi: "等待滑行許可",
-  taxi: "停留煞車放開，滑行往 10 跑道",
+  taxi: "滑行往 10 跑道，停留煞車已放開",
   holding: "在等待點停下，等待許可",
   askLineUp: "等待塔台許可進入跑道",
   liningUp: "進入跑道 10",
@@ -58,7 +58,7 @@ export const BUTTONS = Object.freeze({
 export const CREW = Object.freeze({
   coupling: "準備後推，請放開停留煞車",
   pushed: "後推完成，請設定停留煞車",
-  uncoupling: "推機車已脫離，看左邊的手勢"
+  uncoupling: "航機拖車已脫離，看左邊的手勢"
 });
 
 /** What is missing before it can go on. */
@@ -81,7 +81,23 @@ export const NEED_TEXT = Object.freeze({
   altitude: "FCU 高度要高於 3,000 呎，例如 5,000：後推之後不能再改（示意）",
   fuelToLeave: "燃油少於 1,500 公斤（示意），不夠滑行與離場：請在停機位加油",
   fuel: "燃油少於 1,000 公斤（示意），不夠離場：請在停機位加油",
-  engine: number => number + " 號引擎還沒有穩定運轉",
+  engine: (number, why) => number + " 號引擎還沒有運轉：" + why,
+  // Why, and what helps: by the id of startStep() in engine-help-logic.mjs.
+  start: Object.freeze({
+    starting: number => number + " 號引擎啟動中，等它穩定",
+    runningDown: () => "還在停轉，等它慢下來再啟動",
+    masterOff: number => "請先關閉 ENG MASTER " + number,
+    master: number => "請打開 ENG MASTER " + number,
+    battery: () => "請打開電池",
+    apuMaster: () => "要有引氣，請打開 APU MASTER",
+    apuStart: () => "要有引氣，請按 APU START",
+    apuStarting: () => "等待 APU 啟動完成",
+    apuTooFast: () => "APU 還在停轉，等它慢下來再啟動",
+    bleed: () => "要有引氣，請打開 APU BLEED",
+    crossBleed: () => "引氣送不到，請把 X BLEED 轉到 AUTO",
+    air: () => "等待引氣的壓力",
+    mode: () => "請把 ENG MODE 轉到 IGN/START"
+  }),
   brake: "請設定停留煞車",
   modeNorm: "請把 ENG MODE 轉回 NORM",
   bleed: "請關閉 APU BLEED",
@@ -109,13 +125,13 @@ export const STOP_TEXT = Object.freeze({
   brake: "停留煞車已設定",
   engine: number => number + " 號引擎停了"
 });
-export const stopText = (why, pushing) => why + (pushing ? "，推機車停下" : "，飛機停下");
-export const stoppedByUserText = pushing => (pushing ? "推機車已停下，可以繼續後推" : "飛機已停下，可以繼續滑行") + "或回到停機位";
+export const stopText = (why, pushing) => why + (pushing ? "，航機拖車停下" : "，飛機停下");
+export const stoppedByUserText = pushing => (pushing ? "航機拖車已停下，可以繼續後推" : "飛機已停下，可以繼續滑行") + "或回到停機位";
 
 /** Answers to the buttons. */
 export const ANSWERS = Object.freeze({
   notYet: (button, why) => "還不能" + button.replace("開始", "") + "：" + why,
-  haltPush: "請推機車停下", haltTaxi: "煞車，飛機停下", goOnPush: "請推機車繼續", goOnTaxi: "繼續滑行",
+  haltPush: "請航機拖車停下", haltTaxi: "煞車，飛機停下", goOnPush: "請航機拖車繼續", goOnTaxi: "繼續滑行",
   notMoving: "飛機現在沒有在移動",
   held: "先停在跑道上，不會自動起飛",
   reject: "放棄起飛，收油門並煞車", noReject: "現在不能放棄起飛：已達 V1，或還沒開始滑行",
@@ -140,6 +156,6 @@ export const LIMIT_TEXT = Object.freeze({
 
 /** Names of what goes on by itself, for the list of procedures. */
 export const PROCEDURE_TEXT = Object.freeze({
-  clearing: "地勤撤離中", coupling: "推機車接上中", pushback: "後推中", uncoupling: "推機車脫離中",
+  clearing: "地勤撤離中", coupling: "航機拖車接上中", pushback: "後推中", uncoupling: "航機拖車脫離中",
   taxi: "滑行往跑道 10", liningUp: "進入跑道 10", takeoff: "起飛與爬升中"
 });

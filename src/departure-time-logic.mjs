@@ -41,7 +41,7 @@ export function taxiShare(s) {
 
 const only = (most, why) => Object.freeze([Object.freeze({most, why})]);
 const RADIO = only(1, "radio"), STARTING = only(1, "starting"), RUNWAY = only(1, "runway"),
-  TURN = only(2, "turning"), STRAIGHT = only(4, "taxiing"), CLIMB = only(4, "climbing"), NONE = Object.freeze([]);
+  TURN = only(2, "turning"), STRAIGHT = only(4, "taxiing"), CLIMB = only(4, "climbing"), CLIMB_OUT = only(1, "climbing"), NONE = Object.freeze([]);
 const ahead = {};
 function taxiLimit(s) {
   const m = s.motion;
@@ -59,7 +59,7 @@ export function movingLimits(s) {
   if (stage === "pushback") return engineRunning(s, 0) && engineRunning(s, 1) ? TURN : STARTING;
   if (stage === "taxi") return taxiLimit(s);
   if (stage === "liningUp" || stage === "lineUp") return RUNWAY;
-  if (stage === "takeoff") return m.phase === "accelerate" ? CLIMB : RUNWAY;
+  if (stage === "takeoff") return m.phase === "accelerate" ? CLIMB : m.height > 0 ? CLIMB_OUT : RUNWAY;
   return stageOf(s).radio ? RADIO : NONE;
 }
 /** What the runner is to be given: the moving aircraft has its own limits, the standing one those of time-logic.mjs. */

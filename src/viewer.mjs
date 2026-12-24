@@ -19,7 +19,7 @@ import {readList} from "./download.mjs";
 import {createCockpitLight} from "./viewer-light.mjs";
 import {createOutsideStage} from "./viewer-outside.mjs";
 import {createBackdrop} from "./viewer-backdrop.mjs";
-import {createOutlook} from "./outlook-logic.mjs";
+import {createViewerPose} from "./viewer-pose.mjs";
 import {dropUploaded,isReleased,setAnisotropy,shapesOnGpu} from "./gpu-only.mjs";
 import {picturesOf} from "./picture-levels.mjs";
 const OPAQUE_LAYER=0,GLASS_LAYER=1;
@@ -37,9 +37,9 @@ const BACKGROUND=0x091820;
  * more, after a failure. onRestored(gone): the graphics context is back, and the view is inside. gone: what was on the GPU
  * has no copy in the page (gpu-only.mjs) or loading was cut short, so that only a new viewer helps. settings (all optional):
  * {tier, time, weather, haptic, lookGrab, lighting:{panel,flood}, transitions:false, marksSeen: true to start without
- * showing what can be operated}
+ * showing what can be operated}. runner: lets time pass and the aircraft move, see runner.mjs.
  */
-export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,onScreen,onGrip,askView,onRestored,settings={}}){
+export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,onScreen,onGrip,askView,onRestored,runner,settings={}}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   const gl=renderer.getContext();
   renderer.autoClear=false;renderer.info.autoReset=false;
@@ -57,16 +57,17 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   const light=createCockpitLight({scene,layers:[OPAQUE_LAYER,GLASS_LAYER]}),backdrop=createBackdrop(scene);
   const camera=new THREE.PerspectiveCamera(76,1,.015,12);
   const outsideCamera=new THREE.PerspectiveCamera(76,1,1,60000);
+  const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
+  const craft=createViewerPose({far:outsideCamera,canvas,getState,runner,isStill:()=>reducedMotion.matches}),{outlook}=craft;
 
   let model=null,glass=false,ready=false,disposed=false,raf=0,contextLost=false,dirty=true,sizeChanged=true;
-  let environment=null,feedback=null,surfaces=null,picker=null,markers=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
+  let environment=null,pavement=null,feedback=null,surfaces=null,picker=null,markers=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
   let time=settings.time,weather=settings.weather,haptics=settings.haptic,lighting=settings.lighting;
   let displays=null,screens=null,viewTurn=0;
   const abort=new AbortController(),resources=new Set();
   const invalidate=()=>{dirty=true;};
 
   // --- camera -------------------------------------------------------------------------------------------------
-  const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const cameras=createViewerCamera({canvas,near:camera,far:outsideCamera,grab:!!settings.lookGrab,
     mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate,onCloser:onGrip.closer,onMoved:onGrip.moved});
   function leaveOutside(){stage.setActive(false);textures.levels.go("inside");updateDisplays();dirty=true;}
@@ -94,21 +95,13 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     pointer.leave();cameras.showOutside(id);stage.setActive(true);textures.levels.go("outside");dirty=true;onPlace?.("outside",id);
     return true;
   }
-  const stage=createOutsideStage({renderer,camera:outsideCamera,compile,importOutside,getState,progress,
+  const stage=createOutsideStage({renderer,camera:outsideCamera,craft,compile,importOutside,getState,progress,
     getOptions:()=>({tier,ambientMotion:!reducedMotion.matches,pictures:textures})});
   const motionChanged=()=>{stage.setAmbientMotion(!reducedMotion.matches);call(environment,"setAmbientMotion",!reducedMotion.matches);};
   reducedMotion.addEventListener("change",motionChanged);
   const pointer=createPointer({canvas,cameras,getState,isUsable:()=>ready&&!contextLost&&!benchmark,isOutside:()=>stage.active,
     tapOutside:(x,y)=>onPart?.(stage.pick(x/width*2-1,1-y/height*2)),on:{act,notify,part:touchPart,...onGrip}});
   setView("captain",{instant:true});
-
-  // What of the outside can be in the picture. From the cockpit it is left out when no window is.
-  const outlook=createOutlook(),toPicture=new THREE.Matrix4();
-  function lookOut(){
-    const slope=Math.tan(outsideCamera.fov*Math.PI/360),across=slope*outsideCamera.aspect;
-    outsideCamera.updateMatrixWorld();toPicture.multiplyMatrices(outsideCamera.projectionMatrix,outsideCamera.matrixWorldInverse);
-    return outlook.look(toPicture.elements,outsideCamera.position,canvas.height/2/slope*(1+across*across),!stage.active); // most at the edge
-  }
 
   // --- drawing buffer -----------------------------------------------------------------------------------------
   const limiter=createFrameLimiter();
@@ -172,21 +165,22 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
 
   // --- interior light -----------------------------------------------------------------------------------------
+  const interiorLight=()=>craft.lightInside(call(environment,"getInteriorLight"));
   function applyInteriorLight(){
-    const l=call(environment,"getInteriorLight");
+    const l=interiorLight();
     if(!l)return;
     light.apply(l);
     if(night!==!!l.isNight){night=!!l.isNight;backdrop.setNight(night);call(feedback,"setNight",night);}
     lightSurfaces(l);
   }
-  function lightSurfaces(l=call(environment,"getInteriorLight")){
+  function lightSurfaces(l=interiorLight()){
     if(surfaces)call(surfaces,"setLight",light.surfaceLight(l,call(feedback,"getLevels")));
   }
   // --- frame loop ---------------------------------------------------------------------------------------------
   const stats={drawCalls:0,triangles:0,textures:0,geometries:0,fps:null,scale:1,tier,jsMs:0,idle:true,
     width:0,height:0,gpu:gpuString,
     passes:{cockpit:{calls:0,triangles:0},environment:{calls:0,triangles:0},glass:{calls:0,triangles:0},outside:{calls:0,triangles:0}}};
-  let previousFrame=0,previousRender=0,lastReport=0,reportFrames=0,reportTime=0,lastDisplays=0;
+  let previousFrame=0,previousRender=0,lastReport=0,reportFrames=0,reportTime=0,lastDisplays=0,wasMoving=false;
   function restartClock(){previousFrame=0;previousRender=0;limiter.reset();dirty=true;}
   function pass(name,passScene,passCamera,near,far){
     const info=renderer.info.render,calls=info.calls,triangles=info.triangles,out=stats.passes[name];
@@ -197,8 +191,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   function draw(){
     renderer.info.reset();
     for(const p of Object.values(stats.passes))p.calls=p.triangles=0;
-    lookOut();renderer.setClearColor(outlook.open?BACKGROUND:backdrop.colour);renderer.clear();
-    if(stage.active){pass("outside",stage.scene,outsideCamera,0,1);call(environment,"drawn");}else drawInside();
+    craft.look(!stage.active);renderer.setClearColor(outlook.open?BACKGROUND:backdrop.colour);renderer.clear();
+    if(stage.active){pass("outside",stage.scene,craft.camera,0,1);call(environment,"drawn");}else drawInside();
     gl.depthRange(0,1);
     const info=renderer.info;
     stats.drawCalls=info.render.calls;stats.triangles=info.render.triangles;
@@ -213,7 +207,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     pass("cockpit",scene,camera,0,.1);
     if(environment?.scene&&outlook.open){
       if(environment.scene.background)environment.scene.background=null; // would erase the cockpit
-      try{pass("environment",environment.scene,outsideCamera,.1,1);environment.drawn();}
+      try{pass("environment",environment.scene,craft.camera,.1,1);environment.drawn();}
       catch(error){complain("environment render",error);environment=null;}
     }
     if(glass||markers?.visible){camera.layers.set(GLASS_LAYER);pass("glass",scene,camera,0,.1);}
@@ -232,16 +226,22 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const began=performance.now();
     const passed=previousFrame?Math.min(1,(now-previousFrame)/1000):0,dt=Math.min(.1,passed);previousFrame=now; // what moves takes short steps; what is loading keeps to the clock
     if(sizeChanged)applySize();
+    const moved=craft.step(now); // before anything asks where the aircraft is
     if(benchmark){dirty=true;if(!benchmark.move(now))benchmark.finish();}else cameras.update(now,dt); // the test never pauses
     if(stage.active&&stage.hold(cameras.target))dirty=true;
-    lookOut();
-    if(call(environment,"update",passed,outsideCamera,outlook)){dirty=true;applyInteriorLight();}
-    if(stage.active){if(stage.update(dt,outlook))dirty=true;}
+    craft.look(!stage.active);
+    if(moved&&outlook.open)dirty=true;
+    const relit=call(environment,"update",passed,craft.camera,outlook);if(relit)dirty=true;
+    if(craft.sunMoves(dt,moved)||relit)applyInteriorLight();
+    if(stage.active){if(stage.update(dt,outlook,moved))dirty=true;}
     else{
-      if(now-lastDisplays>=REPORT_MS){lastDisplays=now;paintDisplays();} // some pages change with time
+      // Some pages change with time. While the aircraft moves they all do: one picture of them in each of ours at most.
+      const moving=craft.moving,due=moving||wasMoving||now-lastDisplays>=REPORT_MS,painted=due&&paintDisplays(now);
+      if(due)lastDisplays=now;
+      wasMoving=moving;
       if(call(feedback,"update",dt))dirty=true;
       markers.update(now);
-      if(call(surfaces,"update"))dirty=true; // now and then redraws its sun map, so it must run outside draw()
+      if(call(surfaces,"update",now,craft.sunGap(painted),craft.sunBlend))dirty=true; // now and then redraws its sun map, so it must run outside draw()
     }
     if(!dirty){
       previousRender=0;
@@ -266,19 +266,23 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   raf=requestAnimationFrame(loop);
 
   // --- content ------------------------------------------------------------------------------------------------
+  const shownState={}; // reused: a moving aircraft asks for it in every picture
   function displayState(){
     const state=getState(),info=environment?.info;
     if(!info)return state;
     const minutes=Number.isFinite(time)?Math.floor(time*60)%1440:null;
     const two=v=>String(v).padStart(2,"0");
     const clock=m=>minutes===null?null:two(Math.floor(m/60)%24)+":"+two(m%60);
-    return {...state,scene:{...info,timeText:clock(minutes+960),localText:clock(minutes)}}; // timeText: UTC, 8 hours behind Taipei
+    return Object.assign(shownState,state,{scene:{...info,timeText:clock(minutes+960),localText:clock(minutes)}}); // timeText: UTC, 8 hours behind Taipei
   }
-  function paintDisplays(){
-    if(!displays)return;
-    const state=displayState();
-    try{if(displays.update(state))dirty=true;}catch(error){complain("displays",error);}
-    if(call(screens,"update",state))dirty=true;
+  /** True if a picture was sent to the graphics processor. In motion the windows and tablets take turns with the displays. */
+  function paintDisplays(now=performance.now()){
+    if(!displays)return false;
+    const state=displayState(),moving=craft.moving;let some=false;
+    try{some=displays.update(state,now,moving?screens.rows:undefined);}catch(error){complain("displays",error);}
+    if(!moving&&call(screens,"update",state,now))some=true;
+    if(some)dirty=true;
+    return some;
   }
   /**
    * A tap on something that is no control, at x, y in CSS pixels. True: a tablet has taken it, and nothing else may
@@ -294,7 +298,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   function updateDisplays(){
     if(document.hidden&&ready)return; // done when the page is looked at again
     if(stage.active){stage.setState();return;} // the flight deck is brought up to date when the user comes back in
-    paintDisplays();
+    if(!craft.moving)paintDisplays(); // else the frame loop does it
     if(call(feedback,"sync",getState())){lightSurfaces();dirty=true;}
     markers?.refresh();
   }
@@ -311,7 +315,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
   function startEnvironment(){
     try{
-      environment=createEnvironment({renderer,tier,textures,progress,onGroup:showEnvironment});motionChanged();
+      environment=createEnvironment({renderer,tier,textures,progress,ship:craft.ship,onGroup:showEnvironment});motionChanged();if(pavement)void environment.pave(pavement);
       if(time!==undefined)call(environment,"setTime",time);
       if(weather!==undefined)call(environment,"setWeather",weather);
       applyInteriorLight();
@@ -320,7 +324,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   /** Another part of the scenery has arrived. */
   async function showEnvironment(){
     applyInteriorLight();updateDisplays();
-    try{await compile(environment.scene,outsideCamera);}catch(error){if(!disposed)complain("environment shaders",error);}
+    try{await compile(environment.scene,craft.camera);}catch(error){if(!disposed)complain("environment shaders",error);}
     dirty=true;
   }
   /** The large pictures of the cockpit, after a start with small ones. */
@@ -407,7 +411,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     await compile(scene,camera);
     // A driver that rejects one of the surface shaders would leave the flight deck invisible: step back to simpler ones.
     while(!disposed&&!contextLost&&call(surfaces,"verify")===false)await compile(scene,camera);
-    if(environment?.scene)await compile(environment.scene,outsideCamera);
+    if(environment?.scene)await compile(environment.scene,craft.camera);
     if(disposed||contextLost)return;
     picker.prepare(camera,width,height);
     call(surfaces,"update");draw();ready=true;restartClock();if(!settings.marksSeen)markers.showAll(WELCOME_MS);
@@ -470,6 +474,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   return {
     load,setView,setInsets:cameras.setInsets,updateDisplays,invalidate,setTier,runBenchmark,dispose,
     setTime(hours){time=hours;call(environment,"setTime",hours);applyInteriorLight();updateDisplays();dirty=true;},
+    /** The aircraft leaves its stand: parts {pavement, tug} are modules that draw its way and its tractor. holdRoad: traffic keeps off the road before the stand. */
+    leave(parts,holdRoad){environment?.traffic.hold(holdRoad);if(parts&&parts.pavement!==pavement){pavement=parts.pavement;stage.leave(parts.tug);void environment?.pave(pavement);}},
     setWeather(value){weather=value;call(environment,"setWeather",value);applyInteriorLight();updateDisplays();dirty=true;},
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},

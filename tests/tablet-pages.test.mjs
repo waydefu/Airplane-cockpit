@@ -144,7 +144,8 @@ test("the next thing is that of the guide, all the way, short enough and without
   }
   assert.ok(steps>=20);for(const want of ["接通 1 號電池","等待：APU 啟動中","把 ENG MODE 轉回 NORM"])assert.ok(texts.includes(want),want+" in "+texts);
   assert.ok(texts.length<40,"painted "+texts.length+" times");
-  run(s,400);assert.match(values(s,"flight",0)["下一件事"],/後推與滑行未實作/);
+  run(s,400);assert.match(values(s,"flight",0)["下一件事"],/^FCU 高度/,"what the bar of the departure asks for");
+  adjustFcu(s,"altitude",5000-s.altitude);assert.equal(values(s,"flight",0)["下一件事"],"可以開始後推示範");
 });
 test("after the engines were shut down the next thing comes from the checklist for that",()=>{
   const s=awake(withBothEngines());press(s,"BeaconLtSwtch","Lcutoff","Rcutoff");const next=()=>show(s,"flight",0).at(-1);

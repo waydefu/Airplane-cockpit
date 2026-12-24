@@ -7,7 +7,9 @@ export const REAL=Object.freeze({
   power:[62,65,66,66,60,57,64],    // external power, the fans of the avionics
   apu:[62.5,76,75,80,86,86,78],
   packs:[71,76,75,80,86,86,78],    // the APU gives air
-  engines:[72.5,90,89,99,91,87,90] // both at idle, the packs on
+  engines:[72.5,90,89,99,91,87,90], // both at idle, the packs on
+  roll:[80,106,104,112,110,108,106], // take-off thrust, just before the wheels leave the ground; the camera goes with the aircraft
+  climb:[78.5,106,104,112,110,108,106]
 });
 /**
  * LUFS for a real level. A phone cannot play 54 dB of difference: 10 dB of reality are 4 here, and 1.5 above 90 dB(A).

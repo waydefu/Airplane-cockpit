@@ -36,11 +36,11 @@ function cornersOf(mesh,{start,count}){
   return Array.from({length:count*3},(_,i)=>p.fromBufferAttribute(position,index.getX(start*3+i)).applyMatrix4(mesh.matrixWorld).toArray());
 }
 
-/** pictures: see textures.mjs. mirror: of the environment, what the windows of the flight deck show of it. */
-export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror}){
+/** pictures: see textures.mjs. mirror: of the environment, what the windows of the flight deck show of it. ship: where the aircraft is, see viewer-pose.mjs. */
+export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,ship}){
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const object=new THREE.Group();object.name="aircraft";
-  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),deck=createCockpitGlass({mirror,lamp:LAMP.cockpit,tier}),shadow=createShadowMaterial();
+  const object=new THREE.Group();object.name="aircraft";object.matrixAutoUpdate=false;
+  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),deck=createCockpitGlass({mirror,toShip:ship?.toShip,lamp:LAMP.cockpit,tier}),shadow=createShadowMaterial();
   object.add(lights.object);
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
   const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3();
@@ -118,6 +118,8 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror}
       return lights.update(dt,height)||moved||relit;
     },
     relight(){lights.relight();deck.relight(seenFromOutside(uniforms.night.value));},
+    /** toScene: matrix from the frame of the aircraft, in which it was built, to the scene. */
+    place(toScene){object.matrix.copy(toScene);object.matrixWorldNeedsUpdate=true;lights.place(toScene);},
     setTier(id){tier=id;deck.setTier(id);for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));},
     pick(raycaster){
       const hits=[];for(const b of batches)b.raycast(raycaster,hits);
@@ -125,7 +127,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror}
       const hit=hits.reduce((a,b)=>b.distance<a.distance?b:a),entry=hit.object.userData.entries[hit.batchId];
       if(entry.part)return {distance:hit.distance,name:entry.part.name,text:entry.part.text,door:entry.part.door};
       const at=hit.faceIndex-entry.start,range=entry.ranges.find(r=>at>=r.start&&at<r.start+r.count);
-      return {distance:hit.distance,...nameOfFixed(range.object,hit.point)};
+      return {distance:hit.distance,...nameOfFixed(range.object,object.worldToLocal(hit.point))};
     },
     dispose(){
       disposed=true;ready=false;pictures.levels.remove(textures);

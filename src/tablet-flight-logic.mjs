@@ -36,7 +36,9 @@ export function nextThing(s) {
   }
   const step = nextStep(s);
   if (step) return step.waiting ? waitingFor(step.text) : {value: shortly(step.text), tone: "act", go: wayTo(step)};
-  return irSecondsLeft(s) ? waitingFor("慣性系統校準") : {value: "引導完成。後推與滑行未實作", tone: "green"};
+  if (irSecondsLeft(s)) return waitingFor("慣性系統校準");
+  const [open] = openNeeds(s); // the same that the bar of the departure asks for
+  return open ? {value: shortly(open.text), tone: "act", go: wayTo(open)} : {value: "可以開始後推示範", tone: "green"};
 }
 
 function fuelOnBoard(s) {

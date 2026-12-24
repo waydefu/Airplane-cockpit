@@ -58,7 +58,7 @@ attribute vec4 shine;attribute vec3 direction;uniform float levels[${LAMPS.lengt
 varying vec3 vColor;
 void main(){
   vec4 world=modelMatrix*vec4(position,1.);vec3 toEye=cameraPosition-world.xyz;float dist=length(toEye);toEye/=dist;
-  float beam=dot(direction,direction)<.1?1.:smoothstep(-.12,.9,dot(normalize(direction),toEye));
+  float beam=dot(direction,direction)<.1?1.:smoothstep(-.12,.9,dot(mat3(modelMatrix)*normalize(direction),toEye));
   float level=levels[int(shine.x+.5)]*shine.z*beam*beam;vColor=color*level*exp(-dist*haze.g);
   world.xyz+=toEye*.12;gl_Position=projectionMatrix*viewMatrix*world;
   gl_PointSize=max(3.,shine.y*height*projectionMatrix[1][1]*.5/dist)*(level>.002?1.:0.);
@@ -106,7 +106,7 @@ export function createAircraftLights({uniforms,calm=false}){
   glare.renderOrder=6;pools.renderOrder=3;
   // Lamps the eye sees directly come first in LAMPS; the last two are lit windows.
   const lampCount=LAMP.cabin-1,shown=new Float32Array(LAMPS.length+2),wanted=new Float32Array(shown.length);
-  let clock=0,flashing=false,stale=true,relit=true;
+  let clock=0,flashing=false,stale=true,relit=true,height=0;
   /** Copies the levels just computed; true if one of them differs from the last picture. */
   function changed(){
     wanted.set(levels);wanted[LAMPS.length]=+lighting.logo;wanted[LAMPS.length+1]=+lighting.wing;
@@ -121,9 +121,14 @@ export function createAircraftLights({uniforms,calm=false}){
       cabin.noseGear=airframeOf(state).gear[0]===1; // the moment itself is a guess (示意)
       flashing=!calm&&(lighting.beacon||lighting.strobe);stale=true;
     },
-    /** dt in seconds, height of the picture in pixels. Returns true when a lamp changed. */
-    update(dt,height){
-      own.height.value=height;
+    /** toScene: where the aircraft is. The floodlights are computed in the scene, and the pools stay behind on the ground. */
+    place(toScene){
+      SPOTS.forEach((s,i)=>{spots.from[i].set(...s.from).applyMatrix4(toScene);spots.to[i].set(...s.to).applyMatrix4(toScene);});
+      height=toScene.elements[13];relit=true;
+    },
+    /** dt in seconds, pixels: height of the picture. Returns true when a lamp changed. */
+    update(dt,pixels){
+      own.height.value=pixels;
       if(!flashing&&!stale&&!relit)return false;
       clock+=dt;stale=false;lampLevels(lighting,cabin,clock,levels);
       if(!changed()&&!relit)return false;
@@ -135,7 +140,7 @@ export function createAircraftLights({uniforms,calm=false}){
         lamps[i].set(...colour).multiplyScalar(levels[i]*power*(i<lampCount?1:windows));
       });
       const dark=night>.02;
-      glare.visible=levels.some((x,i)=>x>0&&i<lampCount);pools.visible=glare.visible&&dark;
+      glare.visible=levels.some((x,i)=>x>0&&i<lampCount);pools.visible=glare.visible&&dark&&height<.2;
       spots.on.value=dark&&(lighting.logo||lighting.wing);
       SPOTS.forEach((s,i)=>spots.color[i].set(...WHITE).multiplyScalar(lighting[s.lamp]?s.power*night:0));
       return true;

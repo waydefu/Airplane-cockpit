@@ -3,7 +3,11 @@
 // of voices and places. What it looks like is seen in tests/browser-time.mjs.
 import test,{mock} from "node:test";
 import assert from "node:assert/strict";
-import {initialState,operate,operateDoor,requestService} from "../src/sim.mjs";
+import {advanceDeparture,startDeparture} from "../src/departure-logic.mjs";
+import {isMoving,needsFrames} from "../src/departure-time-logic.mjs";
+import {advanceMotion} from "../src/motion-logic.mjs";
+import {readyAircraft} from "../src/depart-script-logic.mjs";
+import {advance,initialState,operate,operateDoor,requestService} from "../src/sim.mjs";
 import {waitOnRunway} from "../src/departure-logic.mjs";
 
 const elements=new Map(),observers=[];
@@ -79,4 +83,18 @@ test("another aircraft begins in real time, and one that was saved under way com
   const next=aligning();waitOnRunway(next,1);assert.notEqual(next.departure.stage,"parked");p.become(next);
   assert.deepEqual([next.departure.stage,next.motion.phase],["parked","parked"]);p.pass(1);assert.equal(p.control.factor,1);
   p.choose(8);p.pass(1);p.become(aligning());p.pass(1);assert.equal(p.control.factor,1,"nothing is left of the speed that was chosen");
+});
+test("an aircraft that leaves has the same clock: pictures carry it, and the page hears of it four times a second",()=>{
+  const s=readyAircraft(),p=page(s);let reports=0;const {runner:moving}=p.control;
+  moving.frame(now);moving.frame(now+=1000);assert.equal(moving.seconds,0,"pictures carry nothing on the stand");
+  const clock=p.control.carry({needsFrames,isMoving,motion:advanceMotion,pose:(state,out)=>{out.u=state.motion.u;},system:(state,seconds)=>{advance(state,seconds);return advanceDeparture(state,seconds);}});
+  startDeparture(s);
+  for(let i=0;i<4*300&&!isMoving(s);i++){p.pass(.25);moving.frame(now);}
+  assert.ok(isMoving(s));assert.equal(s.departure.stage,"pushback");
+  const update=p.control.update,way=s.motion.way,begun=moving.seconds;p.control.update=text=>{reports++;update(text);};
+  for(let i=0;i<300;i++){now+=1000/60;moving.frame(now);if(i%15===0)p.control.tick(now);}
+  assert.ok(Math.abs(moving.seconds-begun-5)<.1,"five seconds, not ten");assert.ok(s.motion.way>way);assert.ok(reports>=15&&reports<=30,reports+" reports for 300 pictures");
+  clock.pause("held");const held=moving.seconds;p.pass(3);moving.frame(now);assert.equal(moving.seconds,held);
+  clock.resume("held");for(let i=0;i<60;i++){now+=1000/60;moving.frame(now);}assert.ok(moving.seconds>held+.8);
+  p.become(s);assert.equal(s.departure.stage,"pushback","it is not brought back to the stand");
 });

@@ -4,12 +4,12 @@
 import {clampTarget} from "./outside-logic.mjs";
 
 /**
- * camera: the far camera that draws outside views. compile(scene, camera) resolves when the shaders are ready.
+ * camera: the far camera of the outside views, in a frame that goes with the aircraft. craft: puts it into the scene, see viewer-pose.mjs. compile(scene, camera) resolves when the shaders are ready.
  * importOutside() fetches and imports outside.mjs. getOptions(): {tier, ambientMotion, pictures}, see textures.mjs.
  * progress: see progress-logic.mjs; failures are told there, with a way to retry.
  */
-export function createOutsideStage({renderer,camera,compile,importOutside,getState,getOptions,progress}){
-  let outside=null,active=false,disposed=false,generation=0; // counts lost contexts: what was begun before one is of no use
+export function createOutsideStage({renderer,camera,craft,compile,importOutside,getState,getOptions,progress}){
+  let outside=null,tug=null,active=false,disposed=false,generation=0; // counts lost contexts: what was begun before one is of no use
   /** Nobody has to repair this: the app opens the view again as soon as there is a graphics context. */
   const interrupted=()=>Object.assign(new Error("3D 畫面中斷"),{name:"AbortError"});
 
@@ -18,8 +18,8 @@ export function createOutsideStage({renderer,camera,compile,importOutside,getSta
     const {createOutside}=await importOutside();check();
     if(disposed||outside)return; // somebody else was quicker
     const {tier,ambientMotion,pictures}=getOptions();
-    outside=createOutside({renderer,tier,environment:scenery,pictures,progress});
-    outside.setAmbientMotion(ambientMotion);
+    outside=createOutside({renderer,tier,environment:scenery,pictures,progress,craft});
+    outside.setAmbientMotion(ambientMotion);outside.leave(tug);
   }
   return {
     get active(){return active;},
@@ -36,7 +36,7 @@ export function createOutsideStage({renderer,camera,compile,importOutside,getSta
         if(!outside)await create(scenery,check);
         await outside.load();check();
         outside.setState(getState());
-        await compile(outside.scene,camera);check();
+        await compile(outside.scene,craft.camera);check();
         progress.done("outside");
       }catch(error){
         check();
@@ -62,8 +62,10 @@ export function createOutsideStage({renderer,camera,compile,importOutside,getSta
       return false;
     },
     /** Lets the scene go on. True if a new picture is needed. */
-    update:(dt,outlook)=>outside.update(dt,outlook),
-    pick(x,y){return outside.pick(x,y,camera);},
+    update:(dt,outlook,moved)=>outside.update(dt,outlook,moved),
+    pick(x,y){return outside.pick(x,y,craft.camera);},
+    /** The aircraft leaves its stand: module tug.mjs. */
+    leave(module){tug=module;outside?.leave(tug);},
     setTier(id){outside?.setTier(id);},
     setAmbientMotion(on){outside?.setAmbientMotion(on);},
     /** After a lost context nothing on the GPU is left: the next outside view loads again. */

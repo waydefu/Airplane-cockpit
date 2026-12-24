@@ -259,7 +259,7 @@ vSfKind=ivec2(SF_LAYER[kind],axis.x>max(axis.y,axis.z)?0:axis.y>axis.z?1:2);
 export const FRAGMENT_PARS=`
 varying vec4 vSfA,vSfB,vSfC;varying vec3 vSfN,vSfP;
 uniform vec3 uSfSky,uSfGround,uSfSun,uSfSunDir,uSfCabin,uSfRoom,uSfGlow;
-uniform mediump samplerCube uSfCube;uniform highp sampler2DShadow uSfSunMap;
+uniform mediump samplerCube uSfCube;uniform highp sampler2DShadow uSfSunMap;uniform highp mat4 uSfSunViewBefore;uniform float uSfSunMix,uSfSunSide,uSfSunMaps;
 #ifdef SF_DETAIL
 flat varying vec4 vSfUse;flat varying ivec2 vSfKind;
 uniform mediump sampler2DArray uSfDetail;
@@ -320,7 +320,12 @@ float sfCone=sqrt(1.-min(sfOpen,.96));
 vec3 sfOut=mix(uSfGround,uSfSky,smoothstep(-.35,.45,sfB.y));
 vec3 sfE=sfOut*(sfOpen*${f(WINDOW_GAIN)}/(1.+sfOpen*${f(WINDOW_FADE)})*min(max(dot(sfN,sfB),0.)/sfFacing,1.5))+uSfCabin*(sfAo*sfAo*(.8+.2*sfN.y))+uSfGlow*(vSfB.w*sfAo);
 float sfNoL=max(dot(sfN,uSfSunDir),0.),sfBeam=smoothstep(0.,.08,sfLevel);
-if(sfNoL*sfBeam>0.)sfBeam*=textureLod(uSfSunMap,vSfC.xyz,0.);
+// Once the aircraft has turned two maps lie side by side. In a turn the light goes over from the one before to the last, point by point: each reads one of them.
+vec4 sfAt=vec4(vSfC.xyz,uSfSunSide);
+if(uSfSunMix<1.&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=uSfSunMix)
+  sfAt=vec4((uSfSunViewBefore*vec4(vSfP+vSfN*.002,1.)).xyz*.5+.5,1.-uSfSunSide);
+sfAt.x=(clamp(sfAt.x,0.,1.)+sfAt.w)/uSfSunMaps;
+if(sfNoL*sfBeam>0.)sfBeam*=textureLod(uSfSunMap,sfAt.xyz,0.);
 sfE+=uSfSun*(sfNoL*sfBeam);
 reflectedLight.indirectDiffuse=sfAlbedo*(1.-vSfA.w)*sfE;
 vec3 sfR=reflect(-sfV,sfN);
