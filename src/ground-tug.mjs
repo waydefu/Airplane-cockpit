@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The push-back as the outside views draw it: the tractor of tug.mjs, its three people, their shade and the headset lead. It
+// reads the departure and shows it evenly: the seconds of a stage are reported four times a second, the metres go with the
+// aircraft as it is drawn, so that the bar never slips on the nose wheel.
+import * as THREE from "three";
+import {OUR_STAND} from "./airport-logic.mjs";
+import {APRON_Y} from "./ground-layout.mjs";
+import {createShade} from "./ground-lines.mjs";
+import {createPeople} from "./ground-people.mjs";
+import {createFlow} from "./ground-shown-logic.mjs";
+import {distanceTo} from "./ground-pick.mjs";
+import {createOutsideMaterial, createShadowMaterial} from "./outside-material.mjs";
+import {poseMatrix, poseOf} from "./pose-logic.mjs";
+import {MAIN_X} from "./scene-frame-logic.mjs";
+import {TUG} from "./tug-drive-logic.mjs";
+import {tugPlan, UNCOUPLING} from "./tug-logic.mjs";
+import {TUG_PEOPLE, placeTugPerson} from "./tug-people-logic.mjs";
+
+const HEADSET = TUG_PEOPLE.findIndex(({id}) => id === "headset"), WORKS = ["coupling", "pushback", "uncoupling"];
+/** The lead is unplugged when the bar has been taken away, see tug-crew-logic.mjs. */
+const UNPLUGGED = UNCOUPLING.hooked + 5, SPEAKS = ["askPushback", "coupling", "pushback", "pushed", "uncoupling"];
+
+/** module: tug.mjs. source, map: body and picture of the people, see ground.mjs. ship: the frame of the aircraft. */
+export function createGroundTug({module, source, map, uniforms, ship}) {
+  const object = new THREE.Group(), seconds = createFlow(), now = {stage: "parked", seconds: 0, way: 0, speed: 0};
+  const machine = module.createTug({uniforms, apron: APRON_Y, createMaterial: createOutsideMaterial, createShadowMaterial});
+  // Before they take over, the crew of the stand is there: see TAKEN_OVER.
+  const people = createPeople({source, map, uniforms, crew: TUG_PEOPLE, placeOne: placeTugPerson, hidden: (i, {stage}) => stage === "parked" || stage === "clearing", anywhere: true});
+  const shade = createShade(TUG_PEOPLE.length, uniforms, [[TUG.length, TUG.width]]);
+  const pose = {}, frame = new Float64Array(16), lead = {man: null, toScene: ship.toScene.elements};
+  let state = null, stage = "", fresh = true;
+  object.name = "ground:push-back"; object.matrixAutoUpdate = false;
+  object.add(machine.object, people.object, shade.object);
+  tugPlan(OUR_STAND);
+
+  /** Metres of the route behind the aircraft as it is drawn now: a little less than in the state, see runner.mjs. */
+  function wayShown({motion}) {
+    poseMatrix(poseOf(motion, pose), frame);
+    const drawn = ship.toScene.elements, off = i => frame[i] * MAIN_X + frame[i + 12] - drawn[i] * MAIN_X - drawn[i + 12], late = Math.hypot(off(0), off(2));
+    return Math.max(0, motion.way - (late < 3 ? late : 0));
+  }
+  return {
+    object, box: machine.box, lead,
+    get moving() {return WORKS.includes(now.stage) || people.walking;},
+    setState(next) {
+      const jumped = next !== state || next.departure.stage !== stage;
+      state = next; stage = next.departure.stage;
+      seconds.set(next.departure.seconds, jumped);
+      fresh = true;
+    },
+    /** True when a new picture is needed. */
+    update(dt, clock, blink, night, outlook) {
+      if (!state) return false;
+      seconds.advance(dt);
+      Object.assign(now, {stage, seconds: seconds.value, way: wayShown(state), speed: state.motion.groundSpeed});
+      const drove = machine.update(now, blink, night), walked = people.update(now, clock, night, outlook), first = fresh;
+      fresh = false;
+      if (drove || walked || first) shade.update([machine.place], people.spots);
+      lead.man = SPEAKS.includes(stage) && !(stage === "uncoupling" && now.seconds > UNPLUGGED) ? people.spots[HEADSET] : null;
+      return drove || walked || first;
+    },
+    pick(ray, _distance, offer) {
+      machine.pick(ray, distanceTo, offer);
+      people.spots.forEach((s, i) => {if (s.visible) offer(distanceTo(ray, s.x, s.z, s.heading, [.6, 1.85, .6]), TUG_PEOPLE[i]);});
+    },
+    dispose() {for (const part of [machine, people, shade]) part.dispose();}
+  };
+}

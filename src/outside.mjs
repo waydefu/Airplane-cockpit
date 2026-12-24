@@ -10,6 +10,7 @@ import {createShadow} from "./outside-shadow.mjs";
 
 const KEEP_MS=60000; // so long after the last outside view the shadow map goes, on small phones everything; pictures: picture-levels.mjs
 const CREW_WAIT_MS=3000; // the view opens without its crew after this time; they walk in when they have arrived
+const STAND_REACH=65; // metres
 const SHADOW_SECONDS=.5; // vehicles drive for 15 to 20 s: their shadow follows in steps, never every frame
 
 /**
@@ -24,7 +25,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
   let aircraft=null,ground=null,abort=null,state=null,active=false,disposed=false,idle=0;
   const running=new Map(); // name of a part to its load: whoever asks meanwhile shares it
   const underway=new Set(); // parts that were moving at the last update
-  let light=0,shadowStale=true,shadowAge=0,ambientMotion=true;
+  let light=0,shadowStale=true,shadowAge=0,ambientMotion=true,tug=null;
 
   const parts=()=>[aircraft,ground].filter(Boolean);
   function takeLight(){
@@ -35,13 +36,15 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     for(const p of parts())p.relight?.();
     return true;
   }
+  /** So near to its stand the map holds what stands there as well as the aircraft, and only one of the two could go along with it. */
+  const leavesStand=()=>{const m=craft.ship.toScene.elements;return Math.hypot(m[12],m[14])<STAND_REACH;};
   const share=()=>environment.setOutside(active?{uniforms}:null);
   /**
    * Loads one half and puts it into the scene. `id`: its name in the progress. A file that is not the one its list
    * describes means that the site has been updated: the list is then read afresh (see download.mjs), so one more try helps.
    */
   async function fetchPart(id,create,signal,again=true){
-    const made=create({renderer,tier,uniforms,pictures});
+    const made=create({renderer,tier,uniforms,pictures,ship:craft.ship});
     let received=0;progress.start(id,{total:()=>made.bytes,received:()=>received});
     try{await made.load({signal,onProgress:n=>{received=n;}});signal.throwIfAborted();}
     catch(error){
@@ -49,7 +52,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       if(again&&error.damaged&&!signal.aborted)return fetchPart(id,create,signal,false);
       throw error;
     }
-    made.setAmbientMotion?.(ambientMotion);made.place?.(craft.ship.toScene);scene.add(made.object);if(state)made.setState(state);shadowStale=true;
+    made.leave?.(tug);made.setAmbientMotion?.(ambientMotion);made.place?.(craft.ship.toScene);scene.add(made.object);if(state)made.setState(state);shadowStale=true;
     return made;
   }
   /** A running load is shared, what failed is tried again. */
@@ -94,6 +97,8 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       else{scene.remove(environment.scene);idle=setTimeout(()=>{if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
       share();
     },
+    /** The aircraft leaves its stand: module tug.mjs. */
+    leave(module){tug=module;ground?.leave(tug);},
     setState(next){state=next;for(const p of parts())p.setState(next);},
     /** Keeps the camera out of the aircraft, the vehicles and the apron. */
     hold(camera){
@@ -107,7 +112,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
      */
     update(dt,outlook,moved){
       let changed=takeLight();
-      if(moved){aircraft?.place(craft.ship.toScene);if(!shadow.follow())shadowStale=true;}
+      if(moved){aircraft?.place(craft.ship.toScene);if(!shadow.follow()||ground&&leavesStand())shadowStale=true;}
       renderer.getDrawingBufferSize(size);
       for(const p of parts()){
         if(p.update(dt,size.y,outlook))changed=true;

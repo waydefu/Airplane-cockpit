@@ -121,7 +121,10 @@ function leaving({toPark, route, road}, drives, way, out) {
   out.needsRoad = done > 0 && out.bar.v < road[1];
 }
 
-const BEFORE = ["parked", "clearing", "askPushback"];
+/** The stages before the tractor sets out: the stand still looks as always. */
+export const BEFORE_TUG = Object.freeze(["parked", "clearing", "askPushback"]);
+/** Whether the service road at the nose is kept free: from the time the crew clears the stand until the tractor has crossed it again. */
+export const roadHeld = (stage, way, {pushEnd}) => stage !== "parked" && way < pushEnd + LEAVES[1];
 /** The plan with a tow bar, see tugPlan(). */
 function barPlan(stand) {
   const ways = tugWays(stand), drives = tugDrives(ways);
@@ -129,7 +132,7 @@ function barPlan(stand) {
     kind: "bar", ahead: AHEAD, brakeUntil: COUPLING.creep,
     seconds: Object.freeze({coupling: TIMES.towArrive.value + TIMES.towPrepare.value, uncoupling: TIMES.towDisconnect.value}),
     place(stage, seconds, way, out) {
-      const waits = BEFORE.includes(stage);
+      const waits = BEFORE_TUG.includes(stage);
       out.beacon = !waits;
       out.needsRoad = false;
       if (waits) coupling(ways, drives, 0, out);

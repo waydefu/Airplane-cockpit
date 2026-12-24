@@ -5,9 +5,12 @@ import * as THREE from "three";
 import {CREW} from "./ground-crew-logic.mjs";
 import {createGroundCables} from "./ground-cables.mjs";
 import {createShade} from "./ground-lines.mjs";
+import {VEHICLE_IDS} from "./ground-layout.mjs";
 import {createPeople} from "./ground-people.mjs";
 import {pickGround} from "./ground-pick.mjs";
 import {createShown} from "./ground-shown-logic.mjs";
+import {createGroundTug} from "./ground-tug.mjs";
+import {TAKEN_OVER} from "./tug-people-logic.mjs";
 import {createVehicles} from "./ground-vehicles.mjs";
 import {download, readList, PRIORITY} from "./download.mjs";
 import {pixelsOnGpu, setAnisotropy} from "./gpu-only.mjs";
@@ -16,8 +19,8 @@ import {picturesOf} from "./picture-levels.mjs";
 const BASE = new URL("../public/assets/ground/", import.meta.url);
 const ANISOTROPY = {low: 1, medium: 2, high: 8};
 
-/** pictures: see textures.mjs. */
-export function createGround({renderer, tier = "medium", uniforms, pictures}) {
+/** pictures: see textures.mjs. ship: the frame of the aircraft, see viewer-pose.mjs. */
+export function createGround({renderer, tier = "medium", uniforms, pictures, ship}) {
   const object = new THREE.Group(),
     shown = createShown();
   object.name = "ground";
@@ -26,7 +29,10 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
     people = null,
     cables = null,
     shade = null,
-    map = null;
+    map = null,
+    body = null,
+    tug = null,
+    machine = null; // module tug.mjs, once the aircraft may leave
   let bytes = 0,
     clock = 0,
     motion = true,
@@ -50,8 +56,8 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
     const file = {url: new URL(asset.file, BASE), bytes, sha256: asset.sha256, what: "地勤素材"};
     const data = await download(file.url, {...file, priority: PRIORITY.asked, signal, onProgress});
     const {gltf, missing} = await pictures.model(data.buffer, BASE.href);
-    const equipment = geometryOf(gltf, "equipment"),
-      body = geometryOf(gltf, "person");
+    const equipment = geometryOf(gltf, "equipment");
+    body = geometryOf(gltf, "person");
     if (missing || disposed || signal?.aborted) {
       equipment.dispose();
       body.dispose();
@@ -60,10 +66,11 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
       return;
     }
     vehicles = createVehicles({source: equipment, map, uniforms});
-    people = createPeople({source: body, map, uniforms});
+    people = createPeople({source: body, map, uniforms, hidden: (i, now) => now.takenOver && TAKEN_OVER.includes(CREW[i].id)});
     cables = createGroundCables({uniforms, vehicles, people});
     shade = createShade(CREW.length, uniforms);
     object.add(vehicles.object, people.object, cables.object, shade.object);
+    api.leave(machine);
     api.setTier(tier);
     pixelsOnGpu(map);
     pictures.levels.add("outside", file, picturesOf(gltf, [map]));
@@ -79,14 +86,16 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
     load,
     /** Vehicles a camera must stay out of, or undefined while loading; see clampOutside(). */
     get boxes() {
-      return vehicles?.boxes;
+      return tug ? [...vehicles.boxes, tug.box] : vehicles?.boxes;
     },
     /** True while a vehicle drives or lifts or somebody walks: the shared shadow map is then out of date. */
     get moving() {
-      return !!vehicles && (vehicles.moving || people.walking);
+      return !!vehicles && (vehicles.moving || people.walking || !!tug?.moving);
     },
     setState(state) {
+      shown.state.ownTug = !!tug;
       shown.set(state);
+      tug?.setState(state);
       connected = !!state.externalConnected;
       dirty = true;
     },
@@ -98,15 +107,24 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
       const night = uniforms.night.value,
         blink = motion ? Math.max(0, Math.sin(clock * 8) - 0.6) * 2.5 : 0.4;
       const walked = people.update(shown.state, clock, night, outlook);
-      const drove = vehicles.update(shown.state, blink, night, people.holdBag);
-      const changed = drove || dirty || night !== wasNight;
+      const drove = vehicles.update(shown.state, blink, night, people.holdBag),
+        pushed = !!tug?.update(dt, clock, blink, night, outlook);
+      const changed = drove || pushed || dirty || night !== wasNight;
       if (changed || walked) {
-        cables.update(shown.state.ground.services, connected);
-        shade.update(vehicles.places, people.spots);
+        cables.update(shown.state.ground.services, connected, shown.state.takenOver ? tug.lead : null);
+        shade.update(vehicles.places, people.spots, shown.state.ownTug ? i => VEHICLE_IDS[i] === "tug" : undefined);
       }
       dirty = false;
       wasNight = night;
       return changed || (walked && people.seen);
+    },
+    /** The aircraft leaves: module, tug.mjs, brings the tractor that can push. */
+    leave(module) {
+      machine = module;
+      if (!machine || !vehicles || tug) return;
+      tug = createGroundTug({module: machine, source: body, map, uniforms, ship});
+      object.add(tug.object);
+      dirty = true;
     },
     /** For "reduced motion": the crew stands still; vehicles that are called still come and go. */
     setAmbientMotion(on) {
@@ -119,15 +137,15 @@ export function createGround({renderer, tier = "medium", uniforms, pictures}) {
     },
     /** What the pointer is on: {distance, name, text} or null. */
     pick(raycaster) {
-      return vehicles && object.visible ? pickGround(raycaster.ray, vehicles, people, shown.state.ground.startClearance) : null;
+      return vehicles && object.visible ? pickGround(raycaster.ray, vehicles, people, shown.state, tug) : null;
     },
     dispose() {
       disposed = true;
       pictures.levels.remove([map]);
-      for (const part of [vehicles, people, cables, shade]) part?.dispose();
+      for (const part of [vehicles, people, cables, shade, tug]) part?.dispose();
       map?.dispose();
       object.clear();
-      vehicles = null;
+      vehicles = tug = null;
     }
   };
   return api;

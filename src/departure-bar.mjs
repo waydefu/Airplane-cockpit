@@ -5,6 +5,7 @@
 import {OUR_STAND} from "./airport-logic.mjs";
 import {departureView} from "./departure-view-logic.mjs";
 import * as pavement from "./pavement.mjs";
+import * as tug from "./tug.mjs";
 import {tugPlan} from "./tug-logic.mjs";
 
 const TAP_MS = 400; // a second quick tap must not reach the button that has just taken the place of the first one
@@ -34,7 +35,8 @@ export function createDepartureBar({after, deck, onPress, onSize}) {
     onSize();
   }).observe(box);
   return {
-    pavement,
+    /** What the picture needs once the aircraft leaves. */
+    scenery: {pavement, tug},
     /** Where it covers the page, or null. */
     box: () => box.offsetHeight ? box.getBoundingClientRect() : null,
     update(s) {

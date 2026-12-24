@@ -13,7 +13,7 @@ const RAD = Math.PI / 180,
 const local = new THREE.Ray(),
   box = new THREE.Box3(),
   hit = new THREE.Vector3();
-function distanceTo(ray, x, z, heading, size, raised = 0) {
+export function distanceTo(ray, x, z, heading, size, raised = 0) {
   local.copy(ray);
   local.origin.x -= x;
   local.origin.y -= APRON_Y;
@@ -25,8 +25,8 @@ function distanceTo(ray, x, z, heading, size, raised = 0) {
   return local.intersectBox(box, hit) ? hit.distanceTo(local.origin) : Infinity;
 }
 
-/** vehicles and people: from ground-vehicles and ground-people; cleared: the stand is ready for a start. Returns {distance, name, text} or null. */
-export function pickGround(ray, vehicles, people, cleared) {
+/** vehicles and people: from ground-vehicles and ground-people; shown: see ground-shown-logic.mjs; tug: see ground-tug.mjs. Returns {distance, name, text} or null. */
+export function pickGround(ray, vehicles, people, shown, tug = null) {
   let distance = Infinity,
     found = null;
   const offer = (d, thing) => {
@@ -36,6 +36,7 @@ export function pickGround(ray, vehicles, people, cleared) {
     }
   };
   VEHICLE_IDS.forEach((id, i) => {
+    if (id === "tug" && shown.ownTug) return;
     const v = vehicles.places[i],
       [length, width, height] = VEHICLES[id].size;
     offer(distanceTo(ray, v.x, v.z, v.heading, [length, height, width]), VEHICLES[id]);
@@ -44,7 +45,9 @@ export function pickGround(ray, vehicles, people, cleared) {
     const s = people.spots[i];
     if (s.visible) offer(distanceTo(ray, s.x, s.z, s.heading, [0.6, member.seat ? 1.4 : 1.85, 0.6], s.y), member);
   });
-  for (const cone of CONES) if (!cleared || !CONES_TAKEN_AWAY.includes(cone)) offer(distanceTo(ray, ...cone, 0, [0.36, 0.75, 0.36]), CONE);
-  for (const c of CHOCKS) offer(distanceTo(ray, c.x - c.facing * 0.12, c.z, 0, [0.3, 0.2, c.width]), CHOCK);
+  const cones = shown.leaving ? [] : shown.ground.startClearance ? CONES.filter(cone => !CONES_TAKEN_AWAY.includes(cone)) : CONES;
+  for (const cone of cones) offer(distanceTo(ray, ...cone, 0, [0.36, 0.75, 0.36]), CONE);
+  tug?.pick(ray, distanceTo, offer);
+  if (shown.chocks) for (const c of CHOCKS) offer(distanceTo(ray, c.x - c.facing * 0.12, c.z, 0, [0.3, 0.2, c.width]), CHOCK);
   return found && {distance, name: found.name, text: found.text};
 }

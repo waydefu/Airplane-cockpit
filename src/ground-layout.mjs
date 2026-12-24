@@ -180,8 +180,8 @@ export const VEHICLES = Object.freeze({
     ]
   },
   tug: {
-    name: "推機車",
-    text: "用拖桿接上前起落架，把飛機推離停機位。這裡沒有模擬後推。",
+    name: "航機拖車",
+    text: "用拖桿接上前起落架，把飛機推離停機位。按「開始後推」後才會開過來。",
     model: "tug",
     size: [7.4, 2.8, 2.2],
     path: [

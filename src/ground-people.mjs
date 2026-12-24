@@ -26,9 +26,10 @@ function poseTable({bones, poses, step, matrices}) {
   return texture;
 }
 
-export function createPeople({source, map, uniforms}) {
+/** crew: who is drawn, as CREW; placeOne: where and how, as placePerson(). hidden(i, shown): not there now. anywhere: they leave the stand. */
+export function createPeople({source, map, uniforms, crew = CREW, placeOne = placePerson, hidden = null, anywhere = false}) {
   const data = source.userData,
-    count = CREW.length,
+    count = crew.length,
     table = poseTable(data);
   const geometry = new THREE.InstancedBufferGeometry();
   for (const [name, stored] of Object.entries({
@@ -71,12 +72,13 @@ export function createPeople({source, map, uniforms}) {
   material.vertexShader = material.vertexShader.replace("vUv=uv;", `vUv=uv+vec2(look.x*${SUIT_WIDTH},0.);`);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "ground:crew";
+  mesh.frustumCulled = !anywhere;
   mesh.matrixAutoUpdate = false;
   mesh.castShadow = true;
   mesh.userData.shadowMaterial = shadowMaterial;
 
-  const spots = CREW.map(() => ({x: 0, y: 0, z: 0, heading: 0, visible: false, a: 0, b: 0, mix: 0}));
-  CREW.forEach((member, i) => look.array.set([member.tint, member.height, member.work === "signal" ? 1 : 0, 0], i * 4));
+  const spots = crew.map(() => ({x: 0, y: 0, z: 0, heading: 0, visible: false, a: 0, b: 0, mix: 0}));
+  crew.forEach((member, i) => look.array.set([member.tint, member.height, member.work === "signal" ? 1 : 0, 0], i * 4));
   const held = [0, 0];
   let walking = false,
     seen = false,
@@ -95,8 +97,9 @@ export function createPeople({source, map, uniforms}) {
           o = i * 4,
           P = place.array,
           Q = pose.array,
-          size = CREW[i].height;
-        placePerson(i, shown, clock, spot);
+          size = crew[i].height;
+        placeOne(i, shown, clock, spot);
+        if (hidden?.(i, shown)) spot.visible = false;
         const shownSize = spot.visible ? size : 0,
           onTheWay = placed && Math.abs(P[o] - spot.x) + Math.abs(P[o + 2] - spot.z) > 1e-3 ? 1 : 0;
         // Only a visible difference costs a picture.

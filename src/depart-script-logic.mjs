@@ -89,11 +89,13 @@ export const PLACES = Object.freeze([
 ].map(Object.freeze));
 
 /**
- * The aircraft at one of the places, or `metres` along the route to the runway. It has its speed there, and goes on with the
+ * The aircraft at one of the places, `metres` along the route to the runway, or at a second of a stage: "coupling:40". It has its speed there, and goes on with the
  * same user. Null for an unknown place.
  */
 export function aircraftAt(id, {ready = readyAircraft(), user = createFollower(), prepare = () => {}} = {}) {
-  const metres = Number(id), place = PLACES.find(p => p.id === id) || (id !== "" && metres >= 0 && {reached: way(metres)});
+  const metres = Number(id), [, name, second] = /^(\w+):(\d+)$/.exec(id) || [];
+  const place = PLACES.find(p => p.id === id) || name && {reached: s => s.departure.stage === name && s.departure.seconds >= Number(second)} ||
+    (id !== "" && metres >= 0 && {reached: way(metres)});
   if (!place) return null;
   prepare(ready);
   if (place.reached(ready) || metres === 0) return ready;

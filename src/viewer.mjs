@@ -475,8 +475,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   return {
     load,setView,setInsets:cameras.setInsets,updateDisplays,invalidate,setTier,runBenchmark,dispose,
     setTime(hours){time=hours;call(environment,"setTime",hours);applyInteriorLight();updateDisplays();dirty=true;},
-    /** The aircraft may leave its stand: module, pavement.mjs, draws its way. */
-    pave(module){if(module===pavement)return;pavement=module;void environment?.pave(module);},
+    /** The aircraft leaves its stand: parts {pavement, tug} are modules that draw its way and its tractor. holdRoad: traffic keeps off the road before the stand. */
+    leave(parts,holdRoad){environment?.traffic.hold(holdRoad);if(parts&&parts.pavement!==pavement){pavement=parts.pavement;stage.leave(parts.tug);void environment?.pave(pavement);}},
     setWeather(value){weather=value;call(environment,"setWeather",value);applyInteriorLight();updateDisplays();dirty=true;},
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},

@@ -21,6 +21,12 @@ const BELT_SPEED = 0.75,
 const BAG_LIFTED = 1.0,
   BAG_ON_BELT = 3.7;
 const FIXED_SCALE = 6; // chocks and cones reach further than the number range of a vehicle
+/** Names of the parts that are taken away, and whether each is gone in a state of ground-shown-logic.mjs. */
+const GOES = {
+  away: s => s.ground.startClearance || s.leaving,
+  cones: s => s.leaving,
+  chocks: s => !s.chocks
+};
 const FIRST_BEACON = 3; // lamps: headlights, tail lights, panels, then one beacon for each vehicle
 
 /**
@@ -65,14 +71,15 @@ function assemble(source, models) {
   };
   VEHICLE_IDS.forEach(id => add(VEHICLES[id].model, id));
   for (let i = 0; i < BAG_LINES.length; i++) for (const model of BAGS) add(model, "");
-  // Chocks and cones never move, so they share one part; the cones that are taken away before a start share another.
+  // Chocks and cones never move. What is taken away together shares one part: see GOES.
   const share = name => parts.push({vehicle: "", model: "fixed", name, origin: [0, 0, 0], radius: 0});
   const fixed = (model, x, z, turn, width = 1) => add(model, "", {shared: true, place: [x, z, turn, width]});
   const cones = list => list.forEach(([x, z]) => fixed("cone", x, z, (x * 7) % 3));
   share("away");
   cones(CONES_TAKEN_AWAY);
-  share("fixed");
+  share("cones");
   cones(CONES.filter(cone => !CONES_TAKEN_AWAY.includes(cone)));
+  share("chocks");
   for (const chock of CHOCKS) fixed("chock", chock.x, chock.z, chock.facing > 0 ? 0 : Math.PI, chock.width);
 
   const vertices = pieces.reduce((sum, p) => sum + p.piece.vertices[1], 0),
@@ -167,8 +174,8 @@ export function createVehicles({source, map, uniforms}) {
     P[i * 8 + 5] = 1;
   });
   for (let i = 0; i < BAGS.length * BAG_LINES.length; i++) P[(firstBag + i) * 8 + 5] = 0;
-  P[parts.findIndex(p => p.name === "fixed") * 8 + 5] = FIXED_SCALE;
-  const awaySize = parts.findIndex(p => p.name === "away") * 8 + 5;
+  const goes = Object.entries(GOES).map(([name, gone]) => ({gone, size: parts.findIndex(p => p.model === "fixed" && p.name === name) * 8 + 5}));
+  const oldTug = VEHICLE_IDS.indexOf("tug");
   let placed = false,
     moving = false;
 
@@ -258,11 +265,15 @@ export function createVehicles({source, map, uniforms}) {
       moving = false;
       for (let i = 0; i < VEHICLE_IDS.length; i++) if (moveVehicle(i, shown, blink * (1.2 + 3 * night))) changed = true;
       placed = true;
-      const size = shown.ground.startClearance ? 0 : FIXED_SCALE;
-      if (P[awaySize] !== size) {
-        P[awaySize] = size;
-        changed = true;
-      }
+      const resize = (at, size) => {
+        if (P[at] !== size) {
+          P[at] = size;
+          changed = true;
+        }
+      };
+      for (const {gone, size} of goes) resize(size, gone(shown) ? 0 : FIXED_SCALE);
+      // The tractor that can push has a model of its own, see tug.mjs.
+      for (let k = first[oldTug]; k <= last[oldTug]; k++) resize(k * 8 + 5, shown.ownTug ? 0 : 1);
       if (moveBags(shown, lift)) changed = true;
       lamps[0].setScalar(0.05 + 1.6 * night);
       lamps[1].set(0.1 + 0.9 * night, 0.02 + 0.06 * night, 0.02 + 0.04 * night);

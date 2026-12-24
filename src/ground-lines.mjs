@@ -55,6 +55,7 @@ export function createCables(count, uniforms) {
   const material = createOutsideMaterial({roughness: 0.75, vertexColors: true, vertex}, uniforms),
     mesh = new THREE.Mesh(geometry, material);
   mesh.name = "ground:cables";
+  mesh.frustumCulled = false; // the headset lead goes along with the aircraft
   mesh.matrixAutoUpdate = false;
   return {
     object: mesh,
@@ -87,9 +88,9 @@ export function createCables(count, uniforms) {
   };
 }
 
-/** Soft shade below every vehicle and person: where a body stands close to the apron, little sky light gets in. */
-export function createShade(people, uniforms) {
-  const count = VEHICLE_IDS.length + people,
+/** Soft shade below every vehicle and person: where a body stands close to the apron, little sky light gets in. sizes: [length, width] of the vehicles. */
+export function createShade(people, uniforms, sizes = VEHICLE_IDS.map(id => VEHICLES[id].size)) {
+  const count = sizes.length + people,
     geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -120,16 +121,20 @@ export function createShade(people, uniforms) {
   mesh.name = "ground:shade";
   mesh.matrixAutoUpdate = false;
   mesh.renderOrder = 1.5;
-  VEHICLE_IDS.forEach((id, i) => {
-    const [length, width] = VEHICLES[id].size;
+  mesh.frustumCulled = false; // the tractor leaves the stand
+  sizes.forEach(([length, width], i) => {
     size.setXYZW(i, length / 2 - 0.1, width / 2 - 0.05, 0.5, 0.62);
   });
-  for (let i = VEHICLE_IDS.length; i < count; i++) size.setXYZW(i, 0.12, 0.16, 0.22, 0.55);
+  for (let i = sizes.length; i < count; i++) size.setXYZW(i, 0.12, 0.16, 0.22, 0.55);
   return {
     object: mesh,
-    update(vehicles, spots) {
-      const first = VEHICLE_IDS.length;
-      for (let i = 0; i < first; i++) place.setXYZ(i, vehicles[i].x, vehicles[i].z, vehicles[i].heading * RAD);
+    /** gone(i): vehicle i is not there. */
+    update(vehicles, spots, gone = () => false) {
+      const first = sizes.length;
+      for (let i = 0; i < first; i++) {
+        place.setXYZ(i, vehicles[i].x, vehicles[i].z, vehicles[i].heading * RAD);
+        size.setW(i, gone(i) ? 0 : 0.62);
+      }
       for (let i = 0; i < spots.length; i++) {
         const s = spots[i];
         place.setXYZ(first + i, s.x, s.z, s.heading * RAD);

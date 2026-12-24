@@ -326,15 +326,20 @@ export function placePerson(index, s, clock, out) {
 /** There in the first part, at work in the middle, back at the end. */
 export const plugWay = p => (p < 0.4 ? travelled(p / 0.4) : p < 0.6 ? 1 : 1 - travelled((p - 0.6) / 0.4));
 
+const walkCycle = (distance, height) => (distance / (STRIDE * height)) * 8;
+/** The body of somebody of this height who has walked `distance` metres. */
+export function walkPose(out, distance, height) {
+  const cycle = walkCycle(distance, height),
+    step = Math.floor(cycle);
+  between(out, P.walk0 + (step % 8), P.walk0 + ((step + 1) % 8), cycle - step);
+}
 function walk(out, member, distance, stay) {
   const back =
     (stay.phase === "leaving" && member.work !== "plug") || ((member.work === "plug" || member.work === "inspect") && stay.progress > 0.5);
-  const cycle = (distance / (STRIDE * member.height)) * 8,
+  walkPose(out, distance, member.height);
+  const cycle = walkCycle(distance, member.height),
     step = Math.floor(cycle),
     f = cycle - step;
-  const from = P.walk0 + (step % 8),
-    to = P.walk0 + ((step + 1) % 8);
-  between(out, from, to, f);
   if (back) {
     out.heading += 180;
     between(out, P.walk0 + ((8 - (step % 8)) % 8), P.walk0 + ((15 - (step % 8)) % 8), f);
