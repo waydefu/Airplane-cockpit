@@ -14,6 +14,7 @@ import {ANSWERS, BUTTONS, CREW, END_TEXT, HELD_TEXT, LOCKED, NEED_TEXT, STAGE_TE
   stopText, stoppedByUserText, stoppedText} from "./departure-texts.mjs";
 import {OUR_STAND, RUNWAY} from "./airport-logic.mjs";
 import {generatorOnline, hasDc, ownPower} from "./electrical-logic.mjs";
+import {startStep} from "./engine-help-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
 import {LANDING_POSITIONS, NOSE_POSITIONS, STROBE_POSITIONS, selectLanding, selectNose, selectStrobe} from "./exterior-lights-logic.mjs";
@@ -58,7 +59,7 @@ export function setWeather(departure, id) {
 }
 
 // ---- what is needed ----
-// open(s) says whether it is missing; text and control (with its position) say what the user can do about it. Text and control
+// open(s) says whether it is missing; text and control (with its position) say what the user can do about it. All three
 // may be functions of the state. Without a control there is only waiting.
 const need = (open, text, control, position) => Object.freeze({open, text, control, position});
 const cableAtNose = s => s.externalConnected || Boolean(s.ground.services.power);
@@ -76,6 +77,11 @@ const powerControl = s => generatorOff(s) ? "Gen" + generatorOff(s) + "Btn" : PO
 const PUMPS = {green: "GreenEngPump2", yellow: "YellowEngPump", blue: "BlueElecPump"};
 /** Something that is stuck without pressure: a pump that is off is the reason the user can do something about. */
 const pressureText = (s, waiting, moving, pump, pressure) => !waiting.length ? moving : pumpOff(s, waiting) ? pump : pressure;
+const startText = (s, i) => {
+  const {id, number} = startStep(s, i), why = NEED_TEXT.start[id](number);
+  return id === "starting" && number === i + 1 ? why : NEED_TEXT.engine(i + 1, why);
+};
+const bothRun = s => engineRunning(s, 0) && engineRunning(s, 1);
 const NEEDS = {
   power: need(s => !ownPower(s), powerText, powerControl),
   external: need(s => s.externalPower, NEED_TEXT.external, "ExtPwrBtn"),
@@ -90,13 +96,14 @@ const NEEDS = {
   altitude: need(s => s.altitude * FOOT <= END_HEIGHT, NEED_TEXT.altitude, "alt-sel"),
   fuelToLeave: need(s => totalFuel(s) < FUEL_TO_LEAVE, NEED_TEXT.fuelToLeave),
   fuel: need(s => totalFuel(s) < LEAST_FUEL, NEED_TEXT.fuel),
-  engines: [1, 0].map(i => need(s => !engineRunning(s, i), NEED_TEXT.engine(i + 1), i ? "Rcutoff" : "Lcutoff")),
+  engines: [1, 0].map(i => need(s => !engineRunning(s, i), s => startText(s, i), s => startStep(s, i).control, s => startStep(s, i).position)),
   brake: need(s => !s.parkingBrake, NEED_TEXT.brake, "ParkBrk", 1),
   // Once the tractor connects, the user may release it: the chocks are in place, and the push-back is next.
   brakeToConnect: need(s => !s.parkingBrake && s.departure.seconds <= tugPlan(OUR_STAND).brakeUntil, NEED_TEXT.brake, "ParkBrk", 1),
-  modeNorm: need(s => s.engineMode !== 0, NEED_TEXT.modeNorm, "eng_mode", 1),
-  bleed: need(s => s.apuBleed, NEED_TEXT.bleed, "APUBleedBtn"),
-  apu: need(s => s.apuMaster, NEED_TEXT.apu, "APUMasterBtn"),
+  // The start needs these three: they come after it.
+  modeNorm: need(s => bothRun(s) && s.engineMode !== 0, NEED_TEXT.modeNorm, "eng_mode", 1),
+  bleed: need(s => bothRun(s) && s.apuBleed, NEED_TEXT.bleed, "APUBleedBtn"),
+  apu: need(s => bothRun(s) && s.apuMaster, NEED_TEXT.apu, "APUMasterBtn"),
   flaps: need(s => !TAKEOFF_FLAPS.includes(s.flapLever), NEED_TEXT.flaps, "FlapsLever", 1),
   flapsMoving: need(s => !flapsInPlace(s) || !slatsInPlace(s),
     s => pressureText(s, flapsWaitFor(s), NEED_TEXT.flapsMoving, NEED_TEXT.flapsPump, NEED_TEXT.flapsPressure), s => PUMPS[pumpOff(s, flapsWaitFor(s))]),
@@ -121,7 +128,7 @@ const TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, NEEDS.modeNorm, NEE
 const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.beacon];
 const now = (s, value) => typeof value === "function" ? value(s) : value;
 const missing = (s, list) => list.filter(item => item.open(s))
-  .map(({text, control, position}) => ({text: now(s, text), control: now(s, control), position}));
+  .map(({text, control, position}) => ({text: now(s, text), control: now(s, control), position: now(s, position)}));
 
 /**
  * {plan, refusal}: what the take-off would set out with now, see takeoffPlan(), or null and why there is none. The displays

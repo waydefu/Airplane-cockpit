@@ -3,15 +3,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {CONTROLS} from "../src/controls.mjs";
-import {haltTaxi,holdTakeoff,startDeparture} from "../src/departure-logic.mjs";
+import {haltTaxi,holdTakeoff,openNeeds,startDeparture} from "../src/departure-logic.mjs";
 import {BUTTONS} from "../src/departure-texts.mjs";
 import {departureView,movementText} from "../src/departure-view-logic.mjs";
 import {canReject} from "../src/motion-logic.mjs";
 import {clampFollowing,HULL} from "../src/outside-logic.mjs";
 import {poseMatrix,poseOf} from "../src/pose-logic.mjs";
 import {aircraftAt} from "../src/depart-script-logic.mjs";
-import {initialState,readouts} from "../src/sim.mjs";
-import {atStage,readyWithApu,until} from "./motion-kit.mjs";
+import {engineStarting} from "../src/engine-logic.mjs";
+import {initialState,operate,readouts,selectPosition} from "../src/sim.mjs";
+import {atStage,readyWithApu,until,wait} from "./motion-kit.mjs";
 
 test("the bar: every stage has a title, at most two buttons with words, and leads to controls that exist",()=>{
   const flight=readyWithApu(),{s}=flight,shown=new Map();startDeparture(s);
@@ -30,6 +31,38 @@ test("the bar: a cold aircraft is told what is missing first, and whoever stops 
   const cold=departureView(initialState());assert.equal(cold.main.does,"go");assert.ok(cold.need.control&&cold.detail);
   const taxi=aircraftAt("700");assert.match(movementText(taxi),/^地速 \d+ 節$/);haltTaxi(taxi);assert.equal(departureView(taxi).main.does,"resumeTaxi");
   const line=aircraftAt("lineUp");holdTakeoff(line);assert.deepEqual([departureView(line).main.does,departureView(line).second.does],["lineUp","stand"]);
+});
+/** Somebody who knows nothing: presses only what the bar leads to, as often as it does. Notes each control and its position. */
+function onlyTheBar(did,pause=4){
+  let rest=pause;
+  return (s,seconds)=>{
+    if((rest-=seconds)>0)return;
+    const {main,need}=departureView(s);if(main?.does!=="go")return;
+    rest=pause;const starting=[0,1].filter(i=>engineStarting(s,i));
+    did.push(need.control);if(need.position===undefined)operate(s,need.control);else selectPosition(s,need.control,need.position);
+    for(const i of starting)assert.ok(engineStarting(s,i),"the bar led to "+need.control+", which ended the start of engine "+(i+1));
+  };
+}
+test("the bar alone starts the engines after the push-back, in whatever state the switches are",()=>{
+  const usual=["eng_mode","Rcutoff","Lcutoff"],after=["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch"];
+  for(const [name,upset,first] of [
+    ["nothing done",()=>{},[]],
+    ["master on in NORM",s=>operate(s,"Rcutoff"),["Rcutoff"]],
+    ["no bleed",s=>operate(s,"APUBleedBtn"),["APUBleedBtn"]],
+    ["cross-bleed shut",s=>selectPosition(s,"XbleedKnb",0),["XbleedKnb"]],
+    ["APU off, on batteries",s=>{operate(s,"APUMasterBtn");},["APUMasterBtn","APUBleedBtn"]], // it still cools down, and goes on
+    ["started without air",(s,flight)=>{operate(s,"APUBleedBtn");wait(flight,3);selectPosition(s,"eng_mode",2);operate(s,"Rcutoff");wait(flight,40);selectPosition(s,"eng_mode",1);},["Rcutoff","APUBleedBtn"]]
+  ]){
+    const flight=readyWithApu(),{s}=flight,did=[];flight.user=null;startDeparture(s);
+    until(flight,atStage("pushed"),900);selectPosition(s,"ParkBrk",1);upset(s,flight);
+    flight.user=onlyTheBar(did);until(flight,atStage("taxi"),1500);assert.deepEqual(did,[...first,...usual,...after],name);
+  }
+});
+test("while an engine starts the bar waits, and leads nowhere",()=>{
+  const flight=readyWithApu(),{s}=flight;flight.user=null;startDeparture(s);until(flight,atStage("pushed"),900);
+  selectPosition(s,"ParkBrk",1);selectPosition(s,"eng_mode",2);operate(s,"Rcutoff");wait(flight,5);
+  assert.ok(engineStarting(s,1));assert.equal(departureView(s).need,null);assert.match(departureView(s).detail,/2 號引擎啟動中/);
+  assert.deepEqual(openNeeds(s).map(n=>n.control),[undefined,undefined]);
 });
 test("speed, height and thrust are what the aircraft has",()=>{
   const roll=aircraftAt("roll100"),up=aircraftAt("ft500");
