@@ -22,11 +22,12 @@ const {download,downloads}=await import("../src/download.mjs");
 const root=new URL("../public/assets/rcss/",import.meta.url),name="apron.ktx2",whole=fs.readFileSync(new URL(name,root));
 const width=bytes=>new DataView(bytes.buffer,bytes.byteOffset).getUint32(20,true);
 async function until(run,what){for(let i=0;i<300;i++){if(run())return;await pause(10);}assert.fail(what);}
+const repaints=[]; // for each picture that changed its size: whether the screen must be drawn again
 /** One picture outside, seen first from there. */
 async function setUp(server,events){
   const file={url:new URL(name,server.url).href,bytes:whole.length,sha256:createHash("sha256").update(whole).digest("hex"),what:"圖片"},texture={image:{width:width(whole),height:width(whole)}};
   await download(file.url,file);
-  const levels=createPictureLevels({parse:async bytes=>({image:{width:width(bytes),height:width(bytes)}}),replace:async(textures,picture)=>{for(const t of textures)t.image=picture.image;},
+  const levels=createPictureLevels({parse:async bytes=>({image:{width:width(bytes),height:width(bytes)}}),replace:async(textures,picture,seen)=>{for(const t of textures)t.image=picture.image;repaints.push(!!seen?.());},
     onFail:(place,error,again)=>events.push({place,again}),onDone:place=>events.push({done:place})});
   levels.go("outside");levels.add("outside",file,[{textures:[texture]}]);
   return {levels,texture};
@@ -39,7 +40,8 @@ test("the picture of the place that was left shrinks after a minute and returns 
     const {levels,texture}=await setUp(server,events),asked=server.log.length;
     levels.go("inside");await pause(80);assert.equal(texture.image.width,width(whole),"a short look inside changes nothing");
     levels.go("outside");levels.go("inside");ahead+=KEEP_MS+200;await until(()=>texture.image.width===1024,"it did not shrink");
-    levels.go("outside");await until(()=>texture.image.width===width(whole),"it did not return");
+    assert.deepEqual(repaints.splice(0),[false],"nobody sees it: a page at rest must not draw because of it");
+    levels.go("outside");await until(()=>texture.image.width===width(whole),"it did not return");assert.deepEqual(repaints.splice(0),[true]);
     assert.equal(server.log.length,asked,"everything came from the store");assert.deepEqual(events,[]);levels.dispose();
   }finally{await server.close();}
 });
