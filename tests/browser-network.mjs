@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {startServer} from "./net-server.mjs";
 import fs from "node:fs";
 import {PARTS} from "../src/code.mjs";
-import {stateOf,keepTools} from "./browser-kit.mjs";
+import {stateOf,keepTools,risen} from "./browser-kit.mjs";
 const ASSET=/\.(glb|bin|ktx2|gz|land|avif|webp|sky)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$|assets\/sky\//;
 const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 const text=(page,id)=>page.locator("#"+id).textContent();
@@ -32,9 +32,10 @@ export function networkParts(browser){
     try{await run(page,server,context);assert.equal(errors.length,expected,errors.join());}finally{await context.close();await server.close();}
   }
   async function enter(page,server){await page.goto(server.url,{waitUntil:"domcontentloaded"});await page.locator("#enterButton").tap();}
+  const openSheet=async(page,name)=>{await page.locator(`.dock [data-sheet=${name}]`).tap();await risen(page,name);};
   /** Opens the diagnostics and returns them as {name: state}. */
   async function diagnostics(page){
-    if(await page.locator("[data-sheet=settings]").getAttribute("aria-expanded")!=="true")await page.locator("[data-sheet=settings]").tap();
+    if(await page.locator("[data-sheet=settings]").getAttribute("aria-expanded")!=="true")await openSheet(page,"settings");
     // The page writes the list anew by its own timer, and only while it is on show: emptied, it tells when that has happened.
     await page.evaluate(()=>{const list=document.querySelector("#partsList");list.textContent="";delete list.dataset.shown;});
     await page.locator("[data-show-part=about]").tap();
@@ -63,6 +64,18 @@ export function networkParts(browser){
   const failed=/沒有載入成功/,
     // A failure is said at once, while the rest is still arriving; settled: nothing is on its way any more.
     settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden||!document.querySelector("#netButton").hidden&&!/其餘下載中|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:90000,polling:200});
+  /** Counts in the page itself how much of the files that match it has read so far. */
+  const countRead=(page,pattern)=>page.addInitScript(([source])=>{
+    const pattern=new RegExp(source),real=globalThis.fetch;globalThis.bytesRead=0;
+    globalThis.fetch=async(...asked)=>{
+      const response=await real(...asked),body=pattern.test(response.url)&&response.body;
+      if(body){
+        const open=body.getReader.bind(body);
+        body.getReader=()=>{const reader=open(),read=reader.read.bind(reader);reader.read=async()=>{const part=await read();globalThis.bytesRead+=part.value?.length||0;return part;};return reader;};
+      }
+      return response;
+    };
+  },[pattern.source]);
   /** An audited file with a few wrong bytes. */
   function wrong(name,at){const bytes=fs.readFileSync(new URL("../public/assets/"+name,import.meta.url));for(let i=at;i<at+300;i++)bytes[i]^=0x5a;return {bytes};}
   const OUTSIDE_PARTS=["機外的飛機","地勤人員與車輛","停機坪近景"],outsideShown=page=>page.waitForFunction(()=>document.querySelector("#placeButton").textContent==="回座艙",null,{timeout:90000,polling:100});
@@ -121,7 +134,7 @@ export function networkParts(browser){
       const weather=id=>page.evaluate(id=>document.querySelector(`[data-weather=${id}]`).click(),id),asked=re=>server.log.some(e=>re.test(e.path));
       await limit(page,900e3,70);await enter(page,server);await reach(page,"ready");
       const clouds=()=>page.waitForFunction(()=>[...document.querySelectorAll("#partsList div")].some(d=>d.firstChild.textContent==="天空與雲"&&/^正常/.test(d.lastChild.textContent)),null,{timeout:60000,polling:100});
-      await page.locator("[data-sheet=settings]").tap();await page.locator("[data-show-part=about]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/sky\/grey-t/));
+      await openSheet(page,"settings");await page.locator("[data-show-part=about]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/sky\/grey-t/));
       await weather("clear");await page.waitForTimeout(300);await clouds();await page.locator("#sheetClose").tap();await limit(page,0);
       await settled(page);assert.doesNotMatch(await text(page,"netText"),failed);await expectComplete(page);
       // Failed clouds are forgotten as soon as nobody wants them any more.
@@ -148,12 +161,14 @@ export function networkParts(browser){
       await page.setViewportSize({width:412,height:915});
       const list=await diagnostics(page);assert.match(list["座艙材質與陰影"],/失敗：伺服器回應 404（cockpit\.surface\.bin\.gz）/);assert.match(list["地面"],/^失敗：伺服器回應 404/);
       assert.equal(await page.locator("#world").getAttribute("data-surfaces"),"none");
-      await page.locator("[data-sheet=systems]").tap();await page.locator('[data-control="BatteryBtn1"]').tap();await page.locator("#sheetClose").tap();
-      // On the machine of the checks the view was sometimes another one afterwards; the message says what the taps reached.
+      await openSheet(page,"systems");await page.locator('[data-control="BatteryBtn1"]').tap();await page.locator("#sheetClose").tap();
+      // Twice the view was not the chosen one on the machine of the checks, and nobody knows why. The message says what each
+      // touch and click reached, how high it was, and where the panel stood.
       const chosen=()=>page.evaluate(()=>[...document.querySelectorAll("[data-view][aria-pressed=true]")].map(b=>b.dataset.view).join());
-      await page.evaluate(()=>{globalThis.reached=[];for(const type of ["click","popstate"])addEventListener(type,e=>{const at=e.target.closest?.("button,[id]");reached.push(type+" "+(at?.dataset.view||at?.dataset.sheet||at?.id||""));},true);});
+      await page.evaluate(()=>{globalThis.reached=[];for(const type of ["touchstart","click","popstate"])addEventListener(type,e=>{const at=e.target.closest?.("button,[id]"),{clientY}=e.touches?.[0]||e;
+        reached.push(Math.round(e.timeStamp)+" "+type+" "+(at?.dataset.view||at?.dataset.sheet||at?.id||"")+(clientY===undefined?"":" at "+Math.round(clientY))+", panel "+Math.round(document.querySelector("#sidePanel").getBoundingClientRect().top));},true);});
       const reached=async()=>(await page.evaluate(()=>globalThis.reached||["a new page"])).join(", ");
-      await page.locator("[data-sheet=views]").tap();await page.locator("[data-view=overhead]").tap();
+      await openSheet(page,"views");await page.locator("[data-view=overhead]").tap();
       assert.equal(await chosen(),"overhead","right after the tap: "+await reached());
       server.fault=()=>null;const model=server.log.filter(e=>/opt\.glb/.test(e.path)).length;
       await page.locator("#netButton").tap();
@@ -207,7 +222,7 @@ export function networkParts(browser){
     "network:slow":()=>visit({fault:({path})=>/airport\.bin/.test(path)?404:null},async(page,server)=>{
       await limit(page,720e3);
       const began=Date.now(),seconds=()=>(Date.now()-began)/1000;await enter(page,server);
-      await page.locator("#systemsButton").tap();await page.locator('[data-control="BatteryBtn1"]').tap();assert.equal(await stateOf(page,"BatteryBtn1"),"自動","usable while loading");await page.locator("#sheetClose").tap();
+      await page.locator("#systemsButton").tap();await risen(page,"systems");await page.locator('[data-control="BatteryBtn1"]').tap();assert.equal(await stateOf(page,"BatteryBtn1"),"自動","usable while loading");await page.locator("#sheetClose").tap();
       await page.waitForFunction(()=>/已收到 [\d.]+／[\d.]+ MB，每秒 \d/.test(document.querySelector("#loadNumbers").textContent)&&/還要/.test(document.querySelector("#loadLeft").textContent),null,{timeout:40000});
       await reach(page,"ready");const open=seconds(),before=loaded(server);
       assert.ok(before<7.5e6,"opens before the large pictures arrive, after "+before);
@@ -279,16 +294,21 @@ export function networkParts(browser){
         server.fault=()=>null;await page.locator("#netButton").tap();await outsideShown(page);await expectComplete(page,OUTSIDE_PARTS);
       });
       const old=name=>{const list=read(name),file=list.asset||list;file.bytes-=1000;file.sha256="0".repeat(64);return {bytes:Buffer.from(JSON.stringify(list))};};
+      let halfRead=null; // done when the page has read a good part of the aircraft
       const DAMAGED={"aircraft/aircraft.glb":300000,"ground/ground.glb":0,"rcss/apron.ktx2":0};
       for(const [what,fault] of [["damaged",path=>{const name=Object.keys(DAMAGED).find(n=>path.endsWith(n));return name&&wrong(name,DAMAGED[name]);}],
-        ["breaks off",path=>/aircraft\.glb/.test(path)?{drop:2e6}:/ground\.(glb|json)/.test(path)?"refuse":null],
+        ["breaks off",path=>/aircraft\.glb/.test(path)?{drop:2e6,until:()=>halfRead}:/ground\.(glb|json)/.test(path)?"refuse":null],
         ["the site is updated",path=>{const name=["aircraft/aircraft.json","ground/ground.json"].find(n=>path.endsWith(n));return name&&old(name);}]])
         await visit({fault:({path,count})=>count?null:fault(path)},async(page,server)=>{
-          await limit(page,3e6);
-          await enter(page,server);await reach(page,"ready");await page.locator("#placeButton").tap();await outsideShown(page);
+          await countRead(page,/aircraft\.glb/);await limit(page,3e6);
+          await enter(page,server);await reach(page,"ready");
+          // When a connection breaks, browsers throw away what has arrived but was not read yet: with a page that is busy
+          // from before the first byte until after the break, that is everything. So the break waits until some was read.
+          let atBreak=0;halfRead=page.waitForFunction(()=>globalThis.bytesRead>=1.2e6&&globalThis.bytesRead,null,{timeout:60000,polling:20}).then(async n=>{atBreak=await n.jsonValue();},()=>{});
+          await page.locator("#placeButton").tap();await outsideShown(page);
           assert.doesNotMatch(await text(page,"netText"),failed,what);await limit(page,0);await expectComplete(page,OUTSIDE_PARTS);console.log("healed:",what);
           const parts=server.log.filter(e=>/aircraft\.glb/.test(e.path)),sum=parts.reduce((n,e)=>n+e.sent,0),size=read("aircraft/aircraft.json").bytes;
-          if(what==="breaks off"){assert.ok(parts.some(e=>e.from>0),"goes on where it stopped");assert.ok(sum<size+1e6,"what came before the break is fetched again: "+sum);}
+          if(what==="breaks off"){const next=Math.max(...parts.map(e=>e.from));assert.ok(atBreak>0&&next>=atBreak,"goes on where it stopped: read "+atBreak+" before the break, asked again from "+next);assert.ok(sum<size+1e6,"what came before the break is fetched again: "+sum);}
         });
     },
     // The program of the outside views.

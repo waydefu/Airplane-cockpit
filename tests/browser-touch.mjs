@@ -4,7 +4,7 @@
 //   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,rest,low,crew,waiting,hand,handSide (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
-import {arrived,browser,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers} from "./browser-kit.mjs";
+import {arrived,browser,risen,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers} from "./browser-kit.mjs";
 
 // The last three are phones on which the browser keeps its address bar.
 const SIZES={small:[360,740],phone:[393,851],large:[412,915],smallSide:[740,360],side:[851,393],largeSide:[915,412],barred:[360,640],barredSide:[851,330],barredSmallSide:[780,304]};
@@ -348,7 +348,7 @@ const parts={
     };
     await sheet(page,"systems");
     for(const index of [0,1]){await go(page);await page.waitForTimeout(700);await inSight("step "+(index+1));await page.locator(".is-next").tap();await page.waitForTimeout(1300);}
-    await page.locator(controlIn("ExtPwrBtn")).tap();await page.locator('.dock [data-sheet="views"]').tap();await page.locator('[data-view="main"]').tap();
+    await page.locator(controlIn("ExtPwrBtn")).tap();await page.locator('.dock [data-sheet="views"]').tap();await risen(page,"views");await page.locator('[data-view="main"]').tap();
     await sheet(page,"systems");const holes=[];
     for(const tab of await page.locator("[data-tab]").all()){
       await tab.tap();await page.waitForTimeout(400);const rows=await band();if(rows>40)holes.push(await tab.textContent()+": "+rows+" px");

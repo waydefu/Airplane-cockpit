@@ -11,7 +11,7 @@ const ROOT=fileURLToPath(new URL("..",import.meta.url));
 
 /**
  * fault({path, from, count}) is asked for every request; count is the number of earlier ones for that path. It may return
- * a status, "refuse", "stall", {drop:n} to break off after n bytes, {slow:[n,ms]} to send n bytes every ms,
+ * a status, "refuse", "stall", {drop:n} to break off after n bytes (until(): not before what it returns is done), {slow:[n,ms]} to send n bytes every ms,
  * {bytes:Buffer} to send something else, or nothing.
  */
 export async function startServer({root=ROOT,port=0,fault=()=>null,ranges=true}={}){
@@ -34,7 +34,7 @@ export async function startServer({root=ROOT,port=0,fault=()=>null,ranges=true}=
       body=body.subarray(from,to);headers["Content-Range"]="bytes "+from+"-"+(to-1)+"/"+total;
     }else if(/\.(html|mjs|js|css|json|md)$/.test(name)&&/gzip/.test(request.headers["accept-encoding"]||"")){body=zlib.gzipSync(body);headers["Content-Encoding"]="gzip";}
     headers["Content-Length"]=body.length;response.writeHead(asked?206:200,headers);
-    if(wrong?.drop!==undefined){entry.sent=wrong.drop;response.write(body.subarray(0,wrong.drop),()=>setTimeout(()=>request.socket.destroy(),20));return;}
+    if(wrong?.drop!==undefined){entry.sent=wrong.drop;response.write(body.subarray(0,wrong.drop),async()=>{await wrong.until?.();setTimeout(()=>request.socket.destroy(),20);});return;}
     if(wrong?.slow){
       const [n,ms]=wrong.slow,timer=setInterval(()=>{const part=body.subarray(entry.sent,entry.sent+n);entry.sent+=part.length;if(part.length)response.write(part);else{clearInterval(timer);response.end();}},ms);
       response.on("close",()=>clearInterval(timer));return;
