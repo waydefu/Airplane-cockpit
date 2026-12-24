@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Pure UI logic: the next step of the simplified ground demo, clock texts and the frame-rate verdict.
-import {generatorOnline, hasAc} from "./electrical-logic.mjs";
+import {generatorOnline, hasAc, hasDc, ownPower} from "./electrical-logic.mjs";
 import {apuStartPercent, apuTooFast} from "./apu-logic.mjs";
 import {START_ORDER, engineRunning, engineStarting, faultText, starterRefusal} from "./engine-logic.mjs";
 import {serviceStatus} from "./ground-panel-logic.mjs";
@@ -52,6 +52,13 @@ const REASONS = Object.freeze({
   ParkBrk: "引擎運轉時，飛機才不會移動。"
 });
 
+const engineGives = s => generatorOnline(s, 0) || generatorOnline(s, 1);
+/** The switch that is missing between a source of the aircraft and the screens. */
+const powerSwitch = s => !s.apuAvailable ? {id: "Gen1Btn", text: "打開 GEN 1，讓引擎發電機供電"}
+  : !s.apuGenerator ? {id: "APUGenBtn", text: "打開 APU GEN，讓 APU 供電"} : {id: "BusTieBtn", text: "把 BUS TIE 恢復 AUTO，讓 APU 的電送到螢幕"};
+/** Nobody has to wait until the crew at the nose has gone. */
+const cableGoes = s => {const stay = s.ground.services.power; return !stay || stay.cancel || stay.phase === "leaving" || stay.next === "leaving";};
+
 const DETOUR_LOOK = "看這個開關：位置或燈號變了";
 
 // id: a cockpit control; service: a ground service instead of a control.
@@ -62,6 +69,8 @@ const DETOUR_LOOK = "看這個開關：位置或燈號變了";
 // look: where to look once it is done, and what is to be seen there. many: one step with several buttons, ticked once.
 // why: one plain reason for beginners. short: the line in the list of all steps. share(state): 0-1 of what is waited for,
 // or null while nobody can say.
+// needs(state): all that this step really needs, so it can be done while an earlier one waits. Without it, a step needs
+// every earlier one.
 export const STEPS = Object.freeze([
   {id: "BatteryBtn1", text: "接通 1 號電池",
     short: "BAT 1", look: "看按鈕：OFF 熄了，代表接通", why: "電池先供電給最基本的設備。", done: s => s.batteries[0]},
@@ -79,16 +88,22 @@ export const STEPS = Object.freeze([
   {id: "IR3ModeKnb", position: IR_NAV, text: "把 3 號慣性系統轉到 NAV，校準時先做別的",
     short: "IR 3 → NAV", look: "三組都在校準，可以轉頭逛逛", why: "第三組是備援。", done: s => s.ir[2] === IR_NAV},
   {id: "APUMasterBtn", text: "打開 APU 主開關",
-    short: "APU 主開關", look: "看下方螢幕：進氣門正在打開，約 20 秒", why: "APU 是機尾的小渦輪，能供電也能供氣。", done: until(s => s.apuMaster)},
+    short: "APU 主開關", look: "看下方螢幕：進氣門正在打開，約 20 秒", why: "APU 是機尾的小渦輪，能供電也能供氣。", needs: hasDc, done: until(s => s.apuMaster)},
   {id: "APUStartBtn", text: "啟動 APU，約需 1 分鐘",
     short: "啟動 APU", look: "看下方螢幕：轉速和溫度會慢慢上升", why: "啟動引擎要用它的壓縮空氣。", waits: "apu", share: s => apuTooFast(s) ? 1 - s.apuN / 100 : null,
-    done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuTooFast(s) ? "APU 停轉中，轉慢之後才能再啟動" : ""},
+    needs: s => hasDc(s) && s.apuMaster, done: until(s => s.apuStarting || s.apuAvailable), wait: s => apuTooFast(s) ? "APU 停轉中，轉慢之後才能再啟動" : ""},
   {id: "APUBleedBtn", text: "接通 APU 引氣，提供啟動引擎的壓縮空氣",
     short: "APU 引氣", look: "看按鈕：ON 亮了，空氣送往引擎", why: "起動機靠這股空氣轉動引擎。", waits: "apu", share: s => s.apuStarting ? apuStartPercent(s) / 100 : null,
     done: until(s => s.apuBleed), wait: s => s.apuAvailable ? "" : "APU 啟動中，" + apuStartPercent(s) + "%"},
   {id: PUMP_BUTTONS[0], text: "打開六個燃油泵",
-    short: "六個燃油泵", look: "看六顆按鈕：OFF 都熄了", many: true, why: "燃油泵把油從油箱送往引擎。", done: until(s => !pumpsOff(s).length),
+    short: "六個燃油泵", look: "看六顆按鈕：OFF 都熄了", many: true, why: "燃油泵把油從油箱送往引擎。", needs: hasAc, done: until(s => !pumpsOff(s).length),
     detour: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0]], text: "打開六個燃油泵，還有 " + pumpsOff(s).length + " 個"})},
+  {id: "ExtPwrBtn", text: s => "關閉外部電源，改由" + (engineGives(s) ? "引擎發電機" : " APU ") + "供電",
+    short: "關外部電源", look: "看螢幕：照常亮著，飛機自己供電了", why: "飛機有自己的電力後，地面電源就能撤走。", waits: "apu", share: s => s.apuStarting ? apuStartPercent(s) / 100 : null,
+    done: s => !s.externalPower, wait: s => !ownPower(s) && s.apuStarting ? "APU 啟動中，" + apuStartPercent(s) + "%" : "",
+    detour: s => ownPower(s) ? null : {...powerSwitch(s), why: "現在就關外部電源，會失去這份電力。"}},
+  {service: "power", text: "請地勤拔掉外部電源線，讓電源車離開",
+    short: "拔外部電源線", look: "從機外看：人員在機頭下方拔線", why: "線還接著，飛機就不能後推。", done: cableGoes},
   {...START_CHECKS[0].fix, short: "淨空並許可開車", look: "從機外看：耳機員正在檢查引擎周圍", why: REASONS.clearance, waits: "clearance", share: s => crewShare(s, "clearance"), done: until(s => s.ground.startClearance),
     wait: s => s.ground.services.clearance ? serviceStatus(s, "clearance").text : ""},
   {...START_CHECKS[1].fix, short: "BEACON → ON", look: "從機外看：機背的紅燈開始閃", why: REASONS.BeaconLtSwtch, done: s => s.beacon},
@@ -101,9 +116,6 @@ export const STEPS = Object.freeze([
     done: s => bothRunning(s) && s.engineMode === 0, wait: s => startProgress(s, 0) || startProgress(s, 1)},
   {id: "APUBleedBtn", text: "關閉 APU 引氣，改由引擎供氣",
     short: "關 APU 引氣", look: "看按鈕：ON 熄了，改由引擎供氣", why: "引擎運轉後自己就能供氣。", done: s => !s.apuBleed},
-  {id: "ExtPwrBtn", text: "關閉外部電源，改由引擎發電機供電",
-    short: "關外部電源", look: "看螢幕：照常亮著，發電機接手了", why: "發電機接手後，地面電源就能撤走。", done: s => !s.externalPower,
-    detour: s => generatorOnline(s, 0) || generatorOnline(s, 1) ? null : {id: "Gen1Btn", text: "打開 GEN 1，讓引擎發電機供電", why: "現在就關外部電源，會失去這份電力。"}},
   {id: "APUMasterBtn", text: "關閉 APU",
     short: "關 APU", look: "看上方狀態列：先冷卻，再慢慢停下來", why: "引擎已經供電也供氣，不再需要它。", done: s => !s.apuMaster},
   {id: "FlapsLever", position: 1, text: "把襟翼手柄放到 1，再到機外看機翼",
@@ -111,13 +123,22 @@ export const STEPS = Object.freeze([
 ]);
 
 /**
+ * Which step is asked for: the first that can be done now, or the first open one, to wait for it. keep: the index of the one
+ * that the user is asked for already; it stays while it can be done, although an earlier one has become possible.
+ */
+function openStep(s, keep) {
+  const open = STEPS.map((step, i) => i).filter(i => !STEPS[i].done(s));
+  const free = open.filter(i => (i === open[0] || STEPS[i].needs?.(s)) && !STEPS[i].wait?.(s));
+  return free.includes(keep) ? keep : free[0] ?? open[0] ?? -1;
+}
+/**
  * The next thing to do, or null. `id` (with its inside `view` and perhaps a `position`) or `service` says what to press,
  * `label` and `goal` how that and its position are called on the panel; while `waiting`, `text` says what is going on
  * instead, `share` how far that is, 0-1 or null, and `waits` the id of that procedure or "". `why` is a reason for beginners, `look` where to look once it is done, and
- * `many` that the same step goes on with another button.
+ * `many` that the same step goes on with another button. keep: see openStep().
  */
-export function nextStep(s) {
-  const index = STEPS.findIndex(step => !step.done(s));
+export function nextStep(s, keep = -1) {
+  const index = openStep(s, keep);
   if (index < 0) return null;
   const step = STEPS[index], waitText = step.wait?.(s) || "", detour = step.detour?.(s), {id, service, text, position} = detour || step;
   const control = id && controlById(id), wanted = typeof position === "function" ? position(s) : position;
@@ -130,10 +151,12 @@ export function nextStep(s) {
     look: detour && !step.many ? DETOUR_LOOK : step.look
   };
 }
-/** Every step for the list: ticked up to the present one. A cold aircraft already is what later steps ask for, "APU off". */
-export function stepList(s) {
-  const now = nextStep(s)?.index ?? STEPS.length;
-  return STEPS.map((step, i) => ({text: step.short, done: i < now, now: i === now}));
+/** Is this step behind the user? A cold aircraft already is what later steps ask for, "APU off"; only a step that may be done ahead counts then. */
+const isBehind = (s, i, first) => STEPS[i].done(s) && (i < first || !!STEPS[i].needs);
+/** Every step for the list, with a tick at what is done. */
+export function stepList(s, now = nextStep(s)?.index) {
+  const open = STEPS.findIndex(step => !step.done(s)), first = open < 0 ? STEPS.length : open;
+  return STEPS.map((step, i) => ({text: step.short, done: isBehind(s, i, first), now: i === now}));
 }
 
 /** What goes on by itself when there is no step left, or "". */

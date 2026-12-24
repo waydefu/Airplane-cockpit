@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Real fingers on a phone: what they start on decides whether a control moves or the page scrolls; two fingers never
 // enlarge the page; and the guide can be read and followed whatever is open.
-//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,rest,low,crew,waiting,hand,handSide (default: all)
+//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,end,cockpit,side,rest,low,crew,waiting,look,hand,handSide (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {arrived,browser,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn} from "./browser-kit.mjs";
@@ -233,13 +233,16 @@ const parts={
     // Folded to a chip, it still ticks and counts.
     await page.locator("#coachFold").tap();assert.equal(await visible(page,"#coachText"),false);assert.ok((await page.locator("#coach").boundingBox()).width<130);
     await system(page,"irs");for(const id of ["IR1ModeKnb","IR3ModeKnb","IR2ModeKnb"])await page.locator(controlIn(id,1)).tap();
-    await page.waitForFunction(()=>document.querySelector("#coachCount").textContent==="7/20");
+    await page.waitForFunction(()=>document.querySelector("#coachCount").textContent==="7/21");
     await page.locator("#coachCount").tap();assert.equal(await visible(page,"#coachText"),true);
-    // A control on another leaf, and one of the ground crew. While waiting, only the countdown is there; then it leads on.
+    // A control on another leaf, and one of the ground crew. While the APU starts, the pumps are asked for; then only the
+    // countdown is there, and it leads on.
     for(let i=0;i<2;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
+    await nextWords(page,/打開六個燃油泵/);assert.equal(await text(page,"waitName"),"APU","the countdown is there meanwhile");
+    for(let i=0;i<6;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
     await waitsFor(page,/^APU$/);assert.match(await text(page,"waitTime"),/^[01]:\d\d$/);assert.equal(await page.locator(".is-next").count(),0);
     await skip(page,67);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});assert.equal(await text(page,"waitName"),"APU 好了");await nextWords(page,/APU 引氣/);
-    for(let i=0;i<7;i++){await go(page);await page.locator(".is-next").tap();}
+    for(let i=0;i<3;i++){await go(page);await page.waitForTimeout(200);await page.locator(".is-next").tap();} // APU BLEED, EXT PWR, the cable
     await sheet(page,"scene");await nextWords(page,/請地勤確認/);await go(page);
     assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(200);assert.equal(await free(page,".is-next"),true,"the row of the crew is in view");
     await page.locator(".is-next").tap();assert.match(await text(page,"coachText"),/已通知地勤/);
@@ -249,7 +252,7 @@ const parts={
   async end(){
     const page=await flat(SIZES.phone,{coach:true});await startAt(page,STEPS.length-1);
     await go(page);await page.locator(".is-next").tap();await nextWords(page,/^逐步引導完成$/);
-    assert.equal(await text(page,"coachCount"),"20/20");assert.equal(await text(page,"coachGo"),"看機翼");
+    assert.equal(await text(page,"coachCount"),"21/21");assert.equal(await text(page,"coachGo"),"看機翼");
     await system(page,"guide");assert.equal(await text(page,"coachToggle"),"關閉逐步引導");
     await page.locator("#coachFold").tap();assert.equal(await visible(page,"#coach"),false);assert.equal(await text(page,"coachToggle"),"顯示逐步引導");
     await page.locator("#coachToggle").tap();assert.equal(await text(page,"coachText"),"逐步引導完成","asked again, it says so again");
@@ -264,12 +267,25 @@ const parts={
   },
   // After a wait nothing moves by itself: the countdown says that it is over, a press on it brings the next step and its ring.
   async waiting(){
-    const page=await enter(options(SIZES.phone),{coach:true}),ring=page.locator(".guide-mark");await startAt(page,13);await expectReady(page);await allThere(page);
+    const page=await enter(options(SIZES.phone),{coach:true}),ring=page.locator(".guide-mark");await startAt(page,15);await expectReady(page);await allThere(page);
     await go(page);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);await tapAndSet(page,await middle(ring),0);
     await waitsFor(page,/^2 號引擎$/);assert.equal(await ring.isVisible(),false,"there is nothing to press");
     await skip(page,60);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});assert.equal(await visible(page,"#coach"),false);assert.equal(await ring.isVisible(),false);
     await nextWords(page,/^打開 ENG MASTER 1/);await page.waitForTimeout(700);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);
     assert.match(await tapAndSet(page,await middle(ring),0),/MASTER 1/);
+    await page.close();
+  },
+  // 去看 in the list leads to where something can be watched, only for a press, and 退回 back to where the user was.
+  async look(){
+    const page=await enter(options(SIZES.phone),{coach:true}),back=page.locator(".grip-back"),view=()=>page.locator("#viewMap .is-current").getAttribute("data-view");
+    await startAt(page,9);await expectReady(page);await allThere(page);const from=await view();
+    const look=async name=>{await page.locator("#waitChip").tap();await page.waitForTimeout(450);await page.locator("#waitRows li",{hasText:name}).getByRole("button",{name:/去看/}).tap();await back.waitFor({state:"visible",timeout:30000});await page.waitForTimeout(700);};
+    await look("APU");assert.equal(await view(),"main");assert.equal(await visible(page,"#waitList"),false);
+    const [key,chip]=await Promise.all([back,page.locator("#timeBox")].map(l=>l.boundingBox()));assert.ok(key.height>=44&&key.width>=44&&!overlap(key,chip));
+    await page.screenshot({path:"a320-look.png"});await back.tap();await page.waitForTimeout(700);assert.equal(await view(),from);assert.equal(await back.isVisible(),false);
+    // From two places in a row the way back is still the first one; a view chosen by hand ends it.
+    await look("APU");await look("慣導");assert.equal(await view(),"captain");await page.goBack();await page.waitForTimeout(700);assert.equal(await view(),from);
+    await look("APU");await sheet(page,"views");await page.locator('[data-view="overhead"]').tap();await page.waitForTimeout(500);assert.equal(await back.isVisible(),false);
     await page.close();
   },
   // With the panel closed the same button turns the 3D view: the control gets a ring, and nothing covers it.
@@ -354,13 +370,13 @@ const parts={
       await tab.tap();await page.waitForTimeout(400);const rows=await band();if(rows>40)holes.push(await tab.textContent()+": "+rows+" px");
     }
     assert.deepEqual(holes,[],"a part of the picture is not drawn");
-    await startAt(page,12);await expectReady(page);await sheet(page,"systems");await go(page);await page.waitForTimeout(700);await inSight("step 13");
-    await page.locator(".is-next").tap();await nextWords(page,/^打開 ENG MASTER/);await go(page);await page.waitForTimeout(1500);await inSight("step 14");
+    await startAt(page,14);await expectReady(page);await sheet(page,"systems");await go(page);await page.waitForTimeout(700);await inSight("step 15");
+    await page.locator(".is-next").tap();await nextWords(page,/^打開 ENG MASTER/);await go(page);await page.waitForTimeout(1500);await inSight("step 16");
     await page.screenshot({path:"a320-guide-low.png"});await page.close();
   },
   // Who works in the 3D cockpit is led to the ground crew and back to the 3D cockpit, not to the panel.
   async crew(){
-    const page=await enter(options(SIZES.phone),{coach:true});await startAt(page,10);await expectReady(page);await allThere(page);
+    const page=await enter(options(SIZES.phone),{coach:true});await startAt(page,12);await expectReady(page);await allThere(page);
     await go(page);assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(400);await page.locator(".is-next").tap();
     assert.match(await text(page,"coachText"),/^已通知地勤/);await waitsFor(page,/^淨空檢查$/);
     await skip(page,30);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});await nextWords(page,/^打開防撞燈/);await go(page);await page.locator(".guide-mark").waitFor({state:"visible",timeout:5000});

@@ -80,8 +80,8 @@ const parts={
     await until(page,async()=>await stateOf(page,"FlapsLever")==="1","flaps in position",60);
     // Doors stay shut while engines run.
     await part(page,"ground","doors");await page.locator('[data-door="cargoFwd"]').click();assert.match(await told(page),/引擎運轉中/);
-    // Shutdown: the last generator takes the power with it, but the crew has left the ground cable connected.
-    await set(page,"elec","ExtPwrBtn");
+    // Shutdown: the last generator takes the power with it. The crew brings the ground cable back before.
+    await call(page,"power");await until(page,async()=>/外部電源線已接妥/.test(await rowOf(page,"power").textContent()),"ground power",90);await set(page,"elec","ExtPwrBtn");
     await set(page,"eng","Lcutoff");assert.match(await told(page),/切斷燃油/);await set(page,"eng","Rcutoff");
     assert.equal(await text(page,"enginesReadout"),"停轉中");
     await until(page,async()=>await text(page,"enginesReadout")==="OFF","engines at rest",120);
@@ -119,8 +119,10 @@ const parts={
     const step=async()=>{await page.waitForFunction(()=>document.querySelector("#coachGo").offsetHeight||document.querySelector("#timeBox.leads-on"),null,{timeout:120000});await goOn(page);await page.locator("#coachGo").click();await page.locator(".is-next").click();};
     for(let i=0;i<4;i++)await step();
     const [first,at]=[await text(page,"irsReadout"),clock()];for(let i=4;i<8;i++)await step();
-    const started=clock();assert.match(await told(page),/APU/);await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:6000}); // the pause ends by itself
-    assert.equal(await text(page,"waitName"),"APU");assert.match(await text(page,"waitTime"),/^[01]:\d\d$/);assert.equal(await text(page,"waitSpeed"),"","real time");
+    const started=clock();assert.match(await told(page),/APU/);await page.waitForFunction(()=>document.querySelector("#coachText").textContent.includes("燃油泵"),null,{timeout:6000}); // the pause ends by itself
+    // What can be done meanwhile comes first; then only the countdown is there.
+    for(let i=0;i<PUMP_BUTTONS.length;i++)await step();
+    await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:6000});assert.equal(await text(page,"waitName"),"APU");assert.match(await text(page,"waitTime"),/^[01]:\d\d$/);assert.equal(await text(page,"waitSpeed"),"","real time");
     await step();const took=clock()-started;assert.ok(took>60&&took<85,"the APU took "+took.toFixed(1)+" s");
     // The last unit was switched on some seconds after the first.
     const seconds=t=>{const [,m,s]=t.match(/(\d):(\d\d)/);return m*60+ +s;},passed=seconds(first)-seconds(await text(page,"irsReadout"));

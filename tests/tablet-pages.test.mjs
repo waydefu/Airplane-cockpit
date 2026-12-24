@@ -14,6 +14,7 @@ import {packSave,restoreState} from "../src/state-save-logic.mjs";
 import {WEATHERS} from "../src/environment-logic.mjs";
 import {flightData} from "../src/flight-data-logic.mjs";
 import {FLIGHT,FUEL_PLAN,PASSENGER_WITH_BAGS,PEOPLE,plannedFuel,plannedTimes} from "../src/flight-plan-logic.mjs";
+import {engineRunning} from "../src/engine-logic.mjs";
 import {totalFuel} from "../src/fuel-logic.mjs";
 import {nextStep} from "../src/guide.mjs";
 import {NEED_TEXT,STAGE_TEXT} from "../src/departure-texts.mjs";
@@ -175,15 +176,14 @@ function putAway(s){
 test("from the real end of the guide the flaps come in, and the tablet says what they lack",()=>{
   const s=awake(guided(initialState()));assert.equal(s.flapLever,1);run(s,200);press(s,"Lcutoff","Rcutoff");
   const said=putAway(s);
-  assert.deepEqual(said,["等待：引擎停轉","停妥之後：防撞燈","停妥之後：燃油泵","停妥之後：襟翼","停妥之後：襟翼沒液壓，打開 EXT PWR","停妥之後：襟翼沒液壓，打開 ELEC 黃","等待：液壓建立中","等待：襟翼收回中"]);
+  assert.deepEqual(said,["等待：引擎停轉","停妥之後：防撞燈","停妥之後：燃油泵","停妥之後：襟翼","停妥之後：襟翼沒液壓，請地勤接電源","等待：接上外部電源線","停妥之後：襟翼沒液壓，打開 EXT PWR","停妥之後：襟翼沒液壓，打開 ELEC 黃","等待：液壓建立中","等待：襟翼收回中"]);
   assert.equal(s.slats+s.flaps+s.flapLever,0);assert.equal(show(s,"flight",0).at(-1).value,"「停妥之後」已完成");assert.equal(s.tablet.phase,"shutdown");
 });
 test("the way to pressure when a line, a tie or the PTU is missing",()=>{
   const s=awake(guided(initialState()));run(s,200);press(s,"Lcutoff","Rcutoff");run(s,90);selectPosition(s,"FlapsLever",0);
   const flaps=()=>{const {value,go}=show(s,"checklist",3).at(-1);return [value,go];};
-  assert.deepEqual(flaps(),["手柄 0，沒有液壓",{id:"ExtPwrBtn"}]);
-  requestService(s,"power");run(s,60);assert.equal(s.externalConnected,false);assert.deepEqual(flaps()[1],{service:true},"the cable is away");
-  requestService(s,"power");assert.deepEqual([s.externalConnected,flaps()[1]],[false,undefined],"on its way");run(s,60);assert.equal(s.externalConnected,true);
+  assert.equal(s.externalConnected,false);assert.deepEqual(flaps(),["手柄 0，沒有液壓",{service:true}],"the cable is away");
+  requestService(s,"power");assert.deepEqual([s.externalConnected,flaps()[1]],[false,undefined],"on its way");run(s,60);assert.equal(s.externalConnected,true);assert.deepEqual(flaps()[1],{id:"ExtPwrBtn"});
   press(s,"ExtPwrBtn","BusTieBtn");assert.equal(hasAc(s),false);assert.deepEqual(flaps()[1],{id:"BusTieBtn"});press(s,"BusTieBtn");
   assert.deepEqual(flaps()[1],{id:"YellowElecPump"});press(s,"PTU2","YellowElecPump");run(s,10);assert.deepEqual(flaps()[1],{id:"PTU2"});
   press(s,"PTU2");run(s,8);assert.deepEqual(flaps(),["手柄 0，尚未到位",undefined]);run(s,60);assert.deepEqual(flaps(),["手柄 0，已到位",{id:"FlapsLever"}]);
@@ -289,4 +289,16 @@ test("all pages paint in every phase of a whole start",()=>{
       assert.deepEqual(broken,[]);assert.ok(trace.length>8);for(const {text} of trace)assert.doesNotMatch(String(text),/undefined|NaN|null/);
     }
   }
+});
+test("the checklist never leads to ENG MASTER while an engine starts: a press there would end the start",()=>{
+  const s=awake(withApuBleed()),row=()=>show(s,"checklist",2)[0];
+  assert.deepEqual(row().go,{id:"eng_mode"});press(s,"eng_mode");assert.deepEqual(row().go,{id:"Rcutoff"});
+  press(s,"Rcutoff");for(let i=0;i<50&&!engineRunning(s,1);i++){assert.equal(row().go,undefined);assert.match(row().wait,/2 號引擎啟動/);run(s,2);}
+  assert.deepEqual(row().go,{id:"Lcutoff"});press(s,"Lcutoff");run(s,5);assert.equal(row().go,undefined);run(s,60);assert.equal(row().done,true);
+  // A failed start does lead there: the switch has to be closed first.
+  const failed=awake(withApuBleed());press(failed,"APUBleedBtn");run(failed,3);press(failed,"eng_mode","Rcutoff");run(failed,15);assert.deepEqual(show(failed,"checklist",2)[0].go,{id:"Rcutoff"});
+});
+test("nor does it lead to APU START while the APU starts",()=>{
+  const s=awake(onGroundPower()),row=()=>show(s,"checklist",1)[1];press(s,"APUMasterBtn");assert.deepEqual(row().go,{id:"APUStartBtn"});
+  press(s,"APUStartBtn");run(s,30);assert.equal(row().go,undefined);assert.match(row().wait,/APU/);run(s,40);assert.deepEqual(row().go,{id:"APUBleedBtn"});
 });

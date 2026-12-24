@@ -47,9 +47,12 @@ export async function enter(options,{coach=false,tier="low",rest=false,routes}={
 }
 /** For a page that opens as for a new visitor: only that the tools beside the picture stay, see enter(). */
 export const keepTools=page=>page.addInitScript(()=>{if(!localStorage.getItem("a320-settings-v1"))localStorage.setItem("a320-settings-v1",JSON.stringify({toolsRest:false}));});
-/** Lets this many seconds pass in the simulator, whose clock ticks four times a second. */
+/**
+ * Lets this many seconds pass in the simulator, whose clock ticks four times a second. The page itself waits for the next
+ * ticks: on a busy machine they come late, and a wait out here would be over before them.
+ */
 export async function skip(page,seconds){
-  await page.evaluate(s=>globalThis.skipSeconds(s),seconds);await page.waitForTimeout(600);
+  await page.evaluate(s=>{globalThis.skipSeconds(s);return new Promise(done=>setTimeout(done,600));},seconds);
 }
 export async function open(options){
   const page=await browser.newPage({deviceScaleFactor:1,...options});
@@ -237,7 +240,7 @@ export async function goOn(page){
 /** Opens the list behind the countdown and waits in fast time for one line, the first without a name; or stops that. */
 export async function hurry(page,name=""){
   await page.locator("#waitChip").click();
-  await page.locator("#waitRows li",{hasText:name}).first().getByRole("button").click();
+  await page.locator("#waitRows li",{hasText:name}).first().getByRole("button",{name:/等到完成|停止快轉/}).click();
 }
 /** Chooses a speed in the same list. */
 export async function setSpeed(page,factor){await page.locator("#waitChip").click();await page.locator(`#timeSpeeds [data-factor="${factor}"]`).click();}

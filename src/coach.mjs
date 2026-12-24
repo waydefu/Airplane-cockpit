@@ -62,7 +62,7 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
      */
     update(next,{now,pressed,end,state,goesOn=""}){
       panel=now;ending=end;beside=goesOn;
-      const isDone=achieved(step,next,pressed),before=quiet;
+      const isDone=achieved(step,next,pressed,state),before=quiet;
       if(isDone){done=step;clearTimeout(timer);timer=setTimeout(goOn,LOOK_MS);}
       else if(pressed&&done){clearTimeout(timer);done=null;} // the user has gone on already
       quiet=quietNow(quiet,step,next,{pressed,isGoing:id=>runningProcedures(state).some(one=>one.id===id),finished:id=>finishedText(state,id)});

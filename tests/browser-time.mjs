@@ -2,6 +2,7 @@
 // The small countdown: that it comes by itself, can be reached and read on every phone, and that time runs as it says.
 //   SMOKE_PARTS=chip,voices,wait,limits,leave (default: all). Without the 3D library: tests/browser-story.mjs plays with it.
 import assert from "node:assert/strict";
+import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {browser,errors,enter,sheet,system,part,text,controlIn,skip,goOn,hurry,setSpeed} from "./browser-kit.mjs";
 
 const SIZES={small:[360,740],phone:[393,851],large:[412,915],smallSide:[740,360],side:[851,393],largeSide:[915,412],barred:[360,640],barredSide:[851,330],barredSmallSide:[780,304],narrowSide:[640,360]};
@@ -48,7 +49,7 @@ const parts={
           if(!line){found.push(what+"the countdown is not shown");continue;}
           for(const [i,a] of names.entries())for(const b of names.slice(i+1))if(overlap(boxes[a],boxes[b]))found.push(what+a+" and "+b);
           for(const key of keys)if(key.width<44||key.height<44||!key.free||key.cut)found.push(what+JSON.stringify(key));
-          if(keys.length!==(open?7:1))found.push(what+keys.length+" buttons");
+          if(keys.length!==(open?8:1))found.push(what+keys.length+" buttons");
           if(cut.length)found.push(what+cut+" is cut off");
           if(line.x<0||line.x+line.width>size[0]||line.y<0)found.push(what+"outside the picture");
           if(open)continue;
@@ -134,13 +135,14 @@ const parts={
     await page.waitForTimeout(3000);
     const fast=(from-await left(page))/((Date.now()-begun)/1000);assert.ok(fast>8&&fast<20,"fast time runs at "+fast.toFixed(1));
     // Back to real time at once by the same button, and on again to the end.
-    await page.locator("#waitChip").tap();assert.match(await text(page,"timeHint"),/聲音照常/);const stop=page.locator("#waitRows button");assert.equal(await stop.textContent(),"停止快轉");await page.waitForTimeout(400);await stop.tap();
+    await page.locator("#waitChip").tap();assert.match(await text(page,"timeHint"),/聲音照常/);const stop=page.locator("#waitRows button",{hasText:"停止快轉"});await page.waitForTimeout(400);await stop.tap();
     await says(page,"waitSpeed",/^$/);from=await left(page);await page.waitForTimeout(2000);assert.ok(from-await left(page)<=4);
     await hurry(page,"慣導");await says(page,"irsReadout",/^3\/3 NAV$/,40000);await says(page,"waitName",/^慣導好了$/);assert.match(await text(page,"targetInfo"),/時間回到 ×1/);
     await page.locator("#timeBox").waitFor({state:"hidden",timeout:9000}); // nothing is left to wait for
     console.log("  real time",real.toFixed(2),"fast time",fast.toFixed(1));
     // The guide waits for the APU: the strip makes way, and once it is ready only a press brings the next step.
     for(const id of ["APUMasterBtn","APUStartBtn"]){await system(page,"apu");await page.locator(controlIn(id)).tap();}
+    await system(page,"fuel");for(const id of PUMP_BUTTONS)await page.locator(controlIn(id)).tap(); // what can be done meanwhile
     await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:8000});assert.equal(await text(page,"waitName"),"APU");
     await hurry(page);await says(page,"apuReadout",/AVAIL/,30000);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});
     assert.equal(await text(page,"waitName")+await text(page,"waitTime"),"APU 好了下一步");await page.waitForTimeout(1500);assert.equal(await visible(page,"#coach"),false,"nothing comes by itself");

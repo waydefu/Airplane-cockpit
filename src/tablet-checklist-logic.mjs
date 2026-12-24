@@ -3,6 +3,7 @@
 // doing now and by nothing else, so it opens again when a system is switched off. A touch on a row leads to the control.
 import {batteryVolts, busSource, generatorOnline, hasAc, hasDc} from "./electrical-logic.mjs";
 import {doorsClosed} from "./doors-logic.mjs";
+import {startStep} from "./engine-help-logic.mjs";
 import {engineRunning, engineTurning} from "./engine-logic.mjs";
 import {SUPPLY_PSI} from "./bleed-logic.mjs";
 import {FLAP_POSITIONS, flapsInPlace, flapsWaitFor, slatsInPlace} from "./flight-controls-logic.mjs";
@@ -24,6 +25,12 @@ function inertialNow(s) {
 }
 const running = s => [0, 1].filter(i => engineRunning(s, i)).length;
 const onOff = on => on ? "開" : "關";
+
+/** What the next engine needs, as the guide of the departure has it: ENG MASTER only while a press there does not end a start. */
+const engineNeeds = s => startStep(s, engineRunning(s, 1) ? 0 : 1);
+const START_WAITS = {runningDown: "引擎停轉", apuStarting: "APU 啟動", apuTooFast: "APU 停轉", air: "引氣壓力"};
+/** What the start waits for by itself, or "". */
+const startWaits = s => {const {id, number, control} = engineNeeds(s); return both(engineRunning)(s) || control ? "" : START_WAITS[id] || number + " 號引擎啟動";};
 
 const mastersOff = s => !s.engineMasters.some(Boolean);
 /**
@@ -57,14 +64,15 @@ const PARTS = [
   ]},
   {title: "啟動引擎之前", items: [
     {label: "燃油泵", done: s => !pumpsOff(s).length, now: s => (PUMPS - pumpsOff(s).length) + "／" + PUMPS + " 開啟", go: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0] ?? 0]})},
-    {label: "啟動用空氣", done: s => s.bleedPsi.every(psi => psi === SUPPLY_PSI), now: s => s.bleedPsi.map(Math.round).join("／") + " PSI",
+    {label: "啟動用空氣", done: s => s.bleedPsi.every(psi => psi === SUPPLY_PSI), now: s => s.bleedPsi.map(Math.round).join("／") + " PSI", wait: s => s.apuStarting ? "APU 啟動" : "",
       go: s => ({id: s.apuAvailable ? "APUBleedBtn" : s.apuMaster ? "APUStartBtn" : "APUMasterBtn"})},
     {label: "艙門", done: doorsClosed, now: s => doorsClosed(s) ? "全部關閉" : "有艙門未關", go: () => ({service: true})},
     {label: "引擎周圍", done: s => s.ground.startClearance, now: s => s.ground.startClearance ? "已許可啟動" : "尚未許可", go: () => ({service: true})},
     {label: "防撞燈", done: s => s.beacon, now: s => onOff(s.beacon), go: () => ({id: "BeaconLtSwtch"})}
   ]},
   {title: "啟動引擎之後", items: [
-    {label: "引擎 1、2", done: both(engineRunning), now: s => running(s) + "／2 慢車", go: s => ({id: engineRunning(s, 1) ? "Lcutoff" : "Rcutoff"})},
+    {label: "引擎 1、2", done: both(engineRunning), now: s => running(s) + "／2 慢車",
+      wait: startWaits, go: s => ({id: both(engineRunning)(s) ? "Lcutoff" : engineNeeds(s).control})},
     {label: "ENG MODE", done: s => both(engineRunning)(s) && s.engineMode === 0, now: s => ["CRANK", "NORM", "IGN/START"][s.engineMode + 1], go: () => ({id: "eng_mode"})},
     {label: "引擎發電機", done: both(generatorOnline), now: s => [0, 1].filter(i => generatorOnline(s, i)).length + "／2 供電", go: () => ({id: "Gen1Btn"})},
     {label: "外部電源", done: s => both(generatorOnline)(s) && !s.externalPower, now: s => onOff(s.externalPower), go: () => ({id: "ExtPwrBtn"})},

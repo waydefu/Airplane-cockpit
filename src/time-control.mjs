@@ -18,9 +18,9 @@ const RECENT_MS=3000,REPORT_MS=250; // how long a message is read; between two r
 /**
  * isSpeaking(), isOutside(): a voice is heard; the user looks at the aircraft from outside. onPassed({changed, said}): time has
  * passed. changed: something has changed by itself; said: the sentence for the user, or "". onSize(): the countdown has come or
- * gone. onChange(): the user wants another speed. onNext(): what the guide has waited for is done, and the user goes on.
+ * gone. onChange(): the user wants another speed. onNext(): what the guide has waited for is done, and the user goes on. onLook(hint): the user wants to watch something, see look-hints-logic.mjs.
  */
-export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChange,onSize,onNext}){
+export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChange,onSize,onNext,onLook}){
   let changed=false,craft=null,shownAt=0,wasMoving=false;
   const runner=createRunner({getState,running:runningProcedures,needsFrames:s=>!!craft&&craft.needsFrames(s),isMoving:s=>!!craft&&craft.isMoving(s),
     limits:(s,running)=>timeLimits(s,{running,voice:isSpeaking(),outside:isOutside()}),
@@ -49,7 +49,7 @@ export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChan
   /** The first call only notes the time; the next one of the timer may be a quarter of a second away. */
   const fromNow=()=>runner.tick(performance.now());
   let known=[],wanted="",ready="",before={factor:1,waiting:""};
-  const chip=createWaitChip({onSize,onNext,
+  const chip=createWaitChip({onSize,onNext,onLook,
     onWait(id){hold(false);if(time.waiting===id)endWait(time);else waitFor(time,id);onChange();},
     onSpeed(factor){hold(false);chooseFactor(time,factor);onChange();if(factor>time.most)toast(limitText(time));}});
   function render(){

@@ -2,6 +2,7 @@
 // The small countdown in the corner and the list behind it: what goes on by itself, how long it still takes, and the ways
 // to wait for it in fast time. When something is done the chip turns green and blinks softly; it never opens anything or
 // moves the picture by itself. The words come from waits-logic.mjs and time-view-logic.mjs, the looks from styles.css.
+import {hintFor} from "./look-hints-logic.mjs";
 import {comes} from "./time-view-logic.mjs";
 import {chipView} from "./waits-logic.mjs";
 import {qs} from "./ui.mjs";
@@ -12,9 +13,10 @@ const put=(el,text)=>{if(el.textContent!==text)el.textContent=text;};
 
 /**
  * onWait(id): the user waits for this one in fast time, or no longer. onSpeed(factor). onNext(): the guide may go on.
+ * onLook({view, text}): the user wants to watch what goes on, see look-hints-logic.mjs.
  * onSize(): the chip or the list has come, gone or changed its size.
  */
-export function createWaitChip({onWait,onSpeed,onNext,onSize}){
+export function createWaitChip({onWait,onSpeed,onNext,onLook,onSize}){
   const box=qs("timeBox"),chip=qs("waitChip"),list=qs("waitList"),rows=qs("waitRows"),deck=qs("simulator"),speeds=qs("timeSpeeds");
   const chips=[...speeds.querySelectorAll("[data-factor]")],lines=new Map();
   let open=false,said={list:[],stuck:[],pace:null,ready:"",wanted:""},news="",newsAt=-Infinity,due=null,again=0,fading=0,waking=0,called="",calling="",leads=false;
@@ -48,8 +50,10 @@ export function createWaitChip({onWait,onSpeed,onNext,onSize}){
   function lineOf(id){
     if(lines.has(id))return lines.get(id);
     const line=document.createElement("li"),name=document.createElement("b"),time=document.createElement("span"),button=document.createElement("button");
-    button.type="button";button.addEventListener("click",()=>{show(false);onWait(id);});line.append(name,time,button);rows.append(line);
-    const made={line,name,time,button};lines.set(id,made);return made;
+    button.type="button";button.addEventListener("click",()=>{show(false);onWait(id);});
+    const look=document.createElement("button"),hint=hintFor(id);look.type="button";look.textContent="去看";look.hidden=!hint;
+    look.addEventListener("click",()=>{show(false);onLook(hint);});line.append(name,time,look,button);rows.append(line);
+    const made={line,name,time,look,button};lines.set(id,made);return made;
   }
   function renderList(){
     const {pace}=said,now=new Set();
@@ -57,7 +61,7 @@ export function createWaitChip({onWait,onSpeed,onNext,onSize}){
       const line=lineOf(id);now.add(id);
       put(line.name,name);put(line.time,time+(wanted?"・下一步在等":""));line.line.classList.remove("is-stuck");
       line.button.hidden=!canWait;put(line.button,waits?"停止快轉":"等到完成");line.button.classList.toggle("is-current",waits);
-      line.button.setAttribute("aria-label",name+"："+line.button.textContent);
+      line.button.setAttribute("aria-label",name+"："+line.button.textContent);line.look.setAttribute("aria-label",name+"：去看");
     }
     for(const {id,name,reason} of said.stuck){const line=lineOf(id);now.add(id);put(line.name,name);put(line.time,reason);line.button.hidden=true;line.line.classList.add("is-stuck");}
     for(const [id,{line}] of lines)if(!now.has(id)){line.remove();lines.delete(id);}

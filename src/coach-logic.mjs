@@ -42,11 +42,13 @@ const target = step => step.service || step.id;
 const sameTask = (a, b) => a.index === b.index && target(a) === target(b) && a.position === b.position;
 /**
  * Has the user just done what `before` asked for? `pressed` is the id of the control or service touched since then. A step
- * that only gave way to something else, because a switch was set back, is not done.
+ * that only gave way to something else, because a switch was set back, is not done. s: the state now.
  */
-export function achieved(before, after, pressed) {
+export function achieved(before, after, pressed, s) {
   if (!before || before.waiting) return false;
-  if (!after || after.index > before.index) return true;
+  if (!after) return true;
+  // The guide may go on ahead of a step that waits, and come back to it: what counts is the step itself.
+  if (after.index !== before.index) return STEPS[before.index].done(s) || after.index > before.index && pressed === target(before);
   if (before.many && after.many) return false; // one of several buttons of the same step
   return after.index === before.index && pressed === target(before) && (after.waiting || !sameTask(before, after));
 }
