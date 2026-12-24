@@ -242,7 +242,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       wasMoving=moving;
       if(call(feedback,"update",dt))dirty=true;
       markers.update(now);
-      if(call(surfaces,"update",now,craft.sunGap(painted)))dirty=true; // now and then redraws its sun map, so it must run outside draw()
+      if(call(surfaces,"update",now,craft.sunGap(painted),craft.sunBlend))dirty=true; // now and then redraws its sun map, so it must run outside draw()
     }
     if(!dirty){
       previousRender=0;

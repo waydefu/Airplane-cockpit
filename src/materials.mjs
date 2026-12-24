@@ -29,21 +29,23 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   const light=computeLight({}),upgraded=new Set(),color=()=>({value:new THREE.Color(0)}); // daylight until setLight() is called
   const uniforms={uSfSky:color(),uSfGround:color(),uSfSun:color(),uSfCabin:color(),uSfRoom:color(),uSfGlow:color(),
     uSfSunDir:{value:new THREE.Vector3(0,1,0)},uSfCube:{value:null},uSfDetail:{value:null},uSfScreen:{value:1},
-    uSfSunMap:{value:null},uSfSunView:{value:new THREE.Matrix4()},uSfToe:{value:0}};
+    uSfSunMap:{value:null},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0}};
   const complain=(what,error)=>console.warn("[materials] "+what+": "+(error?.message||error));
 
   function writeLight(){
     for(const [key,name] of [["sky","uSfSky"],["ground","uSfGround"],["cabin","uSfCabin"],["room","uSfRoom"],["glow","uSfGlow"]]){
       const c=light[key],scale=key==="room"&&room?room.userData.cabin:1;uniforms[name].value.setRGB(c[0]*scale,c[1]*scale,c[2]*scale);
     }
+    uniforms.uSfSunDir.value.fromArray(light.direction);
     const shine=sun.ready?1:0;uniforms.uSfSun.value.setRGB(light.sun[0]*shine,light.sun[1]*shine,light.sun[2]*shine);
     uniforms.uSfToe.value=light.toe;pending=true;
   }
 
   // ---- what the sun reaches
-  const sun={ready:false,failed:false,texture:null,target:null,frame:null,scene:null,camera:null,material:null,view:{value:new THREE.Matrix4()},drawn:-Infinity,renders:0,checked:false};
+  // The texture holds two maps side by side: the last (uSfSunSide) and the one before; blend: ms in which the light goes over.
+  const sun={ready:false,failed:false,texture:null,target:null,frame:null,drawnFor:new THREE.Vector3(),blend:0,scene:null,camera:null,material:null,view:{value:new THREE.Matrix4()},drawn:-Infinity,renders:0,checked:false};
   function openSunMap(){ // a frame buffer with nothing but depth; three.js would add a colour texture nobody reads
-    const t=sun.texture||=new THREE.DepthTexture(SUN_MAP,SUN_MAP,THREE.UnsignedShortType);
+    const t=sun.texture||=new THREE.DepthTexture(2*SUN_MAP,SUN_MAP,THREE.UnsignedShortType);
     t.compareFunction=THREE.LessEqualCompare;t.magFilter=t.minFilter=THREE.LinearFilter;t.name="surface:sun";t.needsUpdate=true;
     renderer.initTexture(t);
     const state=renderer.state;sun.frame=gl.createFramebuffer();state.bindFramebuffer(gl.FRAMEBUFFER,sun.frame);
@@ -51,7 +53,7 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
     gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
     const complete=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;state.bindFramebuffer(gl.FRAMEBUFFER,null);
     if(!complete)throw new Error("no depth-only frame buffer");
-    sun.target||=new THREE.WebGLRenderTarget(SUN_MAP,SUN_MAP);
+    sun.target||=new THREE.WebGLRenderTarget(2*SUN_MAP,SUN_MAP);
     renderer.setRenderTargetFramebuffer(sun.target,sun.frame);uniforms.uSfSunMap.value=t;
   }
   function collectOccluders(){ // after createFeedback(), which merges the moving parts
@@ -63,35 +65,40 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
     const lid=sunLid(),g=sun.lid=new THREE.BufferGeometry();
     g.setAttribute("position",new THREE.BufferAttribute(lid.position,3));g.setIndex(lid.index);add(g);
   }
-  function drawSunMap(){
+  function drawSunMap(blend){
+    const over=blend>0&&sun.ready; // the light has a map to come from
+    const side=over?1-uniforms.uSfSunSide.value:uniforms.uSfSunSide.value,left=side*SUN_MAP;
     if(!sun.frame)openSunMap();
     if(!sun.scene)collectOccluders();
-    const {buffers}=renderer.state,target=sun.target,before=renderer.getRenderTarget(),auto=renderer.autoClear;
+    const {buffers}=renderer.state,{target}=sun,before=renderer.getRenderTarget(),auto=renderer.autoClear;
     sunMatrix(light.direction,sun.view.value.elements);
     renderer.autoClear=false;
     try{
       // The rim stays closed: whatever looks beyond the edge of the map finds shadow there.
-      target.scissorTest=false;renderer.setRenderTarget(target);buffers.depth.setClear(0);renderer.clear(false,true,false);
-      target.scissor.set(2,2,SUN_MAP-4,SUN_MAP-4);target.scissorTest=true;renderer.setRenderTarget(target);buffers.depth.setClear(1);renderer.clear(false,true,false);
+      target.viewport.set(left,0,SUN_MAP,SUN_MAP);target.scissor.set(left,0,SUN_MAP,SUN_MAP);target.scissorTest=true;renderer.setRenderTarget(target);buffers.depth.setClear(0);renderer.clear(false,true,false);
+      target.scissor.set(left+2,2,SUN_MAP-4,SUN_MAP-4);renderer.setRenderTarget(target);buffers.depth.setClear(1);renderer.clear(false,true,false);
       renderer.render(sun.scene,sun.camera);
       if(!sun.checked){ // an empty map would put the whole flight deck in the sun
         if(!gl.getProgramParameter(renderer.properties.get(sun.material).currentProgram.program,gl.LINK_STATUS))throw new Error("shader rejected");
         sun.checked=true;
       }
     }finally{buffers.depth.setClear(1);renderer.setRenderTarget(before);renderer.autoClear=auto;}
-    uniforms.uSfSunView.value.copy(sun.view.value);uniforms.uSfSunDir.value.fromArray(light.direction);
+    if(over)uniforms.uSfSunViewBefore.value.copy(uniforms.uSfSunView.value);
+    sun.blend=over?blend:0;uniforms.uSfSunMix.value=over?0:1;
+    uniforms.uSfSunSide.value=side;uniforms.uSfSunView.value.copy(sun.view.value);sun.drawnFor.fromArray(light.direction);
     sun.renders++;sun.ready=true;writeLight();
   }
-  function followSun(now,gap){
-    if(!sun.model||sun.failed||off||now-sun.drawn<gap)return;
-    const d=light.direction,o=uniforms.uSfSunDir.value,bright=light.sun[0]+light.sun[1]+light.sun[2]>.01;
+  function followSun(now,gap,blend){
+    if(uniforms.uSfSunMix.value<1){uniforms.uSfSunMix.value=Math.min(1,(now-sun.drawn)/sun.blend);pending=true;}
+    if(!sun.model||sun.failed||off||now-sun.drawn<gap||uniforms.uSfSunMix.value<1)return;
+    const d=light.direction,o=sun.drawnFor,bright=light.sun[0]+light.sun[1]+light.sun[2]>.01;
     if(!bright||sun.ready&&d[0]*o.x+d[1]*o.y+d[2]*o.z>SUN_STEP)return;
     sun.drawn=now;
-    try{drawSunMap();}catch(error){sun.failed=true;sun.ready=false;complain("sun map",error);writeLight();}
+    try{drawSunMap(blend);}catch(error){sun.failed=true;sun.ready=false;complain("sun map",error);writeLight();}
   }
   // Direct3D and Metal take a flat value from the first corner of a triangle; WebGL's default has to be emulated there.
   function prepareContext(){const e=gl.getExtension("WEBGL_provoking_vertex");e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL);}
-  const restored=()=>{prepareContext();sun.frame=null;sun.ready=false;sun.drawn=-Infinity;writeLight();};
+  const restored=()=>{prepareContext();sun.frame=null;uniforms.uSfSunMix.value=1;sun.ready=false;sun.drawn=-Infinity;writeLight();};
   prepareContext();canvas.addEventListener("webglcontextrestored",restored);
 
   const last=new Float64Array(FIELDS.length*3+5);let at=0,differs=true; // the first call always counts
@@ -271,12 +278,12 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     },
     /** For comparisons: null, "cockpit", "neutral", "agx" or "aces". */
     setTone(next){if(tone===next)return;tone=next;refresh();},
-    /** Call before drawing. Redraws the sun map when the sun has moved, at most once in `gap` ms. True if a repaint is due. */
-    update(now=performance.now(),gap=SUN_GAP_MS){followSun(now,gap);const p=pending&&upgraded.size>0;pending=false;return p;},
+    /** Call before drawing. Redraws the sun map when the sun has moved, at most once in `gap` ms; the light goes over to it in `blend` ms. True if a repaint is due. */
+    update(now=performance.now(),gap=SUN_GAP_MS,blend=0){followSun(now,gap,blend);const p=pending&&upgraded.size>0;pending=false;return p;},
     /** For tests: how a place finds itself in the sun map. */
-    get sunView(){return {matrix:uniforms.uSfSunView.value,direction:uniforms.uSfSunDir.value,texture:sun.texture,ready:sun.ready};},
+    get sunView(){return {matrix:uniforms.uSfSunView.value,direction:sun.drawnFor,texture:sun.texture,ready:sun.ready};},
     get info(){return {...applied,tier:level,tone,shading:off?"three":simple()?"plain":"full",samples:off?0:simple()?2:4,sunMaps:sun.renders,sun:sun.ready,
-      gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(sun.frame?SUN_MAP*SUN_MAP*2:0)};},
+      gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(sun.frame?2*SUN_MAP*SUN_MAP*2:0)};},
     dispose(){
       if(disposed)return;disposed=true;abort.abort();canvas.removeEventListener("webglcontextrestored",restored);
       room?.dispose();detail?.dispose();sun.texture?.dispose();sun.material?.dispose();sun.lid?.dispose();if(sun.frame&&!gl.isContextLost())gl.deleteFramebuffer(sun.frame);

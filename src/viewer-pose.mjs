@@ -94,14 +94,15 @@ export function createViewerPose({far, canvas, getState, runner, isStill = () =>
       return outlook.look(toPicture.elements, far.position, canvas.height / 2 / slope * (1 + across * across), inside, !ship.away ? null : inside ? ship.toShip.elements : follow.toFrame.elements); // most at the edge
     },
     /** For every picture: whether the sun on the flight deck looks different because of the turn. */
-    sunMoves(seconds, moved) {return sun.step(seconds, rate) || moved && rate > 0;},
+    sunMoves(seconds, moved) {sun.step(seconds, rate); return moved && rate > 0;},
     /** How long the map of the sun has to rest, see sun-turn-logic.mjs. */
     sunGap: uploaded => sun.gap(uploaded),
+    get sunBlend() {return sun.blend;},
     /** The light of the scenery as it falls into the aircraft; one reused object. */
     lightInside(light) {
       if (!light?.sunDirection) return light;
       const [x, y, z] = light.sunDirection, m = ship.toShip.elements, to = sunlight.sunDirection;
-      Object.assign(sunlight, light, {sunDirection: to, sunIntensity: light.sunIntensity * sun.share});
+      Object.assign(sunlight, light, {sunDirection: to});
       for (let i = 0; i < 3; i++) to[i] = m[i] * x + m[i + 4] * y + m[i + 8] * z;
       return sunlight;
     }

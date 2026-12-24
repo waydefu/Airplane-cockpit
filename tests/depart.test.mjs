@@ -126,30 +126,28 @@ test("a jump is counted, so that nothing is seen on its way there",()=>{
   let s={motion:{...ready.motion}};const runner=createRunner({getState:()=>s,steps:{system:()=>"",pose:(state,out)=>poseOf(state.motion,out)}}),jumps=runner.jumps;
   s={motion:{...ready.motion,u:5}};runner.jumped();assert.equal(runner.jumps,jumps+1);assert.equal(runner.before.u,5);
 });
-test("the direct sun fades in a turn and comes back after it; its map is never made beside a display",()=>{
-  const sun=createSunTurn(),frame=1/60;assert.equal(sun.gap(true),STILL_GAP_MS);
-  for(let t=0;t<3;t+=frame)sun.step(frame,.1*DEG);assert.equal(sun.share,1,"slower than .3 degrees a second");
-  let t=0;for(;sun.share>.4;t+=frame)sun.step(frame,5*DEG);near(t,.7,.03,"seconds");
-  assert.equal(sun.gap(false),TURNING_GAP_MS);assert.equal(sun.gap(true),Infinity);assert.equal(sun.step(frame,5*DEG),false,"nothing changes any more");
-  for(t=0;t<1.9;t+=frame)sun.step(frame,0);assert.ok(sun.share<=.4,"it waits before it comes back");
-  for(;sun.share<1;t+=frame)sun.step(frame,0);near(t,2.7,.04,"seconds");
-  sun.step(1,1);sun.reset();assert.equal(sun.share,1);
+test("in a turn the light goes over from one map of the sun to the next, and no map is made beside a display",()=>{
+  const sun=createSunTurn(),frame=1/60;assert.equal(sun.gap(true),STILL_GAP_MS);assert.equal(sun.blend,0);
+  for(let t=0;t<3;t+=frame)sun.step(frame,.1*DEG);assert.equal(sun.blend,0,"slower than .3 degrees a second: at once");
+  sun.step(frame,5*DEG);assert.equal(sun.blend,TURNING_GAP_MS);assert.equal(sun.gap(false),TURNING_GAP_MS);assert.equal(sun.gap(true),Infinity);
+  for(let t=0;t<1.9;t+=frame)sun.step(frame,0);assert.ok(sun.blend>0,"the last map of the turn is gone over to as well");
+  for(let t=0;t<.2;t+=frame)sun.step(frame,0);assert.equal(sun.blend,0);
+  sun.step(1,1);sun.reset();assert.equal(sun.blend,0);
 });
-
-test("the sun does not pulse on the whole way from the stand into the climb",()=>{
+test("the turns do not begin and end all the time on the whole way from the stand into the climb",()=>{
   // 60 pictures a second in real time, turned as viewer-pose.mjs measures it.
-  const s=structuredClone(ready),user=createFollower(),sun=createSunTurn(),after={},now={},shown={},fades=[];startDeparture(s);
+  const s=structuredClone(ready),user=createFollower(),sun=createSunTurn(),after={},now={},shown={},begins=[];startDeparture(s);
   const runner=createRunner({getState:()=>s,needsFrames,isMoving,steps:{motion:advanceMotion,pose:(state,out)=>poseOf(state.motion,out),system:(state,seconds)=>systemStep(state,seconds,user)}});
-  let at=0,falls=false;const frame=1000/60;
+  let at=0;const frame=1000/60;
   for(;s.motion.phase!=="ended"&&at<1.5e6;at+=frame){
     runner.frame(at);if(!needsFrames(s))runner.tick(at);
     poseBetween(runner.before,poseOf(s.motion,after),runner.share,now);
-    const was=sun.share,turned=["heading","pitch","roll"].reduce((sum,key)=>sum+Math.abs(now[key]-(shown[key]??now[key])),0);
+    const was=sun.blend,turned=["heading","pitch","roll"].reduce((sum,key)=>sum+Math.abs(now[key]-(shown[key]??now[key])),0);
     Object.assign(shown,now);sun.step(frame/1000,turned/frame*1000);
-    if(sun.share<was&&!falls)fades.push(at/1000);falls=sun.share<was||falls&&sun.share===was;
+    if(sun.blend>was)begins.push(at/1000);
   }
-  assert.equal(s.motion.phase,"ended");assert.ok(fades.length>=5&&fades.length<=14,fades.length+" times: "+fades.map(Math.round));
-  for(const [i,t] of fades.entries())if(i)assert.ok(t-fades[i-1]>8,"again after "+(t-fades[i-1]).toFixed(1)+" s");
+  assert.equal(s.motion.phase,"ended");assert.ok(begins.length>=5&&begins.length<=14,begins.length+" times: "+begins.map(Math.round));
+  for(const [i,t] of begins.entries())if(i)assert.ok(t-begins[i-1]>8,"again after "+(t-begins[i-1]).toFixed(1)+" s");
 });
 
 test("the pavement stays small",()=>{
