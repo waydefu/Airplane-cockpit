@@ -158,6 +158,17 @@
 
 製作時看過幾張天空照片，只用來比較雲的大小、疏密與明暗；照片沒有放進儲存庫，也沒有任何一部分成為素材。
 
+## 2026-12-24 機外模型外觀改正與可打開的蓋子，待人工複核
+
+來源檔沒有改動，也沒有加入新的來源、套件或授權。尺寸的出處在 `docs/REFERENCES.zh-TW.md`，只引用數字。照片只用來比較外觀，沒有放進儲存庫，也沒有任何一部分成為素材。
+
+| 檔案 | 改變的內容 |
+| --- | --- |
+| aircraft.glb／.json | 由同一份 FlightGear 原始檔重建：右翼尖燈罩改回綠色；補上艙門、逃生門與蓋板的外框和接縫；引擎內壁、尾錐與噴口重新上色；加上使用痕跡。風扇罩、滑油小門、雷達罩、APU 艙門與地勤蓋從蒙皮切開，RAT、排氣活門與攻角葉片接上轉軸；罩內、輪艙與蓋內的設備為本專案自製。仍是 GPL-2.0，用同一種壓縮格式。 |
+| public/assets/aircraft/NOTICE.txt | 修改聲明補上以上各項。 |
+
+重建方法：`node scripts/rebuild-models.mjs outside hashes`，工具與版本不變。`scripts/aircraft/` 新增的 shapes.mjs、cowls.mjs、accessories.mjs、hatches.mjs、wells.mjs、mend.mjs、seals.mjs、seams.mjs、wear.mjs 為本專案自行撰寫，GPL-2.0-only。
+
 ## 風險與限制
 
 - 2026-11-18 資產匯入 Actions 成功。五項資產與最佳化模型的校驗已納入 CI 及正式部署；本地資產缺失禁止發布，不再回退到外部模型。原始來源包的重建驗證由既有驗收報告提供，並非本次重新執行。
