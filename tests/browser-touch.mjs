@@ -132,7 +132,7 @@ const parts={
     for(const [name,size] of Object.entries(SIZES)){
       await turn(page,size);await sheet(page,"systems");
       const found=await page.evaluate(async()=>{
-        const out=[],s=document.querySelector("#sidePanel"),more=document.querySelector("#moreBelow"),settle=()=>new Promise(r=>setTimeout(r,40));
+        const out=[],s=document.querySelector("#sidePanel"),more=document.querySelector("#moreBelow"),settle=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,40)))); // sizes are told with a frame
         for(const tab of document.querySelectorAll("[data-tab]")){
           tab.click();await settle();const over=s.scrollHeight-s.clientHeight;
           if(tab.dataset.tab!=="guide"&&over>0)out.push(tab.textContent+" needs "+over+" px more");
@@ -152,6 +152,15 @@ const parts={
       long.push(...found.map(f=>name+": "+f));
     }
     assert.deepEqual(long,[]);
+    // A page that just fits the highest sheet and then grows says so as well, though the sheet stays as it is.
+    await turn(page,SIZES.small);await sheet(page,"settings");await page.locator("[data-show-part=sound]").tap();
+    const grown=await page.evaluate(async()=>{
+      const s=document.querySelector("#sidePanel"),more=document.querySelector("#moreBelow"),extra=document.createElement("div"),wait=()=>new Promise(r=>setTimeout(r,300)),say=()=>[s.offsetHeight,s.scrollHeight-s.clientHeight,!more.hidden];
+      [...s.querySelectorAll(".page")].find(p=>p.offsetParent).append(extra);extra.style.height="2000px";await wait();
+      extra.style.height=2000-(s.scrollHeight-s.clientHeight)+"px";await wait();const fits=say();
+      extra.style.height=parseFloat(extra.style.height)+60+"px";await wait();const now=say();extra.remove();return {fits,now};
+    });
+    assert.deepEqual([grown.fits[0],grown.fits[2],grown.now[2]],[grown.now[0],false,true],JSON.stringify(grown));
     await page.close();
   },
   // Whatever is on show at the same time, nothing lies over anything else: the longest subtitle, what is still arriving with
