@@ -56,7 +56,7 @@ test("inside, only what is outside goes through the airframe",()=>{
     else assert.deepEqual(shut,open,name);
   }
   assert.ok(wayTo("engine1",null).pan<0&&wayTo("engine2",null).pan>0,"engine 1 is on the left");
-  assert.ok(wayTo("apu",null).gain<wayTo("engine1",null).gain&&wayTo("apu",null).cutoff<2000,"the APU is 35 m behind, at the other end of the cabin");
+  assert.ok(wayTo("apu",null).cutoff<3000,"the APU is 35 m behind, at the other end of the cabin");
 });
 test("the sources are where the pictures show them",()=>{
   for(const i of [0,1]){

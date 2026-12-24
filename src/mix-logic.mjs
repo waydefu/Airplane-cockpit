@@ -99,9 +99,10 @@ const door=z=>({at:[2.9,-.3,z],ref:6,level:.5,clear:2500});
 export const SOURCES=Object.freeze({
   engine1:engine(5.75),engine2:engine(-5.75), // what comes out of the inlet: fan, shaft, starter
   jet1:jet(5.75),jet2:jet(-5.75),
-  apu:{at:[34.9,1.9,0],ref:22,level:4.25,rolloff:.5,faces:1,back:[-3,6000],inside:[-6,1500]}, // stands out from the wind even in the first view, 72 m away on an upright phone
+  apu:{at:[34.9,1.9,0],ref:22,level:3.75,rolloff:.5,faces:1,back:[-3,6000],inside:[4,2800]}, // stands out from the wind even in the first view, 72 m away on an upright phone
   gpu:{at:[-5.6,-3,-4.7],ref:14,level:2.8,hull:true},
-  belly:{at:[17.5,-1.9,0],ref:20,level:1.4,inside:[3,CLEAR]}, // hydraulic pumps, power transfer unit, flap motor: where exactly is not known
+  belly:{at:[17.5,-1.9,0],ref:20,level:1.4,inside:[3,CLEAR]}, // hydraulic pumps, flap motor: where exactly is not known
+  ptu:{at:[17.5,-1.9,0],ref:20,level:1.4,inside:[3,1000]}, // the same place; dull through the floor
   doorL1:door(1.95),doorR1:door(-1.95), // what happens on the flight deck, heard from the apron while that door is open
   apron:{hull:true}
 });

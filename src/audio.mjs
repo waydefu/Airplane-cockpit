@@ -3,16 +3,17 @@
 // beds. The tables and rules are in audio-samples.mjs, the mix in audio-mixer.mjs. Nothing is created or downloaded before
 // unlock(), and nothing here runs per frame: fades and spool-ups are scheduled on the audio thread when the state changes.
 import {CLICKS,LOOPS,SAMPLES,ambientLevels,apuLater,apuLevel,apuRate,apuSpeedSettles,audioEvents,clamp01,clickFor,placeNumber,readAudioState} from "./audio-samples.mjs";
+import {BEDS} from "./audio-beds.mjs";
 import {createPreparer} from "./audio-prepare.mjs";
 import {BUSES,createMixer} from "./audio-mixer.mjs";
-import {FIRST_EAR,FIRST_HEAD,VOICE,openness,riseOf,speechLevel} from "./mix-logic.mjs";
+import {FIRST_EAR,FIRST_HEAD,VOICE,levelAt,openness,riseOf,speechLevel} from "./mix-logic.mjs";
 import {loudness} from "./loudness-logic.mjs";
 
 const used=new Set(Object.values(LOOPS).map(loop=>loop.sample));
-// Everything that answers a press, first of all. "slide" is the one of them that is not a recording.
-const ESSENTIAL=[...Object.keys(SAMPLES).filter(n=>!SAMPLES[n].loopEnd&&!SAMPLES[n].strokes),"slide"];
+// Everything that answers a press, first of all. A few of them are beds, not recordings.
+const ESSENTIAL=[...Object.keys(SAMPLES).filter(n=>!SAMPLES[n].loopEnd&&!SAMPLES[n].strokes),...Object.keys(BEDS).filter(n=>BEDS[n].shot)];
 // So that a start is heard at once. What is heard only outside comes last.
-const EARLY=["avionics","apu","airflow","aircond","shaft","startAir","engineInside","fan","burner","starter","engineOutside"].filter(n=>n==="apu"||used.has(n));
+const EARLY=["avionics","apu","airflow","aircond","shaft","startAir","rumble","engineInside","fan","crank","burner","growl","starter","engineOutside"].filter(n=>n==="apu"||used.has(n));
 const FOLLOW=.3; // seconds: the state arrives every quarter of a second, each step fades into the next
 const CLICKS_FIRST=1000; // milliseconds that the loops wait for the clicks at most: one stalled file must not silence every machine
 const AT_ONCE=.12,TURNING=.6; // seconds in which the ear follows a jump to another view, and a camera that is moved
@@ -89,7 +90,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     if(!on){
       if(!voice)return;
       const fade=want?.fade??.4;
-      if(row.runUp)glide(voice,voice.rate*row.runUp[0],fade);
+      if(row.runUp)glide(voice,(want?.rate??1)*row.runUp[0],fade);
       playing.delete(name);ramp(voice,0,fade);voice.source.stop(ctx.currentTime+fade+.05);
       return;
     }
@@ -100,13 +101,14 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     const loop=voice||startVoice(sample,mixer.out(row.from,busOf(name),row.alert),row.fromStart&&!crossing);
     if(!voice){playing.set(name,loop);if(row.runUp&&!crossing)loop.rate=want.rate*row.runUp[0];}
     if(!voice||voice.to!==level)ramp(loop,level,crossing?0:want.fade);
-    if(loop.rate!==want.rate)glide(loop,want.rate,voice?FOLLOW:row.runUp?.[1]);
+    if(loop.rate!==want.rate)glide(loop,want.rate,voice?FOLLOW:row.runUp?.[1],row.sinks);
   }
-  /** Changes the pitch; a new voice without a run-up starts with the right one. */
-  function glide(voice,rate,seconds=FOLLOW){
-    const param=voice.source.playbackRate,t=ctx.currentTime;
-    param.cancelScheduledValues(0);param.setValueAtTime(voice.rate||rate,t);
-    if(voice.rate)param.linearRampToValueAtTime(rate,t+seconds);
+  /** Changes the pitch; a new voice without a run-up starts with the right one. sinks: [share, seconds], where it goes slowly from there. */
+  function glide(voice,rate,seconds=FOLLOW,[share,later]=[1,0]){
+    const param=voice.source.playbackRate,t=ctx.currentTime,now=voice.rate?levelAt(voice.pitch||[[t,voice.rate]],t):rate;
+    voice.pitch=[[t,now],[t+(voice.rate?seconds:0),rate]];if(later)voice.pitch.push([t+seconds+later,rate*share]);
+    param.cancelScheduledValues(0);param.setValueAtTime(now,t);
+    for(const [at,value] of voice.pitch.slice(1))if(at>t)param.linearRampToValueAtTime(value,at);
     voice.rate=rate;
   }
   /** Turns a looping sound on or off. Returns false for a name that is not a loop; the APU follows sync(). */
