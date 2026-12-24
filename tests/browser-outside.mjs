@@ -19,6 +19,7 @@ async function outsideView(page,id){
   await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator(`[data-view="${id}"]`).click();
 }
 async function counts(page){
+  await page.evaluate(()=>{document.querySelector("#diagnostics").textContent="";}); // or the numbers of an earlier view are read
   await part(page,"settings","about");await page.waitForTimeout(900);
   await page.waitForFunction(()=>/\d/.test(document.querySelector("#diagnostics").textContent),null,{timeout:30000}); // a busy computer writes them later
   const [draws,triangles]=(await text(page,"diagnostics")).match(/\d+/g).map(Number);
