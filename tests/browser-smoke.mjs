@@ -3,7 +3,7 @@
 // SMOKE_PARTS=fallback,desktop,scenery,mobile,landscape,network runs a subset; default is all of them, one after another.
 // network:slow and so on run one case of tests/browser-network.mjs.
 import assert from "node:assert/strict";
-import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,part,system,view,modelPoint} from "./browser-kit.mjs";
+import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,part,system,view,modelPoint,keepTools} from "./browser-kit.mjs";
 import {networkParts} from "./browser-network.mjs";
 const wantedParts=process.env.SMOKE_PARTS?.split(",");
 const MODEL="**/public/assets/a320/cockpit*.glb";
@@ -191,7 +191,7 @@ const parts={
   },
   // A genuine mobile viewport with touch, not simply resizing the desktop page.
   async mobile(){
-    const page=await open({viewport:{width:393,height:780},isMobile:true,hasTouch:true});
+    const page=await open({viewport:{width:393,height:780},isMobile:true,hasTouch:true});await keepTools(page);
     await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});
     assert.equal(await page.locator("#manualModal").isVisible(),true);
     assert.equal(await page.locator("#sidePanel").isVisible(),false,"controls cover the model at startup");
@@ -222,7 +222,7 @@ const parts={
     await page.close();
   },
   async landscape(){
-    const page=await open({viewport:{width:830,height:360},isMobile:true,hasTouch:true});
+    const page=await open({viewport:{width:830,height:360},isMobile:true,hasTouch:true});await keepTools(page);
     await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});
     const enter=await page.locator("#enterButton").boundingBox();
     assert.ok(enter.y+enter.height<=360,"the enter button must be visible without scrolling");
