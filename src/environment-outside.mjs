@@ -39,6 +39,20 @@ float mirrorColumn(vec2 d){
   float r=mod(degrees(atan(-d.y,-d.x))-(${f(L.PANO.left)}),360.),w=${f(L.PANO.right-L.PANO.left)};
   return r<=w?r/w*${f(L.PANO.frontShare)}:${f(L.PANO.frontShare)}+(r-w)/(360.-w)*${f(1-L.PANO.frontShare)};
 }`;
+// The masts south of stand 88 and the front of the terminal, in the runway frame; MASTS and TERMINAL in scripts/build-terrain.mjs. Strength and reach: 示意.
+const NEAR_MASTS=[[1374.5,382],[1440,378],[1490.6,370],[1567.5,344],[1652,316]].map(([u,v])=>L.runwayPose([u,v,0],[]).slice(0,2)),FRONT=[1268,246,510];
+/**
+ * GLSL: the floodlight on level ground at p of the scene, falling smoothly to nothing with the distance from the masts. The pavement is lit
+ * by it, and the picture of the ground goes over to it before its edge (toPavement: how far), so that there is no line between them.
+ */
+export const FLOOD_LIGHT=/*glsl*/`
+vec3 floodLight(vec2 p){
+  float near=0.;${NEAR_MASTS.map(([x,z])=>`near+=1.-smoothstep(0.,300.,distance(p,vec2(${f(x)},${f(z)})));`).join("")}
+  vec2 r=vec2(${f(L.STAND.runwayLength/2+L.STAND.along)},${f(L.STAND.right)})-vec2(${f(Math.cos(TURN))}*p.x-(${f(Math.sin(TURN))})*p.y,${f(Math.sin(TURN))}*p.x+${f(Math.cos(TURN))}*p.y);
+  float front=length(max(vec2(abs(r.x-${f(FRONT[0])})-${f(FRONT[1])},${f(FRONT[2])}-r.y),0.));
+  return vec3(.25,.225,.19)*min(.35*near+exp(-front/110.)*(1.-smoothstep(200.,400.,front)),1.5);
+}
+float toPavement(vec2 p,float reach){return smoothstep(.7*reach,.97*reach,length(p))*(1.-smoothstep(400.,500.,reach));}`;
 /** GLSL: the live shadow map of the outside views on level ground, for the sun and for the floodlights, and whether a mirrored ray meets the aircraft, wherever it is. */
 export const LIVE_SHADOW=/*glsl*/`
 uniform float shadowTexel,shadowFromLamp,lampFine;uniform mat4 shadowMatrix,uToShip;uniform highp sampler2DShadow shadowMap;

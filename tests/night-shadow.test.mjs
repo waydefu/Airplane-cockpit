@@ -34,6 +34,18 @@ test("on both sides of the edge between the picture of the ground and the paveme
   // Both materials get what it reads, the number of readings included.
   assert.match(pavement,/\.\.\.outsideGroundUniforms\(shared\)/);assert.match(read("environment-outside.mjs"),/return \{shadowMap,shadowMatrix,shadowTexel,shadowFromLamp,lampFine\}/);
 });
+test("the floodlight falls to nothing with the distance, by one function on both sides of that edge, without a reading more",()=>{
+  const read=name=>fs.readFileSync(new URL("../"+name,import.meta.url),"utf8"),outside=read("src/environment-outside.mjs"),ground=read("src/environment-shaders.mjs"),pavement=read("src/pavement.mjs");
+  const [,light]=/export const FLOOD_LIGHT=\/\*glsl\*\/`([^]*?)`;/.exec(outside);
+  assert.doesNotMatch(light,/texture/);assert.match(light,/near\+=1\.-smoothstep\(0\.,/);assert.match(light,/\*\(1\.-smoothstep\(200\.,400\.,front\)\)/);
+  for(const text of [ground,pavement]){assert.match(text,/\$\{FLOOD_LIGHT\}/);assert.doesNotMatch(text,/vec3 floodLight/,"one function for both, not a copy");}
+  // The picture is lit by 1.6*uLamp, the pavement by uLamp: the same light at the edge.
+  assert.match(ground,/n=mix\(texture2D\(uNight,vUv\)\.rgb,floodLight\(vPos\.xz\)\/1\.6,toPavement\(vPos\.xz,uReach\)\)/);assert.match(ground,/n\*\(1\.6\*uLamp\)/);
+  assert.match(pavement,/vec3 flood=floodLight\(vPos\.xz\)\*uLamp;/);assert.doesNotMatch(pavement,/uLamp\*vApron/);
+  // The masts stand where the model of the airport has them.
+  const masts=/^export const MASTS=.*$/m.exec(read("scripts/build-terrain.mjs"))[0],near=/NEAR_MASTS=\[(.*?)\]\.map/.exec(outside)[1].match(/\[[\d.,]+\]/g);
+  assert.equal(near.length,5);for(const mast of near)assert.ok(masts.includes(mast),mast);
+});
 
 const parked=initialState(),still={toScene:{elements:poseMatrix(poseOf(parked.motion),new Float64Array(16))}};
 const places=VEHICLE_IDS.map(id=>placeVehicle(id,undefined,{}));
