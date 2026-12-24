@@ -45,14 +45,20 @@ export function packCells(cells, width, height) {
   return places;
 }
 
-/** One mesh for all panes: panes [{corners, cell}], cell in pixels of a sheet of width × height with y downwards. */
+const millimetres = (a, b) => Math.hypot(...minus(a, b)) * 1000;
+/**
+ * One mesh for all panes: panes [{corners, cell}], cell in pixels of a sheet of width × height with y downwards.
+ * rim: distances to the left, upper, right and lower edge of the pane in millimetres, for the light on the glass.
+ */
 export function paneArrays(panes, width, height) {
-  const position = new Float32Array(panes.length * 12), normal = new Float32Array(panes.length * 12), uv = new Float32Array(panes.length * 8), index = [];
+  const position = new Float32Array(panes.length * 12), normal = new Float32Array(panes.length * 12), uv = new Float32Array(panes.length * 8), rim = new Float32Array(panes.length * 16), index = [];
   panes.forEach(({corners, cell: {x, y, w, h}}, i) => {
     const n = paneNormal(corners), at = i * 4;
     corners.forEach((p, k) => { position.set(p, (at + k) * 3); normal.set(n, (at + k) * 3); });
     uv.set([x, y, x + w, y, x + w, y + h, x, y + h].map((v, k) => v / (k % 2 ? height : width)), at * 2);
+    const wide = millimetres(corners[0], corners[1]), tall = millimetres(corners[0], corners[3]);
+    rim.set([0, 0, wide, tall, wide, 0, 0, tall, wide, tall, 0, 0, 0, tall, wide, 0], at * 4);
     index.push(at, at + 3, at + 2, at, at + 2, at + 1);
   });
-  return {position, normal, uv, index};
+  return {position, normal, uv, rim, index};
 }

@@ -11,10 +11,10 @@ const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"
  */
 export const PARTS=Object.freeze({
   cockpit:modules(`viewer viewer-benchmark viewer-camera viewer-light viewer-outside viewer-surfaces viewer-backdrop cockpit-model small-pictures textures ktx2-logic model-pack-logic look
-    gpu-only picture-levels picture-levels-logic outlook-logic ambient-logic viewer-pose sun-turn-logic
+    gpu-only picture-levels picture-levels-logic outlook-logic ambient-logic viewer-pose ground-light-logic sun-turn-logic
     pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
-    sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
+    sun-lid-logic glass glass-logic glass-light-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
     panel-names-logic tablet-logic tablet-kit-logic tablet-ground-logic tablet-departure-logic
     tablet-about-logic tablet-flight-logic flight-plan-logic tablet-weather-logic tablet-marks-logic weather-logic
     environment environment-outside environment-shaders rain glass-drops-logic sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic pavement-place-logic

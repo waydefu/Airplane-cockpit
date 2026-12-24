@@ -7,6 +7,7 @@ import {paneArrays} from "./glass-logic.mjs";
 export function createGlass({name, panes, sheet, anisotropy = 4}) {
   const canvas = document.createElement("canvas"), geometry = new THREE.BufferGeometry(), arrays = paneArrays(panes, ...sheet);
   for (const [key, size] of [["position", 3], ["normal", 3], ["uv", 2]]) geometry.setAttribute(key, new THREE.BufferAttribute(arrays[key], size));
+  geometry.setAttribute("aSfRim", new THREE.BufferAttribute(arrays.rim, 4)); // read by materials.mjs
   geometry.setIndex(arrays.index);
   const material = new THREE.MeshBasicMaterial({toneMapped: false}), mesh = new THREE.Mesh(geometry, material);
   mesh.name = mesh.userData.sourceName = name;
