@@ -102,7 +102,8 @@
 | fd_other.png | 旋鈕蓋與側窗把手上有舊版 Airbus 圓形標誌（商標，不是著作權授權涵蓋的範圍）；另有一個燈具像是照片 | 是，六個小零件 |
 | fd_other.png 的標籤貼紙 | 虛構編號的設備標籤與羅盤修正卡，是電腦繪製，不是掃描 | 是 |
 | pedal_2.png、cpit_6.png、doors.png | 踏板、滅火器壓力表、艙門告示像是照片，沒有註明來源 | 否，只在來源包 |
-| A320neo.png、SAS-fuselage.png、SAS-engine.png | Airbus、LEAP 與 SAS 的名稱和塗裝（商標） | 否，只在來源包 |
+| A320neo.png、SAS-engine.png | Airbus、LEAP 與 SAS 的名稱和塗裝（商標） | 否，只在來源包 |
+| SAS-fuselage.png、engine-leap1a.png | SAS 的名稱與塗裝、LEAP 的標牌（商標） | 是，停放飛機的底圖；名稱與標牌塗掉後才用，見 2026-12-25 的更正 |
 | 七張圖的標籤「Author: Ulead Systems, Inc.」 | 是繪圖軟體自動寫入的公司名稱，不是作者 | 部分 |
 | 十個沒有標籤的錄音 | 客艙、APU、機外引擎、旋鈕等；襟翼、座艙內引擎與鐘聲自 2026-12-24 起改為自行計算，來源包仍保留原檔；只能追溯到上游整個專案 | 大部分 |
 | airbus_ptu.wav | 標籤：Jonathan Redpath（上游作者之一），「EZY A319 PTU」 | 是 |
@@ -168,6 +169,17 @@
 | public/assets/aircraft/NOTICE.txt | 修改聲明補上以上各項。 |
 
 重建方法：`node scripts/rebuild-models.mjs outside hashes`，工具與版本不變。`scripts/aircraft/` 新增的 shapes.mjs、cowls.mjs、accessories.mjs、hatches.mjs、wells.mjs、mend.mjs、seals.mjs、seams.mjs、wear.mjs 為本專案自行撰寫，GPL-2.0-only。
+
+## 2026-12-25 停放飛機的更正，待人工複核
+
+這份文件與 `public/assets/rcss/NOTICE.txt` 寫著停放飛機的航空公司名稱與標誌已移除，實際上有兩處漏掉，從第一版場景就在公開網站上：小翼內側的「SAS」字樣，以及引擎外罩上的「LEAP」標牌。原因是建置時只改了藍色與垂直尾翼上的字，小翼上白色的字沒有處理；引擎的底圖整張照用。
+
+| 檔案 | 改變的內容 |
+| --- | --- |
+| public/assets/rcss/aircraft-color.ktx2 | 由同一份 FlightGear 原始檔重建，兩個小翼的字與四個引擎標牌改成四周的顏色。仍是 GPL-2.0。同一次重做的另外三張圖與原檔完全相同 |
+| scripts/aircraft/marks.mjs | 本專案自行撰寫，GPL-2.0-only：標誌在底圖上的位置與塗掉的方法 |
+
+重建方法：`node scripts/build-terrain.mjs --tools … --cache … --only atlas`，工具為 sharp 0.35.6、ktx2-encoder 0.6.0、meshoptimizer 1.3.0。遠處市區圖（`city-*`、`pano-*`）裡的飛機用的是同一張底圖，圖上找不到紅色標牌，字小到認不出來，這次沒有重做，下次重建時會一起更新。`tests/aircraft-marks.test.mjs` 用上游的圖檢查塗掉前後。
 
 ## 風險與限制
 
