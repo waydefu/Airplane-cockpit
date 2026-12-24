@@ -24,9 +24,17 @@ export function ceiling(x){
   return size<=from?x:Math.sign(x)*(from+(to-from)*Math.tanh((size-from)/(to-from)));
 }
 
+// ---- the tone of the background ----
+/**
+ * What makes all loops fuller: [kind, Hz, Q, dB] of the browser's own filters. Switches, chimes, warnings and voices go past it. Chosen by
+ * the maintainer by ear, 2026-12-24. weigh() counts it in, so whoever changes it changes the loudness of every place too.
+ */
+export const TONE=Object.freeze([["lowshelf",130,0,5],["peaking",190,.8,2]]);
+
 // ---- the background while somebody speaks ----
 // Switches, chimes and warnings go past this: they are never lowered.
-export const DUCK=Object.freeze({level:.5,least:.25,down:.15,hold:.8,up:1.6}); // -6 dB, and -12 at most; the rest in seconds
+export const DUCK=Object.freeze({level:.5,least:.17,down:.15,hold:.8,up:1.6}); // -6 dB, and -15.4 at most, beside a running engine; the rest in seconds
+const RETURN=8; // straight pieces of the way back, which is even in dB: from far down it is no more sudden than from near
 /** Loudness of the speech files on both ears at full volume, LUFS; how far the background is kept below a voice, dB. */
 export const VOICE=-15.4,UNDER_SPEECH=-10.5;
 /** The factor for the background while somebody speaks: half where it is quiet, and less where it is louder. Both in LUFS. */
@@ -41,12 +49,14 @@ export function levelAt(plan,t){
   }
   return plan.at(-1)[1];
 }
+/** From a level at time t back to 1. */
+const back=(t,from)=>Array.from({length:RETURN+1},(_,i)=>[t+DUCK.up*i/RETURN,i<RETURN?from**(1-i/RETURN):1]);
 /** What the background does from `now` if somebody speaks until `end`; `plan` is what it was about to do. end=now: speech was stopped. */
 export function duckPlan(plan,now,end,low=DUCK.level){
   const start=levelAt(plan,now);
-  if(end<=now)return start===1?[]:[[now,start],[now+DUCK.hold,start],[now+DUCK.hold+DUCK.up,1]];
+  if(end<=now)return start===1?[]:[[now,start],...back(now+DUCK.hold,start)];
   const down=now+DUCK.down,until=Math.max(down,end)+DUCK.hold;
-  return [[now,start],[down,low],[until,low],[until+DUCK.up,1]];
+  return [[now,start],[down,low],...back(until,low)];
 }
 
 // ---- from one place to another ----
@@ -78,8 +88,9 @@ export function arrivalPlan(now,loud,gone,seconds=CROSSING.seconds){
   plan.push([Math.max(over,there)+STEP,1]);
   return plan;
 }
-/** Seconds in which a machine comes in whose recording was late: the more it adds, the longer. rise: see riseOf(). */
-export const lateFade=rise=>Math.min(4,Math.max(1.5,HALF*Math.sqrt((10**(rise/10)-1)/(10**(CROSSING.most/10)-1))||0));
+/** Seconds in which a machine comes in whose recording was late: the more it adds, the longer. rise: see riseOf().
+ * A straight ramp of what adds `more` times the power grows fastest a little after its beginning; so long, it is `most` dB there. */
+export const lateFade=rise=>Math.min(4,Math.max(1.5,HALF*Math.sqrt(10**(rise/10)-1)/(10**(CROSSING.most/20)-10**(-CROSSING.most/20))||0));
 
 // ---- through the airframe ----
 /** What opens the flight deck to the outside, 0–1. The rear doors are 25 m away. The cargo doors lead to holds that are closed off. */

@@ -10,7 +10,7 @@ import {CLICKS,LOOPS,SAMPLES,apuLater,apuRate,apuSpeed,apuSpeedSettles,ambientLe
 import {ITEMS,PUT_BACK,apuStartLayers,engineLayers} from "../src/audio-items.mjs";
 import {BEDS,CRANK_HZ,GROWL_HZ,PUMP_TONE} from "../src/audio-beds.mjs";
 import {SYNTHESISED,foldLoop,fillNoise} from "../src/audio-synth.mjs";
-import {CEILING,SOURCES,makeUp} from "../src/mix-logic.mjs";
+import {CEILING,SOURCES,TONE,makeUp} from "../src/mix-logic.mjs";
 import {random} from "../src/audio-texture.mjs";
 import {APU_STARTS,giveApu,startedApu} from "./aircraft-kit.mjs";
 
@@ -451,7 +451,9 @@ test("inside and outside: the same machines, another sound",async()=>{
 test("the background steps back for speech and returns; presses go past it",async()=>{
   const {audio,contexts,voices,beds}=setup(),s=initialState();operate(s,"ExtPwrBtn");audio.sync(s);await audio.unlock();await settle();
   const ctx=contexts[0],scene=voices("avionics.mp3")[0].outputs[0].outputs[0],[loop]=scene.outputs,cockpit=audio.bus("cockpit");
-  assert.equal(loop.kind,"gain");assert.deepEqual(loop.outputs,[cockpit]);assert.deepEqual(loop.gain.events,[],"untouched while nobody speaks");
+  assert.equal(loop.kind,"gain");
+  let node=loop;for(const [kind,hz,,db] of TONE){[node]=node.outputs;assert.deepEqual([node.kind,node.type,node.frequency.value,node.gain.value],["filter",kind,hz,db]);}
+  assert.deepEqual(node.outputs,[cockpit],"the tone is only that of the background");assert.deepEqual(loop.gain.events,[],"untouched while nobody speaks");
   audio.press("SeatBeltSwtch");assert.deepEqual(voices("switch.wav").at(-1).outputs[0].outputs,[cockpit]);
   assert.equal(audio.play("chime"),true);assert.deepEqual(beds("ding").at(-1).outputs[0].outputs,[cockpit],"a chime is not lowered");
   ctx.currentTime=10;audio.speech(3);

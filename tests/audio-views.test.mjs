@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {createAudio} from "../src/audio.mjs";
 import {random} from "../src/audio-texture.mjs";
 import {behind,weigh} from "../src/loudness-logic.mjs";
-import {CROSSING} from "../src/mix-logic.mjs";
+import {CROSSING,TONE} from "../src/mix-logic.mjs";
 import {initialState} from "../src/sim.mjs";
 import {outsideViews,writeOutsidePose} from "../src/views-outside.mjs";
 import {views} from "../src/views.mjs";
@@ -59,14 +59,14 @@ class Context{
 class Live extends Context{live=true;state="running";get currentTime(){return clock.now;}async resume(){}async suspend(){}async close(){}}
 class Offline extends Context{constructor(c,l,r){super();this.args=[c,l,r];}async startRendering(){return buffer(...this.args);}}
 
-const weights=new Map(),weightOf=b=>{if(!weights.has(b))weights.set(b,weigh(Array.from({length:b.numberOfChannels},(_,i)=>b.getChannelData(i)),b.sampleRate));return weights.get(b);};
+const weights=new Map(),weightOf=b=>{if(!weights.has(b))weights.set(b,weigh(Array.from({length:b.numberOfChannels},(_,i)=>b.getChannelData(i)),b.sampleRate,TONE));return weights.get(b);};
 /** LUFS of all that plays at time t. */
 function loudAt(t){
   let sum=0;
   for(const source of playing){
     if(source.stopped<=t)continue;
     let gain=1,cutoff,pan=false;
-    for(let node=source.to;node;node=node.to){if(node.gain&&!node.frequency)gain*=node.gain.at(t);if(node.frequency)cutoff=node.frequency.at(t);if(node.pan)pan=true;}
+    for(let node=source.to;node;node=node.to){if(node.gain&&!node.frequency)gain*=node.gain.at(t);if(node.type==="lowpass")cutoff=node.frequency.at(t);if(node.pan)pan=true;}
     const weight=weightOf(source.buffer);sum+=behind(weight,cutoff)*gain*gain/(pan&&!weight.wide?2:1);
   }
   return 10*Math.log10(sum+1e-12);

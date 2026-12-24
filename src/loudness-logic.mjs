@@ -15,6 +15,13 @@ function weighting(rate){
   K=Math.tan(Math.PI*38.13547087602444/rate);q=.5003270373238773;a=1+K/q+K*K;
   return [shelf,[1,-2,1,2*(K*K-1)/a,(1-K/q+K*K)/a]];
 }
+/** The filters of TONE as the Web Audio specification has them. */
+function toned(rate,[kind,hz,Q,db]){
+  const A=10**(db/40),w=2*Math.PI*hz/rate,c=Math.cos(w),s=Math.sin(w);
+  if(kind==="peaking"){const p=s/(2*Q),a=1+p/A;return [(1+p*A)/a,-2*c/a,(1-p*A)/a,-2*c/a,(1-p/A)/a];}
+  const p=2*Math.sqrt(A)*s*Math.SQRT1_2,a=A+1+(A-1)*c+p; // lowshelf
+  return [A*(A+1-(A-1)*c+p)/a,2*A*(A-1-(A+1)*c)/a,A*(A+1-(A-1)*c-p)/a,-2*(A-1+(A+1)*c)/a,(A+1+(A-1)*c-p)/a];
+}
 /** The lowpass that audio-mixer.mjs lays in the way of a machine. */
 function lowpass(rate,cutoff){
   const w=2*Math.PI*cutoff/rate,c=Math.cos(w),alpha=Math.sin(w)/2*10**(-AT_CUTOFF/20),a=1+alpha;
@@ -28,14 +35,14 @@ function filter(data,[b0,b1,b2,a1,a2]){
 const power=data=>{let sum=0;for(let i=SETTLE;i<data.length;i++)sum+=data[i]*data[i];return sum/(data.length-SETTLE);};
 /**
  * What a sound weighs at gain 1: {powers, wide}, its mean power in both ears together behind each of CUTOFFS. channels: the samples;
- * one channel is laid on both ears, two are `wide`. Takes a millisecond or two.
+ * one channel is laid on both ears, two are `wide`. tone: filters it goes through on its way, see TONE. Takes a millisecond or two.
  */
-export function weigh(channels,rate){
-  const powers=CUTOFFS.map(()=>0),wide=channels.length>1,[shelf,bass]=weighting(rate);
+export function weigh(channels,rate,tone=[]){
+  const powers=CUTOFFS.map(()=>0),wide=channels.length>1,curves=[...tone.map(one=>toned(rate,one)),...weighting(rate)];
   for(const all of channels){
     const size=Math.min(PIECE,all.length),count=Math.min(PIECES,Math.ceil(all.length/size));
     for(let k=0;k<count;k++){
-      const from=count>1?Math.round(k*(all.length-size)/(count-1)):0,piece=filter(filter(Float32Array.from(all.subarray(from,from+size)),shelf),bass);
+      const from=count>1?Math.round(k*(all.length-size)/(count-1)):0,piece=curves.reduce(filter,Float32Array.from(all.subarray(from,from+size)));
       CUTOFFS.forEach((cutoff,i)=>{powers[i]+=power(cutoff<.45*rate&&cutoff<CLEAR?filter(piece.slice(),lowpass(rate,cutoff)):piece)/count*(wide?1:2);});
     }
   }
