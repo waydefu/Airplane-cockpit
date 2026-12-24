@@ -5,7 +5,7 @@ import * as THREE from "three";
 import {createAircraft} from "./aircraft.mjs";
 import {createGround} from "./ground.mjs";
 import {createOutsideUniforms,applyOutsideLight} from "./outside-material.mjs";
-import {clampOutside} from "./outside-logic.mjs";
+import {clampFollowing,clampOutside} from "./outside-logic.mjs";
 import {createShadow} from "./outside-shadow.mjs";
 
 const KEEP_MS=60000; // so long after the last outside view the shadow map goes, on small phones everything; pictures: picture-levels.mjs
@@ -15,12 +15,12 @@ const SHADOW_SECONDS=.5; // vehicles drive for 15 to 20 s: their shadow follows 
 /**
  * environment: from createEnvironment(). While active, its scene is part of ours, so that rain and lamp glare are
  * drawn over the aircraft; the viewer then renders `scene` alone. pictures: see textures.mjs. progress: see
- * progress-logic.mjs.
+ * progress-logic.mjs. craft: where the aircraft and the camera are, see viewer-pose.mjs. The crew stays on the stand.
  */
-export function createOutside({renderer,tier="medium",environment,pictures,progress}){
+export function createOutside({renderer,tier="medium",environment,pictures,progress,craft}){
   const scene=new THREE.Scene();scene.name="outside";
   const uniforms=createOutsideUniforms(),raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),size=new THREE.Vector2();
-  const shadow=createShadow({renderer,uniforms,tier}),place=new Float64Array(3);
+  const shadow=createShadow({renderer,uniforms,tier,ship:craft.ship}),place=new Float64Array(3);
   let aircraft=null,ground=null,abort=null,state=null,active=false,disposed=false,idle=0;
   const running=new Map(); // name of a part to its load: whoever asks meanwhile shares it
   const underway=new Set(); // parts that were moving at the last update
@@ -49,7 +49,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       if(again&&error.damaged&&!signal.aborted)return fetchPart(id,create,signal,false);
       throw error;
     }
-    made.setAmbientMotion?.(ambientMotion);scene.add(made.object);if(state)made.setState(state);shadowStale=true;
+    made.setAmbientMotion?.(ambientMotion);made.place?.(craft.ship.toScene);scene.add(made.object);if(state)made.setState(state);shadowStale=true;
     return made;
   }
   /** A running load is shared, what failed is tried again. */
@@ -98,15 +98,16 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     /** Keeps the camera out of the aircraft, the vehicles and the apron. */
     hold(camera){
       camera.position.toArray(place);
-      if(clampOutside(place,ground?.boxes)){camera.position.fromArray(place);camera.updateMatrixWorld();}
+      if(craft.ship.away?clampFollowing(place,ground?.boxes,craft.follow,craft.ship):clampOutside(place,ground?.boxes)){camera.position.fromArray(place);camera.updateMatrixWorld();}
     },
     /**
-     * dt in seconds. Redraws the shadow when something came to rest,
+     * dt in seconds; moved: the aircraft is not where it was. Redraws the shadow when something came to rest,
      * and twice a second while something moves. outlook: see outlook-logic.mjs; who fidgets out of view costs no picture.
      * Returns true if a new picture is needed.
      */
-    update(dt,outlook){
+    update(dt,outlook,moved){
       let changed=takeLight();
+      if(moved){aircraft?.place(craft.ship.toScene);if(!shadow.follow())shadowStale=true;}
       renderer.getDrawingBufferSize(size);
       for(const p of parts()){
         if(p.update(dt,size.y,outlook))changed=true;

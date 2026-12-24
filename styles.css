@@ -296,6 +296,10 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .is-folded>:not(#coachCount){display:none!important}.is-folded #coachCount{padding:0 8px}
 .is-folded #coachCount:after{content:"引導";display:inline;margin-left:8px;font-size:14px;color:var(--engraved)}
 .coach.is-folded.is-done #coachCount:before{content:"✓ ";color:var(--green)}
+/* The bar of the departure (src/departure-bar.mjs), in the same place once the guide is done. */
+.coach.depart{grid-template:auto/1fr auto;gap:8px;min-height:78px;padding:6px 8px 6px 14px;line-height:1.35}
+.depart strong{display:block;font-size:15px}.depart p{font-size:var(--t-mark);color:var(--soft);margin-top:2px}.depart .depart-moving{color:var(--engraved)}
+.depart-words{min-width:0}.depart-keys{display:grid;gap:6px;min-width:96px}.depart button{padding:0 10px}
 /* What takes time (time-control.mjs): the upper edge of the strip of the guide, or alone in the same place. Its height never
    changes, whatever it says, and the choice of speeds takes the place of the words. */
 .time{order:1;pointer-events:auto;display:flex;align-items:center;gap:6px;width:min(100%,460px);height:54px;padding:5px 5px 5px 12px;animation:rise var(--calm)}
@@ -541,6 +545,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .is-reading:not(.sheet-open) .coach:not(.is-folded){width:100%;padding:0 8px 8px;grid-template:"count fold" 44px "words words" auto "go go" auto/1fr 52px}
   .is-reading:not(.sheet-open) .coach:not(.is-folded) #coachWords{border-left:0;padding:0 2px 8px}
   .is-reading:not(.sheet-open) .coach :is(#coachWhy,#coachPlace){display:none}
+  .is-reading:not(.sheet-open) .coach.depart{grid-template:auto auto/1fr;padding:8px 10px}
   .is-reading:not(.sheet-open):has(#subtitle:not([hidden])) .notes{top:calc(60px + var(--safe-t));bottom:auto}
 }
 @media(min-aspect-ratio:1/1) and (max-height:520px){

@@ -2,8 +2,8 @@
 // The time of the page: it owns the runner, the only one that lets time pass, and the line about it on top of the strip of
 // the guide, within reach of the thumb. The line comes by itself when something begins that takes a while, counts it down,
 // and lets the user wait for it in fast time or choose a speed. The words come from time-view-logic.mjs, the speed from
-// time-logic.mjs. On the stand a timer carries the time. What moves the aircraft is handed in by carry(), so far only with the
-// developer switch ?depart; then the pictures carry it.
+// time-logic.mjs. On the stand a timer carries the time. What moves the aircraft is handed in by carry(); on its way the
+// pictures carry the time.
 import {createRunner} from "./runner.mjs";
 import {advance,needsTick} from "./sim.mjs";
 import {timeLimits} from "./departure-time-logic.mjs";
@@ -26,7 +26,7 @@ export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChan
     limits:(s,running)=>timeLimits(s,{running,voice:isSpeaking(),outside:isOutside()}),
     steps:{motion:(s,seconds)=>craft?.motion(s,seconds),pose:(s,out)=>craft?.pose(s,out),
       system(s,seconds){
-        if(craft){changed=true;return craft.system(s,seconds);}
+        if(craft){const told=craft.system(s,seconds);if(told===null)return "";changed=true;return told;}
         if(!needsTick(s))return "";changed=true;return advance(s,seconds)?s.last:"";
       }},
     onSteps(report){
@@ -93,17 +93,17 @@ export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChan
     hold,
     /**
      * Another way to let time pass, for an aircraft that leaves the stand: {system, motion, pose, needsFrames, isMoving}, see
-     * runner.mjs. Whoever hands it in may also stop the clock and set its speed.
+     * runner.mjs; system returns null when nothing went on. Whoever hands it in may also stop the clock and set its speed.
      */
     carry(next){
       craft=next;
       return {time,pause:runner.pause,resume:why=>{runner.resume(why);fromNow();},choose(factor){chooseFactor(time,factor);onChange();}};
     },
-    /** The runner for the pictures, or null while nothing moves the aircraft. */
-    get moving(){return craft&&runner;},
+    /** For the pictures, see viewer-pose.mjs. */
+    runner,
     /**
-     * The state is another one: nothing is owed to it or compared with the one before, and it begins in real time. No button
-     * leads away from the stand yet, so a save that is under way comes back to it.
+     * The state is another one: nothing is owed to it or compared with the one before, and it begins in real time. If nothing can
+     * move it, a save that is under way comes back to the stand.
      */
     jumped(){
       const s=getState();if(!craft&&s.departure.stage!=="parked")returnToStand(s);

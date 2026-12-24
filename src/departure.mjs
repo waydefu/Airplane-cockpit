@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The departure on the page: hands the movement to the clock of the page, asks which controls are held, and fetches the bar,
+// the pavement and the tractor (part "departure" of code.mjs) once the aircraft could leave. The rules are in departure-logic.mjs.
+import {DEPART} from "./depart-switch-logic.mjs";
+import {advanceDeparture, haltTaxi, heldText, holdTakeoff, rejectTakeoff, resumeTaxi, returnToStand, standRefusal, startDeparture, startTakeoff,
+  takeoffAgain} from "./departure-logic.mjs";
+import {isMoving, needsFrames, timeStops} from "./departure-time-logic.mjs";
+import {ownPower} from "./electrical-logic.mjs";
+import {advanceMotion} from "./motion-logic.mjs";
+import {poseOf} from "./pose-logic.mjs";
+import {advance, needsTick} from "./sim.mjs";
+
+const ENDED = "ended", AGAIN_MS = 10000; // after a failed download
+/** What each button does. After a jump nothing is mixed with the place before. */
+const PRESSES = {parked: startDeparture, lineUp: startTakeoff, hold: holdTakeoff, halt: haltTaxi, resumePush: resumeTaxi, resumeTaxi, reject: rejectTakeoff, again: takeoffAgain,
+  stand: returnToStand};
+const JUMPS = ["again", "stand"];
+
+/**
+ * time: see time-control.mjs. importPart(name): see code.mjs. change(run): how the page lets the user change the aircraft.
+ * showControl(id): leads to a control. getViewer(): or null. bar: {after, deck, onSize} for departure-bar.mjs. developer(): what depart.mjs needs besides.
+ */
+export function createDeparture({time, getState, importPart, change, notify, showControl, getViewer, bar, developer}) {
+  const clock = time.carry({
+    needsFrames, isMoving, motion: advanceMotion, pose: (s, out) => poseOf(s.motion, out),
+    system(s, seconds) {
+      if (!needsTick(s) && s.departure.stage === "parked") return null;
+      const told = advance(s, seconds) ? s.last : "", stage = advanceDeparture(s, seconds);
+      if (timeStops(s)) clock.pause(ENDED);
+      return stage || told;
+    }
+  });
+  let part = null, view = null, asked = -Infinity, panel = null;
+  async function fetchPart() {
+    if (performance.now() - asked < AGAIN_MS) return;
+    asked = Infinity;
+    try {
+      part = await importPart("departure");
+      view = part.createDepartureBar({...bar, onPress: press});
+      update();
+    } catch (error) {
+      console.warn("離場控制無法載入", error);
+      notify("離場控制沒有載入，會再試一次。請確認網路");
+      asked = performance.now();
+    }
+  }
+  function press(does, need) {
+    if (does === "go") {showControl(need.control); return;}
+    notify(change(() => {
+      const text = PRESSES[does](getState());
+      if (JUMPS.includes(does)) time.jumped();
+      return text;
+    }));
+  }
+  let guided = true;
+  /** guide: the strip of the guide is in use. Called whenever something may have changed. */
+  function update(guide = guided) {
+    const s = getState(), away = s.departure.stage !== "parked", due = away || !guide && ownPower(s);
+    guided = guide;
+    if (!timeStops(s)) clock.resume(ENDED);
+    if (!due) {view?.hide(); return;}
+    if (!part) {void fetchPart(); return;}
+    if (away) getViewer()?.pave(view.pavement);
+    view?.update(s);
+  }
+  return {
+    update,
+    /** The aircraft has begun to leave: the bar has the place of the guide. */
+    get away() {return getState().departure.stage !== "parked";},
+    /** "" or why this control cannot be moved now. */
+    held: id => heldText(getState(), id),
+    /** "" or why nothing may come to the aircraft now. */
+    standRefusal: () => standRefusal(getState()),
+    /** Where the bar covers the page, or null. */
+    box: () => view?.box() || null,
+    /** The panel of the developer switch, see depart.mjs. */
+    async open() {if (DEPART && !panel) panel = (await importPart("depart")).createDepart({time, getState, notify, ...developer});}
+  };
+}

@@ -31,7 +31,7 @@ function plainGeometry(source){
 /** pictures: see textures.mjs. */
 export function createAircraft({renderer,tier="medium",uniforms,pictures}){
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const object=new THREE.Group();object.name="aircraft";
+  const object=new THREE.Group();object.name="aircraft";object.matrixAutoUpdate=false;
   const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),shadow=createShadowMaterial();
   object.add(lights.object);
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
@@ -107,6 +107,8 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       return lights.update(dt,height)||moved;
     },
     relight(){lights.relight();},
+    /** toScene: matrix from the frame of the aircraft, in which it was built, to the scene. */
+    place(toScene){object.matrix.copy(toScene);object.matrixWorldNeedsUpdate=true;lights.place(toScene);},
     setTier(id){tier=id;for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));},
     pick(raycaster){
       const hits=[];for(const b of batches)b.raycast(raycaster,hits);
@@ -114,7 +116,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures}){
       const hit=hits.reduce((a,b)=>b.distance<a.distance?b:a),entry=hit.object.userData.entries[hit.batchId];
       if(entry.part)return {distance:hit.distance,name:entry.part.name,text:entry.part.text,door:entry.part.door};
       const at=hit.faceIndex-entry.start,range=entry.ranges.find(r=>at>=r.start&&at<r.start+r.count);
-      return {distance:hit.distance,...nameOfFixed(range.object,hit.point)};
+      return {distance:hit.distance,...nameOfFixed(range.object,object.worldToLocal(hit.point))};
     },
     dispose(){
       disposed=true;ready=false;pictures.levels.remove(textures);

@@ -52,9 +52,9 @@ function leaveVehicle(p,{place,size,raisedBy}){
 
 /**
  * Moves a camera position [x,y,z] out of the aircraft and the vehicles, off the apron and back into reach.
- * Returns true if it moved.
+ * Returns true if it moved. lowest: height of the eye above which the apron leaves it alone.
  */
-export function clampOutside(p,vehicles=[]){
+export function clampOutside(p,vehicles=[],lowest=LOWEST){
   const x=p[0],y=p[1],z=p[2];
   // Leaving one part can lead into its neighbour, hence a few rounds.
   for(let round=0;round<8;round++){
@@ -67,19 +67,41 @@ export function clampOutside(p,vehicles=[]){
       const m=radius/d;free=false;
       p[0]=a[0]+(b[0]-a[0])*k+dx*m;p[1]=a[1]+(b[1]-a[1])*k+dy*m;p[2]=a[2]+(b[2]-a[2])*k+dz*m;
       // Between a part and the apron there is only the way to the side.
-      if(p[1]<LOWEST){
-        p[1]=LOWEST;const gap=p[1]-a[1]-(b[1]-a[1])*k,side=Math.sqrt(Math.max(0,radius*radius-gap*gap)),flat=Math.hypot(dx,dz)||1;
+      if(p[1]<lowest){
+        p[1]=lowest;const gap=p[1]-a[1]-(b[1]-a[1])*k,side=Math.sqrt(Math.max(0,radius*radius-gap*gap)),flat=Math.hypot(dx,dz)||1;
         if(flat===1&&!dx&&!dz)dz=1;
         p[0]=a[0]+(b[0]-a[0])*k+dx/flat*side;p[2]=a[2]+(b[2]-a[2])*k+dz/flat*side;
       }
     }
-    if(p[1]<LOWEST){p[1]=LOWEST;free=false;}
+    if(p[1]<lowest){p[1]=lowest;free=false;}
     for(const box of vehicles)if(leaveVehicle(p,box))free=false;
     const far=Math.hypot(p[0]-CENTRE[0],p[1]-CENTRE[1],p[2]-CENTRE[2]);
     if(far>REACH+1e-6){for(let i=0;i<3;i++)p[i]=CENTRE[i]+(p[i]-CENTRE[i])*REACH/far;free=false;}
     if(free)break;
   }
   return p[0]!==x||p[1]!==y||p[2]!==z;
+}
+
+/** p moved by a matrix of three.js: sixteen numbers, column by column. */
+function through(m,p){
+  const [x,y,z]=p;for(let i=0;i<3;i++)p[i]=m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12];
+}
+const before=[0,0,0];
+/**
+ * The same for an aircraft that is under way. p is in the frame of the camera, the vehicles and the apron are in the scene. The matrices
+ * lead from one frame to the other: camera to scene and back, aircraft to scene and back.
+ */
+export function clampFollowing(p,vehicles,{toScene,toFrame},ship){
+  for(let i=0;i<3;i++)before[i]=p[i];
+  through(toScene.elements,p);let moved=false;
+  for(let round=0;round<4;round++){
+    through(ship.toShip.elements,p);const out=clampOutside(p,[],-Infinity);through(ship.toScene.elements,p);
+    let up=false;if(p[1]<LOWEST){p[1]=LOWEST;up=true;}
+    for(const box of vehicles||[])if(leaveVehicle(p,box))up=true;
+    moved||=out||up;if(!up)break;
+  }
+  if(moved)through(toFrame.elements,p);else for(let i=0;i<3;i++)p[i]=before[i];
+  return moved;
 }
 
 const TARGET_LOW=[-6,GROUND_LEVEL,-20],TARGET_HIGH=[36,8,20]; // the aircraft and the vehicles around it

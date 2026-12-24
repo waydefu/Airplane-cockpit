@@ -39,10 +39,9 @@ float mirrorColumn(vec2 d){
   float r=mod(degrees(atan(-d.y,-d.x))-(${f(L.PANO.left)}),360.),w=${f(L.PANO.right-L.PANO.left)};
   return r<=w?r/w*${f(L.PANO.frontShare)}:${f(L.PANO.frontShare)}+(r-w)/(360.-w)*${f(1-L.PANO.frontShare)};
 }`;
-/** GLSL for the ground shader when OUTSIDE is defined: parameters, surface and light, wet reflection. */
-export const OUTSIDE_PARS=/*glsl*/`
-#ifdef OUTSIDE
-uniform sampler2D uApron,uGrain;uniform float uApronOn,shadowTexel,shadowFromLamp;uniform vec3 uOpenSun;uniform mat4 shadowMatrix;uniform highp sampler2DShadow shadowMap;
+/** GLSL: the live shadow map of the outside views on level ground, and whether a mirrored ray meets the aircraft, wherever it is. */
+export const LIVE_SHADOW=/*glsl*/`
+uniform float shadowTexel,shadowFromLamp;uniform mat4 shadowMatrix,uToShip;uniform highp sampler2DShadow shadowMap;
 float sunReaches(vec3 p){
   vec3 q=(shadowMatrix*vec4(p+vec3(0.,shadowTexel,0.),1.)).xyz;
   if(shadowTexel<=0.||shadowFromLamp>.5||any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;
@@ -50,7 +49,12 @@ float sunReaches(vec3 p){
   for(int i=0;i<9;i++)r+=texture(shadowMap,q+vec3(float(i%3-1),float(i/3-1),0.)*vec3(s,1.));
   return r/9.;
 }
-${MIRROR_COLUMN}
+${AIRCRAFT_MIRROR}
+float mirrorsAircraft(vec3 p,vec3 r){return meetsAircraft((uToShip*vec4(p,1.)).xyz,mat3(uToShip)*r);}`;
+/** GLSL for the ground shader when OUTSIDE is defined: parameters, surface and light, wet reflection. */
+export const OUTSIDE_PARS=/*glsl*/`
+#ifdef OUTSIDE
+uniform sampler2D uApron,uGrain;uniform float uApronOn;${LIVE_SHADOW}
 /** Brightness of the concrete next to its average: grain in three sizes and the joints between the slabs. */
 float concrete(vec2 xz){
   vec2 p=-vec2(${f(Math.cos(TURN))}*xz.x-(${f(Math.sin(TURN))})*xz.y,${f(Math.sin(TURN))}*xz.x+${f(Math.cos(TURN))}*xz.y);
@@ -61,24 +65,24 @@ float concrete(vec2 xz){
   vec2 joint=(1.-smoothstep(vec2(.02),vec2(.05)+width,cell))*.07/(.07+width);
   return mix(1.,grain*(1.-.65*max(joint.x,joint.y)),on);
 }
-${AIRCRAFT_MIRROR}
 #endif`;
 export const OUTSIDE_SURFACE=/*glsl*/`
+  float open=1.-smoothstep(${f(OPEN_FROM)},${f(OPEN_TO)},length(vPos.xz-vec2(${f(CENTRE[0])},${f(CENTRE[1])})));
   #ifdef OUTSIDE
-  vec2 fromCentre=vPos.xz-vec2(${f(CENTRE[0])},${f(CENTRE[1])});float open=1.-smoothstep(${f(OPEN_FROM)},${f(OPEN_TO)},length(fromCentre));
   vec2 place=(vPos.xz-vec2(${f(PX)},${f(PZ)}))/vec2(${f(PW)},${f(PD)}),rim=min(place,1.-place)*vec2(${f(PW)},${f(PD)});
   float inside=smoothstep(0.,${f(EDGE)},min(rim.x,rim.y))*uApronOn;vec4 near=texture2D(uApron,place);
   a.rgb=mix(a.rgb*concrete(vPos.xz),near.rgb,inside);
   n=mix(n,dot(n,vec3(.2126,.7152,.0722))*vec3(${NIGHT_TINT.map(f)}),open);
   l=mix(l,vec4(uOpenSun,1.),open);l.a*=mix(1.,near.a,inside);l.rgb*=sunReaches(vPos);
+  #else
+  l=mix(l,vec4(uOpenSun,1.),open*uAway); // the aircraft has gone and taken its shadow along
   #endif`;
 
 export function aimFloodlights({lampDirection,lampDirection2}){[lampDirection,lampDirection2].forEach((d,i)=>d?.value.set(...LAMP_DIRECTIONS[i]).normalize());}
 
 /** Uniforms the ground shader needs in addition; those of the outside views are shared, not copied. */
 export function outsideGroundUniforms(shared){
-  const pick=({shadowMap,shadowMatrix,shadowTexel,shadowFromLamp})=>({shadowMap,shadowMatrix,shadowTexel,shadowFromLamp});
-  return {...pick(shared),uOpenSun:{value:new THREE.Vector3(...L.KEY_HOURS.map(h=>L.sunPosition(h).direction[1]))}};
+  const {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp}=shared;return {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp};
 }
 /** Brightness noise that repeats without a seam, 0 to 255, 128 on average. */
 export function grain(size,random){

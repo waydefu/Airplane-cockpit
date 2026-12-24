@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The developer panel of ?depart: puts the aircraft at any place of its way and lets the whole departure run. Fetched and used
-// only with the switch, see depart-switch-logic.mjs. Everything is said to be unfinished. The parts for the user, the bar of
-// the departure and the choice of the speed of time, come later and do not build on this.
+// only with the switch, see depart-switch-logic.mjs. What the user has is the bar of the departure, see departure.mjs.
 //
 // It has no clock of its own: it hands its steps to the one of the page (time-control.mjs), whose line about time also has the
 // choice of the speed. Address: ?depart begins on the stand and waits. &at=push60 (a place of depart-script-logic.mjs, or metres along the route)
@@ -11,7 +10,6 @@ import {endText, setWeather, stageText, startDeparture} from "./departure-logic.
 import {isMoving, needsFrames, timeStops} from "./departure-time-logic.mjs";
 import {advanceMotion} from "./motion-logic.mjs";
 import {poseOf} from "./pose-logic.mjs";
-import * as pavement from "./pavement.mjs";
 
 const HELD = "held", ENDED = "ended";
 // One row that is pushed sideways, below the buttons at the top; without z-index, so that the sheets cover it.
@@ -85,5 +83,4 @@ export function createDepart({time, getState, replaceState, getWeather, notify, 
   go(address.get("at") || "stand") || go("stand");
   clock.choose(Number(address.get("speed")) || 1);
   if (address.has("run")) run();
-  return {pavement};
 }

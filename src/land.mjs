@@ -104,7 +104,7 @@ export function createLand({renderer,scene,shared,time,tier="medium",place,paved
     uniforms.uAnchor.value.set(e*ex-s*ez,-eye.y,e*ez+s*ex);
     const {west,north}=catalogue.grid,turn=v=>v/PERIOD-Math.floor(v/PERIOD);
     uniforms.uSeaPattern.value.set(turn(rx-west),turn(north-ry));
-    if(paved)uniforms.uFlat.value.set(paved.x-eye.x,paved.z-eye.z,paved.height,paved.shown?1:0);
+    if(paved)uniforms.uFlat.value.set(paved.x-eye.x,paved.z-eye.z,paved.height,paved.shown?paved.level?2:1:0);
     if(spot.field){const {x,z,axis,half}=spot.field;uniforms.uField.value.set(x-eye.x,z-eye.z,...half);uniforms.uFieldAxis.value.set(...axis);uniforms.uRunway.value.set(...spot.field.runway);}
     return [rx,ry,eye.y+spot.height];
   }

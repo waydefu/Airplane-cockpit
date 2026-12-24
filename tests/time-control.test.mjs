@@ -85,9 +85,10 @@ test("another aircraft begins in real time, and one that was saved under way com
   p.choose(8);p.pass(1);p.become(aligning());p.pass(1);assert.equal(p.control.factor,1,"nothing is left of the speed that was chosen");
 });
 test("an aircraft that leaves has the same clock: pictures carry it, and the page hears of it four times a second",()=>{
-  const s=readyAircraft(),p=page(s);let reports=0;assert.equal(p.control.moving,null,"nothing moves without the switch");
+  const s=readyAircraft(),p=page(s);let reports=0;const {runner:moving}=p.control;
+  moving.frame(now);moving.frame(now+=1000);assert.equal(moving.seconds,0,"pictures carry nothing on the stand");
   const clock=p.control.carry({needsFrames,isMoving,motion:advanceMotion,pose:(state,out)=>{out.u=state.motion.u;},system:(state,seconds)=>{advance(state,seconds);return advanceDeparture(state,seconds);}});
-  const {moving}=p.control;startDeparture(s);
+  startDeparture(s);
   for(let i=0;i<4*300&&!isMoving(s);i++){p.pass(.25);moving.frame(now);}
   assert.ok(isMoving(s));assert.equal(s.departure.stage,"pushback");
   const update=p.control.update,way=s.motion.way,begun=moving.seconds;p.control.update=text=>{reports++;update(text);};

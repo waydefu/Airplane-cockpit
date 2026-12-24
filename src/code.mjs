@@ -5,19 +5,19 @@ import {fetchBytes} from "./download.mjs";
 
 const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"));
 /**
- * What each part needs beyond the page itself; the outside views and depart, for developers, also build on the cockpit,
+ * What each part needs beyond the page itself; the outside views, the departure and depart, for developers, also build on the cockpit,
  * chatter on radio. The first one is imported.
  * tests/code.test.mjs compares these lists with the source.
  */
 export const PARTS=Object.freeze({
   cockpit:modules(`viewer viewer-camera viewer-light viewer-outside viewer-surfaces viewer-backdrop cockpit-model small-pictures textures ktx2-logic model-pack-logic look
-    gpu-only picture-levels picture-levels-logic outlook-logic ambient-logic viewer-pose pose-logic sun-turn-logic
+    gpu-only picture-levels picture-levels-logic outlook-logic ambient-logic viewer-pose sun-turn-logic
     pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
     sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
     panel-names-logic tablet-logic tablet-kit-logic tablet-checklist-logic tablet-ground-logic tablet-departure-logic
     tablet-about-logic
-    environment environment-outside environment-shaders sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic traffic-logic pavement-logic pavement-place-logic scene-frame-logic
+    environment environment-outside environment-shaders rain sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic traffic-logic pavement-logic pavement-place-logic
     land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic`),
   outside:modules(`outside outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic aircraft-lamps aircraft-lights aircraft-logic aircraft-names
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-people
@@ -25,10 +25,11 @@ export const PARTS=Object.freeze({
   sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic"),
   radio:modules("atc speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),
-  depart:modules("depart depart-script-logic pavement")
+  departure:modules("departure-bar departure-view-logic pavement"),
+  depart:modules("depart depart-script-logic")
 });
 const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./atc.mjs"),
-  chatter:()=>import("./chatter.mjs"),depart:()=>import("./depart.mjs")};
+  chatter:()=>import("./chatter.mjs"),departure:()=>import("./departure-bar.mjs"),depart:()=>import("./depart.mjs")};
 // three.js and what its loaders import, in the version pinned by the import map of index.html. The map also points
 // three.core.js, which the small build of three.js asks for by that name, to its small build.
 export const LIBRARY=["loaders/GLTFLoader.js","loaders/KTX2Loader.js","libs/meshopt_decoder.module.js","utils/BufferGeometryUtils.js","utils/SkeletonUtils.js",

@@ -6,8 +6,18 @@ import {FAR_DEPTH} from "./sky-shaders.mjs";
 import {SIGHT_RADIUS} from "./region-logic.mjs";
 import {MESH,STEP,LOWEST,SHADE,SKY_LEAST,SEA_COLOUR} from "./land-surface-logic.mjs";
 import {PERIOD} from "./land-detail-logic.mjs";
+import {SLOPE} from "./pavement-logic.mjs";
 
 const f=x=>x.toFixed(6);
+/**
+ * GLSL. At the airport everything is level: the picture of the ground, the pavement and its paint lie in one plane, the land half a
+ * metre lower. The depth buffer has to tell them apart: each is written as if it lay `level` steps lower than the one that covers it, by a
+ * share of the height of the eye (2 cm in the aircraft on the ground), and in the distance by some steps of the depth
+ * buffer. The errors of large triangles are smaller than both.
+ */
+export const under=level=>`gl_Position.z+=(${level})*(gl_Position.w*4e-6-projectionMatrix[3][2]*5e-3);`;
+/** Steps below the picture of the ground, which is at 0; concrete lies one deeper than asphalt. */
+export const DEPTH=Object.freeze({paint:"1.",asphalt:"2.",field:"5.",land:"6."});
 /** Positions are metres from the eye, so that nothing trembles far away from the airport: only the camera's direction is used. */
 const PLACE=/*glsl*/`${FAR_DEPTH}
 vec4 seen(vec3 fromEye){
@@ -48,7 +58,7 @@ export const ROUND=10240;
  */
 export const LAND_VS=/*glsl*/`${SCENERY_PARS}${PLACE}
 attribute vec4 aTile,aPatch;uniform highp usampler2DArray uHeights;
-uniform vec3 uAnchor;uniform vec2 uEast,uSouth,uPlace;uniform float uGroundY;uniform vec4 uFlat;
+uniform vec3 uAnchor;uniform vec2 uEast,uSouth,uPlace;uniform float uGroundY;uniform vec4 uFlat,uField;uniform vec2 uFieldAxis;
 varying vec2 vUv;varying vec3 vRel,vFog;flat varying float vLayer,vFade;varying float vHeight;varying vec3 vPattern;
 void main(){
   // position: x and z from 0 to 1 across the tile, y is 1 for the skirt that hides the gap to a neighbour with another mesh.
@@ -63,11 +73,14 @@ void main(){
     .8+.35*sin(way.x*5.+1.)*sin(way.y*6.+2.)+.4*sin(way.x*3.+way.y*4.));
   float y=h;
   // The pavement of the airport is a picture of its own: around it the ground is level, and under it lower (uFlat: middle from the eye, level height, on).
+  // on is 2 once the pavement is drawn as it lies (pavement.mjs): then the whole airport is level, half a metre under it, from any height.
   float r=length(at-uFlat.xy);
-  if(uFlat.w>0.)y=mix(min(y,uFlat.z)-2.5*(1.-smoothstep(660.,720.,r)),y,smoothstep(940.,1100.,r));
+  float field=0.;
+  if(uFlat.w>1.5){vec2 q=at-uField.xy;q=abs(vec2(dot(q,uFieldAxis),q.y*uFieldAxis.x-q.x*uFieldAxis.y))-uField.zw;field=1.-smoothstep(60.,260.,max(q.x,q.y));y=mix(y,uFlat.z-${f(SLOPE.drop)},field);}
+  else if(uFlat.w>0.)y=mix(min(y,uFlat.z)-2.5*(1.-smoothstep(660.,720.,r)),y,smoothstep(940.,1100.,r));
   vRel=vec3(at.x,uAnchor.y+uGroundY+y-sunk(at)-skirt*(aTile.z*.012+3.),at.y);
   vFog=airOver(vRel);
-  gl_Position=seen(vRel);
+  gl_Position=seen(vRel);if(field>0.)${under(DEPTH.land+"*field")}
 }`;
 export const LAND_FS=/*glsl*/`${SCENERY_PARS}${WATER}
 precision highp sampler2DArray;

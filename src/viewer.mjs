@@ -37,10 +37,9 @@ const BACKGROUND=0x091820;
  * more, after a failure. onRestored(gone): the graphics context is back, and the view is inside. gone: what was on the GPU
  * has no copy in the page (gpu-only.mjs) or loading was cut short, so that only a new viewer helps. settings (all optional):
  * {tier, time, weather, haptic, lookGrab, lighting:{panel,flood}, transitions:false, marksSeen: true to start without
- * showing what can be operated}. runner: lets the aircraft move, see runner.mjs; only with the switch of depart-switch-logic.mjs, and
- * so is pavement: pavement.mjs.
+ * showing what can be operated}. runner: lets time pass and the aircraft move, see runner.mjs.
  */
-export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,onScreen,onGrip,askView,onRestored,runner=null,pavement=null,settings={}}){
+export function createViewer({canvas,getState,act,notify,loadState,progress,importOutside,onFrame,getView,onPlace,onPart,onScreen,onGrip,askView,onRestored,runner,settings={}}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   const gl=renderer.getContext();
   renderer.autoClear=false;renderer.info.autoReset=false;
@@ -58,17 +57,17 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   const light=createCockpitLight({scene,layers:[OPAQUE_LAYER,GLASS_LAYER]}),backdrop=createBackdrop(scene);
   const camera=new THREE.PerspectiveCamera(76,1,.015,12);
   const outsideCamera=new THREE.PerspectiveCamera(76,1,1,60000);
-  const craft=createViewerPose({far:outsideCamera,canvas,getState,runner}),{outlook}=craft;
+  const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
+  const craft=createViewerPose({far:outsideCamera,canvas,getState,runner,isStill:()=>reducedMotion.matches}),{outlook}=craft;
 
   let model=null,glass=false,ready=false,disposed=false,raf=0,contextLost=false,dirty=true,sizeChanged=true;
-  let environment=null,feedback=null,surfaces=null,picker=null,markers=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
+  let environment=null,pavement=null,feedback=null,surfaces=null,picker=null,markers=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
   let time=settings.time,weather=settings.weather,haptics=settings.haptic,lighting=settings.lighting;
   let displays=null,screens=null,viewTurn=0;
   const abort=new AbortController(),resources=new Set();
   const invalidate=()=>{dirty=true;};
 
   // --- camera -------------------------------------------------------------------------------------------------
-  const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const cameras=createViewerCamera({canvas,near:camera,far:outsideCamera,grab:!!settings.lookGrab,
     mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate,onCloser:onGrip.closer,onMoved:onGrip.moved});
   function goInside(){
@@ -88,7 +87,6 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
   /** turn: tells whether the user has chosen another view while this one was loading, or before it was tried again. */
   async function showOutside(id,turn){
-    if(runner){notify("開發中：機外視角還不會跟著飛機移動，暫時不能使用");throw Error("not with a moving aircraft yet");}
     if(!ready||contextLost)throw Object.assign(new Error("3D 駕駛艙尚未就緒"),{name:"AbortError"});
     // The button opens the view as if it had been chosen again. When the connection returns by itself, the user may be
     // busy in the cockpit: then the aircraft is only fetched.
@@ -98,7 +96,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     pointer.leave();cameras.showOutside(id);stage.setActive(true);textures.levels.go("outside");dirty=true;onPlace?.("outside",id);
     return true;
   }
-  const stage=createOutsideStage({renderer,camera:outsideCamera,compile,importOutside,getState,progress,
+  const stage=createOutsideStage({renderer,camera:outsideCamera,craft,compile,importOutside,getState,progress,
     getOptions:()=>({tier,ambientMotion:!reducedMotion.matches,pictures:textures})});
   const motionChanged=()=>{stage.setAmbientMotion(!reducedMotion.matches);call(environment,"setAmbientMotion",!reducedMotion.matches);};
   reducedMotion.addEventListener("change",motionChanged);
@@ -195,7 +193,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     renderer.info.reset();
     for(const p of Object.values(stats.passes))p.calls=p.triangles=0;
     craft.look(!stage.active);renderer.setClearColor(outlook.open?BACKGROUND:backdrop.colour);renderer.clear();
-    if(stage.active){pass("outside",stage.scene,outsideCamera,0,1);call(environment,"drawn");}else drawInside();
+    if(stage.active){pass("outside",stage.scene,craft.camera,0,1);call(environment,"drawn");}else drawInside();
     gl.depthRange(0,1);
     const info=renderer.info;
     stats.drawCalls=info.render.calls;stats.triangles=info.render.triangles;
@@ -236,7 +234,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     if(moved&&outlook.open)dirty=true;
     const relit=call(environment,"update",passed,craft.camera,outlook);if(relit)dirty=true;
     if(craft.sunMoves(dt,moved)||relit)applyInteriorLight();
-    if(stage.active){if(stage.update(dt,outlook))dirty=true;}
+    if(stage.active){if(stage.update(dt,outlook,moved))dirty=true;}
     else{
       // Some pages change with time. While the aircraft moves they all do: one picture of them in each of ours at most.
       const moving=craft.moving,due=moving||wasMoving||now-lastDisplays>=REPORT_MS,painted=due&&paintDisplays(now);
@@ -318,7 +316,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
   function startEnvironment(){
     try{
-      environment=createEnvironment({renderer,tier,textures,progress,ship:craft.ship,paving:pavement,onGroup:showEnvironment});motionChanged();
+      environment=createEnvironment({renderer,tier,textures,progress,ship:craft.ship,onGroup:showEnvironment});motionChanged();if(pavement)void environment.pave(pavement);
       if(time!==undefined)call(environment,"setTime",time);
       if(weather!==undefined)call(environment,"setWeather",weather);
       applyInteriorLight();
@@ -477,6 +475,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   return {
     load,setView,setInsets:cameras.setInsets,updateDisplays,invalidate,setTier,runBenchmark,dispose,
     setTime(hours){time=hours;call(environment,"setTime",hours);applyInteriorLight();updateDisplays();dirty=true;},
+    /** The aircraft may leave its stand: module, pavement.mjs, draws its way. */
+    pave(module){if(module===pavement)return;pavement=module;void environment?.pave(module);},
     setWeather(value){weather=value;call(environment,"setWeather",value);applyInteriorLight();updateDisplays();dirty=true;},
     /** Moves the 3D button or knob and vibrates. act() must call it, so panel buttons and 3D picks behave alike. */
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},

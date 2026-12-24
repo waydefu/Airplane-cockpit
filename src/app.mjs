@@ -32,7 +32,8 @@ import {bindBenchmark} from "./bench-panel.mjs";
 import {createAwake} from "./awake.mjs";
 import {createLayers,elementLayer} from "./layers.mjs";
 import {DEPART} from "./depart-switch-logic.mjs";
-const settings=loadSettings();let depart=null; // developer switch: the aircraft that moves, see depart.mjs. Its flights are not kept
+import {createDeparture} from "./departure.mjs";
+const settings=loadSettings();
 let state=initialState(),viewer=null,started=false,busy=false,guiding=false; // guiding: a step of the guide is waiting for the user
 let cockpitGone=false; // the GPU lost it while it was being built
 // Without a 3D view nobody else hears that it can be built again.
@@ -63,6 +64,8 @@ const grip=createGripPanel({slot:qs("gripSlot"),onTurn:turnSelected,onPosition:(
 const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onAway:step=>void showMarked(step)});
 const sheet=createSheet({onChange:sheetChanged});
 const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame});
+const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,showControl:id=>guideTo({id}),getViewer:()=>viewer,bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},
+  developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
 const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext:bringNext,onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
 /** A panel has been opened or closed, shows another page, or has another height; the phone may have been turned. */
 function sheetChanged(name){
@@ -73,7 +76,7 @@ function sheetChanged(name){
 /** Centres the 3D view in what the interface leaves free, and keeps the control that the guide points to in it. */
 function frame(){viewer?.setInsets(mark.frame(sheet.insets()));}
 /** Turns the head until the selected control lies beside the bar, the strip of the guide and the panel. */
-function uncover(){if(selected)viewer?.keepClear([grip.box(),coach.box()],sheet.cover());}
+function uncover(){if(selected)viewer?.keepClear([grip.box(),coach.box()||departure.box()],sheet.cover());}
 const onGrip={turn:turnSelected,tag:grip.tag,closer:grip.offerBack,resized(){grip.resized();uncover();},
   select(id){selected=id;timeControl.close();if(id&&sheet.current&&isSmall.matches)sheet.close();grip.show(id,state);uncover();mark.settle();},
   // The picture has moved. By hand, the ring of the guide goes; otherwise it is put where its control is now.
@@ -81,7 +84,7 @@ const onGrip={turn:turnSelected,tag:grip.tag,closer:grip.offerBack,resized(){gri
 function setText(el,text){if(el.textContent!==text)el.textContent=text;}
 function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);c.toggle("is-busy",!!busy);}
 function refresh(){
-  const r=readouts(state),step=settings.coach&&!guideDone?nextStep(state):null;
+  const r=readouts(state),step=settings.coach&&!guideDone&&!departure.away?nextStep(state):null;
   if(settings.coach&&!step)guideDone=true;
   guiding=!!step;
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
@@ -90,8 +93,8 @@ function refresh(){
   refreshControlPanel(panelButtons,state,step&&!step.waiting?step.id:null,step?.position);showSteps();
   refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
   refreshPart();grip.refresh(state);
-  if(started&&settings.coach)coach.update(step,sheet.at,pressed,!endSeen,closingText(state));else coach.clear();
-  timeControl.update(step?.waits);
+  if(started&&settings.coach&&!departure.away)coach.update(step,sheet.at,pressed,!endSeen,closingText(state));else coach.clear();
+  timeControl.update(step?.waits);if(started)departure.update(guideOn());
   pressed=null;mark.follow(step);
   setText(qs("coachToggle"),guideOn()?"關閉逐步引導":"顯示逐步引導");
   setText(qs("panelHint"),hasAc(state)?"按鍵沒有亮燈代表正常或自動，這是 A320 的暗座艙設計。":"目前沒有交流電，螢幕與 FCU 無法使用。");
@@ -126,6 +129,7 @@ function timePassed({changed,said}){
   if(said)toast(said);
 }
 function move(name,dir,run,tell=message=>toast(answerOf(controlById(name)?.label||name,message))){
+  const held=departure.held(name);if(held){tell(held);return;}
   pressed=name;sounds.audio?.press?.(name);viewer?.press?.(name,dir);
   tell(change(run));
 }
@@ -142,7 +146,7 @@ function turnSelected(name,steps){
 /** One level up or down, as far as the end stop. */
 const turn=(name,step)=>{const {position,positions}=controlById(name),to=position(state)+step;if(positions[to])choose(name,to);};
 function adjust(target,delta){
-  const {id}=ENCODER_BY_TARGET[target];
+  const {id}=ENCODER_BY_TARGET[target],held=departure.held(id);if(held){toast("FCU："+held);return;}
   sounds.audio?.press?.(id);viewer?.press?.(id,Math.sign(delta));
   toast("FCU："+change(()=>adjustFcu(state,target,delta)));
 }
@@ -281,17 +285,17 @@ async function openCockpit(){
   const {createViewer}=await importCode("cockpit",{fresh:freshCode,onProgress:(received,total)=>progress.start("code",{total,received})});
   progress.done("code");
   if(graphics.lost)throw new Error("GPU 渲染中斷");
-  if(DEPART&&!depart)depart=(await importCode("depart",{fresh:freshCode})).createDepart({time:timeControl,getState:()=>state,replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,notify:toast,holder:qs("simulator")});
-  viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside,getView:()=>seat,settings,
-    onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:contextBack,runner:timeControl.moving,pavement:depart?.pavement});
+  await departure.open();
+  viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside:()=>importPart("outside"),getView:()=>seat,settings,
+    onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:contextBack,runner:timeControl.runner});
   frame();viewer.setHaptics?.(settings.haptic);
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
   if(!settings.marksSeen){settings.marksSeen=true;saveSettings(settings);}
   refresh();toast("點座艙裡的按鈕就能操作");
 }
-async function importOutside(){
-  try{return await importCode("outside",{fresh:freshCode});}
+async function importPart(name){
+  try{return await importCode(name,{fresh:freshCode});}
   catch(error){codeBroken||=!!error.needsNewPage;throw error;}
 }
 /** After a failed import, or when the graphics context does not return, only a new page helps. It goes on by itself with the same aircraft, view, time and weather. */
@@ -321,8 +325,8 @@ qs("retryButton").addEventListener("click",retry);
 qs("systemsButton").addEventListener("click",()=>sheet.open("systems"));
 qs("resetButton").addEventListener("click",()=>{restartGuide();change(()=>newState(initialState()));toast("已重設為冷艙");});
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!guideOn();restartGuide();saveSettings(settings);refresh();frame();});
-for(const {kind,id,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>kind==="service"?requestService(state,id):operateDoor(state,id));});
-qs("partAction").addEventListener("click",()=>inform(()=>operateDoor(state,part.door)));
+for(const {kind,id,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>departure.standRefusal()||(kind==="service"?requestService(state,id):operateDoor(state,id)));});
+qs("partAction").addEventListener("click",()=>inform(()=>departure.standRefusal()||operateDoor(state,part.door)));
 qs("placeButton").addEventListener("click",()=>void setView(place==="outside"?seat:outsideView));
 document.querySelectorAll("[data-place]").forEach(b=>b.addEventListener("click",()=>showViewsOf(b.dataset.place)));
 for(const {id,index,step,button} of panelButtons)button.addEventListener("click",()=>step?turn(id,step):index===undefined?act(id):choose(id,index));
@@ -343,16 +347,12 @@ document.querySelectorAll("[data-volume]").forEach(input=>{
   input.addEventListener("input",()=>{settings.volume[bus]=Number(input.value);sounds.audio?.setVolume(bus,settings.volume[bus]);});
   input.addEventListener("change",()=>saveSettings(settings));
 });
-qs("fpsToggle").checked=settings.fps;qs("fpsReadout").hidden=!settings.fps;
-qs("fpsToggle").addEventListener("change",e=>{settings.fps=e.target.checked;qs("fpsReadout").hidden=!settings.fps;viewer?.invalidate?.();saveSettings(settings);});
-qs("lookGrabToggle").checked=settings.lookGrab;
-qs("lookGrabToggle").addEventListener("change",e=>{settings.lookGrab=e.target.checked;viewer?.setLookGrab?.(settings.lookGrab);saveSettings(settings);});
-qs("hapticToggle").checked=settings.haptic;
-qs("hapticToggle").addEventListener("change",e=>{settings.haptic=e.target.checked;viewer?.setHaptics?.(settings.haptic);saveSettings(settings);});
+const bindToggle=(id,key,apply=()=>{})=>{qs(id).checked=settings[key];qs(id).addEventListener("change",e=>{settings[key]=e.target.checked;apply(settings[key]);saveSettings(settings);});};
+qs("fpsReadout").hidden=!settings.fps;bindToggle("fpsToggle","fps",on=>{qs("fpsReadout").hidden=!on;viewer?.invalidate?.();});
+bindToggle("lookGrabToggle","lookGrab",on=>viewer?.setLookGrab?.(on));bindToggle("hapticToggle","haptic",on=>viewer?.setHaptics?.(on));
 qs("resetButton").addEventListener("click",()=>keeper.clear()); // after the listener that resets
 const awake=createAwake({isOn:()=>settings.awake,inCockpit:()=>started,isBusy:()=>runningProcedures(state).length>0});
-qs("awakeRow").hidden=!awake.supported;qs("awakeToggle").checked=settings.awake;
-qs("awakeToggle").addEventListener("change",e=>{settings.awake=e.target.checked;saveSettings(settings);});
+qs("awakeRow").hidden=!awake.supported;bindToggle("awakeToggle","awake");
 bindBenchmark(()=>viewer);
 const clean=on=>{qs("simulator").classList.toggle("is-clean",on);qs("showButton").hidden=!on;if(on){sheet.close();timeControl.close();}};
 qs("hideButton").addEventListener("click",()=>clean(true));

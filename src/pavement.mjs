@@ -2,11 +2,12 @@
 // Draws the pavement that the aircraft rolls on: runway, taxiways, aprons and their lines, in the light of the scenery. Three
 // draws without any downloaded picture. The lamps go into the ones of environment.mjs. Colours and grain are 示意.
 //
-// Around it lies a plain field that goes with the eye, half a metre lower, like the land that will replace it.
+// Around it lies the real ground (land.mjs), half a metre lower. Only when that cannot be had, a plain field goes with the eye.
 import * as THREE from "three";
 import {KEY_HOURS, STAND, sunPosition} from "./environment-logic.mjs";
-import {grain} from "./environment-outside.mjs";
+import {LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
 import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
+import {DEPTH, under} from "./land-shaders.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
 import {PAINT, SLOPE} from "./pavement-logic.mjs";
 import {placePavement} from "./pavement-place-logic.mjs";
@@ -15,20 +16,22 @@ import {TURN} from "./scene-frame-logic.mjs";
 export {BAKED_GROUND} from "./pavement-logic.mjs";
 
 const f = x => x.toFixed(6), GROUND = STAND.groundY;
-// Everything here is level and lies in one plane, and so does the baked ground. The depth buffer has to tell them apart: each
-// is written as if it lay lower than the one that covers it, by a share of the height of the eye (2 cm in the aircraft on the
-// ground), and in the distance by some steps of the depth buffer. The errors of large triangles are smaller than both.
-const under = level => `gl_Position.z+=(${level})*(gl_Position.w*4e-6-projectionMatrix[3][2]*5e-3);`;
-const DEPTH = {paint: "1.", asphalt: "2.", field: "5."}; // concrete lies one deeper than asphalt, the baked ground is at 0
 const AT = /*glsl*/`
 vec2 runwayFrame(vec2 p){return vec2(${f(STAND.runwayLength / 2 + STAND.along)},${f(STAND.right)})
   +vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}`;
 /** Light on level ground without shadows, wet or dry, and the haze. pud: how much water stands there, 0 to 1. */
 const LIT = /*glsl*/`
 uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform vec4 uNose;uniform vec3 uBeams;
+#ifdef OUTSIDE
+${LIVE_SHADOW}
+#endif
 /** On level ground at p: sun and sky, and the lights of the aircraft itself. */
 vec3 levelLight(vec2 p){
-  vec3 light=uSun*(dot(uKeyUp,uKey)*uLevelSun)+uAmb;
+  vec3 light=uSun*(dot(uKeyUp,uKey)*uLevelSun);
+  #ifdef OUTSIDE
+  light*=sunReaches(vec3(p.x,${f(GROUND)},p.y));
+  #endif
+  light+=uAmb;
   if(uBeams.x+uBeams.y+uBeams.z>0.){
     vec2 d=p-uNose.xy;float r=length(d)+.01,ahead=dot(d,uNose.zw)/r,near=smoothstep(3.,14.,r);
     light+=vec3(1.,.95,.86)*near*(uBeams.x*smoothstep(.90,.985,ahead)/(1.+r*r/2500.)+uBeams.y*smoothstep(.965,.997,ahead)/(1.+r*r/22000.)
@@ -40,7 +43,11 @@ vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud){
   vec3 c=alb*(1.-.5*uWet)*light;
   if(uWet>0.){
     float up=max(-d.y/dist,.004),fr=.02+.98*pow(1.-up,5.);
-    c+=skyAt(vec3(d.x,abs(d.y)*2.+.06*dist,d.z)/dist)*(fr*uWet*mix(.10,.55,pud));
+    vec3 refl=skyAt(vec3(d.x,abs(d.y)*2.+.06*dist,d.z)/dist);
+    #ifdef OUTSIDE
+    refl=mix(refl,uAmb*.42+vec3(.10,.09,.075)*uLamp,mirrorsAircraft(cameraPosition+d,normalize(vec3(d.x,abs(d.y),d.z)))*.9);
+    #endif
+    c+=refl*(fr*uWet*mix(.10,.55,pud));
   }
   return fogged(c,skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z))),dist);
 }`;
@@ -139,18 +146,36 @@ export function createPavement({make, add, pattern, random, levelSun, ship}) {
     uKeyUp: {value: new THREE.Vector3(...KEY_HOURS.map(hour => Math.max(0, sunPosition(hour).direction[1])))}};
   uniforms.uGrain.value.anisotropy = 4;
   const picture = {value: new THREE.Vector2(1, 1)}, reach = {value: 700};
-  const field = add(geometryOf([["position", Float32Array.from(position), 3]], Uint16Array.from(index)),
-    make(FIELD_VS, FIELD_FS, {...uniforms, uReach: reach}, {side: THREE.DoubleSide}), 1.3, "field");
-  const meshes = [field,
-    add(geometryOf([["position", surface.position, 3], ["apron", surface.apron, 1, true]], surface.index),
-      make(SURFACE_VS, SURFACE_FS, uniforms, {side: THREE.DoubleSide}), 1.1, "pavement"),
-    add(geometryOf([["position", paint.position, 2], ["line", paint.line, 4]], paint.index),
-      make(PAINT_VS, PAINT_FS, {...uniforms, uHalfPicture: picture}, {side: THREE.DoubleSide, transparent: true, depthWrite: false}), 1.2, "paint")];
-  for (const mesh of meshes) {mesh.frustumCulled = false; mesh.geometry.boundingSphere = new THREE.Sphere();} // not asked for
+  const both = {side: THREE.DoubleSide}, paintLies = {...both, transparent: true, depthWrite: false}, painted = {...uniforms, uHalfPicture: picture};
+  /** The three materials; shared: the uniforms of the outside views, or null. */
+  const materials = shared => {
+    const more = shared ? {...outsideGroundUniforms(shared), uToShip: {value: ship.toShip}} : {}, defines = shared ? {OUTSIDE: 1} : {};
+    return [[FIELD_VS, FIELD_FS, {...uniforms, uReach: reach}, both], [SURFACE_VS, SURFACE_FS, uniforms, both], [PAINT_VS, PAINT_FS, painted, paintLies]]
+      .map(([vs, fs, own, options]) => make(vs, fs, {...own, ...more}, {...options, defines}));
+  };
+  const inside = materials(null);
+  let outside = null, open = false;
+  const meshes = [
+    add(geometryOf([["position", Float32Array.from(position), 3]], Uint16Array.from(index)), inside[0], 1.3, "field"),
+    add(geometryOf([["position", surface.position, 3], ["apron", surface.apron, 1, true]], surface.index), inside[1], 1.1, "pavement"),
+    add(geometryOf([["position", paint.position, 2], ["line", paint.line, 4]], paint.index), inside[2], 1.2, "paint")];
+  // Not drawn before show(). No sphere is asked for.
+  for (const mesh of meshes) {mesh.frustumCulled = false; mesh.visible = false; mesh.geometry.boundingSphere = new THREE.Sphere();}
   return {
     meshes, lamps,
-    /** Before every picture. eye: height above the ground in metres. width, height: of the picture in pixels. dark: 0 to 1. */
-    update(eye, width, height, dark) {
+    show() {open = true;},
+    /** The shared uniforms of the outside views (see setOutside() in environment.mjs), or null in the flight deck. */
+    setOutside(shared) {
+      if (shared && outside?.shared !== shared) {
+        outside?.list.forEach(m => m.dispose());
+        outside = {shared, list: materials(shared)};
+      }
+      meshes.forEach((mesh, i) => {mesh.material = shared ? outside.list[i] : inside[i];});
+    },
+    dispose() {outside?.list.forEach(m => m.dispose());},
+    /** Before every picture. eye: height above the ground in metres. width, height: of the picture in pixels. dark: 0 to 1. land: the real ground is there. */
+    update(eye, width, height, dark, land) {
+      meshes.forEach((mesh, i) => {mesh.visible = open && (i > 0 || !land);});
       uniforms.uBeams.value.copy(ship.beams).multiplyScalar(dark / (1 + (eye / 40) ** 2)); // strength is 示意
       picture.value.set(width / 2, height / 2);
       // As low as the panorama begins, whatever the height: 0.38 degrees below the horizon, as from the stand.
