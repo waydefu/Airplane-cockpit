@@ -11,23 +11,9 @@ import {initialRest} from "../src/tablet-phase-logic.mjs";
 import {REPORTED} from "../src/air-logic.mjs";
 import {PIECES,ROLES,heading,weakness} from "../src/chatter-scripts.mjs";
 import {SCENARIOS,ROLES as SPEAKERS} from "../src/atc.mjs";
-import {arrived,browser,deckPoint,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,skip,tabOf,tapTwice,text,view} from "./browser-kit.mjs";
+import {arrived,browser,deckPoint,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,skip,tabOf,tapTwice,text,view,countDraws,comesToRest} from "./browser-kit.mjs";
 
 const MAX_DRAWS={desktop:55,phone:45}; // all passes at the cheapest level; 52 and 42 when this was written
-const countDraws=page=>page.addInitScript(()=>{
-  globalThis.drawCalls=0;const p=WebGL2RenderingContext.prototype;
-  for(const name of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]){const real=p[name];p[name]=function(...a){globalThis.drawCalls++;return real.apply(this,a);};}
-});
-/**
- * Waits with reduced motion until nothing has been drawn for three seconds, half a minute at most. After a change of the
- * weather the sky fades, on a slow machine for longer than any fixed wait. Before that the airport must have arrived: each
- * part of it is drawn when it comes, on a slow machine many seconds after the one before. What keeps drawing fails the check that follows.
- * A second only counts when the page had its turn to draw twice: a busy computer can hold back a picture that is due for longer than three.
- */
-async function comesToRest(page){
-  await page.emulateMedia({reducedMotion:"reduce"});await settled(page);
-  let before=-1;for(let i=0,quiet=0;i<30&&quiet<3;i++){const now=await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(drawCalls)))));quiet=now===before?quiet+1:0;before=now;await page.waitForTimeout(1000);}
-}
 const [LEFT,RIGHT]=TABLETS.map(t=>t.corners),SENTENCES=["把 1 號慣性系統轉到 NAV，開始校準","把 3 號慣性系統轉到 NAV，校準時先做別的","接通 APU 引氣，提供啟動引擎的壓縮空氣","兩具引擎都穩定了，把 ENG MODE 轉回 NORM"];
 /** All that can be said, as the subtitle shows it. */
 const SPOKEN=[...PIECES.map(p=>({tag:heading(p),lines:p.lines,who:l=>ROLES[l.role].label,weak:l=>weakness(p,l)})),...SCENARIOS.map(s=>({tag:"",lines:s.lines,who:l=>SPEAKERS[l.role].label,weak:()=>""}))]

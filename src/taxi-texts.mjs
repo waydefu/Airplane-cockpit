@@ -16,10 +16,12 @@ export const GUIDE_TEXT = Object.freeze({
   fast: "太快了，先煞車",
   slides: "轉彎太快，鼻輪在滑，先煞車",
   align: "對正跑道中心線後停下",
-  passed: "超過起飛位置了"
+  passed: "超過起飛位置了",
+  reversed: "機頭朝反方向，路線在後面"
 });
 export const NOTE_HAND = "放開：鼻輪回正、推力慢車，飛機會繼續滾。轉向、抓地力與速度上限為示意。";
 export const NOTE_PASSED = "可以按「拖回黃線」回到起飛位置前。";
+export const NOTE_REVERSED = "地方夠大就慢慢掉頭，不夠就停下來按「拖回黃線」。";
 export const OVERRAN = "你衝過了等待點的標線，已煞停。真實情況要立刻告訴塔台；示範會從這裡等許可。";
 const TOW = "按「拖回黃線」，省略拖行過程直接放回去。";
 /** Why the aircraft stands and cannot go on by itself: m.trouble of taxi-hand-logic.mjs to [title, what helps]. */
@@ -27,11 +29,16 @@ export const TROUBLE_TEXT = Object.freeze({
   grass: ["輪子離開鋪面，陷住了", TOW],
   CC: ["沒有許可就越過滑行道 CC 的等待點，已煞停", "這條路不通往起飛的位置。" + TOW],
   W: ["沒有許可就越過等待點，煞停中", OVERRAN],
+  runway: ["太快了，再不煞車會衝進跑道，自動煞車中", "慢到停得下來就會放開煞車。"],
   astray: ["進了跑道但沒有對正，不能起飛", TOW]
 });
 /** Names of what is solid: `what` of taxi-ground-logic.mjs. */
-const NEAR_TEXT = Object.freeze({aircraft: "停著的飛機", fence: "圍籬", building: "建築", thing: "燈柱或地勤裝備", vehicles: "車輛道路", tug: "航機拖車"});
-export const troubleText = trouble => TROUBLE_TEXT[trouble] || ["太靠近" + NEAR_TEXT[trouble] + "，自動煞停", "往另一邊轉再慢慢前進。轉不出去就" + TOW];
+const NEAR_TEXT = Object.freeze({aircraft: "停著的飛機", fence: "圍籬", building: "建築", thing: "燈柱或地勤裝備", stand: "機位旁的地勤車輛", people: "推機人員", vehicles: "車輛道路", tug: "航機拖車"});
+const TURN_AWAY = "往另一邊轉再慢慢前進。轉不出去就", TAKE_IT = "示範程式停在這裡。可以按「自己滑」轉開，或";
+const ON_RUNWAY = {W: "沒有許可就進了跑道，已煞停", CC: "沒有許可就從 CC 進了跑道，已煞停"};
+/** by: "join" when the demonstration steers; onRunway: a part of the aircraft is over the runway. */
+export const troubleText = (trouble, {by = "hand", onRunway = false} = {}) =>
+  onRunway && ON_RUNWAY[trouble] ? [ON_RUNWAY[trouble], TROUBLE_TEXT[trouble][1]] : TROUBLE_TEXT[trouble] || ["太靠近" + NEAR_TEXT[trouble] + "，自動煞停", (by === "join" ? TAKE_IT : TURN_AWAY) + TOW];
 
 /** Why the demonstration cannot take over: whyNotJoin() of taxi-join-logic.mjs. */
 export const JOINS = Object.freeze({

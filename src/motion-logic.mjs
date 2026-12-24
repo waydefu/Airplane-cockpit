@@ -127,11 +127,16 @@ export function moveHand(s, asked) {
   for (const [name, least] of [["steer", -1], ["power", 0], ["brake", 0]])
     if (Number.isFinite(asked[name])) hand[name] = Math.max(least, Math.min(1, asked[name]));
 }
+/** The demonstration tries the way back to the line on a copy of the aircraft, engines and all. */
+function whyNoWayBack(s) {
+  const motion = {...s.motion, driver: "join", hand: newHand(), thrust: [...s.motion.thrust], trouble: "", halted: false};
+  return whyNotJoin({...s, motion, engines: s.engines.map(engine => ({...engine}))}, partOf(s), advanceMotion);
+}
 /** The demonstration steers again. "" or why it cannot, see whyNotJoin(); then nothing changes. */
 export function steerByProgram(s) {
   const m = s.motion;
   if (m.driver !== "hand") return "";
-  const why = m.goal > routeGoal("pushEnd") ? whyNotJoin(m, partOf(s)) : "";
+  const why = m.goal > routeGoal("pushEnd") ? whyNoWayBack(s) : "";
   // Where nothing has moved yet, it is still exactly on the route.
   if (!why) Object.assign(m, {driver: m.goal > routeGoal("pushEnd") ? "join" : "route", hand: newHand(), trouble: ""});
   return why;
@@ -146,11 +151,13 @@ export function placeOnLine(s) {
  * have stood there: then it stays on the route. waits: at the end of this part of the way already.
  */
 export function placeBesideLine(s, {u, v, heading}, driver, waits) {
-  const m = s.motion, part = partOf(s), place = {u, v, heading: nearRunwayHeading(heading), noseWheel: 0};
+  const m = s.motion, before = {...m}, part = partOf(s), place = {u, v, heading: nearRunwayHeading(heading), noseWheel: 0};
   if (![u, v, heading].every(Number.isFinite) || !couldStand(place, m.furthest, part.onRunway || waits)) return false;
   Object.assign(m, place, {driver});
   if (!waits) markWay(m, part.from);
-  return true;
+  if (waits || driver !== "join" || !whyNoWayBack(s)) return true;
+  Object.assign(m, before);               // it could be there, but the demonstration cannot go on from there
+  return false;
 }
 
 const enginesRunning = s => [0, 1].filter(i => engineRunning(s, i)).length;

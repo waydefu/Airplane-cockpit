@@ -9,7 +9,7 @@ import {TURNING_RADII, WHEELBASE, noseWheelOf} from "./aircraft-size-logic.mjs";
 import {advancePower, thrustShare} from "./engine-power-logic.mjs";
 import {BRAKING, ROLLING} from "./flight-logic.mjs";
 import {moveTowards} from "./rates-logic.mjs";
-import {beyondHolding, clearance, legsOnPavement, solidsNear, solidsNow} from "./taxi-ground-logic.mjs";
+import {beyondHolding, clearance, legsOnPavement, onRunway as overRunway, solidsNear, solidsNow} from "./taxi-ground-logic.mjs";
 import {between, nearestOnLine} from "./taxi-line-logic.mjs";
 import {aircraftMass} from "./takeoff-speeds-logic.mjs";
 import {ourRoute} from "./tow-route-logic.mjs";
@@ -26,9 +26,9 @@ const SCRUB = .8;                        // m/s² that a sliding nose wheel take
 const MOST_SHARE = thrustShare(40);      // 40 percent N1, 示意: usual advice for the most thrust while taxiing
 const BRAKE_RATE = 2.5;                  // full braking per second, 示意
 const WET_BRAKES = .6;                   // 示意
-const GRASS = 6;                         // m/s², 示意: soft ground holds the wheels
+export const GRASS = 6;                         // m/s², 示意: soft ground holds the wheels
 const GENTLE = .3, HARD = .9;            // share of full braking: when told to stop, and when something is in the way, 示意
-const ROOM = 2, LEAST_ROOM = .5;         // metres to anything solid: where it stops, and where it never gets, 示意
+export const ROOM = 2, LEAST_ROOM = .5;         // metres to anything solid: where it stops, and where it never gets, 示意
 const SAMPLE = 1.5;                      // metres between two places that are looked at ahead
 const ARRIVES = 30;                      // metres before the holding position where standing counts as waiting there, 示意
 /** On the runway: how far beside the centre line, how far turned and how far along it the take-off may begin, 示意. */
@@ -59,7 +59,8 @@ export function misaligned(m) {
 }
 const poseU = () => {const {route} = ourRoute(); return route.u[route.count - 1];};
 
-const ahead = {}, trial = {};
+const ahead = {}, before = {};
+const RUNWAY_ROOM = 8;                   // metres before the runway where it has to stand at the latest, 示意
 /** {metres, what}: the least room on the next `metres` of the way with the wheel where it is. */
 export function roomAhead(m, metres, solids, wet) {
   let least = clearance(m, solids, ROOM + 1);
@@ -71,9 +72,22 @@ export function roomAhead(m, metres, solids, wet) {
   }
   return least;
 }
+/** Metres that it needs to stop from now on, with the brakes that are used when something is in the way. */
+const stopsIn = (m, wet) => m.groundSpeed ** 2 / (2 * BRAKING * HARD * (wet ? WET_BRAKES : 1)) + m.groundSpeed * .5;
+/** So fast that braking at the marking would be too late to stay off the runway. */
+function endsOnRunway(m, wet) {
+  const metres = stopsIn(m, wet);
+  if (!overRunway(m, metres + RUNWAY_ROOM)) return false;
+  Object.assign(ahead, {u: m.u, v: m.v, heading: m.heading, noseWheel: m.noseWheel});
+  for (let done = 0; done < metres; done += SAMPLE) {
+    roll(ahead, Math.min(SAMPLE, metres - done), m.groundSpeed, wet);
+    if (overRunway(ahead, RUNWAY_ROOM)) return true;
+  }
+  return false;
+}
 /** "" or what stands in the way: it has to brake now, or may not set out in this direction. */
 function inTheWay(m, wet, all) {
-  const stopping = m.groundSpeed ** 2 / (2 * BRAKING * HARD * (wet ? WET_BRAKES : 1)) + m.groundSpeed * .5, solids = solidsNear(m, all, stopping + ROOM + 1);
+  const stopping = stopsIn(m, wet), solids = solidsNear(m, all, stopping + ROOM + 1);
   if (!solids.length) return "";
   if (m.groundSpeed === 0) {             // too close already, but each way that leads out of it is open
     const here = clearance(m, solids, ROOM + .5), soon = roomAhead(m, .1, solids, wet);
@@ -108,6 +122,16 @@ export function markWay(m, from) {
   return spot;
 }
 
+/** As roll(), but never closer to anything solid than a hand's breadth, whatever a look ahead has missed: false if it had to stop instead. */
+export function rollClear(m, metres, speed, wet, solids) {
+  Object.assign(before, {u: m.u, v: m.v, heading: m.heading});
+  m.slides = roll(m, metres, speed, wet);
+  const room = clearance(m, solids, LEAST_ROOM);
+  if (room.metres >= LEAST_ROOM || room.metres >= clearance(before, solids, LEAST_ROOM).metres) return true;
+  Object.assign(m, before);
+  return false;
+}
+
 /** Standing where the next clearance is awaited or the take-off begins. */
 function arrived(m, onRunway) {
   if (onRunway) return !misaligned(m);
@@ -124,7 +148,7 @@ function stopAtGoal(m) {
 
 /**
  * One step by hand. from: where the present part of the way begins; onRunway: the goal is the line-up, so that the markings may be crossed.
- * m.trouble: "", "grass", "W" or "CC" for a holding marking that was crossed, or what is in the way, a key of NEAR_TEXT; m.slides: too fast for the turn.
+ * m.trouble: "", "grass", "W" or "CC" for a holding marking that was crossed, "runway" when it would be too late to brake there, or what is in the way, a key of NEAR_TEXT; m.slides: too fast for the turn.
  */
 export function handStep(s, m, {from, onRunway, wet}, seconds) {
   const waits = m.way === m.goal, {hand} = m, solids = solidsNow(m.furthest);
@@ -134,19 +158,14 @@ export function handStep(s, m, {from, onRunway, wet}, seconds) {
     return;
   }
   turnNoseWheel(m, wheelFor(hand.steer, m.groundSpeed), seconds);
-  const legs = legsOnPavement(m), crossed = onRunway || waits ? "" : beyondHolding(m), near = legs < 3 || crossed ? "" : inTheWay(m, wet, solids);
+  const legs = legsOnPavement(m), crossed = onRunway || waits ? "" : beyondHolding(m) || (endsOnRunway(m, wet) ? "runway" : ""), near = legs < 3 || crossed ? "" : inTheWay(m, wet, solids);
   m.trouble = legs < 3 ? "grass" : crossed || (near && (m.groundSpeed > 0 || hand.power > 0 || m.trouble === near) ? near : "");
   const stuck = m.trouble !== "", stop = waits || m.halted || stuck;
   const pedal = max(stuck ? HARD : stop ? GENTLE : 0, hand.brake), power = stop || hand.brake ? 0 : hand.power * MOST_SHARE;
   let speed = rollingSpeed(s, m, power, pedal, (legs < 3 ? GRASS : 0) + (m.slides ? SCRUB : 0), seconds, wet);
   if (speed > 0) {
-    Object.assign(trial, {u: m.u, v: m.v, heading: m.heading});
-    m.slides = roll(m, speed * seconds, speed, wet);
-    // The last word: whatever the look ahead has missed, nothing is ever touched.
-    if (near) {
-      const room = clearance(m, solids, LEAST_ROOM);
-      if (room.metres < LEAST_ROOM && room.metres < clearance(trial, solids, LEAST_ROOM).metres) {Object.assign(m, trial); speed = 0;}
-    }
+    if (!near) m.slides = roll(m, speed * seconds, speed, wet);
+    else if (!rollClear(m, speed * seconds, speed, wet, solids)) speed = 0;
   } else m.slides = false;
   afterRoll(m, speed, seconds);
   if (waits) return;
