@@ -312,6 +312,7 @@ const parts={
       const [width,height]=SIZES[name],page=await enter(options(SIZES[name]),{coach:true,rest:true}),tools=[".dock",".status","#placeButton","#hideButton"];await expectReady(page);
       const button=page.locator("#toolsButton"),away=()=>button.waitFor({state:"visible",timeout:20000}),each=async on=>{for(const id of tools)assert.equal(await visible(page,id),on,name+": "+id);};
       await away();await each(false);
+      await page.waitForFunction(()=>!document.querySelector("#targetInfo").classList.contains("is-on"),null,{timeout:10000}); // while something is said, the strip says it in place of the label
       const strip=await page.locator("#coach").boundingBox();assert.ok(strip.height<=60&&strip.width<width*.9,name+": the strip is small, "+JSON.stringify(strip));
       for(const id of ["#coachText","#coachLabel","#coachGo","#coachCount","#toolsButton"])assert.equal(await free(page,id),true,name+": "+id);
       await button.tap();await each(true);assert.equal(await button.isVisible(),false);
