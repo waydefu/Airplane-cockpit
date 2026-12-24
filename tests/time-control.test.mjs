@@ -13,46 +13,49 @@ import {waitOnRunway} from "../src/departure-logic.mjs";
 const elements=new Map(),observers=[];
 function element(id,factor){
   const classes=new Set(),heard={};
-  return {id,hidden:false,textContent:"",inert:false,offsetHeight:54,dataset:{factor},classes,style:{setProperty(){}},setAttribute(){},focus(){},contains:()=>false,
-    classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name)},addEventListener(type,run){heard[type]=run;},tap:(detail=1)=>heard.click({detail}),
+  return {id,hidden:false,append(){},remove(){},getBoundingClientRect:()=>({}),textContent:"",inert:false,offsetHeight:54,dataset:{factor},classes,style:{setProperty(){}},setAttribute(){},focus(){},contains:()=>false,
+    classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name),add:name=>classes.add(name),remove:(...names)=>names.forEach(name=>classes.delete(name)),contains:name=>classes.has(name)},addEventListener(type,run){heard[type]=run;},tap:(detail=1)=>heard.click({detail}),
     querySelectorAll:()=>CHIPS,querySelector:()=>CHIPS[0]};
 }
+const WAITS=[]; // the buttons of the list, oldest first
 const CHIPS=[1,2,4,8,16].map(factor=>element("chip",String(factor)));
 const at=id=>elements.get(id)||elements.set(id,element(id)).get(id);
 let now=0;
 mock.timers.enable({apis:["setTimeout"]});mock.method(performance,"now",()=>now);
-Object.assign(globalThis,{document:{getElementById:at,activeElement:null},ResizeObserver:class{constructor(run){observers.push(run);}observe(){}}});
+Object.assign(globalThis,{document:{getElementById:at,activeElement:null,createElement(tag){const e=element(tag);if(tag==="button")WAITS.push(e);return e;}},ResizeObserver:class{constructor(run){observers.push(run);}observe(){}}});
 const {createTimeControl}=await import("../src/time-control.mjs");
 
 /** The page: a state, and how the time control reports. */
 function page(s=initialState()){
   const told=[],where={speaks:false,outside:false};let state=s;
   const control=createTimeControl({getState:()=>state,isSpeaking:()=>where.speaks,isOutside:()=>where.outside,
-    onPassed({said}){if(said)told.push(said);control.update("");},onChange(){control.update("");},onSize(){}});
-  control.jumped();control.update("");
-  return {control,told,where,become(next){state=next;control.jumped();control.update("");},
+    onPassed({said}){if(said)told.push(said);control.update();},onChange(){control.update();},onSize(){},onNext(){told.push("next");}});
+  control.jumped();control.update();
+  return {control,told,where,become(next){state=next;control.jumped();control.update();},
     pass(seconds){for(let i=0;i<seconds*4;i++){now+=250;mock.timers.tick(250);control.tick(now);}},
-    choose(factor){at("timeButton").tap(0);CHIPS[[1,2,4,8,16].indexOf(factor)].tap();}};
+    /** Opens the list, by the keyboard, and presses the button of its first line, or a speed. */
+    wait(){const seen=WAITS.length;at("waitChip").tap(0);WAITS[seen].tap();},
+    choose(factor){at("waitChip").tap(0);CHIPS[[1,2,4,8,16].indexOf(factor)].tap();}};
 }
 function aligning(){const s=initialState();for(const id of ["BatteryBtn1","BatteryBtn2","IR1ModeKnb"])operate(s,id);return s;}
 const leftOf=s=>Math.round(s.inertial[0].duration-s.inertial[0].elapsed);
 
 test("a resumed aircraft stands still and says so; a speed or the wait lets it go on, like a press in the cockpit",()=>{
-  for(const go of [{by:()=>at("timeWait").tap(),factor:16},{by:p=>p.choose(4),factor:4}]){
-    const s=aligning(),p=page(s),all=leftOf(s);p.control.hold(true);p.control.update("");p.pass(5);
-    assert.equal(leftOf(s),all);assert.match(at("timeHint").textContent,/準備好後才繼續/);
-    go.by(p);p.pass(5);assert.equal(p.control.factor,go.factor);assert.equal(all-leftOf(s),5*go.factor);assert.doesNotMatch(at("timeHint").textContent,/準備好/);
+  for(const go of [{by:p=>p.wait(),factor:16},{by:p=>p.choose(4),factor:4}]){
+    const s=aligning(),p=page(s),all=leftOf(s);p.control.hold(true);p.control.update();p.pass(5);
+    assert.equal(leftOf(s),all);at("waitChip").tap(0);assert.match(at("timeHint").textContent,/準備好後才繼續/);p.control.close();
+    go.by(p);p.pass(5);assert.equal(p.control.factor,go.factor);assert.equal(all-leftOf(s),5*go.factor);at("waitChip").tap(0);assert.doesNotMatch(at("timeHint").textContent,/準備好/);p.control.close();
   }
 });
 test("whoever waits for a vehicle that needs the user hears what is missing, not that it is done",()=>{
-  const s=initialState();operate(s,"BatteryBtn1");const p=page(s);requestService(s,"loadForward");p.control.update("");
-  at("timeWait").tap();p.pass(10);
+  const s=initialState();operate(s,"BatteryBtn1");const p=page(s);requestService(s,"loadForward");p.control.update();
+  p.wait();p.pass(10);
   assert.equal(s.ground.services.loadForward.phase,"waiting");
   assert.match(p.told.at(-1),/貨艙門沒有電力，請先接通交流電。時間回到 ×1$/);assert.ok(!p.told.some(text=>/完成了/.test(text)),p.told.join("\n"));
 });
 test("the end of a wait does not wipe away what was said a moment before",()=>{
   for(let begun=0;begun<4;begun+=.25){ // so the two fall into the same report of the runner, or into two
-    const s=initialState(),p=page(s);requestService(s,"clearance");p.control.update("");p.pass(begun);at("timeWait").tap();p.pass(10);
+    const s=initialState(),p=page(s);requestService(s,"clearance");p.control.update();p.pass(begun);p.wait();p.pass(10);
     assert.equal(s.ground.startClearance,true);assert.match(p.told.at(-1),/引擎周圍淨空，可以啟動引擎.*。時間回到 ×1$/);
   }
 });
@@ -63,18 +66,42 @@ test("a chosen speed does not make the line flash for a door, but it comes for w
   assert.equal(s.doors.L1,1);assert.ok(fast>0);assert.equal(seen,0);
   requestService(s,"fuelling");p.pass(1);assert.equal(at("timeBox").hidden,true);p.pass(1);assert.equal(at("timeBox").hidden,false);
 });
-test("the second of two quick taps does not choose the speed that lies where the button was; the keyboard need not wait",()=>{
-  const p=page(aligning()),speeds=at("timeSpeeds");
-  at("timeButton").tap();assert.deepEqual([speeds.hidden,speeds.inert],[false,true]);mock.timers.tick(400);assert.equal(speeds.inert,false);p.control.close();
-  at("timeButton").tap(0);assert.equal(speeds.inert,false);p.control.close();
-  at("timeButton").tap();p.control.close();at("timeButton").tap(0);assert.equal(speeds.inert,false);p.control.close();
+test("the second of two quick taps presses nothing in the list that has just come; the keyboard need not wait",()=>{
+  const p=page(aligning()),chip=at("waitChip"),list=at("waitList");
+  chip.tap();assert.deepEqual([list.hidden,list.inert],[false,true]);mock.timers.tick(400);assert.equal(list.inert,false);p.control.close();
+  chip.tap(0);assert.equal(list.inert,false);p.control.close();
+  chip.tap();p.control.close();chip.tap(0);assert.equal(list.inert,false);p.control.close();
 });
-test("a line that something covers has no open choice, so nothing invisible has to be closed first",()=>{
-  const p=page(aligning());at("timeButton").tap();assert.equal(p.control.isOpen,true);
+test("a list that something covers is not open, so nothing invisible has to be closed first",()=>{
+  const p=page(aligning());at("waitChip").tap();assert.equal(p.control.isOpen,true);
   at("timeBox").offsetHeight=0;for(const run of observers)run();assert.equal(p.control.isOpen,false);at("timeBox").offsetHeight=54;
 });
+test("what the guide has waited for calls softly, once more after half a minute, and opens nothing by itself",()=>{
+  const p=page(aligning()),box=at("timeBox"),ready={ready:"APU 好了"};
+  p.control.update(ready);assert.deepEqual([at("waitName").textContent,at("waitTime").textContent,box.classes.has("is-ready"),box.classes.has("is-calling")],["APU 好了","下一步",true,true]);
+  assert.equal(at("waitSaid").textContent,"APU 好了");box.classes.delete("is-calling");
+  p.control.update(ready);assert.equal(box.classes.has("is-calling"),false,"it does not go on");
+  mock.timers.tick(30000);assert.equal(box.classes.has("is-calling"),true);box.classes.delete("is-calling");
+  mock.timers.tick(120000);assert.equal(box.classes.has("is-calling"),false,"then it is quiet");
+  assert.equal(p.control.isOpen,false);assert.deepEqual(p.told,[]);
+  at("waitChip").tap();assert.deepEqual(p.told,["next"]);assert.equal(p.control.isOpen,false);p.control.update();
+});
+test("an open list makes way for the next step, but not for other news; only the next step leads on",()=>{
+  const s=aligning(),p=page(s),box=at("timeBox");p.control.update({wanted:"inertial"});at("waitChip").tap(0);assert.equal(p.control.isOpen,true);
+  p.control.update({ready:"APU 好了"});assert.equal(p.control.isOpen,false);assert.equal(at("waitChip").hidden,false);assert.equal(box.classes.has("leads-on"),true);
+  at("waitChip").tap();assert.deepEqual(p.told,["next"]);
+  // Something that nobody waits for is over while the guide still waits: green for a moment, but there is no next step yet.
+  requestService(s,"clearance");p.control.update({wanted:"inertial"});at("waitChip").tap(0);
+  for(let i=0;i<60&&!s.ground.startClearance;i++){now+=250;p.control.tick(now);}
+  assert.equal(p.control.isOpen,true);assert.equal(box.classes.has("leads-on"),false);p.control.close();
+});
+test("whatever else is done is news for a moment only; a stop is not called done",()=>{
+  const s=aligning(),p=page(s);p.pass(1);p.wait();p.pass(25);
+  assert.equal(at("waitName").textContent,"慣導好了");now+=6100;mock.timers.tick(6100);assert.equal(at("timeBox").hidden,true,"also when nothing goes on that would bring the page up to date");
+  const other=aligning(),q=page(other);q.pass(1);operate(other,"IR1ModeKnb",-1);q.control.update();assert.equal(at("timeBox").classes.has("is-ready"),false);
+});
 test("voices take real time, vehicles do not race while they are looked at, and the wish is kept",()=>{
-  const s=initialState(),p=page(s);requestService(s,"fuelling");p.control.update("");p.choose(16);
+  const s=initialState(),p=page(s);requestService(s,"fuelling");p.control.update();p.choose(16);
   p.where.outside=true;p.pass(.5);assert.equal(p.control.factor,4);p.where.outside=false;p.pass(.5);assert.equal(p.control.factor,16);
   p.where.speaks=true;p.pass(.5);assert.equal(p.control.factor,1);p.where.speaks=false;p.pass(.5);assert.equal(p.control.factor,16);
 });

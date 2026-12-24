@@ -35,6 +35,9 @@ export const phrases = text => text.split(/(?<=[，、。：])/);
 /** The last words, once there is no step left. */
 export const END = Object.freeze({index: STEPS.length - 1, total: STEPS.length, text: "逐步引導完成", why: "可以到機外看襟翼。想再走一次，到「系統」的「引導」分頁重設為冷艙。"});
 
+/** How long the user is left to look at what a step has done, before the next one is asked for: 示意, our own choice. */
+export const LOOK_MS = 4000;
+
 const target = step => step.service || step.id;
 const sameTask = (a, b) => a.index === b.index && target(a) === target(b) && a.position === b.position;
 /**
@@ -44,5 +47,18 @@ const sameTask = (a, b) => a.index === b.index && target(a) === target(b) && a.p
 export function achieved(before, after, pressed) {
   if (!before || before.waiting) return false;
   if (!after || after.index > before.index) return true;
+  if (before.many && after.many) return false; // one of several buttons of the same step
   return after.index === before.index && pressed === target(before) && (after.waiting || !sameTask(before, after));
+}
+
+/**
+ * The strip steps back while there is only something to wait for: "waiting", then "ready" once that is done, until the user
+ * asks for the next step. "": the strip is there. before, after: steps; quiet: what it was. isGoing(id): the procedure
+ * still runs; finished(id): "" or what is said once it is done; pressed: what the user has just touched.
+ */
+export function quietNow(quiet, before, after, {isGoing, finished, pressed = null}) {
+  if (!after) return "";
+  if (after.waiting) return isGoing(after.waits) ? "waiting" : ""; // else it needs the user, and the strip says why
+  if (quiet === "waiting") return finished(before.waits) ? "ready" : "";
+  return quiet === "ready" && !pressed && sameTask(before, after) ? "ready" : "";
 }

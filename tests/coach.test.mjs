@@ -2,7 +2,7 @@
 // What the strip of the guide says: where to press, when a step is ticked, and what is being waited for.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {END,achieved,answerOf,doneText,isHere,phrases,tabOf,whereTexts} from "../src/coach-logic.mjs";
+import {END,LOOK_MS,achieved,answerOf,doneText,isHere,phrases,quietNow,tabOf,whereTexts} from "../src/coach-logic.mjs";
 import {CONTROLS,CONTROL_GROUPS,controlById} from "../src/controls.mjs";
 import {STEPS,nextStep,stepList} from "../src/guide.mjs";
 import {advance,initialState,operate,requestService,selectPosition} from "../src/sim.mjs";
@@ -109,4 +109,25 @@ test("a line breaks between phrases, and nothing is lost by it",()=>{
 });
 test("after the last step the strip says so, with the count of the last step",()=>{
   assert.equal(END.index+1,STEPS.length);assert.match(END.text,/完成/);assert.match(END.why,/機外/);
+});
+test("after each step the strip says where to look, short enough to read in the pause",()=>{
+  assert.ok(LOOK_MS>=3500&&LOOK_MS<=5000);
+  walk((s,step)=>{if(!step.waiting)assert.ok(step.look.length>=8&&step.look.length<=30,step.label+": "+step.look);});
+});
+test("the six pumps are one task: one tick, once all of them are on",()=>{
+  let ticks=0,presses=0;
+  walk((s,step)=>{
+    if(step.waiting||!/燃油泵/.test(step.text))return;
+    const after=structuredClone(s);follow(after,step);presses++;if(achieved(step,nextStep(after),step.id))ticks++;
+  });
+  assert.deepEqual([presses,ticks],[6,1]);
+});
+test("while something is waited for the strip is away; ready calls once, and the next step comes when it is asked for",()=>{
+  const wait={index:8,id:"APUBleedBtn",waiting:true,waits:"apu"},step={index:8,id:"APUBleedBtn",waiting:false,waits:""},on={isGoing:id=>id==="apu",finished:()=>"APU 好了"};
+  assert.equal(quietNow("",null,wait,on),"waiting");
+  assert.equal(quietNow("",null,wait,{...on,isGoing:()=>false}),"","it needs the user: the strip says why");
+  assert.equal(quietNow("waiting",wait,step,on),"ready");
+  assert.equal(quietNow("waiting",wait,step,{...on,finished:()=>""}),"","not done: the strip says what to do");
+  assert.equal(quietNow("ready",step,step,on),"ready");assert.equal(quietNow("ready",step,step,{...on,pressed:"Gen1Btn"}),"");
+  assert.equal(quietNow("ready",step,{...step,index:9},on),"");assert.equal(quietNow("",step,step,on),"");assert.equal(quietNow("waiting",wait,null,on),"");
 });

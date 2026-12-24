@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {controlById} from "../src/controls.mjs";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,part,system,text,stateOf,controlIn,skip} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,part,system,text,stateOf,controlIn,skip,goOn,hurry} from "./browser-kit.mjs";
 
 const told=page=>text(page,"targetInfo");
 const rowOf=(page,id)=>page.locator(`[data-service="${id}"] em`);
@@ -39,19 +39,23 @@ async function pressInCockpit(page,id){
 async function followGuide(page,{byHand=false,waited=[],fast=false}={}){
   let taken=0;const pressed=new Set();
   for(let waits=0;waits<60;){
-    await page.waitForFunction(()=>!document.querySelector("#coach.is-done")||/^逐步引導完成/.test(document.querySelector("#coachText").textContent));
+    await goOn(page);
+    const chip=page.locator("#waitChip");
+    if(await page.locator("#coach").isHidden()&&await page.locator("#timeBox.is-alone").isVisible()){ // only the countdown is there
+      if(await page.locator("#timeBox.is-ready:not(.leads-on)").isVisible()){await page.waitForTimeout(500);continue;} // something else is done: said for a moment
+      const what=await text(page,"waitName")+" "+await text(page,"waitTime");waits++;waited.push(what+" / "+await text(page,"irsReadout"));
+      if(fast&&!/引擎/.test(what)){
+        const begun=Date.now();await hurry(page);await page.waitForFunction(()=>document.querySelector("#timeBox.leads-on"),null,{timeout:60000});
+        console.log("  waited in fast time:",what,((Date.now()-begun)/1000).toFixed(1)+" s");
+      }else await skip(page,6);
+      assert.equal(await chip.isVisible(),true,"the countdown is gone after "+what);continue;
+    }
     if(!await page.locator("#coach").isVisible())return taken;
     const words=await text(page,"coachText");
     if(/^逐步引導完成/.test(words)){
       if(byHand)assert.equal(pressed.size,BY_HAND.length,"pressed in the cockpit");
       await page.locator("#coachFold").click();assert.equal(await page.locator("#coach").isVisible(),false);return taken;}
-    if(!await page.locator("#coachGo").isVisible()){waits++;waited.push(words+" / "+await text(page,"irsReadout"));
-      if(fast&&await page.locator(".time.is-wanted #timeWait").isVisible()){
-        const begun=Date.now();await page.locator("#timeWait").click();
-        await page.waitForFunction(()=>document.querySelector("#coachGo").offsetHeight,null,{timeout:60000});
-        console.log("  waited in fast time:",words,((Date.now()-begun)/1000).toFixed(1)+" s");continue;
-      }
-      await skip(page,6);continue;}
+    if(!await page.locator("#coachGo").isVisible()){waits++;await skip(page,6);continue;}
     await page.locator("#coachGo").click();
     const next=page.locator(".is-next");
     assert.equal(await next.count(),1,words+": exactly one highlighted button");
@@ -69,8 +73,8 @@ const parts={
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
     assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING|冷卻/.test(t)),true);
     // The units went on aligning meanwhile. Nobody had to wait for them, and they are not called ready before they are.
-    assert.ok(waited.some(words=>/^APU 啟動中.*校準 \d:\d\d$/.test(words)),"the APU was started during the alignment: "+waited);
-    assert.ok(!waited.some(words=>/慣性/.test(words)),"nothing waits for the alignment: "+waited);
+    assert.ok(waited.some(words=>/^APU \d.*校準 \d:\d\d$/.test(words)),"the APU was started during the alignment: "+waited);
+    assert.ok(!waited.some(words=>/^慣導/.test(words)),"nothing waits for the alignment: "+waited);
     const [,minutes,seconds]=(await text(page,"irsReadout")).match(/^校準 (\d):(\d\d)$/)||[];
     if(minutes)await skip(page,Number(minutes)*60+Number(seconds));assert.equal(await text(page,"irsReadout"),"3/3 NAV");
     await until(page,async()=>await stateOf(page,"FlapsLever")==="1","flaps in position",60);
@@ -89,14 +93,14 @@ const parts={
     await sheet(page,"systems");for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])await set(page,"elec",id);
     for(const i of [1,2,3])await set(page,"irs","IR"+i+"ModeKnb",1);
     // It is there with the panel closed as well, and the two reports of the time agree.
-    await page.locator("#sheetClose").click();await page.locator("#timeWait").waitFor({state:"visible"});await page.waitForTimeout(700);
+    await page.locator("#sheetClose").click();await page.locator("#waitChip").waitFor({state:"visible"});await page.waitForTimeout(700);
     if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/story-time-"+page.viewportSize().width+".png"});
-    const [what,status]=await page.evaluate(()=>["timeWhat","irsReadout"].map(id=>document.getElementById(id).textContent)); // at the same moment
-    assert.match(what,/^慣性系統校準中 \d:\d\d$/);assert.equal(status,"校準"+what.slice(-5));
-    const begun=Date.now();await page.locator("#timeWait").click();
+    const [what,left,status]=await page.evaluate(()=>["waitName","waitTime","irsReadout"].map(id=>document.getElementById(id).textContent)); // at the same moment
+    assert.match(what+left,/^慣導\d:\d\d$/);assert.equal(status,"校準 "+left);
+    const begun=Date.now();await hurry(page,"慣導");
     await page.waitForFunction(()=>document.querySelector("#irsReadout").textContent==="3/3 NAV",null,{timeout:90000});
     console.log("  5:31 of alignment took",((Date.now()-begun)/1000).toFixed(1)+" s");
-    assert.match(await told(page),/時間回到 ×1/);assert.equal(await page.locator("#timeBox").isVisible(),false);
+    assert.match(await told(page),/時間回到 ×1/);await page.waitForFunction(()=>document.querySelector("#waitName").textContent==="慣導好了",null,{timeout:3000});
     await sheet(page,"systems");await followGuide(page,{fast:true});
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"irsReadout"),"3/3 NAV");
     // The bar of the departure takes the place of the guide. It leads to what is missing, one after the other, until the aircraft may leave.
@@ -112,11 +116,11 @@ const parts={
   // Nothing is skipped and nothing runs fast: the first steps up to the bleed air of the APU, as long as they take.
   async real(page){
     const begun=Date.now(),clock=()=>(Date.now()-begun)/1000;await sheet(page,"systems");
-    const step=async()=>{await page.waitForFunction(()=>!document.querySelector("#coach.is-done")&&document.querySelector("#coachGo").offsetHeight,null,{timeout:120000});await page.locator("#coachGo").click();await page.locator(".is-next").click();};
+    const step=async()=>{await page.waitForFunction(()=>document.querySelector("#coachGo").offsetHeight||document.querySelector("#timeBox.leads-on"),null,{timeout:120000});await goOn(page);await page.locator("#coachGo").click();await page.locator(".is-next").click();};
     for(let i=0;i<4;i++)await step();
     const [first,at]=[await text(page,"irsReadout"),clock()];for(let i=4;i<8;i++)await step();
-    const started=clock();assert.match(await told(page),/APU/);await page.waitForFunction(()=>/^APU 啟動中/.test(document.querySelector("#coachText").textContent));
-    assert.match(await text(page,"timeWhat"),/^APU 啟動中 [01]:\d\d$/);assert.equal(await text(page,"timeButton"),"×1");
+    const started=clock();assert.match(await told(page),/APU/);await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:6000}); // the pause ends by itself
+    assert.equal(await text(page,"waitName"),"APU");assert.match(await text(page,"waitTime"),/^[01]:\d\d$/);assert.equal(await text(page,"waitSpeed"),"","real time");
     await step();const took=clock()-started;assert.ok(took>60&&took<85,"the APU took "+took.toFixed(1)+" s");
     // The last unit was switched on some seconds after the first.
     const seconds=t=>{const [,m,s]=t.match(/(\d):(\d\d)/);return m*60+ +s;},passed=seconds(first)-seconds(await text(page,"irsReadout"));

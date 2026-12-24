@@ -2,7 +2,7 @@
 // The developer switch ?depart: an aircraft that turns, taxies and climbs, seen from the flight deck. Controls are found where
 // they are, displays are painted one at a time, nothing is saved, and without the switch nothing of it is fetched.
 import assert from "node:assert/strict";
-import {LAYOUTS,browser,errors,expectReady,modelPoint,open,sheet,stateOf,system,text,url,view,wantedLayouts} from "./browser-kit.mjs";
+import {LAYOUTS,browser,errors,expectReady,hurry,modelPoint,open,sheet,stateOf,system,text,url,view,wantedLayouts} from "./browser-kit.mjs";
 import {PATCH_TRIANGLES} from "../src/land-mesh-logic.mjs";
 
 const LAND=3*PATCH_TRIANGLES; // indices of a patch of the real ground
@@ -37,7 +37,7 @@ try{
           await press("帶我去");const next=page.locator(".is-next");await next.waitFor({state:"visible",timeout:5000}).catch(async()=>assert.fail("nothing is highlighted for: "+await said()));
           led.push(await next.getAttribute("data-control"));await next.click();await page.waitForTimeout(300);continue;
         }
-        const wait=page.locator("#timeWait",{hasText:"等到完成"});if(!/起飛中/.test(now)&&await wait.isVisible())await wait.click({timeout:1000}).catch(()=>{});
+        const chip=page.locator("#waitChip");if(!/起飛中/.test(now)&&await chip.isVisible()&&!await text(page,"waitSpeed"))await hurry(page).catch(()=>{});
       }
       assert.fail(goal+" does not come: "+await said());
     };

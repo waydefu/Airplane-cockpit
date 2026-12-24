@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The strip of the guide, readable whatever else is open: the step, what to press and where, why, and what is being
-// waited for. Folded it is a small chip. The texts come from guide.mjs and coach-logic.mjs.
-import {END,achieved,doneText,isHere,phrases,whereTexts} from "./coach-logic.mjs";
+// waited for. Folded it is a small chip. After each step it says where to look and leaves the user a pause for that; while there
+// is only something to wait for it is away, and the countdown in the corner has its place (wait-chip.mjs).
+// The texts come from guide.mjs and coach-logic.mjs.
+import {END,LOOK_MS,achieved,doneText,isHere,phrases,quietNow,whereTexts} from "./coach-logic.mjs";
+import {runningProcedures} from "./procedures-logic.mjs";
+import {finishedText} from "./waits-logic.mjs";
 import {qs} from "./ui.mjs";
-const DONE_MS=1100; // how long the tick stays before the next step is shown
 const put=(id,text)=>{const el=qs(id);if(el.textContent!==text)el.textContent=text;};
 /** The same, but a line breaks between two phrases rather than inside a word. */
 function putPhrases(id,text){
@@ -13,15 +16,15 @@ function putPhrases(id,text){
 
 /**
  * onGo(): shows where the present step is done. onList(): the list of all steps. onFold(folded): to be remembered.
- * onNext(): the next step is on show. onEnd(look): put away after the last step; look: the user wants to see the wing.
+ * onNext(): the next step may be shown: update() is to be called. onEnd(look): put away after the last step; look: the user wants to see the wing.
  */
 export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
   const box=qs("coach"),deck=qs("simulator");
-  let step=null,panel={page:null},done=null,ending=false,beside="",timer=0;
+  let step=null,panel={page:null},done=null,ending=false,beside="",timer=0,quiet="",waited="",ready="";
   function render(){
-    const shown=done||step||(ending?END:null),ended=shown===END,asks=!!step&&!step.waiting&&!done; // asks: there is something to press
+    const shown=done||(quiet?null:step)||(ending&&!step?END:null),ended=shown===END,asks=!!step&&!step.waiting&&!done; // asks: there is something to press
     box.hidden=!shown;
-    if(!shown)return;
+    if(!shown){box.classList.remove("is-done","is-waiting");return;}
     const waits=!!step?.waiting&&!done; // is-told: the answer to the last action says what the strip says anyway
     for(const [name,on] of Object.entries({"is-done":!!done||ended,"is-here":asks&&isHere(step,panel),"is-waiting":waits,"is-folded":folded&&!ended,
       "is-told":qs("coachSaid").textContent===shown.text}))box.classList.toggle(name,on);
@@ -33,13 +36,15 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     qs("coachWords").setAttribute("aria-live",waits?"off":"polite");
     qs("coachWhere").hidden=!asks;
     if(asks){const {verb,goal,place}=whereTexts(step,panel);put("coachVerb",verb);put("coachLabel",step.label);put("coachGoal",goal);put("coachPlace",place);}
-    put("coachWhy",done?"":waits?"接著："+step.label+(step.goal&&" 到 "+step.goal):ended?beside+shown.why:shown.why);
+    put("coachWhy",done?done.look:waits?"接著："+step.label+(step.goal&&" 到 "+step.goal):ended?beside+shown.why:shown.why);
     qs("coachBar").hidden=!waits||step.share===null;
     qs("coachBar").firstElementChild.style.transform="scaleX("+Math.min(1,Math.max(0,step?.share||0)).toFixed(3)+")";
-    put("coachGo",ended?"看機翼":"帶我去");qs("coachGo").disabled=!asks&&!ended;
+    put("coachGo",ended?"看機翼":done?"下一步":"帶我去");qs("coachGo").disabled=!asks&&!ended&&!done;
   }
+  /** The user has looked long enough, or does not want to. */
+  function goOn(){clearTimeout(timer);done=null;render();onNext();}
   const fold=on=>{folded=on;onFold(on);render();(on?qs("coachCount"):qs("coachFold")).focus({preventScroll:true});};
-  const isEnd=()=>ending&&!done&&!step,go=()=>isEnd()?onEnd(true):onGo();
+  const isEnd=()=>ending&&!done&&!step,go=()=>done?goOn():isEnd()?onEnd(true):onGo();
   qs("coachGo").addEventListener("click",go);
   qs("coachWords").addEventListener("click",()=>{if(!qs("coachGo").disabled)go();});
   qs("coachCount").addEventListener("click",()=>box.classList.contains("is-folded")?fold(false):onList());
@@ -51,17 +56,26 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     box:()=>box.offsetHeight?box.getBoundingClientRect():null,
     /**
      * next: from nextStep(), or null after the last one; then `end` says whether that is still to be told. now: {page,
-     * tab, part} of the open panel. pressed: what the user has just touched.
-     * goesOn: what still goes on by itself, to be told at the end.
+     * tab, part} of the open panel. pressed: what the user has just touched. state: of the aircraft.
+     * goesOn: what still goes on by itself, to be told at the end. Returns the step as the rest of the page is to show it:
+     * nothing of it is asked for (waiting) during the pause, or before the user goes on after a wait.
      */
-    update(next,now,pressed,end,goesOn=""){
+    update(next,{now,pressed,end,state,goesOn=""}){
       panel=now;ending=end;beside=goesOn;
-      if(achieved(step,next,pressed)){
-        done=step;clearTimeout(timer);timer=setTimeout(()=>{done=null;render();onNext();},DONE_MS);
-      }
+      const isDone=achieved(step,next,pressed),before=quiet;
+      if(isDone){done=step;clearTimeout(timer);timer=setTimeout(goOn,LOOK_MS);}
+      else if(pressed&&done){clearTimeout(timer);done=null;} // the user has gone on already
+      quiet=quietNow(quiet,step,next,{pressed,isGoing:id=>runningProcedures(state).some(one=>one.id===id),finished:id=>finishedText(state,id)});
+      if(next?.waiting)waited=next.waits;
+      if(quiet!=="ready")ready="";else if(before!=="ready"){ready=finishedText(state,waited);if(done)quiet=ready="";} // it was over before anybody waited
       step=next;render();
+      return step&&(done||quiet)?{...step,waiting:true}:step;
     },
+    /** For the countdown, see update() of time-control.mjs: nothing before the user has looked. */
+    get wait(){return done?{}:{wanted:step?.waits||"",ready};},
+    /** The user has seen that it is ready: now the next step is shown. */
+    open(){quiet=ready="";render();onNext();},
     /** The guide was switched off or starts again: nothing to confirm. */
-    clear(){clearTimeout(timer);step=done=null;ending=false;render();}
+    clear(){clearTimeout(timer);step=done=null;ending=false;quiet=ready="";render();}
   };
 }

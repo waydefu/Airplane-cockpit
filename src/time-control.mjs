@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The time of the page: it owns the runner, the only one that lets time pass, and the line about it on top of the strip of
-// the guide, within reach of the thumb. The line comes by itself when something begins that takes a while, counts it down,
-// and lets the user wait for it in fast time or choose a speed. The words come from time-view-logic.mjs, the speed from
+// The time of the page: it owns the runner, the only one that lets time pass, and tells the small countdown in the corner
+// (wait-chip.mjs) what goes on and how fast. The words come from waits-logic.mjs and time-view-logic.mjs, the speed from
 // time-logic.mjs. On the stand a timer carries the time. What moves the aircraft is handed in by carry(); on its way the
 // pictures carry the time.
 import {createRunner} from "./runner.mjs";
@@ -9,18 +8,19 @@ import {advance,needsTick} from "./sim.mjs";
 import {timeLimits} from "./departure-time-logic.mjs";
 import {returnToStand} from "./departure-logic.mjs";
 import {heldUp,runningProcedures} from "./procedures-logic.mjs";
-import {comes,limitText,newsText,timeView} from "./time-view-logic.mjs";
+import {limitText,newsText,paceOf} from "./time-view-logic.mjs";
 import {chooseFactor,endWait,waitFor} from "./time-logic.mjs";
-import {qs,toast} from "./ui.mjs";
-const READY_MS=350,RECENT_MS=3000,REPORT_MS=250; // the choice opens under a finger that may tap twice; how long a message is read; between two reports of the pictures
-const put=(id,text)=>{const el=qs(id);if(el.textContent!==text)el.textContent=text;};
+import {toast} from "./ui.mjs";
+import {createWaitChip} from "./wait-chip.mjs";
+import {finishedText,going,stuck} from "./waits-logic.mjs";
+const RECENT_MS=3000,REPORT_MS=250; // how long a message is read; between two reports of the pictures
 
 /**
  * isSpeaking(), isOutside(): a voice is heard; the user looks at the aircraft from outside. onPassed({changed, said}): time has
- * passed. changed: something has changed by itself; said: the sentence for the user, or "". onSize(): the line has come or gone.
- * onChange(): the user wants another speed.
+ * passed. changed: something has changed by itself; said: the sentence for the user, or "". onSize(): the countdown has come or
+ * gone. onChange(): the user wants another speed. onNext(): what the guide has waited for is done, and the user goes on.
  */
-export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChange,onSize}){
+export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChange,onSize,onNext}){
   let changed=false,craft=null,shownAt=0,wasMoving=false;
   const runner=createRunner({getState,running:runningProcedures,needsFrames:s=>!!craft&&craft.needsFrames(s),isMoving:s=>!!craft&&craft.isMoving(s),
     limits:(s,running)=>timeLimits(s,{running,voice:isSpeaking(),outside:isOutside()}),
@@ -48,44 +48,19 @@ export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChan
   }
   /** The first call only notes the time; the next one of the timer may be a quarter of a second away. */
   const fromNow=()=>runner.tick(performance.now());
-  const box=qs("timeBox"),deck=qs("simulator"),speeds=qs("timeSpeeds"),chips=[...speeds.querySelectorAll("[data-factor]")];
-  let view=null,open=false,known="",wanted="",due=null,waking=0,before={factor:1,waiting:""};
+  let known=[],wanted="",ready="",before={factor:1,waiting:""};
+  const chip=createWaitChip({onSize,onNext,
+    onWait(id){hold(false);if(time.waiting===id)endWait(time);else waitFor(time,id);onChange();},
+    onSpeed(factor){hold(false);chooseFactor(time,factor);onChange();if(factor>time.most)toast(limitText(time));}});
   function render(){
-    view=timeView(time,runningProcedures(getState()),{wanted,known,held});known=view.id;
-    const now=performance.now();due=view.shown?due??now:null;
-    box.hidden=!comes(view,!box.hidden,now-due);
-    if(box.hidden)open=false;
-    for(const [name,on] of Object.entries({"is-open":open,"is-fast":view.tone==="fast","is-limited":view.tone==="limited","is-wanted":view.wanted}))box.classList.toggle(name,on);
-    put("timeWhat",view.what);put("timeHint",view.hint);
-    qs("timeWait").hidden=!view.canWait||open;put("timeWait",view.waits?"停止快轉":"等到完成");
-    qs("timeWords").hidden=qs("timeButton").hidden=open;speeds.hidden=!open;
-    put("timeButton",view.speed);qs("timeButton").setAttribute("aria-label","時間 "+view.speed+(view.tone==="limited"?"，"+view.hint:"")+"，改變快慢");
-    qs("timeButton").setAttribute("aria-expanded",String(open));
-    for(const [i,{factor,chosen,free}] of view.speeds.entries()){
-      chips[i].classList.toggle("is-current",chosen);chips[i].classList.toggle("is-dim",!free);
-      chips[i].setAttribute("aria-pressed",String(chosen));chips[i].setAttribute("aria-label","時間 ×"+factor+(free?"":"，"+limitText(time)));
-    }
+    const s=getState(),list=going(runningProcedures(s),{waiting:time.waiting,wanted,known}),ids=list.map(({id})=>id);
+    // The guide tells itself what it has waited for; of the rest only what is really done is news.
+    const news=known.filter(id=>!ids.includes(id)).map(id=>finishedText(s,id)).find(Boolean)||"";known=ids;
+    chip.show({list,stuck:stuck(s),pace:paceOf(time,{held}),ready,news:ready?"":news,wanted});
   }
-  /** byFinger: the last speed lies where the button was, so the second of two quick taps must not reach it. */
-  function show(on,byFinger=false){
-    if(open===on)return;
-    const hadFocus=box.contains(document.activeElement),focus=()=>{if(hadFocus)(on?speeds.querySelector(".is-current"):qs("timeButton")).focus({preventScroll:true});};
-    open=on;render();clearTimeout(waking);speeds.inert=on&&byFinger;
-    if(speeds.inert)waking=setTimeout(()=>{speeds.inert=false;if(open)focus();},READY_MS);else focus();
-  }
-  qs("timeButton").addEventListener("click",e=>show(true,e.detail>0)); // 0: from the keyboard
-  for(const chip of chips)chip.addEventListener("click",()=>{
-    const factor=Number(chip.dataset.factor);
-    hold(false);chooseFactor(time,factor);show(false);onChange();
-    if(factor>time.most)toast(limitText(time));
-  });
-  qs("timeWait").addEventListener("click",()=>{hold(false);if(view.waits)endWait(time);else waitFor(time,view.id);onChange();});
-  // What stands above the strip of the guide keeps clear of this line too.
-  // A line that something else has covered has no open choice, so "back" does not close what nobody sees.
-  new ResizeObserver(()=>{if(!box.offsetHeight)show(false);deck.style.setProperty("--time",box.offsetHeight?box.offsetHeight+8+"px":"0px");onSize();}).observe(box);
   return {
-    /** wanted: the procedure that the guide waits for, or "". */
-    update(next=""){wanted=next;render();before={factor:time.factor,waiting:time.waiting};},
+    /** From the strip of the guide, see coach.mjs. wanted: the procedure that it waits for; ready: what is said once that is done; or "". */
+    update(guide={}){({wanted="",ready=""}=guide);render();before={factor:time.factor,waiting:time.waiting};},
     /** From a timer about four times a second, with performance.now(). */
     tick:runner.tick,
     /** How many times faster than real the time runs now. */
@@ -107,11 +82,15 @@ export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChan
      */
     jumped(){
       const s=getState();if(!craft&&s.departure.stage!=="parked")returnToStand(s);
-      runner.jumped();chooseFactor(time,1);said="";fromNow();
+      runner.jumped();chooseFactor(time,1);said="";known=[];chip.forget();fromNow();
     },
     /** Something in the cockpit was pressed, or the page is hidden: nobody waits any longer. */
-    stopWaiting(){if(time.waiting)endWait(time);show(false);},
-    get isOpen(){return open;},
-    close(){show(false);}
+    stopWaiting(){if(time.waiting)endWait(time);chip.close();},
+    get isOpen(){return chip.isOpen;},
+    close:chip.close,
+    /** Where the countdown covers the page, or null. */
+    box:chip.box,
+    /** In the other corner while something important lies under the usual one: covers(rect). */
+    giveWay:chip.giveWay
   };
 }
