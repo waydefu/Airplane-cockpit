@@ -103,7 +103,7 @@
    "width": 2048,
    "height": 2560,
    "format": "ETC1S",
-   "bytes": 469157,
+   "bytes": 468564,
    "gpuBytes": 6990560
   },
   "aircraft-night": {
@@ -143,7 +143,7 @@
   }
  },
  "files": {
-  "aircraft-color.ktx2": 469157,
+  "aircraft-color.ktx2": 468564,
   "aircraft-night.ktx2": 7599,
   "airport-color.ktx2": 322258,
   "airport-night.ktx2": 73877,
@@ -161,7 +161,7 @@
   "pano-night.ktx2": 227463
  },
  "sha256": {
-  "aircraft-color.ktx2": "835cd0167c8c1deb1506b2fa34990aa91f2104414924a1d6db493228903d2f16",
+  "aircraft-color.ktx2": "c3ce5020d0597beafaccd2de816e1c091f2432d3883be75694624ba7715a396c",
   "aircraft-night.ktx2": "b1d9b3ecd7f2274dafdfe4f42873c4584832841551a7565715b0e11548e70563",
   "airport-color.ktx2": "4c91671ce01cfd43fd7a3d3c8b3b12a3501d51bdb1f40ffbb187c28e847561f1",
   "airport-night.ktx2": "d2d09e888583641f869d102c432052dc526a60bf53396491e865dec66111b705",
@@ -178,6 +178,6 @@
   "pano-light.ktx2": "e2292eca28680775e0f1dbae087fade22ef4fed025dc4144b520ffe626098484",
   "pano-night.ktx2": "94a4c28f319256dcaa25f00415604e44efe81c1a79d995e9cc4ccdb4e45c75fa"
  },
- "downloadBytes": 7440730,
+ "downloadBytes": 7440137,
  "textureBytes": 58374640
 }
