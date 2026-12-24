@@ -118,8 +118,13 @@ const parts={
     await skip(page,LONG);await shown(page,"合成語音");await press(page,"#sheetClose");
     await press(page,"#hideButton");await gone(page);await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
     await press(page,"#showButton");await part(page,"radio","chatter");await press(page,"#chatterNow");await shown(page,"合成語音");
-    const running=await text(page,"subtitleTag");await press(page,"#sheetClose");await press(page,"#hideButton");
-    await page.waitForTimeout(800);assert.equal(await visible(page,"subtitle"),true);assert.equal(await text(page,"subtitleTag"),running);
+    // Pressed inside the page: the shortest piece lasts eight seconds, and on a slow machine two clicks can take as long.
+    const [before,after]=await page.evaluate(async()=>{
+      const $=s=>document.querySelector(s),seen=()=>[$("#subtitle").hidden,$("#subtitleTag").textContent],was=seen();
+      $("#sheetClose").click();$("#hideButton").click();await new Promise(done=>setTimeout(done,800));
+      return [was,[...seen(),$("#simulator").classList.contains("is-clean")]];
+    });
+    assert.equal(before[0],false);assert.deepEqual(after,[false,before[1],true],"what the user asked for goes on");
     await page.close();
   }
 };

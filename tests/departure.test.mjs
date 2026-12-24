@@ -359,7 +359,7 @@ test("the plan of the take-off is there before the roll, says why there is none,
 test("the weather decides the plan and where the climb ends",()=>{
   assert.deepEqual(Object.keys(WEATHER).sort(),Object.keys(WEATHERS).sort());
   const departure=initialDeparture();assert.equal(setWeather(departure,"toString"),false);assert.equal(setWeather(departure,"snow"),false);assert.deepEqual(departure,initialDeparture());
-  for(const [id,feet,end] of [["clear",3000,/3,000 呎/],["cloudy",3000,/3,000 呎/],["rain",1476,/雲中/],["fog",197,/雲中/]]){
+  for(const [id,feet,end] of [["clear",3000,/3,000 呎/],["few",3000,/3,000 呎/],["scattered",3000,/3,000 呎/],["broken",3000,/3,000 呎/],["cloudy",2500,/雲中/],["rain",1800,/雲中/],["fog",197,/雲中/]]){
     const flight=lineUp(),{s}=flight;assert.equal(setWeather(s.departure,id),true);startTakeoff(s);until(flight,atStage("over"),300);
     between(s.motion.height/.3048,feet-1,feet+4,id);assert.match(endText(s),end);assert.equal(s.motion.plan.wet,WEATHERS[id].rain>0||id==="fog");
     returnToStand(s);assert.deepEqual(s.departure.conditions,WEATHER[id],"the weather stays");

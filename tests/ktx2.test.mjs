@@ -8,7 +8,7 @@ const read=name=>new Uint8Array(fs.readFileSync(new URL("../public/assets/"+name
 const u32=(b,o)=>new DataView(b.buffer,b.byteOffset).getUint32(o,true),u64=(b,o)=>Number(new DataView(b.buffer,b.byteOffset).getBigUint64(o,true));
 
 test("a cut picture keeps the small mipmaps unchanged and needs only the beginning of the file",()=>{
-  const whole=read("rcss/clouds-fair.ktx2"),levels=readLevels(whole.subarray(0,KTX2_HEAD),whole.length),{drop,end}=smallCut(levels);
+  const whole=read("rcss/pano-light.ktx2"),levels=readLevels(whole.subarray(0,KTX2_HEAD),whole.length),{drop,end}=smallCut(levels);
   assert.equal(drop,2);assert.ok(end<SMALL_LEVEL&&levels[drop].size<=SMALL_LEVEL&&levels[drop-1].size>SMALL_LEVEL);
   const cut=cutLevels(whole.slice(0,end),drop,end),now=readLevels(cut,cut.length);
   assert.deepEqual(now,levels.slice(drop));assert.equal(cut.length,end);
