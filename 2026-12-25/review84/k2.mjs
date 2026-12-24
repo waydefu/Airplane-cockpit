@@ -1,0 +1,5 @@
+import {kit,mk,ground,ctl,dep,size,tow,line,view} from "./kit.mjs";
+for(const [name,p,nw] of [["road",{u:1424.9778790532146,v:331.8763911980204,heading:1.8851281041351209},0],["edge",{u:1247.6011355419178,v:291.37921508634463,heading:-1.9214358656419808},0.34685792215168476],["edge2",{u:1245.3457703611348,v:277.9210865776986,heading:-2.396144939660351},-0.12822186090052123]]){
+const f=kit.byHand(600,{...p,speed:0,noseWheel:nw}),{s}=f;f.user=null;s.motion.furthest=600;console.log("==",name,"answer:",ctl.chooseProgram(s),"driver",s.motion.driver);
+let t=0,next=0,off=0;mk.wait(f,60,x=>{t+=.02;const m=x.motion,c=ground.clearance(m,ground.solidsNow(600),5),l=ground.legsOnPavement(m);if(l<3)off+=.02;if(t>=next){next+=4;console.log(t.toFixed(0)+"s",m.u.toFixed(1),m.v.toFixed(1),(m.heading*57.3).toFixed(0)+"°","wheel",(m.noseWheel*57.3).toFixed(0),"v",m.groundSpeed.toFixed(1),"legs",l,"room",c.metres.toFixed(1),c.what,"trouble",JSON.stringify(m.trouble));}});
+console.log("seconds with a leg off the pavement",off.toFixed(1));const v=view.departureView(s);console.log(v.who,v.title,"|",v.detail);}

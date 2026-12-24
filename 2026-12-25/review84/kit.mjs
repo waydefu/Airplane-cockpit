@@ -1,0 +1,16 @@
+const R="REPO/";
+export const kit=await import(R+"tests/taxi-kit.mjs");
+export const mk=await import(R+"tests/motion-kit.mjs");
+export const hand=await import(R+"src/taxi-hand-logic.mjs");
+export const ground=await import(R+"src/taxi-ground-logic.mjs");
+export const join=await import(R+"src/taxi-join-logic.mjs");
+export const line=await import(R+"src/taxi-line-logic.mjs");
+export const ctl=await import(R+"src/taxi-control-logic.mjs");
+export const dep=await import(R+"src/departure-logic.mjs");
+export const view=await import(R+"src/departure-view-logic.mjs");
+export const mot=await import(R+"src/motion-logic.mjs");
+export const save=await import(R+"src/departure-save-logic.mjs");
+export const time=await import(R+"src/departure-time-logic.mjs");
+export const size=await import(R+"src/aircraft-size-logic.mjs");
+export const tow=await import(R+"src/tow-route-logic.mjs");
+export const tv=await import(R+"src/taxi-view-logic.mjs");
