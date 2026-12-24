@@ -227,6 +227,8 @@ export function interiorLight(hours,weather="clear"){
   };
 }
 
+/** Elevation in degrees of the upper edge of mirror.ktx2, see mirror() in scripts/build-terrain.mjs. */
+export const MIRROR_TOP=16;
 /** Panorama azimuth packing: angle right of the nose (deg, -180..180) to texture u. Most texels cover the windows. */
 export const PANO=Object.freeze({left:-100,right:76,frontShare:.86,elMin:-1.6,elMax:8.2,ground:700});
 export function panoU(rel){

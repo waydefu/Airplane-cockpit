@@ -123,6 +123,7 @@ float highlight(vec3 n,vec3 v,vec3 l,float rough){
   vec3 h=normalize(l+v);float a=rough*rough,a2=a*a,nh=max(dot(n,h),0.),nl=max(dot(n,l),0.),lh=max(dot(l,h),.05),q=nh*nh*(a2-1.)+1.;
   return min(a2/(q*q)*.25/(lh*lh*(rough+.5))*nl,30.);
 }
+SPECIAL_PARS
 void main(){
   vec4 base=vec4(tint,1.);
   #ifdef MAP
@@ -174,6 +175,7 @@ void main(){
   #ifdef LAMPS
   if(vLamp>0)c+=lamps[vLamp-1]*base.rgb;
   #endif
+  SPECIAL_COLOUR
   c=mix(fogColor,c,exp(-dist*haze));
   gl_FragColor=vec4(c,1.);
   #ifdef GLASS
@@ -199,9 +201,11 @@ void main(){
  * InstancedMesh and BatchedMesh are recognised by three.js, nothing has to be set for them.
  * vertex: {uniforms, pars, begin}: GLSL put before main() and right after `transformed` and `objectNormal` are read,
  *   for example to blend poses. Give the shadow material the same object.
+ * special: {uniforms, pars, colour}: GLSL for surfaces that look like nothing else: functions put before main(), and a
+ *   statement that may replace the colour `c` before haze is added, see cockpit-glass.mjs.
  */
 export function createOutsideMaterial({map=null,occlusion=false,surface=false,gearShut=null,lamps=null,spots=null,roughness=.6,metalness=0,tint=0xffffff,
-  glass=false,doubleSided=false,vertexColors=false,vertex=null}={},uniforms){
+  glass=false,doubleSided=false,vertexColors=false,vertex=null,special=null}={},uniforms){
   const defines={},own={roughness:number(roughness),metalness:number(metalness),tint:{value:new THREE.Color(tint)}};
   if(map){defines.MAP=1;own.map={value:map};}
   if(occlusion==="alpha")defines.OCCLUSION_ALPHA=1;
@@ -214,8 +218,9 @@ export function createOutsideMaterial({map=null,occlusion=false,surface=false,ge
   if(doubleSided)defines.DOUBLE_SIDED=1;
   if(glass!==false)defines.GLASS=Number(glass).toFixed(3);
   const material=new THREE.ShaderMaterial({
-    defines,uniforms:{...uniforms,...own,...vertex?.uniforms},vertexColors,
-    vertexShader:VERTEX.replace("PARS",vertex?.pars||"").replace("BEGIN",vertex?.begin||""),fragmentShader:FRAGMENT,
+    defines,uniforms:{...uniforms,...own,...vertex?.uniforms,...special?.uniforms},vertexColors,
+    vertexShader:VERTEX.replace("PARS",vertex?.pars||"").replace("BEGIN",vertex?.begin||""),
+    fragmentShader:FRAGMENT.replace("SPECIAL_PARS",special?.pars||"").replace("SPECIAL_COLOUR",special?.colour||""),
     side:doubleSided?THREE.DoubleSide:THREE.FrontSide,transparent:glass!==false,depthWrite:glass===false
   });
   return material;

@@ -32,7 +32,6 @@ vec2 flat_(vec3 d,vec2 turn,float side){return vec2(dot(d.xz,turn),dot(d.xz,vec2
 vec2 over(vec2 p,float h){float r=dot(p,p),z=max(h-r*${(1/(2*6371)).toFixed(9)},0.);return p*inversesqrt(max(r,1e-9))*((1.-rowOf(z*inversesqrt(r+z*z+1e-9)))*${(.985/2).toFixed(4)})+.5;}`;
 const PARS=/*glsl*/`
 precision highp float;
-varying vec3 vDir;
 uniform highp sampler2D uColours;uniform vec2 uAcross;uniform vec4 uFilm; // direction of the sun on the ground; contrast, colour kept in the lights, film by colour, height of the eye
 ${PLACE}
 float grain(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -44,12 +43,15 @@ vec3 thinAir(vec3 c){float y=dot(c,vec3(.2126,.7152,.0722)),k=smoothstep(1.,7.,u
 /** The sky beside the sun takes the place of its glow below the horizon, which would else be mirrored there. */
 vec3 besides(vec3 c,highp sampler2D colours,vec2 q,float y){return y<0.&&uFilm.w>1.?mix(c,colourOf(colours,vec2(.55,q.y),0.),.9*smoothstep(0.,.13,-y)*smoothstep(1.,4.,uFilm.w)):c;}
 float film(float x){return 1.-exp(-1.05*x-.25*x*x);}
-/** Contrast and shoulder of a camera; ends in sRGB, with a little noise against bands. */
-vec3 developed(vec3 c){
+/** Contrast and shoulder of a camera. */
+vec3 exposed(vec3 c){
   const vec3 L=vec3(.2126,.7152,.0722);c=max(c,1e-6);
   vec3 g=c*mix(vec3(pow(dot(c,L)*5.5556,uFilm.x-1.)),pow(c*5.5556,vec3(uFilm.x-1.)),uFilm.z);
-  float y=dot(g,L);vec3 a=1.-exp(-1.05*g-.25*g*g);c=clamp(mix(a,g*(film(y)/y),uFilm.y),0.,1.);
-  return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c))+(grain(gl_FragCoord.xy)-.5)/255.;
+  float y=dot(g,L);vec3 a=1.-exp(-1.05*g-.25*g*g);return clamp(mix(a,g*(film(y)/y),uFilm.y),0.,1.);
+}
+/** The same in sRGB, with a little noise against bands. */
+vec3 developed(vec3 c){
+  c=exposed(c);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c))+(grain(gl_FragCoord.xy)-.5)/255.;
 }`;
 
 /** Lies at the end of the depth range, behind everything else. */
@@ -59,6 +61,12 @@ void main(){vDir=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position
 
 /** LAYER clouds of the low layer. HIGH far above the ground. FRONT single low clouds before it. FADE a second set of pictures comes up while the first thins out. TILE pieces for flight. NIGHT moon. */
 const LOOKS=/*glsl*/`
+#ifdef MIRRORED
+float skyBlur=0.;
+#define READ(s,p) textureLod(s,p,skyBlur) // next to each other lie rays that have nothing to do with one another: the caller says how blurred
+#else
+#define READ(s,p) texture2D(s,p)
+#endif
 uniform sampler2D uThrough,uLight,uFill,uHigh;uniform vec4 uDeck,uMove; // height of the layer, of the high cloud, how much high cloud, 1 or -1: mirrored; how far low and high cloud have moved
 uniform sampler2D uFrontThrough,uFrontLight;uniform vec4 uFront;uniform vec2 uFrontMove,uFrontTurn;uniform float uFrontSide; // single low clouds before the layer: how much of them, their sunlight and skylight, height
 uniform vec2 uTurn;                                                    // direction of the middle of the pictures
@@ -79,7 +87,7 @@ struct Light{vec3 air,sun,sky;}; // what the tables give clouds in one direction
 Light lightIn(highp sampler2D colours,vec2 q){return Light(colourOf(colours,q,1.),colourOf(colours,q,2.)*4.,colourOf(colours,q,3.));}
 Cloud lowCloud(sampler2D through,sampler2D light,sampler2D fill,Light l,vec3 d,vec2 turn,vec4 deck,vec2 move,float tiled){
   float up=max(d.y,0.);vec2 f=flat_(d,turn,deck.w),p=f*wayTo(up,max(deck.x-uFilm.w,.12))-move,uv=over(p,deck.x);
-  vec3 v=vec3(texture2D(through,uv).r,texture2D(light,uv).r,texture2D(fill,uv).r);
+  vec3 v=vec3(READ(through,uv).r,READ(light,uv).r,READ(fill,uv).r);
   #ifdef TILE
   if(tiled>0.){ // The same clouds from a flat piece that repeats: no longer the view from one place, so it holds however far the aircraft goes.
     vec2 at=p*uKm;vec4 t=texture2D(uTile,at);float fine=texture2D(uTile,at*6.7+.31).r-uMean,o=clamp(t.r+fine*t.r*(1.-t.r)*2.6,0.,1.);
@@ -92,12 +100,12 @@ Cloud lowCloud(sampler2D through,sampler2D light,sampler2D fill,Light l,vec3 d,v
 }
 float highCloud(sampler2D high,vec3 d,vec2 turn,vec4 deck,vec2 move){
   if(deck.z<=0.)return 0.;
-  float t=texture2D(high,over(flat_(d,turn,deck.w)*wayTo(max(d.y,0.),max(deck.y-uFilm.w,.12))-move,deck.y)).r;return t*t*deck.z*smoothstep(-.001,.014,d.y);
+  float t=READ(high,over(flat_(d,turn,deck.w)*wayTo(max(d.y,0.),max(deck.y-uFilm.w,.12))-move,deck.y)).r;return t*t*deck.z*smoothstep(-.001,.014,d.y);
 }
 /** Puts the single low clouds before the colour c of the sky behind them. */
 vec3 before(vec3 c,sampler2D through,sampler2D light,Light l,vec3 d,vec2 turn,float side,vec4 front,vec2 move){
   if(front.x<=0.||d.y<=0.)return c;
-  vec2 uv=over(flat_(d,turn,side)*wayTo(d.y,max(front.w-uFilm.w,.12))-move,front.w);float t=1.-front.x+front.x*texture2D(through,uv).r,s=texture2D(light,uv).r;
+  vec2 uv=over(flat_(d,turn,side)*wayTo(d.y,max(front.w-uFilm.w,.12))-move,front.w);float t=1.-front.x+front.x*READ(through,uv).r,s=READ(light,uv).r;
   return c*t+(1.-t)*(l.air*(1.-.28*min(d.y*3.,1.))+l.sun*(s*s*front.y)+l.sky*(.95*front.z));
 }`;
 const MOON=/*glsl*/`
@@ -112,45 +120,65 @@ vec3 moon(vec3 d,float cm){
   return c*uMoon;
 }
 #endif`;
-export const SKY_FS=/*glsl*/`${PARS}${LOOKS}${MOON}
+const TOWARDS=/*glsl*/`
 uniform vec3 uDisc,uToSun; // the sun itself
-void main(){
-  vec3 d=normalize(vDir);vec2 q=placeIn(d);
+/** Light of the sky in the direction d, before it is developed. */
+vec3 skyTowards(vec3 d){
+  vec2 q=placeIn(d);
   vec3 c=colourOf(uColours,q,0.),veil=colourOf(uColours,q,4.);float thin=highCloud(uHigh,d,uTurn,uDeck,uMove.zw);
   #ifdef FADE
-  c=mix(c,colourOf(uColours2,q,0.),uFade);veil=mix(veil,colourOf(uColours2,q,4.),uFade);thin=mix(thin,highCloud(uHigh2,d,uTurn2,uDeck2,uMove2.zw),uFade);
+  if(uFade>0.){c=mix(c,colourOf(uColours2,q,0.),uFade);veil=mix(veil,colourOf(uColours2,q,4.),uFade);thin=mix(thin,highCloud(uHigh2,d,uTurn2,uDeck2,uMove2.zw),uFade);}
   #endif
   #ifdef HIGH
   c=thinAir(besides(c,uColours,q,d.y)+colourOf(uColours,q,1.)*(uOpen*.15*exp(-max(d.y,0.)*12.))); // the bright haze over the clouds
   #endif
-  c=mix(c,veil,thin);c+=uDisc*(smoothstep(.999985,.9999895,dot(d,uToSun))*(1.-thin)*step(0.,d.y));
+  c=mix(c,veil,thin);
+  #ifndef MIRRORED
+  c+=uDisc*(smoothstep(.999985,.9999895,dot(d,uToSun))*(1.-thin)*step(0.,d.y));
+  #endif
   #ifdef NIGHT
   float cm=dot(d,uMoonDir);c+=moon(d,cm);
   #endif
   #ifdef LAYER
   Light la=lightIn(uColours,q);
   #ifdef FADE
-  Light lb=lightIn(uColours2,q);la=Light(mix(la.air,lb.air,uFade),mix(la.sun,lb.sun,uFade),mix(la.sky,lb.sky,uFade)); // one sun: going and coming clouds have the same light
+  if(uFade>0.){Light lb=lightIn(uColours2,q);la=Light(mix(la.air,lb.air,uFade),mix(la.sun,lb.sun,uFade),mix(la.sky,lb.sky,uFade));} // one sun: going and coming clouds have the same light
   #endif
   Cloud a=lowCloud(uThrough,uLight,uFill,la,d,uTurn,uDeck,uMove.xy,TILED);
   #ifdef NIGHT
   a.colour+=vec3(.55,.66,.9)*(uMoon*(.007+(.045+.22*a.through)*exp(-(1.-cm)*26.))); // thin rims before the moon are the brightest
   #endif
   #ifdef FADE
+  if(uFade>0.){
   Cloud b=lowCloud(uThrough2,uLight2,uFill2,la,d,uTurn2,uDeck2,uMove2.xy,0.);
   #ifdef NIGHT
   b.colour+=vec3(.55,.66,.9)*(uMoon*(.007+(.045+.22*b.through)*exp(-(1.-cm)*26.)));
   #endif
   a.through=pow(max(a.through,.002),1.-uFade);b.through=pow(max(b.through,.002),uFade);
   c=c*b.through+(1.-b.through)*b.colour;
+  }
   #endif
   c=c*a.through+(1.-a.through)*a.colour;
   #ifdef FRONT
   c=before(c,uFrontThrough,uFrontLight,la,d,uFrontTurn,uFrontSide,uFront,uFrontMove); // in a change they thin out and come back: sky.mjs changes them half way
   #endif
   #endif
-  gl_FragColor=vec4(developed(c),1.);
+  return c;
 }`;
+export const SKY_FS=/*glsl*/`${PARS}varying vec3 vDir;${LOOKS}${MOON}${TOWARDS}
+void main(){gl_FragColor=vec4(developed(skyTowards(normalize(vDir))),1.);}`;
+/**
+ * The same sky for something shiny, without the sun itself: exposed(skyTowards(d)) is what the screen shows of it, linear. One shader for every sky, as
+ * what is not there has no weight; set skyBlur, the mipmap level, first. Needs the uniforms of sky.mjs; 12 samplers.
+ */
+export const SKY_MIRRORED=/*glsl*/`
+#define MIRRORED
+#define LAYER
+#define HIGH
+#define FRONT
+#define FADE
+#define NIGHT
+${PARS}${LOOKS}${MOON}${TOWARDS}`;
 
 /** Stars are points; the clouds before them put them out. */
 export const STAR_VS=/*glsl*/`
@@ -180,7 +208,7 @@ void main(){
   vec3 p=vec3(position.x,(uSlab.y-uFilm.w)*1000.-dot(position.xz,position.xz)*${(1/(2*6371000)).toFixed(12)},position.z);vWay=p*.001;vDir=p;
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*p,1.);farDepth(gl_Position);
 }`;
-export const TOP_FS=/*glsl*/`${PARS}${NEAR}
+export const TOP_FS=/*glsl*/`${PARS}varying vec3 vDir;${NEAR}
 uniform vec3 uToSun;
 void main(){
   vec3 d=normalize(vDir);float far=length(vWay);vec2 q=placeIn(d),p=flat_(vWay,uTurn,uSide)+uAt,down=flat_(d,uTurn,uSide)/max(-d.y,.13);
@@ -207,7 +235,7 @@ void main(){
 }`;
 /** Inside: cloud between the eye and everything farther than a wing. Three looks along the ray, so the shreds fly past. */
 export const INSIDE_VS=/*glsl*/`varying vec3 vDir,vWay;void main(){vDir=position;vWay=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,0.,p.w);}`;
-export const INSIDE_FS=/*glsl*/`${PARS}${NEAR}
+export const INSIDE_FS=/*glsl*/`${PARS}varying vec3 vDir;${NEAR}
 void main(){
   vec3 d=normalize(vDir);vec2 f=flat_(d,uTurn,uSide);float K=uKm;
   vec2 e=uAt*K;float eye=uFilm.w,cover=0.,far=0.;vec3 w=vec3(.10,.38,1.1);

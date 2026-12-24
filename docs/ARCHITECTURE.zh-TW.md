@@ -200,6 +200,8 @@
 | `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；把上游模型移到公布的尺寸；固定部件的名稱與說明；燈具表 |
 | `aircraft-moves-logic.mjs`、`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs` | 每個動作的行程、來源與輸入 `state.airframe`；起落架與艙門；撐桿、連桿與致動器的幾何 |
 | `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
+| `cockpit-glass-logic.mjs`、`cockpit-glass.mjs` | 從機外看的駕駛艙玻璃：六片的輪廓、後面簡化座艙的尺寸、艙內哪些燈亮著；畫在玻璃上的著色器 |
+| `environment-mirror.mjs` | 光亮的東西映出的四周：這個時刻的天空、雲、天際線與燈火，讀場景已有的圖片 |
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
@@ -344,6 +346,7 @@
 - 裝在起落架支柱上的艙門，在地面開著、收起後與蒙皮齊平，所以有兩個明暗值：貼圖裡是停機時的，`surface` 第四個位元組是關上時的，由 `doorsShut()` 切換。四周的蒙皮只烘焙一次，取艙門關上與打開兩者中較亮的。
 - 不動的部件：在 `src/aircraft-names.mjs` 寫名稱與一句說明，不必重建。
 - 外形尺寸：公布值與來源在 `scripts/aircraft/dimensions.mjs`，差超過容許值時建置會停止。修正寫在 `src/aircraft-fit.mjs`：模型的點、轉軸和燈具都經過同一個函式，才不會分開。改了之後，`ground-layout.mjs` 的引擎、輪擋與方塊、`outside-logic.mjs` 的機身外形也要對照。
+- 駕駛艙玻璃不必重建：外觀全在 `cockpit-glass.mjs` 的著色器裡，只作用在燈號為 `cockpit` 的面。每個像素先算反射（`environment-mirror.mjs` 的 `mirrored()`，斜看時變強），再沿視線找後面的遮光罩、主面板、座椅、後牆，或穿過對側的玻璃看到外面。座椅等的位置寫在 `INSIDE`，換座艙模型後要重新核對，測試會比對座位、地板與主要顯示器。艙內的亮度只來自 `deckLights()`：頂燈、泛光燈與有交流電的顯示器。天空和雲與窗外共用同一段著色器：`sky-shaders.mjs` 的 `skyTowards()`，改了雲的畫法，玻璃跟著變；換時刻時兩組雲也是同一個光。天空有自己的顯影曲線，`mirrored()` 把它換算回場景的光，天空圖片還沒到時改讀簡單的天空。這個著色器用 15 張圖片，手機只保證 16 張，再加要先拿掉別的（有測試）。艙內開燈時每個像素走四條視線，邊緣才不會有鋸齒。
 - 重建前後，用 `node scripts/render-closeups.mjs --out 目錄` 各拍一次近照，並排比較。
 
 ### 讓飛機在機外動起來

@@ -113,10 +113,11 @@ export function developedLight(c,{gamma,keep,film}){
   const y0=luma(c,0),g=c.map(x=>x*((y0*5.5556)**(gamma-1)*(1-film)+(x*5.5556)**(gamma-1)*film)),y=luma(g,0),soft=x=>1-Math.exp(-1.05*x-.25*x*x);
   return g.map(x=>clamp(soft(x)*(1-keep)+x*soft(y)/y*keep));
 }
-/** The film curve of the other scenery: ACES as three.js has it, at the exposure of the viewer (1.2). */
-export function filmed(c){
-  const m=(a,v)=>a.map(r=>r[0]*v[0]+r[1]*v[1]+r[2]*v[2]);
-  const v=m([[.59719,.35458,.04823],[.076,.90834,.01566],[.0284,.13383,.83777]],c.map(x=>x*2)).map(x=>(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081));
+/** The film curve of the other scenery: ACES as three.js has it, (x(x+a)-b)/(x(cx+d)+e), at the exposure of the viewer: 1.2, of which three.js makes 1.2/.6. */
+export const FILM=Object.freeze({exposure:2,a:.0245786,b:.000090537,c:.983729,d:.432951,e:.238081});
+export function filmed(light){
+  const m=(a,v)=>a.map(r=>r[0]*v[0]+r[1]*v[1]+r[2]*v[2]),{exposure,a,b,c,d,e}=FILM;
+  const v=m([[.59719,.35458,.04823],[.076,.90834,.01566],[.0284,.13383,.83777]],light.map(x=>x*exposure)).map(x=>(x*(x+a)-b)/(x*(c*x+d)+e));
   return m([[1.60475,-.53108,-.07367],[-.10208,1.10813,-.00605],[-.00327,-.07276,1.07602]],v).map(x=>clamp(x));
 }
 /** The light that this film curve shows as bright as `want`, in the same hue. */
