@@ -116,3 +116,9 @@ test("sky.mjs only asks sky-logic.mjs for what it has",()=>{
   const code=fs.readFileSync(new URL("../src/sky.mjs",import.meta.url),"utf8");
   for(const [,name] of code.matchAll(/\bS\.(\w+)/g))assert.ok(name in S,"S."+name);
 });
+
+test("the lamps of the city light the clouds only once the sun is well down",()=>{
+  assert.equal(S.cityGlow(40),0);assert.equal(S.cityGlow(0),0);assert.equal(S.cityGlow(-2),0);
+  assert.ok(S.cityGlow(-5)>.2&&S.cityGlow(-5)<.8);assert.equal(S.cityGlow(-9),1);assert.equal(S.cityGlow(-40),1);
+  assert.ok(Math.abs(Math.hypot(...S.CITY)-1)<1e-9,"a direction");
+});

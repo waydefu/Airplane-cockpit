@@ -42,6 +42,12 @@ vec2 placeIn(vec3 d){float h=max(length(d.xz),1e-4);return clamp(vec2(sqrt(acos(
 vec3 thinAir(vec3 c){float y=dot(c,vec3(.2126,.7152,.0722)),k=smoothstep(1.,7.,uFilm.w);return mix(c,vec3(y),.25*k*smoothstep(.2,.8,y))/(1.+k*1.5*max(y-.22,0.));}
 /** The sky beside the sun takes the place of its glow below the horizon, which would else be mirrored there. */
 vec3 besides(vec3 c,highp sampler2D colours,vec2 q,float y){return y<0.&&uFilm.w>1.?mix(c,colourOf(colours,vec2(.55,q.y),0.),.9*smoothstep(0.,.13,-y)*smoothstep(1.,4.,uFilm.w)):c;}
+uniform vec3 uCity; // where the middle of the city lies from the airport, on the ground; how far its lamps are the light of the night, 0 to 1
+/** The lamps of the city from below: warm, most of all towards its middle and low over the ground. share: how much of them arrives. */
+vec3 cityLit(vec3 d,float share){
+  float towards=.5+.5*dot(d.xz,uCity.xy)*inversesqrt(max(dot(d.xz,d.xz),1e-6));
+  return mix(vec3(1.),vec3(1.92,1.33,.85),uCity.z*share*mix(.42,1.,max(towards,smoothstep(.3,1.,d.y)*.75)));
+}
 float film(float x){return 1.-exp(-1.05*x-.25*x*x);}
 /** Contrast and shoulder of a camera. */
 vec3 exposed(vec3 c){
@@ -147,6 +153,7 @@ vec3 skyTowards(vec3 d){
   #ifdef FADE
   if(uFade>0.){Light lb=lightIn(uColours2,q);la=Light(mix(la.air,lb.air,uFade),mix(la.sun,lb.sun,uFade),mix(la.sky,lb.sky,uFade));} // one sun: going and coming clouds have the same light
   #endif
+  if(uCity.z>0.){vec3 warm=cityLit(d,1.);la.air*=warm;la.sun*=warm;la.sky*=warm;c*=cityLit(d,.45*exp(-max(d.y,0.)*7.));}
   Cloud a=lowCloud(uThrough,uLight,uFill,la,d,uTurn,uDeck,uMove.xy,TILED);
   #ifdef NIGHT
   a.colour+=vec3(.55,.66,.9)*(uMoon*(.007+(.045+.22*a.through)*exp(-(1.-cm)*26.))); // thin rims before the moon are the brightest
@@ -199,6 +206,13 @@ export const STAR_FS=/*glsl*/`precision mediump float;varying float vA;uniform f
 const NEAR=/*glsl*/`
 uniform sampler2D uTile;uniform vec4 uSlab;uniform vec2 uTurn,uAt;uniform float uShown,uSide,uOpen,uMean,uKm; // underside, top, how high the tops differ, shortest way of the haze (km); place of the eye in the piece; average cover
 varying vec3 vWay;
+/** Tops are domes, not peaks: the height of the picture, rounded. */
+float domed(float a){return a*(1.62-.62*a);}
+/** Detail with a height of its own: the same picture from another place on every storey. A single slanted cut would show as streaks down the walls. */
+float storeys(vec2 at,float y,float soft){
+  float l=floor(y),f=smoothstep(0.,1.,y-l);const vec2 step_=vec2(.379,.617);
+  return mix(textureLod(uTile,at+step_*l,soft).r,textureLod(uTile,at+step_*(l+1.),soft).r,f)-uMean;
+}
 /** Light of the layer in the direction q without its forms: sun and sky as the tables have them half way up. */
 void lights(vec2 q,float y,out vec3 sun,out vec3 sky,out vec3 air){
   float x=mix(q.x,.42,.85);sun=colourOf(uColours,vec2(x,.5),2.)*2.8;sky=colourOf(uColours,vec2(x,.6),3.)*1.5;vec2 low=vec2(q.x,placeIn(vec3(1.,0.,0.)).y);air=thinAir(besides(colourOf(uColours,low,0.),uColours,low,y)+colourOf(uColours,low,1.)*(.15*uOpen));
@@ -215,36 +229,49 @@ export const TOP_FS=/*glsl*/`${PARS}varying vec3 vDir;${NEAR}
 uniform vec3 uToSun;
 void main(){
   vec3 d=normalize(vDir);float far=length(vWay);vec2 q=placeIn(d),p=flat_(vWay,uTurn,uSide)+uAt,down=flat_(d,uTurn,uSide)/max(-d.y,.13);
-  // Tops of different height: walk into the layer until the ray is below the cloud there. The heights are read as soft as
-  // the steps are long, or their edges would come out as terraces.
-  vec2 x=dFdx(p),y=dFdy(p);float K=uKm;float depth=uSlab.z,soft=log2(max(max(length(x),length(y)),depth*length(down)*.09)*40.),a=grain(gl_FragCoord.xy)*.03*smoothstep(12.,3.,far),h=1.-a,before=1.;vec4 t=vec4(0.);
-  for(int i=0;i<10;i++){t=textureLod(uTile,(p+down*depth*a)*K,soft);if(t.a>=h)break;before=h-t.a;a+=.1;h-=.1;}
-  float over_=max(t.a-h,0.),part=over_/(over_+before);a=max(a-.1*part,0.);vec2 at=(p+down*depth*a)*K;t=textureGrad(uTile,at,x*K,y*K);
-  vec2 deep=vec2(.8,.6)*(t.a*depth*K*3.5); // walls get detail from top to bottom too
-  float near=exp(-far*.10),fine=textureGrad(uTile,at*6.7+.31+deep,x*K*6.7,y*K*6.7).r-uMean,finer=(textureGrad(uTile,at.yx*23.+.17+deep*2.2,x.yx*K*23.,y.yx*K*23.).r-uMean)*exp(-far*.35);
-  fine+=finer*.45;float o=clamp(t.r+fine*t.r*(1.-t.r)*2.8*near,0.,1.);
-  // Thin rims are as bright as the cloud behind them.
-  // Looked at flat, the holes close: more cloud lies on the way.
-  o=1.-pow(1.-min(o,.998),1.+.35/max(-d.y,.06));
+  // Walk down through the layer and gather what is on the way, thin at the top of every head and denser below: a cloud has no
+  // surface. The pictures are read as soft as the steps are long, or the edges would come out as terraces.
+  vec2 x=dFdx(p),y=dFdy(p);float K=uKm,depth=uSlab.z,soft=log2(max(max(length(x),length(y)),depth*length(down)*.10)*40.)+.2,a=.035*grain(gl_FragCoord.xy),through=1.,slant=1.+.35/max(-d.y,.12);
+  float small=exp(-far*.05),seen=0.,way=0.,lit=0.,top=0.,deep=0.;
+  for(int i=0;i<10;i++){
+    vec2 at=(p+down*depth*a)*K;vec4 t=textureLod(uTile,at,soft);float high=domed(t.a),under=high-(1.-a),head=0.;
+    // Small heads on the large ones, only near the edge of the cloud, where they show.
+    if(under>-.12&&under<.4&&small>.02){head=storeys(at*5.3,(1.-a)*depth*11.,max(soft+1.6,0.))*small*smoothstep(0.,.25,t.r);under+=head*.45;}
+    float in_=smoothstep(0.,.26,under);
+    if(in_>0.){float w=through*(1.-pow(1.-min(t.r,.985),in_*slant*.17/max(high,.25)));through-=w;seen+=w;way+=w*a;lit+=w*(mix(.60,t.b,.62*smoothstep(.1,.6,t.r))+head*.22);top+=w*(1.-a);deep+=w*under;if(through<.03)break;}
+    a+=.1;
+  }
+  if(seen<.004)discard;
+  float n=1./seen;a=way*n;lit*=n;top*=n;deep*=n;vec2 at=(p+down*depth*a)*K;
+  float near=exp(-far*.10),fine=storeys(at.yx*13.+.17,top*depth*17.,max(log2(max(length(x),length(y))*40.)+3.7,0.))*near;
+  float o=clamp(seen+fine*seen*(1.-seen)*2.4,0.,1.);
   vec3 sun,sky,air;lights(q,d.y,sun,sky,air);
   // The tables have the undersides, which a sun at the horizon sets on fire; it only grazes the tops.
   float low=1.-smoothstep(-.01,.19,uToSun.y);sun=mix(sun,vec3(dot(sun,vec3(.2126,.7152,.0722)))*vec3(1.12,.96,.98),.5*low)*(1.-.62*low);sky*=1.+.25*low;
-  float lit=mix(.55,t.b,smoothstep(.1,.6,t.r))*(1.+.22*fine*near);
   // Heads stand in each other's shade: what rises higher on the way to the sun takes the light away. Looked at once, close by.
-  vec2 east=flat_(uToSun,uTurn,uSide);float rise=textureLod(uTile,at+east/max(length(east),.2)*depth*.55*K,soft+1.).a-t.a,shade=smoothstep(.02,.4,rise)*smoothstep(1.,.75,uToSun.y);
-  vec3 c=sun*(lit*lit*2.1*(1.+fine*.6*near)*(1.-.6*shade))+sky*(.62+.6*t.a);o*=smoothstep(1.,.88,a);
+  vec2 east=flat_(uToSun,uTurn,uSide);float rise=domed(textureLod(uTile,at+east/max(length(east),.2)*depth*.55*K,soft+1.).a)-top,shade=smoothstep(.02,.5,rise)*smoothstep(1.,.75,uToSun.y);
+  lit*=1.+.20*fine;
+  vec3 c=sun*(lit*lit*2.1*(1.+fine*.4)*(1.-.5*shade)*(1.-.30*smoothstep(.1,.6,deep)))+sky*(.72+.5*top);
+  c*=cityLit(d,(1.-.75*smoothstep(.1,.8,top))*exp(-far*.06)); // from above the lamps shine through where the cloud is low and thin
   float haze=1.-exp(-far/uSlab.w*(1.+2.*smoothstep(.10,.02,-d.y)));c=mix(c,air,haze);o=mix(o,1.,smoothstep(.55,.98,haze)*.96*smoothstep(.2,.5,uMean)); // far away few clouds hide nothing
   gl_FragColor=vec4(developed(c),o*uShown);
 }`;
-/** Inside: cloud between the eye and everything farther than a wing. Three looks along the ray, so the shreds fly past. */
+/** Inside: cloud between the eye and everything farther than a wing. Four looks along the ray, each into the same heads as from above, so the shreds fly past. */
 export const INSIDE_VS=/*glsl*/`varying vec3 vDir,vWay;void main(){vDir=position;vWay=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,0.,p.w);}`;
 export const INSIDE_FS=/*glsl*/`${PARS}varying vec3 vDir;${NEAR}
 void main(){
-  vec3 d=normalize(vDir);vec2 f=flat_(d,uTurn,uSide);float K=uKm;
-  vec2 e=uAt*K;float eye=uFilm.w,cover=0.,far=0.;vec3 w=vec3(.10,.38,1.1);
-  for(int i=0;i<3;i++){float s=w[i],z=eye+d.y*s,in_=smoothstep(uSlab.x-.03,uSlab.x+.09,z)*(1.-smoothstep(uSlab.y-.12,uSlab.y+.02,z));
-    vec2 at=e+(f+vec2(.8,.6)*d.y)*s*K;float r=textureLod(uTile,at,3.5-float(i)*.5).r,n=textureLod(uTile,at*5.+vec2(d.y*s*.9,.2),2.).r;far+=in_*smoothstep(.22,.85,r+(n-uMean)*.55)*s*(i==0?16.:7.);}
+  vec3 d=normalize(vDir);vec2 f=flat_(d,uTurn,uSide);float K=uKm,eye=uFilm.w,through=1.,seen=0.,light=0.,s=.12;
+  for(int i=0;i<4;i++){
+    float z=eye+d.y*s,high=(z-uSlab.x)/(uSlab.y-uSlab.x);
+    if(high>-.05&&high<1.1){
+      vec2 at=(uAt+f*s)*K;vec4 t=textureLod(uTile,at,3.);float n=storeys(at*(1.7/s),z*11./s,1.)+.5*storeys(at.yx*(4.3/s),z*27./s,1.);
+      float body=smoothstep(-.10,.60,domed(t.a)-high+n*.5)*smoothstep(.10,.80,t.r+n*.5)*smoothstep(-.05,.30,high+n*.2);
+      float w=through*(1.-exp(-body*(i==0?1.5:2.6)));through-=w;seen+=w;light+=w*(clamp(high,0.,1.)+n*.7);
+    }
+    s*=2.1;
+  }
+  if(seen<.004)discard;
   // The light comes from everywhere here: the sun has no direction.
-  cover=1.-exp(-far);vec3 sun,sky,air;lights(vec2(.42,0.),0.,sun,sky,air);float up=clamp((eye-uSlab.x)/(uSlab.y-uSlab.x),0.,1.)+.35*d.y;
-  gl_FragColor=vec4(developed(sun*mix(.35,1.,clamp(up,0.,1.))+sky*mix(.8,1.1,clamp(up,0.,1.))),cover*uShown);
+  vec3 sun,sky,air;lights(vec2(.42,0.),0.,sun,sky,air);float up=clamp(light/seen+.25*d.y,0.,1.);
+  gl_FragColor=vec4(developed((sun*mix(.35,1.,up)+sky*mix(.8,1.1,up))*cityLit(d,.8-.5*up)),seen*uShown);
 }`;
