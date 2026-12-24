@@ -233,7 +233,7 @@ const parts={
     await page.locator(".is-next").tap();assert.equal(await text(page,"coachText"),"完成：BAT 1");assert.equal(await text(page,"coachSaid"),"BAT 1 → AUTO");assert.equal(await text(page,"coachWhy"),STEPS[0].look);assert.equal(await page.locator(".is-next").count(),0,"nothing is asked for while the user looks");
     await nextWords(page,/^接通 2 號電池$/);assert.equal(await visible(page,"#sidePanel"),true);
     await page.locator(".is-next").tap();await page.locator(controlIn("ExtPwrBtn")).tap();await nextWords(page,/1 號慣性系統/);
-    assert.match(await text(page,"coachPlace"),/「慣性」分頁/);assert.equal(await text(page,"coachGoal"),"到 NAV");
+    assert.equal(await page.locator('[data-tab][aria-selected="true"]').getAttribute("data-tab"),"irs","led to the tab");assert.equal(await free(page,".is-next"),true);assert.match(await text(page,"coachPlace"),/就在這一頁/);assert.equal(await text(page,"coachGoal"),"到 NAV");
     // The list of all steps opens over the page the user was on, and leads back to it.
     await sheet(page,"scene");await page.locator("#coachCount").tap();
     assert.equal(await page.locator("#stepList li").count(),STEPS.length);assert.equal(await page.locator("#stepList .is-done").count(),3);assert.equal(await text(page,"sheetTitle"),"系統");
@@ -242,7 +242,8 @@ const parts={
     await page.locator("#coachCount").tap();await page.waitForTimeout(400);await page.goBack();await page.waitForTimeout(400);assert.equal(await text(page,"sheetTitle"),"場景");
     await page.goBack();await page.waitForTimeout(400);assert.equal(await visible(page,"#sidePanel"),false);
     // Folded to a chip, it still ticks and counts.
-    await page.locator("#coachFold").tap();assert.equal(await visible(page,"#coachText"),false);assert.ok((await page.locator("#coach").boundingBox()).width<130);
+    await page.locator("#coachFold").tap();assert.equal(await visible(page,"#coachText"),false);assert.ok((await page.locator("#coachCount").boundingBox()).width<130);
+    const chip=await page.locator("#coach").boundingBox(),key=await page.locator("#coachGo").boundingBox();assert.ok(chip.width<220&&chip.height<=60&&key.width>=44&&key.height>=44,"the way on is all that stays beside it: "+JSON.stringify([chip,key]));
     await system(page,"irs");for(const id of ["IR1ModeKnb","IR3ModeKnb","IR2ModeKnb"])await page.locator(controlIn(id,1)).tap();
     await page.waitForFunction(()=>document.querySelector("#coachCount").textContent==="7/21");
     await page.locator("#coachCount").tap();assert.equal(await visible(page,"#coachText"),true);
@@ -475,10 +476,13 @@ const parts={
     };
     await apart("selected");assert.equal(await ring.isVisible(),false,"a selected control has the ring of the hand");
     const strip=await page.locator("#coach").boundingBox();await page.screenshot({path:"a320-guide-bar-"+name+".png"});
-    await page.locator(".grip-keys button:visible").nth(1).tap();await nextWords(page,/2 號慣性系統/);await page.waitForTimeout(2200);
+    await page.locator(".grip-keys button:visible").nth(1).tap();await waitWords(page,/2 號慣性系統/);await page.waitForTimeout(2200);
     assert.equal(await page.locator(".grip-bar strong").textContent(),"IR 1","the guide has taken the control away");await apart("done");
     assert.ok(Math.abs((await page.locator("#coach").boundingBox()).x-strip.x)<1,"the strip has moved");
     await page.locator(".grip-close").tap();await tap(await at());assert.equal(await page.locator(".grip-bar strong").textContent(),"IR 2","then it goes on");
+    // Whoever presses is taken on from a selected control as well: its bar goes, and the ring is around the next one.
+    await page.locator(".grip-keys button:visible").nth(1).tap();await nextWords(page,/3 號慣性系統/);await page.waitForTimeout(700);assert.equal(await bar.isVisible(),false);
+    await tap(await at());assert.equal(await page.locator(".grip-bar strong").textContent(),"IR 3","led on by one press");
     // Asked for by the user, the panel opens and the bar goes. "Back" closes the panel, then it leaves the closer picture.
     await sheet(page,"scene");assert.equal(await bar.isVisible(),false);const layers=[page.locator("#sidePanel"),back];assert.equal(await back.isVisible(),true);
     for(const layer of layers){await page.waitForTimeout(400);assert.equal(await layer.isVisible(),true);await page.goBack();await page.waitForTimeout(800);assert.equal(await layer.isVisible(),false);}
