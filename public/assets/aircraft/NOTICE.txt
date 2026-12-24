@@ -12,6 +12,9 @@ Complete corresponding source: public/assets/a320/flightgear-source.tar.gz toget
 Changes: hidden surfaces removed; simple guide vanes of our own added behind the fans; landing gear compressed as if
 the aircraft stood on it, its wheels, struts, stays, links and doors kept as separate parts that can move; engines, pylons, landing gear, tyres, tailplane, sharklets and rear doors and the nose wheel well moved or resized to
 the published dimensions of the A320neo; outer slats divided into four on each side; tyres, inlets, cowls and nozzles
-rounded; window frames and wipers of our own in place of the upstream ones, their widths and heights by eye; texture
+rounded; window frames and wipers of our own in place of the upstream ones, their widths and heights by eye; fan
+cowls, oil doors, radome, APU doors and service covers cut out of the skin so that they open, with linings, latches,
+struts and simplified contents of our own behind them; pipes and fittings of our own in the main wheel wells; door and
+exit outlines, panel gaps and light signs of use painted on; texture
 layout repacked; upstream registration, maker's emblems and airline pictures removed; new colour scheme of this
 project, which represents no airline; light occlusion baked in. Not an Airbus or CFM product and not approved by either.
