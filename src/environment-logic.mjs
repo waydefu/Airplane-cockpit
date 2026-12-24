@@ -102,6 +102,13 @@ export function groundSunScale(hours){
 }
 /** 0 in daylight, 1 when every lamp is on. */
 export const lampFactor=hours=>1-smooth(-3.5,3.5,sunPosition(hours).elevation);
+/**
+ * The floodlights: `nearest` is the share of the nearest mast, whose light the shadow map knows about; the others make up the rest, so
+ * no shadow is ever black. 示意. It comes in while the lamps grow from `from` to `full` (uLamp): by day, in rain and fog as well, there is none.
+ */
+export const FLOOD_SHADOW=Object.freeze({nearest:.6,from:.2,full:.9});
+/** How much of that shadow there is while the lamps are this bright, 0 to 1. */
+export const floodShadow=lamp=>smooth(FLOOD_SHADOW.from,FLOOD_SHADOW.full,lamp);
 export const isNight=hours=>sunPosition(hours).elevation<-3;
 
 export const WEATHERS=Object.freeze({
