@@ -15,7 +15,7 @@ const visible = (page, id) => page.locator("#" + id).isVisible(), eventually = (
 async function visit({model = false} = {}) {
   const page = await open(layout);
   page.asked = [];
-  page.on("request", r => page.asked.push(r.url()));
+  page.sent = []; page.on("request", r => { page.asked.push(r.url()); if (r.method() !== "GET" || r.postData()) page.sent.push(r.method() + " " + r.url()); });
   await page.addInitScript(() => {
     if (location.protocol === "about:") return;
     let ahead = 0; const real = performance.now.bind(performance);
@@ -152,9 +152,15 @@ const parts = {
     if (pictures) await page.locator("#sidePanel").screenshot({path: `${pictures}/long-test.png`});
     // Hidden: nothing is drawn, so nothing can be measured. What there was is told on return, without the time in between.
     const hide = on => page.evaluate(on => { Object.defineProperty(document, "hidden", {configurable: true, get: () => on}); document.dispatchEvent(new Event("visibilitychange")); }, on);
-    await start(); await says("longBenchNote", /上一段/); await hide(true); await page.waitForTimeout(6000); await hide(false); await says("longBenchResult", /切到別的畫面，所以中斷/);
-    const seconds = Number((await text(page, "longBenchResult")).match(/跑了 0 分 (\d+) 秒/)[1]); assert.ok(seconds >= PART - 1, "seconds: " + seconds);
-    assert.deepEqual(page.asked.slice(asked).filter(address => !address.startsWith(new URL(url).origin) && !/^(blob|data|about):/.test(address)), [], "something was sent elsewhere");
+    const free = () => page.waitForFunction(() => !document.getElementById("longBenchButton").disabled, null, {timeout: 60000});
+    await free(); const from = Date.now(), AWAY = 20000; await start(); await says("longBenchNote", /上一段/); await hide(true); await page.waitForTimeout(AWAY); await hide(false); await says("longBenchResult", /畫面被切走或螢幕關掉，所以中斷/);
+    const inSight = (Date.now() - from - AWAY) / 1000;
+    const seconds = Number((await text(page, "longBenchResult")).match(/跑了 0 分 (\d+) 秒/)[1]); assert.ok(seconds >= PART - 1 && seconds <= inSight + 1, `seconds: ${seconds} of ${inSight}`);
+    // Another weather makes other pictures: the minutes could not be compared. And a GPU that is lost gives none at all.
+    await free(); await start(); await says("longBenchNote", /上一段/); await page.evaluate(() => document.querySelector('[data-weather="rain"]').click()); await says("longBenchResult", /中途改了視角、時間、天氣或畫質/); assert.match(await text(page, "longBenchResult"), /，晴朗，/, "the weather it was measured in");
+    await free(); await start(); await says("longBenchNote", /上一段/); await page.evaluate(() => document.querySelector("#world").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext()); await says("longBenchResult", /3D 畫面停住|效能測試已取消/);
+    await free(); assert.equal(await page.locator("#benchButton").isDisabled(), false);
+    assert.deepEqual(page.asked.slice(asked).filter(address => !address.startsWith(new URL(url).origin) && !/^(blob|data|about):/.test(address)), [], "something was asked for elsewhere"); assert.deepEqual(page.sent, [], "something was sent");
     await page.close();
   },
   // With the 3D view: the lamps of the cockpit and the aircraft go on together.

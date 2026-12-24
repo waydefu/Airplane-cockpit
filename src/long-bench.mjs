@@ -7,9 +7,13 @@ import {qs} from "./ui.mjs";
 const element=(tag,text="",className="")=>{const el=document.createElement(tag);el.textContent=text;el.className=className;return el;};
 /** The hour and the weather that are chosen: they decide how much there is to draw. */
 const sceneText=()=>[qs("timeReadout").textContent,document.querySelector("[data-weather][aria-pressed=true]")?.textContent].filter(Boolean).join("，");
-/** Fifteen minutes without a touch: the phone would switch its screen off. Returns what ends that, or null if it refuses. */
-async function keepScreenOn(){
-  try{const lock=await navigator.wakeLock.request("screen");return ()=>lock.release().catch(()=>{});}catch{return null;}
+/** What must stay as it is, or the minutes cannot be compared. */
+const chosen=()=>[...document.querySelectorAll(":is([data-weather],[data-tier],[data-view])[aria-pressed=true]")].map(b=>b.textContent).join()+qs("timeReadout").textContent;
+const AGAIN_MS=2000; // a second tap on "stop" must not start the next test
+const SILENT_MS=10000; // so long without a picture: the 3D view has stopped, for example because the GPU was lost
+/** Fifteen minutes without a touch: the phone would switch its screen off. Returns what ends that, or null if it refuses; lost() if the phone takes it back. */
+async function keepScreenOn(lost){
+  try{const lock=await navigator.wakeLock.request("screen");lock.addEventListener("release",lost);return ()=>lock.release().catch(()=>{});}catch{return null;}
 }
 
 /** holder: where it goes. getViewer(): the 3D view, or null. onRunning(on): no other test meanwhile. */
@@ -22,27 +26,32 @@ export function bindLongBench({holder,getViewer,onRunning}){
   holder.append(button,note,copy,result);
 
   async function run(viewer){
-    const parts=[],began=new Date(),start=performance.now();
-    let reason=null,seen={};
+    const parts=[],began=new Date(),start=performance.now(),scene=sceneText(),conditions=chosen();
+    let reason=null,seen={},pictureAt=start,giveUp;const silent=new Promise(resolve=>{giveUp=resolve;});
     stop=why=>{reason??=why;button.disabled=true;}; // the next picture ends it
-    const hidden=()=>{if(document.hidden)stop("切到別的畫面，所以中斷");};
+    const hidden=()=>{pictureAt=performance.now();if(document.hidden)stop("畫面被切走或螢幕關掉，所以中斷");}; // what there is comes with the first picture after the return
     const tell=()=>{note.textContent=progressText(parts,(performance.now()-start)/1000)+(screenOn?"":"\n這個瀏覽器不能讓螢幕保持亮著，請先把手機的自動關閉螢幕調長。");};
     let screenOn=()=>{};
     button.textContent="停止測試";result.hidden=copy.hidden=true;onRunning(true);
-    document.addEventListener("visibilitychange",hidden);tell();const timer=setInterval(tell,1000);
+    document.addEventListener("visibilitychange",hidden);tell();const timer=setInterval(()=>{
+      tell();
+      if(chosen()!==conditions)stop("中途改了視角、時間、天氣或畫質，所以中斷");
+      if(!document.hidden&&performance.now()-pictureAt>SILENT_MS){reason??="3D 畫面停住，所以中斷";giveUp({});}
+    },1000);
     try{
-      const measured=viewer.runBenchmark({seconds:MINUTES*60,part:PART_SECONDS,stopped:()=>reason!==null,onPart:part=>{parts.push(part);tell();}});
+      const measured=viewer.runBenchmark({seconds:MINUTES*60,part:PART_SECONDS,stopped(){pictureAt=performance.now();return reason!==null;},onPart:part=>{parts.push(part);tell();}});
       measured.catch(()=>{}); // it may fail while the screen is still being asked for; it is awaited below
-      screenOn=await keepScreenOn();
-      seen=await measured;
+      screenOn=await keepScreenOn(()=>{if(stop){screenOn=null;tell();}});
+      seen=await Promise.race([measured,silent]);
     }catch(error){reason??=error.message;}
     finally{
       clearInterval(timer);document.removeEventListener("visibilitychange",hidden);void screenOn?.();
-      stop=null;button.disabled=false;idle();onRunning(false);
+      stop=null;button.disabled=true;idle();onRunning(false);
+      setTimeout(()=>{button.disabled=false;},AGAIN_MS);
     }
     note.textContent=parts.length?"測試結束。按「複製結果」再貼給我們；結果只留在這個畫面，不會自動傳出去。":"測試沒有量到畫面："+(reason||"沒有資料");
-    result.textContent=parts.length?reportText(parts,{...seen,began,reason:reason||"",scene:sceneText()}):"";
-    result.hidden=copy.hidden=!parts.length;
+    if(parts.length)result.textContent=reportText(parts,{...seen,began,reason:reason||"",scene});
+    result.hidden=copy.hidden=!result.textContent; // without a new one the last one stays
   }
   button.addEventListener("click",()=>{
     if(stop){stop("中途按了停止");return;}
