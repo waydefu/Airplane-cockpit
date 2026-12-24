@@ -32,9 +32,12 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   let level=tier,data=null,room=null,detail=null,disposed=false,pending=false,anisotropy=1,maxAnisotropy=1,applied=null;
   let plain=false,off=false,making=null; // plain: without micro-detail, as on "low"; off: three.js' own shading
   const light=computeLight({}),upgraded=new Set(),color=()=>({value:new THREE.Color(0)}); // daylight until setLight() is called
+  // While there is no map, all shadow. Just before sunrise and after sunset none is drawn, neither sun nor moon shines, and a device
+  // may refuse to make one: without any, three.js binds a colour picture instead, and WebGL then refuses to draw the whole flight deck.
+  const noSunMap=new THREE.DepthTexture(1,1,THREE.UnsignedShortType);noSunMap.compareFunction=THREE.LessEqualCompare;noSunMap.name="surface:no sun";noSunMap.needsUpdate=true;
   const uniforms={uSfSky:color(),uSfGround:color(),uSfSun:color(),uSfCabin:color(),uSfRoom:color(),uSfGlow:color(),
     uSfSunDir:{value:new THREE.Vector3(0,1,0)},uSfCube:{value:null},uSfDetail:{value:null},uSfDim:{value:0},
-    uSfSunMap:{value:null},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunMaps:{value:1},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0}};
+    uSfSunMap:{value:noSunMap},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunMaps:{value:1},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0}};
   const complain=(what,error)=>console.warn("[materials] "+what+": "+(error?.message||error));
 
   function writeLight(){
@@ -65,7 +68,7 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   /** Room for a second map. The first is lost with the old texture and is drawn again at once. */
   function widenSunMap(){
     uniforms.uSfSunMaps.value=2;if(sun.frame)gl.deleteFramebuffer(sun.frame);sun.texture?.dispose();sun.target?.dispose();
-    sun.texture=sun.target=sun.frame=null;sun.ready=false;
+    sun.texture=sun.target=sun.frame=null;sun.ready=false;uniforms.uSfSunMap.value=noSunMap;
   }
   function collectOccluders(){ // after createFeedback(), which merges the moving parts
     const m=sun.material=new THREE.ShaderMaterial({vertexShader:SUN_VERTEX,fragmentShader:SUN_FRAGMENT,uniforms:{uSun:sun.view},side:THREE.DoubleSide,
@@ -317,7 +320,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
       gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(sun.frame?uniforms.uSfSunMaps.value*SUN_MAP*SUN_MAP*2:0)};},
     dispose(){
       if(disposed)return;disposed=true;abort.abort();canvas.removeEventListener("webglcontextrestored",restored);
-      room?.dispose();detail?.dispose();sun.texture?.dispose();sun.material?.dispose();sun.lid?.dispose();if(sun.frame&&!gl.isContextLost())gl.deleteFramebuffer(sun.frame);
+      room?.dispose();detail?.dispose();noSunMap.dispose();sun.texture?.dispose();sun.material?.dispose();sun.lid?.dispose();if(sun.frame&&!gl.isContextLost())gl.deleteFramebuffer(sun.frame);
       upgraded.clear();data=null;sun.scene=sun.model=null;
     }
   };
