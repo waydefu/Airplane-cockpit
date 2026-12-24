@@ -9,6 +9,8 @@
 import {newAlerts} from "./alerts-logic.mjs";
 import {FACTORS} from "./clock-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
+import {SERVICES} from "./ground-services.mjs";
+import {onItsWay} from "./ground-time-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
 
 const FASTEST = FACTORS.at(-1);
@@ -47,7 +49,7 @@ export function endWait(time) {
 const warmingUp = (s, i) => engineRunning(s, i) && s.engines[i].seconds < TIMES.engineWarmUp.value;
 /** Faster than this, vehicles seen from outside would race over the apron. 示意 */
 const WATCHED = 4;
-const vehiclesDrive = s => Object.values(s.ground.services).some(stay => ["arriving", "leaving"].includes(stay?.phase));
+const vehiclesDrive = s => SERVICES.some(service => onItsWay(service, s.ground.services[service.id]));
 /**
  * The limits while the aircraft stands. voice: the radio or the crew speaks. running: the list of procedures. outside: the
  * user looks at the apron. With nothing running the next step is up to the user, and fast time would only be in the way.

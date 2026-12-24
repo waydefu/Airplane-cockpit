@@ -36,7 +36,7 @@ test("an engine that starts is in the list, but nobody is offered to hurry it",(
 test("ready is green and stays the guide's; amber is only for what needs the user",()=>{
   assert.deepEqual(chip(going([task("inertial",90)]),{ready:"APU 好了"}),{shown:true,name:"APU 好了",time:"下一步",more:"＋1",tone:"ready",share:1,speed:""});
   assert.deepEqual(chip([],{news:"慣導好了"}).time,"");
-  const s=initialState();operate(s,"BatteryBtn1");requestService(s,"loadForward");run(s,40);
+  const s=initialState();operate(s,"BatteryBtn1");requestService(s,"loadForward");run(s,130);
   const [held]=stuck(s);assert.deepEqual([held.id,held.name],["loadForward","前貨艙"]);assert.match(held.reason,/沒有電力/);
   assert.deepEqual([chip([],{stuck:[held]}).tone,chip([],{stuck:[held]}).time],["stuck","要你處理"]);
   assert.equal(chip(going([task("apu",50)]),{stuck:[held]}).tone,"","a wait that goes on by itself is not amber");

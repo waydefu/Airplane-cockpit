@@ -5,7 +5,10 @@
 //   id, label, help      name and one plain sentence (zh-TW)
 //   crew                 who or what stands there; used in "the area is not clear"
 //   zone                 vehicles of one zone share roads, so only one group of them moves at a time
-//   seconds              length of each phase; all 示意 and much shorter than in reality
+//   seconds              length of each phase, from timing-logic.mjs; the way there and back is in it
+//   drive                the part of arriving and leaving in which it moves, 示意; the rest is work beside the aircraft, see
+//                        ground-time-logic.mjs
+//   pause                where the movement rests for that work, 0-1; else at the end of the way in and before the way out
 //   blocks               engines (0 left, 1 right) whose danger area it stands in; a test compares this with the layout
 //   stops                sentence if engines must not be started for another reason than the area
 //   stays                stays at the aircraft until it is sent away
@@ -20,6 +23,7 @@ import {doorRefusal} from "./doors-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {addFuel, totalFuel, TANK_CAPACITY_KG} from "./fuel-logic.mjs";
 import {START_ORDER, engineTurning} from "./engine-logic.mjs";
+import {TIMES} from "./timing-logic.mjs";
 
 const OPEN = 0.98,
   SHUT = 0.02; // actual door position that counts as open or closed
@@ -50,9 +54,11 @@ const cargoDoor = id => ({
 
 /** One visit of the truck, kg: 示意. */
 export const FUEL_PER_VISIT = 5000;
-const FUEL_SECONDS = 40;
-// Airbus Aircraft Characteristics: at most 1250 l/min. With .8 kg/l that is about 1000 kg/min.
-export const FUEL_TIME_FACTOR = Math.round(((FUEL_PER_VISIT / 1000) * 60) / FUEL_SECONDS);
+const [CONTAINER, TROLLEY] = [TIMES.cargoContainer.value, TIMES.cateringTrolley.value];
+/** Seconds of the three phases: the ways from the table, `active` as given. */
+const times = (name, active) => Object.freeze({arriving: TIMES[name + "Arrive"].value, active, leaving: TIMES[name + "Leave"].value});
+/** The times of Airbus are for containers, and here bags go up a belt. */
+const BAGS_TIME = "時間以貨櫃估算，僅供示意。";
 const FULL_KG = TANK_CAPACITY_KG.reduce((sum, limit) => sum + limit, 0);
 
 export const SERVICES = Object.freeze([
@@ -62,7 +68,9 @@ export const SERVICES = Object.freeze([
     crew: "電源車人員",
     zone: "nose",
     help: "接上或拔除機頭下方的外部電源線。拔除前要先關掉 EXT PWR。",
-    seconds: {arriving: 12, active: 1, leaving: 12},
+    seconds: times("power", TIMES.powerWork.value),
+    drive: {arriving: 12, leaving: 12}, // on foot: there, at the socket, and back
+    pause: 0.5,
     blocks: [],
     stays: true,
     sendAway: "拔除電源線",
@@ -86,15 +94,16 @@ export const SERVICES = Object.freeze([
     crew: "登機梯",
     zone: "left",
     help: "靠上左前門，機門隨後打開；離開前機門會先關上。",
-    seconds: {arriving: 16, active: 2, leaving: 15},
+    seconds: times("stairs", 2),
+    drive: {arriving: 16, leaving: 15},
     blocks: [],
     stays: true,
     sendAway: "請登機梯離開",
     ...cabinDoor("L1"),
     texts: {
-      arriving: "登機梯正在靠近左前門",
+      arriving: "登機梯靠上左前門並固定",
       active: "登機梯已靠妥，左前門已打開",
-      leaving: "左前門已關閉，登機梯離開",
+      leaving: "左前門已關閉，登機梯收好後離開",
       done: "登機梯已離開"
     }
   },
@@ -103,14 +112,15 @@ export const SERVICES = Object.freeze([
     label: "前貨艙裝載",
     crew: "前貨艙裝載機",
     zone: "frontRight",
-    help: "輸送帶裝載機把行李送進前貨艙。貨艙門需要交流電才能打開。",
-    seconds: {arriving: 19, active: 45, leaving: 22},
+    help: "輸送帶裝載機把行李送進前貨艙。貨艙門需要交流電才能打開。" + BAGS_TIME,
+    seconds: times("cargo", TIMES.cargoForwardContainers.value * CONTAINER), // 示意: only to load
+    drive: {arriving: 19, leaving: 22},
     blocks: [1],
     ...cargoDoor("cargoFwd"),
     texts: {
-      arriving: "前貨艙裝載機與行李車正在靠近",
+      arriving: "前貨艙裝載機與行李車靠近並就位",
       active: "前貨艙開始裝載",
-      leaving: "前貨艙裝載完成，車輛離開",
+      leaving: "前貨艙裝載完成，收好後離開",
       done: "前貨艙車輛已離開，貨艙門關閉"
     }
   },
@@ -119,14 +129,15 @@ export const SERVICES = Object.freeze([
     label: "後貨艙裝載",
     crew: "後貨艙裝載機",
     zone: "aftRight",
-    help: "輸送帶裝載機把行李送進後貨艙。貨艙門需要交流電才能打開。",
-    seconds: {arriving: 19, active: 45, leaving: 22},
+    help: "輸送帶裝載機把行李送進後貨艙。貨艙門需要交流電才能打開。" + BAGS_TIME,
+    seconds: times("cargo", TIMES.cargoAftContainers.value * CONTAINER), // 示意: only to load
+    drive: {arriving: 19, leaving: 22},
     blocks: [1],
     ...cargoDoor("cargoAft"),
     texts: {
-      arriving: "後貨艙裝載機與行李車正在靠近",
+      arriving: "後貨艙裝載機與行李車靠近並就位",
       active: "後貨艙開始裝載",
-      leaving: "後貨艙裝載完成，車輛離開",
+      leaving: "後貨艙裝載完成，收好後離開",
       done: "後貨艙車輛已離開，貨艙門關閉"
     }
   },
@@ -135,13 +146,14 @@ export const SERVICES = Object.freeze([
     label: "加油",
     crew: "加油車",
     zone: "frontRight",
-    help: "從右翼加油，每次最多 " + FUEL_PER_VISIT.toLocaleString("en-US") + " 公斤。時間縮短約 " + FUEL_TIME_FACTOR + " 倍，僅供示意。",
-    seconds: {arriving: 18, active: FUEL_SECONDS, leaving: 17},
+    help: "從右翼加油，每次最多 " + FUEL_PER_VISIT.toLocaleString("en-US") + " 公斤，約 " + TIMES.fuelWork.value / 60 + " 分鐘。",
+    seconds: times("fuel", TIMES.fuelWork.value),
+    drive: {arriving: 18, leaving: 17},
     blocks: [],
     stops: "加油尚未結束",
     allowed: s => (engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能加油" : totalFuel(s) > FULL_KG - 1 ? "油箱已滿" : ""),
     work: (s, share) => addFuel(s, FUEL_PER_VISIT * share) < FUEL_PER_VISIT * share * 0.999, // full
-    texts: {arriving: "加油車正在靠近右翼", active: "油管已接妥，開始加油", leaving: "加油完成，加油車離開", done: "加油車已離開"}
+    texts: {arriving: "加油車靠近右翼，接上接地線與油管", active: "油管已接妥，加油中", leaving: "加油完成，收好油管後離開", done: "加油車已離開"}
   },
   {
     id: "catering",
@@ -149,10 +161,11 @@ export const SERVICES = Object.freeze([
     crew: "空廚車",
     zone: "frontRight",
     help: "升降車廂靠上右前門補給餐車。",
-    seconds: {arriving: 16, active: 25, leaving: 15},
+    seconds: times("catering", TIMES.cateringTrolleysFront.value * TROLLEY),
+    drive: {arriving: 16, leaving: 15},
     blocks: [],
     ...cabinDoor("R1"),
-    texts: {arriving: "空廚車正在靠近右前門", active: "右前門已打開，開始補給", leaving: "補給完成，空廚車離開", done: "空廚車已離開"}
+    texts: {arriving: "空廚車靠近右前門並升起車廂", active: "右前門已打開，開始補給", leaving: "補給完成，收好車廂後離開", done: "空廚車已離開"}
   },
   {
     id: "clearance",

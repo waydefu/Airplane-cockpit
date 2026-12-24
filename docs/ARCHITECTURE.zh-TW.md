@@ -211,6 +211,7 @@
 | `cockpit-glass-logic.mjs`、`cockpit-glass.mjs` | 從機外看的駕駛艙玻璃：六片的輪廓、後面簡化座艙的尺寸、艙內哪些燈亮著；畫在玻璃上的著色器 |
 | `environment-mirror.mjs` | 光亮的東西映出的四周：這個時刻的天空、雲、天際線與燈火，讀場景已有的圖片 |
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
+| `ground-time-logic.mjs` | 一次地勤的時間：開車與作業分開、動畫走到幾成、是否佔路、還要多久 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
@@ -388,7 +389,7 @@
 
 ## 新增一項地勤服務
 
-1. 在 `src/ground-services.mjs` 加一筆：`label`、`help`、各階段秒數 `seconds`、訊息 `texts`、會擋住哪具引擎 `blocks`，以及需要的條件。面板按鈕會自動產生。
+1. 在 `src/ground-services.mjs` 加一筆：`label`、`help`、各階段秒數 `seconds`（引用 `timing-logic.mjs`）、其中開車的秒數 `drive`（示意，決定車速）、訊息 `texts`、會擋住哪具引擎 `blocks`，以及需要的條件。面板按鈕會自動產生。
 2. 在 `src/ground-layout.mjs` 寫車輛停放點、行進路線與使用的外形 `model`。服務會用到艙門時，在服務表寫 `door`：艙門就由服務負責，作業中不能從面板關上。`tests/ground.test.mjs` 會檢查車輛不碰到飛機、不停在危險區。
 3. 需要人員時，加到 `src/ground-crew-logic.mjs`；需要新的車型時，加到 `scripts/ground/vehicles.mjs`（會升到艙門的在 `vehicles-at-doors.mjs`，共用零件在 `vehicle-kit.mjs`，姿勢在 `poses.mjs`）並重建地勤素材。
 

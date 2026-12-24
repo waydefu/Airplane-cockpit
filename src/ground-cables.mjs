@@ -4,6 +4,7 @@
 import {createCables} from "./ground-lines.mjs";
 import {APRON_Y, VEHICLE_IDS} from "./ground-layout.mjs";
 import {CREW, plugWay} from "./ground-crew-logic.mjs";
+import {within} from "./ground-path-logic.mjs";
 
 const RAD = Math.PI / 180;
 const POWER = 0,
@@ -25,7 +26,12 @@ const PLUG = [0.22, -1.98, 0],
 // On the vehicles, in metres forward and to the right of their middle.
 const SOCKET = [1.5, -0.1],
   REEL = [1.86, -1.28];
-const HOSE_OUT = 1 / 14; // share of the fuelling time in which the hose is pulled out, and again to put it back
+// Shares of the work of the fueller: the bonding wire is on before the hose is pulled out, and off after it is put back.
+const BONDED = 0.2,
+  HOSE_MOVES = [0.3, 0.7];
+/** 0-1: how much is connected. What is not at the aircraft yet, or was sent away before, has nothing out. */
+const connectedShare = visit =>
+  !visit ? 0 : visit.phase === "arriving" ? visit.worked : !visit.docked ? 0 : visit.phase === "leaving" ? 1 - visit.worked : 1;
 
 const mix = (a, b, t) => a + (b - a) * t;
 const person = id => CREW.findIndex(m => m.id === id);
@@ -66,7 +72,8 @@ export function createGroundCables({uniforms, vehicles, people}) {
       s = Math.sin(truck.heading * RAD);
     const x = truck.x + REEL[0] * c - REEL[1] * s,
       z = truck.z + REEL[0] * s + REEL[1] * c;
-    const out = visit && visit.phase === "active" ? Math.min(1, Math.min(visit.progress, 1 - visit.progress) / HOSE_OUT) : 0;
+    const connected = connectedShare(visit),
+      out = within(connected, HOSE_MOVES);
     cables.point(HOSE, 0, x, APRON_Y + 1.35, z);
     cables.point(HOSE, 1, x + 1.6 * out, APRON_Y - 0.6, z + 1.4 * out);
     cables.point(HOSE, 2, mix(x, COUPLING[0] - 0.5, out), mix(APRON_Y + 1, APRON_Y - 1.4, out), mix(z, COUPLING[2] - 0.4, out));
@@ -77,7 +84,7 @@ export function createGroundCables({uniforms, vehicles, people}) {
     cables.point(BONDING, 1, x + 1, APRON_Y - 0.5, z + 2);
     cables.point(BONDING, 2, GEAR[0] - 1, APRON_Y - 0.4, GEAR[2] - 2.45);
     cables.point(BONDING, 3, GEAR[0], GEAR[1], GEAR[2]);
-    cables.radius(BONDING, out >= 1 ? RADIUS[BONDING] : 0);
+    cables.radius(BONDING, connected > BONDED ? RADIUS[BONDING] : 0);
   }
 
   /** To somebody who walks along with the aircraft: man, or null when the lead is unplugged. toScene: elements of the frame of the aircraft. */

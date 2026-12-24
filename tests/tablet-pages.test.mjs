@@ -51,7 +51,7 @@ test("from cold to both engines and back the right page opens by itself",()=>{
   press(s,"BatteryBtn1","BatteryBtn2");assert.equal(s.tablet.phase,"cold","batteries alone");
   press(s,"ExtPwrBtn");assert.deepEqual(shown(s),["power","checklist",0]);
   requestService(s,"fuelling");assert.deepEqual(shown(s),["service","ground",3]);
-  run(s,150);assert.deepEqual(shown(s),["power","checklist",0],"the truck has left");
+  run(s,620);assert.deepEqual(shown(s),["power","checklist",0],"the truck has left");
   press(s,"APUMasterBtn","APUStartBtn");run(s,67);press(s,"APUBleedBtn");assert.equal(s.tablet.phase,"power");
   clearToStart(s);assert.deepEqual(shown(s),["start","departure",0]);
   press(s,"BeaconLtSwtch","eng_mode","Rcutoff");run(s,60);assert.equal(s.tablet.phase,"start","one engine is not both");
@@ -125,7 +125,7 @@ test("the fuel on board is what is in the tanks now",()=>{
   assert.deepEqual([row().value,row().tone,row().share],["6.0 公噸，足夠","green",1]);
   s.fuel.kg=[1400,0,1400];assert.deepEqual([row().value,row().tone,row().go],["2.8 公噸，還差 1.7 公噸","amber",{service:true}]);assert.ok(row().share>.6&&row().share<.64);
   s.fuel.kg=[2249,0,2250];assert.equal(row().value,"4.5 公噸，還差 0.1 公噸","never short of 0.0");
-  requestService(s,"fuelling");run(s,40);assert.ok(parseFloat(row().value)>4.9,"rises while the truck pumps");
+  requestService(s,"fuelling");run(s,200);assert.ok(parseFloat(row().value)>4.9,"rises while the truck pumps");
 });
 test("planned times are those of the next flight, and nothing without a clock",()=>{
   assert.deepEqual(plannedTimes("14:30"),{offBlock:"15:30",takeoff:"15:40",arrival:"16:30"});assert.equal(plannedTimes("14:45").offBlock,"15:30");

@@ -169,12 +169,11 @@ const SECONDS = new Map(SERVICES.map(service => [service.id, service.seconds]));
 // ---- bags on the belt: one every BAG_SECONDS, so that the handler's hands and the bag meet
 export const BAG_SECONDS = 5;
 const DOCKING_SECONDS = 3; // the loader drives up first
-/** How long bags are loaded: the same for both holds, a test compares them. */
-export const LOADING_SECONDS = SECONDS.get("loadForward").active - DOCKING_SECONDS;
+/** How long bags are loaded into the hold of this service. */
+export const loadingLasts = service => SECONDS.get(service).active - DOCKING_SECONDS;
 /** Seconds the crew has been loading, from the state of the visit. */
-export const loadingSeconds = stay =>
-  stay?.phase === "active" && stay.docked ? Math.max(0, stay.progress * (LOADING_SECONDS + DOCKING_SECONDS) - DOCKING_SECONDS) : 0;
-const LOADING_ENDS = LOADING_SECONDS - BAG_SECONDS;
+export const loadingSeconds = (service, stay) =>
+  stay?.phase === "active" && stay.docked ? Math.max(0, stay.progress * SECONDS.get(service).active - DOCKING_SECONDS) : 0;
 
 // ---- what the body does; each writes out.a, out.b (pose numbers) and out.mix (0–1 from a to b)
 function hold(out, pose) {
@@ -257,9 +256,9 @@ export const engineOffered = s => {
 
 const WORK = {
   load(out, stay, clock, index) {
-    const t = loadingSeconds(stay),
-      [toCart, toBelt] = CREW[index].turns;
-    if (!t || t > LOADING_ENDS) {
+    const {service, turns: [toCart, toBelt]} = CREW[index],
+      t = loadingSeconds(service, stay);
+    if (!t || t > loadingLasts(service) - BAG_SECONDS) {
       idle(out, clock, index);
       return;
     }

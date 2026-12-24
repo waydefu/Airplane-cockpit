@@ -62,7 +62,7 @@ test("ENG MASTER names the first point that is still open",()=>{
   assert.doesNotMatch(started(s=>{clearToStart(s);press(s,"BeaconLtSwtch");}),/注意/);
 });
 test("without the ground power cable the guide asks the crew for it",()=>{
-  const s=initialState();press(s,"BatteryBtn1","BatteryBtn2");requestService(s,"power");run(s,12);
+  const s=initialState();press(s,"BatteryBtn1","BatteryBtn2");requestService(s,"power");run(s,51);
   assert.equal(s.externalConnected,false);assert.equal(nextStep(s).service,"power");
   follow(s,nextStep(s));assert.deepEqual([nextStep(s).id,nextStep(s).waiting],["APUMasterBtn",false],"the battery is enough for that");
   run(s,60);assert.deepEqual([nextStep(s).id,nextStep(s).waiting],["ExtPwrBtn",false]);

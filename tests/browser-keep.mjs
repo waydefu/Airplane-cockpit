@@ -133,7 +133,7 @@ const parts = {
     await set(page, "elec", "BatteryBtn1"); await set(page, "elec", "ExtPwrBtn"); await sheet(page, "ground"); await press(page, '[data-service="stairs"]');
     await sheet(page, "views"); await press(page, '[data-view="overhead"]'); await reload(page); await press(page, "#resumeButton"); await expectReady(page);
     assert.equal(await page.locator('[data-view="overhead"]').getAttribute("aria-pressed"), "true"); assert.equal(await text(page, "powerReadout"), "AC POWER");
-    await skip(page, 40); await sheet(page, "ground"); assert.match(await page.locator('[data-service="stairs"]').textContent(), /請登機梯離開/);
+    await skip(page, 130); await sheet(page, "ground"); assert.match(await page.locator('[data-service="stairs"]').textContent(), /請登機梯離開/);
     // Back brings the hidden interface.
     await press(page, "#sheetClose"); await press(page, "#hideButton"); await page.waitForTimeout(400); await page.goBack();
     await eventually(page, () => document.getElementById("showButton").hidden); assert.ok(await page.locator(".dock").isVisible());

@@ -26,10 +26,10 @@ test("a moving door turns back; no door opens beside a turning engine",()=>{
   const e=withEngine2();assert.match(operateDoor(e,"L1"),/引擎運轉中/);assert.equal(e.doorTargets.L1,0);
 });
 test("a door with a vehicle at it cannot be moved by hand",()=>{
-  const s=onGroundPower();requestService(s,"loadForward");run(s,50);assert.equal(s.ground.services.loadForward.phase,"active");
+  const s=onGroundPower();requestService(s,"loadForward");run(s,150);assert.equal(s.ground.services.loadForward.phase,"active");
   assert.match(operateDoor(s,"cargoFwd"),/前貨艙裝載機還靠著前貨艙門，請先請它離開/);assert.equal(s.doorTargets.cargoFwd,1);
   requestService(s,"loadForward");run(s,2);assert.match(operateDoor(s,"cargoFwd"),/正要離開/);
-  run(s,60);assert.equal(s.ground.services.loadForward,undefined);assert.equal(s.doors.cargoFwd,0);assert.match(operateDoor(s,"cargoFwd"),/開啟中/);
+  run(s,115);assert.equal(s.ground.services.loadForward,undefined);assert.equal(s.doors.cargoFwd,0);assert.match(operateDoor(s,"cargoFwd"),/開啟中/);
 });
 test("the ground crew opens no door while an engine turns either",()=>{
   const s=withEngine2();for(const id of ["stairs","catering","loadForward","loadAft"]){assert.match(requestService(s,id),/引擎運轉中/,id);assert.equal(s.ground.services[id],undefined);}

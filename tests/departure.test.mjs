@@ -38,9 +38,9 @@ test("the whole way: push-back, engines, taxi, line-up, take-off by itself, agai
   });
   assert.deepEqual(seen,["clearing","askPushback","coupling","pushback","pushed","uncoupling","afterStart","askTaxi","taxi","holding","askLineUp","liningUp","lineUp","takeoff"]);
   assert.deepEqual(braked,[1,false,0],"held by the brakes before the marking");
-  for(const [id,low,high] of [["clearing",20,21],["askPushback",10,10.3],["coupling",134,134.3],["pushback",123,127],["pushed",5,5.3],["uncoupling",83,83.3],
+  for(const [id,low,high] of [["clearing",50,51],["askPushback",10,10.3],["coupling",134,134.3],["pushback",123,127],["pushed",5,5.3],["uncoupling",83,83.3],
     ["taxi",285,296],["liningUp",118,126],["lineUp",10,10.3],["takeoff",131,134]])between(times[id],low-1e-6,high,id);
-  between(total,920,990,"whole way");
+  between(total,950,1020,"whole way");
   assert.deepEqual(flight.user.did,["eng_mode","Rcutoff","Lcutoff","ParkBrk","eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch"]);
   assert.deepEqual([s.exteriorLights.strobe,s.exteriorLights.landing,s.exteriorLights.nose],[2,[2,2],2]);
   assert.equal(s.motion.phase,"ended");assert.ok(s.motion.height>900);assert.equal(endText(s),"到達 3,000 呎，示範結束");assert.equal(stageText(s),endText(s));
