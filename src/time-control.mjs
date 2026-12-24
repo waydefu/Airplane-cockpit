@@ -97,7 +97,7 @@ export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChan
      */
     carry(next){
       craft=next;
-      return {time,pause:runner.pause,resume:why=>{runner.resume(why);fromNow();},choose(factor){chooseFactor(time,factor);onChange();}};
+      return {time,pause:runner.pause,resume(why){if(runner.resume(why))fromNow();},choose(factor){chooseFactor(time,factor);onChange();}};
     },
     /** For the pictures, see viewer-pose.mjs. */
     runner,

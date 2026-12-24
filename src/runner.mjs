@@ -99,10 +99,12 @@ export function createRunner({getState, steps, running = () => [], limits = () =
       clock.paused = true;
       endWait(time);
     },
+    /** Returns whether there was such a hold: only then the clock has to be started again. */
     resume(why) {
-      if (!holds.delete(why)) return;
+      if (!holds.delete(why)) return false;
       clock.paused = holds.size > 0;
       until = null;
+      return true;
     },
     /** After the state was replaced or the aircraft put somewhere else: nothing is mixed with, owed to or compared with before. */
     jumped() {

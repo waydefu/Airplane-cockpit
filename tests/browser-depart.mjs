@@ -58,6 +58,7 @@ try{
     await lead.waitFor({state:"visible",timeout:30000});assert.match(await strip.innerText(),/還有 \d+ 項[^]*請[^]*示範程式操作/);
     const box=await strip.boundingBox(),key=await lead.boundingBox();
     assert.ok(box.height<=110&&key.height>=44&&key.x+key.width<=box.x+box.width,"the small bar "+JSON.stringify([box,key]));
+    await small.waitForTimeout(450); // a tap as soon as the button changes does not count, see TAP_MS
     await lead.click();await small.locator(".is-next").waitFor({state:"visible",timeout:5000});await small.close();
   }
   for(const layout of parts.includes("switch")?wantedLayouts(["phone"]):[]){
