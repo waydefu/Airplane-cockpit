@@ -487,10 +487,12 @@ test("the way of a machine follows the listener, and an open door lets the outsi
 });
 test("another view outside is heard at once, a camera that is dragged is followed gently",async()=>{
   const {audio,contexts}=setup(),s=initialState();audio.sync(s);audio.setPlace("outside",[-19,-1.6,0,8,-.6,0]);await audio.unlock();await settle();
-  const [gpu]=nodes.filter(n=>n.live&&n.started&&n.stopped===undefined&&Math.abs(n.loopEnd-BEDS.gpu.seconds)<1e-6),level=gpu.outputs[0].outputs[0].outputs[0],targets=[];
+  const unit=()=>nodes.filter(n=>n.live&&n.started&&n.stopped===undefined&&Math.abs(n.loopEnd-BEDS.gpu.seconds)<1e-6),[gpu]=unit(),level=gpu.outputs[0].outputs[0].outputs[0],targets=[];
   level.gain.setTargetAtTime=(value,t,constant)=>targets.push(constant);contexts[0].currentTime=9;
-  audio.setEar([-20,-1.6,0,8,-.6,0]);audio.setEar([48,-1,11,27,1.9,0],true);audio.setEar([48,-1,11,27,1.9,0]);
-  assert.equal(targets.length,2,"nothing moves, nothing is scheduled");assert.ok(targets[0]>.19&&targets[1]<=.05);audio.dispose();
+  audio.setEar([-20,-1.6,0,8,-.6,0]);assert.equal(targets.length,1);assert.ok(targets[0]>.19);
+  audio.setEar([48,-1,11,27,1.9,0],true);assert.ok(gpu.stopped>9.1&&gpu.stopped<9.25,"the old view goes at once");
+  const [there,...more]=unit(),count=nodes.length;assert.ok(there!==gpu&&!more.length);assert.ok(there.outputs[0].outputs[0].outputs[0].gain.value<level.gain.value,"and the new one is there with its own levels");
+  audio.setEar([48,-1,11,27,1.9,0]);audio.setEar([48,-1,11,27,1.9,0],true);assert.equal(nodes.length,count,"nothing moves, nothing is scheduled");audio.dispose();
 });
 test("outside, what the flight deck does by itself is heard through an open door only; a press stays a small sign",async()=>{
   const {audio,voices}=setup(),s=initialState();audio.sync(s);await audio.unlock();await settle();
@@ -525,7 +527,7 @@ test("loops are prepared one after another, after the clicks, and their cost is 
   const names=[...audio.costs.keys()],clicks=Object.keys(SAMPLES).filter(oneShot);
   assert.ok(clicks.every(n=>names.includes(n)&&names.indexOf(n)<names.indexOf("avionics")));
   assert.ok(names.indexOf("engineOutside")>names.indexOf("engineInside"),"what is heard only outside comes last");
-  assert.ok(!fetched.includes("pump.mp3")&&!fetched.includes("ptu.mp3"),"what is rarely needed is not fetched ahead");
+  assert.ok(names.indexOf("pump")<names.indexOf("engineOutside")&&names.includes("ptu")&&names.includes("flapMotor"),"a machine that starts must not wait for its recording");
   assert.deepEqual(audio.pending,[]);
   const {bytes}=audio.costs.get("avionics");assert.ok(Math.abs(bytes-19*22050*4)<22050*4*.05,"kept at the rate of the file");audio.dispose();
 });

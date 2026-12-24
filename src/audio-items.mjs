@@ -8,7 +8,7 @@ import {yellowPumpRunning,bluePumpRunning} from "./hydraulic-logic.mjs";
 import {flapsMoving,slatsMoving} from "./flight-controls-logic.mjs";
 import {IDLE_N1,IDLE_N2,LIGHT_OFF_N2} from "./engine-logic.mjs";
 import {interpolate} from "./rates-logic.mjs";
-import {CRANK_HZ,GROWL_HZ,LEAP} from "./audio-beds.mjs";
+import {CRANK_HZ,DING_HZ,GROWL_HZ,LEAP} from "./audio-beds.mjs";
 
 /** Ids of ITEMS that sound as they did before. */
 export const PUT_BACK=Object.freeze([]);
@@ -180,8 +180,8 @@ export const ITEMS=Object.freeze({
     now:{clicks:{master(rnd){const [g,r]=vary(rnd,.04,1.5);return [["switch",.36*g,1.15*r,0],["switch",.8*g,.82*r,.12+.02*rnd()]];}}},
     before:{clicks:{master:before("lever",.55)}}
   },
-  chime:{ // cabin chimes of Airbus aircraft are 392, 494 and 587 Hz: one for the seat belts, high and low before an announcement
-    now:{clicks:{chime:()=>[["ding",.35,1,0]],call:()=>[["ding",.29,587/494,0],["ding",.29,1,1.03]]}},
+  chime:{ // one for the seat belts; before an announcement a higher one of 587 Hz comes first
+    now:{clicks:{chime:()=>[["ding",.35,1,0]],call:()=>[["ding",.29,587/DING_HZ,0],["ding",.29,1,1.03]]}},
     before:{samples:{chime:{file:"chime.mp3"}},clicks:{chime:()=>[["chime",.35,1,0]],call:()=>[["chime",.29,.84,0]]}}
   },
   relay:{

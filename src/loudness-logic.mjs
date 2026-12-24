@@ -3,8 +3,10 @@
 // is calculated from that. So the mix knows how loud a view will be before anybody hears it, without listening to itself.
 // Pure numbers. LUFS are those of ITU-R BS.1770: 0 is a full-scale tone, 1 less is just heard, 10 less is about half as loud.
 
+import {AT_CUTOFF,CLEAR,HULL} from "./mix-logic.mjs";
+
 const PIECES=8,PIECE=4096,SETTLE=512; // samples: long loops are weighed in pieces; what the filters need to settle
-const CUTOFFS=Object.freeze([900,4000,20000]); // Hz: the airframe when all is shut, a filter half open, no filter
+const CUTOFFS=Object.freeze([HULL.closed.cutoff,HULL.open.cutoff,CLEAR]); // Hz: the airframe when all is shut, an open door, no filter
 
 /** The two filters of BS.1770 for any rate: treble a little louder, the deepest bass left out. [b0, b1, b2, a1, a2] */
 function weighting(rate){
@@ -15,7 +17,7 @@ function weighting(rate){
 }
 /** The lowpass that audio-mixer.mjs lays in the way of a machine. */
 function lowpass(rate,cutoff){
-  const w=2*Math.PI*cutoff/rate,c=Math.cos(w),alpha=Math.sin(w)/2*10**(3/20),a=1+alpha;
+  const w=2*Math.PI*cutoff/rate,c=Math.cos(w),alpha=Math.sin(w)/2*10**(-AT_CUTOFF/20),a=1+alpha;
   return [(1-c)/2/a,(1-c)/a,(1-c)/2/a,-2*c/a,(1-alpha)/a];
 }
 function filter(data,[b0,b1,b2,a1,a2]){
@@ -34,13 +36,13 @@ export function weigh(channels,rate){
     const size=Math.min(PIECE,all.length),count=Math.min(PIECES,Math.ceil(all.length/size));
     for(let k=0;k<count;k++){
       const from=count>1?Math.round(k*(all.length-size)/(count-1)):0,piece=filter(filter(Float32Array.from(all.subarray(from,from+size)),shelf),bass);
-      CUTOFFS.forEach((cutoff,i)=>{powers[i]+=power(cutoff<.45*rate&&cutoff<20000?filter(piece.slice(),lowpass(rate,cutoff)):piece)/count*(wide?1:2);});
+      CUTOFFS.forEach((cutoff,i)=>{powers[i]+=power(cutoff<.45*rate&&cutoff<CLEAR?filter(piece.slice(),lowpass(rate,cutoff)):piece)/count*(wide?1:2);});
     }
   }
   return {powers,wide};
 }
 /** What is left of that weight behind a lowpass. */
-export function behind({powers},cutoff=20000){
+export function behind({powers},cutoff=CLEAR){
   const at=Math.min(CUTOFFS[2],Math.max(CUTOFFS[0],cutoff)),i=at<CUTOFFS[1]?0:1,share=Math.log(at/CUTOFFS[i])/Math.log(CUTOFFS[i+1]/CUTOFFS[i]);
   return Math.max(1e-20,powers[i])**(1-share)*Math.max(1e-20,powers[i+1])**share;
 }

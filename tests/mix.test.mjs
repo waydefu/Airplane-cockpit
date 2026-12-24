@@ -3,7 +3,7 @@
 // The rendered result, with real nodes, is measured by tests/browser-sound.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {CEILING,CROSSING,DUCK,FIRST_EAR,FIRST_HEAD,LIMITER,SOURCES,UNDER_SPEECH,VOICE,arrivalPlan,calmly,ceiling,duckPlan,hull,leavingPlan,levelAt,makeUp,openness,riseOf,shade,speechLevel,wayTo} from "../src/mix-logic.mjs";
+import {CEILING,CROSSING,DUCK,FIRST_EAR,FIRST_HEAD,LIMITER,SOURCES,UNDER_SPEECH,VOICE,arrivalPlan,ceiling,duckPlan,hull,lateFade,leavingPlan,levelAt,makeUp,openness,riseOf,shade,speechLevel,wayTo} from "../src/mix-logic.mjs";
 import {behind,loudness,weigh} from "../src/loudness-logic.mjs";
 import {views} from "../src/views.mjs";
 import {ENGINE,VEHICLES} from "../src/ground-layout.mjs";
@@ -91,7 +91,7 @@ test("the six outside views sound different, by distance and direction",()=>{
     const ids=Object.keys(heard);
     for(const a of ids)for(const b of ids)if(a<b)
       assert.ok(Object.keys(SOURCES).some(n=>Math.abs(db(heard[a][n].gain/heard[b][n].gain))>LEAST||Math.abs(heard[a][n].pan-heard[b][n].pan)>.3),a+" and "+b);
-    for(const ways of Object.values(heard))for(const {gain,cutoff,pan} of Object.values(ways)){assert.ok(gain>.05&&gain<6);assert.ok(cutoff>=2000&&cutoff<=20000);assert.ok(Math.abs(pan)<=.8);}
+    for(const ways of Object.values(heard))for(const {gain,cutoff,pan} of Object.values(ways)){assert.ok(gain>.05&&gain<4.5);assert.ok(cutoff>=2000&&cutoff<=20000);assert.ok(Math.abs(pan)<=.8);}
   }
 });
 test("in the first outside view of an upright phone the machines are not lost",()=>{
@@ -117,18 +117,20 @@ test("speech lowers the background as far as it needs",()=>{
   const plan=duckPlan([],0,4,DUCK.least);for(let t=4;t<8;t+=.05)assert.ok(db(levelAt(plan,t+.5)/levelAt(plan,t))<6,"it comes back gently");
 });
 test("between two places nothing is missing, and nothing gets suddenly loud",()=>{
-  const power=(a,b,t)=>10*Math.log10(10**(a/10)*levelAt(leavingPlan(0),t)**2+10**(b/10)*levelAt(arrivalPlan(0,b-a),t)**2);
-  for(const [a,b] of [[-25,-17],[-17,-25],[-41,-27],[-30,-30],[-28,-18],[-50,-14]]){
+  for(const seconds of [CROSSING.seconds,CROSSING.view])for(const [a,b] of [[-25,-17],[-17,-25],[-41,-27],[-30,-30],[-28,-18],[-50,-14]]){
+    const leaves=leavingPlan(0,1,seconds),comes=arrivalPlan(0,b,[{loud:a,laid:[{since:-9,plan:[[-9,1]]},{since:0,plan:leaves}]}],seconds);
+    const power=(a,b,t)=>10*Math.log10(10**(a/10)*levelAt(leaves,t)**2+10**(b/10)*levelAt(comes,t)**2);
     for(let t=0;t<8;t+=.02){
       const now=power(a,b,t);assert.ok(now>Math.min(a,b)-.3,a+" to "+b+": a hole at "+t);
       assert.ok(power(a,b,t+.5)-now<CROSSING.most+1.2,a+" to "+b+": sudden at "+t);
     }
-    assert.ok(Math.abs(power(a,b,b-a>4?.5+(b-a-4)/8:.5)-b)<.01,a+" to "+b+": it arrives");
+    assert.ok(Math.abs(power(a,b,b-a>4?.55+(b-a)/8:seconds)-b)<.01,a+" to "+b+": it arrives");
   }
   assert.deepEqual([riseOf(-30,-20),riseOf(-Infinity,-20),riseOf(-20,-Infinity),riseOf(-Infinity,-Infinity)],[10,40,0,0]);
   assert.equal(levelAt(leavingPlan(0,.4),0),.4,"left again at once, it goes from where it is");
-  for(const rise of [-20,0,3])assert.equal(calmly(rise,.04),.04);
-  for(const rise of [6,9,20]){const grown=1+(10**(rise/20)-1)*(1-Math.exp(-.5/calmly(rise,.04)));assert.ok(Math.abs(db(grown)-CROSSING.most)<1e-6);}
+  assert.deepEqual(arrivalPlan(3,-Infinity,[]),[[3,1]],"where nothing is heard yet, what comes later is not held back");
+  for(const rise of [-5,0,3])assert.equal(lateFade(rise),1.5);
+  for(const rise of [14,20,40]){const share=.5/lateFade(rise);assert.ok(share<=1/3&&share>=1/8);if(rise<20)assert.ok(10*Math.log10(1+(10**(rise/10)-1)*share**2)<CROSSING.most+.01);}
 });
 test("the loudness of a sound is that of BS.1770, before and behind a filter",()=>{
   const rate=48000,tone=hz=>Float32Array.from({length:rate},(_,i)=>Math.sin(2*Math.PI*hz*i/rate)),is=(a,b,most=.15)=>assert.ok(Math.abs(a-b)<most,a+" for "+b);

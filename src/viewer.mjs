@@ -69,10 +69,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   const reducedMotion=matchMedia("(prefers-reduced-motion:reduce)");
   const cameras=createViewerCamera({canvas,near:camera,far:outsideCamera,grab:!!settings.lookGrab,
     mayMove:()=>ready&&settings.transitions!==false,onChange:invalidate,onCloser:onGrip.closer,onMoved:onGrip.moved});
-  function goInside(){
-    if(!stage.active)return;
-    stage.setActive(false);textures.levels.go("inside");updateDisplays();dirty=true;onPlace?.("inside");
-  }
+  function leaveOutside(){stage.setActive(false);textures.levels.go("inside");updateDisplays();dirty=true;}
   /**
    * Inside views change at once; closer: see showInside() of viewer-camera.mjs. For an outside view a promise tells
    * whether it was reached: the first one has to load.
@@ -81,7 +78,9 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const turn=++viewTurn;
     pointer.leave();
     if(isOutside(id))return showOutside(id,turn);
-    goInside();cameras.showInside(id,{instant,closer});
+    const back=stage.active;if(back)leaveOutside();
+    cameras.showInside(id,{instant,closer});
+    if(back)onPlace?.("inside"); // once the eye is there, see get eye()
     return true;
   }
   /** turn: tells whether the user has chosen another view while this one was loading, or before it was tried again. */

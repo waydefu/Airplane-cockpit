@@ -50,26 +50,36 @@ export function duckPlan(plan,now,end,low=DUCK.level){
 }
 
 // ---- from one place to another ----
-/** Seconds between inside and outside; how many dB louder it may get within half a second, whatever the change. */
-export const CROSSING=Object.freeze({seconds:.5,most:4});
-const STEPS=8,HUGE=40; // dB: as much louder as anything is after silence
+/** Seconds between inside and outside, and from one view outside to the next; how many dB louder it may get within half a second, whatever the change. */
+export const CROSSING=Object.freeze({seconds:.5,view:.15,most:4});
+const HALF=.5; // seconds: the time that `most` is for
+const STEPS=16,STEP=1/16,HUGE=40; // parts of a change; seconds, once the first part is over; dB: as much louder as anything is after silence
 /** How many dB louder it gets from one loudness() to another. */
 export const riseOf=(before,after)=>after===-Infinity?0:Math.min(HUGE,after-before);
-/** What was heard goes: equal power together with arrivalPlan(), so that nothing is missing in between. from: its level now. */
-export const leavingPlan=(now,from=1)=>Array.from({length:STEPS+1},(_,i)=>[now+CROSSING.seconds*i/STEPS,from*Math.cos(i/STEPS*Math.PI/2)]);
-/** What is heard from now on comes. rise: how many dB louder it is than what goes; what is much louder takes longer. */
-export function arrivalPlan(now,rise=0){
-  const {seconds,most}=CROSSING,short=Math.max(0,rise-most),first=decibels(-short),plan=[];
-  for(let i=0;i<=STEPS;i++)plan.push([now+seconds*i/STEPS,first*Math.sin(i/STEPS*Math.PI/2)]);
-  const slow=Math.ceil(short/most*4);
-  for(let i=1;i<=slow;i++)plan.push([now+seconds+short/most*.5*i/slow,decibels(-short*(1-i/slow))]);
+/** What was heard goes. from: its level now. */
+export const leavingPlan=(now,from=1,seconds=CROSSING.seconds)=>Array.from({length:STEPS+1},(_,i)=>[now+seconds*i/STEPS,from*Math.cos(i/STEPS*Math.PI/2)]);
+/** Power of all scenes together. A scene is {loud: LUFS at full level, laid: [{since, plan}]}; the last plan laid by then holds, see levelAt(). */
+const powerOf=(scenes,t)=>scenes.reduce((sum,{loud,laid})=>{const last=laid.findLast(({since})=>since<=t);return last?sum+10**(loud/10)*levelAt(last.plan,t)**2:sum;},0);
+/**
+ * What is heard from now on comes, of `loud` LUFS at its full level. gone: the scenes that fade or have just faded. Together it is as
+ * loud as before and then goes to the new loudness, without a hole and without a jump: where it gets much louder it takes longer. The
+ * least of the last half second counts, so that several quick changes together get no louder than one.
+ */
+export function arrivalPlan(now,loud,gone,seconds=CROSSING.seconds){
+  if(loud===-Infinity)return [[now,1]];
+  const {most}=CROSSING,own=10**(loud/10),born=Math.min(...gone.map(({laid})=>laid[0].since)),before=powerOf(gone,now),plan=[];
+  let least=before;for(let t=now-HALF;t<now;t+=HALF/10)if(t>=born)least=Math.min(least,powerOf(gone,t));
+  const rise=riseOf(10*Math.log10(least),loud),may=t=>own*10**((most*(t-now)/HALF-rise)/10); // the most at time t, if it has far to go
+  const first=rise>most?Math.min(own,Math.max(before,may(now+seconds))):own; // where it has got to when the old ones are gone
+  const over=Math.max(now+seconds,...gone.map(({laid})=>laid.at(-1).plan.at(-1)[0])),there=rise>most?now+HALF*rise/most:over; // the old ones are gone; all is as loud as it gets
+  const add=(t,all)=>plan.push([t,Math.sqrt(Math.min(1,Math.max(0,all-powerOf(gone,t))/own))]);
+  for(let i=0;i<=STEPS;i++){const turn=i/STEPS*Math.PI/2;add(now+seconds*i/STEPS,before*Math.cos(turn)**2+first*Math.sin(turn)**2);}
+  for(let t=now+seconds+STEP;t<Math.max(over,there);t+=STEP)add(t,Math.min(own,Math.max(first,may(t))));
+  plan.push([Math.max(over,there)+STEP,1]);
   return plan;
 }
-/** Time constant for setTargetAtTime() from one view to another: as short as `least`, but nothing grows by more than CROSSING.most in half a second. */
-export function calmly(rise,least){
-  const grows=decibels(rise)-1,may=decibels(CROSSING.most)-1;
-  return grows<=may?least:Math.max(least,-.5/Math.log(1-may/grows));
-}
+/** Seconds in which a machine comes in whose recording was late: the more it adds, the longer. rise: see riseOf(). */
+export const lateFade=rise=>Math.min(4,Math.max(1.5,HALF*Math.sqrt((10**(rise/10)-1)/(10**(CROSSING.most/10)-1))||0));
 
 // ---- through the airframe ----
 /** What opens the flight deck to the outside, 0–1. The rear doors are 25 m away. The cargo doors lead to holds that are closed off. */
@@ -78,8 +88,9 @@ const OPENINGS=Object.freeze([
   s=>Math.max(0,...s.cockpitWindows||[]) // [left, right] 0–1: no window can be opened yet, whoever adds one sets this
 ]);
 export const openness=s=>s?Math.max(...OPENINGS.map(read=>clamp01(read(s)))):0;
-const CLEAR=20000; // Hz: a filter that takes nothing away
-const HULL=Object.freeze({closed:{db:-14,cutoff:900},open:{db:-6,cutoff:4000}});
+/** The filter in the way of a machine: Hz where it takes nothing away; dB at its cutoff, so that there is no bump. */
+export const CLEAR=20000,AT_CUTOFF=-3;
+export const HULL=Object.freeze({closed:{db:-14,cutoff:900},open:{db:-6,cutoff:4000}});
 /** Everything outside as it is heard inside, with an opening of 0–1. */
 export const hull=opening=>({
   gain:decibels(HULL.closed.db+(HULL.open.db-HULL.closed.db)*opening),

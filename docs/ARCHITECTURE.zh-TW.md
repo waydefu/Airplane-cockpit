@@ -206,7 +206,7 @@
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
 | `audio.mjs`、`audio-samples.mjs`、`audio-items.mjs` | 播放音效；哪個控制器、哪個狀態用哪種聲音；每一種聲音現在與之前的做法，全在一張表 |
-| `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、講話時讓開多少、進出座艙的交替、機身悶音與遮擋、距離與方向；依規則接出 Web Audio 節點 |
+| `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、講話時讓開多少、換地方與換視角的交替、機身悶音與遮擋、距離與方向；依規則接出 Web Audio 節點 |
 | `loudness-logic.mjs` | 算出背景有多大聲（LUFS）：每種聲音準備好時量一次，之後只做加法 |
 | `audio-prepare.mjs`、`audio-texture.mjs` | 逐一、分段準備聲音並記下耗時；把短錄音重新排列成長迴圈 |
 | `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、氣流、電源車、雨、APU、襟翼馬達、鐘聲、國道；風 |
@@ -399,8 +399,10 @@
 
 **換地方**：
 
-- 座艙內與機外之間：`audio-mixer.mjs` 開一個新的「場景」，原來的聲音連同路徑原封不動地淡出，新的淡入，兩者等功率，0.5 秒，中間沒有洞。新的若大聲超過 4 dB，多出來的部分慢慢補上（每半秒 4 dB），所以從安靜的座艙走到引擎旁不會嚇到。
-- 機外換機外：`app.mjs` 的 `placeChanged()` 立刻用 `setEar(位置, true)` 告訴聲音，0.12 秒到位；變大的部分同樣有上限。手指拖著鏡頭時維持 0.6 秒跟隨。
+- 座艙內與機外之間：`audio-mixer.mjs` 開一個新的「場景」，原來的聲音連同路徑原封不動地淡出，新的淡入，0.5 秒，中間沒有洞。新的場景在 `arrive()` 之前沒有聲音。
+- 機外換機外：`app.mjs` 的 `placeChanged()` 立刻用 `setEar(位置, true)` 告訴聲音，同樣換場景，0.15 秒。手指拖著鏡頭時不換場景，維持 0.6 秒跟隨。
+- 不會突然變大：`arrivalPlan()` 把還在淡出的場景一起算進去，從最近半秒內最小聲的時候算起，每半秒最多大 4 dB。所以連續快按幾個視角，也不會比按一次更大聲。
+- 晚到的錄音（網路慢）用 1.5 到 4 秒淡入，加得越多越慢，見 `lateFade()`。
 - 座艙內：音量不隨視角改變，只有左右跟著頭轉，最多偏 0.35。
 
 **限幅**：從 −2 dBFS 開始作用，也就是語音檔的最高點，所以單獨一段語音不會被壓小；再高的部分由後面的圓滑上限接住。瀏覽器的壓縮器會自己加上增益（−2 dB 時約 1.1 dB），`makeUp()` 算出這個值再扣掉，所以平常的聲音不會變大。

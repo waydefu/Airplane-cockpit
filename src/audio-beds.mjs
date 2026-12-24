@@ -10,7 +10,7 @@ export const FAN_IDLE_HZ=LEAP.blades*LEAP.n1Hz*LEAP.idleN1/100;  // blades passi
 export const SHAFT_IDLE_HZ=LEAP.n2Hz*LEAP.idleN2/100;            // turns of the core shaft: 194.7 Hz
 /** The hydraulic pump at the gearbox: its tone is 1.90 times that of the core shaft (gear ratio of the same data sheet, nine pistons). */
 export const PUMP_TONE=1.9;
-export const GROWL_HZ=160,CRANK_HZ=LEAP.n2Hz*.25; // at rate 1; audio-items.mjs says how they move
+export const DING_HZ=494,GROWL_HZ=160,CRANK_HZ=LEAP.n2Hz*.25; // at rate 1; audio-items.mjs says how they move
 
 /**
  * seconds: loop length. shot: played once. partials: tones [multiple of base, level] that wander by a share of their pitch and
@@ -111,8 +111,8 @@ export async function renderBed(name,Offline,rest=async()=>{}){
         const g=chain(o,out,level);sway(g.gain,31,level*.2);
       }
       chain(noise(),out,.35,["bandpass",900,1]);
-    }else if(name==="ding"){              // cabin chime: a pure tone of 494 Hz, held for a moment, then 38 dB a second quieter
-      const o=ctx.createOscillator();o.frequency.value=494;o.start();const g=chain(o,out,0).gain;
+    }else if(name==="ding"){              // cabin chime: a pure tone, held for a moment, then 38 dB a second quieter
+      const o=ctx.createOscillator();o.frequency.value=DING_HZ;o.start();const g=chain(o,out,0).gain;
       g.setValueAtTime(0,0);g.linearRampToValueAtTime(.65,.006);g.setValueAtTime(.65,.12);g.exponentialRampToValueAtTime(.65*10**(-38*.94/20),1.06);g.linearRampToValueAtTime(0,1.1);
     }else if(name==="slide"){             // a lever moving in its track
       const g=chain(noise(),out,0,["bandpass",1500,.9],["highpass",500]);
