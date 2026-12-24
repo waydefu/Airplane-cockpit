@@ -497,7 +497,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   /* The bar of a selected control stands beside the strip of the guide, which keeps its place at the left for that. */
   .deck:not(.sheet-open,.is-reading) .notes{grid-template-columns:minmax(0,460px) min(340px,43%);justify-content:space-between;align-items:end}
   .deck:not(.sheet-open,.is-reading) .notes>:not(.grip-slot){grid-column:1;justify-self:start}
-  .deck:not(.sheet-open,.is-reading) .notes>.card{grid-row:1}.deck:not(.sheet-open,.is-reading) .notes>.toast{grid-row:2}
+  .deck:not(.sheet-open,.is-reading) .notes>.toast{grid-row:2}
   .deck:not(.sheet-open,.is-reading) .notes>.waits{grid-row:3}.deck:not(.sheet-open,.is-reading) .notes>.coach{grid-row:4}
   .deck:not(.sheet-open,.is-reading) .grip-slot{display:grid;grid-area:1/2/span 4;justify-self:stretch}
   .grip-keys output{font-size:18px;padding:0 6px} /* the figures keep a margin in the narrower window */
@@ -551,13 +551,32 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .gate-foot.has-offer{grid-template-columns:1fr auto auto;gap:6px 12px}.gate-foot .resume{line-height:1.35}
   .gate-foot.has-offer button{white-space:nowrap}.gate-foot.has-offer .solid{order:1}.gate-foot.has-offer .quiet{padding:0 18px}.gate-foot.has-offer>p{grid-column:1/-1}
 }
+/* ---- the card about a part of the aircraft on a phone: it stays below the part that was tapped, or beside it ---- */
+@media(max-aspect-ratio:1/1),(max-height:520px){
+  .card{gap:2px;padding:8px 14px 10px;line-height:1.35}.card strong{font-size:15px}.card p{font-size:var(--t-note);line-height:1.4}.card .quiet{margin-top:5px}
+  /* The bar of the departure says no more than when the tools are put away; what is missing stays, and so do its buttons. */
+  .notes:has(.card:not([hidden])) .depart{min-height:0;padding-block:4px}
+  .notes:has(.card:not([hidden])) .depart:not(.is-missing) .depart-detail{display:none}
+}
+@media(max-aspect-ratio:1/1){
+  /* A message stands beside the countdown, not in a line of its own: the button does not move under the finger. */
+  .notes:has(.card:not([hidden])){grid-template-columns:auto minmax(0,1fr);grid-auto-flow:dense}
+  .notes:has(.card:not([hidden]))>:not(.toast,.waits:not(.is-open)){grid-column:1/-1}
+  .notes:has(.card:not([hidden]))>.toast{grid-column:2;align-self:center;padding-inline:10px;font-size:var(--t-note);line-height:1.35}
+}
+/* On a short one the countdown waits, as beside a selected control, and a message stands above the card. */
+@media(max-aspect-ratio:1/1) and (max-height:700px){
+  .notes:has(.card:not([hidden])) .waits:not(.is-fast,.is-limited,.is-alone,.is-open){display:none}
+  .notes:has(.card:not([hidden]))>.toast{position:absolute;bottom:calc(100% + 8px);justify-self:center}
+}
+@media(min-aspect-ratio:1/1) and (max-height:520px){.deck:not(.sheet-open,.is-reading) .notes>.card{grid-area:1/2/span 4;align-self:end;justify-self:stretch}}
 /* ---- a phone whose tools are put away (tools-rest.mjs): the picture has the page, the words are few and small ---- */
 .tools{position:absolute;right:calc(10px + var(--safe-r));top:calc(8px + var(--safe-t));opacity:.8}
 .deck.is-resting{--rail:0px;--dock:0px}
 .deck.is-resting :is(.topline,.place,.dock){visibility:hidden}.deck.is-resting .fps{visibility:visible;margin-right:52px}
 .deck.is-resting{
   .above{top:calc(8px + var(--safe-t));left:calc(62px + var(--safe-l));right:calc(62px + var(--safe-r))} /* beside the button that is left */
-  .subtitle{width:auto;max-width:100%;padding:3px 2px 3px 12px;background:rgb(13 18 23/.72);box-shadow:none;line-height:1.35}
+  .subtitle{width:auto;max-width:100%;padding:3px 2px 3px 12px;background:rgb(14 18 21/.72);box-shadow:none;line-height:1.35}
   .subtitle small{display:inline;margin-right:8px}
   .subtitle p{font-size:var(--t-text)}.subtitle p[lang=en],#subtitleWait{font-size:var(--t-mark)}
   .subtitle button{min-width:48px;background:none;box-shadow:none;color:var(--soft);font-size:var(--t-note)}
