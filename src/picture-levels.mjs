@@ -19,7 +19,7 @@ export function picturesOf({parser},used){
 }
 
 /**
- * parse(bytes) and replace(textures, picture): see textures.mjs. onFail(place, error, retry): the pictures of the place
+ * parse(bytes) and replace(textures, picture, seen): see textures.mjs. onFail(place, error, retry): the pictures of the place
  * where the user is stay small; onDone(place): none is missing there any more, or the user has left for so long that
  * they may be small.
  */
@@ -36,7 +36,7 @@ export function createPictureLevels({parse,replace,onFail=()=>{},onDone=()=>{}})
     const {from,length}=inside?inside[entry.image]:{from:0,length:data.length},bytes=data.subarray(from,from+length),small=!entry.small;
     const picture=await parse(small?cutTo(bytes,SMALL_SIDE):bytes);
     if(disposed||!entries.includes(entry)||places.isIdle(entry.place,now())!==small)return; // the user was quicker
-    await replace(entry.textures,picture);entry.small=small;
+    await replace(entry.textures,picture,()=>entry.place===places.here);entry.small=small;
   }
   /** Goes on until every picture has the size its place needs. The files come from the browser store, checked as always. */
   async function work(){

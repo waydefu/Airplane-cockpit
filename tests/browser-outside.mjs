@@ -4,7 +4,7 @@
 //   SMOKE_LAYOUT=desktop|phone (default: both)
 import assert from "node:assert/strict";
 import {outsideViews} from "../src/views-outside.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,part,text,skip,outsidePoint,fingers} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,part,text,skip,outsidePoint,fingers} from "./browser-kit.mjs";
 
 const MAX_DRAWS=130,MAX_TRIANGLES=450000;
 const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb";
@@ -30,7 +30,7 @@ const countDraws=page=>page.addInitScript(()=>{
 });
 /** With reduced motion and nothing going on, not a single picture may be drawn. */
 async function expectStill(page,where){
-  await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(4000);
+  await page.emulateMedia({reducedMotion:"reduce"});await settled(page);await page.waitForTimeout(4000);
   // The finer ground of the last view may still be on its way, on a slow machine for longer than that.
   let before=-1;for(let i=0;i<30;i++){const now=await page.evaluate(()=>drawCalls);if(now===before)break;before=now;await page.waitForTimeout(1000);}
   const from=await page.evaluate(()=>performance.now());await page.waitForTimeout(2000);
@@ -93,7 +93,7 @@ try{
     await page.locator("#sheetClose").click();
     await page.unroute(AIRCRAFT);
     await page.locator("#netButton").click();await isOutside(page);assert.ok(refusals<0,"the crew was not fetched again");
-    await page.waitForFunction(()=>document.querySelector("#netStatus").hidden,null,{timeout:60000});
+    await settled(page);
     assert.ok(requests.some(u=>u.endsWith("aircraft.glb"))&&requests.some(u=>u.endsWith("ground.glb")));
     // Every view: within budget and at the aircraft.
     for(const id of Object.keys(outsideViews)){
