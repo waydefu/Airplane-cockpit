@@ -27,11 +27,11 @@ const {createTimeControl}=await import("../src/time-control.mjs");
 
 /** The page: a state, and how the time control reports. */
 function page(s=initialState()){
-  const told=[],where={speaks:false,outside:false};let state=s;
+  const told=[],rung=[],where={speaks:false,outside:false};let state=s;
   const control=createTimeControl({getState:()=>state,isSpeaking:()=>where.speaks,isOutside:()=>where.outside,
-    onPassed({said}){if(said)told.push(said);control.update();},onChange(){control.update();},onSize(){},onNext(){told.push("next");}});
+    onPassed({said}){if(said)told.push(said);control.update();},onChange(){control.update();},onSize(){},onNext(){told.push("next");},onReady(){rung.push(at("waitName").textContent);}});
   control.jumped();control.update();
-  return {control,told,where,become(next){state=next;control.jumped();control.update();},
+  return {control,told,rung,where,become(next){state=next;control.jumped();control.update();},
     pass(seconds){for(let i=0;i<seconds*4;i++){now+=250;mock.timers.tick(250);control.tick(now);}},
     /** Opens the list, by the keyboard, and presses the button of its first line, or a speed. */
     wait(){const seen=WAITS.length;at("waitChip").tap(0);WAITS[seen].tap();},
@@ -99,6 +99,12 @@ test("whatever else is done is news for a moment only; a stop is not called done
   const s=aligning(),p=page(s);p.pass(1);p.wait();p.pass(25);
   assert.equal(at("waitName").textContent,"慣導好了");now+=6100;mock.timers.tick(6100);assert.equal(at("timeBox").hidden,true,"also when nothing goes on that would bring the page up to date");
   const other=aligning(),q=page(other);q.pass(1);operate(other,"IR1ModeKnb",-1);q.control.update();assert.equal(at("timeBox").classes.has("is-ready"),false);
+});
+test("it chimes once for each thing that is done, when the countdown turns green, and not again with the second call",()=>{
+  const p=page(aligning()),ready={ready:"APU 好了"};p.pass(1);assert.deepEqual(p.rung,[],"what still goes on is quiet");
+  for(let i=0;i<3;i++)p.control.update(ready);mock.timers.tick(30000);assert.deepEqual(p.rung,["APU 好了"]);
+  p.control.update();p.control.update({ready:"加油好了"});assert.deepEqual(p.rung,["APU 好了","加油好了"]);p.control.update();
+  const q=page(aligning());q.pass(1);q.wait();q.pass(30);assert.deepEqual(q.rung,["慣導好了"],"also for what the guide does not wait for");
 });
 test("voices take real time, vehicles do not race while they are looked at, and the wish is kept",()=>{
   const s=initialState(),p=page(s);requestService(s,"fuelling");p.control.update();p.choose(16);

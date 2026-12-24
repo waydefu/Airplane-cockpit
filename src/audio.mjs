@@ -351,6 +351,8 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     unlock,retry,setVolume,setMuted,bus:name=>mixer?.buses[name]||null,
     /** Somebody speaks on this bus for so many seconds from now, 0: no longer. Loops step back meanwhile; presses, chimes and warnings do not. */
     speech(seconds,bus="atc"){if(seconds)voiceBus=bus;if(!seconds||audible(bus))mixer?.speech(seconds,depth());},
+    /** The countdown in the corner is done. A sound of the page, not of the aircraft: as loud in every view, and it follows the volume of the cockpit. */
+    announce:()=>audible("cockpit")&&play("ready",{to:mixer?.buses.cockpit}),
     play,press,setLoop,setWeather,setTime,setPlace,setEar,setSpeed,sync,dispose
   };
 }

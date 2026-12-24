@@ -85,6 +85,8 @@ export function createSounds({settings,progress,subtitle,getState,getPlace,getFa
     get speaking(){return !!atc?.playing;},
     /** Time has passed on the page, `speed` times as fast as real. */
     passed(state,speed){audio?.setSpeed?.(speed);audio?.sync(state);},
+    /** Something that was waited for is done. */
+    announce(){audio?.announce?.();},
     setWeather(id){audio?.setWeather?.(id);listRadio();},
     /** Some real seconds have passed. isQuiet: the cockpit and everything else has arrived. inHurry: time runs fast, so nobody begins to speak by himself. */
     tick(seconds,isQuiet,inHurry=false){
