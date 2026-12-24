@@ -55,6 +55,8 @@ return result;
 }
 export const ffmpeg=(...args)=>exec("ffmpeg",["-hide_banner","-nostats","-y",...args]);
 export const hash=(kind,data)=>createHash(kind).update(data).digest("hex");
+/** Which text a clip was recorded from; atc.test.mjs compares it with the present one. */
+export const textHash=line=>hash("sha256",line.cues.map(c=>c.en).join("\n")).slice(0,16);
 export const round=v=>Math.round(v*1000)/1000;
 
 export async function ensureVoice(dir,{model,path,md5}){
@@ -117,7 +119,8 @@ const only=arg("only")?.split(","),all=SCENARIOS.flatMap(s=>s.lines),todo=only?a
 if(!todo.length)throw new Error("Unknown line id: "+only);
 const clips=only?JSON.parse(readFileSync(join(OUT,MANIFEST_FILE))).clips:{};
 try{
-for(const {role,id,cues} of todo){
+for(const line of todo){
+const {role,id,cues}=line;
 const key=ROLES[role].voice,parts=cues.map(c=>synthesise(python,voices,work,VOICES[key],toSpeech(c.en)));
 const {starts,duration,samples}=assemble(parts);
 const raw=join(work,"line.f32"),wav=join(work,"line.wav"),mp3=join(work,id+".mp3");
@@ -126,7 +129,7 @@ ffmpeg("-f","f32le","-ar",String(RATE),"-ac","1","-i",raw,wav);
 if(dry)copyFileSync(wav,join(dry,id+".wav"));
 radio(wav,mp3,RADIO[key],duration);
 const data=readFileSync(mp3);
-clips[id]={duration:round(seconds(mp3)),cues:starts.map((v,i)=>i?round(v):0),bytes:data.length,sha256:hash("sha256",data)};
+clips[id]={duration:round(seconds(mp3)),cues:starts.map((v,i)=>i?round(v):0),bytes:data.length,sha256:hash("sha256",data),text:textHash(line)};
 console.log(id.padEnd(16),clips[id].duration.toFixed(2)+" s",data.length+" B");
 }
 // Replace the old set only after every line has rendered.

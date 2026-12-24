@@ -4,7 +4,7 @@
 
 網站：https://waydefu.github.io/Airplane-cockpit/
 
-**這是地面展示，不是完整飛行模擬器、原廠操作手冊或航空訓練設備。**
+**這是網頁展示，不是完整飛行模擬器、原廠操作手冊或航空訓練設備。**
 
 **願景：點開網址，用手機坐進 A320，照標準流程從冷艙飛到另一座機場。** 進度見[總表](https://github.com/waydefu/Airplane-cockpit/issues/25)，接手請先讀[總交接](docs/HANDOVER.zh-TW.md)。
 
