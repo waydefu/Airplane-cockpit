@@ -5,6 +5,7 @@ import {download,readList,PRIORITY} from "./download.mjs";
 import {AIRCRAFT_PARTS} from "./aircraft-parts.mjs";
 
 const ID="covers",NEAR=4.5; // metres from the eye to what is hidden
+const UPDATED="網站剛更新，重新整理頁面後才能顯示";
 /** The parts of that file, and the places where the hidden things are: most share one with a neighbour. */
 export const LATER=Object.freeze(AIRCRAFT_PARTS.filter(part=>part.later));
 const PLACES=[...new Map(LATER.map(({pivot})=>[pivot.map(Math.round).join(),pivot])).values()];
@@ -20,14 +21,16 @@ export function createEquipment({url,list,meta,read,progress,fetchFile=download,
   async function load(priority){
     const own=abort=new AbortController(),{signal}=own;let received=0;
     state="loading";asked=priority===PRIORITY.asked;
-    progress?.start(ID,{total:()=>about.equipment.bytes,received:()=>received});
+    progress?.start(ID,{total:()=>about.equipment?.bytes??0,received:()=>received});
     const get=()=>fetchFile(url,{...about.equipment,what:"蓋子裡的設備",priority,signal,onProgress:n=>{received=n;}});
     try{
+      // A list from before this file existed: the aircraft on show came from this device's store, the site is newer.
+      if(!about.equipment)throw new Error(UPDATED);
       const data=await get().catch(async error=>{
         if(!error.damaged||signal.aborted)throw error;
         // The site may have been updated since the aircraft was loaded. Its new equipment only fits the new aircraft.
         const now=await fetchList(list,signal);
-        if(now.sha256!==about.sha256)throw new Error("網站剛更新，重新整理頁面後才能顯示");
+        if(now.sha256!==about.sha256)throw new Error(UPDATED);
         about=now;return get();
       });
       await read(data,signal);signal.throwIfAborted();

@@ -23,7 +23,7 @@ const pylonLook=(zone,finish,colour)=>({finish,paint(p,n,c,out,texel){
     const edge=smooth(.05,.42,-shieldEdge(p));blend(out,[104,82,62],.62*edge);
     let k=0;for(const x of [13.35,13.95,14.55])k=Math.max(k,joint(p[0]-x,aa));blend(out,[70,64,58],k*.55);
   }
-  blend(out,[58,60,62],.7*Math.max(joint(p[0]-PYLON.metal,aa),p[0]>PYLON.front?joint(shieldEdge(p),aa):0));
+  blend(out,[58,60,62],.7*Math.max(joint(p[0]-PYLON.metal,aa),zone==="shield"?joint(shieldEdge(p)+.009,aa):0));
 }});
 const PYLON_LOOK={metal:pylonLook("metal",[.36,.8],[172,175,178]),paint:pylonLook("paint",[.40,0],[152,157,163]),shield:pylonLook("shield",[.48,.7],[134,126,117])};
 
@@ -48,7 +48,7 @@ const boxOf=list=>{const p=list.flatMap(t=>t.corners.map(c=>c.p)),low=[0,1,2].ma
 
 // ---- small things on the skin
 /** Pitot probes: brown from their heating, darkest at the tip in front. */
-const PROBE=at=>({finish:[.42,.85],paint(p,n,c,out){set(out,[92,70,56]);blend(out,[56,38,30],smooth(at[0]+.02,at[0]-.07,p[0]));blend(out,[74,72,84],.45*smooth(.03,0,Math.abs(p[0]-at[0]-.03)));}});
+const PROBE=at=>({finish:[.46,.35],paint(p,n,c,out){set(out,[116,84,62]);blend(out,[74,48,34],smooth(at[0]+.02,at[0]-.07,p[0]));blend(out,[74,72,84],.45*smooth(.03,0,Math.abs(p[0]-at[0]-.03)));}});
 const PROBES={low:[.48,-1.62,1.18],high:[.82,-1.12,1.55]};
 const VANE=plain([.35,.95],[178,180,183]),BEACON=plain([.12,0],[178,20,16]);
 
@@ -63,10 +63,11 @@ export const cutFinishes=triangles=>triangles.flatMap(t=>{
   if(!/^Pylon/.test(t.object))return [t];
   const [front,rear]=split([t],p=>p[0]-PYLON.metal);return [...front,...split(rear,shieldEdge).flat()];
 });
-/** A pylon gets a place of its own on the sheets, seen from the side or from above: upstream, unlike faces of it share one. */
+/** A pylon gets a place of its own on the sheets, seen from the side or from above: upstream, unlike faces of it share one. The
+ *  upper edge of the shield runs along the rows of texels there, or it would show their steps. */
 function unrolled(t){
   const [a,b,c]=t.corners.map(q=>q.p),n=cross(minus(b,a),minus(c,a)),side=Math.abs(n[2])>.5*length(n);
-  return {...t,texture:null,corners:t.corners.map(q=>({...q,uv:side?[q.p[0],q.p[1]+(n[2]>0?40:20)]:[q.p[0],q.p[2]+(n[1]>0?80:60)]}))};
+  return {...t,texture:null,corners:t.corners.map(q=>({...q,uv:side?[q.p[0],shieldEdge(q.p)+(n[2]>0?40:20)]:[q.p[0],q.p[2]+(n[1]>0?80:60)]}))};
 }
 /** Gives triangles their `look`: {finish: [roughness, metalness], paint(p, n, upstream colour, out, texel)}. */
 export function dress(triangles){

@@ -67,3 +67,16 @@ test("each cover shows a face of its own from inside before the rest has arrived
   const inner=AIRCRAFT_PARTS.filter(p=>/Inside$/.test(p.id));assert.ok(inner.length>=14);
   for(const part of inner)assert.ok(!part.later,part.id+" would be missing in an open cover until the download is done");
 });
+test("under an open cover the closed one opposite has its inner side as well",()=>{
+  const drawn=door=>{const s=initialState();s.access.at[door]=1;return new Set(AIRCRAFT_PARTS.filter(p=>/Inside$/.test(p.id)&&uncovered(p,s)).map(p=>p.id));};
+  for(const engine of [1,2])for(const door of ["cowl"+engine+"L","cowl"+engine+"R","oil"+engine])
+    assert.deepEqual([...drawn(door)].sort(),["FanCowl"+engine+"LInside","FanCowl"+engine+"RInside","OilDoor"+engine+"Inside"],door);
+  for(const door of ["apuL","apuR"])assert.deepEqual([...drawn(door)].sort(),["HatchApuLInside","HatchApuRInside"],door);
+  assert.deepEqual([...drawn("water")],["HatchWaterInside"]);
+});
+test("with a list from before this file existed it says so, and the other downloads go on",async t=>{
+  t.mock.method(console,"warn",()=>{});
+  const progress=createProgress(),equipment=createEquipment({url:"equipment.glb",list:"aircraft.json",meta:{sha256:"old"},read(){},progress,fetchFile:()=>assert.fail("nothing to fetch")});
+  equipment.update(true,FAR);assert.doesNotThrow(()=>statusText(progress));await wait();
+  assert.equal(equipment.state,"failed");assert.match(partText(progress.get("covers")),/重新整理/);
+});

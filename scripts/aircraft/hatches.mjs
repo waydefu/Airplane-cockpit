@@ -145,6 +145,9 @@ export function cutHatches(triangles){
   extra.push(...innerSide("Radome.Inner",cap,.018,SHELL),...seals(cap,e=>e.every(p=>Math.abs(p[0]-RADOME.x)<1e-6)&&"Fuselage"),...radarBay(rim));
   // Between the front doors of the nose gear, or its lamps shine through the joint at night. The left one carries it.
   extra.push(...seals(list.filter(t=>t.object==="NLGForewardDoorL"),e=>e.every(p=>Math.abs(p[2])<.012)&&"NLGForewardDoorL",.004));
+  // Upstream their inner sides end level with the skin there, and the two flicker through each other. They go behind the seal.
+  const joint=c=>Math.abs(c.p[2])<.003?{...c,p:add(c.p,[0,1,0],.006)}:c;
+  list=list.map(t=>/^NLGForewardDoor[LR]\.Inner$/.test(t.object)?{...t,corners:t.corners.map(joint)}:t);
   for(const [id,{x,z,hinge,depth,on}] of Object.entries(HATCHES)){
     const [[,y0],[,y1]]=hinge,low=Math.min(y0,y1)-.35,high=Math.max(y0,y1)+.35;
     const across=(t,k,from,to)=>Math.min(...t.corners.map(q=>q.p[k]))<to&&Math.max(...t.corners.map(q=>q.p[k]))>from;

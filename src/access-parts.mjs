@@ -26,10 +26,12 @@ export const around=(i,x,degrees,radius)=>{const [,y,z]=COWL.centres[i];return [
 /** Struts of each cowl: x, then degrees and radius of the pin on the fan case and of the one on the closed cowl. */
 export const STRUT=Object.freeze({x:[9.66,10.86],base:[80,1.09],pin:[116,1.2]});
 
-/** The inner side of a cover: a part of its own on it, so that it costs nothing while the cover is closed. */
+/** The inner side of a cover: a part of its own on it, so that it costs nothing while the covers through which it is seen are closed. */
 export const insideOf=({id,pivot,axis,name,text,door},under)=>({id:id+"Inside",with:[id+".Inner"],on:id,under,fitted:true,name,text,door,pivot,axis,pose(){}});
-export const withInside=part=>[part,insideOf(part,[part.door])];
+export const withInside=(part,under=[part.door])=>[part,insideOf(part,under)];
 
+/** What gives a view under the cowls of an engine. */
+const covers=i=>["cowl"+(i+1)+"L","cowl"+(i+1)+"R","oil"+(i+1)];
 const cowl=(i,side,sign)=>{
   const key="cowl"+(i+1)+side,id="FanCowl"+(i+1)+side,pivot=around(i,COWL.front,sign*COWL.hinge,COWL.radius),name=ACCESS[key].name;
   const angle=s=>-sign*COWL.open*s.access.at[key];
@@ -42,7 +44,7 @@ const cowl=(i,side,sign)=>{
     id,fitted:true,name,door:key,pivot,axis:AFT,pose:(s,out)=>{out.angle=angle(s);},
     text:"機務檢查引擎時，鬆開最下緣的扣件，再往外往上掀開。前後位置為公布值，打開 55 度為示意。扣件上有感測器：沒關好時，上方螢幕顯示 ENG "+(i+1)+" FAN COWL NOT CLSD。"
   };
-  return [skin,insideOf(skin,[key,...(side==="R"?["oil"+(i+1)]:[])]),...struts]; // through the oil door the inside of its cowl shows
+  return [skin,insideOf(skin,covers(i)),...struts]; // under an open one the closed one opposite is seen from inside
 };
 const oilDoor=i=>({
   id:"OilDoor"+(i+1),on:"FanCowl"+(i+1)+"R",fitted:true,name:ACCESS["oil"+(i+1)].name,door:"oil"+(i+1),
@@ -72,7 +74,6 @@ const UNDER=[
   ["EngineHarness","線束","把感測器和各部件接到引擎控制電腦。走法為示意。"],
   ["CowlFrame","風扇罩後方的隔框","風扇罩關上時靠在這圈框上。外形為示意。",true]
 ];
-const covers=i=>["cowl"+(i+1)+"L","cowl"+(i+1)+"R","oil"+(i+1)];
 const units=i=>UNDER.map(([id,name,text,own])=>({
   id:id+(i+1),fitted:true,later:true,under:covers(i),name:(i+1)+" 號引擎"+name,text,pivot:COWL.centres[i],axis:AFT,...(i&&!own&&{like:id+"1"}),pose(){}
 }));
@@ -98,7 +99,7 @@ const vane=(id,x,y,z)=>({
 });
 
 export const ACCESS_PARTS=[
-  ...[0,1].flatMap(i=>[...cowl(i,"L",1),...cowl(i,"R",-1),...withInside(oilDoor(i)),flag(i),...units(i)]),
+  ...[0,1].flatMap(i=>[...cowl(i,"L",1),...cowl(i,"R",-1),...withInside(oilDoor(i),covers(i)),flag(i),...units(i)]),
   ...withInside(turbineDoor("L",-105,[-3.55938,-1.75372,-2.21517,-2.56435,-1.75542,-2.20495])),...withInside(turbineDoor("R",135,[-3.55938,-1.53239,-2.3598,-2.56435,-1.53327,-2.35378])),turbine,
   flap(1,-75,[9.86024,1.53631,-.93133,9.86015,1.34027,-1.19836]),flap(2,75,[10.197,1.27348,-1.19836,10.1971,1.49002,-.931125]),
   vane("AOASensorL1",-11.0935,-1.97097,-.27039),vane("AOASensorR",-11.0935,1.96202,-.27039),vane("AOASensorL2",-12.0842,-1.81232,-.98641)

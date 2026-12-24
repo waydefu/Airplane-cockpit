@@ -6,8 +6,9 @@ import {cutFinishes,dress} from "../scripts/aircraft/finish.mjs";
 import {fairingDistance,fairingLines} from "../scripts/aircraft/fairing.mjs";
 import {lensColour} from "../scripts/aircraft/lamps.mjs";
 import {piecesOf,wicks} from "../scripts/aircraft/pieces.mjs";
-import {cross,dot,facing,length,loft,minus,paintOf,pipe,rod,unit} from "../scripts/aircraft/shapes.mjs";
+import {add,cross,dot,facing,length,loft,minus,paintOf,pipe,rod,unit} from "../scripts/aircraft/shapes.mjs";
 import {coverage,makeCharts,pointOn} from "../scripts/aircraft/atlas.mjs";
+import {moveAlong} from "../scripts/aircraft/fittings.mjs";
 import {evenOut} from "../scripts/aircraft/rolling.mjs";
 import {smoothOut} from "../scripts/aircraft/smooth.mjs";
 import {bulges} from "../scripts/aircraft/tyres.mjs";
@@ -38,6 +39,14 @@ test("A long thin face between two curves makes no step, although its normals di
   const bent=smoothOut([[tip,low,near],[tip,near,odd],[tip,odd,high]].map(corners=>({object:"Skin",corners})),()=>true,.001);
   const steep=t=>{const [a,b,c]=t.corners.map(k=>k.p),u=b.map((x,k)=>x-a[k]),v=c.map((x,k)=>x-a[k]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n);return l<1e-7?0:Math.acos(Math.min(1,Math.abs(n[1])/l))*180/Math.PI;};
   assert.ok(bent.length>8,"it is bent: "+bent.length);assert.ok(Math.max(...bent.map(steep))<20,"steepest face "+Math.max(...bent.map(steep)).toFixed(1)+" degrees");
+});
+test("a plate on a flat face stays on the skin when that is bent",()=>{
+  // One thin plate over the middle of a face, 2 mm above it: the curve rises by 7 cm there.
+  const n=unit([0,Math.cos(Math.PI/12),Math.sin(Math.PI/12)]),m=[2.5,...[1,2].map(k=>2*Math.cos(Math.PI/12)*n[k])],at=(x,z)=>add(add(m,[1,0,0],x),cross([1,0,0],n),z);
+  const plate=[[[-.05,-.05],[.05,-.05],[.05,.05]],[[-.05,-.05],[.05,.05],[-.05,.05]]].map(f=>({object:"Fuselage",texture:null,colour:GREY,corners:f.map(([x,z])=>({p:add(at(x,z),n,.002),n,uv:[0,0]}))}));
+  const flat=[...tube(),...plate],bent=[...smoothOut(tube(),()=>true,.002),...plate],height=list=>Math.min(...list.slice(-2).flatMap(t=>t.corners.map(c=>Math.hypot(c.p[1],c.p[2])-2)));
+  assert.ok(height(bent)<-.05,"it was under the skin");const moved=height(moveAlong(flat,bent,"Fuselage"));assert.ok(Math.abs(moved)<.005,"as close as the bent faces come to the circle, not "+moved);
+  assert.equal(moveAlong(flat,bent,"Wings").at(-1),bent.at(-1),"other parts are left alone");
 });
 test("a static discharger is drawn with few triangles, at the same place",()=>{
   const fine=rod("Rudder",GREY,[30,5,0],[30.2,5,0],[[0,.006],[.5,.006],[1,.006]],10).flatMap(t=>[t,...Array.from({length:4},()=>({...t}))]),panel=tube("Rudder");

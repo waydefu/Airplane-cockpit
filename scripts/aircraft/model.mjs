@@ -19,6 +19,7 @@ import {fit} from "../../src/aircraft-fit.mjs";
 import {windowFrames,wipers} from "./nose.mjs";
 import {roundOff} from "./round.mjs";
 import {roundTyres,splitSlats} from "./parts.mjs";
+import {moveAlong} from "./fittings.mjs";
 import {smoothOut} from "./smooth.mjs";
 import {strips,wicks} from "./pieces.mjs";
 import {lamps} from "./lamps.mjs";
@@ -83,7 +84,7 @@ function sameWheels(triangles){
 /** Everything of the source that is used: {triangles, placards, covers, strips}. `folder` holds the two AC3D files. */
 export function loadModel(folder,Earcut){
   const all=loadObjects(folder),given=triangulate(all.filter(o=>!LEFT_OUT.test(o.name)&&!COVERS.test(o.name)&&!/^WindshildWiper/.test(o.name)),Earcut);
-  const thin=wicks(given),lit=lamps(thin.triangles),bare=strips(lit.triangles,RADOME.x),plain=sameWheels(curved(bare.triangles));
+  const thin=wicks(given),lit=lamps(thin.triangles),bare=strips(lit.triangles,RADOME.x),plain=sameWheels(moveAlong(bare.triangles,curved(bare.triangles),"Fuselage"));
   const glass=plain.filter(t=>t.object==="Windsheild"),front=plain.filter(t=>t.object==="Fuselage"&&t.corners.some(c=>c.p[0]<2)),frames=windowFrames(glass,front);
   const radii=[0,1].map(i=>nacelleRadius(plain,i)),cut=cutCowls(plain);
   return {

@@ -126,7 +126,7 @@ try{
     await settled(page);
     assert.ok(requests.some(u=>u.endsWith("aircraft.glb"))&&requests.some(u=>u.endsWith("ground.glb")));
     assert.ok(!requests.some(u=>u.endsWith("equipment.glb")),"what lies under the covers was fetched although all are shut");
-    // The engine is close enough to fetch it. The first answer is an error: that is said, and the view goes on without it.
+    // Its first answer, when the cowl opens below, is an error: that is said, and the view goes on without it.
     await page.route(EQUIPMENT,route=>route.fulfill({status:404,body:"gone"}));
     // Every view: within budget and at the aircraft.
     for(const id of Object.keys(outsideViews)){
@@ -153,6 +153,9 @@ try{
     await page.locator("#netButton").waitFor({state:"visible",timeout:60000});assert.match(await text(page,"netText"),/沒有載入成功：蓋子裡的設備/);
     await part(page,"settings","about");await page.waitForFunction(()=>/蓋子裡的設備失敗：伺服器回應 404/.test(document.querySelector("#partsList").textContent));await page.locator("#sheetClose").click();
     await page.waitForTimeout(700);const bare=await counts(page);
+    // The failure made here on purpose, and nothing but that, leaves the list of errors.
+    const wanted=errors.filter(e=>/: 404 \S+\/equipment\.glb$|: 蓋子裡的設備載入失敗 .*404（equipment\.glb）/.test(e));
+    assert.equal(wanted.length,2,"one answer and one message: "+wanted.join(" | "));for(const e of wanted)errors.splice(errors.indexOf(e),1);
     await page.unroute(EQUIPMENT);await page.locator("#netButton").click();await settled(page);
     await part(page,"settings","about");await page.waitForFunction(()=>/蓋子裡的設備正常/.test(document.querySelector("#partsList").textContent));await page.locator("#sheetClose").click();
     await page.waitForTimeout(700);const open=await counts(page);

@@ -39,9 +39,11 @@ const cover=([id,{hinge:[a,b],open,text}])=>({
 const bay=([id,{hinge,text}])=>({id:bayId(id),fitted:true,later:true,under:[id],name:ACCESS[id].name.replace(/蓋$/,""),text,door:id,pivot:hinge[0],axis:AFT,pose(){}});
 const small=Object.entries(HATCHES).filter(([id])=>!/^apu/.test(id));
 
+/** Under one open door of the APU the other is seen from inside. */
+const APU=["apuL","apuR"];
 export const SERVICE_PARTS=[
-  ...Object.entries(HATCHES).flatMap(entry=>withInside(cover(entry))),...small.map(bay),
-  {id:"BayApu",fitted:true,later:true,under:["apuL","apuR"],name:"輔助動力單元（APU）",text:"一具小渦輪引擎，在地面供電並提供引氣。進氣從前方的進氣門來，廢氣由尾錐末端排出。外形為示意。",pivot:[33.3,.5,0],axis:AFT,pose(){}},
+  ...Object.entries(HATCHES).flatMap(entry=>withInside(cover(entry),/^apu/.test(entry[0])?APU:undefined)),...small.map(bay),
+  {id:"BayApu",fitted:true,later:true,under:APU,name:"輔助動力單元（APU）",text:"一具小渦輪引擎，在地面供電並提供引氣。進氣從前方的進氣門來，廢氣由尾錐末端排出。外形為示意。",pivot:[33.3,.5,0],axis:AFT,pose(){}},
   ...withInside({id:"Radome",fitted:true,name:ACCESS.radome.name,door:"radome",text:"機鼻的複合材料外罩，雷達波可以穿過。機務檢查天線時往上掀開 65 度（公布值），平常由扣件鎖住。",
     pivot:[RADOME.x,RADOME.top,0],axis:[0,0,-1],pose:(s,out)=>{out.angle=RADOME.open*s.access.at.radome;}}),
   {id:"BayRadome",fitted:true,later:true,under:["radome"],name:"氣象雷達天線",text:"平板天線左右掃描，把前方的雨區畫在導航螢幕上；下面的長條是下滑道天線。外形為示意，天線不會動。",door:"radome",pivot:[RADOME.x,-.7,0],axis:AFT,pose(){}}
