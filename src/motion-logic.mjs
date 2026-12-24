@@ -10,12 +10,15 @@ import {RATED_THRUST, advancePower, engineThrust, n1For} from "./engine-power-lo
 import {selectFlaps, selectSpeedBrake, spoilersOut} from "./flight-controls-logic.mjs";
 import {BRAKING, ROLLING, advanceFlight} from "./flight-logic.mjs";
 import {approach, moveTowards} from "./rates-logic.mjs";
+import {BREAK_AWAY, couldStand, handStep, markWay, newHand} from "./taxi-hand-logic.mjs";
+import {joinStep, whyNotJoin} from "./taxi-join-logic.mjs";
 import {TAKEOFF_PHASES, callsBetween, fly, heard, nextPhase} from "./takeoff-program-logic.mjs";
 import {aircraftMass} from "./takeoff-speeds-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
 import {TAXI_SPEEDS, TOW_SPEEDS, ourRoute, poseAt, speedLimitAt} from "./tow-route-logic.mjs";
 
-const BREAK_AWAY = .04;        // of the weight: resistance until the wheels turn. Airbus, Aircraft Characteristics 5-8-0, for a tow
+const TOW_BACK = 20;            // m before the end of a part of the way: nobody is put down right at its goal, 示意
+const AT_SPEED = 10;           // m/s: from here on the pilots correct towards the centre line as quickly as they can, 示意
 
 export const initialMotion = () => ({
   phase: "parked",             // parked, pushback, taxiing, standing (on the way, not moving), then TAKEOFF_PHASES
@@ -30,6 +33,9 @@ export const initialMotion = () => ({
   thrust: [0, 0],              // actual, N
   way: 0, goal: 0,             // metres along the route: where the aircraft is, and how far it may go
   halted: false,               // it has to stop on the way, and may not go on yet
+  // Who steers on the way to the runway: "route", exactly along the table; "hand", the user; "join", the demonstration after the user.
+  driver: "route", hand: newHand(), furthest: 0, // what the user asks for; the furthest that it has been along the route
+  trouble: "", slides: false, overran: false,    // see handStep(); overran: waits beyond the holding marking
   thrustSet: false, plan: null, // take-off: the wanted thrust was reached; see takeoffPlan()
   seconds: 0, flapLever: 0,    // take-off: since the roll began; what the demonstration has selected
   liftOff: null                // take-off: `seconds` when the wheels left the ground, null before
@@ -59,7 +65,7 @@ export const haltAircraft = (s, halted) => {s.motion.halted = halted;};
 
 /** The motion of an aircraft that stands `way` metres along the route and may go on to `goal`. */
 export function standingAt(way, goal) {
-  const m = {...initialMotion(), phase: "standing", way, goal};
+  const m = {...initialMotion(), phase: "standing", way, goal, furthest: way};
   if (way > 0 || goal > 0) return poseAt(ourRoute().route, way, m);
   return initialMotion();
 }
@@ -105,6 +111,48 @@ function taxiStep(s, seconds) {
   m.brakes = m.groundSpeed === 0 ? 1 : Math.max(0, Math.min(1, (free - m.accel) / BRAKING));
 }
 
+// ---- steered by the user ----
+/** The part of the way that the aircraft is on: [from, to] by its goal, and whether that is the runway. */
+function partOf(s) {
+  const onRunway = s.motion.goal > routeGoal("hold");
+  return {from: routeGoal(onRunway ? "hold" : "pushEnd"), onRunway, wet: s.departure.conditions.wet};
+}
+/** The user steers from now on, from where the aircraft is and as fast as it is. */
+export function steerByHand(s) {
+  if (s.motion.driver !== "hand") Object.assign(s.motion, {driver: "hand", hand: newHand(), trouble: "", furthest: Math.max(s.motion.furthest, s.motion.way)});
+}
+/** What the user asks for now: any of steer, power and brake, see newHand(). */
+export function moveHand(s, asked) {
+  const {hand} = s.motion;
+  for (const [name, least] of [["steer", -1], ["power", 0], ["brake", 0]])
+    if (Number.isFinite(asked[name])) hand[name] = Math.max(least, Math.min(1, asked[name]));
+}
+/** The demonstration steers again. "" or why it cannot, see whyNotJoin(); then nothing changes. */
+export function steerByProgram(s) {
+  const m = s.motion;
+  if (m.driver !== "hand") return "";
+  const why = m.goal > routeGoal("pushEnd") ? whyNotJoin(m, partOf(s)) : "";
+  // Where nothing has moved yet, it is still exactly on the route.
+  if (!why) Object.assign(m, {driver: m.goal > routeGoal("pushEnd") ? "join" : "route", hand: newHand(), trouble: ""});
+  return why;
+}
+/** Puts the aircraft on the line, standing, near where it is: a jump, to be told to the user. */
+export function placeOnLine(s) {
+  const m = s.motion, {from} = partOf(s), {driver, goal} = m, way = Math.max(from, Math.min(m.way, goal - TOW_BACK));
+  s.motion = {...standingAt(way, goal), furthest: Math.max(m.furthest, way), driver: driver === "hand" ? "hand" : "route"};
+}
+/**
+ * An aircraft that stands on the route is put where a save has it, {u, v, heading}, with its `driver`. False if it could not
+ * have stood there: then it stays on the route. waits: at the end of this part of the way already.
+ */
+export function placeBesideLine(s, {u, v, heading}, driver, waits) {
+  const m = s.motion, part = partOf(s), place = {u, v, heading: nearRunwayHeading(heading), noseWheel: 0};
+  if (![u, v, heading].every(Number.isFinite) || !couldStand(place, m.furthest, part.onRunway || waits)) return false;
+  Object.assign(m, place, {driver});
+  if (!waits) markWay(m, part.from);
+  return true;
+}
+
 const enginesRunning = s => [0, 1].filter(i => engineRunning(s, i)).length;
 /** What flight-logic.mjs needs to know of the aircraft now. */
 const bodyOf = (s, air) => ({
@@ -113,11 +161,14 @@ const bodyOf = (s, air) => ({
   spoilers: spoilersOut(s), air, headwind: s.motion.plan.weather.headwind, wet: s.motion.plan.wet
 });
 
+/** The same direction, less than half a turn away from that of the runway, which the route reaches after a full turn. */
+const nearRunwayHeading = heading => heading - 2 * Math.PI * (Math.round(heading / 2 / Math.PI) - 1);
+
 /** Begins the take-off roll with a plan of takeoffPlan(). Whether it is allowed is the business of departure-logic.mjs. */
 export function beginTakeoff(s, plan) {
   if (!arrivedAt(s, "lineUp") || s.motion.groundSpeed) return false;
   Object.assign(s.motion, {
-    phase: "roll", plan, seconds: 0, liftOff: null, flapLever: plan.flaps, thrustSet: false, noseWheel: 0, brakes: 0, airspeed: plan.weather.headwind
+    phase: "roll", driver: "route", heading: nearRunwayHeading(s.motion.heading), plan, seconds: 0, liftOff: null, flapLever: plan.flaps, thrustSet: false, noseWheel: 0, brakes: 0, airspeed: plan.weather.headwind
   });
   return true;
 }
@@ -159,8 +210,9 @@ function takeoffStep(s, air, seconds) {
   if (controls.spoilers) s.groundSpoilers = 1; // only asked for: flight-controls-logic.mjs moves the panels
   m.gear = moveTowards(m.gear, controls.gearDown ? 1 : 0, seconds / TIMES.gearRetract.value);
   // The pilots keep to the centre line; what the way there left over is a matter of centimetres.
-  m.heading = approach(m.heading, 2 * Math.PI, seconds, 3, 1e-6);
-  m.v = approach(m.v, 0, seconds, 5, 1e-4);
+  const steering = seconds * Math.min(1, m.groundSpeed / AT_SPEED); // an aircraft that hardly rolls does not move sideways
+  m.heading = approach(m.heading, 2 * Math.PI, steering, 3, 1e-6);
+  m.v = approach(m.v, 0, steering, 5, 1e-4);
   advanceFlight(m, body, controls, seconds);
   if (m.liftOff === null && m.height > 0) m.liftOff = m.seconds;
   m.phase = nextPhase(m, air);
@@ -178,7 +230,10 @@ export function advanceMotion(s, seconds) {
     return [];
   }
   if (takeoff) return takeoffStep(s, air, seconds);
-  if (m.goal > routeGoal("pushEnd")) taxiStep(s, seconds);
+  if (m.goal > routeGoal("pushEnd")) {
+    if (m.driver === "route") taxiStep(s, seconds);
+    else (m.driver === "hand" ? handStep : joinStep)(s, m, partOf(s), seconds);
+  }
   else if (m.way < m.goal && !(m.halted && m.groundSpeed === 0)) pushStep(m, seconds);
   return [];
 }
