@@ -8,16 +8,33 @@ const RATE=24000,LEAD=.4; // Hz; seconds for the filters to settle
 export const LEAP=Object.freeze({n1Hz:3856/60,n2Hz:16645/60,blades:18,idleN1:20.1,idleN2:70.2});
 export const FAN_IDLE_HZ=LEAP.blades*LEAP.n1Hz*LEAP.idleN1/100;  // blades passing one point: 232.5 Hz
 export const SHAFT_IDLE_HZ=LEAP.n2Hz*LEAP.idleN2/100;            // turns of the core shaft: 194.7 Hz
+/** The hydraulic pump at the gearbox: its tone is 1.90 times that of the core shaft (gear ratio of the same data sheet, nine pistons). */
+export const PUMP_TONE=1.9;
+export const DEEP_IDLE_HZ=61; // the lowest of them at idle
+export const DING_HZ=494,GROWL_HZ=160,CRANK_HZ=LEAP.n2Hz*.25; // at rate 1; audio-items.mjs says how they move
 
-/** seconds: loop length. shot: played once. tones [multiple of base, level] and noise bands [level, ...filters]. */
+/**
+ * seconds: loop length. shot: played once. partials: tones [multiple of base, level] that wander by a share of their pitch and
+ * swell by a share (sway) of their level, each with a narrow band of noise around it (blur, q). lows: noise as a sum of
+ * [lowpass Hz, level] above floor Hz, fitted to the octaves of a spectrum.
+ */
 export const BEDS=Object.freeze({
-  // Which multiples are heard (1, 2, 3, 4, 6), and that the second is not weaker than the first, is read from the CFM56 starter
-  // and idle recordings; the base is that of the LEAP-1A.
-  shaft:{seconds:9.3,base:SHAFT_IDLE_HZ,wander:.005,partials:[[1,.15],[2,.17],[3,.08],[4,.12],[6,.07]],blur:2.2,q:14},
+  // Measured in two cabin recordings that fit the LEAP-1A, see REFERENCES: the core shaft and the pump, about equally strong,
+  // and next to nothing else there. The multiples of the pump are stronger here than there, for the speaker of a phone (示意).
+  shaft:{seconds:9.3,base:SHAFT_IDLE_HZ,wander:.0028,sway:.38,partials:[[1,.3],[PUMP_TONE,.3],[2*PUMP_TONE,.06],[3*PUMP_TONE,.06]],blur:.8,q:20},
+  // The deep tones below the shaft, which glide up together during a start. That they do is known from another simulator only,
+  // and the two recordings do not have them: they are here because it sounds better (示意).
+  deep:{seconds:10.7,base:DEEP_IDLE_HZ,wander:.003,sway:.16,partials:[[1,.42],[1.57,.36],[2.5,.27],[3.9,.17]],blur:.3,q:10},
   fan:{seconds:8.3,base:FAN_IDLE_HZ,wander:.006,partials:[[1,.26],[2,.15],[3,.08]],blur:2.2,q:16},
+  // The low growl after light-off. Measured: the first two equally strong, the third 8 dB weaker; third and fourth raised for a phone (示意).
+  growl:{seconds:8.9,base:GROWL_HZ,wander:.0035,sway:.14,partials:[[1,.25],[2,.25],[3,.18],[4,.11]],blur:1.2,q:12},
+  crank:{seconds:6.1,base:CRANK_HZ,wander:.003,sway:.2,partials:[[1,.6],[2,.06]],blur:.5,q:12}, // the core shaft on the starter
+  rumble:{seconds:11.3,lows:[[130,.2],[600,1.1],[4000,.02]],floor:45,swell:.05},             // an idling engine behind the cabin wall
+  road:{seconds:12.1,lows:[[70,2.41],[250,.687],[900,.417],[2500,.036]],floor:35,swell:.12}, // the motorway beside Songshan, far away
+  flapMotor:{seconds:4.7,base:560,wander:.0015,sway:.12,partials:[[1,.26],[2,.24],[3,.1],[4,.08],[6,.05],[8,.035]],blur:.5,q:16},
   startAir:{seconds:7.7},burner:{seconds:6.7},airflow:{seconds:12.7},
   gpu:{seconds:6},rain:{seconds:9.1,channels:2},apuMotor:{seconds:5.3},
-  slide:{seconds:.2,shot:true}
+  slide:{seconds:.2,shot:true},ding:{seconds:1.1,shot:true}
 });
 
 /** White noise as long as the loop, so that it repeats with it. */
@@ -48,13 +65,16 @@ export async function renderBed(name,Offline,rest=async()=>{}){
     const seed=[...name].reduce((h,c)=>h*31+c.charCodeAt(0)|0,7)+ch*977,noise=()=>play(whiteNoise(ctx,length,seed));
     if(spec.partials){
       // A machine tone is never quite still: all multiples of one shaft wander together, and turbulence blurs each into a narrow band.
-      const base=Math.round(spec.base*spec.seconds)/spec.seconds,white=noise();
+      const white=noise(),swell=spec.sway??.2;
       spec.partials.forEach(([multiple,level],i)=>{
-        const o=ctx.createOscillator(),f=base*multiple;o.frequency.value=f;
+        const o=ctx.createOscillator(),f=Math.round(spec.base*multiple*spec.seconds)/spec.seconds;o.frequency.value=f;
         sway(o.frequency,3,f*spec.wander);sway(o.frequency,11,f*spec.wander*.5);sway(o.frequency,29,f*spec.wander*.3);o.start();
-        const g=chain(o,out,level);sway(g.gain,2+i,level*.22);sway(g.gain,7+3*i,level*.18);
+        const g=chain(o,out,level);for(const cycles of [2+i,5+2*i,11+3*i])sway(g.gain,cycles,level*swell*.82);
         chain(white,out,level*spec.blur*Math.sqrt(spec.q/multiple),["bandpass",f,spec.q],["bandpass",f,spec.q/3]);
       });
+    }else if(spec.lows){
+      const white=noise();
+      spec.lows.forEach(([frequency,level],i)=>{const g=chain(white,out,level,["lowpass",frequency],["highpass",spec.floor]);sway(g.gain,2+i,level*spec.swell);sway(g.gain,5+2*i,level*spec.swell*.7);});
     }else if(name==="startAir"){          // air rushing through the starter: a broad hiss, and a low floor so that the shaft does not stand out more than in the recording
       const white=noise(),g=chain(white,out,.55,["bandpass",1150,.8],["lowpass",3000]);sway(g.gain,3,.05);sway(g.gain,8,.04);
       chain(white,out,.5,["bandpass",420,1.2]);
@@ -73,8 +93,12 @@ export async function renderBed(name,Offline,rest=async()=>{}){
         for(let i=0;i<150;i++)d[(at+i)%length]+=size*Math.exp(-i/22)*(1-.5*rnd());
       }
       const hits=play(strokes);await rest();
-      chain(hits,out,1.25,["highpass",35],["lowpass",240,.8]);chain(hits,out,.85,["bandpass",310,1.6]);chain(hits,out,.5,["bandpass",780,1.4]);
-      const white=noise(),g=chain(white,out,.32,["bandpass",650,.7]);sway(g.gain,4,.05);chain(white,out,.85,["lowpass",130],["highpass",40]);
+      chain(hits,out,1.25,["highpass",35],["lowpass",240,.8]);chain(hits,out,.95,["bandpass",310,1.6]);chain(hits,out,.9,["bandpass",780,1.2]);
+      const white=noise(),g=chain(white,out,.55,["bandpass",700,.6]);sway(g.gain,4,.05);chain(white,out,.6,["lowpass",130],["highpass",40]);
+      // Steady tones of a real unit under load (REFERENCES); their levels are a guess.
+      for(const [frequency,level] of [[267,.05],[533,.06],[900,.05],[3200,.02]]){
+        const o=ctx.createOscillator();o.frequency.value=Math.round(frequency*spec.seconds)/spec.seconds;o.start();sway(chain(o,out,level).gain,5,level*.2);
+      }
     }else if(name==="rain"){
       // Water on glass and skin: a soft bed, and drops of many sizes; big drops are rarer and deeper.
       const white=noise();await rest();
@@ -91,6 +115,9 @@ export async function renderBed(name,Offline,rest=async()=>{}){
         const g=chain(o,out,level);sway(g.gain,31,level*.2);
       }
       chain(noise(),out,.35,["bandpass",900,1]);
+    }else if(name==="ding"){              // cabin chime: a pure tone, held for a moment, then 38 dB a second quieter
+      const o=ctx.createOscillator();o.frequency.value=DING_HZ;o.start();const g=chain(o,out,0).gain;
+      g.setValueAtTime(0,0);g.linearRampToValueAtTime(.65,.006);g.setValueAtTime(.65,.12);g.exponentialRampToValueAtTime(.65*10**(-38*.94/20),1.06);g.linearRampToValueAtTime(0,1.1);
     }else if(name==="slide"){             // a lever moving in its track
       const g=chain(noise(),out,0,["bandpass",1500,.9],["highpass",500]);
       g.gain.setValueAtTime(0,0);g.gain.linearRampToValueAtTime(.5,.03);g.gain.linearRampToValueAtTime(.3,.13);g.gain.linearRampToValueAtTime(0,.2);

@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Browser regression for the sound, as numbers: nobody can listen here. With the browser's own compressor and decoder it checks that
-// the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that
-// doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
+// the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that a
+// voice is understood beside a running engine, that no change of view is sudden or has a hole in it, that an engine start and the PTU
+// are heard and startle nobody, that doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
+// SMOKE_LAYOUT=desktop|phone|landscape: the page of the last part, a phone if left out.
 import assert from "node:assert/strict";
 import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url} from "./browser-kit.mjs";
+import {PLACES,REAL,target} from "./real-levels.mjs";
 const page=await open({viewport:{width:393,height:851}}),db=v=>20*Math.log10(v);
 const cdp=await page.context().newCDPSession(page);
 /** Runs f(modules, value) in a page without the program itself. */
 async function inPage(f,value){
   return page.evaluate(async([body,value])=>{
     const from=f=>import(new URL(f,document.baseURI).href);
-    const [bench,{createAudio},samples,mix,sim]=await Promise.all(["tests/sound-bench.mjs","src/audio.mjs","src/audio-samples.mjs","src/mix-logic.mjs","src/sim.mjs"].map(from));
+    const [bench,{createAudio},samples,mix,sim,loud]=await Promise.all(["tests/sound-bench.mjs","src/audio.mjs","src/audio-samples.mjs","src/mix-logic.mjs","src/sim.mjs","src/loudness-logic.mjs"].map(from));
     const baseUrl=new URL("public/audio/",document.baseURI).href,db=v=>20*Math.log10(v);
     const rms=(data,a,b)=>{let s=0;for(let i=a;i<b;i++)s+=data[i]**2;return Math.sqrt(s/(b-a));};
-    return (0,eval)("("+body+")")({bench,createAudio,samples,mix,sim,baseUrl,db,rms},value);
+    /** Loudness of a part of a recording, seconds, in LUFS. */
+    const lufs=(channels,a,b)=>{
+      const parts=[],from=Math.round(a*48000),to=Math.round(b*48000),size=Math.min(32768,to-from); // weigh() hears all of so many samples
+      for(let i=from;i+size<=to;i+=size)parts.push(loud.loudness([{weight:loud.weigh(channels.map(c=>c.subarray(i,i+size)),48000),gain:1}]));
+      return 10*Math.log10(parts.reduce((sum,v)=>sum+10**(v/10),0)/parts.length);
+    };
+    const bothEngines=()=>{const s=sim.initialState();s.externalConnected=false;for(const e of s.engines)Object.assign(e,{phase:"idle",n1:20.1,n2:70.2,running:true});return s;};
+    return (0,eval)("("+body+")")({bench,createAudio,samples,mix,sim,loud,baseUrl,db,rms,lufs,bothEngines},value);
   },[f.toString(),value]);
 }
 try{
@@ -112,32 +122,127 @@ try{
   for(const i of [0,1,5])assert.ok(Math.abs(duck[i])<.1,"at "+i);
   assert.ok(Math.abs(duck[2]+6)<.2&&Math.abs(duck[3]+6)<.2);assert.ok(duck[4]>-6&&duck[4]<-1);
 
+  // What plays from the beginning takes up to four seconds to come in, see lateFade(): below, everything is measured after that.
+  // ---- every place is as loud as reality, with smaller differences ----
+  // Calculated from the weight of each sound as the program does it, and recorded at two places to see that the calculation is right.
+  const levels=await inPage(async({bench,createAudio,samples,mix,sim,loud,baseUrl,db,lufs},[places,states])=>{
+    const from=f=>import(new URL(f,document.baseURI).href),[{createPreparer},{outsideViews,writeOutsidePose},{DEFAULTS}]=await Promise.all(["src/audio-prepare.mjs","src/views-outside.mjs","src/ui.mjs"].map(from));
+    const volume=DEFAULTS.volume,ctx=new OfflineAudioContext(1,1,48000),preparer=createPreparer({getContext:()=>ctx,Offline:OfflineAudioContext,isOver:()=>false,fetchFile:async f=>new Uint8Array(await(await fetch(baseUrl+"a320/"+f)).arrayBuffer())}),weights={};
+    for(const name of new Set(["apu",...Object.values(samples.LOOPS).map(l=>l.sample)]))weights[name]=(await preparer.prepare(name)).weight;
+    const op=(s,...ids)=>{for(const id of ids)sim.operate(s,id);return s;},run=(s,t)=>{for(let i=0;i<t;i+=.25)sim.advance(s,.25);return s;},ear=id=>{const e=[];writeOutsidePose(e,id,16/9);return e.slice(0,6);};
+    const power=()=>run(op(sim.initialState(),"BatteryBtn1","BatteryBtn2","ExtPwrBtn"),3),apu=()=>{const s=run(op(power(),"APUMasterBtn","APUStartBtn"),72);s.externalConnected=false;return s;},packs=()=>run(op(apu(),"APUBleedBtn"),12);
+    const engines=()=>{const s=packs();s.ground.services={};s.ground.startClearance=true;op(s,"LFuelTank1Btn","LFuelTank2Btn","RFuelTank1Btn","RFuelTank2Btn");s.engineMode=1;run(op(s,"Rcutoff"),70);run(op(s,"Lcutoff"),75);return run(op(s,"APUBleedBtn","APUMasterBtn"),220);};
+    const made={cold:sim.initialState(),power:power(),apu:apu(),packs:packs(),engines:engines()};
+    const at=(s,id)=>{
+      const place=id==="inside"?0:1,open=mix.openness(s),weather=samples.ambientLevels("clear",17.5,place),parts=[],add=(sample,gain,source,bus)=>parts.push({weight:weights[sample],gain:gain*volume[bus],way:source&&mix.wayTo(source,place?ear(id):null,open)});
+      for(const [name,l] of Object.entries(samples.LOOPS))add(l.sample,l.gain*(l.hear?l.hear(s).level*(l.place[place]+(l.leak&&!place?l.leak*open:0)):weather[name]||0),l.from,l.bus||"cockpit");
+      if(s.apu.phase==="available")add("apu",samples.apuLevel(s.apuN/100),"apu","cockpit");
+      return loud.loudness(parts)+db(volume.master);
+    };
+    const recorded={};
+    for(const [state,id] of [["engines","inside"],["apu","outWing"]]){
+      const {channels}=await bench.record({createAudio,baseUrl,seconds:9,begin:a=>{for(const [bus,v] of Object.entries(volume))a.setVolume(bus,v);a.setWeather("clear");a.setTime(17.5);if(id!=="inside")a.setPlace("outside",ear(id));a.sync(made[state]);}});
+      recorded[state+" "+id]=lufs(channels,5,8.8);
+    }
+    return {table:Object.fromEntries(states.map(state=>[state,places.map(id=>at(made[state],id))])),recorded};
+  },[PLACES,Object.keys(REAL)]);
+  console.log("LUFS of the places ("+PLACES.join(", ")+"), and how far from the target: "+Object.entries(levels.table).map(([state,row])=>state+" "+row.map((v,i)=>v.toFixed(1)+"/"+(v-target(REAL[state][i])).toFixed(1)).join(" ")).join("; ")+"; recorded: "+Object.entries(levels.recorded).map(([n,v])=>n+" "+v.toFixed(1)).join(", "));
+  for(const [state,row] of Object.entries(levels.table))row.forEach((v,i)=>assert.ok(Math.abs(v-target(REAL[state][i]))<1.5,state+" "+PLACES[i]+": "+v));
+  for(const [name,v] of Object.entries(levels.recorded)){const [state,id]=name.split(" ");assert.ok(Math.abs(v-levels.table[state][PLACES.indexOf(id)])<1,name+": calculated "+levels.table[state][PLACES.indexOf(id)]+", recorded "+v);}
+
+  // ---- a voice beside the engines, with the volumes of a new visitor ----
+  const beside=await inPage(async({bench,createAudio,baseUrl,lufs,bothEngines})=>{
+    const {outsideViews,writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),out={},volumes={master:.8,cockpit:.9,ambient:.6,atc:.9};
+    const bytes=await(await fetch(baseUrl+"atc/clearance-2.mp3")).arrayBuffer();
+    const run=async(ear,voice)=>(await bench.record({createAudio,baseUrl,seconds:12,
+      begin:a=>{for(const [bus,v] of Object.entries(volumes))a.setVolume(bus,v);if(ear)a.setPlace("outside",ear);if(voice)for(const bus of ["cockpit","ambient"])a.setVolume(bus,0);a.sync(bothEngines());},
+      ready:async(a,ctx)=>{if(!voice)return;const s=ctx.createBufferSource();s.buffer=await ctx.decodeAudioData(bytes.slice(0));s.connect(a.bus("atc"));s.start(7);},
+      step:(t,a)=>{if(t===7)a.speech(6);}})).channels;
+    const voice=lufs(await run(null,true),7.5,12);
+    for(const id of [null,...Object.keys(outsideViews)]){const ear=[];if(id)writeOutsidePose(ear,id,2);const bed=await run(id&&ear.slice(0,6));out[id||"inside"]=[voice-lufs(bed,7.5,12),lufs(bed,7.5,12)-lufs(bed,5,6.9)];}
+    return out;
+  });
+  console.log("a voice over both engines, LU above the background and what it steps back: "+Object.entries(beside).map(([n,v])=>n+" "+v.map(x=>x.toFixed(1)).join("/")).join(", "));
+  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name==="inside"?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>-16.5&&step<-5.5,name+": "+step);}
+
+  // ---- changes of view: at once, but never suddenly loud, and without a hole ----
+  const ways=await inPage(async({bench,createAudio,sim,baseUrl,lufs,bothEngines})=>{
+    const {writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),at=id=>{const ear=[];writeOutsidePose(ear,id,2);return ear.slice(0,6);},out={};
+    for(const [name,state] of Object.entries({engines:bothEngines(),cold:sim.initialState()})){
+      const {channels}=await bench.record({createAudio,baseUrl,seconds:15,begin:a=>a.sync(state),step:(t,a)=>{
+        if(t===3)a.setPlace("outside",at("outEngine"));if(t===7)a.setEar(at("outTail"),true);if(t===9)a.setEar(at("outWing"),true);if(t===12)a.setPlace("inside",[.24,.62,.52,-.55,.30,.35]);}});
+      const now=t=>lufs(channels,t-.1,t+.1);let rise=0,when=0;
+      for(let t=1.5;t<14;t+=.05){const grows=now(t+.5)-now(t);if(grows>rise){rise=grows;when=t;}}
+      const least=(a,b)=>{let low=0;for(let t=a;t<b;t+=.02)low=Math.min(low,now(t));return low;};
+      out[name]={rise,when,hole:[[2.9,3.7],[11.9,12.6]].map(([a,b])=>least(a,b)-Math.min(lufs(channels,a-1,a),lufs(channels,b+.3,b+1.5))),quick:Math.abs(now(7.3)-lufs(channels,7.5,8.8))};
+    }
+    return out;
+  });
+  console.log("changes of view: "+Object.entries(ways).map(([n,{rise,when,hole,quick}])=>n+": at most "+rise.toFixed(1)+" dB louder in half a second (at "+when.toFixed(1)+" s), lowest point going out and in "+hole.map(v=>v.toFixed(1)).join(" and ")+" dB from the quieter side, "+quick.toFixed(1)+" dB from the new level after 0.3 s").join("; "));
+  for(const [name,{rise,hole,quick}] of Object.entries(ways)){
+    assert.ok(rise<6.5,name+": suddenly loud, "+rise);if(name==="engines"){assert.ok(Math.min(...hole)>-1.5,"a hole in the sound: "+hole);assert.ok(quick<1.5,"the ear comes later than the eye");}
+  }
+
+  // ---- several quick taps are no louder than one, see also audio-views.test.mjs ----
+  const taps=await inPage(async({bench,createAudio,baseUrl,lufs,bothEngines})=>{
+    const {writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),at=id=>{const ear=[];writeOutsidePose(ear,id,2);return ear.slice(0,6);};
+    const seat=[.24,.62,.52,-.55,.30,.35],wing=a=>a.setEar(at("outWing"),true),engine=a=>a.setEar(at("outEngine"),true),back=a=>a.setPlace("inside",seat),out=a=>a.setPlace("outside",at("outEngine"));
+    const when=new Map([[4,wing],[4.25,engine],[8,back],[8.25,out],[8.5,back],[8.75,out],[13,wing],[13.25,back],[13.5,out],[13.75,wing],[14,engine]]);
+    const {channels}=await bench.record({createAudio,baseUrl,seconds:19,begin:a=>{a.setPlace("outside",at("outFrontLeft"));a.sync(bothEngines());},step:(t,a)=>when.get(t)?.(a)});
+    const now=t=>lufs(channels,t-.05,t+.05);let rise=0,moment=0;
+    for(let t=2.5;t<18;t+=.05)for(const span of [.1,.2,.3,.4,.5]){const grows=now(t+span)-now(t);if(grows>rise){rise=grows;moment=t;}}
+    return {rise,moment};
+  });
+  console.log("quick taps from view to view: at most "+taps.rise.toFixed(1)+" dB louder within half a second (at "+taps.moment.toFixed(1)+" s)");
+  assert.ok(taps.rise<5,"suddenly loud: "+taps.rise);
+
+  // ---- machines that begin to work: heard, but nothing jumps ----
+  const starts=await inPage(async({bench,createAudio,sim,baseUrl,lufs})=>{
+    const run=async(state,seconds,begin)=>{
+      const {channels}=await bench.record({createAudio,baseUrl,seconds,begin:a=>a.sync(state),step:(t,a)=>{if(t===6)begin(state);if(t>2)sim.advance(state,.25);a.sync(state);}});
+      const now=t=>lufs(channels,t-.1,t+.1);let rise=0;for(let t=4;t<seconds-1;t+=.05)rise=Math.max(rise,now(t+.5)-now(t));
+      return {rise,more:[[7,10],[11,14],[15,18]].map(([a,b])=>lufs(channels,a,b)-lufs(channels,4.2,5.9))};
+    };
+    const power=()=>{const s=sim.initialState();for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])sim.operate(s,id);for(let i=0;i<12;i++)sim.advance(s,.25);return s;};
+    const engine=power();Object.assign(engine.engines[1],{phase:"motoring",starterTurning:true,startValve:true,n2:28.4,n1:4});
+    return {
+      "engine after light-off":await run(engine,19,s=>Object.assign(s.engines[1],{phase:"lit"})),
+      "PTU":await run(power(),19,s=>{s.hydraulics.yellowElecPump=true;}),
+      "flaps":await run(Object.assign(power(),{hydraulics:{...power().hydraulics,yellowElecPump:true,psi:{green:2760,yellow:3000,blue:0}}}),19,s=>{s.flapLever=2;})
+    };
+  });
+  console.log("machines that begin: "+Object.entries(starts).map(([n,{rise,more}])=>n+" at most +"+rise.toFixed(1)+" dB in half a second, later "+more.map(v=>(v>0?"+":"")+v.toFixed(1)).join(", ")).join("; "));
+  for(const [name,{rise,more}] of Object.entries(starts)){assert.ok(rise<6.5,name+": suddenly loud, "+rise);assert.ok(Math.max(...more)>1,name+" is not heard");}
+  assert.ok(starts.PTU.more[2]<starts.PTU.more[0],"the PTU rests when green has pressure");
+
   // ---- a door, and the six views ----
   const places=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
     const {outsideViews,writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),out={};
-    const run=async(name,door,ear)=>{
+    const run=async(name,door,ear,seed)=>{
+      let x=seed;const random=seed?()=>(x=x*16807%2147483647)/2147483647:undefined; // where the loops begin is chance
       const s=sim.initialState();Object.assign(s.engines[0],{phase:"idle",n1:20.1,n2:70.2,running:true});s.doors.L1=door;s.externalConnected=false;
-      const {channels:[l,r]}=await bench.record({createAudio,baseUrl,seconds:4,begin:a=>{a.setVolume("ambient",0);if(ear)a.setPlace("outside",ear);a.sync(s);}}); // the engine alone
-      out[name]=[l,r].map(d=>db(rms(d,96000,192000)));
+      const {channels:[l,r]}=await bench.record({createAudio,baseUrl,seconds:7,random,begin:a=>{a.setVolume("ambient",0);if(ear)a.setPlace("outside",ear);a.sync(s);}}); // the engine alone
+      out[name]=[l,r].map(d=>db(rms(d,240000,336000)));
     };
-    await run("closed",0);await run("open",1);
+    for(const seed of [0,12345,424242,5550123,8675309]){await run("closed "+seed,0,null,seed);await run("open "+seed,1,null,seed);}
     for(const id of Object.keys(outsideViews)){const ear=[];writeOutsidePose(ear,id,.46);await run(id,0,ear.slice(0,6));}
     return out;
   });
   console.log("engine 1 at idle, left/right dBFS: "+Object.entries(places).map(([n,v])=>n+" "+v.map(x=>x.toFixed(1)).join("/")).join(", "));
-  assert.ok(places.open[0]>places.closed[0]+1,"an open door lets the engine in");
+  for(const [name,[left]] of Object.entries(places))if(name.startsWith("open"))assert.ok(left>places[name.replace("open","closed")][0]+1,"an open door lets the engine in: "+name);
   const views=Object.entries(places).filter(([n])=>n.startsWith("out"));
   assert.equal(views.toSorted((a,b)=>b[1][0]+b[1][1]-a[1][0]-a[1][1])[0][0],"outEngine");
   assert.ok(places.outFront[1]>places.outFront[0]+1,"seen from the front, engine 1 is on the right");
   assert.ok(new Set(views.map(([,v])=>v.map(x=>Math.round(x)).join())).size>=5,"the views sound alike");
   // Seen first, on an upright phone and in clear weather. Above 300 Hz: that is about what the speaker of a phone plays.
+  // The weather is measured from 2 to 4 s, while it still comes in. Later it is 1.5 dB louder.
   const first=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
     const {writeOutsidePose}=await import(new URL("src/views-outside.mjs",document.baseURI).href),ear=[];writeOutsidePose(ear,"outFrontLeft",.46);
     const above=data=>{const k=Math.exp(-2*Math.PI*300/48000);let from=data;for(let n=0;n<4;n++){const to=new Float32Array(data.length);for(let i=1;i<data.length;i++)to[i]=k*(to[i-1]+from[i]-from[i-1]);from=to;}return from;};
     const run=async(change,inside)=>{
       const s=sim.initialState();s.externalConnected=false;change?.(s);
-      const {channels}=await bench.record({createAudio,baseUrl,seconds:4,begin:a=>{if(change)a.setVolume("ambient",0);if(!inside)a.setPlace("outside",ear.slice(0,6));a.setWeather("clear");a.sync(s);}});
-      return Math.max(...channels.map(d=>db(rms(above(d),96000,192000))));
+      const {channels}=await bench.record({createAudio,baseUrl,seconds:7,begin:a=>{if(change)a.setVolume("ambient",0);if(!inside)a.setPlace("outside",ear.slice(0,6));a.setWeather("clear");a.sync(s);}});
+      const from=change?240000:96000;return Math.max(...channels.map(d=>db(rms(above(d),from,from+96000))));
     };
     return {weather:await run(),apu:await run(s=>{for(const id of ["BatteryBtn1","APUMasterBtn","APUStartBtn"])sim.operate(s,id);sim.advance(s,67);}),
       engines:await run(s=>{for(const e of s.engines)Object.assign(e,{phase:"idle",n1:20.1,n2:70.2,running:true});}),cold:await run(null,true)};
@@ -146,7 +251,7 @@ try{
   assert.ok(first.apu>first.weather+4,"the APU is lost in the wind");assert.ok(first.engines>first.apu+4);assert.ok(first.cold>first.weather-12,"a cold flight deck is silent");
 
   // ---- the page itself: the last flight goes on, the page is hidden, the graphics context is lost ----
-  const flight=await open(LAYOUTS.phone);
+  const flight=await open(LAYOUTS[process.env.SMOKE_LAYOUT||"phone"]);
   await flight.addInitScript(()=>{
     localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,chatter:"off",toolsRest:false}));
     // Listens to what leaves for the loudspeaker.
@@ -163,6 +268,8 @@ try{
     assert.deepEqual(now[0],["running"],what);assert.ok(now[1][0]>1e-3,what+": silent");
   };
   const hide=on=>flight.evaluate(on=>{Object.defineProperty(document,"hidden",{configurable:true,get:()=>on});document.dispatchEvent(new Event("visibilitychange"));},on);
+  // Every place that the page tells the player: name and where the ear is.
+  await flight.route("**/src/audio.mjs*",async route=>{const answer=await route.fetch(),text=await answer.text(),head="function setPlace(name,at){";assert.ok(text.includes(head));await route.fulfill({response:answer,body:text.replace(head,head+"(globalThis.places||=[]).push([name,at]);")});});
   await flight.goto(url,{waitUntil:"domcontentloaded"});await press(flight,"#enterButton");await expectReady(flight);
   for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"]){await system(flight,"elec");await press(flight,controlIn(id));}
   await goesOn("on ground power");await flight.waitForTimeout(1500);
@@ -171,6 +278,11 @@ try{
   const stood=await flight.evaluate(()=>heard[0].context.currentTime);await flight.waitForTimeout(700);assert.equal(await flight.evaluate(()=>heard[0].context.currentTime),stood,"sound for a page that nobody sees");
   await hide(false);await goesOn("back at the page");
   await press(flight,"#placeButton");await flight.waitForFunction(()=>document.querySelector("#placeButton").textContent==="回座艙",null,{timeout:90000});await goesOn("outside");
+  await press(flight,"#placeButton");await flight.waitForFunction(()=>document.querySelector("#placeButton").textContent==="看機外");
+  const told=(await flight.evaluate(()=>places)).slice(-2);console.log("  the ear: "+told.map(([name,at])=>name+" "+at.slice(0,3).map(v=>v.toFixed(1)).join(" ")).join(", "));
+  assert.deepEqual(told.map(([name])=>name),["outside","inside"]);
+  for(const [name,at] of told)assert.equal(Math.hypot(...at.slice(0,3))<2.5,name==="inside","the ear is not where the picture is: "+name+" "+at);
+  await press(flight,"#placeButton");await flight.waitForFunction(()=>document.querySelector("#placeButton").textContent==="回座艙");await goesOn("outside again");
   await flight.evaluate(()=>{
     const canvas=document.querySelector("#world"),lose=canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
     canvas.addEventListener("webglcontextlost",()=>setTimeout(()=>lose.restoreContext(),300),{once:true});canvas.addEventListener("webglcontextrestored",()=>{globalThis.returned=true;},{once:true});lose.loseContext();

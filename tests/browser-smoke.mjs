@@ -3,7 +3,7 @@
 // SMOKE_PARTS=fallback,desktop,scenery,mobile,landscape,network runs a subset; default is all of them, one after another.
 // network:slow and so on run one case of tests/browser-network.mjs.
 import assert from "node:assert/strict";
-import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,part,system,view,modelPoint,keepTools} from "./browser-kit.mjs";
+import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,part,system,view,modelPoint,keepTools,risen} from "./browser-kit.mjs";
 import {networkParts} from "./browser-network.mjs";
 const wantedParts=process.env.SMOKE_PARTS?.split(",");
 const MODEL="**/public/assets/a320/cockpit*.glb";
@@ -201,12 +201,12 @@ const parts={
     await expectReady(page);
     assert.equal(await page.evaluate(()=>document.elementFromPoint(innerWidth/2,innerHeight/2)?.id),"world","canvas centre blocked");
     for(const name of ["views","systems","scene","radio","settings"]){
-      await page.locator(`[data-sheet="${name}"]`).tap();
+      await page.locator(`[data-sheet="${name}"]`).tap();await risen(page,name);
       const panel=await page.locator("#sidePanel").boundingBox();
       assert.ok(panel.y>780*.42,name+" sheet hides more than the lower half of the cockpit");
       await expectReachable(page);
     }
-    await page.locator('[data-sheet="systems"]').tap();
+    await page.locator('[data-sheet="systems"]').tap();await risen(page,"systems");
     await page.locator('[data-control="ExtPwrBtn"]').tap();
     await page.locator('[data-tab="fcu"]').tap();
     await page.locator('[data-adjust="heading"][data-delta="1"]').tap();
@@ -228,7 +228,7 @@ const parts={
     assert.ok(enter.y+enter.height<=360,"the enter button must be visible without scrolling");
     await page.locator("#enterButton").tap();
     await expectReady(page);
-    for(const name of ["views","systems","settings"]){await page.locator(`[data-sheet="${name}"]`).tap();await expectReachable(page);}
+    for(const name of ["views","systems","settings"]){await page.locator(`[data-sheet="${name}"]`).tap();await risen(page,name);await expectReachable(page);}
     const panel=await page.locator("#sidePanel").boundingBox();
     assert.ok(panel.x>=830*.45,"side panel must leave the left half to the cockpit");
     await expectNoHoles(page);

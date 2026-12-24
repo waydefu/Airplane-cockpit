@@ -5,7 +5,7 @@ description: 接手或交出 Airplane-cockpit（A320 網頁駕駛艙）的工作
 
 # 接手
 
-1. 讀 `docs/HANDOVER.zh-TW.md`，從「接手後照這個做」開始，再讀 `AGENTS.md`。已決定的事不要再問使用者。
+1. 讀 `docs/HANDOVER.zh-TW.md`，從最上面「接手後…」那一節開始，再讀 `AGENTS.md`。那裡若寫先了解情況，就只回報，等使用者說開始再動手。已決定的事不要再問使用者。
 2. 看現況：開著的 PR、`docs/WORKLOG.zh-TW.md` 最後一節、[#25](https://github.com/waydefu/Airplane-cockpit/issues/25)。
 3. 要接某一條線，看 HANDOVER 的「備份分支」表，先讀 `backup/notes` 分支裡那一條線的筆記：
 
