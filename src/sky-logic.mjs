@@ -210,6 +210,10 @@ export const leftBehind=(eye,weather,[base,top])=>weather==="fog"?smooth(.10,FOG
 /** Metres one can see. */
 export const clearAbove=(visibility,behind)=>visibility*Math.exp(Math.log(Math.max(1,38000/visibility))*behind);
 
+/** Ground direction from the airport to the middle of the city, scene axes: over the terminal. 示意. */
+export const CITY=Object.freeze([-1,0]);
+/** How far the lamps of the city are what lights the clouds, 0 to 1: from the sun 2 degrees under the horizon on, all at 9. */
+export const cityGlow=elevation=>{const t=clamp((-2-elevation)/7);return t*t*(3-2*t);};
 /** Local time at which the sun passes a height, by halving; sunAt(hours) gives its elevation. evening: on the way down. */
 export function hourOfSun(sunAt,elevation,evening){
   let a=evening?12:0,b=evening?24:12;

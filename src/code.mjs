@@ -10,19 +10,19 @@ const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"
  * tests/code.test.mjs compares these lists with the source.
  */
 export const PARTS=Object.freeze({
-  cockpit:modules(`viewer viewer-camera viewer-light viewer-outside viewer-surfaces viewer-backdrop cockpit-model small-pictures textures ktx2-logic model-pack-logic look
+  cockpit:modules(`viewer viewer-benchmark viewer-camera viewer-light viewer-outside viewer-surfaces viewer-backdrop cockpit-model small-pictures textures ktx2-logic model-pack-logic look
     gpu-only picture-levels picture-levels-logic outlook-logic ambient-logic viewer-pose sun-turn-logic
     pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
     sun-lid-logic glass glass-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
     panel-names-logic tablet-logic tablet-kit-logic tablet-ground-logic tablet-departure-logic
     tablet-about-logic tablet-flight-logic flight-plan-logic tablet-weather-logic tablet-marks-logic weather-logic
-    environment environment-outside environment-shaders rain sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic traffic-logic pavement-logic pavement-place-logic
+    environment environment-outside environment-shaders rain glass-drops-logic sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic traffic-logic pavement-logic pavement-place-logic
     land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic`),
   outside:modules(`outside outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic aircraft-lamps aircraft-lights aircraft-logic aircraft-names cockpit-glass cockpit-glass-logic environment-mirror
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-people
-    ground-pick ground-shown-logic ground-tug ground-vehicles tug-people-logic`),
-  sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic loudness-logic"),
+    ground-pick ground-shown-logic ground-tug ground-vehicles tug-people-logic haze haze-logic outside-contact outside-contact-logic`),
+  sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic loudness-logic audio-moving-logic"),
   radio:modules("atc weather-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),
   departure:modules("departure-bar departure-view-logic pavement tug tug-model"),

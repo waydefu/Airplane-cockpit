@@ -125,15 +125,16 @@ const parts={
   },
   // Two fingers on the dock, the panel or the guide leave the page at its size. The pages before it can be enlarged.
   async zoom(){
+    const WIDE=340; // the browser enlarges only from about 125 px between the fingers on: 150 was hardly more, and on a busy machine nothing
     const page=await flat(SIZES.phone,{coach:true}),touch=await fingers(page),scale=()=>page.evaluate(()=>visualViewport.scale);
     await sheet(page,"settings");
     for(const selector of [".dock","#sidePanel","#coach",".status"]){
-      const [x,y]=await middle(page.locator(selector).first());
-      await touch.pinch([x,y],30,150);assert.equal(await scale(),1,"the page was enlarged from "+selector);
+      const [x,y]=await middle(page.locator(selector).first()),{width}=await page.locator(selector).first().boundingBox();
+      await touch.pinch([x,y],30,Math.min(WIDE,Math.max(150,width-20)));assert.equal(await scale(),1,"the page was enlarged from "+selector);
     }
     await page.close();
     const before=await browser.newPage(options(SIZES.phone));await before.goto(url,{waitUntil:"domcontentloaded"});
-    await (await fingers(before)).pinch([196,300],30,150);assert.ok(await before.evaluate(()=>visualViewport.scale)>1.2,"the page of text can be enlarged");
+    await (await fingers(before)).pinch([196,300],30,WIDE);assert.ok(await before.evaluate(()=>visualViewport.scale)>1.2,"the page of text can be enlarged");
     await before.close();
   },
   // No tab of the systems needs scrolling, on any phone; other pages say when there is more.

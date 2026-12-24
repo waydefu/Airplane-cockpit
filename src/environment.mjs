@@ -34,7 +34,7 @@ const VEHICLE_REACH=16; // metres from the origin of a vehicle to its farthest c
  * stand, whose lines and stains only it has, and a third of the way each second, so that no edge jumps.
  */
 const PICTURE_ALL=1e6,PICTURE_FROM=700;
-const stayingShip=()=>({away:false,toShip:new THREE.Matrix4(),turn:new THREE.Matrix3(),view:new THREE.Matrix4(),eye:new THREE.Vector3()});
+const stayingShip=()=>({away:false,toScene:new THREE.Matrix4(),toShip:new THREE.Matrix4(),turn:new THREE.Matrix3(),view:new THREE.Matrix4(),eye:new THREE.Vector3()});
 
 /**
  * textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen; it may resolve when the shaders are ready.
@@ -172,7 +172,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const gone=ship.away?Math.min(1,extra.uAway.value+dt/2):0;if(extra.uAway.value!==gone){extra.uAway.value=gone;pending=true;} // its shadow on the picture fades
     if(paved.level&&reach.value>BAKED_GROUND.radius){reach.value=Math.max(BAKED_GROUND.radius,reach.value*Math.exp(-dt));pending=true;}
     pavement?.update(high,renderer.domElement.width,renderer.domElement.height,extra.uOn.value,!!land?.ready);
-    rain.climb(high);
+    rain.climb(high);rain.follow(dt);
     // The shader keeps the pictures of the horizon around the eye; their place has to follow, or three.js looks for it at the stand and leaves them out.
     const at=ship.away?camera.position:null;
     for(const o of [...horizonPictures||[],...cityPicture||[]]){if(at)o.matrix.makeTranslation(at.x,high-EYE,at.z);else o.matrix.identity();o.matrixWorldNeedsUpdate=true;}

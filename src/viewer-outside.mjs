@@ -63,6 +63,8 @@ export function createOutsideStage({renderer,camera,craft,compile,importOutside,
     },
     /** Lets the scene go on. True if a new picture is needed. */
     update:(dt,outlook,moved)=>outside.update(dt,outlook,moved),
+    /** Call right before each picture is begun: for what has to be drawn into pictures of its own. */
+    beforePicture(){outside.beforePicture(craft.camera);},
     pick(x,y){return outside.pick(x,y,craft.camera);},
     /** The aircraft leaves its stand: module tug.mjs. */
     leave(module){tug=module;outside?.leave(tug);},

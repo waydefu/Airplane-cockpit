@@ -35,7 +35,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     uColours:v1(colourTexture()),uColours2:v1(colourTexture()),uAcross:v2(),uFilm:v4(),uOpen:v1(),uHigh:v1(none),uHigh2:v1(none),uDisc:v3(),uToSun:v3(),uFade:v1(),
     uThrough:v1(open),uLight:v1(none),uFill:v1(none),uDeck:v4(),uMove:v4(),uTurn:v2(),uThrough2:v1(open),uLight2:v1(none),uFill2:v1(none),uDeck2:v4(),uMove2:v4(),uTurn2:v2(),
     uFrontThrough:v1(open),uFrontLight:v1(none),uFront:v4(),uFrontMove:{value:new THREE.Vector2()},uFrontTurn:v2(),uFrontSide:v1(-1),
-    uTile:v1(none),uTiled:v1(),uKm:v1(1/TILE_KM),uMean:v1(.5),uSide:v1(1),uAt:{value:new THREE.Vector2()},uMoon:v1(),uMoonDir:v3(),uMoonX:v3(),uMoonY:v3(),uStars:v1(),uPix:pixelSize
+    uTile:v1(none),uTiled:v1(),uKm:v1(1/TILE_KM),uMean:v1(.5),uSide:v1(1),uAt:{value:new THREE.Vector2()},uMoon:v1(),uMoonDir:v3(),uMoonX:v3(),uMoonY:v3(),uStars:v1(),uCity:v3(),uPix:pixelSize
   };
   const topU={...u,uSlab:v4(),uShown:v1()},insideU={...u,uSlab:v4(),uShown:v1()};
   const cube=keep(box()),shaders=new Map();
@@ -357,7 +357,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     /** weather, elevation in degrees, toSun: direction, toWorld(east, north): ground direction, moon 0 to 1, stars 0 to 1. */
     set(values){
       now={...now,...values};const h=Math.hypot(now.toSun[0],now.toSun[2])||1;across=[now.toSun[0]/h,now.toSun[2]/h];asked=true;
-      u.uAcross.value.set(...across);u.uToSun.value.set(...now.toSun);u.uMoon.value=now.moon||0;u.uStars.value=now.stars||0;stars.visible=u.uStars.value>.02;
+      u.uAcross.value.set(...across);u.uToSun.value.set(...now.toSun);u.uMoon.value=now.moon||0;u.uStars.value=now.stars||0;u.uCity.value.set(...S.CITY,S.cityGlow(now.elevation));stars.visible=u.uStars.value>.02;
       if(now.moonAt){
         const m=u.uMoonDir.value.set(...now.moonAt);u.uMoonX.value.copy(m).cross(new THREE.Vector3(0,1,0)).normalize();u.uMoonY.value.copy(u.uMoonX.value).cross(m);
       }

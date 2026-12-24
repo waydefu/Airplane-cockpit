@@ -69,6 +69,8 @@ export async function open(options){
   page.on("response",r=>{if(r.status()>=400&&!r.url().endsWith("favicon.ico"))errors.push(label+": "+r.status()+" "+r.url());});
   return page;
 }
+/** Everything that was still on its way has arrived: the airport and the sharp pictures come after the cockpit can be used. */
+export const settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden,null,{timeout:60000});
 export async function expectReady(page){
   await page.waitForFunction(()=>["ready","error"].includes(document.querySelector("#loadStatus")?.dataset.phase),null,{timeout:120000});
   const p=await phase(page),message=await text(page,"loadMessage");
