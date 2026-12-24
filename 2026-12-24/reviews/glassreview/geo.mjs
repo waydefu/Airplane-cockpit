@@ -1,0 +1,2 @@
+import fs from "node:fs";const m=JSON.parse(fs.readFileSync("../glasspix/inside.json"));
+for(const x of [-.85,-.75,-.65,-.55,-.45,-.38])for(const z of [0,.3,.5,.7,.85]){let y=-9,n="";for(const o of m){for(let i=0;i<o.q.length;i+=3)if(Math.abs(o.q[i]-x)<.05&&Math.abs(Math.abs(o.q[i+2])-z)<.08&&o.q[i+1]>y&&o.q[i+1]<.7){y=o.q[i+1];n=o.n+":"+o.m;}}console.log(x,z,y,"shield",(.605+.235*x).toFixed(3),n);}

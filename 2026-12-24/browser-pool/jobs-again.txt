@@ -1,0 +1,21 @@
+storyD-mistakes|SMOKE_LAYOUT=desktop SMOKE_PARTS=mistakes|browser-story
+storyD-rest|SMOKE_LAYOUT=desktop SMOKE_PARTS=fast,real|browser-story
+smoke-mobile|SMOKE_PARTS=mobile,landscape|browser-smoke
+netA|SMOKE_PARTS=network:outside|browser-smoke
+netB|SMOKE_PARTS=network:slow|browser-smoke
+netC|SMOKE_PARTS=network:lists,network:sound,network:update|browser-smoke
+netD|SMOKE_PARTS=network:damaged|browser-smoke
+netE|SMOKE_PARTS=network:modules|browser-smoke
+netF|SMOKE_PARTS=network:weather,network:missing|browser-smoke
+netG|SMOKE_PARTS=network:drops,network:offline|browser-smoke
+netH|SMOKE_PARTS=network:lost|browser-smoke
+netI|SMOKE_PARTS=network:crew|browser-smoke
+netJ|SMOKE_PARTS=network:outside-program,network:outside-faults,network:apply|browser-smoke
+story-phone-m|SMOKE_LAYOUT=phone SMOKE_PARTS=mistakes|browser-story
+story-phone-r|SMOKE_LAYOUT=phone SMOKE_PARTS=real|browser-story
+to-a|SMOKE_PARTS=rest,low,crew|browser-touch
+to-b|SMOKE_PARTS=hand,handSide|browser-touch
+hands-phone-taps1|SMOKE_LAYOUT=phone SMOKE_PARTS=taps SMOKE_SHARD=1/2|browser-hands
+hands-phone-taps2|SMOKE_LAYOUT=phone SMOKE_PARTS=taps SMOKE_SHARD=2/2|browser-hands
+hands-landscape-taps1|SMOKE_LAYOUT=landscape SMOKE_PARTS=taps SMOKE_SHARD=1/2|browser-hands
+hands-landscape-taps2|SMOKE_LAYOUT=landscape SMOKE_PARTS=taps SMOKE_SHARD=2/2|browser-hands

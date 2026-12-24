@@ -1,0 +1,2 @@
+import fs from "node:fs";const m=JSON.parse(fs.readFileSync("../glasspix/inside.json"));
+for(const o of m)if(/fabric2/.test(o.m)){const b=(f)=>{let r=[[9,-9],[9,-9],[9,-9]];for(let i=0;i<o.q.length;i+=3){const p=o.q.slice(i,i+3);if(f(p))r=r.map((v,k)=>[Math.min(v[0],p[k]),Math.max(v[1],p[k])]);}return JSON.stringify(r);};console.log(o.n,o.m,"left all",b(p=>p[2]>0),"y>.47",b(p=>p[2]>0&&p[1]>.47),"y<.45",b(p=>p[2]>0&&p[1]<.45&&p[1]>0));}

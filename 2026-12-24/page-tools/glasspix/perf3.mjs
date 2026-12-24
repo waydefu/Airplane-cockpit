@@ -1,0 +1,7 @@
+import {stage} from "./stage-8128.mjs";const kit=await import("../glass/tests/aircraft-kit.mjs");const s=kit.withBothEngines();s.dome=1;
+const st=await stage({width:1280,height:720,state:s,time:13,weather:"scattered",settle:14});
+const r=await st.page.evaluate(async()=>{const {out,r,cam,draw}=film.three,gl=r.getContext(),px=new Uint8Array(4);let g;out.scene.traverse(o=>{if(o.name==="aircraft:glass")g=o;});
+  const a=g.material,F=a.fragmentShader,V={plain:f=>f.replace(/if\(vLamp==\d+\)c=cockpitGlass/,"if(vLamp==99)c=cockpitGlass"),all:f=>f+"\n",noFade:f=>f.replace("#define FADE\n",""),noRays:f=>f.replace(/if\(light>[^)]*\)for\(int i=0;i<4;i\+\+\)\{[^}]*\}\s*else /,""),noInner:f=>f.replace("mirrored(d,groundColor)","skyAt(d)"),none:f=>f.replace("#define FADE\n","").replace(/if\(light>[^)]*\)for\(int i=0;i<4;i\+\+\)\{[^}]*\}\s*else /,""),noneInner:f=>f.replace("#define FADE\n","").replace(/if\(light>[^)]*\)for\(int i=0;i<4;i\+\+\)\{[^}]*\}\s*else /,"").replace("mirrored(d,groundColor)","skyAt(d)")};
+  await film.frame({p:[-1.6,1.0,-2.2],t:[-.1,.62,-.9],fov:34});const res={};
+  for(const k in V){const b=a.clone();b.uniforms=a.uniforms;b.fragmentShader=V[k](F);if(b.fragmentShader===F)res[k]="same!";g.material=b;const x=[];for(let i=0;i<10;i++){const s=performance.now();draw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);x.push(performance.now()-s);}x.sort((p,q)=>p-q);res[k]=[res[k]||"",...x.slice(0,4).map(q=>q.toFixed(0))].join(" ");}
+  return res;});console.log(r);await st.close();

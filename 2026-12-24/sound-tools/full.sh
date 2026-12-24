@@ -1,0 +1,1 @@
+cd ${1:-$A320_WORK/snd}; sed 's/i<40;i++/i<700;i++/;s/\[.1,.3,.55\]/[.05,.1,.2,.3,.45,.6,.9]/;s/assert.ok(worst<CROSSING/true||assert.ok(worst<CROSSING/' tests/audio-views.test.mjs > tests/tmpfull.mjs; SHOW=1 timeout 115 node --test tests/tmpfull.mjs 2>&1 | head -5; rm tests/tmpfull.mjs

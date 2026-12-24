@@ -1,0 +1,102 @@
+[
+ {
+  "title": "The glass uses 17 texture units, not 15: three.js warns on every picture on phones with 16, and the new test does not see it",
+  "real": true,
+  "severity": "low",
+  "why": "Could not refute. I re-ran units.mjs with three 0.186.1 (the version index.html loads) and a pretend context that reports 16 units. batchingTexture=0, batchingIdTexture=1, shadowMap=2, uSky=3, up to uMirror=16. The warning 'Trying to use 17 texture units while this GPU supports only 16' came once in each of pictures 2 and 3. The source agrees: allocateTextureUnit() keeps one running count for both shader stages, and setProgram() sets the two batching textures first. src/aircraft.mjs:66 does make the glass a THREE.BatchedMesh. Lowered from medium to low because the user sees nothing wrong: the fragment stage has 15 samplers, the vertex stage has 2, and WebGL 2 guarantees 32 combined. What remains is a console warning for every picture, a budget line in ARCHITECTURE that ignores the two batching textures, and a test (tests/cockpit-glass.test.mjs:65-69) and console filter (tests/browser-kit.mjs) that miss it. Not seen on a real phone.",
+  "fix": "Drop one sampler from the glass shader, so that the total with the two batching textures is at most 16. Add batchingTexture and batchingIdTexture to the test's count, add THREE.WebGLTextures to the console filter in tests/browser-kit.mjs, and correct the ARCHITECTURE sentence.",
+  "file": "src/cockpit-glass.mjs",
+  "line": 107,
+  "scenario": "On a phone whose MAX_TEXTURE_IMAGE_UNITS is 16 (what WebGL 2 promises, and usual on Mali, Adreno and Apple), open any outside view. The glass is a THREE.BatchedMesh. three.js counts its two vertex-shader textures (matrices, indices) in the same running number as the 15 fragment samplers, so uMirror lands on unit 16. The console gets 'THREE.WebGLTextures: Trying to use 17 texture units while this GPU supports only 16' for every picture drawn. It still draws correctly, because each shader stage stays within 16 and the combined limit is at least 32. The budget in the docs (15 used, one more is possible) is already used up from three.js's point of view. The next picture anyone adds passes the test and makes this worse. Real console errors on a phone are buried under the warning."
+ },
+ {
+  "title": "With a light on in the flight deck every glass pixel follows four rays on every quality step; the tier is never passed to the glass",
+  "real": true,
+  "severity": "low",
+  "why": "The facts hold. createCockpitGlass({mirror,lamp}) gets no tier, and setTier() in src/aircraft.mjs:121 only changes anisotropy. The switch at cockpit-glass.mjs:103 depends only on light>.25*skyColor.g; at night the displays alone give .24 with mains power, so the dome light is not needed. I re-ran the coverage script: glass fills 25.2% of a landscape picture from (-1.7,.7,.8) and 18.9% upright from (-1.7,1.8,1.0). Every default view has 0.2% or less. So it only matters in an extreme close-up of the nose at night. The low tier also caps the picture at 0.9 million pixels, and the governor can shrink it further. The four rays are a deliberate, documented choice. No slowdown has been shown: the only measurements are in software drawing, and no phone was measured. Treat it as an optional saving, not a proven fault.",
+  "fix": "Optional: pass the tier to the glass and use one ray on low, through a uniform or define set in setTier(). Measure a night close-up on a phone first.",
+  "file": "src/cockpit-glass.mjs",
+  "line": 100,
+  "scenario": "On a cheap phone (tier low, for example Mali-G52) at night with ground power or the dome light on, the user pinches in on the cockpit from the front. Up to about a quarter of the picture is then glass. Each of those pixels runs flightDeck() four times: about nine planes, four cushions and one or two searches over 27 pane edges per ray, plus the mirrored sky. Low quality costs as much per pixel here as high quality. The only relief is the governor, which makes the whole picture blurrier."
+ },
+ {
+  "title": "dFdx and dFdy are called inside a branch that differs from pixel to pixel",
+  "real": true,
+  "severity": "nit",
+  "why": "Correct as a matter of the specification. Lines 100-102 take dFdx(p) and dFdy(p) inside if(glass>0.), and glass varies within a 2x2 group along the seal. GLSL ES 3.00 leaves derivatives undefined there. The result is used only when the four-ray branch runs, that is with a light on at night. A visible symptom is unlikely: p is a varying already read before the branch (line 88), and the derivatives of q, which has the same x and y, are already taken at line 89. In practice the neighbouring pixels should therefore still hold the right value. The glass weight is also small at that edge. Nobody has seen a flicker, and I could not test a phone GPU. Worth fixing only because it costs nothing.",
+  "fix": "Move 'vec3 x=dFdx(p),y=dFdy(p)' to the top of cockpitGlass(), beside the calculation of pixel, and use them inside the branch.",
+  "file": "src/cockpit-glass.mjs",
+  "line": 99,
+  "scenario": "At night with a light on, along the inner edge of the black seal, some pixels of a 2x2 group have glass>0 and others do not. GLSL ES 3.00 leaves derivatives undefined in such a branch. The four rays there start from p plus an undefined offset. On a GPU or driver that does not keep p for the skipped pixels, this can give a flickering or wrongly coloured line one pixel wide around each pane. Software drawing calculates all four pixels and would hide it."
+ },
+ {
+  "title": "At night light dots now show as dashed lines along the edges of the side panes",
+  "real": true,
+  "severity": "low",
+  "why": "Confirmed in the pictures, and I found the surface. In the scattered-21 close view, row 366 has the same bright pixel before and after (114 and 114). Before, it sat beside a beige pane of about 125 and was invisible; now it sits between frame (14) and seal (8) and stands out. Rows 360 and 363 show 41 and 82 beside a seal of 7 to 10. The same happens in overcast-21 and fair-21, but not at 12:00 or 5.3. I cast rays through the real aircraft.glb with the camera of that picture. The surface at those pixels is WindowFrames in skin-1, triangles 17661 and 17662: the inner lip of the frame, 3 mm wide and 188 mm long, facing aft, and 0.1 to 0.8 pixel wide on screen. That thinness explains the dashes. So the bright lip is older than this change, and the black seal only exposes it. It is minor: a faint line below one pixel wide, in a night close-up. Why the lip is bright is not confirmed; a likely cause is that 3 mm is narrower than one texel of the paint sheet.",
+  "fix": "Fix the inner lip of WindowFrames, not the glass shader: paint it matt black, or let the pane reach under the frame so that the lip is covered (scripts/aircraft/nose.mjs). This rebuilds the aircraft model, so the asset hashes need a new review. It can go in a separate change.",
+  "file": "src/cockpit-glass.mjs",
+  "line": 87,
+  "scenario": "At 21:00, close to the left side of the nose with the cockpit lit, a row of light grey dashes runs along the rear and lower edges of the two side panes, between frame and seal. The dashes will crawl when the camera moves. Before the change the pane was flat beige up to the frame, so only the dashes between the two frames could be seen."
+ },
+ {
+  "title": "The main panel is an endless wall: it stands above the glareshield and hides the opposite windows when seen from behind",
+  "real": true,
+  "severity": "medium",
+  "why": "Could not refute it. src/cockpit-glass.mjs:54 tests only `d.x<0.&&s>0.&&s<t`, never the height. At x=-.55 the glareshield plane is at y=.476 and the ceiling plane at about y=.75, so rays passing over the glareshield still hit PANEL. I read the JS port against the shader (seats are left out of the port) and re-ran it. Panel above the glareshield covers 23.8% of the glass from [4.2,1.6,-5.5], 19.6% from [3,1.2,9], 4.8% from the right side view, 4.2% from the engine view and 0% from front left. In most of those pixels it hides an opposite window (19.3% and 17.0% of the glass for the first two). clampOutside() leaves both aft cameras where they are, so a user can reach them. It is plainly visible in glasspix/s-brt-aft.jpg: a grey-blue wall runs above the displays to the top of both panes. It is only prominent from beside or behind the nose; the standard front views are clean.",
+  "fix": "In line 54 also require p.y+d.y*s < shield.from+shield.rise*panel, so that rays above the glareshield go on to the opposite windshield.",
+  "file": "src/cockpit-glass.mjs",
+  "line": 54,
+  "scenario": "In an outside view the user drags the camera beside or slightly behind the nose, for example [3,1.2,9] or [4.2,1.6,-5.5], and looks forward through the side windows. Instead of the opposite windshield with the sky behind it, a blue-grey wall fills the glass from the glareshield up to the window frame. With the dome light on it is brightly lit."
+ },
+ {
+  "title": "The view goes in under the glareshield: seat backs and rear wall show below it in the lower outer corner of both windshields",
+  "real": true,
+  "severity": "medium",
+  "why": "Could not refute it. The glareshield at src/cockpit-glass.mjs:51-52 is one tilted plane, and the panel is only hit when d.x<0. A ray entering the windshield below the plane and going aft therefore meets neither. Re-running the port, 5.2% of the windshield starts below the plane from every front camera tried, and all of those rays end on a rear wall or side plane, none on glareshield or panel. An enlargement of glasspix/s-brt-front.jpg shows it: a black wedge hangs in the glass with the seat back and beige wall continuing beneath it down to the sill, in both windshields. The same is visible in row 3 of sheet2-21.jpg. In the real cockpit model the structure at x=-.55, z=.5 to .7 reaches y=.44, about sill level, so the gap is not in the model. It matters mainly at night with the dome light on; by day the interior is dark.",
+  "fix": "When the entry point has p.x<shield.end and p.y<shield.from+shield.rise*p.x, return the glareshield at t=0 (SHIELD colour, walls=false). Or bend the plane down to the sill at the outside.",
+  "file": "src/cockpit-glass.mjs",
+  "line": 51,
+  "scenario": "At night or at dusk with the dome light on, the user opens the front view or goes close to the nose. The glareshield looks like a thin black sheet hanging in the air. Below it, down to the window sill, the seat backs and the beige rear wall continue, in a wedge that widens towards the outer corner of each windshield."
+ },
+ {
+  "title": "In fog the skyline and its lamps show sharply through the cockpit glass",
+  "real": true,
+  "severity": "low",
+  "why": "Confirmed by code and calculation, not seen rendered. mirrored() in src/environment-mirror.mjs:28 mixes in far.a and far.rgb*(3.4*uLamp) without uBeta or any distance, while the scenery itself goes through fogged() (environment-shaders.mjs:68, land-shaders.mjs:130). Fog is a normal weather button (visibility 620 m), where only about 23% of the contrast is left at 300 m and under 1% at 1 km. My own sampling of the decoded mirror picture gives skyline through the opposite window over 22% of the glass from [-3,.55,9], and 43 to 49% from cameras about 20 m to the side at y=.5, at 0 to 2 degrees elevation, with lamps in it. The standard front left view shows none, and the author's fog pictures only look upwards. Nearby buildings would still show faintly outside, so 'plain grey fog' is slightly overstated, but a full-contrast outline is wrong.",
+  "fix": "Multiply far.a and far.rgb by a fade such as exp(-uBeta.g*D) with D of a few hundred metres.",
+  "file": "src/environment-mirror.mjs",
+  "line": 28,
+  "scenario": "Weather fog (visibility 620 m), camera about level with the windows at the side of the nose, for example [-3,.55,9]. Through both side windows a dark, sharp row of hangars, buildings and hills appears, at night with their lights. Beside the aircraft the same direction is plain grey fog."
+ },
+ {
+  "title": "The headrests have a hard-edged dark oval on their face",
+  "real": true,
+  "severity": "low",
+  "why": "Confirmed. In cushion() (src/cockpit-glass.mjs:37-44) the normal is normalize(n*.6+ellipsoid) on the box face but the ellipsoid normal alone once the ellipsoid is nearer, so it jumps along the curve where they meet. Calculated for the headrest numbers: the curve is an oval of .098 x .145 m half size on a face of .125 x .185 m, n.y jumps between .49 and .32 at its top, and the dome light term changes from .557 to .471, about 15%. There is no jump in that term at the sides or bottom. The arc is visible on both headrests in an enlargement of glasspix/s-brt-front.jpg, but it is faint at normal size and not noticeable in fin-night-front.jpg. A small cosmetic fault, only up close with the dome light on.",
+  "fix": "Use the ellipsoid normal everywhere, or fade the .6 share of the box normal to 0 towards the curve.",
+  "file": "src/cockpit-glass.mjs",
+  "line": 44,
+  "scenario": "At night with the dome light on, seen from the front: both headrests look like a box with a dented oval in the middle instead of a cushion."
+ },
+ {
+  "title": "The test for the limit of 16 pictures counts a list written by hand, not the shader",
+  "real": true,
+  "severity": "low",
+  "why": "Confirmed by experiment. In a copy of the sources I added two samplers to MIRROR in environment-mirror.mjs, which makes 17, and tests/cockpit-glass.test.mjs still passed 6 of 6. The test counts only SKY_MIRRORED and adds the fixed names uSky, uMirror and shadowMap. A search of the tests found no other check of the limit, yet ARCHITECTURE says the rule has a test. Nothing is broken today: the real count is 15. This is a gap in a guard, not a defect a user meets.",
+  "fix": "Count the sampler declarations in the text of MIRROR (which contains SCENERY_PARS and SKY_MIRRORED), cockpit-glass.mjs and the unconditional ones in outside-material.mjs. Or limit the ARCHITECTURE remark to the sky part.",
+  "file": "tests/cockpit-glass.test.mjs",
+  "line": 66,
+  "scenario": "Someone later adds a sampler to MIRROR in environment-mirror.mjs, to PARS in cockpit-glass.mjs or to the glass material (occlusion map, map). The test stays green, and on phones with exactly 16 units the shader fails to link once the total passes 16. ARCHITECTURE tells the next person that this case is covered (「有測試」)."
+ },
+ {
+  "title": "HANDOVER contradicts itself about the clouds and has no row for this work",
+  "real": true,
+  "severity": "low",
+  "why": "Confirmed. The diff changes only #68 to #70 in docs/HANDOVER.zh-TW.md:96. The next sentence still says everything from step 5 on is not live, and row 7 (new sky and clouds) still says it is the PR carrying this document and waits for checks and the user's decision to merge. WORKLOG in the same diff says the clouds are PR #70, live and checked on the public site. The table has no row for the cockpit glass. The row 7 text is older, but the changed sentence now contradicts it, and AGENTS.md tells every new session to read this file first. Documentation only.",
+  "fix": "Mark row 7 as live (PR #70), except it from the sentence about step 5 onwards, and add a row for the cockpit glass.",
+  "file": "docs/HANDOVER.zh-TW.md",
+  "line": 96,
+  "scenario": "The next session reads the handover first, as AGENTS.md requires. The changed line says everything up to PR #70 is live. The same paragraph still says that everything from step 5 on is not live, and row 7 still says the clouds are waiting for the checks and for the user's decision to merge."
+ }
+]

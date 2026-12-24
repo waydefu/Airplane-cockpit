@@ -1,0 +1,123 @@
+[
+ {
+  "title": "A second tap on another outside view cancels the loudness limit, and the sound leaps up in about 0.1 s",
+  "file": "src/audio-mixer.mjs",
+  "line": 78,
+  "severity": "medium",
+  "scenario": "Upright phone, both engines idling, view 左前方. The user taps 機翼 and 0.3 s later 引擎近看, which is normal when trying the view picker. The first tap is slowed down as intended. The second tap throws the slowing away, and everything still missing arrives at once. The same happens with only the APU running: 左前方 to 機尾 is a rise of 9 dB, and any other loud view tapped shortly afterwards ends the slow rise.",
+  "evidence": "setEar() in src/audio.mjs:248 takes `before=backgroundNow()`, which is the final level of the old view, not the level reached so far. The second rise therefore looks like about 0 dB. calmly() then returns the shortest constant (0.04 s), and listen() overwrites both `gently` and `calm`. I ran the real audio.mjs and mixer in node with a stand-in AudioContext that evaluates the automation, and measured the jet recording. A direct jump 左前方 to 引擎近看 goes -10.0, -7.9 (0.2 s), -6.0 (0.5 s), -4.4 (1 s), -3.0 (3 s). With 機翼 tapped 0.3 s before, it goes from -7.4 to -4.0 in 0.05 s and to -3.0 in 0.15 s: 4.4 dB in 0.15 s against the promised 4 dB in 0.5 s. The browser test and mix.test.mjs only try single changes. Script: sndreview/webaudio/t1.mjs",
+  "fix": "In listen(): if ctx.currentTime < calm, use gently=Math.max(gently, calmly(...)) and set calm again from it. Better still, compute the rise from the level actually reached. Then a quieter third view does not have to fade slowly either. Add a test with two jumps 0.3 s apart.",
+  "real": true,
+  "why": "Confirmed by reading the code and by re-running t1.mjs. setEar (audio.mjs:248-250) takes `before` from backgroundNow(), which uses mixer.way(), i.e. the final level of the old view and not the level reached so far. For 機翼 to 引擎近看 the calculated rise is only about 1 dB (-15.3 to -14.4 LUFS). calmly() then returns the shortest constant (0.04 s), and listen() (audio-mixer.mjs:78) overwrites gently and calm without looking at a slow rise that is still running. Measured on the jet: a direct change goes -10.0 to -6.0 in 0.5 s. With 機翼 tapped 0.3 s earlier it goes -7.4 to -4.0 in 0.05 s and to -3.0 in 0.15 s. Nothing upstream prevents it: once the outside model is loaded, every view button reaches placeChanged(), then setEar(eye, true), at once. The rise that arrives at once is 4 to 5 dB here and larger with the APU views."
+ },
+ {
+  "title": "An engine recording that arrives late comes in at full loudness within 0.3 s, past the limit on sudden rises",
+  "file": "src/audio.mjs",
+  "line": 61,
+  "severity": "low",
+  "scenario": "A saved aircraft with engines running is resumed on a slow connection and the page goes back to the outside view. Or engine-outside.mp3 failed once and is fetched again. The change of view is judged without the jet, because its weight is unknown. The jet then starts by itself at the engine view while the user already hears a calm background. With engines started from cold the file has normally arrived long before, so this needs a resumed save or a failed or slow download.",
+  "evidence": "backgroundNow() skips samples that are not loaded (weight undefined), so arrive(riseOf(...)) does not know about them. startWaiting() then calls applyLoop(), which uses want.fade. For the engine rows that is FOLLOW = 0.3 s (no `fade` in audio-items.mjs:90). engineOutside is last in EARLY, and the files are fetched at PRIORITY.scenery (sounds.mjs:25), behind the outside model. Node run with that file held back and released at 引擎近看: jet -18.5 dB after 0.05 s, -6.4 after 0.2 s, -2.9 (full) after 0.3 s. A weigh() calculation on the decoded file with way gains puts both engines there at about -15.5 LUFS at full volume controls. The 0.3 s fade itself is older than this change; the new limit does not cover it.",
+  "fix": "In startWaiting(), start loops that had to wait for their file with a longer fade, about 1.5 to 2 s. For example applyLoop(name, late) with Math.max(want.fade, 1.5) when there is no voice yet.",
+  "real": true,
+  "why": "The path exists. startWaiting() calls applyLoop(), which uses want.fade. That is FOLLOW = 0.3 s for the CoreOutside rows, which have no fade. loudness() skips a sample without weight, so arrive() cannot know about it. The re-run gave -18.5 dB at 0.05 s and -2.9 dB (full) at 0.3 s. A resumed save can reach this: `outside` is saved as `wish`, the outside model is fetched at PRIORITY.asked (2) and the sounds at scenery (4), and engineOutside is last in EARLY. I estimated the size with weigh() on the real file and the tones of fan and shaft. 引擎近看 goes from about -21 to -14.4 LUFS, so 5 to 7 dB in 0.3 s, against the promised 4 dB in 0.5 s. It is low, not medium: it needs a resumed aircraft with running engines or a failed download, it happens once per visit, the final level is moderate, and the 0.3 s fade is older than this change."
+ },
+ {
+  "title": "Coming back inside, the sound first uses the outside camera as the head, so left and right are wrong and then slide over",
+  "file": "src/app.mjs",
+  "line": 242,
+  "severity": "low",
+  "scenario": "The user looks at the aircraft from 正前方 and taps 回座艙. For up to a quarter of a second engine 1 is heard on the right and engine 2 on the left. Then both slide to the correct side over about half a second.",
+  "evidence": "viewer.setView() calls goInside() before cameras.showInside(). goInside() calls onPlace('inside') while stage.active is already false, so viewer.eye returns cameras.goal, which is still the outside pose. placeChanged() passes it to setPlace('inside', eye), and the head is set from it. Only the next 250 ms tick sends the real inside pose, with the slow TURNING time. Calculated with wayTo(): coming from 正前方, engine1 pan +0.06 then -0.12, engine2 -0.06 then +0.26. From 引擎近看, engine2 -0.19 then +0.26. Levels do not change inside, only the side. Checked by reading viewer.mjs:71-86, viewer-camera.mjs:72-93 and app.mjs:239-242, and by node script t2.mjs.",
+  "fix": "In viewer.setView(), have the camera go inside before onPlace is reported. For example call cameras.showInside() before goInside(), checking that the cut from outside still works, or move onPlace('inside') out of goInside() to after showInside().",
+  "real": true,
+  "why": "Confirmed in the code. viewer.setView() calls goInside() before cameras.showInside(). goInside() switches the stage off and calls onPlace('inside') synchronously. viewer.eye then returns cameras.goal, which is still the outside pose, and setPlace('inside', eye) stores it as the head. The right pose only comes with the 250 ms tick, as a camera that moves (TURNING, time constant 0.2 s). From 正前方, engine 2 has pan -0.06 and then +0.26, engine 1 +0.06 and then -0.12. The effect is weak: small pan values, no change in level, under a second, and partly hidden by the 0.5 s crossfade. It is still a wrong value on every return, and it contradicts the comment on viewer.eye."
+ },
+ {
+  "title": "The PTU recording is only fetched when the PTU already runs, and it now runs for just 5.5 s",
+  "file": "src/audio.mjs",
+  "line": 16,
+  "severity": "low",
+  "scenario": "First use of the yellow electric pump. ptu.mp3 is requested only at that moment, then decoded, queued and rebuilt into an 11 s loop. On a slow mobile connection the start of the PTU is missed or the whole 5.5 s are silent. With time at ×16 those 5.5 s last 0.34 s, so the first run is practically never heard. The same holds for the 0.5 s bursts while the flaps move, if they are the first use.",
+  "evidence": "EARLY does not contain ptu, pump or flapMotor. applyLoop() calls load() only when the loop is wanted (audio.mjs:97-98), and fetches use PRIORITY.scenery. Node run of the real sim with ground power and the yellow pump: ptuRunning for 5.5 simulated seconds at ×1, ×4 and ×16, seen by 22, 5 and 1 ticks of the page. WORKLOG says it ran 99 s before, so loading late did not matter then. The fetch delay on a phone was not measured.",
+  "fix": "Add \"pump\" and \"ptu\" to EARLY before \"engineOutside\". flapMotor is optional.",
+  "real": true,
+  "why": "Confirmed. ptu and pump are not in EARLY (audio.mjs:16). applyLoop() asks for them only once the loop is wanted, and prepare() then fetches, decodes, waits for its turn (30 ms pause) and builds the 11 s loop. Fetches have scenery priority, first come first served, so while scenery is still loading they can wait behind large parts. The re-run gave 5.5 simulated seconds of PTU, which is 22 ticks at x1 and 1 tick at x16. On a slow connection the first PTU run is therefore cut short or silent. Limits: it only concerns the first use, the file is just 17.6 KB, and on a normal connection only a few tenths of a second should be missing (not measured). flapMotor is calculated, not downloaded, and the APU intake flap has usually already asked for it, so that part of the finding hardly matters."
+ },
+ {
+  "title": "The new scene is fully open until arrive() closes it, which can let a short click through when going in or out",
+  "file": "src/audio-mixer.mjs",
+  "line": 41,
+  "severity": "low",
+  "scenario": "On a slow phone the user goes from the cockpit to 機尾 with the APU running. If the audio thread renders a block while the page is still building the new voices, that block is played through a scene gain of 1. The gain is then set to 0 for the fade: a faint tick at the change of view. Not heard or measured, only possible from the order of the calls.",
+  "evidence": "begin() creates scene.out with the default gain 1. setPlace() then starts all voices, whose own ramps last only 10 ms because ramp(loop, level, 0) is used. The APU voice gets its full level at once (setValueAtTime(apuLevel) when crossing). Only at the end does mixer.arrive() set the scene gain to 0. Logged call order in node (t2.mjs): the first source starts at call 693, the scene gain is first set at call 734 for the cockpit bus and 749 for the ambient bus. Browsers that render while the script runs can fall in between.",
+  "fix": "Give scene.out gain 0 when a scene is made for a crossing, so that arrive() opens it. The first scene from createMixer() and the cross() in unlock() have no arrive(). They must stay at 1, or unlock() must call arrive(0).",
+  "real": true,
+  "why": "The order is as described: begin() makes scene.out with gain 1, setPlace() starts the voices, and only the last line, mixer.arrive(), lays 0 on it (call 734 and 749, after starts from 693). To my knowledge Chrome and Safari can render audio blocks while a script is still running, and Firefox applies the calls of one script together; I did not test this in a browser. So it is possible but rare and faint. setPlace() took 0.3 to 0.6 ms here after the first call (4.4 ms), perhaps a few ms on a phone. Loop voices begin at 0 with a 10 ms ramp. The APU voice, which starts at full level, starts only a few calls before the cockpit gain is set. The result would be at most one audio buffer of sound at the normal level of the new view. This is a theoretical hardening item, neither heard nor measured, and should not hold up the change."
+ },
+ {
+  "title": "With one engine pump switched off the PTU never starts, although it is what keeps the pressure up",
+  "file": "src/hydraulic-logic.mjs",
+  "line": 39,
+  "severity": "medium",
+  "scenario": "Both engines are idling. The user opens the HYD page and switches ENG 1 PUMP off, which is the usual way to see what a PTU does. Green falls from 3000 to 2760 psi and stays there. The PTU shows idle ('自動'), there is no HYD PTU memo and no sound. If the user then switches the PTU off, green falls to 0. So the page shows a resting PTU as the only thing holding 2750 psi. The same happens for yellow with ENG 2 PUMP off. The cause is the `rests` term: it also catches a system that decays from 3000, not only one 'the PTU has brought up' as its comment says. The 500 psi start threshold is therefore never reached. On the real aircraft the PTU starts when one pump is lost.",
+  "evidence": "I ran the same script against origin/main and HEAD (sndreview/b.mjs, using tests/aircraft-kit withBothEngines, then GreenEngPump2, 60 s). On main the PTU ran 56.5 of 60 s and the memo was shown. On HEAD it ran 0 of 60 s with green at 2760 and no memo; after PTU2 off, green fell to 0. The new unit test covers only the yellow electric pump from zero pressure, so this change of behaviour is untested. WORKLOG, MANUAL and REFERENCES do not say that a lost pump no longer starts the PTU.",
+  "fix": "Hold the pressure only after the PTU has really worked. Set a flag in s.hydraulics when ptuRunning goes from true to false, clear it when the system's own pump supplies pressure or the PTU goes off, and require it in `rests`. If saved states are checked field by field, add the flag to state-save-logic.mjs. Add a test: ENG 1 PUMP off, green sinks below 2500, the PTU runs once and then rests; the same for ENG 2 PUMP.",
+  "real": true,
+  "why": "Reproduced by re-running sndreview/b.mjs: withBothEngines, GreenEngPump2 pressed, 60 s. main: PTU 56.5/60 s, green 2700, HYD PTU memo shown. HEAD: PTU 0/60 s, green 2760, no memo. With the PTU then switched off, green falls to 0. In hydraulic-logic.mjs:39-40 `rests` is true whenever the difference is <=500 and the other system is at 3000. When green's pump is lost, the target is therefore min(3000, 2760) from the first step, and PTU_START can never be reached. The comment on line 38 ('what the PTU has brought up stays') describes something else. WORKLOG:502 says only that green stays up while nobody uses it. It does not say that a lost pump no longer starts the PTU, so this side effect is not documented."
+ },
+ {
+  "title": "Any moving surface drains the PTU-fed system, even one that does not use it",
+  "file": "src/sim.mjs",
+  "line": 129,
+  "severity": "low",
+  "scenario": "External power, YELLOW ELEC PUMP on, PTU resting, green 2750 psi, and the user moves the speed brake to FULL and back. By the project's own SPOILERS table the speed brake moves only the yellow and blue panels; the green ones have speedBrake 0. Green still falls to 2562 psi while the panels travel. On the way back the PTU barks for about 0.75 s to refill a system nobody used. This contradicts the stated rule that the PTU works only when the pressure is used.",
+  "evidence": "surfacesMoving(s) is one boolean for all systems and is passed as `used` to both targetOf() calls (hydraulic-logic.mjs:81). In b.mjs, green went from 2750 to 2562.5 after FULL, and the PTU ran 0.75 s after RET. It repeated on the second cycle.",
+  "fix": "In flight-controls-logic.mjs replace the single boolean by a function per system: slats use green and blue, flaps green and yellow, spoiler panel i SPOILERS[i].system if it is powered and not at its target. Pass the result for green and for yellow to targetOf(). Test: the speed brake with the PTU at rest leaves green unchanged.",
+  "real": true,
+  "why": "Reproduced: external power with the yellow electric pump, speed brake to FULL. Green sinks to 2562.5 psi although both green panels have speedBrake 0 in SPOILERS. On the way back the PTU runs 0.75 s, and the same happens on the second cycle. surfacesMoving(s) is one boolean, and advanceHydraulics passes it as `used` for both colours. The effect is small: one short PTU sound and a dip on the HYD page. It does contradict the stated purpose, that the PTU works only when pressure is used."
+ },
+ {
+  "title": "The licence table still says the electric hydraulic pump is synthesised, and does not name the new synthesised sounds",
+  "file": "docs/LICENSE-REVIEW.zh-TW.md",
+  "line": 20,
+  "severity": "low",
+  "scenario": "Someone checking licences reads '風聲、機坪、雨聲、電動液壓泵與電源車由瀏覽器合成'. In fact pump.mp3 is a FlightGear recording that is distributed and played for both electric pumps. The parts that did become synthesised in this change (engine noise inside, flap motor, chime) are missing from the sentence. This row was edited in this change, and it contradicts MANUAL:287, NOTICE.txt and sources.json.",
+  "evidence": "sources.json lists pump.mp3 with source Sounds/Hydraulic/yellowHydPump.wav, and audio-items.mjs plays sample 'pump' for yellowPump and bluePump. MANUAL:287 says '黃色電動泵是錄音，藍色電動泵借用同一段'. NOTICE.txt says '\"pump\" is one recording used for both'.",
+  "fix": "Take 電動液壓泵 out of the sentence and write: 風聲、機坪、雨聲、電源車、空調氣流、座艙內引擎聲、襟翼馬達與客艙鐘聲由瀏覽器合成。",
+  "real": true,
+  "why": "LICENSE-REVIEW:20 lists 電動液壓泵 among the sounds synthesised by the browser. ITEMS.pump.now plays sample 'pump' from pump.mp3 for both pumps, NOTICE.txt:45 calls it one recording used for both, and MANUAL:287 says it is a recording. pump.mp3 is already on origin/main, so the pump error is older than this change. The same row was edited here, though, and the sounds that became synthesised now (engine noise inside, flap motor, chime) are missing from it."
+ },
+ {
+  "title": "Two sound facts are marked 【確認】 although the second source does not show them",
+  "file": "docs/REFERENCES.zh-TW.md",
+  "line": 239,
+  "severity": "low",
+  "scenario": "The document defines 【確認】 as two or more independent sources that agree. (1) Line 239 gives '客艙鐘聲：587 接 494 Hz，相隔約 1.03 秒' as confirmed by freesound 245851 and F1. The F1 file has only one 494 Hz tone, with no 587 Hz and no second tone, so the pair and the 1.03 s have a single source. (2) Lines 233 and 234 confirm the 1.90 ratio of the LEAP-1A pump with two recordings. Line 229 says their engine type was itself deduced from the sound, and line 234 calls them the recordings that 'fit 1.90'. That is circular, and the nine pistons are marked as an inference.",
+  "evidence": "I unpacked Sounds/Cockpit/cabin-chime.wav from flightgear-source.tar.gz and measured the strongest frequency every 0.2 s. It was 493.9 Hz in every slice over the whole 1.14 s. The code comment at audio-items.mjs:183 also names a 392 Hz Airbus chime that REFERENCES does not mention at all.",
+  "fix": "Split the chime row: 494 Hz 【確認】 (245851, F1); 587 Hz before it and 1.03 s 【單一】 245851. Remove 392 Hz from the comment or give its source. Mark the 1.90 ratio as 自行計算 from the official gear ratio with nine pistons as an inference, and say that the two recordings agree with it.",
+  "real": true,
+  "why": "I checked the chime against cabin-chime.wav in flightgear-source.tar.gz: 1.14 s long, 493.9 Hz strongest in every slice, 587 Hz about 50 to 85 dB lower. F1 therefore supports only 494 Hz, not the 587/494 pair or the 1.03 s gap. By the document's own definition (line 10) those are 【單一】. The 392 Hz in audio-items.mjs:183 is not in REFERENCES at all. The part about the LEAP pump ratio is weaker: the row itself says that the gear ratio is official and the nine pistons are an inference. But the engine type of the recordings was deduced from sound, so they are not independent proof."
+ },
+ {
+  "title": "REFERENCES says no other spectrum is based on a recording, but the next section gives two that are",
+  "file": "docs/REFERENCES.zh-TW.md",
+  "line": 225,
+  "severity": "low",
+  "scenario": "A maintainer reads '引擎、襟翼馬達、鐘聲與電源車的音高依下一節的量測；其他頻譜沒有錄音依據'. Yet the noise of the idling engine inside was fitted to the octaves of two cabin recordings, and the motorway to the spectrum of aporee 21909. The maintainer would wrongly treat both as free guesses, or overlook the CC BY origin of the numbers.",
+  "evidence": "In audio-beds.mjs, `lows` is described as 'fitted to the octaves of a spectrum' and is used by `rumble` and `road`. audio-items.mjs:81 says 'noise with the octaves of two cabin recordings'. REFERENCES has its own row '松山旁國道一號的頻譜 【單一】' in the next section.",
+  "fix": "Write: 引擎、襟翼馬達、鐘聲與電源車的音高，以及座艙內引擎底噪與國道的頻譜，依下一節的量測；其他頻譜沒有錄音依據。",
+  "real": true,
+  "why": "Line 225, reworded in this change, says '其他頻譜沒有錄音依據' after naming only the pitches of engine, flap motor, chime and GPU. The next section has the row 松山旁國道一號的頻譜 (aporee 21909). audio-items.mjs says the inside engine noise has 'the octaves of two cabin recordings', and MANUAL and WORKLOG say the same. The sentence is wrong for two sounds. It affects documentation only."
+ },
+ {
+  "title": "The filter numbers of the mix are written a second time in loudness-logic.mjs",
+  "file": "src/loudness-logic.mjs",
+  "line": 7,
+  "severity": "low",
+  "scenario": "AGENTS.md says a constant is written only once. CUTOFFS [900, 4000, 20000] repeats HULL.closed.cutoff, HULL.open.cutoff and CLEAR of mix-logic.mjs. The -3 dB filter quality is in both audio-mixer.mjs (Q.value=-3) and lowpass() here. If somebody makes the closed hull duller than 900 Hz, behind() clamps at 900. The background is then estimated too loud, so speech lowers it further than needed and no test notices. The chime pitch 494 is likewise in both audio-beds.mjs:115 and audio-items.mjs:184.",
+  "evidence": "I compared mix-logic.mjs:81-82 (CLEAR=20000; HULL cutoffs 900 and 4000) with loudness-logic.mjs:7 and with the clamp in behind() at line 44.",
+  "fix": "Export the hull cutoffs, CLEAR and the filter quality from mix-logic.mjs and use them in loudness-logic.mjs and audio-mixer.mjs. Export DING_HZ from audio-beds.mjs, next to GROWL_HZ and CRANK_HZ, and use it in audio-items.mjs.",
+  "real": true,
+  "why": "This breaks the AGENTS.md rule that a constant is written only once. CUTOFFS [900,4000,20000] in loudness-logic.mjs:7 repeats HULL.closed.cutoff, HULL.open.cutoff and CLEAR of mix-logic.mjs, and its own comment says so ('the airframe when all is shut'). The -3 dB filter quality is in lowpass() as 10**(3/20) and in audio-mixer.mjs as Q.value=-3. 494 Hz is in audio-beds.mjs:115 and audio-items.mjs:184. behind() clamps to CUTOFFS[0], so a duller closed hull would be weighed at 900 Hz without any error. The values agree today, so nothing is heard wrongly now."
+ }
+]

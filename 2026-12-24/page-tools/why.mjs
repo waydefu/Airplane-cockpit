@@ -1,0 +1,10 @@
+import {readFileSync} from "node:fs";
+const kit=await import(process.argv[2]+"/tests/browser-kit.mjs");
+const {enter,expectReady,LAYOUTS,browser}=kit;
+const page=await enter(LAYOUTS.desktop,{tier:process.argv[4]||"medium",routes:async p=>{await p.addInitScript(()=>{globalThis.n=0;const p=WebGL2RenderingContext.prototype,r=p.clear;p.clear=function(...a){globalThis.n++;return r.apply(this,a);};});
+ const edit=async(name,f)=>p.route("**/src/"+name+".mjs",async route=>{const response=await route.fetch();await route.fulfill({response,body:f(await response.text())});});
+ await edit("land",t=>t.replace("    update(dt,camera){","    update(dt,camera){if(globalThis.n!==globalThis.k){globalThis.k=globalThis.n;console.log('LAND',globalThis.n,'dt',dt.toFixed(2),'fade',fade.toFixed(2),'gpu',gpu.size,'wanted',wanted.length);}"));
+ await edit("textures",t=>t.replace("  function upload(texture,change){","  function upload(texture,change){console.log('TEX asks',globalThis.n,texture?.name||'');"));
+ p.on("console",m=>{if(/^(LAND|TEX)/.test(m.text()))console.log(m.text());});}});
+await expectReady(page);await page.waitForFunction(()=>document.querySelector("#netStatus").hidden,null,{timeout:180000});
+process.exit(0);

@@ -1,0 +1,9 @@
+screens-desktop|SMOKE_LAYOUT=desktop SMOKE_PARTS=windows|browser-screens
+screens-phone|SMOKE_LAYOUT=phone SMOKE_PARTS=windows|browser-screens
+outside-desktop|SMOKE_LAYOUT=desktop|browser-outside
+screensF-desktop|SMOKE_LAYOUT=desktop SMOKE_PARTS=faults|browser-screens
+outside-phone|SMOKE_LAYOUT=phone|browser-outside
+screensF-phone|SMOKE_LAYOUT=phone SMOKE_PARTS=faults|browser-screens
+land|A=1|browser-land
+depart-way|SMOKE_LAYOUT=phone SMOKE_PARTS=way|browser-depart
+depart-switch|SMOKE_LAYOUT=phone SMOKE_PARTS=switch|browser-depart
