@@ -23,10 +23,10 @@ try{
   for(const layout of parts.includes("way")?wantedLayouts(["phone"]):[]){
     // As a user: only the buttons of the bar and what they lead to. The long ways between are jumped over.
     const page=await open(LAYOUTS[layout]);
-    await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10})));
+    await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10,toolsRest:false})));
     const bar=page.locator("#departBar"),said=()=>bar.innerText(),led=[];
     const begin=async place=>{
-      await page.goto(url+"?depart&at="+place,{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
+      await page.goto(url+"?depart&alone&at="+place,{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
       await page.evaluate(()=>{const p=document.querySelector("#departPanel");p.querySelector("button").click();p.style.display="none";});
     };
     const press=async name=>{await page.waitForTimeout(450);await bar.getByRole("button",{name,exact:true}).click();await page.waitForTimeout(300);};
@@ -42,18 +42,28 @@ try{
       assert.fail(goal+" does not come: "+await said());
     };
     await begin("stand");await comes(/地速 [1-9]/,90);await press("停下");await comes(/繼續後推/,10);await press("繼續後推");await comes(/停下/,5);
-    await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.ok(led.length>=3,"led to "+led);
+    await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.deepEqual(led,["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch"]);
     await begin("lineUp");await press("先停在這裡");await page.waitForTimeout(12000);assert.match(await said(),/開始起飛/,"it waits for the user");
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");await press("開始起飛");
     await comes(/空速 [1-9]\d+ 節/,60);assert.match(await said(),/放棄起飛/);await comes(/離地 [1-9]/,120);
     assert.match(await text(page,"enginesReadout"),/^2\/2 N1 [78]\d%$/,"the thrust that is there, not idle");assert.doesNotMatch(await said(),/放棄起飛/);
     await begin("ft2000");await comes(/3,000 呎，示範結束/,120);await press("回到停機位");await comes(/88 號停機位/,20);
     console.log(layout,"way: led to",led.join(" "));await page.close();
+    // The tools of a phone put themselves away: the bar gets small, but says what is missing, who flies, and keeps its buttons.
+    const small=await open(LAYOUTS[layout]);
+    await small.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10})));
+    await small.goto(url+"?depart&alone&at=uncoupling:80",{waitUntil:"domcontentloaded",timeout:30000});await small.locator("#enterButton").click();await expectReady(small);
+    await small.evaluate(()=>{const p=document.querySelector("#departPanel");p.querySelector("button").click();p.style.display="none";});
+    await small.locator(".deck.is-resting").waitFor({timeout:20000});const strip=small.locator("#departBar"),lead=strip.getByRole("button",{name:"帶我去"});
+    await lead.waitFor({state:"visible",timeout:30000});assert.match(await strip.innerText(),/還有 \d+ 項[^]*請[^]*示範程式操作/);
+    const box=await strip.boundingBox(),key=await lead.boundingBox();
+    assert.ok(box.height<=110&&key.height>=44&&key.x+key.width<=box.x+box.width,"the small bar "+JSON.stringify([box,key]));
+    await lead.click();await small.locator(".is-next").waitFor({state:"visible",timeout:5000});await small.close();
   }
   for(const layout of parts.includes("switch")?wantedLayouts(["phone"]):[]){
     const page=await open(LAYOUTS[layout]);
     await page.addInitScript(watch,[HORIZON,LAND]);
-    await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10})));
+    await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10,toolsRest:false})));
     await page.goto(url+"?depart&at=push60",{waitUntil:"domcontentloaded",timeout:30000});
     await page.locator("#enterButton").click();
     await expectReady(page);

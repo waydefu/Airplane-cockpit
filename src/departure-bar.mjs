@@ -19,7 +19,7 @@ export function createDepartureBar({after, deck, onPress, onSize}) {
   box.id = "departBar"; box.className = "coach depart"; box.hidden = true;
   box.setAttribute("role", "region"); box.setAttribute("aria-label", "離場示範");
   const words = element("div", "depart-words", box), title = element("strong", "", words);
-  const detail = element("p", "", words), moving = element("p", "depart-moving", words);
+  const detail = element("p", "depart-detail", words), moving = element("p", "depart-moving", words);
   title.setAttribute("aria-live", "polite"); detail.setAttribute("aria-live", "polite");
   const row = element("div", "depart-keys", box), keys = ["main", "second"].map(name => {
     const key = element("button", name === "main" ? "solid" : "quiet", row);
@@ -50,6 +50,7 @@ export function createDepartureBar({after, deck, onPress, onSize}) {
         if (view[name]) put(key, view[name].label);
       }
       if (before && before.main?.does !== view.main?.does) changedAt = performance.now();
+      box.classList.toggle("is-missing", !!view.need); // these words stay when the tools of a phone are put away
       box.hidden = false;
     },
     hide() {box.hidden = true;}

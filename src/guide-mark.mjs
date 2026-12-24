@@ -4,12 +4,12 @@
 // whoever moves the picture tells it, see onMoved in viewer-camera.mjs. When the user looks elsewhere, it goes.
 import {CONTROLS,controlById} from "./controls.mjs";
 import {readList} from "./download.mjs";
-import {clearShift,cornersOf,gapBetween,isClear,isRoomy,ringAround,roomyView} from "./guide-mark-logic.mjs";
+import {clearShift,cornersOf,gapBetween,isClear,isRoomy,ringAround,squareView} from "./guide-mark-logic.mjs";
 import {POSE_SIZE,TRANSITION_MS,views,writePose} from "./views.mjs";
 const GO_ON_MS=1100; // the tick of a step is seen before the picture goes on to the next control
 const WAIT_MS=300;   // and while the user has the picture in hand, this is how often it is asked again
 // The interface above the free part of the picture, and below it.
-const ABOVE=".topline > *, #placeButton, #netStatus, #subtitle",BELOW="#timeBox, #coach, #departBar, .grip-back, .toast.is-on";
+const ABOVE=".topline > *, #placeButton, #toolsButton, #netStatus, #subtitle",BELOW="#timeBox, #coach, #departBar, .grip-back, .toast.is-on";
 
 /**
  * getPose(): the pose the 3D picture has or is going to, or nothing without one. getSelected(): the control that is being
@@ -27,7 +27,8 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
     .then(list=>{meta={parts:new Map(list.parts.map(p=>[p.name,p])),axes:list.axes};}).catch(error=>{loading=null;throw error;});
   const placeOf=(e,box)=>{const {left,top,right,bottom}=e.getBoundingClientRect();return {left:left-box.left,top:top-box.top,right:right-box.left,bottom:bottom-box.top};};
   /** The places of what is on show and takes room, on the canvas. */
-  const shown=(selector,box)=>[...deck.querySelectorAll(selector)].filter(e=>e.offsetHeight&&getComputedStyle(e).clipPath==="none").map(e=>placeOf(e,box));
+  const isSeen=e=>{const {clipPath,visibility}=getComputedStyle(e);return clipPath==="none"&&visibility!=="hidden";};
+  const shown=(selector,box)=>[...deck.querySelectorAll(selector)].filter(e=>e.offsetHeight&&isSeen(e)).map(e=>placeOf(e,box));
   /** What is free of the interface: between what stands above and the strip of the guide, left of the panel or the dock. */
   function freePart(){
     const box=canvas.getBoundingClientRect(),dock=placeOf(deck.querySelector(".dock"),box),side=dock.bottom-dock.top>dock.right-dock.left;
@@ -71,16 +72,12 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
   function hide(){clearTimeout(drawing);clearTimeout(going);step=led=null;ring.hidden=true;}
   return {
     hide,settle,freePart,
-    /**
-     * From where the control of a step can be told from its neighbours: a pose {p, t, f} closer to it than its view, or
-     * null if the view shows it well enough.
-     */
+    /** The pose {p, t, f} that shows the control of a step upright and in the middle, see squareView(); null: not known. */
     async closer({id,view}){
       try{await load();}catch(error){console.warn("找不到控制器的位置",error);return null;}
       if(!meta.parts.has(id))return null;
       const corners=cornersFor(id),middle=corners[0].map((_,k)=>corners.reduce((sum,c)=>sum+c[k],0)/corners.length);
-      const near=roomyView(views[view],middle,at=>seen(id,writePose(scratch,at)).gap);
-      return near===views[view]?null:near;
+      return squareView(views[view],middle,at=>seen(id,writePose(scratch,at)).gap);
     },
     /** Puts the ring around the control of a step in the picture that is being shown now. Call frame() afterwards. */
     show(next){if(meta?.parts.has(next.id)){step=next;height=canvas.clientHeight;settle();}},

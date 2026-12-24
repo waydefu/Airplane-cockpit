@@ -90,6 +90,7 @@
       <button id="hideButton" class="round" type="button" aria-label="隱藏介面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><path d="M4 20 20 4"/></svg></button>
     </div>
     <button id="placeButton" class="place" type="button"><svg aria-hidden="true"><use href="#i-plane"/></svg><span id="placeText">看機外</span></button>
+    <button id="toolsButton" class="round tools" type="button" aria-label="顯示工具" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
     <button id="showButton" class="show" type="button" hidden>顯示介面</button>
 
     <!-- What is still arriving, and below it who speaks. -->
@@ -196,6 +197,7 @@
         </div>
         <div data-part="touch" data-title="操作">
         <label class="switch"><span>拖曳時畫面跟著手指走</span><input id="lookGrabToggle" type="checkbox"/></label>
+        <label class="switch"><span>手機上沒在用時收起工具</span><input id="toolsRestToggle" type="checkbox"/></label>
         <label class="switch"><span>按鍵震動</span><input id="hapticToggle" type="checkbox"/></label></div>
         <div data-part="about" data-title="關於">
         <div class="list"><button id="manualButton" type="button">操作指南</button><a href="./docs/MANUAL.zh-TW.md" target="_blank" rel="noopener noreferrer">完整說明書</a><button id="aboutButton" type="button">授權與來源</button></div>

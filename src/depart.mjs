@@ -5,6 +5,7 @@
 // It has no clock of its own: it hands its steps to the one of the page (time-control.mjs), whose line about time also has the
 // choice of the speed. Address: ?depart begins on the stand and waits. &at=push60 (a place of depart-script-logic.mjs, metres along the route, or coupling:40, a stage and its second)
 // begins there, &run lets time pass at once, &speed=4, &panel=0 hides the panel.
+// &alone: nobody presses the missing switches from there on; whoever sits at the page does.
 import {PLACES, aircraftAt, createFollower, readyAircraft, systemStep} from "./depart-script-logic.mjs";
 import {endText, setWeather, stageText, startDeparture} from "./departure-logic.mjs";
 import {isMoving, needsFrames, timeStops} from "./departure-time-logic.mjs";
@@ -28,7 +29,7 @@ export function createDepart({time, getState, replaceState, getWeather, notify, 
   const clock = time.carry({
     needsFrames, isMoving, motion: advanceMotion, pose: (s, out) => poseOf(s.motion, out),
     system(s, seconds) {
-      const text = systemStep(s, seconds, user);
+      const text = systemStep(s, seconds, address.has("alone") ? null : user);
       if (timeStops(s)) clock.pause(ENDED);
       show();
       return text;

@@ -82,7 +82,7 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,
     home(){this.showInside(insideView);},
     /**
      * Goes to an inside view. Coming from outside, the picture is cut: a flight would go through the skin. closer: a pose
-     * {p, t, f} from the same place, closer to something; back() and home() lead to the usual picture of the view.
+     * {p, t, f} straight before something of this view; back() and home() lead to the usual picture of the view.
      */
     showInside(id,{instant=false,closer=null}={}){
       if(!transition.active)stop();

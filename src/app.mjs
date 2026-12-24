@@ -12,7 +12,7 @@ import {createGuideMark} from "./guide-mark.mjs";
 import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
 import {createGripPanel} from "./grip-panel.mjs";
 import {doorStatus} from "./ground-panel-logic.mjs";
-import {nextStep,stepList,closingText,clockText,isDark,taipeiHours} from "./guide.mjs";
+import {nextStep,stepList,closingText,clockText,isDark,hourOf} from "./guide.mjs";
 import {qs,toast,createSheet,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
 import {views} from "./views.mjs";
 import {outsideViews} from "./views-outside.mjs";
@@ -33,6 +33,7 @@ import {createAwake} from "./awake.mjs";
 import {createLayers,elementLayer} from "./layers.mjs";
 import {DEPART} from "./depart-switch-logic.mjs";
 import {createDeparture} from "./departure.mjs";
+import {createToolsRest} from "./tools-rest.mjs";
 const settings=loadSettings();
 let state=initialState(),viewer=null,started=false,busy=false,guiding=false; // guiding: a step of the guide is waiting for the user
 let cockpitGone=false; // the GPU lost it while it was being built
@@ -62,7 +63,7 @@ const isSmall=matchMedia("(max-aspect-ratio:1/1),(max-height:520px)");
 // The control selected in the 3D cockpit: the bar and the finger on the control do the same.
 const grip=createGripPanel({slot:qs("gripSlot"),onTurn:turnSelected,onPosition:(id,index)=>choose(id,index,grip.say),onClose:()=>viewer?.select(null),onBack:()=>viewer?.goBack()});
 const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onAway:step=>void showMarked(step)});
-const sheet=createSheet({onChange:sheetChanged});
+const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&isSmall.matches});
 const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame});
 const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,showControl:id=>guideTo({id}),getViewer:()=>viewer,bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},
   developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
@@ -71,8 +72,9 @@ const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggle
 function sheetChanged(name){
   if(name&&name!==opened)viewer?.select(null);
   opened=name;if(!isListOpen())listFrom=null;if(name!=="ground")lent=false;
-  refresh();frame();loading.render();
+  tools.check();refresh();frame();loading.render();
 }
+const tools=createToolsRest({onChange:frame,mayRest:()=>settings.toolsRest&&isSmall.matches&&started&&!!viewer&&!busy&&!sheet.current&&!timeControl.isOpen&&!qs("simulator").matches(".is-clean,.is-reading")});
 /** Centres the 3D view in what the interface leaves free, and keeps the control that the guide points to in it. */
 function frame(){viewer?.setInsets(mark.frame(sheet.insets()));}
 /** Turns the head until the selected control lies beside the bar, the strip of the guide and the panel. */
@@ -183,8 +185,8 @@ function goToStep(){
   refresh();bringNext(step);
 }
 /**
- * Shows a control in the 3D view, with a ring around it. If it stands in a crowd the picture comes closer, in the same way
- * as to a finger: 退回, "back" and two quick taps lead to the usual picture of the view.
+ * Shows a control in the 3D view, upright and in the middle, with a ring around it. As after coming closer to a finger,
+ * 退回, "back" and two quick taps lead to the usual picture of the view.
  */
 async function showMarked(step){
   const turn=asked,closer=await mark.closer(step);
@@ -335,9 +337,7 @@ bindSlides(slides,{getAt:id=>controlById(id).position?.(state)??0,onPosition:cho
 document.querySelectorAll("input[type=range]").forEach(bindRange); // before the listeners below
 document.querySelectorAll("[data-adjust]").forEach(b=>bindStepper(b,()=>adjust(b.dataset.adjust,Number(b.dataset.delta))));
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{sheet.close();void setView(b.dataset.view);frame();refresh();}));
-document.querySelectorAll("[data-time]").forEach(b=>b.addEventListener("click",()=>{
-  setTime(b.dataset.time==="now"?Math.round(taipeiHours(new Date())*4)/4%24:Number(b.dataset.time));if(b.dataset.with)setWeather(b.dataset.with); // some skies need an hour and a weather
-}));
+document.querySelectorAll("[data-time]").forEach(b=>b.addEventListener("click",()=>{setTime(hourOf(b.dataset.time));if(b.dataset.with)setWeather(b.dataset.with);})); // some skies need an hour and a weather
 qs("timeRange").addEventListener("input",e=>setTime(Number(e.target.value),{save:false}));
 qs("timeRange").addEventListener("change",()=>saveSettings(settings));
 document.querySelectorAll("[data-weather]").forEach(b=>b.addEventListener("click",()=>setWeather(b.dataset.weather)));
@@ -352,9 +352,9 @@ qs("fpsReadout").hidden=!settings.fps;bindToggle("fpsToggle","fps",on=>{qs("fpsR
 bindToggle("lookGrabToggle","lookGrab",on=>viewer?.setLookGrab?.(on));bindToggle("hapticToggle","haptic",on=>viewer?.setHaptics?.(on));
 qs("resetButton").addEventListener("click",()=>keeper.clear()); // after the listener that resets
 const awake=createAwake({isOn:()=>settings.awake,inCockpit:()=>started,isBusy:()=>runningProcedures(state).length>0});
-qs("awakeRow").hidden=!awake.supported;bindToggle("awakeToggle","awake");
+qs("awakeRow").hidden=!awake.supported;bindToggle("awakeToggle","awake");bindToggle("toolsRestToggle","toolsRest");
 bindBenchmark(()=>viewer);
-const clean=on=>{qs("simulator").classList.toggle("is-clean",on);qs("showButton").hidden=!on;if(on){sheet.close();timeControl.close();}};
+const clean=on=>{qs("simulator").classList.toggle("is-clean",on);qs("showButton").hidden=!on;if(on){sheet.close();timeControl.close();}tools.check();};
 qs("hideButton").addEventListener("click",()=>clean(true));
 qs("showButton").addEventListener("click",()=>clean(false));
 if(!document.documentElement.requestFullscreen)qs("fullscreenButton").hidden=true;
