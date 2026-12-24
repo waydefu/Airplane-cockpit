@@ -1,6 +1,6 @@
 # A320 開源資產授權審查
 
-審查日期：2026-11-18；2026-12-22 更新（最佳化模型、機外模型、地勤素材、音效、場景、語音、字型）；2026-12-23 更新（移除標示 GPL v3 的錄音與來源不明的檢查卡）
+審查日期：2026-11-18；2026-12-22 更新（最佳化模型、機外模型、地勤素材、音效、場景、語音、字型）；2026-12-23 更新（移除標示 GPL v3 的錄音與來源不明的檢查卡）；2026-12-24 更新（三段音效錄音改為計算，少 3 個檔案）
 
 ## 法律與技術判定
 
@@ -17,7 +17,7 @@
 | cockpit.surface.bin.gz／.json、surface-detail.bin.gz／.json | 由本專案腳本從上列 GPL-2.0 模型以光線追蹤計算產生，未使用照片或第三方貼圖，授權為 GPL-2.0-only；細節紋理於瀏覽器內以程式產生。 |
 | public/assets/aircraft/ | 由對應來源包內的 FlightGear A320-family 機身與 LEAP-1A 模型，以 scripts/build-aircraft.mjs 產生，GPL-2.0。上游的註冊編號、廠商標誌與航空公司圖樣已移除，改用本專案自訂、不代表任何航空公司的塗裝。 |
 | public/assets/ground/ | 車輛、人員與貼圖由本專案腳本產生，GPL-2.0-only；腳本即為完整對應來源。字樣以文泉驛正黑與 Liberation Sans 轉成圖形，未散布字型檔。 |
-| public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；空調聲 aircond.mp3 除外，由本專案的 scripts/synth-aircond.mjs 計算，沒有使用錄音，GPL-2.0-only；逐檔來源見該目錄 sources.json。上游整包以 GPL-2.0 發布，沒有另外註明原始錄音者，因此本專案也只能追溯到上游。引擎錄音是 CFM56，不是 LEAP-1A。風聲、機坪、雨聲、電動液壓泵與電源車由瀏覽器合成。 |
+| public/audio/a320/ | FlightGear A320-family 音效剪輯與轉檔，GPL-2.0；空調聲 aircond.mp3 除外，由本專案的 scripts/synth-aircond.mjs 計算，沒有使用錄音，GPL-2.0-only；freesound 的錄音只用來量數字，沒有放進網站或儲存庫；逐檔來源見該目錄 sources.json。上游整包以 GPL-2.0 發布，沒有另外註明原始錄音者，因此本專案也只能追溯到上游。引擎錄音是 CFM56，不是 LEAP-1A。風聲、機坪、雨聲、電動液壓泵與電源車由瀏覽器合成。 |
 | 平板後方的卡片（checklist.png） | 由本專案的 scripts/draw-checklist.mjs 繪製，GPL-2.0-only；文字與編排為自撰，標明「示意 NOT FOR FLIGHT」。字樣以文泉驛正黑與 Liberation Sans 轉成圖形，未散布字型檔。 |
 | public/assets/a320/flightgear-audio-source.tar.gz | 第二個對應來源包：同一上游修訂的 5 個未修改 WAV，附授權全文、修訂編號與上游版權說明，GPL-2.0。原來源包沒有這 5 個檔；機外模型綁定原包的雜湊，因此另成一包。站內可下載。 |
 | public/audio/atc/ | 自撰腳本，以 Piper 離線合成。使用的語音模型訓練資料為公有領域或 CC0，模型與合成程式均未散布；見該目錄 NOTICE.txt。 |
@@ -104,7 +104,7 @@
 | pedal_2.png、cpit_6.png、doors.png | 踏板、滅火器壓力表、艙門告示像是照片，沒有註明來源 | 否，只在來源包 |
 | A320neo.png、SAS-fuselage.png、SAS-engine.png | Airbus、LEAP 與 SAS 的名稱和塗裝（商標） | 否，只在來源包 |
 | 七張圖的標籤「Author: Ulead Systems, Inc.」 | 是繪圖軟體自動寫入的公司名稱，不是作者 | 部分 |
-| 十個沒有標籤的錄音 | 客艙、襟翼、APU、引擎、起動機、鐘聲、旋鈕等；只能追溯到上游整個專案 | 大部分 |
+| 十個沒有標籤的錄音 | 客艙、APU、機外引擎、旋鈕等；襟翼、座艙內引擎與鐘聲自 2026-12-24 起改為自行計算，來源包仍保留原檔；只能追溯到上游整個專案 | 大部分 |
 | airbus_ptu.wav | 標籤：Jonathan Redpath（上游作者之一），「EZY A319 PTU」 | 是 |
 | pushbutton.wav、detenta.wav | 標籤：「GPL 2.0+」；ThorstenB 2010「FlightGear」。與 GPL-2.0 相容 | 是 |
 
