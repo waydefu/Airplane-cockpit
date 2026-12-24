@@ -3,6 +3,7 @@
 // about a saved flight. Pure rules. An engine at idle, a dry crank, which goes on until somebody ends it, or a
 // vehicle that only waits for the user is not a procedure. Neither is the standby instrument finding the horizon: it takes
 // 90 seconds and nobody waits for it.
+import {ACCESS_IDS, accessChanging, accessSeconds} from "./access-logic.mjs";
 import {apuProcesses} from "./apu-cycle-logic.mjs";
 import {departureProcedures} from "./departure-time-logic.mjs";
 import {DOOR_IDS, cargoPumpNeeded, doorSeconds, doorsChanging} from "./doors-logic.mjs";
@@ -15,8 +16,8 @@ import {secondsLeft, wholeVisit} from "./ground-time-logic.mjs";
 import {inertialLeft, inertialProgress} from "./inertial-cycle-logic.mjs";
 
 const settled = (service, stay) => service.stays && stay.phase === "active" && stay.progress >= 1;
-/** Doors that move, or that get pressure for it: the pump of the cargo doors takes some seconds. */
-const doorsMove = s => doorsChanging(s) || cargoPumpNeeded(s) && hasAc(s);
+/** Doors and covers that move, or that get pressure for it: the pump of the cargo doors takes some seconds. */
+const doorsMove = s => doorsChanging(s) || accessChanging(s) || cargoPumpNeeded(s) && hasAc(s);
 /** A vehicle that waits for a door or for another one that is moving goes on by itself; for anything else it needs the user. */
 const working = (s, service, stay) => !!stay && !settled(service, stay) && (stay.phase !== "waiting" || !heldBy(s, service, stay) || doorsMove(s) ||
   SERVICES.some(({id}) => ["arriving", "leaving"].includes(s.ground.services[id]?.phase)));
@@ -30,8 +31,8 @@ export function heldUp(s, id) {
   return stay?.phase === "waiting" && !working(s, service, stay) ? heldBy(s, service, stay) : "";
 }
 
-/** Seconds until the last one at the stand has gone and the doors are shut: what the clearance waits for. */
-const standClearIn = s => Math.max(0, ...DOOR_IDS.map(id => doorSeconds(s, id, 0)), ...SERVICES.filter(({zone, clearsStand}) => zone !== "nose" && !clearsStand)
+/** Seconds until the last one at the stand has gone and the doors and covers are shut: what the clearance waits for. */
+const standClearIn = s => Math.max(accessSeconds(s, ACCESS_IDS, 0), ...DOOR_IDS.map(id => doorSeconds(s, id, 0)), ...SERVICES.filter(({zone, clearsStand}) => zone !== "nose" && !clearsStand)
   .map(service => {const stay = s.ground.services[service.id]; return stay ? secondsLeft(s, service, stay) : 0;}));
 
 /** The starter turns the engine without fuel and ignition. */

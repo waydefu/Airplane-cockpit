@@ -15,7 +15,8 @@ import {createRequire} from "node:module";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {buildBvh,trace} from "./raytrace.mjs";
-import {placesOf} from "../src/aircraft-parts.mjs";
+import {initialAccess} from "../src/access-logic.mjs";
+import {AIRCRAFT_PARTS,placesOf} from "../src/aircraft-parts.mjs";
 import {doorsShut} from "../src/aircraft-gear.mjs";
 import {moved} from "../src/aircraft-linkage-logic.mjs";
 import {parkedAirframe,travelTo} from "../src/aircraft-moves-logic.mjs";
@@ -25,9 +26,22 @@ import * as ktx2 from "../src/ktx2-logic.mjs";
 
 const CLOSED={slats:0,flaps:0,spoilers:[0,0,0,0,0],doors:0},OPEN={slats:27,flaps:40,spoilers:[0,20,40,40,0],doors:0},DOORS={...CLOSED,doors:1};
 /** Closed, with shares 0..1 of the travel of the table in src/aircraft-moves-logic.mjs; in the air the struts are long. */
+const COVERS=(...ids)=>({...CLOSED,access:Object.fromEntries(ids.map(id=>[id,1]))});
 const AT=travel=>({...CLOSED,travel}),AIR=gear=>AT({compression:0,gear});
 /** name: [eye, target, vertical field of view, pose, brightness] in cockpit metres (+x aft, +y up, +z left). */
 export const SHOTS={
+  "whole":[[-6,3,20],[13,0,0],52,CLOSED,1],
+  "cowls":[[8.6,-3.3,8.8],[10.4,-2.35,6.0],45,COVERS("cowl1L","cowl1R"),1.3],
+  "cowls-side":[[10.0,-2.0,11.2],[10.3,-2.0,5.9],42,COVERS("cowl1L","cowl1R"),1.3],
+  "oil-door":[[9.9,-2.3,2.4],[10.17,-2.2,4.5],36,COVERS("oil1"),1.6],
+  "rat":[[12.0,-3.2,4.2],[13.5,-2.3,1.7],42,COVERS("rat"),1.6],
+  "radome":[[-3.6,-.4,3.4],[-1.4,-.45,0],48,COVERS("radome"),1.3],
+  "apu":[[33.0,-2.4,.1],[33.5,.4,0],42,COVERS("apuL","apuR"),1.9],
+  "wells":[[12.2,-3.3,4.4],[14.6,-1.7,1.2],55,COVERS("wells"),2.2],
+  "outflow":[[25.0,-2.6,-3.4],[26.38,-.95,-1.4],22,CLOSED,1.4],
+  "vane":[[4.5,-.2,3.6],[5.38,-.18,1.98],16,CLOSED,1],
+  "overwing":[[12.4,2.4,7.2],[12.4,.4,1.9],38,CLOSED,1],
+  "tip-right":[[17.6,1.4,-19.6],[18.6,.5,-17.0],36,CLOSED,1],
   "wing-top":[[19.6,1.7,10.6],[16.2,-.4,8.3],50,OPEN,1],
   "wing-under":[[20.2,-2.6,9.6],[16.4,-.9,8.2],50,OPEN,1],
   "slats":[[13.6,.95,12.6],[15.5,-.15,10.4],50,OPEN,1],
@@ -110,12 +124,14 @@ function toneMap(colour){
 
 function posed(pose){
   const state={
-    ...structuredClone(pose),aileronDroop:0,elevatorDroop:0,apuMaster:false,externalConnected:false,doors:Object.fromEntries(DOOR_IDS.map(d=>[d,pose.doors])),
+    ...structuredClone(pose),aileronDroop:0,elevatorDroop:0,apuMaster:false,externalConnected:false,apu:{flap:0},access:initialAccess(),doors:Object.fromEntries(DOOR_IDS.map(d=>[d,pose.doors])),
     exteriorLights:{landing:[0,0]},engines:[{n1:0},{n1:0}],airframe:parkedAirframe()
   };
+  Object.assign(state.access.at,pose.access);
   for(const [id,share] of Object.entries(pose.travel||{}))travelTo(state,id,share);
   const places=placesOf(state,{fan:[12,40],disc:[0,0],blur:[0,0],wiper:[0,0],wheel:[0,0,0]});
-  const list=triangles.filter(t=>!t.node.startsWith("FanSpinning")),points=new Float32Array(list.length*9),normals=new Float32Array(list.length*9);
+  const hidden=new Set(AIRCRAFT_PARTS.filter(p=>p.under&&!p.under.some(id=>state.access.at[id]>0)).map(p=>p.id));
+  const list=triangles.filter(t=>!t.node.startsWith("FanSpinning")&&!hidden.has(t.node)),points=new Float32Array(list.length*9),normals=new Float32Array(list.length*9);
   list.forEach((t,i)=>t.corners.forEach((c,k)=>{const m=places.get(t.node);points.set(m?moved(m,c.p):c.p,i*9+k*3);normals.set(m?moved(m,c.n,0):c.n,i*9+k*3);}));
   return {list,normals,bvh:buildBvh(points),shut:[0,1,2].map(i=>doorsShut(state,i))};
 }

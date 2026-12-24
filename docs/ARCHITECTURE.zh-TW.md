@@ -225,6 +225,7 @@
 | `outlook-logic.mjs`、`ambient-logic.mjs` | 窗戶在不在畫面裡、窗外某處看不看得到；雲、車流、閃燈有沒有動到看得出來 |
 | `progress-logic.mjs`、`loading.mjs` | 每一部分的進度、失敗原因與文字；載入畫面、狀態列與診斷清單 |
 | `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-names.mjs`、`aircraft-lamps.mjs` | 機外活動部件表；把上游模型移到公布的尺寸；固定部件的名稱與說明；燈具表 |
+| `access-logic.mjs`、`access-parts.mjs`、`service-parts.mjs` | 在地面用手打開的蓋子：誰能開、現在開到哪裡；引擎罩、滑油小門、RAT、排氣活門與攻角葉片；雷達罩、APU 艙門與地勤服務蓋 |
 | `aircraft-moves-logic.mjs`、`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs` | 每個動作的行程、來源與輸入 `state.airframe`；起落架與艙門；撐桿、連桿與致動器的幾何 |
 | `haze-logic.mjs`、`haze.mjs` | APU 與引擎後方的熱空氣：溫度、長度、被風吹的方向、彎折多少；繪製熱浪 |
 | `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
@@ -387,6 +388,8 @@
 - 會動的部件：在 `src/aircraft-parts.mjs` 加一筆（上游物件名稱、轉軸、讀取狀態的函式、`name`、`text`），再重建機外模型。動作要跟隨**實際**狀態（例如 `state.flaps`），不可跟隨手柄。裝在另一個會動部件上時寫 `on`；兩端都接在別的部件上時（撐桿、致動器），用 `aircraft-linkage-logic.mjs` 算位置，另一端寫 `to`，測試會檢查全程沒有脫開。
 - 行程、上下限與出處（或「示意」）寫在 `src/aircraft-moves-logic.mjs` 的 `MOVES`。不是公布值時一定要寫 `note`：部件在 `moves` 列出這個動作，點選後的說明就會帶上這一句，測試會檢查。
 - 裝在起落架支柱上的艙門，在地面開著、收起後與蒙皮齊平，所以有兩個明暗值：貼圖裡是停機時的，`surface` 第四個位元組是關上時的，由 `doorsShut()` 切換。四周的蒙皮只烘焙一次，取艙門關上與打開兩者中較亮的。
+- 可以打開的蓋子：規則與名稱在 `src/access-logic.mjs` 的 `ACCESS`，`state.access.at` 是現在開到哪裡（0 到 1），`targets` 是要去哪裡；畫面、鏡頭和上方螢幕只讀 `at`；「能不能啟動、離場」連正要打開的也擋。蒙皮上的切口與轉軸在 `service-parts.mjs` 的 `HATCHES` 或 `access-parts.mjs`，由 `scripts/aircraft/hatches.mjs`、`cowls.mjs` 從上游的蒙皮切下來，轉軸不在蒙皮上時建置會停止。蓋子後面的東西寫 `under: [蓋子]`，關著時不畫；和另一具引擎一樣的寫 `like`，檔案只存一份。會被哪個地勤打開寫在 `ground-services.mjs` 的 `covers`。大到會擋到鏡頭的，在 `outside-logic.mjs` 的 `OPEN_HULL` 加一筆。
+- 模型的外觀：接縫、門框與逃生門的邊框在 `scripts/aircraft/seams.mjs`（由部件的外緣自動描出來），使用痕跡在 `wear.mjs`，塗裝在 `livery.mjs`，自製形狀的工具在 `shapes.mjs`，切開之後由 `mend.mjs` 讓兩側的頂點一致，`seals.mjs` 在接縫下方加一圈橡膠條（否則接縫會漏出亮點），引擎罩裡的附件在 `accessories.mjs`，輪艙裡的管線在 `wells.mjs`。自製的東西和蒙皮共用四張貼圖，不會多畫一次；貼圖放不下時建置會停止。
 - 不動的部件：在 `src/aircraft-names.mjs` 寫名稱與一句說明，不必重建。
 - 外形尺寸：公布值與來源在 `scripts/aircraft/dimensions.mjs`，差超過容許值時建置會停止。修正寫在 `src/aircraft-fit.mjs`：模型的點、轉軸和燈具都經過同一個函式，才不會分開。改了之後，`ground-layout.mjs` 的引擎、輪擋與方塊、`outside-logic.mjs` 的機身外形也要對照。
 - 駕駛艙玻璃不必重建：外觀全在 `cockpit-glass.mjs` 的著色器裡，只作用在燈號為 `cockpit` 的面。每個像素先算反射（`environment-mirror.mjs` 的 `mirrored()`，斜看時變強），再沿視線找後面的遮光罩、主面板、座椅、後牆，或穿過對側的玻璃看到外面。座椅等的位置寫在 `INSIDE`，換座艙模型後要重新核對，測試會比對座位、地板與主要顯示器。艙內的亮度只來自 `deckLights()`：頂燈、泛光燈與有交流電的顯示器。天空和雲與窗外共用同一段著色器：`sky-shaders.mjs` 的 `skyTowards()`，改了雲的畫法，玻璃跟著變；換時刻時兩組雲也是同一個光。天空有自己的顯影曲線，`mirrored()` 把它換算回場景的光，天空圖片還沒到時改讀簡單的天空。玻璃的材質讀 14 張圖片，three.js 另外算進兩張（`BatchedMesh` 的零件位置），合計剛好是手機保證的 16 張，再加要先拿掉別的（測試數的是整個材質）。艙內開燈時每個像素走幾條視線，邊緣才不會有鋸齒：高畫質四條、中等兩條、最低一條。玻璃的計算都在飛機座標裡：位置、視線、太陽與燈光先用 `uToShip` 轉進來，只有查天空與地面時才用 `around()` 轉回場景座標。
@@ -605,7 +608,7 @@
 | `cockpit.opt.glb`、`cockpit.opt.json` | `node scripts/optimize-assets.mjs` | 新增控制器或改變登記表順序 |
 | `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做；控制器多了位置或改變轉角時也要，因為陰影是依各個位置算的（測試不會提醒） |
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
-| `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
+| `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`access-parts.mjs`、`service-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
 | `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做 |
 | `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |

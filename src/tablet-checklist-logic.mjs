@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Tablet page 檢查單: this demonstration's own simplified list, not a real one. A box is ticked by what the aircraft is
 // doing now and by nothing else, so it opens again when a system is switched off. A touch on a row leads to the control.
+import {accessClosed} from "./access-logic.mjs";
 import {batteryVolts, busSource, generatorOnline, hasAc, hasDc} from "./electrical-logic.mjs";
 import {doorsClosed} from "./doors-logic.mjs";
 import {startStep} from "./engine-help-logic.mjs";
@@ -66,7 +67,7 @@ const PARTS = [
     {label: "燃油泵", done: s => !pumpsOff(s).length, now: s => (PUMPS - pumpsOff(s).length) + "／" + PUMPS + " 開啟", go: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0] ?? 0]})},
     {label: "啟動用空氣", done: s => s.bleedPsi.every(psi => psi === SUPPLY_PSI), now: s => s.bleedPsi.map(Math.round).join("／") + " PSI", wait: s => s.apuStarting ? "APU 啟動" : "",
       go: s => ({id: s.apuAvailable ? "APUBleedBtn" : s.apuMaster ? "APUStartBtn" : "APUMasterBtn"})},
-    {label: "艙門", done: doorsClosed, now: s => doorsClosed(s) ? "全部關閉" : "有艙門未關", go: () => ({service: true})},
+    {label: "艙門", done: s => doorsClosed(s) && accessClosed(s), now: s => !doorsClosed(s) ? "有艙門未關" : accessClosed(s) ? "全部關閉" : "有蓋子未關", go: () => ({service: true})},
     {label: "引擎周圍", done: s => s.ground.startClearance, now: s => s.ground.startClearance ? "已許可啟動" : "尚未許可", go: () => ({service: true})},
     {label: "防撞燈", done: s => s.beacon, now: s => onOff(s.beacon), go: () => ({id: "BeaconLtSwtch"})}
   ]},

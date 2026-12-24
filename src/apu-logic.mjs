@@ -6,6 +6,7 @@
 // modules read. Nobody but this module may write them. New code reads s.apu.
 import {apuBusy, apuPossible, apuProcesses, apuRunning, canStartApu, newApu, pressApuStart, setApuBleed, setApuMaster, stepApu} from "./apu-cycle-logic.mjs";
 import {hasDc} from "./electrical-logic.mjs";
+import {ACCESS_ADVICE, apuBlockedBy} from "./access-logic.mjs";
 import {TIMES, countdown} from "./timing-logic.mjs";
 
 /** The longest start, from the START button to AVAIL: the intake flap still has to open. */
@@ -45,6 +46,7 @@ export function toggleApuMaster(s) {
 export function startApu(s) {
   if (!s.apuMaster || !hasDc(s)) return "需要 APU MASTER 與 DC 供電";
   if (s.apuStarting || s.apuAvailable) return "APU 已在啟動或可用狀態";
+  if (apuBlockedBy(s)) return "不能啟動 APU：" + apuBlockedBy(s) + "。" + ACCESS_ADVICE;
   if (!canStartApu(s.apu, true)) return "APU 仍在停轉（" + Math.round(s.apuN) + "%，示意），請稍候再啟動";
   put(s, pressApuStart(s.apu, true));
   return "APU START：約 " + countdown(processOf(s.apu, "start").remaining) + " 後可用（示意）";

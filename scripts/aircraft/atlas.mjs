@@ -6,23 +6,26 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 export const areaOf=t=>Math.hypot(...cross(subtract(t.corners[1].p,t.corners[0].p),subtract(t.corners[2].p,t.corners[0].p)))/2;
 const uvArea=t=>{const [a,b,c]=t.corners.map(k=>k.uv);return Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;};
 
-/** Cuts triangles at the plane x = at, so that a chart along the whole fuselage fits on a sheet. */
-export function cutAt(triangles,at){
+/** Cuts triangles at a plane across an axis (0 is x), so that a chart gets shorter: it then fits on a sheet, or leaves less of its square empty. */
+export function cutAt(triangles,at,axis=0){
   const out=[],mix=(a,b)=>{
-    const f=(at-a.p[0])/(b.p[0]-a.p[0]),blend=k=>a[k].map((x,i)=>x+(b[k][i]-x)*f),n=blend("n"),l=Math.hypot(...n);
-    const p=blend("p");p[0]=at;return {p,n:n.map(x=>x/l),uv:blend("uv")};
+    const f=(at-a.p[axis])/(b.p[axis]-a.p[axis]),blend=k=>a[k].map((x,i)=>x+(b[k][i]-x)*f),n=blend("n"),l=Math.hypot(...n);
+    const p=blend("p");p[axis]=at;return {p,n:n.map(x=>x/l),uv:blend("uv")};
   };
   for(const t of triangles)for(const side of [-1,1]){
-    const inside=c=>(c.p[0]-at)*side>=0,polygon=[];
-    if(t.corners.every(c=>(c.p[0]-at)*side<=0))continue;
-    t.corners.forEach((a,k)=>{const b=t.corners[(k+1)%3];if(inside(a))polygon.push(a);if(inside(a)!==inside(b)&&a.p[0]!==at&&b.p[0]!==at)polygon.push(mix(a,b));});
+    const inside=c=>(c.p[axis]-at)*side>=0,polygon=[];
+    if(t.corners.every(c=>(c.p[axis]-at)*side<=0))continue;
+    t.corners.forEach((a,k)=>{const b=t.corners[(k+1)%3];if(inside(a))polygon.push(a);if(inside(a)!==inside(b)&&a.p[axis]!==at&&b.p[axis]!==at)polygon.push(mix(a,b));});
     for(let k=1;k<polygon.length-1;k++)out.push({...t,piece:(t.piece||0)*3+side,corners:[polygon[0],polygon[k],polygon[k+1]]});
   }
   return out;
 }
 
-/** Groups triangles into charts. millimetres(triangle) is the wanted size of one texel. */
-export function makeCharts(triangles,millimetres,sheet){
+/**
+ * Groups triangles into charts. millimetres(triangle) is the wanted size of one texel. Charts of one place in the
+ * upstream picture share one here if kind(triangles) is the same.
+ */
+export function makeCharts(triangles,millimetres,sheet,kind=list=>list.length){
   const parent=triangles.map((_,i)=>i),find=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i;},seen=new Map();
   triangles.forEach((t,i)=>{for(const c of t.corners){
     const k=[t.object,t.texture,t.piece||0,...c.p.map(x=>Math.round(x*5000)),...c.uv.map(x=>Math.round(x*20000))].join();
@@ -39,10 +42,14 @@ export function makeCharts(triangles,millimetres,sheet){
     target/=area*1000;
     const size=[high[0]-low[0],high[1]-low[1]],reach=Math.sqrt(area)/target*4;
     const scale=Math.min(Math.sqrt(area/Math.max(flat,1e-9))/target,reach/Math.max(size[0],size[1],1e-6),(sheet-2*MARGIN-1)/Math.max(size[0],size[1],1e-6));
-    // Repeated parts (fan blades, wheels) use the same picture upstream and share one chart here as well.
-    const key=[list[0].texture,list.length,...low.map(x=>Math.round(x*5000)),...size.map(x=>Math.round(x*5000))].join();
+    // Repeated parts (fan blades, wheels) use the same picture upstream and share one chart here as well. Colour counts:
+    // the lamps in the wing tips are the same shape in red and green.
+    const key=[list[0].texture,list[0].colour.material,...list[0].colour,kind(list),...low.map(x=>Math.round(x*5000)),...size.map(x=>Math.round(x*5000))].join();
     const twin=same.get(key),chart=twin||{low,scale,width:Math.ceil(size[0]*scale)+1+2*MARGIN,height:Math.ceil(size[1]*scale)+1+2*MARGIN,object:list[0].object,triangles:list,area};
     if(!twin){same.set(key,chart);charts.push(chart);}
+    else if(twin.triangles.length!==list.length){ // one of them shows what is hidden on the other
+      const place=t=>t.corners.flatMap(c=>c.uv.map(x=>Math.round(x*5000))).join(),has=new Set(twin.triangles.map(place));twin.triangles.push(...list.filter(t=>!has.has(place(t))));
+    }
     for(const t of list)t.chart=chart;
   }
   return charts;

@@ -19,6 +19,7 @@ async function outsideView(page,id){
   await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator(`[data-view="${id}"]`).click();
 }
 async function counts(page){
+  await page.evaluate(()=>{document.querySelector("#diagnostics").textContent="";}); // or the numbers of an earlier view are read
   await part(page,"settings","about");await page.waitForTimeout(900);
   await page.waitForFunction(()=>/\d/.test(document.querySelector("#diagnostics").textContent),null,{timeout:30000}); // a busy computer writes them later
   const [draws,triangles]=(await text(page,"diagnostics")).match(/\d+/g).map(Number);
@@ -64,15 +65,18 @@ async function expectOwnPlace(page,{width,height}){
   await page.emulateMedia({reducedMotion:"no-preference"});
 }
 const tap=async(page,touch,x,y)=>touch?page.touchscreen.tap(x,y):page.mouse.click(x,y);
-/** Taps along a line until a card names something that matches. */
-async function find(page,touch,pattern,places){
-  const seen=[];
-  for(const [x,y] of places){
+/**
+ * Taps along a line until a card names something that matches. The picture still glides after a panel was closed, on a busy
+ * computer for many seconds, and until it rests a tap misses what it was aimed at: so the line is tapped again for a while.
+ */
+async function find(page,touch,pattern,places,seconds=30){
+  const seen=[],end=Date.now()+seconds*1000;
+  do for(const [x,y] of places){
     await tap(page,touch,x,y);await page.waitForTimeout(150);
     if(!await page.locator("#partCard").isVisible())continue;
     const name=await text(page,"partName");assert.ok(name.length>1&&(await text(page,"partText")).length>5,name);
     seen.push(name);if(pattern.test(name))return name;
-  }
+  }while(Date.now()<end);
   assert.fail("nothing named "+pattern+", only "+[...new Set(seen)]);
 }
 try{
@@ -111,6 +115,14 @@ try{
     }
     assert.equal(await text(page,"partAction"),"開啟");await page.locator("#partAction").click();
     assert.match(await text(page,"partText"),/開啟中/);await skip(page,8);assert.match(await text(page,"partText"),/已開啟/);
+    // A cowl opens the same way. What is behind it shares the pictures of the skin: more triangles, not one draw more.
+    await outsideView(page,"outEngine");await page.waitForTimeout(700);const shut=await counts(page),near=[];
+    for(const point of [[10.2,-2.3,7],[10,-1.7,6.85],[10.5,-2.8,6.8]])near.push(await outsidePoint(page,"outEngine",point));
+    await find(page,touch,/1 號引擎左側風扇罩/,near);await page.locator("#partAction").click();await skip(page,8);
+    assert.match(await text(page,"partText"),/已開啟/);await page.waitForTimeout(700);const open=await counts(page);
+    console.log(" ",layout,"cowl open",open.draws,"draws",open.triangles,"triangles, shut",shut.draws,shut.triangles);
+    assert.ok(open.triangles>shut.triangles+3000&&open.draws<=shut.draws+1&&open.triangles<=MAX_TRIANGLES);
+    await page.locator("#partAction").click();await skip(page,8);assert.match(await text(page,"partText"),/已關閉/);
     if(touch)await expectOwnPlace(page,options.viewport);
     // A service while watching.
     await sheet(page,"ground");await page.locator('[data-service="catering"]').click();await skip(page,60);

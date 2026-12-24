@@ -16,10 +16,12 @@ import {FLAP_DEGREES,SLAT_DEGREES,SPOILERS} from "./flight-controls-logic.mjs";
  *   elevator, aileron   degrees, trailing edge up is positive; the sag without pressure stays in state.elevatorDroop
  *   rudder       degrees, trailing edge to the right (nose right) is positive
  *   reverser     0 stowed, 1 fully open
+ *   outflow      0 closed, 1 fully open, as on the ground
+ *   alpha        degrees, angle of attack that the vanes show
  * Slats, flaps and spoilers were there before and stay in state.slats, state.flaps and state.spoilers.
  */
 export const parkedAirframe=()=>({
-  gear:[1,1,1],compression:[1,1,1],wheelSpeed:[0,0,0],noseWheel:0,stabiliser:0,elevator:[0,0],aileron:[0,0],rudder:0,reverser:[0,0]
+  gear:[1,1,1],compression:[1,1,1],wheelSpeed:[0,0,0],noseWheel:0,stabiliser:0,elevator:[0,0],aileron:[0,0],rudder:0,reverser:[0,0],outflow:1,alpha:0
 });
 const PARKED=Object.freeze(parkedAirframe());
 export const airframeOf=state=>state.airframe||PARKED;
@@ -41,6 +43,8 @@ export const MOVES=Object.freeze([
   ["aileron","副翼","°",-25,25,0,"單一來源","NTSB DCA19LA134",(s,v)=>{s.airframe.aileron[0]=v;s.airframe.aileron[1]=v?-v:0;},OLDER],
   ["rudder","方向舵","°",-25,25,0,"單一來源","低速時的行程，飛行員論壇引用手冊",(s,v)=>{s.airframe.rudder=v;},"行程只有一個來源。"],
   ["reverser","反推滑套","",0,1,0,"示意","後移 0.50 m："+FG,(s,v)=>two(s.airframe.reverser,v),"行程 0.5 公尺為示意。"],
+  ["outflow","排氣活門","",0,1,1,"示意","兩片各 75°："+FG,(s,v)=>{s.airframe.outflow=v;},"打開的角度與關閉的快慢為示意。"],
+  ["alpha","攻角葉片","°",-30,30,0,"示意","隨氣流轉，範圍自己定",(s,v)=>{s.airframe.alpha=v;},"轉動的範圍與快慢為示意。"],
   ["slats","縫翼","°",0,SLAT_DEGREES.at(-1),0,"公布","EASA TCDS A.064",(s,v)=>{s.slats=v;}],
   ["flaps","襟翼","°",0,FLAP_DEGREES.at(-1),0,"公布","EASA TCDS A.064",(s,v)=>{s.flaps=v;},"角度為公布值，後退的距離為示意。"],
   ["spoilers","擾流板與致動器","°",0,50,0,"單一來源","落地全開 50°：華沙事故報告（舊款引擎）",(s,v)=>{s.spoilers=SPOILERS.map(()=>v);},"最大角度取自舊款引擎的 A320，只有一個來源。"]

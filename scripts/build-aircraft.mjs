@@ -17,13 +17,14 @@ import {createRequire} from "node:module";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {buildBvh,trace} from "./raytrace.mjs";
-import {coverage,cutAt,fillGaps,makeCharts,pack,pointOn,toSheet} from "./aircraft/atlas.mjs";
+import {coverage,fillGaps,makeCharts,pack,pointOn,toSheet} from "./aircraft/atlas.mjs";
 import {createGlb} from "./glb.mjs";
+import {FILE_STEP as STEP} from "../src/aircraft-parts.mjs";
 import {createPictures} from "./pictures.mjs";
 import {WINDOW,createPainter,findWindows,loadSkins} from "./aircraft/livery.mjs";
 import {insideEngine,DISC,withReflections} from "./aircraft/engine.mjs";
 import {modelInputs} from "./aircraft/inputs.mjs";
-import {FUSELAGE_CUTS,dropHidden,gearOfDoor,loadModel,makeRound,partOfObject,surfaceOf,texelSize} from "./aircraft/model.mjs";
+import {dropHidden,gearOfDoor,inPieces,kindOfChart,loadModel,makeRound,partOfObject,surfaceOf,texelSize} from "./aircraft/model.mjs";
 import {checkDimensions,measure} from "./aircraft/dimensions.mjs";
 import {bakeOcclusion} from "./bake-aircraft.mjs";
 
@@ -38,7 +39,6 @@ const {Earcut}=await import(pathToFileURL(path.join(path.dirname(require.resolve
 const sharp=require("sharp");
 await MeshoptEncoder.ready;
 const SHEETS=4,SIZE=2048; // skin pictures
-const STEP=.0008;         // metres: positions are whole multiples of this, counted from the node
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 const say=(...words)=>console.log(((performance.now()/1000)|0)+" s:",...words);
 
@@ -58,9 +58,8 @@ const visible=makeRound(dropHidden(all));say(all.length,"triangles,",visible.len
 const objects=new Map();for(const t of visible){if(!objects.has(t.object))objects.set(t.object,{name:t.object,faces:[]});objects.get(t.object).faces.push(t.corners.map(c=>c.p));}
 const dimensions=measure([...objects.values()]);checkDimensions(dimensions);
 const windscreen=visible.filter(t=>t.object==="Windsheild");
-let body=visible.filter(t=>t.object==="Fuselage");for(const x of FUSELAGE_CUTS)body=cutAt(body,x);
-const skin=[...body,...visible.filter(t=>t.object!=="Fuselage"&&t.object!=="Windsheild")];
-const charts=makeCharts(skin,texelSize,SIZE),used=pack(charts,SHEETS,SIZE,c=>c.object==="Fuselage");
+const skin=inPieces(visible.filter(t=>t.object!=="Windsheild"));
+const charts=makeCharts(skin,texelSize,SIZE,kindOfChart),used=pack(charts,SHEETS,SIZE,c=>c.object==="Fuselage");
 if(!used)throw new Error("The skin does not fit on "+SHEETS+" sheets: choose larger texels in texelSize()");
 say(charts.length,"charts, sheets used to",used.map(x=>Math.round(x*100)+"%").join(" "));
 
@@ -92,11 +91,11 @@ function paintSheet(sheet){
   }
   const filled=fillGaps(out,4,owner,SIZE),bytes=Buffer.alloc(SIZE*SIZE*4);
   for(let i=0;i<bytes.length;i++)bytes[i]=Math.max(0,Math.min(255,Math.round(filled[i])));
-  return bytes;
+  return {pixels:bytes,used:Uint8Array.from(owner,x=>x?1:0)};
 }
-// Settings of scripts/pictures.mjs: 53 dB for the paint, 49 dB for the occlusion in alpha.
-const encode=createPictures({ktx:KTX,cache:CACHE,draft:DRAFT}),LOSS={rdo:1,errorPerByte:40};
-const encodeSheet=async pixels=>encode({png:await sharp(pixels,{raw:{width:SIZE,height:SIZE,channels:4}}).png({compressionLevel:3}).toBuffer(),alpha:true,...LOSS});
+// Settings of scripts/pictures.mjs: at least 50 dB for the paint, 47 dB for the occlusion in alpha.
+const encode=createPictures({ktx:KTX,cache:CACHE,draft:DRAFT}),LOSS={rdo:2,errorPerByte:40};
+const encodeSheet=async ({pixels,used})=>encode({used,png:await sharp(pixels,{raw:{width:SIZE,height:SIZE,channels:4}}).png({compressionLevel:3}).toBuffer(),alpha:true,...LOSS});
 for(const t of skin)t.texel=texelSize(t)/1000;
 const pictures=[];
 for(let i=0;i<SHEETS;i++){const pixels=paintSheet(i);say("painted sheet",i);pictures.push(await encodeSheet(pixels));say("encoded sheet",i,(pictures[i].length/1048576).toFixed(2)+" MB");}
@@ -170,13 +169,26 @@ function addNode(name,list,pivot,keepRanges){
   glb.node({name,mesh:gltf.meshes.length-1,translation:pivot.map(x=>+x.toFixed(7)),scale:[STEP,STEP,STEP]});
   return ranges;
 }
-const fixed=[],moving=new Map();
+/** The same shape once more, for a part that is `like` another one: the file holds it once. */
+function addTwin(part,list,model){
+  const id=model.id,step=list=>list.map(t=>[t.chart,...t.corners.flatMap(c=>c.p)]);
+  if(list.length!==model.list.length)throw new Error(part.id+" is not like "+id);
+  // Neither list was sorted yet: the triangles come in the order in which the scripts made them, see keepTwins().
+  const own=step(list),other=step(model.list),apart=part.pivot.map((x,k)=>x-model.pivot[k]);
+  own.forEach((t,i)=>{if(t[0]!==other[i][0]||t.slice(1).some((x,k)=>Math.abs(x-other[i][k+1]-apart[k%3])>STEP))throw new Error(part.id+" is not like "+id);});
+  glb.node({name:part.id,mesh:model.mesh,translation:part.pivot.map(x=>+x.toFixed(7)),scale:[STEP,STEP,STEP]});
+}
+const fixed=[],moving=new Map(),built=new Map();
 for(const t of [...skin,...windscreen,...cabinPanes()]){
   const part=partOfObject(t.object);
   if(!part)fixed.push(t);else{if(!moving.has(part))moving.set(part,[]);moving.get(part).push(t);}
 }
 const ranges=addNode("Airframe",fixed,[16,0,0],true);
-for(const [part,list] of [...moving].sort((a,b)=>a[0].id<b[0].id?-1:1))addNode(part.id,list,part.pivot,false);
+for(const [part,list] of [...moving].sort((a,b)=>a[0].id<b[0].id?-1:1)){
+  const model=built.get(part.like);
+  if(model)addTwin(part,list,model);
+  else{const order=[...list];addNode(part.id,list,part.pivot,false);built.set(part.id,{id:part.id,pivot:part.pivot,list:order,mesh:gltf.meshes.length-1});}
+}
 
 const file=await glb.finish(),textureBytes=SHEETS*Array.from({length:Math.log2(SIZE)+1},(_,i)=>Math.max(1,(SIZE>>i)/4)**2*16).reduce((a,b)=>a+b);
 const meta={

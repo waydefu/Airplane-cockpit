@@ -11,6 +11,7 @@
 //
 // The aircraft stands still while nobody is there, so everything goes on exactly where it was; see ARCHITECTURE.
 import {settle, initialState} from "./sim.mjs";
+import {ACCESS_IDS, initialAccess} from "./access-logic.mjs";
 import {busSources, hasDc} from "./electrical-logic.mjs";
 import {restoreApu} from "./apu-logic.mjs";
 import {CROSS_BLEED_POSITIONS, SUPPLY_PSI} from "./bleed-logic.mjs";
@@ -65,6 +66,7 @@ const RULES = {
     crossfeed: bool, centreManual: bool, used: twice(range(0, 1e6))
   },
   doors: each(DOOR_IDS, share), doorTargets: each(DOOR_IDS, oneOf([0, 1])),
+  access: {at: each(ACCESS_IDS, share), targets: each(ACCESS_IDS, oneOf([0, 1]))},
   ir: [0, 1, 2].map(() => positionOf(IR_POSITIONS)),
   beacon: bool, seatbelts: bool, parkingBrake: bool, fd: twice(bool),
   exteriorLights: {
@@ -128,6 +130,14 @@ function takeGround(s, raw, dropped) {
     if (possible) s.ground.services[id] = {...take(VISIT, stay, {}, "", []), wait: ""};
     else dropped.push(".ground." + id);
   }
+  // A save from before there were covers: whoever works through one has it open, or opens it now.
+  for (const {id, covers = []} of SERVICES) {
+    const stay = s.ground.services[id];
+    if (stay?.phase === "active" || stay?.next === "active") for (const cover of covers) {
+      s.access.targets[cover] = 1;
+      if (stay.phase === "active" && s.access.at[cover] < .9) s.access.at[cover] = 1;
+    }
+  }
   if (bool(ground.startClearance)) s.ground.startClearance = ground.startClearance;
   else dropped.push(".ground.startClearance");
   s.externalConnected = s.ground.services.power?.phase === "active"; // the cable lies as long as its crew says so
@@ -162,6 +172,7 @@ export function restoreState(raw) {
   if (record(raw.tablet).chosen === undefined && record(raw.tablet).page !== undefined) takeOldTablet(s.tablet);
   restoreInertial(s, raw.inertial, dropped); // needs the selectors
   restoreDeparture(s, raw, dropped); // needs the flap lever
+  if (s.motion.phase !== "parked") s.access = initialAccess(); // nobody could close them there
   settle(s); // what one dropped part means for the others, for example an APU without any power
   s.last = initialState().last;
   return {state: s, dropped};

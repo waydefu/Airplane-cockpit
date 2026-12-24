@@ -15,12 +15,16 @@
 //   seconds   time the picture takes to follow a state that jumps (default: the quarter second between two states)
 //   moves     ids in MOVES (aircraft-moves-logic.mjs) that move it by itself; their notes are added to `text`, so that a
 //             card says what is only 示意 or known from one source
+//   under     covers (access-logic.mjs): drawn only while one of them is open
+//   like      id of a part of the same shape: the file holds it once
 //   fitted    pivot and axis already are where aircraft-fit.mjs puts them
 //
 // Hinge points, angles and travel come from the animation file of the upstream model (Models/Fuselage/fuselage.xml).
 // They are a simulator's figures, not Airbus data. Where aircraft-fit.mjs moves a part to its published place, the hinge
 // moves along; the table below still gives the upstream figures. Doors take their names from doors-logic.mjs, the
-// landing gear is in aircraft-gear.mjs, limits and sources of all travel in aircraft-moves-logic.mjs.
+// landing gear is in aircraft-gear.mjs, covers opened by hand are in access-parts.mjs, limits and sources of all travel in aircraft-moves-logic.mjs.
+import {ACCESS_PARTS} from "./access-parts.mjs";
+import {SERVICE_PARTS} from "./service-parts.mjs";
 import {fitHinge} from "./aircraft-fit.mjs";
 import {DOORS} from "./doors-logic.mjs";
 import {FLAP_DEGREES,SLAT_DEGREES,SPOILERS} from "./flight-controls-logic.mjs";
@@ -154,8 +158,8 @@ const PARTS=[
     ...hinge(15.5724,-sign*.909268,.658597,17.3985,-sign*6.1085,1.48068),pose:(s,out)=>{out.angle=sign*(within("elevator",airframeOf(s).elevator[i])-ELEVATOR_SAG*s.elevatorDroop);}
   })),
   {id:"Rudder",name:"方向舵",text:"控制機頭左右。停機時保持在中間。",moves:["rudder"],...hinge(15.6479,.001397,3.88092,16.4401,-.000603,5.71732),pose:(s,out)=>{out.angle=within("rudder",airframeOf(s).rudder);}},
-  {id:"ApuFlap",name:"APU 進氣門",text:"輔助動力單元的進氣口，APU 主開關接通時打開；打開的角度與快慢為示意。",seconds:4, // 示意
-    pivot:at(15.4039,.000173,-.508579),axis:RIGHT,pose:(s,out)=>{out.angle=s.apuMaster?-10:0;}},
+  {id:"ApuFlap",name:"APU 進氣門",text:"輔助動力單元的進氣口，APU 啟動前打開，停轉後關上；打開的角度與快慢為示意。",
+    pivot:at(15.4039,.000173,-.508579),axis:RIGHT,pose:(s,out)=>{out.angle=-10*s.apu.flap;}},
   {id:"Cargo1",with:["Cargo1.Inner"],name:DOORS.cargoFwd.name,text:CARGO_TEXT,door:"cargoFwd",
     pivot:at(-10.8477,1.87925,-.70975),axis:AFT,pose:(s,out)=>{out.angle=125*s.doors.cargoFwd;}},
   {id:"Cargo2",with:["Cargo2.Inner"],name:DOORS.cargoAft.name,text:CARGO_TEXT,door:"cargoAft",
@@ -174,11 +178,15 @@ const PARTS=[
     text:"落地後向後滑開，把風扇氣流導向前方幫助減速。停機時收起。裡面的導流格柵沒有畫出。",moves:["reverser"],
     pivot:at(-5.4,-sign*5.631,-2.330),axis:AFT,pose:(s,out)=>{out.x=REVERSER_TRAVEL*within("reverser",airframeOf(s).reverser[i]);}
   })),
-  ...GEAR_PARTS
+  ...GEAR_PARTS,...ACCESS_PARTS,...SERVICE_PARTS
 ];
 const fitted=part=>({...fitHinge(part.id,part.pivot,part.axis),...(part.to&&{to:[part.to[0],fitHinge(part.id,part.to[1],part.axis).pivot]})});
 const noted=part=>part.text+(part.moves||[]).map(id=>moveOf(id).note).join("");
-export const AIRCRAFT_PARTS=Object.freeze(PARTS.map(part=>Object.freeze({...part,text:noted(part),...(part.fitted?{}:fitted(part))})));
+/** Metres: the file of the model holds positions as whole multiples of this, counted from the hinge of a part. */
+export const FILE_STEP=.0008;
+/** Hinges on that grid as well: the edges of a door and of the skin around it then get the same places, and no light shows between. */
+const onGrid=part=>({...part,pivot:part.pivot.map(x=>+(Math.round(x/FILE_STEP)*FILE_STEP).toFixed(4))});
+export const AIRCRAFT_PARTS=Object.freeze(PARTS.map(part=>Object.freeze(onGrid({...part,text:noted(part),...(part.fitted?{}:fitted(part))}))));
 
 const byObject=new Map();
 for(const part of AIRCRAFT_PARTS)for(const object of [part.id,...part.with||[]])byObject.set(object,part);

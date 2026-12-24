@@ -4,43 +4,9 @@
 // heights and the form of the wipers are by eye (示意): Airbus does not publish them.
 import {partOfObject} from "../../src/aircraft-parts.mjs";
 import {buildBvh,trace} from "../raytrace.mjs";
+import {add,colour,cross,dot,facing,length,loft,minus,mix,unit} from "./shapes.mjs";
 
-const add=(p,d,k)=>p.map((x,i)=>x+d[i]*k),minus=(p,q)=>p.map((x,i)=>x-q[i]),dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],length=v=>Math.hypot(...v),unit=v=>{const l=length(v);return v.map(x=>x/l);};
-const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
-/** Colour as the painter reads it (colour*170+20 in sRGB), with roughness and metalness. */
-const colour=(rgb,finish,material)=>Object.assign(rgb,{material,finish});
-const FRAME=colour([.20,.215,.235],[.42,.35],"frame"),METAL=colour([.30,.31,.33],[.40,.55],"wiper"),RUBBER=colour([.02,.02,.025],[.85,0],"wiper");
-
-/**
- * Faces between neighbouring sections, each a list of points in the same order. round: the last section joins the first.
- * closed: the last point of a section joins its first. smooth: no creases from one section to the next, only between the
- * strips. Texture coordinates are metres on the unrolled shape.
- */
-function loft(object,paint,sections,{round=false,closed=false,smooth=false,from=0}={}){
-  const out=[],rows=round?[...sections,sections[0]]:sections,columns=rows[0].length+(closed?1:0);let u=from;
-  const count=rows.length-1,face=(i,k)=>{const a=rows[i-1],b=rows[i],n=a.length;return unit(cross(minus(b[k%n],a[k-1]),minus(b[k-1],a[k%n])));};
-  const between=(i,k)=>{const j=round?(i-1+count)%count+1:Math.max(1,Math.min(count,i));return face(j,k);}; // the face before section i-1 of a ring is the last one
-  for(let i=1;i<rows.length;i++){
-    const a=rows[i-1],b=rows[i],n=a.length,wide=a.reduce((s,p,k)=>s+length(minus(b[k],p)),0)/n;let v=0;
-    for(let k=1;k<columns;k++){
-      const q=[a[k-1],a[k%n],b[k%n],b[k-1]],high=length(minus(q[1],q[0])),uv=[[u,v],[u,v+high],[u+wide,v+high],[u+wide,v]];v+=high;
-      const normal=face(i,k),start=smooth?unit(add(normal,between(i-1,k),1)):normal,end=smooth?unit(add(normal,between(i+1,k),1)):normal;
-      for(const list of [[0,1,2],[0,2,3]]){
-        if(length(cross(minus(q[list[1]],q[list[0]]),minus(q[list[2]],q[list[0]])))<1e-9)continue;
-        out.push({object,texture:null,colour:paint,corners:list.map(c=>({p:q[c],n:c<2?start:end,uv:uv[c]}))});
-      }
-    }
-    u+=wide;
-  }
-  return out;
-}
-/** Shapes are described from outside; this turns faces that look inwards. */
-const facing=(list,outwards)=>list.map(t=>{
-  const [a,b,c]=t.corners,n=cross(minus(b.p,a.p),minus(c.p,a.p));
-  const out=dot(n,outwards(t))>=0,right=k=>({...k,n:dot(k.n,n)>=0===out?k.n:k.n.map(x=>-x)});
-  return {...t,corners:(out?[a,b,c]:[a,c,b]).map(right)};
-});
+const FRAME=colour([.20,.215,.235],[.42,.35],"frame"),LIP=colour([.02,.02,.025],[.92,0],"seal"),METAL=colour([.30,.31,.33],[.40,.55],"wiper"),RUBBER=colour([.02,.02,.025],[.85,0],"wiper");
 
 // ---------------------------------------------------------------- frames
 
@@ -88,7 +54,9 @@ export function windowFrames(glass,skin){
       const wide=room[k];
       return [settle(add(p,side,-OVER),.0004),settle(add(p,side,-OVER+.002),HIGH),settle(add(p,side,wide-.004),HIGH),settle(add(p,side,wide),-.0015)];
     });
-    out.push(...facing(loft("WindowFrames",FRAME,sections,{round:true,smooth:true}),()=>n));
+    // The step down to the glass is 3 mm wide: in the grey of the frame it shone as a dashed line at night. It is a black seal, with a chart of its own.
+    const lip=sections.map(s=>s.slice(0,2)),face=sections.map(s=>s.slice(1));
+    for(const [paint,strip,from] of [[LIP,lip,40],[FRAME,face,0]])out.push(...facing(loft("WindowFrames",paint,strip,{round:true,smooth:true,from}),()=>n));
   }
   return out;
 }

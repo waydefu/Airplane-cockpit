@@ -2,6 +2,7 @@
 // The time of a visit at the stand. Coming and leaving have two parts: the vehicle drives, and the crew works beside it. So a
 // visit takes as long as it really does, and no vehicle creeps. What moves gets its own share of 0 to 1, as if there were
 // only the drive; it rests at `pause` while the crew works. Pure rules.
+import {accessSeconds} from "./access-logic.mjs";
 import {doorSeconds} from "./doors-logic.mjs";
 
 const SLACK = 1e-6; // seconds, for sums of many small steps
@@ -47,12 +48,12 @@ export function goOn(service, stay, seconds, roadFree) {
 
 /** Seconds until the vehicle has gone, or, if it stays, until it is ready. Waiting for the road or for the user is not counted. */
 export function secondsLeft(s, service, stay) {
-  const {seconds, door} = service, passes = to => door ? doorSeconds(s, door, to) : 0, rest = phase => (1 - stay.progress) * seconds[phase];
+  const {seconds, door, covers = []} = service, passes = (to, from) => door ? doorSeconds(s, door, to, from) : accessSeconds(s, covers, to, from), rest = phase => (1 - stay.progress) * seconds[phase];
   const shutsFirst = !!service.clear, packing = stay.docked ? 0 : work(service, "leaving")[1];
   const goes = () => (shutsFirst ? passes(0) : 0) + seconds.leaving - packing;
   if (stay.phase === "leaving") return Math.max(0, rest("leaving") - (stay.docked ? 0 : Math.max(0, packing - stay.progress * seconds.leaving)));
   if (stay.next === "leaving") return goes();
-  const after = service.stays ? 0 : (shutsFirst ? doorSeconds(s, door, 0, 1) : 0) + seconds.leaving;
+  const after = service.stays ? 0 : (shutsFirst ? passes(0, 1) : 0) + seconds.leaving;
   if (stay.phase === "active") return rest("active") + after;
   if (stay.phase === "waiting" && stay.next === "active") return passes(1) + seconds.active + after;
   if (stay.phase === "waiting") return seconds.arriving + passes(1) + seconds.active + after;

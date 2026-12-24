@@ -66,7 +66,7 @@ test("each fixed object of the model has a name and an explanation",()=>{
       assert.ok(name&&text&&name!=="機體",object+" has no name of its own");
     }
   }
-  assert.match(nameOfFixed("Fuselage",{x:-1.5,y:-.8,z:0}).name,/雷達罩/);
+  assert.match(partOfObject("Radome").name,/雷達罩/);
   assert.match(nameOfFixed("Wings",{x:16,y:-.5,z:-8}).name,/右機翼/);
 });
 test("poses follow the actual position, never the lever",()=>{

@@ -2,24 +2,32 @@
 // From the upstream model to the triangles this project shows: which objects, the gear pressed down by the weight of the
 // aircraft, what can never be seen, and what each surface is made of.
 import path from "node:path";
-import {FLAPS_FULL,SLATS_FULL,partOfObject,placesOf} from "../../src/aircraft-parts.mjs";
+import {AIRCRAFT_PARTS,FLAPS_FULL,SLATS_FULL,partOfObject,placesOf} from "../../src/aircraft-parts.mjs";
 import {STRUTS,linksOf} from "../../src/aircraft-gear.mjs";
 import {add,moved,turnedAbout} from "../../src/aircraft-linkage-logic.mjs";
 import {parkedAirframe,travelTo} from "../../src/aircraft-moves-logic.mjs";
 import {DOOR_IDS} from "../../src/doors-logic.mjs";
 import {SPOILERS} from "../../src/flight-controls-logic.mjs";
 import {buildBvh,trace} from "../raytrace.mjs";
+import {ACCESS_IDS} from "../../src/access-logic.mjs";
+import {COWL} from "../../src/access-parts.mjs";
 import {LAMP} from "../../src/aircraft-lamps.mjs";
 import {readAc3d,triangulate} from "./ac3d.mjs";
+import {areaOf,cutAt} from "./atlas.mjs";
 import {DISC,FAN,deepInEngine,guideVanes,isVane} from "./engine.mjs";
 import {fit} from "../../src/aircraft-fit.mjs";
 import {windowFrames,wipers} from "./nose.mjs";
 import {roundOff} from "./round.mjs";
 import {roundTyres,splitSlats} from "./parts.mjs";
+import {accessories} from "./accessories.mjs";
+import {wellFittings} from "./wells.mjs";
+import {mend} from "./mend.mjs";
+import {cutHatches} from "./hatches.mjs";
+import {cowlSeals,cowlShapes,cutCowls,nacelleRadius} from "./cowls.mjs";
 
-// Other engine and wing tip options, the clear covers in front of the wing tip lamps, the ram air turbine (stowed on the ground), a sample container, small stickers
+// Other engine and wing tip options, the clear covers in front of the wing tip lamps, a sample container, small stickers
 // (painted into the skin instead, see livery.mjs) and loose helper objects.
-const LEFT_OUT=/^(WingtipFence|navglass(?:\.sharklet)?|Rat|RatSpinner|ULD45|FlapMechanismL|FlapL2\.001|NurbsPath\.004|EngineLEAPR\.003)$|Placards$/;
+const LEFT_OUT=/^(WingtipFence|navglass(?:\.sharklet)?|ULD45|FlapMechanismL|FlapL2\.001|NurbsPath\.004|EngineLEAPR\.003)$|Placards$/;
 export const PLACARDS=/Placards$/;
 
 // ---------------------------------------------------------------- landing gear
@@ -48,16 +56,24 @@ export function loadObjects(folder,{fitted=true}={}){
   for(const o of all)o.verts=o.verts.map(p=>fit(o.name,p));
   return all;
 }
+/** A sticker of the upstream model lies across the front edge of the cowls: it moves back onto them. */
+function clearOfCut(t){
+  const x=t.corners.map(c=>c.p[0]),low=Math.min(...x);if(!t.object.startsWith("EngineLEAP")||low>=COWL.front||Math.max(...x)<=COWL.front)return t;
+  return {...t,corners:t.corners.map(c=>({...c,p:add(c.p,[COWL.front+.025-low,0,0])}))};
+}
 /** Everything of the source that is used: {triangles, placards}. `folder` holds the two AC3D files. */
 export function loadModel(folder,Earcut){
   const all=loadObjects(folder),plain=triangulate(all.filter(o=>!LEFT_OUT.test(o.name)&&!/^WindshildWiper/.test(o.name)),Earcut);
   const glass=plain.filter(t=>t.object==="Windsheild"),front=plain.filter(t=>t.object==="Fuselage"&&t.corners.some(c=>c.p[0]<2)),frames=windowFrames(glass,front);
+  const radii=[0,1].map(i=>nacelleRadius(plain,i)),cut=cutCowls(plain);
   return {
-    triangles:[...plain,...guideVanes(),...frames,...wipers([...glass,...front,...frames])],
-    placards:triangulate(all.filter(o=>PLACARDS.test(o.name)&&!LEFT_OUT.test(o.name.replace(".Placards",""))),Earcut)
+    triangles:[...cutHatches(cut),...cowlSeals(cut),...cowlShapes(radii),...accessories(radii),...wellFittings(),...guideVanes(),...frames,...wipers([...glass,...front,...frames])],
+    placards:triangulate(all.filter(o=>PLACARDS.test(o.name)&&!LEFT_OUT.test(o.name.replace(".Placards",""))),Earcut).map(clearOfCut)
   };
 }
 
+/** Upstream skin on a cowl or oil door, not the latches and linings of our own. */
+const isCowlSkin=t=>/^(FanCowl|OilDoor)/.test(t.object)&&t.texture!==null;
 /** Cuts the edges of tyres, engine inlets, cowls and nozzles until they look round from three metres. */
 export function makeRound(triangles){
   const axes=[];
@@ -69,7 +85,7 @@ export function makeRound(triangles){
     const at=[FAN[0],FAN[1],FAN[2]*side],own=t=>t.corners[0].p[2]*side>0;
     axes.push({test:t=>/^IntakeLEAP/.test(t.object)&&own(t),at,direction:[1,0,0],profile:true});
     axes.push({test:t=>/^(EngineLEAP|Reverser).*\.Inner$/.test(t.object)&&own(t),at,direction:[1,0,0],from:.47}); // the nozzle lip (.48), not what lies deep inside
-    axes.push({test:t=>/^(EngineLEAP|Reverser|Exhaust)/.test(t.object)&&!/\.Inner$/.test(t.object)&&own(t),at,direction:[1,0,0],from:.1});
+    axes.push({test:t=>(/^(EngineLEAP|Reverser|Exhaust)/.test(t.object)||isCowlSkin(t))&&!/\.Inner$/.test(t.object)&&own(t),at,direction:[1,0,0],from:.1});
   }
   const left=new Set(triangles),out=[];
   for(const axis of axes){const list=triangles.filter(axis.test);for(const t of list)left.delete(t);out.push(...roundOff(list,axis));}
@@ -79,12 +95,13 @@ export function makeRound(triangles){
 // ---------------------------------------------------------------- poses
 
 const doors=open=>Object.fromEntries(DOOR_IDS.map(id=>[id,open]));
+const access=open=>({at:Object.fromEntries(ACCESS_IDS.map(id=>[id,open]))});
 const pose=change=>({
-  slats:0,flaps:0,spoilers:SPOILERS.map(()=>0),aileronDroop:0,elevatorDroop:0,apuMaster:false,externalConnected:false,
+  slats:0,flaps:0,spoilers:SPOILERS.map(()=>0),aileronDroop:0,elevatorDroop:0,apu:{flap:0},access:access(0),externalConnected:false,
   doors:doors(0),exteriorLights:{landing:[0,0]},airframe:parkedAirframe(),...change
 });
 const CLOSED=pose(),OPEN=pose({
-  slats:SLATS_FULL,flaps:FLAPS_FULL,spoilers:SPOILERS.map(panel=>panel.speedBrake),apuMaster:true,externalConnected:true,
+  slats:SLATS_FULL,flaps:FLAPS_FULL,spoilers:SPOILERS.map(panel=>panel.speedBrake),apu:{flap:1},access:access(1),externalConnected:true,
   doors:doors(1),exteriorLights:{landing:[1,1]}
 });
 const travel=(...moves)=>moves.reduce((s,[id,share])=>travelTo(s,id,share),pose());
@@ -99,7 +116,7 @@ const HANGING=/^(MLGWingDoor[LR][12]|NLGAftDoor[LR])(\.Inner)?$/;
 /** Parked, but with these doors shut: how bright the skin around them is when the gear is up. */
 export const flush=object=>placement(object,HANGING.test(object)?POSES.up:CLOSED);
 /** Skin that surrounds those doors. Only there the light of the shut doors counts, see bake-aircraft.mjs. */
-export const besideDoors=object=>/^(Fuselage|Wings|MLGGearDoor[LR]|NLGForewardDoor[LR])$/.test(object);
+export const besideDoors=object=>/^(Fuselage|Wings|MLGGearDoor[LR]|NLGForewardDoor[LR]|Radome|Hatch\w+)$/.test(object);
 /** The gear a hanging door belongs to, for its outer skin: 0 nose, 1 left, 2 right. Otherwise -1. */
 export const gearOfDoor=object=>HANGING.test(object)&&!object.endsWith(".Inner")?object.startsWith("NLG")?0:object[11]==="L"?1:2:-1;
 /** Further places on the way: a surface that shows in none of all these is left out. */
@@ -167,7 +184,23 @@ export function dropHidden(triangles){
       }
     });
   }
+  keepTwins(triangles,seen);
   return triangles.filter((_,i)=>seen[i]);
+}
+/**
+ * A part that is `like` another one keeps the same triangles, or the file could not hold the shape once for both. So does
+ * everything on the engines, where the right one is the left one moved: what is inside shares its picture.
+ */
+export function keepTwins(triangles,seen){
+  const places=new Map();triangles.forEach((t,i)=>{if(!places.has(t.object))places.set(t.object,[]);places.get(t.object).push(i);});
+  const engines=[...places.keys()].filter(name=>/LEAPL(\.Inner)?$/.test(name)).map(name=>[name.replace("LEAPL","LEAPR"),name]);
+  for(const [id,like] of [...AIRCRAFT_PARTS.filter(p=>p.like).map(p=>[p.id,p.like]),...engines]){
+    const other=places.get(like),own=places.get(id);if(own?.length!==other.length)continue;
+    own.forEach((i,k)=>{const j=other[k],rare=(!seen[i]||triangles[i].rare)&&(!seen[j]||triangles[j].rare);seen[i]=seen[j]=seen[i]||seen[j];triangles[i].rare=triangles[j].rare=rare;});
+    // Inside, the left one's picture does for both: the upstream model has two that show the same.
+    if(/^(Exhaust|Intake)|\.Inner$/.test(id)&&own.every((i,k)=>triangles[i].texture===triangles[other[k]].texture))
+      own.forEach((i,k)=>{const from=triangles[other[k]].corners;if(triangles[i].corners.every((c,n)=>Math.abs(c.p[0]-from[n].p[0])<.002&&Math.abs(c.p[1]-from[n].p[1])<.002))triangles[i].corners.forEach((c,n)=>{c.uv=[...from[n].uv];});});
+  }
 }
 
 // ---------------------------------------------------------------- surfaces
@@ -192,10 +225,12 @@ export function surfaceOf(t){
   if(name==="CabinWindows"||name==="Windsheild")return make(.05,0);
   if(/^glass/.test(t.colour.material))return make(.15,0);
   if(t.colour.finish)return make(...t.colour.finish);
+  const [,cy,cz]=COWL.centres[t.corners[0].p[2]<0?1:0],q=t.corners[0];
+  if(/^EngineLEAP[LR]$/.test(name)&&q.p[0]<FAN[0]+.1&&q.n[1]*(q.p[1]-cy)+q.n[2]*(q.p[2]-cz)<0)return make(.62,0); // sound-absorbing lining of the inlet
   if(/^Intake/.test(name))return make(.22,.95); // polished inlet lip
   if(/^Exhaust/.test(name))return make(.42,.85);
   if(partOfObject(name)?.disc)return make(DISC.roughness,DISC.metalness);
-  if(/^Fan/.test(name)||isVane(name))return make(.35,.35);
+  if(/^Fan(LEAP|Spinning)/.test(name)||isVane(name))return make(.35,.35);
   if(t.texture==="LandingGears.png")return /Wheels/.test(name)?make(.75,.1):make(.45,.25);
   if(t.texture==="Static-Elements.png"||/\.Inner$/.test(name))return make(.7,.1);
   if(/^Slat/.test(name))return make(.34,.55); // bare metal noses
@@ -203,20 +238,42 @@ export function surfaceOf(t){
   return make(.33,0); // gloss paint
 }
 
-/** The fuselage is cut at these x, so that its long pieces fit on a sheet and leave little space unused. */
-export const FUSELAGE_CUTS=[4.6,11,20.5,28.5];
+/** Where long parts are cut, across which axis, so that their pieces fit on a sheet and leave little space unused. */
+const X=0,Y=1,Z=2,both=list=>[...list.map(z=>-z).reverse(),...list];
+const CUTS=[
+  [/^Fuselage$/,X,[4.6,11,20.5,28.5]],[/^(Fuselage|Rudder)$/,Y,[3.6,5.2,6.6]],
+  // Swept wings and tails, and a nacelle without its cowls, would leave three quarters of their squares empty.
+  [/^Wings$/,Z,both([4.6,8,11.4])],[/^Flap[LR]/,Z,both([4.2,8.5,10.8])],[/^(Hstabs|Elevator)/,Z,both([2.2,3.4,4.8])],[/^EngineLEAP[LR]$/,X,[COWL.front,COWL.rear]]
+];
+/**
+ * For makeCharts(). The blades of a fan are one shape, whatever part of each is hidden. The outside of an engine has the
+ * fuselage on one side, so left and right differ in light.
+ */
+export function kindOfChart(list){
+  if(/^FanLEAP/.test(list[0].object))return "blade";
+  if(!/^(EngineLEAP|FanCowl|OilDoor|Reverser|Pylon)[^.]*$/.test(list[0].object))return list.length;
+  const [,y,z]=COWL.centres[list[0].corners[0].p[2]<0?1:0];
+  return list.reduce((s,t)=>s+areaOf(t)*(t.corners[0].n[1]*(t.corners[0].p[1]-y)+t.corners[0].n[2]*(t.corners[0].p[2]-z)),0)>0?list[0].object+list.length:list.length;
+}
+/** Long parts in pieces, for makeCharts(). */
+export function inPieces(triangles){
+  const byObject=new Map();for(const t of triangles){if(!byObject.has(t.object))byObject.set(t.object,[]);byObject.get(t.object).push(t);}
+  return mend([...byObject].flatMap(([object,list])=>CUTS.filter(([name])=>name.test(object)).reduce((part,[,axis,places])=>places.reduce((all,at)=>cutAt(all,at,axis),part),list)),triangles);
+}
 /** Size of a texel in millimetres: small where views come close, large where nobody looks. */
 export function texelSize(t){
   if(t.rare)return 30;
   const name=t.object,down=t.corners.reduce((s,c)=>s+c.n[1],0)<-1.2;
   if(t.texture==="Static-Elements.png"||/\.Inner$/.test(name)&&t.texture!=="engine-leap1a.png")return 24;
   if(/^(MLG|NLG|SideStay)/.test(name)&&t.texture==="LandingGears.png")return 7.5;
+  if(t.colour.rgb)return /^(FanCase|CowlFrame)|Inner$/.test(name)?14:10;
+  if(/^(FanCowl|OilDoor)/.test(name))return 9;
   if(/^Fan/.test(name))return 7;
   if(isVane(name))return 16;
   if(/^(WindowFrames|WindshildWiper)/.test(name))return 12;
   if(/^(EngineLEAP|Exhaust|Reverser)/.test(name))return /Inner$/.test(name)?30:9;
   if(/^(Pylon|Intake)/.test(name))return 10;
-  if(/^(Fuselage|Door|Cargo\d|Rudder)/.test(name))return 10.5;
+  if(/^(Fuselage|Radome$|Hatch\w+$|Door|Cargo\d|Rudder)/.test(name))return 10.5;
   if(/^Sharklet/.test(name))return 10;
   if(/^(Hstabs|Elevator)/.test(name))return 15;
   return down?21:13.5;

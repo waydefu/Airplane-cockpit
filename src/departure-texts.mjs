@@ -112,6 +112,7 @@ export const NEED_TEXT = Object.freeze({
   spoilersPump: "擾流板沒有液壓，收不回來：請打開液壓泵",
   spoilersPressure: "擾流板沒有液壓，收不回來：等待壓力",
   doors: "艙門還沒有全部關閉",
+  covers: "蓋子還沒關上",
   cable: "外部電源線還沒有拔除",
   crew: "地勤車輛還在飛機旁",
   clearance: "地勤還沒有確認引擎周圍淨空"

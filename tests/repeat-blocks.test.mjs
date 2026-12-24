@@ -25,3 +25,10 @@ test("a line of print on even paint is not lost",()=>{
   const print=(b,t)=>b%7===3&&t>>2===1?230:60+(b&1);
   const out=numbers(repeatBlocks(picture(14,6,print,4)));out.forEach((from,b)=>assert.equal(from%7===3,b%7===3,"block "+b));
 });
+test("empty space costs nothing, and what is drawn next to it stays",()=>{
+  const random=(b,t)=>{const x=Math.sin((b*16+t+1)*12.9898)*43758.5453;return (x-Math.floor(x))*255|0;};
+  const p=picture(8,8,random),care=new Uint8Array(p.width*p.height),block=(x,y)=>(y>>2)*8+(x>>2);
+  for(let y=0;y<p.height;y++)for(let x=0;x<p.width;x++)care[y*p.width+x]=block(x,y)%2===0||block(x,y)===9&&x%4===0?1:0; // block 9 in one column only
+  const out=numbers(repeatBlocks({...p,care}));
+  out.forEach((from,b)=>{if(b%2===0||b===9)assert.equal(from,b,"drawn block "+b);else assert.notEqual(from,b,"empty block "+b);});
+});

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Engine and warning display (upper ECAM screen): engine values, fuel on board, slats and flaps, memos and warnings.
+import {cowlOpen} from "./access-logic.mjs";
 import {plannedTakeoff} from "./departure-logic.mjs";
 import {engineRunning, engineStarting, fadecPowered, faultText} from "./engine-logic.mjs";
 import {n1For} from "./engine-power-logic.mjs";
@@ -50,7 +51,7 @@ const beforeTakeoff = s => s.motion.height === 0 && !TAKEOFF_PHASES.includes(s.m
 export const EWD_FIELDS = Object.freeze([
   ...perEngine("n1", known(e => step(e.n1, .1))), ...perEngine("n2", known(e => step(e.n2, .1))),
   ...perEngine("egt", known(e => step(e.egt, 5))), ...perEngine("ff", known(e => step(e.ff, 10))),
-  ...perEngine("starting", engineStarting), ...perEngine("fault", (s, i) => s.engines[i].fault),
+  ...perEngine("starting", engineStarting), ...perEngine("fault", (s, i) => s.engines[i].fault), ...perEngine("cowl", cowlOpen),
   ["fuel", s => step(totalFuel(s), 20)],
   ["slats", s => step(s.slats, .5)], ["flaps", s => step(s.flaps, .5)],
   ["flapLever", s => s.flapLever], ["flapsInPlace", s => slatsInPlace(s) && flapsInPlace(s)],
@@ -119,6 +120,8 @@ function messages(p, m) {
     text("-ENG MASTER " + i + "...OFF", 20, y + 44, 11.5, C.cyan);
     y += 66;
   }
+  // Published by Airbus: sensors at the latches of the LEAP-1A cowls.
+  for (const i of [1, 2]) if (m["cowl" + i] && y < 460) { text("ENG " + i + " FAN COWL NOT CLSD", 20, y, 14.5, C.amber); y += 25; }
   if (y === 366) {
     // Only what is simulated here; the real memo also lists brakes, cabin, spoilers and the configuration test.
     m.takeoffMemo.forEach(({text: name, want, done}, i) => {

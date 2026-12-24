@@ -9,6 +9,7 @@
 // s.departure, see initialDeparture(). The times of the tractor come from tug-logic.mjs, the others are 示意.
 import {FOOT} from "./air-logic.mjs";
 import {apuTooFast} from "./apu-logic.mjs";
+import {accessClosed, accessFoundText, accessOpenText} from "./access-logic.mjs";
 import {DOORS, DOOR_IDS, doorsClosed} from "./doors-logic.mjs";
 import {ANSWERS, BUTTONS, CREW, END_TEXT, HELD_TEXT, LOCKED, NEED_TEXT, STAGE_TEXT, STOP_TEXT, afterStartText, lineUpText,
   stopText, stoppedByUserText, stoppedText} from "./departure-texts.mjs";
@@ -112,6 +113,7 @@ const NEEDS = {
   spoilers: need(s => s.speedBrakeLever === 0 && s.spoilers.some(degrees => degrees > 0),
     s => pressureText(s, spoilersWaitFor(s), NEED_TEXT.spoilersMoving, NEED_TEXT.spoilersPump, NEED_TEXT.spoilersPressure), s => PUMPS[pumpOff(s, spoilersWaitFor(s))]),
   doors: need(s => !doorsClosed(s), NEED_TEXT.doors),
+  covers: need(s => !accessClosed(s), s => accessOpenText(s) || NEED_TEXT.covers),
   cable: need(s => cableAtNose(s), NEED_TEXT.cable),
   crew: need(s => crewAtStand(s) !== "", NEED_TEXT.crew),
   clearance: need(s => !s.ground.startClearance, NEED_TEXT.clearance)
@@ -119,13 +121,13 @@ const NEEDS = {
 const SET_UP = [NEEDS.power, NEEDS.external, ...NEEDS.irs, NEEDS.beacon, NEEDS.altitude];
 const TO_LEAVE = [...SET_UP, NEEDS.fuelToLeave];
 // Until the tractor pushes, everything can still be put right on the stand. The fuel is asked for once: it burns meanwhile.
-const TO_PUSH = [...SET_UP, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.clearance];
+const TO_PUSH = [...SET_UP, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.covers, NEEDS.clearance];
 // The parking brake is confirmed before the tractor is secured to the nose gear: Changi, ground operations safety manual, 6.4.3,
 // items 8 and 9. That the tractor does not even set out without it is our own choice, 示意.
 const TO_CALL_TUG = [NEEDS.brake, ...TO_PUSH], TO_CONNECT = [NEEDS.brakeToConnect, ...TO_PUSH];
 // In the order of the usual flow after the engine start.
 const TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu, NEEDS.flaps, NEEDS.noseLight];
-const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.beacon];
+const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.covers, NEEDS.beacon];
 const now = (s, value) => typeof value === "function" ? value(s) : value;
 const missing = (s, list) => list.filter(item => item.open(s))
   .map(({text, control, position}) => ({text: now(s, text), control: now(s, control), position: now(s, position)}));
@@ -328,9 +330,9 @@ export const takeoffAgain = s => s.departure.stage === "over" ? waitOnRunway(s, 
 /** "" or why the aircraft has to stand still, although it may go on. It goes on by itself when that is over. */
 export function stopReason(s) {
   if (!underWay(s)) return "";
-  const door = DOOR_IDS.find(id => s.doors[id] > 0), crew = crewAtStand(s), byTractor = pushing(s);
+  const door = DOOR_IDS.find(id => s.doors[id] > 0), cover = accessFoundText(s), crew = crewAtStand(s), byTractor = pushing(s);
   const lost = byTractor ? undefined : [0, 1].find(i => !engineRunning(s, i));
-  const why = door ? STOP_TEXT.door(DOORS[door].name) : cableAtNose(s) ? STOP_TEXT.cable : crew ? STOP_TEXT.crew(crew)
+  const why = door ? STOP_TEXT.door(DOORS[door].name) : cover ? cover : cableAtNose(s) ? STOP_TEXT.cable : crew ? STOP_TEXT.crew(crew)
     : lost !== undefined ? STOP_TEXT.engine(lost + 1) : s.parkingBrake ? STOP_TEXT.brake : "";
   return why ? stopText(why, byTractor) : s.departure.stoppedByUser ? stoppedByUserText(byTractor) : "";
 }

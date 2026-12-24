@@ -70,12 +70,12 @@ export function measure(objects){
     const kept=points.filter(test),range=k=>[Math.min(...kept.map(p=>p[k])),Math.max(...kept.map(p=>p[k]))];
     return {y:range(1),z:range(2)};
   };
-  const nose=box(/^Fuselage$/).low[0],aft=(names,test)=>box(names,test).middle[0]-nose;
+  const nose=box(/^(Fuselage|Radome)$/).low[0],aft=(names,test)=>box(names,test).middle[0]-nose;
   const body=slice(/^Fuselage$/,6,()=>true),fin=box(/^(Fuselage|Rudder)$/).high[1];
   const left=box(/^MLGWheelsL$/),right=box(/^MLGWheelsR$/),front=box(/^NLGWheels$/);
   // The two tyres of a leg lie on either side of its middle.
   const pair=(names,all)=>box(names,p=>p[2]>all.middle[2]+.02).middle[2]-box(names,p=>p[2]<all.middle[2]-.02).middle[2];
-  const lip=box(/^IntakeLEAPL$/),axis=[lip.middle[1],lip.middle[2]],nacelle=/^(EngineLEAP|Reverser.DoorLEAP|IntakeLEAP)L?$/;
+  const lip=box(/^IntakeLEAPL$/),axis=[lip.middle[1],lip.middle[2]],nacelle=/^(EngineLEAP|Reverser.DoorLEAP|IntakeLEAP)L?$|^FanCowl1[LR]$/;
   const widest=[1.2,1.4,1.6].map(x=>lip.low[0]+x),reach=(k,other,near)=>widest.map(x=>{
     const s=slice(nacelle,x,p=>p[2]>0&&Math.abs(p[other]-axis[other-1])<near)[k];return s[1]-s[0];
   });
