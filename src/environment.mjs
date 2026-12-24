@@ -66,6 +66,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
 
   // ---- the sky: a plain one until the clouds of sky.mjs have come
   const plainSky=add(new THREE.BoxGeometry(2,2,2),make(SKY_VS,SKY_FS,{},{side:THREE.BackSide,depthWrite:false}),2,"plain-sky");plainSky.frustumCulled=false;
+  const uPictured=v1(0); // 1 when the pictures of sky.mjs are drawn, 0 for the plain sky
   const sky=createSky({renderer,put,pictures,progress,tier,pixelSize:extra.uPix,compile:onGroup,onLight:()=>relight(),onChange(){pending=true;}});
   const moonAt=L.directionFromBearing(L.MOON.bearing,L.MOON.elevation),toWorld=(e,n)=>{const w=L.enuToWorld(e,n,0);return [w[0],w[2]];};
 
@@ -348,7 +349,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
      */
     update(dt,camera,outlook=null){
       const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;const drove=moveTraffic(step,moving);
-      if(sky.update(step,camera,GROUND))stirred=true;plainSky.visible=!sky.shown;
+      if(sky.update(step,camera,GROUND))stirred=true;plainSky.visible=!sky.shown;uPictured.value=sky.shown?1:0;
       const now=sky.behind;if(now.some((x,i)=>x!==behind[i]&&(Math.abs(x-behind[i])>.04||x===0||x===1))){behind=now;relight();}
       if(land&&camera){
         const {x,y,z}=camera.position,show=1-smooth(CITY_FROM,CITY_TO,Math.hypot(x,y,z));if(show!==cityShow.value){cityShow.value=show;showCity();}
@@ -374,6 +375,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     getInteriorLight:()=>interior,
     /** Light for the outside views in the exposure of the scene; one reused object. Fields: createOutsideLight(). */
     getOutsideLight:()=>light,
+    /** Uniforms for the GLSL of environment-mirror.mjs, shared with the scenery. */
+    mirror:{...shared,...sky.uniforms,uMirror:groundU.uMirror,uPictured},
     /** {uniforms: createOutsideUniforms()} for outside views, null for the flight deck. */
     setOutside,
     // headingDeg is magnetic because the flight-deck instruments show it; the scene itself is laid out in true bearings.

@@ -305,6 +305,8 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 | 縫翼／襟翼速度 | 兩套液壓時每秒 1.35／1.1667 度，一套時減半 | 【單一】F1；沒有找到公開的全程時間 |
 | 機身尺寸 | 全長 37.57 m、翼展 35.80 m、輪距 7.59 m、軸距 12.64 m；機外模型用到的 31 個尺寸、出處與容許差在 `scripts/aircraft/dimensions.mjs`，沒有列入的外形都是示意 | 【單一，官方】A4 |
 | LEAP-1A 位置 | 引擎中心距中心線 5.75 m，進氣唇口距機頭 11.14 m；唇口到主噴口前緣 4.23 m、到尾錐末端 5.44 m | 【單一，官方】A4 圖 2-12-0-991-055 |
+| 駕駛艙玻璃 | 六片：左右各一片風擋、一片可滑開的側窗、一片固定的後側窗；多層玻璃，通電加熱 | 【單一】玻璃製造商 PPG 的[滑窗](https://www.airframer.com/news/release/ppg-introduces-qualified-redesigned-sliding-cockpit-windows-for-a320-family)與[維修](https://www.ppg.com/en-US/aerospace/a320-sliding-side-and-aft-window-repair)說明。反射率、透光率、弧度與黑色封邊的寬度沒有找到公布值，都是示意 |
+| 窗框外的黑色「面罩」 | A320neo 上依航空公司的塗裝而定，不是每架都有；本專案的塗裝沒有畫 | 【單一】[reisetopia](https://reisetopia.de/news/lufthansa-a320-maske/amp/)，網頁搜尋摘要 |
 | 艙門位置 | 距機頭：1 號門 5.04 m、前貨艙 8.16 m、後貨艙 22.69 m、4 號門 29.53 m；貨艙門都在右側 | 【單一，官方】A4 |
 | 起落架收放角度 | 主起落架向內 80°30′、前起落架向前 92°；主艙門地面維修開度 84°；鼻輪轉向左右各 75° | 【單一，官方】A4 圖 2-9-0、4-3-0。模型的主起落架用 81.1°，艙門才會與翼面齊平；艙門與支柱的先後次序與各段比例是上游模型的動畫，示意 |
 | 舵面行程 | 升降舵向上 30°、向下 17°；水平安定面抬頭 13.5°、低頭 4°；副翼與方向舵各 25°；擾流板最多 50° | 【單一】A320 舊款引擎的事故報告（[KNKT PK-AXC](https://www.aaiu.ie/sites/default/files/FRA/KNKT%20Indonesia%20Final%20Report%20PK-AXC%20Airbus%20A320-216%20Air%20Asia%20PT%20Indonesia%202015-12-01.pdf)、[NTSB DCA19LA134](https://data.ntsb.gov/Docket/Document/docBLOB?ID=10016489&FileExtension=pdf&FileName=DCA19LA134+-+Ops+HP+Group+Factual+-+FINAL-Rel.pdf)、[華沙 1993](https://rvs-bi.de/publications/Incidents/DOCS/ComAndRep/Warsaw/warsaw-report.html)）；方向舵只有[飛行員論壇](https://www.pprune.org/tech-log/379520-rudder-limit-based-airspeed.html)引用手冊。逐項列在 `src/aircraft-moves-logic.mjs` |
