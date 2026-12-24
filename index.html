@@ -102,12 +102,16 @@
     <div class="notes">
       <div id="gripSlot" class="grip-slot"></div><!-- Filled by src/grip-panel.mjs. -->
       <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
-      <!-- Written by src/time-control.mjs; styles.css puts it on top of the strip of the guide. -->
-      <div id="timeBox" class="time" role="group" aria-label="時間快慢" hidden>
-        <div id="timeWords"><strong id="timeWhat"></strong><small id="timeHint"></small></div>
-        <button id="timeWait" type="button">等到完成</button>
-        <button id="timeButton" type="button" aria-expanded="false">×1</button>
-        <div id="timeSpeeds" class="choices" role="group" aria-label="選擇快慢" hidden><button type="button" data-factor="1">×1</button><button type="button" data-factor="2">×2</button><button type="button" data-factor="4">×4</button><button type="button" data-factor="8">×8</button><button type="button" data-factor="16">×16</button></div>
+      <!-- What is being waited for, written by src/wait-chip.mjs: a small countdown in the corner, and the list behind it. -->
+      <div id="timeBox" class="waits" hidden>
+        <button id="waitChip" class="wait-chip" type="button" aria-expanded="false" aria-controls="waitList"><i class="wait-dial" aria-hidden="true"></i><b id="waitName"></b><span id="waitTime"></span><i id="waitMore"></i><em id="waitSpeed"></em></button>
+        <div id="waitList" class="wait-list" role="group" aria-label="正在進行" hidden>
+          <div class="wait-head"><strong>正在進行</strong><button id="waitClose" type="button" aria-label="收起清單"><svg aria-hidden="true"><use href="#i-down"/></svg></button></div>
+          <ul id="waitRows"></ul>
+          <p id="timeHint"></p>
+          <div id="timeSpeeds" class="choices" role="group" aria-label="時間快慢"><button type="button" data-factor="1">×1</button><button type="button" data-factor="2">×2</button><button type="button" data-factor="4">×4</button><button type="button" data-factor="8">×8</button><button type="button" data-factor="16">×16</button></div>
+        </div>
+        <p id="waitSaid" class="heard" role="status"></p>
       </div>
       <div id="targetInfo" class="toast" role="status" aria-live="polite"></div>
       <!-- Written by src/coach.mjs. -->

@@ -17,6 +17,7 @@ import {doorStatus} from "../src/ground-panel-logic.mjs";
 import {ewdModel, paintEwd} from "../src/displays-ewd-logic.mjs";
 import {clampOutside, GROUND_LEVEL, hullOf} from "../src/outside-logic.mjs";
 import {HATCHES, hatchId} from "../src/service-parts.mjs";
+import {runningProcedures} from "../src/procedures-logic.mjs";
 import {packSave, restoreState} from "../src/state-save-logic.mjs";
 import {GROUND_PAGE} from "../src/tablet-ground-logic.mjs";
 import {initialState, needsTick, operate, operateDoor, requestService} from "../src/sim.mjs";
@@ -99,13 +100,19 @@ test("clearing the stand closes the covers, and one that opens ends the clearanc
 });
 test("the fuel crew opens its covers, keeps them to itself and closes them before it leaves", () => {
   const s = initialState(); requestService(s, "fuelling");
-  for (let t = 0; t < 60 && s.ground.services.fuelling?.phase !== "active"; t += .25) run(s, .25);
+  for (let t = 0; t < 200 && s.ground.services.fuelling?.phase !== "active"; t += .25) run(s, .25);
   assert.equal(s.ground.services.fuelling.phase, "active");
   assert.ok(s.access.at.fuelPort > .97 && s.access.at.fuelPanel > .97);
   assert.match(operateDoor(s, "fuelPort"), /加油車正在使用/); assert.equal(s.access.targets.fuelPort, 1);
-  for (let t = 0; t < 120 && s.ground.services.fuelling; t += .25) run(s, .25);
+  for (let t = 0; t < 1200 && s.ground.services.fuelling; t += .25) run(s, .25);
   assert.ok(!s.ground.services.fuelling); assert.ok(accessClosed(s));
   const cleared = clearToStart(initialState()); assert.equal(cleared.ground.startClearance, true);
+});
+test("the countdown of the clearance counts the covers that are still closing", () => {
+  const s = opened("cowl1L"), left = () => runningProcedures(s).find(p => p.id === "clearance")?.left;
+  requestService(s, "clearance"); run(s, .25); const promised = left(); let took = 0;
+  while (left() !== undefined && took < 120) { run(s, .25); took += .25; }
+  assert.ok(promised > ACCESS.cowl1L.seconds && Math.abs(promised - took) < 1.5, promised + " promised, took " + took);
 });
 test("the upper screen tells of an open fan cowl, not of an oil door", () => {
   const lines = s => {
@@ -186,7 +193,7 @@ test("words and cards say what is there: the turbine is taken in, gear doors mov
   s.motion.phase = "climbing"; assert.equal(doorStatus(s, "wells"), null);
 });
 test("an old save made while fuelling goes on with the covers open, and none is open under way", () => {
-  const s = initialState(); requestService(s, "fuelling"); for (let i = 0; i < 200 && s.ground.services.fuelling.phase !== "active"; i++) run(s, .25);
+  const s = initialState(); requestService(s, "fuelling"); for (let i = 0; i < 800 && s.ground.services.fuelling.phase !== "active"; i++) run(s, .25);
   const save = change => { const raw = JSON.parse(JSON.stringify(packSave({state: s, guideDone: [], endSeen: false, seat: "captain", outside: ""}, 1))).state; change(raw); return restoreState(raw).state; };
   const old = save(raw => { delete raw.access; }); assert.equal(old.access.at.fuelPort, 1);
   const stuck = save(raw => { delete raw.access; Object.assign(raw.ground.services.fuelling, {phase: "waiting", next: "active"}); });
@@ -195,6 +202,6 @@ test("an old save made while fuelling goes on with the covers open, and none is 
 test("asking for a cover of the fuel crew names what the crew is doing", () => {
   const s = initialState(); requestService(s, "fuelling"); run(s, 2);
   assert.match(operateDoor(s, "fuelPort"), /到位後會自己打開/);
-  for (let i = 0; i < 600 && s.ground.services.fuelling.phase !== "leaving"; i++) run(s, .25);
+  for (let i = 0; i < 4800 && s.ground.services.fuelling.phase !== "leaving"; i++) run(s, .25);
   assert.match(operateDoor(s, "fuelPort"), /正要離開/);
 });

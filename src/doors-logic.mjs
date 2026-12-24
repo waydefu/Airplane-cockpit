@@ -33,14 +33,16 @@ export function operateDoor(s, id) {
   return door.name + (open ? "開啟中" : "關閉中");
 }
 
+const travelOf = id => DOORS[id].hydraulic ? HYDRAULIC_SECONDS : HAND_SECONDS;
+/** Seconds until this door has gone there, from where it is now or from `at`. */
+export const doorSeconds = (s, id, to, at = s.doors[id]) => Math.abs(to - at) * travelOf(id);
 export const doorsChanging = s => DOOR_IDS.some(id => doorMoving(s, id));
 
 export function advanceDoors(s, seconds) {
   let told = "";
   for (const id of DOOR_IDS) {
     if (!doorMoving(s, id)) continue;
-    const travel = DOORS[id].hydraulic ? HYDRAULIC_SECONDS : HAND_SECONDS;
-    s.doors[id] = moveTowards(s.doors[id], s.doorTargets[id], seconds / travel);
+    s.doors[id] = moveTowards(s.doors[id], s.doorTargets[id], seconds / travelOf(id));
     if (s.doors[id] === s.doorTargets[id]) told += (told && " · ") + DOORS[id].name + (s.doors[id] ? "已開啟" : "已關閉");
   }
   return told;

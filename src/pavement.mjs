@@ -5,7 +5,7 @@
 // Around it lies the real ground (land.mjs), half a metre lower. Only when that cannot be had, a plain field goes with the eye.
 import * as THREE from "three";
 import {KEY_HOURS, STAND, sunPosition} from "./environment-logic.mjs";
-import {LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
+import {FLOOD_LIGHT, LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
 import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
 import {DEPTH, under} from "./land-shaders.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
@@ -21,7 +21,7 @@ vec2 runwayFrame(vec2 p){return vec2(${f(STAND.runwayLength / 2 + STAND.along)},
   +vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}`;
 /** Light on level ground without shadows, wet or dry, and the haze. pud: how much water stands there, 0 to 1. */
 const LIT = /*glsl*/`
-uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform vec4 uNose;uniform vec3 uBeams;
+uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform vec4 uNose;uniform vec3 uBeams;${FLOOD_LIGHT}
 #ifdef OUTSIDE
 ${LIVE_SHADOW}
 #endif
@@ -72,8 +72,11 @@ void main(){
   alb*=n;
   float slope=smoothstep(.02,.15,${f(GROUND)}-vPos.y);
   alb=mix(alb,mix(vec3(.052,.092,.02),vec3(.13,.128,.04),broad),slope);
-  // Floodlights stand along the terminal, at the far side of the aprons.
-  vec3 light=levelLight(vPos.xz)+vec3(.25,.225,.19)*(uLamp*vApron*exp(-max(0.,510.-vAt.y)/110.));
+  vec3 flood=floodLight(vPos.xz)*uLamp;
+  #ifdef OUTSIDE
+  flood*=lampReaches(vPos); // as on the picture of the ground, so that the shadow crosses its edge
+  #endif
+  vec3 light=levelLight(vPos.xz)+flood;
   gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4)),1.);${FINISH}
 }`;
 // A line thinner than a pixel would flicker: it gets the width of a pixel and is as much paler instead.
@@ -96,7 +99,7 @@ void main(){
   vec3 d=vPos-cameraPosition;float dist=length(d),n=texture2D(uGrain,vAt*.31).r,broad=texture2D(uGrain,vAt*.021+.3).r,a=(.72+.4*n)/vPale;
   if(vLine.z>${f(PAINT.doubleYellow - .5)})a*=mix(.67,step(1./3.,abs(vSide)),clamp(vLine.y-1.,0.,1.));
   vec3 alb=vLine.z>${f(PAINT.yellow - .5)}?vec3(.62,.40,.045):vec3(.60,.60,.57);
-  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz),d,dist,smoothstep(.45,.72,broad*.6+n*.4)),1.);${FINISH}
+  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+floodLight(vPos.xz)*uLamp,d,dist,smoothstep(.45,.72,broad*.6+n*.4)),1.);${FINISH}
   gl_FragColor.a=min(a,1.);
 }`;
 const FIELD_VS = /*glsl*/`${SCENERY_PARS}${AT}

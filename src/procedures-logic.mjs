@@ -3,15 +3,16 @@
 // about a saved flight. Pure rules. An engine at idle, a dry crank, which goes on until somebody ends it, or a
 // vehicle that only waits for the user is not a procedure. Neither is the standby instrument finding the horizon: it takes
 // 90 seconds and nobody waits for it.
-import {accessChanging} from "./access-logic.mjs";
+import {ACCESS_IDS, accessChanging, accessSeconds} from "./access-logic.mjs";
 import {apuProcesses} from "./apu-cycle-logic.mjs";
 import {departureProcedures} from "./departure-time-logic.mjs";
-import {cargoPumpNeeded, doorsChanging} from "./doors-logic.mjs";
+import {DOOR_IDS, cargoPumpNeeded, doorSeconds, doorsChanging} from "./doors-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {engineStarting} from "./engine-logic.mjs";
 import {flapsMoving, slatsMoving} from "./flight-controls-logic.mjs";
 import {heldBy} from "./ground-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
+import {secondsLeft, wholeVisit} from "./ground-time-logic.mjs";
 import {inertialLeft, inertialProgress} from "./inertial-cycle-logic.mjs";
 
 const settled = (service, stay) => service.stays && stay.phase === "active" && stay.progress >= 1;
@@ -29,6 +30,10 @@ export function heldUp(s, id) {
   const service = SERVICES.find(one => one.id === id), stay = service && s.ground.services[id];
   return stay?.phase === "waiting" && !working(s, service, stay) ? heldBy(s, service, stay) : "";
 }
+
+/** Seconds until the last one at the stand has gone and the doors and covers are shut: what the clearance waits for. */
+const standClearIn = s => Math.max(accessSeconds(s, ACCESS_IDS, 0), ...DOOR_IDS.map(id => doorSeconds(s, id, 0)), ...SERVICES.filter(({zone, clearsStand}) => zone !== "nose" && !clearsStand)
+  .map(service => {const stay = s.ground.services[service.id]; return stay ? secondsLeft(s, service, stay) : 0;}));
 
 /** The starter turns the engine without fuel and ignition. */
 export const dryCranking = (s, i) => s.engines[i].phase === "motoring" && !s.engines[i].fuelArmed;
@@ -55,7 +60,9 @@ export function runningProcedures(s) {
   if (aligning) add("inertial", "慣性系統校準中", ...aligning);
   for (const service of SERVICES) {
     const stay = s.ground.services[service.id];
-    if (working(s, service, stay)) add(service.id, "地勤「" + service.label + "」進行中", null, stay.phase === "waiting" ? null : stay.progress);
+    if (!working(s, service, stay)) continue;
+    const left = secondsLeft(s, service, stay) + (stay.next === "arriving" && service.clearsStand ? standClearIn(s) : 0);
+    add(service.id, "地勤「" + service.label + "」進行中", left, Math.max(0, 1 - left / wholeVisit(service, stay)));
   }
   if (doorsMove(s)) add("doors", "艙門移動中");
   if (slatsMoving(s) || flapsMoving(s)) add("flaps", "襟翼移動中");

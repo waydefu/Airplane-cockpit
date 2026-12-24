@@ -72,6 +72,8 @@ export function closeAccess(s, kept = () => false) {
   for (const id of ACCESS_IDS) if (!kept(id)) s.access.targets[id] = 0;
 }
 
+/** Seconds until these covers have gone there, from where they are now or from `from`. */
+export const accessSeconds = (s, ids, to, from) => Math.max(0, ...ids.map(id => Math.abs(to - (from ?? s.access.at[id])) * ACCESS[id].seconds));
 export const accessChanging = s => ACCESS_IDS.some(id => s.access.at[id] !== s.access.targets[id]);
 export function advanceAccess(s, seconds) {
   const told = [], {at, targets} = s.access;

@@ -39,15 +39,41 @@ float mirrorColumn(vec2 d){
   float r=mod(degrees(atan(-d.y,-d.x))-(${f(L.PANO.left)}),360.),w=${f(L.PANO.right-L.PANO.left)};
   return r<=w?r/w*${f(L.PANO.frontShare)}:${f(L.PANO.frontShare)}+(r-w)/(360.-w)*${f(1-L.PANO.frontShare)};
 }`;
-/** GLSL: the live shadow map of the outside views on level ground, and whether a mirrored ray meets the aircraft, wherever it is. */
+// The masts south of stand 88 and the front of the terminal, in the runway frame; MASTS and TERMINAL in scripts/build-terrain.mjs. Strength and reach: 示意.
+const NEAR_MASTS=[[1374.5,382],[1440,378],[1490.6,370],[1567.5,344],[1652,316]].map(([u,v])=>L.runwayPose([u,v,0],[]).slice(0,2)),FRONT=[1268,246,510];
+/**
+ * GLSL: the floodlight on level ground at p of the scene, falling smoothly to nothing with the distance from the masts. The pavement is lit
+ * by it, and the picture of the ground goes over to it before its edge (toPavement: how far), so that there is no line between them.
+ */
+export const FLOOD_LIGHT=/*glsl*/`
+vec3 floodLight(vec2 p){
+  float near=0.;${NEAR_MASTS.map(([x,z])=>`near+=1.-smoothstep(0.,300.,distance(p,vec2(${f(x)},${f(z)})));`).join("")}
+  vec2 r=vec2(${f(L.STAND.runwayLength/2+L.STAND.along)},${f(L.STAND.right)})-vec2(${f(Math.cos(TURN))}*p.x-(${f(Math.sin(TURN))})*p.y,${f(Math.sin(TURN))}*p.x+${f(Math.cos(TURN))}*p.y);
+  float front=length(max(vec2(abs(r.x-${f(FRONT[0])})-${f(FRONT[1])},${f(FRONT[2])}-r.y),0.));
+  return vec3(.25,.225,.19)*min(.35*near+exp(-front/110.)*(1.-smoothstep(200.,400.,front)),1.5);
+}
+float toPavement(vec2 p,float reach){return smoothstep(.7*reach,.97*reach,length(p))*(1.-smoothstep(400.,500.,reach));}`;
+/** GLSL: the live shadow map of the outside views on level ground, for the sun and for the floodlights, and whether a mirrored ray meets the aircraft, wherever it is. */
 export const LIVE_SHADOW=/*glsl*/`
-uniform float shadowTexel,shadowFromLamp;uniform mat4 shadowMatrix,uToShip;uniform highp sampler2DShadow shadowMap;
+uniform float shadowTexel,shadowFromLamp,lampFine;uniform mat4 shadowMatrix,uToShip;uniform highp sampler2DShadow shadowMap;
 float sunReaches(vec3 p){
   vec3 q=(shadowMatrix*vec4(p+vec3(0.,shadowTexel,0.),1.)).xyz;
   if(shadowTexel<=0.||shadowFromLamp>.5||any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;
   vec2 s=1.2/vec2(textureSize(shadowMap,0));float r=0.;
   for(int i=0;i<9;i++)r+=texture(shadowMap,q+vec3(float(i%3-1),float(i/3-1),0.)*vec3(s,1.));
   return r/9.;
+}
+/** Share of the floodlights at p. Reads the map five times, once on small phones, and by day never. */
+float lampReaches(vec3 p){
+  float much=${f(L.FLOOD_SHADOW.nearest)}*smoothstep(${f(L.FLOOD_SHADOW.from)},${f(L.FLOOD_SHADOW.full)},uLamp);
+  if(much<=0.||shadowTexel<=0.||shadowFromLamp<.5)return 1.;
+  vec3 q=(shadowMatrix*vec4(p+vec3(0.,shadowTexel,0.),1.)).xyz;
+  if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;
+  vec2 s=1.5/vec2(textureSize(shadowMap,0));float r;
+  if(lampFine<.5)r=texture(shadowMap,q);
+  else{r=(2.*texture(shadowMap,q)+texture(shadowMap,q+vec3(s.x*.55,s.y,0.))+texture(shadowMap,q+vec3(-s.x*.55,-s.y,0.))
+    +texture(shadowMap,q+vec3(-s.x,s.y*.55,0.))+texture(shadowMap,q+vec3(s.x,-s.y*.55,0.)))/6.;}
+  return 1.-much*(1.-r);
 }
 ${AIRCRAFT_MIRROR}
 float mirrorsAircraft(vec3 p,vec3 r){return meetsAircraft((uToShip*vec4(p,1.)).xyz,mat3(uToShip)*r);}`;
@@ -73,7 +99,7 @@ export const OUTSIDE_SURFACE=/*glsl*/`
   float inside=smoothstep(0.,${f(EDGE)},min(rim.x,rim.y))*uApronOn;vec4 near=texture2D(uApron,place);
   a.rgb=mix(a.rgb*concrete(vPos.xz),near.rgb,inside);
   n=mix(n,dot(n,vec3(.2126,.7152,.0722))*vec3(${NIGHT_TINT.map(f)}),open);
-  l=mix(l,vec4(uOpenSun,1.),open);l.a*=mix(1.,near.a,inside);l.rgb*=sunReaches(vPos);
+  l=mix(l,vec4(uOpenSun,1.),open);l.a*=mix(1.,near.a,inside);l.rgb*=sunReaches(vPos);n*=lampReaches(vPos);
   #else
   l=mix(l,vec4(uOpenSun,1.),open*uAway); // the aircraft has gone and taken its shadow along
   #endif`;
@@ -82,7 +108,7 @@ export function aimFloodlights({lampDirection,lampDirection2}){[lampDirection,la
 
 /** Uniforms the ground shader needs in addition; those of the outside views are shared, not copied. */
 export function outsideGroundUniforms(shared){
-  const {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp}=shared;return {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp};
+  const {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp,lampFine}=shared;return {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp,lampFine};
 }
 /** Brightness noise that repeats without a seam, 0 to 255, 128 on average. */
 export function grain(size,random){

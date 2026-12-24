@@ -11,6 +11,7 @@ import {hasAc} from "./electrical-logic.mjs";
 import {DOORS, DOOR_IDS, operateDoor} from "./doors-logic.mjs";
 import {engineTurning} from "./engine-logic.mjs";
 import {SERVICES, serviceById} from "./ground-services.mjs";
+import {goOn, onItsWay} from "./ground-time-logic.mjs";
 
 const visit = (phase, progress = 0) => ({phase, progress, next: "", wait: "", cancel: false, docked: false});
 
@@ -120,7 +121,7 @@ function standNotClear(s) {
 function roadBusy(s, service) {
   for (const other of SERVICES) {
     const stay = s.ground.services[other.id];
-    if (other !== service && other.zone === service.zone && stay && (stay.phase === "arriving" || stay.phase === "leaving"))
+    if (other !== service && other.zone === service.zone && onItsWay(other, stay))
       return "等待" + other.crew + "通過";
   }
   return "";
@@ -146,7 +147,7 @@ function startLeaving(s, service, stay) {
 export function heldBy(s, service, stay) {
   if (stay.next === "arriving") return service.clearsStand ? standNotClear(s) : roadBusy(s, service);
   if (stay.next === "active") return service.ready?.(s) || "";
-  return service.clear?.(s) || roadBusy(s, service);
+  return service.clear?.(s) || "";
 }
 /** The same, stored in the visit for the panel. */
 const whatHolds = (s, service, stay) => stay.wait = heldBy(s, service, stay);
@@ -194,7 +195,7 @@ function step(s, service, stay, seconds) {
   // An engine that starts turning although the area was not free sends the crew away at once.
   if (stay.phase === "active" && service.blocks.some(index => engineTurning(s, index))) return startLeaving(s, service, stay);
   const before = stay.progress;
-  stay.progress = Math.min(1, before + seconds / service.seconds[stay.phase]);
+  stay.progress = goOn(service, stay, seconds, () => !roadBusy(s, service));
   const ended = stay.phase === "active" && service.work?.(s, stay.progress - before) === true;
   return stay.progress >= 1 || ended ? finishPhase(s, service, stay) : "";
 }

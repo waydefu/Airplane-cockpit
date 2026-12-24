@@ -104,9 +104,9 @@ test("a row leads to what is still open",()=>{
 test("the ground page tells what the crew is doing now",()=>{
   const s=awake(onGroundPower()),value=(part,label)=>show(s,"ground",part).rows.find(r=>r.label===label).value;
   assert.equal(value(0,"外部電源"),"使用中");assert.equal(value(3,"加油"),"尚未呼叫");assert.equal(value(0,"燃油"),"6.0 公噸（示意）");
-  requestService(s,"fuelling");run(s,20);assert.match(value(3,"加油"),/油管已接妥/);
-  run(s,60);assert.equal(value(0,"燃油"),"11.0 公噸（示意）");
-  requestService(s,"stairs");run(s,25);assert.equal(value(1,"左前登機門"),"已開啟");assert.equal(value(0,"艙門"),"1 個未關");
+  requestService(s,"fuelling");run(s,155);assert.match(value(3,"加油"),/油管已接妥/);
+  run(s,450);assert.equal(value(0,"燃油"),"11.0 公噸（示意）");
+  requestService(s,"stairs");run(s,130);assert.equal(value(1,"左前登機門"),"已開啟");assert.equal(value(0,"艙門"),"1 個未關");
 });
 test("the departure page shows the plan that is flown, says 示意, and does not invent one",()=>{
   const s=awake(withBothEngines()),rows=()=>Object.fromEntries(show(s,"departure",0).rows.map(r=>[r.label,r.value]));

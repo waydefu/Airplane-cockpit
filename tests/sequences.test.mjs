@@ -96,9 +96,11 @@ function assertSettles(s){
 }
 
 function followGuide(s){
+  let keep; // as the page does: what is asked for stays until it is done
   for(let i=0;i<1500;i++){
-    const step=nextStep(s);
+    const step=nextStep(s,keep);
     if(!step)return;
+    keep=step.index;
     if(step.waiting){advance(s,1);continue;}
     follow(s,step);
   }

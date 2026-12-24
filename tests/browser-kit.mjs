@@ -47,9 +47,12 @@ export async function enter(options,{coach=false,tier="low",rest=false,routes}={
 }
 /** For a page that opens as for a new visitor: only that the tools beside the picture stay, see enter(). */
 export const keepTools=page=>page.addInitScript(()=>{if(!localStorage.getItem("a320-settings-v1"))localStorage.setItem("a320-settings-v1",JSON.stringify({toolsRest:false}));});
-/** Lets this many seconds pass in the simulator, whose clock ticks four times a second. */
+/**
+ * Lets this many seconds pass in the simulator, whose clock ticks four times a second. The page itself waits for the next
+ * ticks: on a busy machine they come late, and a wait out here would be over before them.
+ */
 export async function skip(page,seconds){
-  await page.evaluate(s=>globalThis.skipSeconds(s),seconds);await page.waitForTimeout(600);
+  await page.evaluate(s=>{globalThis.skipSeconds(s);return new Promise(done=>setTimeout(done,600));},seconds);
 }
 export async function open(options){
   const page=await browser.newPage({deviceScaleFactor:1,...options});
@@ -236,3 +239,18 @@ export function slide(page,touch,{x,y,step},steps){
   const length=Math.hypot(step.right,step.down),ahead=(px,way)=>({x:x+step.right/length*px*way,y:y+step.down/length*px*way}),way=Math.sign(steps);
   return drag(page,touch,[{x,y},ahead(12,way),ahead(12+length*Math.abs(steps),way)]);
 }
+/**
+ * As a user who has seen enough: ends the pause after a step, or goes on from the green countdown. Afterwards the guide
+ * has led to what it asks for, or there is something to wait for.
+ */
+export async function goOn(page){
+  const next=page.locator("#coach.is-done #coachGo",{hasText:/跳到下一個|繼續/});if(await next.isVisible())await next.click();
+  if(await page.locator("#timeBox.leads-on #waitChip").isVisible())await page.locator("#waitChip").click();
+}
+/** Opens the list behind the countdown and waits in fast time for one line, the first without a name; or stops that. */
+export async function hurry(page,name=""){
+  await page.locator("#waitChip").click();
+  await page.locator("#waitRows li",{hasText:name}).first().getByRole("button",{name:/等到完成|停止快轉/}).click();
+}
+/** Chooses a speed in the same list. */
+export async function setSpeed(page,factor){await page.locator("#waitChip").click();await page.locator(`#timeSpeeds [data-factor="${factor}"]`).click();}

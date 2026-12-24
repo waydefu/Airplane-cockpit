@@ -9,6 +9,7 @@
 // (traffic-logic.mjs). So all that waits for its turn stands on this side of it, and only the tractor beyond it: before the
 // push-back it comes across to the nose wheel. Nothing stops on the road. tests/traffic.test.mjs checks that.
 import {STAND} from "./environment-logic.mjs";
+import {serviceById} from "./ground-services.mjs";
 import {makePath, travelled, within} from "./ground-path-logic.mjs";
 
 export const APRON_Y = STAND.groundY;
@@ -39,6 +40,7 @@ export function inDangerArea(engine, x, z, margin = 0) {
 const LOADER = [8.2, 1.9, 1.9],
   CART = [2.9, 1.5, 1.9],
   TRACTOR = [2.9, 1.4, 1.9];
+const DOCKING = 2.7; // seconds for the last metres, once the cargo door is open
 const loader = (service, path) => ({
   service,
   model: "loader",
@@ -47,7 +49,7 @@ const loader = (service, path) => ({
   path,
   reach: 2.6,
   arriving: {drive: [0, 0.55], raise: [0.55, 0.8]},
-  active: {dock: [0, 0.06]},
+  active: {dock: [0, DOCKING / serviceById(service).seconds.active]},
   leaving: {dock: [0.3, 0.42], raise: [0.42, 0.55], drive: [0.5, 1]}
 });
 // A train drives one closed loop: from its waiting place to the stop beside the loader and on, back to where it began.
