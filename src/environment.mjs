@@ -318,7 +318,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   function showCity(){if(cityPicture)for(const part of cityPicture)part.visible=!horizonPictures&&cityShow.value>0;}
   /** Resolves when every group has either arrived or failed; progress knows which, and how to try again. */
   async function load(cancel){
-    signal=cancel;void sky.load(signal);const all=[land?"city":"horizon","airport","ground"];if(land&&landState==="off")void loadLand();for(const id of all)progress.start(id);
+    signal=cancel;const all=[land?"city":"horizon","airport","ground"];if(land&&landState==="off")void loadLand();for(const id of all)progress.start(id);void sky.load(signal);
     try{files=await readList(list,signal);}
     catch(error){if(!disposed)all.forEach((id,i)=>progress.fail(id,error,i?undefined:()=>load(cancel)));return;}
     if(disposed)return;

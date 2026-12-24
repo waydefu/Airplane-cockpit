@@ -154,6 +154,8 @@
 | public/audio/atc/atis-few、-scattered、-broken（新增）、-cloudy、-rain（重錄） | 用既有的 scripts/build-atc.mjs 與同一個語音模型錄製，讓通播的雲量與雲底和畫面一致。 |
 | public/assets/rcss/clouds-fair.ktx2、clouds-broken.ktx2 | 移除，由上列檔案取代。 |
 
+2026-12-24 雲重新產生一次（較薄、較軟、每種天氣至少兩種雲），陰天與下雨的通播再錄一次；來源、工具與授權不變。
+
 製作時看過幾張天空照片，只用來比較雲的大小、疏密與明暗；照片沒有放進儲存庫，也沒有任何一部分成為素材。
 
 ## 風險與限制

@@ -33,8 +33,12 @@ async function expectStill(page,where){
   await page.emulateMedia({reducedMotion:"reduce"});await page.waitForTimeout(4000);
   // The finer ground of the last view may still be on its way, on a slow machine for longer than that.
   let before=-1;for(let i=0;i<30;i++){const now=await page.evaluate(()=>drawCalls);if(now===before)break;before=now;await page.waitForTimeout(1000);}
-  await page.waitForTimeout(2000);
-  assert.equal(await page.evaluate(()=>drawCalls)-before,0,"draws while nothing moves, "+where);
+  const from=await page.evaluate(()=>performance.now());await page.waitForTimeout(2000);
+  const drawn=await page.evaluate(()=>drawCalls)-before;
+  // Should it happen, tell what has just arrived and what is still under way.
+  const why=drawn&&await page.evaluate(from=>JSON.stringify({parts:[...document.querySelectorAll("#partsList div")].map(row=>row.textContent).filter(line=>!line.endsWith("正常")),
+    arrived:performance.getEntriesByType("resource").filter(e=>e.responseEnd>from-8000).map(e=>e.name.split("/").pop()+" "+Math.round(e.responseEnd-from)+" ms")}),from);
+  assert.equal(drawn,0,"draws while nothing moves, "+where+": "+why);
   await page.emulateMedia({reducedMotion:"no-preference"});
 }
 /** How much two screenshots differ, 0 to 255 on average. */

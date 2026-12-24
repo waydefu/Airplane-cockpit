@@ -71,8 +71,9 @@ export function networkParts(browser){
   const loseContext=page=>page.evaluate(()=>{window.gpu=document.querySelector("#world").getContext("webgl2").getExtension("WEBGL_lose_context");window.gpu.loseContext();}).then(()=>reach(page,"error"));
   const giveContext=page=>page.evaluate(()=>window.gpu.restoreContext()).then(()=>reach(page,"ready"));
   async function expectComplete(page,more=[]){
-    await hidden(page,"netStatus");
-    const list=await diagnostics(page);
+    await hidden(page,"netStatus");let list=await diagnostics(page);
+    // Another sky is only fetched when the last one has faded in: what is under way may finish, what failed or is missing stays so.
+    for(let i=0;i<20&&/^(下載中|已下載，處理中)/.test(list["天空與雲"]);i++){await page.waitForTimeout(500);await hidden(page,"netStatus");list=await diagnostics(page);}
     for(const name of ["3D 程式","座艙外形與面板","座艙材質與陰影","按鈕動畫與燈號","遠山與地形","市區","機場與停放的飛機","地面","天空與雲",...more])assert.match(list[name]||"missing",/^正常/,name);
     assert.ok(["full","plain"].includes(await page.locator("#world").getAttribute("data-surfaces")));
   }
@@ -93,9 +94,9 @@ export function networkParts(browser){
       await context.setOffline(false);await expectComplete(page);console.log("complete after",((Date.now()-began)/1000).toFixed(1),"s back online");
     }),
     // Without the lists of optional files the cockpit still opens, in its plain look and without the airport.
-    "network:lists":()=>visit({fault:({path})=>/cockpit\.surface\.json|(rcss\/manifest|taiwan\/index)\.json/.test(path)?404:null},async(page,server)=>{
+    "network:lists":()=>visit({fault:({path})=>/cockpit\.surface\.json|(rcss\/manifest|taiwan\/index|sky\/sky)\.json/.test(path)?404:null},async(page,server)=>{
       await enter(page,server);await reach(page,"ready","error");assert.equal(await phase(page),"ready",await text(page,"loadMessage"));
-      await settled(page);assert.match(await text(page,"netText"),/^沒有載入成功：座艙材質與陰影、遠山與地形、市區、機場與停放的飛機、地面、雲/);
+      await settled(page);assert.match(await text(page,"netText"),/^沒有載入成功：座艙材質與陰影、遠山與地形、市區、機場與停放的飛機、地面、天空與雲/);
       server.fault=()=>null;await page.locator("#netButton").tap();
       // The numbers are empty as well while a size is not known yet; the words tell whether something is still on its way.
       await page.waitForFunction(()=>/套用/.test(document.querySelector("#netText").textContent)&&!/其餘下載中|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:60000});
