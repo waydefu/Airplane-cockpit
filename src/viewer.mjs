@@ -482,8 +482,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     select:pointer.select,keepClear:pointer.keepClear,bringIn:pointer.bringIn,
     /** From a close view back to where the user was. */
     goBack(){pointer.leave();cameras.back();},
-    /** Outside: where the camera stands and the point it looks at, [x, y, z, x, y, z]; inside null. For the sound. */
-    get eye(){const p=outsideCamera.position,t=cameras.target;return stage.active?[p.x,p.y,p.z,t.x,t.y,t.z]:null;},
+    /** Where the camera stands, or inside is going to, and the point it looks at, [x, y, z, x, y, z]. For the sound. */
+    get eye(){const p=outsideCamera.position,t=cameras.target;return stage.active?[p.x,p.y,p.z,t.x,t.y,t.z]:[...cameras.goal.slice(0,6)];},
     setHaptics(on){haptics=on;call(feedback,"setHaptics",on);},
     /** true: dragging moves the picture along; false: dragging points where to look. */
     setLookGrab:cameras.setGrab,

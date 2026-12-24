@@ -26,7 +26,11 @@ export function ceiling(x){
 
 // ---- the background while somebody speaks ----
 // Switches, chimes and warnings go past this: they are never lowered.
-export const DUCK=Object.freeze({level:.5,down:.15,hold:.8,up:1.2}); // -6 dB; the rest in seconds
+export const DUCK=Object.freeze({level:.5,least:.25,down:.15,hold:.8,up:1.6}); // -6 dB, and -12 at most; the rest in seconds
+/** Loudness of the speech files on both ears at full volume, LUFS; how far the background is kept below a voice, dB. */
+export const VOICE=-15.4,UNDER_SPEECH=-10.5;
+/** The factor for the background while somebody speaks: half where it is quiet, and less where it is louder. Both in LUFS. */
+export const speechLevel=(background,voice=VOICE)=>Math.min(DUCK.level,Math.max(DUCK.least,decibels(voice+UNDER_SPEECH-background)));
 /** Level at time t of a list of [time, level] with straight lines between them; 1 without a list. */
 export function levelAt(plan,t){
   if(!plan.length)return 1;
@@ -38,11 +42,33 @@ export function levelAt(plan,t){
   return plan.at(-1)[1];
 }
 /** What the background does from `now` if somebody speaks until `end`; `plan` is what it was about to do. end=now: speech was stopped. */
-export function duckPlan(plan,now,end){
+export function duckPlan(plan,now,end,low=DUCK.level){
   const start=levelAt(plan,now);
   if(end<=now)return start===1?[]:[[now,start],[now+DUCK.hold,start],[now+DUCK.hold+DUCK.up,1]];
   const down=now+DUCK.down,until=Math.max(down,end)+DUCK.hold;
-  return [[now,start],[down,DUCK.level],[until,DUCK.level],[until+DUCK.up,1]];
+  return [[now,start],[down,low],[until,low],[until+DUCK.up,1]];
+}
+
+// ---- from one place to another ----
+/** Seconds between inside and outside; how many dB louder it may get within half a second, whatever the change. */
+export const CROSSING=Object.freeze({seconds:.5,most:4});
+const STEPS=8,HUGE=40; // dB: as much louder as anything is after silence
+/** How many dB louder it gets from one loudness() to another. */
+export const riseOf=(before,after)=>after===-Infinity?0:Math.min(HUGE,after-before);
+/** What was heard goes: equal power together with arrivalPlan(), so that nothing is missing in between. from: its level now. */
+export const leavingPlan=(now,from=1)=>Array.from({length:STEPS+1},(_,i)=>[now+CROSSING.seconds*i/STEPS,from*Math.cos(i/STEPS*Math.PI/2)]);
+/** What is heard from now on comes. rise: how many dB louder it is than what goes; what is much louder takes longer. */
+export function arrivalPlan(now,rise=0){
+  const {seconds,most}=CROSSING,short=Math.max(0,rise-most),first=decibels(-short),plan=[];
+  for(let i=0;i<=STEPS;i++)plan.push([now+seconds*i/STEPS,first*Math.sin(i/STEPS*Math.PI/2)]);
+  const slow=Math.ceil(short/most*4);
+  for(let i=1;i<=slow;i++)plan.push([now+seconds+short/most*.5*i/slow,decibels(-short*(1-i/slow))]);
+  return plan;
+}
+/** Time constant for setTargetAtTime() from one view to another: as short as `least`, but nothing grows by more than CROSSING.most in half a second. */
+export function calmly(rise,least){
+  const grows=decibels(rise)-1,may=decibels(CROSSING.most)-1;
+  return grows<=may?least:Math.max(least,-.5/Math.log(1-may/grows));
 }
 
 // ---- through the airframe ----
@@ -57,42 +83,66 @@ const HULL=Object.freeze({closed:{db:-14,cutoff:900},open:{db:-6,cutoff:4000}});
 /** Everything outside as it is heard inside, with an opening of 0–1. */
 export const hull=opening=>({
   gain:decibels(HULL.closed.db+(HULL.open.db-HULL.closed.db)*opening),
-  cutoff:HULL.closed.cutoff*(HULL.open.cutoff/HULL.closed.cutoff)**opening,pan:0
+  cutoff:HULL.closed.cutoff*(HULL.open.cutoff/HULL.closed.cutoff)**opening
 });
 
 // ---- outside: distance and direction ----
 /**
  * at: position. ref: metres at which it has the level that audio-items.mjs gives it. faces: -1 it is loudest ahead of it, 1 behind it;
- * back: dB and cutoff on the other side. pan: its side as heard inside through the structure; hull: it is heard inside only
- * through the skin and what is open. Without `at` it is all around. level: how much louder it is outside than in the table; 1.4
- * of it make up for the panner, which gives each ear 3 dB less of a sound in the middle. rolloff: see ROLLOFF.
+ * back: dB and cutoff on the other side. hull: it is heard inside only through the skin and what is open; inside: dB and cutoff of
+ * its way into the flight deck otherwise. Without `at` it is all around. level: how much louder it is outside than in the table; 1.4
+ * of it make up for the panner, which gives each ear 3 dB less of a sound in the middle. rolloff: see ROLLOFF. shaded: the
+ * fuselage may stand before it. clear: cutoff outside.
  */
-const engine=(z,pan)=>({at:[8.81,-2.3,z],ref:28,level:1.6,faces:-1,back:[-9,3500],pan}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.6,faces:1,back:[-4,5000],hull:true});
+const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.44,rolloff:.5,faces:-1,back:[-9,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.2,rolloff:.5,faces:1,back:[-4,5000],hull:true,shaded:true});
+const door=z=>({at:[2.9,-.3,z],ref:6,level:.5,clear:2500});
 export const SOURCES=Object.freeze({
-  engine1:engine(5.75,-.3),engine2:engine(-5.75,.3), // what comes out of the inlet: fan, shaft, starter
+  engine1:engine(5.75),engine2:engine(-5.75), // what comes out of the inlet: fan, shaft, starter
   jet1:jet(5.75),jet2:jet(-5.75),
-  apu:{at:[34.9,1.9,0],ref:22,level:3.4,rolloff:.5,faces:1,back:[-3,6000]}, // stands out from the wind even in the first view, 72 m away on an upright phone
-  gpu:{at:[-5.6,-3,-4.7],ref:14,level:1.4,hull:true},
+  apu:{at:[34.9,1.9,0],ref:22,level:4.25,rolloff:.5,faces:1,back:[-3,6000],inside:[-6,1500]}, // stands out from the wind even in the first view, 72 m away on an upright phone
+  gpu:{at:[-5.6,-3,-4.7],ref:14,level:2.8,hull:true},
+  belly:{at:[17.5,-1.9,0],ref:20,level:1.4,inside:[3,CLEAR]}, // hydraulic pumps, power transfer unit, flap motor: where exactly is not known
+  doorL1:door(1.95),doorR1:door(-1.95), // what happens on the flight deck, heard from the apron while that door is open
   apron:{hull:true}
 });
-const NEAR=5,ROLLOFF=.7,ASIDE=.8,BEHIND=-3; // metres; less than 1/distance, because machines are large and phones small; pan; dB behind the back
+// Metres: nearer than this nothing gets louder; the exponent of the distance, less than 1 because machines are large and phones small;
+// how far to one side, outside and through the structure of the aircraft; dB behind the back.
+const NEAR=9,ROLLOFF=.7,ASIDE=.8,ASIDE_INSIDE=.35,BEHIND=-3;
 /** Where the first outside view stands, until the camera tells: position and the point it looks at. */
 export const FIRST_EAR=Object.freeze([-14,-1.2,13,6,-1.2,0]);
+/** The same inside: the captain's view. */
+export const FIRST_HEAD=Object.freeze([.24,.62,.52,-.55,.30,.35]);
+/** Where a source is for somebody at the first three of six numbers who looks at the point of the other three: -1 to 1 each. */
+function bearing(at,ear){
+  const x=at[0]-ear[0],z=at[2]-ear[2],lookX=ear[3]-ear[0],lookZ=ear[5]-ear[2],size=Math.max(.01,Math.hypot(x,z))*Math.max(.01,Math.hypot(lookX,lookZ));
+  return {ahead:(x*lookX+z*lookZ)/size,right:(z*lookX-x*lookZ)/size};
+}
+// The fuselage as a tube, and the ground, metres. dB behind it: over the ground, where the sound also comes below the belly, and where that is shut off too.
+const BODY=Object.freeze({from:-.5,to:34,y:-.2,radius:2,edge:.3,ground:-4,loss:[-2.5,-7]});
+/** How far the tube stands in the straight way between two points: 0 not at all, 1 fully, in between near its edge. */
+function hidden(p,q){
+  const dy=q[1]-p[1],dz=q[2]-p[2],y=p[1]-BODY.y,z=p[2],t=clamp01(-(y*dy+z*dz)/Math.max(1e-6,dy*dy+dz*dz)),x=p[0]+t*(q[0]-p[0]);
+  return clamp01(Math.min(x-BODY.from,BODY.to-x))*clamp01((BODY.radius-Math.hypot(y+t*dy,z+t*dz))/BODY.edge);
+}
+/** What the fuselage takes away between a source and an ear, dB. */
+export function shade(at,ear){
+  const direct=hidden(at,ear),ground=direct&&hidden([at[0],2*BODY.ground-at[1],at[2]],ear);
+  return direct&&direct*(BODY.loss[0]+(BODY.loss[1]-BODY.loss[0])*ground);
+}
 /** The way from a source to an ear outside: [x, y, z, and the point it looks at]. */
-function throughAir({at,ref,level=1,rolloff=ROLLOFF,faces=0,back=[0,CLEAR]},ear){
+function throughAir({at,ref,level=1,rolloff=ROLLOFF,faces=0,back=[0,CLEAR],shaded,clear=CLEAR},ear){
   if(!at)return {gain:level,cutoff:CLEAR,pan:0};
-  const x=at[0]-ear[0],y=at[1]-ear[1],z=at[2]-ear[2],distance=Math.max(.01,Math.hypot(x,y,z)),level2=Math.max(.01,Math.hypot(x,z));
-  const lookX=ear[3]-ear[0],lookZ=ear[5]-ear[2],look=Math.max(.01,Math.hypot(lookX,lookZ));
-  const ahead=(x*lookX+z*lookZ)/(level2*look),right=(z*lookX-x*lookZ)/(level2*look);
-  const shade=faces?(1+faces*x/distance)/2:0; // 0 in front of the opening, 1 on the other side
+  const distance=Math.max(.01,Math.hypot(at[0]-ear[0],at[1]-ear[1],at[2]-ear[2])),{ahead,right}=bearing(at,ear);
+  const away=faces?(1+faces*(at[0]-ear[0])/distance)/2:0; // 0 in front of the opening, 1 on the other side
   return {
-    gain:level*(ref/Math.max(NEAR,distance))**rolloff*decibels(shade*back[0]+Math.max(0,-ahead)*BEHIND),
-    cutoff:CLEAR*(back[1]/CLEAR)**shade,pan:ASIDE*right
+    gain:level*(ref/Math.max(NEAR,distance))**rolloff*decibels(away*back[0]+Math.max(0,-ahead)*BEHIND+(shaded?shade(at,ear):0)),
+    cutoff:clear*(back[1]/CLEAR)**away,pan:ASIDE*right
   };
 }
-/** The way of a source {gain, cutoff, pan}. ear: null inside; opening: see openness(). */
-export function wayTo(name,ear,opening=0){
+/** The way of a source {gain, cutoff, pan}. ear: null inside, where `head` tells how it is turned, as [x, y, z, x, y, z] too; opening: see openness(). */
+export function wayTo(name,ear,opening=0,head=FIRST_HEAD){
   const source=SOURCES[name];
   if(ear)return throughAir(source,ear);
-  return source.hull?hull(opening):{gain:1,cutoff:CLEAR,pan:source.pan||0};
+  const [db,cutoff]=source.inside||[0,CLEAR],way=source.hull?hull(opening):{gain:decibels(db),cutoff};
+  return {...way,pan:source.at?ASIDE_INSIDE*bearing(source.at,head).right:0};
 }

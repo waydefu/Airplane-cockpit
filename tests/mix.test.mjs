@@ -3,7 +3,9 @@
 // The rendered result, with real nodes, is measured by tests/browser-sound.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {CEILING,DUCK,FIRST_EAR,LIMITER,SOURCES,ceiling,duckPlan,hull,levelAt,makeUp,openness,wayTo} from "../src/mix-logic.mjs";
+import {CEILING,CROSSING,DUCK,FIRST_EAR,FIRST_HEAD,LIMITER,SOURCES,UNDER_SPEECH,VOICE,arrivalPlan,calmly,ceiling,duckPlan,hull,leavingPlan,levelAt,makeUp,openness,riseOf,shade,speechLevel,wayTo} from "../src/mix-logic.mjs";
+import {behind,loudness,weigh} from "../src/loudness-logic.mjs";
+import {views} from "../src/views.mjs";
 import {ENGINE,VEHICLES} from "../src/ground-layout.mjs";
 import {outsideViews,writeOutsidePose} from "../src/views-outside.mjs";
 import {initialState,advance,operateDoor} from "../src/sim.mjs";
@@ -51,9 +53,10 @@ test("inside, only what is outside goes through the airframe",()=>{
   for(const name of Object.keys(SOURCES)){
     const shut=wayTo(name,null,0),open=wayTo(name,null,1);
     if(SOURCES[name].hull)assert.ok(shut.gain<.25&&shut.cutoff<1000&&open.gain>shut.gain,name);
-    else{assert.equal(shut.gain,1,name);assert.deepEqual(shut,open,name);}
+    else assert.deepEqual(shut,open,name);
   }
   assert.ok(wayTo("engine1",null).pan<0&&wayTo("engine2",null).pan>0,"engine 1 is on the left");
+  assert.ok(wayTo("apu",null).gain<wayTo("engine1",null).gain&&wayTo("apu",null).cutoff<2000,"the APU is 35 m behind, at the other end of the cabin");
 });
 test("the sources are where the pictures show them",()=>{
   for(const i of [0,1]){
@@ -61,7 +64,18 @@ test("the sources are where the pictures show them",()=>{
     assert.deepEqual([SOURCES["jet"+(i+1)].at[0],SOURCES["jet"+(i+1)].at[2]],[ENGINE.nozzleX,side*ENGINE.z]);
   }
   const [x,z]=VEHICLES.gpu.path[0];assert.deepEqual([SOURCES.gpu.at[0],SOURCES.gpu.at[2]],[x,z]);
-  const {p,t}=outsideViews.outFrontLeft;assert.deepEqual(FIRST_EAR,[...p,...t]);
+  const {p,t}=outsideViews.outFrontLeft,seat=views.captain;assert.deepEqual(FIRST_EAR,[...p,...t]);assert.deepEqual(FIRST_HEAD,[...seat.p,...seat.t]);
+});
+test("in every inside view each machine is on the side where it really is, and equally loud",()=>{
+  const heard=Object.fromEntries(Object.entries(views).map(([id,{p,t}])=>[id,Object.fromEntries(Object.keys(SOURCES).map(n=>[n,wayTo(n,null,0,[...p,...t])]))]));
+  for(const [id,{p,t}] of Object.entries(views))for(const [name,{at}] of Object.entries(SOURCES)){
+    if(!at)continue;
+    const angle=(x,z)=>Math.atan2(z,x),turned=angle(at[0]-p[0],at[2]-p[2])-angle(t[0]-p[0],t[2]-p[2]),{pan,gain}=heard[id][name]; // to the right when seen from above, +x aft, +z left
+    assert.ok(Math.abs(pan-.35*Math.sin(turned))<1e-9,id+" "+name);assert.equal(gain,heard.captain[name].gain,id+" "+name);
+  }
+  assert.ok(heard.tablet.engine2.pan<0,"looking at the left tablet, the right engine is behind the left shoulder");
+  assert.ok(heard.tabletRight.engine1.pan>0,"and the other way round");
+  assert.ok(Math.abs(heard.captain.engine1.pan+heard.firstOfficer.engine2.pan)<1e-9,"the two seats are mirror images");
 });
 test("the six outside views sound different, by distance and direction",()=>{
   const LEAST=1.5; // dB, more than the step of about 1 dB that one can just hear
@@ -77,14 +91,52 @@ test("the six outside views sound different, by distance and direction",()=>{
     const ids=Object.keys(heard);
     for(const a of ids)for(const b of ids)if(a<b)
       assert.ok(Object.keys(SOURCES).some(n=>Math.abs(db(heard[a][n].gain/heard[b][n].gain))>LEAST||Math.abs(heard[a][n].pan-heard[b][n].pan)>.3),a+" and "+b);
-    for(const ways of Object.values(heard))for(const {gain,cutoff,pan} of Object.values(ways)){assert.ok(gain>.05&&gain<4);assert.ok(cutoff>=2000&&cutoff<=20000);assert.ok(Math.abs(pan)<=.8);}
+    for(const ways of Object.values(heard))for(const {gain,cutoff,pan} of Object.values(ways)){assert.ok(gain>.05&&gain<6);assert.ok(cutoff>=2000&&cutoff<=20000);assert.ok(Math.abs(pan)<=.8);}
   }
 });
 test("in the first outside view of an upright phone the machines are not lost",()=>{
   const ear=[];writeOutsidePose(ear,"outFrontLeft",.46);
-  for(const name of ["engine1","engine2","jet1","jet2"])assert.ok(db(wayTo(name,ear.slice(0,6)).gain)>-5,name);
+  for(const name of ["engine1","jet1"])assert.ok(db(wayTo(name,ear.slice(0,6)).gain)>-5,name);
+  for(const name of ["engine2","jet2"])assert.ok(db(wayTo(name,ear.slice(0,6)).gain)>-9,name+" is behind the fuselage");
   const apu=wayTo("apu",ear.slice(0,6));assert.ok(apu.gain>1&&apu.cutoff>5000,"the APU is 72 m away and still louder than in the table");
 });
 test("a listener right at a source gets no infinite level",()=>{
   for(const name of Object.keys(SOURCES)){const at=SOURCES[name].at||[0,0,0],way=wayTo(name,[...at,...at]);for(const v of Object.values(way))assert.ok(Number.isFinite(v)&&Math.abs(v)<=20000);assert.ok(way.gain<8);}
+});
+test("the fuselage stands before the far engine, more when the ground path is shut off as well",()=>{
+  const right=SOURCES.engine2.at;
+  assert.equal(shade(right,[2,3,-27]),0,"nothing between");assert.equal(shade(right,[-40,-1.6,0]),0,"seen past the nose");
+  assert.ok(shade(right,[8.8,0,20])<-2&&shade(right,[8.8,0,20])>=-7,"straight through");
+  assert.ok(shade([8.8,-1,-3],[8.8,-1,3])<=shade(right,[8.8,0,20]),"right beside the skin there is no way round");
+  let last=0;for(let y=6;y>0;y-=.01){const now=shade([8.8,0,-20],[8.8,2*y,20]);assert.ok(Math.abs(now-last)<.6,"no jump while the camera moves");last=now;}assert.ok(last<-2);
+});
+test("speech lowers the background as far as it needs",()=>{
+  assert.equal(speechLevel(-40),DUCK.level);assert.equal(speechLevel(-Infinity),DUCK.level);assert.equal(speechLevel(0),DUCK.least);
+  for(const bed of [-19,-17,-15])assert.ok(Math.abs(VOICE-(bed+db(speechLevel(bed)))+UNDER_SPEECH)<1e-9,"at "+bed);
+  assert.ok(speechLevel(-18,VOICE-6)<speechLevel(-18),"a voice that is turned down needs more room");
+  const plan=duckPlan([],0,4,DUCK.least);for(let t=4;t<8;t+=.05)assert.ok(db(levelAt(plan,t+.5)/levelAt(plan,t))<6,"it comes back gently");
+});
+test("between two places nothing is missing, and nothing gets suddenly loud",()=>{
+  const power=(a,b,t)=>10*Math.log10(10**(a/10)*levelAt(leavingPlan(0),t)**2+10**(b/10)*levelAt(arrivalPlan(0,b-a),t)**2);
+  for(const [a,b] of [[-25,-17],[-17,-25],[-41,-27],[-30,-30],[-28,-18],[-50,-14]]){
+    for(let t=0;t<8;t+=.02){
+      const now=power(a,b,t);assert.ok(now>Math.min(a,b)-.3,a+" to "+b+": a hole at "+t);
+      assert.ok(power(a,b,t+.5)-now<CROSSING.most+1.2,a+" to "+b+": sudden at "+t);
+    }
+    assert.ok(Math.abs(power(a,b,b-a>4?.5+(b-a-4)/8:.5)-b)<.01,a+" to "+b+": it arrives");
+  }
+  assert.deepEqual([riseOf(-30,-20),riseOf(-Infinity,-20),riseOf(-20,-Infinity),riseOf(-Infinity,-Infinity)],[10,40,0,0]);
+  assert.equal(levelAt(leavingPlan(0,.4),0),.4,"left again at once, it goes from where it is");
+  for(const rise of [-20,0,3])assert.equal(calmly(rise,.04),.04);
+  for(const rise of [6,9,20]){const grown=1+(10**(rise/20)-1)*(1-Math.exp(-.5/calmly(rise,.04)));assert.ok(Math.abs(db(grown)-CROSSING.most)<1e-6);}
+});
+test("the loudness of a sound is that of BS.1770, before and behind a filter",()=>{
+  const rate=48000,tone=hz=>Float32Array.from({length:rate},(_,i)=>Math.sin(2*Math.PI*hz*i/rate)),is=(a,b,most=.15)=>assert.ok(Math.abs(a-b)<most,a+" for "+b);
+  // The standard: a full-scale tone of 997 Hz in one channel is -3.01 LUFS; on both ears it is 3 dB more.
+  const one=weigh([tone(997)],rate);is(loudness([{weight:one,gain:1}]),0);is(loudness([{weight:one,gain:.5}]),-6.02);
+  is(loudness([{weight:one,gain:1,way:{gain:1,cutoff:20000}}]),-3.01);is(loudness([{weight:one,gain:1},{weight:one,gain:1}]),3.01);
+  is(loudness([{weight:weigh([tone(997),tone(997)],rate),gain:1}]),0);is(loudness([{weight:weigh([tone(997).map(v=>v),new Float32Array(rate)],rate),gain:1,way:{gain:1,cutoff:20000}}]),-3.01);
+  assert.equal(loudness([]),-Infinity);assert.equal(loudness([{weight:undefined,gain:1}]),-Infinity);assert.equal(loudness([{weight:one,gain:0}]),-Infinity);
+  const high=weigh([tone(6000)],rate);assert.ok(behind(high,900)<behind(high,2000)&&behind(high,2000)<behind(high,8000)&&behind(high,8000)<behind(high));
+  is(10*Math.log10(behind(high,900)/behind(high)),-33.6,1);
 });

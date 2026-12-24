@@ -106,21 +106,21 @@ export const ITEMS=Object.freeze({
   },
   pump:{ // one recording for both. Half as loud for the blue one: how much of it is heard in the flight deck is not known
     now:{samples:{pump:{file:"pump.mp3",loopStart:.149977,loopEnd:1.964036,long:17}},loops:{
-      yellowPump:{sample:"pump",gain:.18,place:[.5,1],fade:[.35,.7],runUp:[.45,.6],hear:s=>on(yellowPumpRunning(s))},
-      bluePump:{sample:"pump",gain:.09,place:[.5,1],fade:[.35,.7],runUp:[.45,.6],hear:s=>on(bluePumpRunning(s),1.06)}}},
+      yellowPump:{sample:"pump",gain:.18,from:"belly",place:[.5,1],fade:[.35,.7],runUp:[.45,.6],hear:s=>on(yellowPumpRunning(s))},
+      bluePump:{sample:"pump",gain:.09,from:"belly",place:[.5,1],fade:[.35,.7],runUp:[.45,.6],hear:s=>on(bluePumpRunning(s),1.06)}}},
     before:{loops:{
       yellowPump:{sample:"oldPump",gain:.12,place:[.5,1],fade:[.5,.7],hear:s=>on(yellowPumpRunning(s))},
       bluePump:{sample:"oldPump",gain:.12,place:[.5,1],fade:[.5,.7],hear:s=>on(bluePumpRunning(s),1.06)}}}
   },
   ptu:{
     now:{samples:{ptu:{file:"ptu.mp3",slots:[[0,.44],[.44,.44],[.88,.48],[1.36,1.06]],strokes:11}},
-      loops:{ptu:{sample:"ptu",gain:.6,place:[.8,1],fade:[.02,.15],fromStart:true,hear:s=>on(s.hydraulics.ptuRunning)}}},
+      loops:{ptu:{sample:"ptu",gain:.6,from:"belly",place:[.8,1],fade:[.02,.15],fromStart:true,hear:s=>on(s.hydraulics.ptuRunning)}}},
     before:{samples:{ptu:{file:"ptu.mp3",loopStart:.149977,loopEnd:1.449388}},
       loops:{ptu:{sample:"ptu",gain:.5,place:[.8,1],fade:[.05,.15],hear:s=>on(s.hydraulics.ptuRunning)}}}
   },
   flaps:{
     now:{samples:{flaps:{file:"flaps.mp3",loopStart:.149977,loopEnd:3.649977,long:17,steady:false}},
-      loops:{flaps:{sample:"flaps",gain:.35,place:[.35,1],fade:[.2,.3],runUp:[.7,.25],hear:s=>on(flapsMoving(s)||slatsMoving(s))}}},
+      loops:{flaps:{sample:"flaps",gain:.35,from:"belly",place:[.35,1],fade:[.2,.3],runUp:[.7,.25],hear:s=>on(flapsMoving(s)||slatsMoving(s))}}},
     before:{samples:{flaps:{file:"flaps.mp3",loopStart:.149977,loopEnd:3.649977}},
       loops:{flaps:{sample:"flaps",gain:.35,place:[.35,1],fade:[.3,.4],hear:s=>on(flapsMoving(s)||slatsMoving(s))}}}
   },

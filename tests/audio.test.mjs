@@ -426,7 +426,7 @@ test("inside and outside: the same machines, another sound",async()=>{
 });
 test("the background steps back for speech and returns; presses go past it",async()=>{
   const {audio,contexts,voices}=setup(),s=initialState();operate(s,"ExtPwrBtn");audio.sync(s);await audio.unlock();await settle();
-  const ctx=contexts[0],loop=voices("avionics.mp3")[0].outputs[0].outputs[0],cockpit=audio.bus("cockpit");
+  const ctx=contexts[0],scene=voices("avionics.mp3")[0].outputs[0].outputs[0],[loop]=scene.outputs,cockpit=audio.bus("cockpit");
   assert.equal(loop.kind,"gain");assert.deepEqual(loop.outputs,[cockpit]);assert.deepEqual(loop.gain.events,[],"untouched while nobody speaks");
   audio.press("SeatBeltSwtch");assert.deepEqual(voices("switch.wav").at(-1).outputs[0].outputs,[cockpit]);
   assert.equal(audio.play("chime"),true);assert.deepEqual(voices("chime.mp3").at(-1).outputs[0].outputs,[cockpit],"a chime is not lowered");
@@ -455,9 +455,27 @@ test("the way of a machine follows the listener, and an open door lets the outsi
   // An engine that turns while a door is open: its outside sound comes in, through the same way.
   Object.assign(s.engines[0],{phase:"idle",n1:20.1,n2:70.2});audio.sync(s);await settle();assert.equal(voices("engine-outside.mp3").length,1);
   s.doors.L1=0;audio.sync(s);assert.equal(voices("engine-outside.mp3").length,0);assert.equal(voices("engine-inside.mp3").length,1);
-  audio.setPlace("outside",[-19,-1.6,0,8,-.6,0]);const front=way.outputs[0].gain.events.at(-1)[1];
-  audio.setEar([48,-1,11,27,1.9,0]);assert.ok(way.outputs[0].gain.events.at(-1)[1]<front/2,"the unit at the nose is far from the tail");
-  assert.ok(way.frequency.events.at(-1)[1]>15000);audio.dispose();
+  audio.setPlace("outside",[-19,-1.6,0,8,-.6,0]);assert.ok(gpu.stopped>5.5&&gpu.stopped<5.7,"the old place fades with everything as it was");
+  const [again]=nodes.filter(n=>n.live&&n.started&&n.stopped===undefined&&Math.abs(n.loopEnd-BEDS.gpu.seconds)<1e-6),there=again.outputs[0].outputs[0];assert.notEqual(there,way);
+  const front=there.outputs[0].gain.value;assert.ok(there.frequency.value>15000);
+  audio.setEar([48,-1,11,27,1.9,0]);assert.ok(there.outputs[0].gain.events.at(-1)[1]<front/2,"the unit at the nose is far from the tail");
+  audio.dispose();
+});
+test("another view outside is heard at once, a camera that is dragged is followed gently",async()=>{
+  const {audio,contexts}=setup(),s=initialState();audio.sync(s);audio.setPlace("outside",[-19,-1.6,0,8,-.6,0]);await audio.unlock();await settle();
+  const [gpu]=nodes.filter(n=>n.live&&n.started&&n.stopped===undefined&&Math.abs(n.loopEnd-BEDS.gpu.seconds)<1e-6),level=gpu.outputs[0].outputs[0].outputs[0],targets=[];
+  level.gain.setTargetAtTime=(value,t,constant)=>targets.push(constant);contexts[0].currentTime=9;
+  audio.setEar([-20,-1.6,0,8,-.6,0]);audio.setEar([48,-1,11,27,1.9,0],true);audio.setEar([48,-1,11,27,1.9,0]);
+  assert.equal(targets.length,2,"nothing moves, nothing is scheduled");assert.ok(targets[0]>.19&&targets[1]<=.05);audio.dispose();
+});
+test("outside, what the flight deck does by itself is heard through an open door only; a press stays a small sign",async()=>{
+  const {audio,voices}=setup(),s=initialState();audio.sync(s);await audio.unlock();await settle();
+  audio.setPlace("outside",[-14,-1.2,13,6,-1.2,0]);audio.press("SeatBeltSwtch");
+  const [click]=voices("switch.wav"),inside=.4;assert.ok(click.outputs[0].gain.value<inside*.4);assert.deepEqual(click.outputs[0].outputs,[audio.bus("cockpit")]);
+  operate(s,"ExtPwrBtn");audio.sync(s);assert.equal(voices("relay.wav").length,0,"all doors are shut");
+  s.doors.R1=1;audio.sync(s);operate(s,"ExtPwrBtn");audio.sync(s);
+  const [relay]=voices("relay.wav"),door=relay.outputs[0].outputs[0];assert.equal(door.kind,"filter");assert.ok(door.frequency.value<4000,"muffled");
+  audio.dispose();
 });
 test("machines run up and down in pitch, and the power transfer unit begins with its start",async()=>{
   const {audio,contexts}=setup(),s=initialState();audio.sync(s);await audio.unlock();await settle();
