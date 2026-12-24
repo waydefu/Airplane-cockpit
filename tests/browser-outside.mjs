@@ -114,7 +114,8 @@ try{
     assert.match(await text(page,"partText"),/開啟中/);await skip(page,8);assert.match(await text(page,"partText"),/已開啟/);
     // A cowl opens the same way. What is behind it shares the pictures of the skin: more triangles, not one draw more.
     await outsideView(page,"outEngine");await page.waitForTimeout(700);const shut=await counts(page),near=[];
-    for(const point of [[10.2,-2.3,7],[10,-1.7,6.85],[10.5,-2.8,6.8]])near.push(await outsidePoint(page,"outEngine",point));
+    await page.waitForTimeout(700); // the picture glides back once the panel is closed, on a busy computer for longer than that
+    for(let round=0;round<5;round++)for(const point of [[10.2,-2.3,7],[10,-1.7,6.85],[10.5,-2.8,6.8]])near.push(await outsidePoint(page,"outEngine",point));
     await find(page,touch,/1 號引擎左側風扇罩/,near);await page.locator("#partAction").click();await skip(page,8);
     assert.match(await text(page,"partText"),/已開啟/);await page.waitForTimeout(700);const open=await counts(page);
     console.log(" ",layout,"cowl open",open.draws,"draws",open.triangles,"triangles, shut",shut.draws,shut.triangles);
