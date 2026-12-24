@@ -3,7 +3,7 @@
 // the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that
 // doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
 import assert from "node:assert/strict";
-import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url} from "./browser-kit.mjs";
+import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url,keepTools} from "./browser-kit.mjs";
 const page=await open({viewport:{width:393,height:851}}),db=v=>20*Math.log10(v);
 const cdp=await page.context().newCDPSession(page);
 /** Runs f(modules, value) in a page without the program itself. */
@@ -146,7 +146,7 @@ try{
   assert.ok(first.apu>first.weather+4,"the APU is lost in the wind");assert.ok(first.engines>first.apu+4);assert.ok(first.cold>first.weather-12,"a cold flight deck is silent");
 
   // ---- the page itself: the last flight goes on, the page is hidden, the graphics context is lost ----
-  const flight=await open(LAYOUTS.phone);
+  const flight=await open(LAYOUTS.phone);await keepTools(flight);
   await flight.addInitScript(()=>{
     localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,chatter:"off"}));
     // Listens to what leaves for the loudspeaker.

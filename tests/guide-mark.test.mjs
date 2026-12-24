@@ -3,10 +3,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {clearShift,cornersOf,gapBetween,isClear,isRoomy,ringAround,roomyView} from "../src/guide-mark-logic.mjs";
+import {clearShift,cornersOf,gapBetween,isClear,isRoomy,ringAround,squareView} from "../src/guide-mark-logic.mjs";
 import {CONTROLS,controlById} from "../src/controls.mjs";
 import {STEPS} from "../src/guide.mjs";
 import {initialState} from "../src/sim.mjs";
+import {LOOK_LIMITS} from "../src/look-logic.mjs";
 import {POSE_SIZE,views,writePose} from "../src/views.mjs";
 const meta=JSON.parse(fs.readFileSync(new URL("../public/assets/a320/cockpit.opt.json",import.meta.url)));
 const partOf=id=>meta.parts.find(p=>p.name===id);
@@ -23,7 +24,7 @@ const state=initialState(),pose=new Float64Array(POSE_SIZE),cornersFor=id=>corne
 function pictureOf(id,size){
   const all=CONTROLS.filter(c=>c.id!==id&&partOf(c.id)).map(c=>c.id),at=(other,view,gap)=>{writePose(pose,view);return ringAround(pose,cornersFor(other),size,gap);};
   const gapIn=view=>gapBetween(at(id,view),all.map(o=>at(o,view))),corners=cornersFor(id),middle=corners[0].map((_,k)=>corners.reduce((sum,c)=>sum+c[k],0)/8);
-  const view=roomyView(views[controlById(id).views[0]],middle,gapIn),gap=gapIn(view);
+  const view=squareView(views[controlById(id).views[0]],middle,gapIn),gap=gapIn(view);
   return {view,gap,ring:at(id,view,gap),others:all.map(o=>at(o,view)).filter(Boolean)};
 }
 const GUIDED=[...new Set(STEPS.filter(step=>step.id).map(step=>step.id))];
@@ -32,11 +33,14 @@ test("the ring of the guide is around one control only, on every phone, also on 
     const {view,ring,gap,others}=pictureOf(id,{width,height}),where=id+" at "+width+"x"+height;
     assert.ok(isRoomy(gap),where+": the next control is "+Math.round(gap)+" px away");
     for(const o of others)assert.ok(Math.abs(o.x-ring.x)>ring.width/2||Math.abs(o.y-ring.y)>ring.height/2,where+": the ring reaches the middle of another control");
-    assert.deepEqual(view.p,views[controlById(id).views[0]].p,"the eye stays where it is");
+    // Straight before it, so that what is level stands level, with room for the head between the seats and below the panel.
+    const [x,y]=views[controlById(id).views[0]].p;assert.deepEqual(view.p,[x,y,view.t[2]]);assert.ok(Math.abs(view.p[2])<.3,where);
+    assert.ok(Math.hypot(...view.p.map((v,k)=>v-view.t[k]))>.3,where);assert.ok(view.t[0]<x&&Math.abs(Math.atan2(view.t[1]-y,x-view.t[0]))<LOOK_LIMITS.pitchUp,where);
+    const whole=ringAround(writePose(pose,view),[view.t],{width,height});assert.ok(Math.hypot(whole.x-width/2,whole.y-height/2)<1e-6,where+": not in the middle");
   }
 });
-test("a view that shows the control well enough is left as it is",()=>{
-  const view=views.apu;assert.equal(roomyView(view,[0,0,0],()=>50),view);assert.ok(roomyView(view,[0,0,0],()=>20).f<view.f/2);
+test("the picture comes closer only where a control stands in a crowd",()=>{
+  const view=views.apu;assert.equal(squareView(view,[0,0,0],()=>50).f,view.f);assert.ok(squareView(view,[0,0,0],()=>20).f<view.f/2);
 });
 test("a lever is looked for where it stands",()=>{
   const box={min:[0,0,0],max:[1,1,0]},turned=cornersOf(box,{pivot:[0,0,0],direction:[0,0,2]},90);

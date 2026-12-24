@@ -4,7 +4,7 @@ export const qs=id=>document.getElementById(id);
 const all=(selector,root=document)=>[...root.querySelectorAll(selector)];
 const KEY="a320-settings-v1";
 export const DEFAULTS=Object.freeze({
-  tier:"auto",fps:false,marksSeen:false,haptic:true,lookGrab:false,coach:true,coachFolded:false,time:17.5,weather:"clear",chatter:"all",
+  tier:"auto",fps:false,marksSeen:false,haptic:true,lookGrab:false,coach:true,coachFolded:false,time:17.5,weather:"clear",chatter:"all",toolsRest:true,
   volume:Object.freeze({master:.8,cockpit:.9,ambient:.6,atc:.9,chatter:.6})
 });
 const clamp=(v,lo,hi,fallback)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):fallback;
@@ -22,7 +22,7 @@ export function sanitize(raw){
     time:clamp(r.time,0,23.99,DEFAULTS.time),
     weather:["clear","cloudy","rain","fog"].includes(r.weather)?r.weather:DEFAULTS.weather,
     chatter:["all","radio","cabin","off"].includes(r.chatter)?r.chatter:DEFAULTS.chatter,
-    awake:r.awake!==false,
+    awake:r.awake!==false,toolsRest:r.toolsRest!==false,
     volume:Object.fromEntries(Object.entries(DEFAULTS.volume).map(([k,d])=>[k,clamp(v[k],0,1,d)]))
   };
 }
@@ -51,8 +51,9 @@ const TITLES={views:"視角",systems:"系統",ground:"地勤",scene:"場景",rad
 /**
  * The panel. A page may consist of tabs ([data-tab], "系統") or of parts ([data-part]) that the switch in its head chooses
  * between. Every page comes back as it was left: with its tab or part, and scrolled to the same place.
+ * isWhole(): the tools beside the picture come and go (tools-rest.mjs), so without a panel its middle is that of the page.
  */
-export function createSheet({onChange}){
+export function createSheet({onChange,isWhole=()=>false}){
   const sheet=qs("sidePanel"),deck=qs("simulator"),scrolled=new Map(),leafAt=new Map(),chosen={}; // chosen: the part of each page
   let current=null,tab=null,height=0;
   const partsOf=name=>all(`[data-page="${name}"] [data-part]`,sheet);
@@ -96,6 +97,7 @@ export function createSheet({onChange}){
   // Part of the canvas covered by the interface, so the 3D view can be recentred in what is left. Above an open panel
   // there is little left: then the strip of the guide counts too, and the status line, as a cover of the other side.
   function insets(){
+    if(current===null&&isWhole())return {right:0,bottom:0};
     const box=deck.getBoundingClientRect(),dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width;
     if(current===null)return side?{right:Math.round(box.right-dock.left),bottom:0}:{right:0,bottom:Math.round(box.bottom-dock.top)};
     const coach=qs("coach").offsetHeight,above=document.querySelector(".status").getBoundingClientRect().bottom-box.top;

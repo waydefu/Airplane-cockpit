@@ -127,7 +127,7 @@ const parts={
 async function missing(){
   const page=await open(SIZES.desktop);
   await page.route("**/src/chatter-radio.mjs",route=>route.fulfill({status:404,body:""}));
-  await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false})));
+  await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,toolsRest:false})));
   await page.goto(url,{waitUntil:"domcontentloaded"});await press(page,"#enterButton");await expectReady(page);
   await page.waitForFunction(()=>/沒有載入成功：隨機對話與廣播/.test(document.querySelector("#netText").textContent),null,{timeout:90000});
   await page.unroute("**/src/chatter-radio.mjs");await press(page,"#netButton");
