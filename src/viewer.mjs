@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import * as THREE from "three";
-import {writePose} from "./views.mjs";
 import {isOutside} from "./views-outside.mjs";
 import {createViewerCamera} from "./viewer-camera.mjs";
 import {displayKind,getName,createPicker} from "./interaction.mjs";
@@ -14,8 +13,9 @@ import {createFeedback} from "./feedback.mjs";
 import {createTextures} from "./textures.mjs";
 import {loadCockpitModel} from "./cockpit-model.mjs";
 import {loadSurfaces} from "./viewer-surfaces.mjs";
-import {TIERS,detectTier,pixelRatio,createFrameLimiter,createGovernor,createBenchmarkRun} from "./performance.mjs";
+import {TIERS,detectTier,pixelRatio,createFrameLimiter,createGovernor} from "./performance.mjs";
 import {readList} from "./download.mjs";
+import {createBenchmark} from "./viewer-benchmark.mjs";
 import {createCockpitLight} from "./viewer-light.mjs";
 import {createOutsideStage} from "./viewer-outside.mjs";
 import {createBackdrop} from "./viewer-backdrop.mjs";
@@ -61,7 +61,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   const craft=createViewerPose({far:outsideCamera,canvas,getState,runner,isStill:()=>reducedMotion.matches}),{outlook}=craft;
 
   let model=null,glass=false,ready=false,disposed=false,raf=0,contextLost=false,dirty=true,sizeChanged=true;
-  let environment=null,pavement=null,feedback=null,surfaces=null,picker=null,markers=null,textures=null,night=null,width=1,height=1,scale=1,benchmark=null;
+  let environment=null,pavement=null,feedback=null,surfaces=null,picker=null,markers=null,textures=null,night=null,width=1,height=1,scale=1;
   let time=settings.time,weather=settings.weather,haptics=settings.haptic,lighting=settings.lighting;
   let displays=null,screens=null,viewTurn=0;
   const abort=new AbortController(),resources=new Set();
@@ -100,7 +100,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     getOptions:()=>({tier,ambientMotion:!reducedMotion.matches,pictures:textures})});
   const motionChanged=()=>{stage.setAmbientMotion(!reducedMotion.matches);call(environment,"setAmbientMotion",!reducedMotion.matches);};
   reducedMotion.addEventListener("change",motionChanged);
-  const pointer=createPointer({canvas,cameras,getState,isUsable:()=>ready&&!contextLost&&!benchmark,isOutside:()=>stage.active,
+  const pointer=createPointer({canvas,cameras,getState,isUsable:()=>ready&&!contextLost&&!benchmark.running,isOutside:()=>stage.active,
     tapOutside:(x,y)=>onPart?.(stage.pick(x/width*2-1,1-y/height*2)),on:{act,notify,part:touchPart,...onGrip}});
   setView("captain",{instant:true});
 
@@ -136,6 +136,10 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     pointer.start({places,markers,picker:{begin:(x,y,radius)=>picker.begin(camera,x,y,width,height,radius),end:()=>picker.end()},
       feel:{hold:(id,on)=>{call(feedback,"hold",id,on);dirty=true;},selected:()=>call(feedback,"selected")}});
   }
+
+  const benchmark=createBenchmark({cameras,isReady:()=>ready,isOutside:()=>stage.active,
+    begin(){governor.reset();if(scale!==governor.scale){scale=governor.scale;sizeChanged=true;}restartClock();},
+    result:()=>({tier,scale,width:canvas.width,height:canvas.height,drawCalls:stats.drawCalls,triangles:stats.triangles,gpu:gpuString})});
 
   // --- lifecycle ----------------------------------------------------------------------------------------------
   const lost=e=>{
@@ -228,7 +232,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     const passed=previousFrame?Math.min(1,(now-previousFrame)/1000):0,dt=Math.min(.1,passed);previousFrame=now; // what moves takes short steps; what is loading keeps to the clock
     if(sizeChanged)applySize();
     const moved=craft.step(now); // before anything asks where the aircraft is
-    if(benchmark){dirty=true;if(!benchmark.move(now))benchmark.finish();}else cameras.update(now,dt); // the test never pauses
+    if(benchmark.running){dirty=true;benchmark.move(now);}else cameras.update(now,dt); // the test never pauses
     if(stage.active&&stage.hold(cameras.target))dirty=true;
     craft.look(!stage.active);
     if(moved&&outlook.open)dirty=true;
@@ -253,7 +257,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
       // Only gaps between back-to-back frames say anything about speed.
       const gap=now-previousRender;
       reportFrames++;reportTime+=gap;
-      benchmark?.run.addGap(gap);
+      benchmark.addGap(gap);
       const next=governor.sample(gap);
       if(next!==null&&next!==scale){scale=next;applySize();}
     }
@@ -261,7 +265,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     draw();
     const spent=performance.now()-began;
     stats.jsMs+=(spent-stats.jsMs)*.1;
-    benchmark?.run.addWork(spent,scale);
+    benchmark.addWork(spent,scale);
     if(now-lastReport>=REPORT_MS)report(now);
   }
   raf=requestAnimationFrame(loop);
@@ -425,33 +429,9 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     if(sharpen)void sharpenCockpit(sharpen,imageTextures(gltf),onSharp);else onSharp();
   }
 
-  // --- benchmark ----------------------------------------------------------------------------------------------
-  // Renders continuously while the camera sweeps around in the present place, with the governor running as in normal
-  // use. The result describes this browser on this device only.
-  function runBenchmark(seconds=20){
-    if(!ready)return Promise.reject(new Error("模型尚未載入，無法測試"));
-    if(benchmark)return Promise.reject(new Error("效能測試進行中"));
-    pointer.leave();
-    const camera=cameras.borrow(),place=stage.active?"outside":"inside",home=Float64Array.from(camera.pose);
-    if(place==="inside")writePose(home,"captain");
-    return new Promise((resolve,reject)=>{
-      const run=createBenchmarkRun({seconds,home,outside:stage.active});
-      const end=()=>{benchmark=null;camera.giveBack();};
-      governor.reset();if(scale!==governor.scale){scale=governor.scale;sizeChanged=true;}
-      benchmark={run,cancel(){end();reject(new Error("效能測試已取消"));},
-        move(now){if(!run.move(now,camera.pose))return false;camera.apply();return true;},
-        finish(){
-          end();
-          resolve({...run.result(),place,tier,scale,width:canvas.width,height:canvas.height,
-            drawCalls:stats.drawCalls,triangles:stats.triangles,gpu:gpuString});
-        }};
-      restartClock();
-    });
-  }
-
   function dispose(){
     if(disposed)return;
-    disposed=true;cancelAnimationFrame(raf);abort.abort();benchmark?.cancel();
+    disposed=true;cancelAnimationFrame(raf);abort.abort();benchmark.cancel();
     observer.disconnect();
     window.removeEventListener("resize",resize);
     document.removeEventListener("visibilitychange",shown);
@@ -473,7 +453,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     renderer.dispose();
   }
   return {
-    load,setView,setInsets:cameras.setInsets,updateDisplays,invalidate,setTier,runBenchmark,dispose,
+    load,setView,setInsets:cameras.setInsets,updateDisplays,invalidate,setTier,dispose,
+    runBenchmark(seconds){if(ready&&!benchmark.running)pointer.leave();return benchmark.start(seconds);},
     setTime(hours){time=hours;call(environment,"setTime",hours);applyInteriorLight();updateDisplays();dirty=true;},
     /** The aircraft leaves its stand: parts {pavement, tug} are modules that draw its way and its tractor. holdRoad: traffic keeps off the road before the stand. */
     leave(parts,holdRoad){environment?.traffic.hold(holdRoad);if(parts&&parts.pavement!==pavement){pavement=parts.pavement;stage.leave(parts.tug);void environment?.pave(pavement);}},
