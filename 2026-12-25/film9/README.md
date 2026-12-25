@@ -47,6 +47,18 @@
 
 配樂照使用者的意思不再壓低，引擎聲照放。拔線後電源車還留在機頭旁是網站的事，`fly9.mjs` 拍後推時把它移開（`gpu:false`）。沒有改的：PFD 沒有飛行指引的綠線。語音用 `voice/say9.py`、`voice/radio9.mjs` 重做，模型和網站的 `scripts/build-atc.mjs` 相同。
 
+**#99 到 #103 上線後重拍（12/25 晚上，用 main `f75278e` 拍，小檔 v9c）：**
+
+| 改了什麼 | 做法 |
+| --- | --- |
+| 後推前的順序跟網站一樣（#101） | 關外部電源、拔線、三個號誌開關 → 拖桿、拖車、插銷、翼尖人員 → 請求與核准後推 → 耳機員說地面淨空 → 防撞燈 → 收輪擋 → 放停留煞車 → 推 |
+| 新的鏡頭 | `fly9.mjs` 的 `clear`、`chocks`（輪擋消失的那一刻，人剛好擋在鏡頭與輪子之間）；`inside9.mjs` 的 `brk`。`beacon` 改在 `confirmPush` 拍，拖車已經在 |
+| 拿掉的鏡頭與台詞 | `walk`；`ready`、`brakes` |
+| 新的台詞 | `allclear`、`chocksoff` 直接用網站 `public/audio/crew/` 的 `confirmpush-2`、`chocks-2` |
+| 重拍的 | `ground9.mjs` 全部、`stand9.mjs cable`、`fly9.mjs` 從登機到 `litgo`；座艙其他鏡頭與起飛沿用 |
+
+片子沒有拍到網頁的按鈕，所以 #103 的介面不影響它。小檔的標誌圖在 `brand640-zh/`、`brand640-en/`，用 `LOGOS` 指定。
+
 先給使用者看小檔；說可以才拍 1080p（`film/out9.sh`，中英各跑一次）。**公開發布要使用者另外說可以。**
 
 ## 從空的機器開始

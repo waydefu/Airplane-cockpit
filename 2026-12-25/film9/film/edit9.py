@@ -15,11 +15,12 @@ SHOTS=[(0,"logo:dead",0,1,0),      # black; at TITLE a breaker falls and the lam
  (S(3),"arrive",0,1,0),(S(3,3),"stairs",0,1,0),(S(4),"cater",0,1,0),(S(4,1.5),"bags",0,1,0),(S(4,3),"belt",0,1,0),(S(4,4.5),"fuel",0,1,0),
  (S(5),"board",.2,1,0),(S(5,2.25),"boardtop",.3,1,0),(S(5,3.75),"door",.9,1,0),(S(5,4.875),"away",0,1,0),
  (S(6,.75),"apusw",0,1,0),(S(6,3.75),"apuA",0,1,0),(S(7),"apuB",0,1,0),(S(7,3),"pumps",0,1,0),
- (S(8),"extoff",0,1,0),(S(8,1.5),"cable",0,1,0),(S(8,3.75),"walk",0,1,0),
- # beacon on, tow bar, tractor, pin; the watchers with their wands go to the wing tips
- (S(9),"signs",0,1,0),(S(9,1.5),"beaconsw",0,1,0),(S(9,3),"beacon",.9,1,0),(S(9,4.5),"bar",.9,1,0),(S(10),"tractor",0,1,0),(S(10,2.25),"pin",.55,1,0),(S(10,3.75),"wands",0,1,0),
- (S(11),"pushB",0,1,0),(S(11,3),"tip",0,1,0),
- (S(12),"pushA",0,1,0),(S(12,3),"mode",0,1,0),(S(12,4.5),"master2",0,1,0),
+ # in the order of the site since #101: the tractor is on the aircraft, then the clearance; all clear, then the beacon; the chocks, then the brake, then the push
+ (S(8),"extoff",0,1,0),(S(8,1.5),"cable",0,1,0),(S(8,3),"signs",0,1,0),(S(8,4.5),"bar",.9,1,0),
+ (S(9),"tractor",0,1,0),(S(9,1.5),"pin",.55,1,0),(S(9,3),"wands",0,1,0),
+ (S(10),"clear",.1,1,0),(S(10,3),"beaconsw",0,1,0),(S(10,4.5),"beacon",.9,1,0),
+ (S(11),"chocks",2.6,1,0),(S(11,3),"brk",0,1,0),(S(11,4.875),"pushB",0,1,0),
+ (S(12),"pushA",0,1,0),(S(12,1.5),"tip",0,1,0),(S(12,3),"mode",0,1,0),(S(12,4.5),"master2",0,1,0),
  (S(13),"n2",0,1,0),(S(13,2.25),"fan",.2,1,0),(S(14),"pylon",0,1,0),(S(14,2.25),"hot",0,1,0),(S(14,4.5),"master1",0,1,0),
  (S(15),"n21",0,1,0),(S(15,1.5),"pushC",0,1,0),(S(15,3.75),"unhook",.3,1,0),
  # off the bar; he shows the pin and that all is clear, and leaves; only then the lamps in front come on
@@ -38,14 +39,14 @@ SHOTS=[(0,"logo:dead",0,1,0),      # black; at TITLE a breaker falls and the lam
 ALIAS={"pfd100":"pfdroll","caproll":"cap2"}
 MARK={"ATT":1.65,"H100":0.0,"V1":0.15}   # measured on the clips: attitude at frame 48 (before it the screen is red, as on the aircraft; the film shows it only when it works), 100 knots at 0, V1 at 14
 # who speaks: start, line, loudness in dB against the usual
-VOICE=[(2.9,"call1",0),(S(0,1.72),"call2",0),(S(0,4.1),"awake",2),(S(8,3.9),"request",3),(S(9,1.9),"approved",3),(S(9,5.9),"ready",6),(S(10,3.2),"brakes",3),(S(10,4.7),"released",3),
+VOICE=[(2.9,"call1",0),(S(0,1.72),"call2",0),(S(0,4.1),"awake",2),(S(9,1.6),"request",4),(S(9,4.9),"approved",3),(S(10,1.85),"allclear",4),(S(11,.85),"chocksoff",4),(S(11,3.98),"released",3),
  (S(12,3.1),"start2",4),(S(14,4.45),"start1",5),(S(15,3.9),"both",3),(S(17,.15),"taxi",5.5),(S(17,3.95),"taxirb",3),(S(18,3.2),"cleared",3),(S(19,1.4),"roger",3),
  (S(22,4.6),"hundred",8),(S(23,3.15),"v1",7),(S(23,5.3),"rotate",9),(S(25,.6),"positive",11),(S(25,2.1),"gear",11),(S(26,.9),"bye",7)]
 EN=os.environ.get("FILM")=="en"             # the English film: FILM=en
 STAMP=[(4.3,7.4,"Taipei Songshan, stand 88. All power off." if EN else "台北松山 88 號停機位．全機斷電","04:27"),(S(19,.1),S(19,2.9),"Taipei Songshan, runway 10" if EN else "台北松山．跑道 10","")]
 B=lambda t:t-.02
 CLICKS=[("button",B(S0),1.3),("button",B(S(0,1.5)),1.1),("button",B(S(0,3.375)),1.2)]+[("rotary",B(S(1,5.25+.75*i)),1.) for i in range(3)]+[("switch",B(S(2,3.75)),1.1),
- ("button",B(S(6,1.5)),1.1),("button",B(S(6,3)),1.1)]+[("button",B(S(7,3+.375*i)),.85) for i in range(1,7)]+[("button",B(S(8,.75)),1.1),("switch",B(S(9,.375)),1.),("switch",B(S(9,.75)),1.),("switch",B(S(9,1.125)),1.),("switch",B(S(9,2.25)),1.1),
+ ("button",B(S(6,1.5)),1.1),("button",B(S(6,3)),1.1)]+[("button",B(S(7,3+.375*i)),.85) for i in range(1,7)]+[("button",B(S(8,.75)),1.1),("switch",B(S(8,3.375)),1.),("switch",B(S(8,3.75)),1.),("switch",B(S(8,4.125)),1.),("switch",B(S(10,3.75)),1.1),("rotary",B(S(11,3.75)),1.1),
  ("rotary",B(S(12,3.75)),1.),("master",B(S(12,5.25)),1.2),("master",B(S(14,5.25)),1.2),("switch",B(S(16,3.75)),1.2),("switch",B(S(17,2.625)),1.),("switch",B(S(17,3)),1.),
  ("switch",B(S(18,5.25)),1.),("switch",B(S(19,4.875)),1.),("switch",B(S(19,5.25)),1.),("switch",B(S(19,5.625)),1.1),("switch",LOGO-.07,1.2),("button",B(LOGO+3),1.1),("button",B(LOGO+3.375),1.1),("button",B(LOGO+3.75),1.)]
 def src(name):return ALIAS.get(name,name)

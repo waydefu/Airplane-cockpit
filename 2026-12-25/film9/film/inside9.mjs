@@ -31,4 +31,6 @@ await r.push("APUBleedBtn");await r.skip(3);await r.push("APUMasterBtn");await r
 await take("taxisw",2.1,group(20.5,19.5),[[.375,"TurnoffLtSwtch",1],[.75,"NoseLtSwtch",1]]);
 await take("strobesw",2.1,group(20,19,.012),[[.75,"StrobeLtSwtch",2]]);
 await take("lampsw",2.1,group(19.5,18.5),[[.375,"LandingLtSwtch",2],[.75,"LandingLtRSwtch",2],[1.125,"NoseLtSwtch",2]]);
+// the captain lets the parking brake go, once the chocks are away
+await take("brk",2.1,near("ParkBrk",[.20,.24,.05],[.18,.215,.04],27,25),[[.75,"ParkBrk",0]]);
 await r.close();

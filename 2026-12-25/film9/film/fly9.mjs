@@ -18,7 +18,12 @@ export const clips={
  thumb:{at:"uncoupling:75",time:4.8,s:3.4,skip:.3,cam:move([-14.6,-1.9,19.4],[-14.0,-1.95,18.8],[-3,-.9,6],[-3,-.8,6],38)},
  thumbin:{at:"uncoupling:75",time:4.8,s:3.4,skip:.3,view:"captain",cam:move([.26,.64,.50],[.24,.64,.50],[-.88,.36,2.06],[-.86,.36,2.06],36,33,{inside:true})},
  walkoff:{at:"askTaxi:2",time:4.81,s:6,skip:.2,cam:move([-20,-2.6,24.5],[-19.2,-2.55,23.4],[-4.5,-1.2,9.5],[-3.5,-1.1,8],40)},
- beacon:{at:"coupling:12",time:4.61,s:2.6,skip:1,before:["BeaconLtSwtch"],events:[[1,"BeaconLtSwtch"]],cam:move([-3.6,-3.38,-2.5],[-2.6,-3.34,-2.1],[14,-1.95,0],[14,-1.95,0],27)},
+// cleared to push, and the headset person has said that all is clear: only now the beacon; the tractor is already there
+ beacon:{at:"confirmPush:14",time:4.655,s:2.6,skip:.3,before:[["BeaconLtSwtch",0]],events:[[1,"BeaconLtSwtch",1]],cam:move([-3.6,-3.38,-2.5],[-2.6,-3.34,-2.1],[14,-1.95,0],[14,-1.95,0],27)},
+// the headset person says that all is clear
+ clear:{at:"confirmPush:11",time:4.655,s:3.4,skip:.2,cam:move([4.6,-2.3,8.0],[4.2,-2.25,7.6],[-.4,-2.3,4.0],[-.4,-2.25,4.0],37)},
+ // the chocks go away while the parking brake still holds: he stands between the camera and the wheel when they do
+ chocks:{at:"chocks:14",time:4.66,s:6.4,skip:.1,cam:move([-2.0,-2.95,7.2],[-1.8,-2.85,6.8],[-.3,-2.75,.3],[-.1,-2.6,.8],31)},
  couple:{at:"coupling:36",time:4.93,s:4,skip:2,cam:move([-12.6,-2.75,8.6],[-11.8,-2.6,8.0],[-1.6,-1.9,0],[-1.2,-1.8,0],37)},
  towbar:{at:"coupling:88",time:4.93,s:2.6,cam:move([-9.4,-3.3,-4.6],[-8.6,-3.25,-4.2],[-1.5,-3.0,0],[-1.2,-2.9,0],34)},
  pushB:{at:"pushback:6",time:4.66,s:4,cam:move([-21,.9,-15],[-19,1.3,-16.5],[3,-1.1,0],[4,-1.0,0],36)},
