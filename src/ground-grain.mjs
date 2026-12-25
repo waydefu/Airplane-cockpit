@@ -3,7 +3,7 @@
 // and the sheen of a rough surface against the light. Two small patterns are calculated when they are first needed, nothing is
 // downloaded, and their smaller copies average to nothing, so that nothing glitters far away. All of it is 示意. Not at the cheapest quality.
 import * as THREE from "three";
-import {crackPattern,stonePattern,GRAIN} from "./ground-grain-logic.mjs";
+import {crackPattern,stonePattern,GLARE,GRAIN} from "./ground-grain-logic.mjs";
 import {LAMP_WAY} from "./environment-outside.mjs";
 
 const f=x=>x.toFixed(4);
@@ -57,6 +57,7 @@ float sheen(Paving o,vec3 v,vec3 l,float rough){
   float a=rough*rough,a2=a*a,nh=max(dot(n,h),0.),t=nh*nh*(a2-1.)+1.,lh=max(dot(l,h),.05),k=1.-lh,fr=.04+.96*k*k*k*k*k;
   return a2/(t*t)*.25/(lh*lh*(rough+.5))*max(l.y,.05)*fr*(1.-.7*o.tar);
 }
+float atMost(float x,float most){return x/(1.+x/most);} // small values stay, large ones come near to most
 /** Colour of the ground: alb without all this, c what else it sends back, to which the sheen is added. sunny: how much of the sun reaches it, flood: light of the masts. */
 void pave(inout vec3 alb,inout vec3 shine_,Paving o,vec3 v,float sunny,vec3 flood,float asphalt){
   float sun=sunny*dot(uSun,vec3(.33))*max(uSunDir.y,0.),sky=dot(uAmb,vec3(.33)),lamp=dot(flood,vec3(.33)),all_=sun+sky+lamp+1e-5;
@@ -64,8 +65,8 @@ void pave(inout vec3 alb,inout vec3 shine_,Paving o,vec3 v,float sunny,vec3 floo
   alb*=o.tone*facing(o,uSunDir,sun/all_);if(lamp>.001)alb*=facing(o,mast,.45*lamp/all_);
   alb=mix(alb,vec3(.028,.028,.030),o.tar);
   float rough=mix(mix(.52,.46,asphalt),.30,uWet);
-  if(sun>.001)shine_+=uSun*(sunny*sheen(o,v,uSunDir,rough));
-  if(lamp>.001)shine_+=flood*(2.6*sheen(o,v,mast,rough));
+  if(sun>.001)shine_+=uSun*(sunny*atMost(sheen(o,v,uSunDir,rough),${f(GLARE.sun)}));
+  if(lamp>.001)shine_+=flood*atMost(2.6*sheen(o,v,mast,rough),${f(GLARE.lamp)});
 }`;
 
 /** The patterns and the switch as uniforms. pattern, random: see environment.mjs. */

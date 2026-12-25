@@ -20,6 +20,15 @@ async function atTheTail(page){
   await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator('[data-view="outTail"]').click();
   await page.waitForFunction(()=>document.querySelector("#placeButton").textContent==="回座艙",null,{timeout:90000});await page.waitForTimeout(2500);
 }
+/** How much of the lower part of the picture, where the ground is, is burnt out. */
+async function whiteGround(page){
+  const picture=(await page.locator("#world").screenshot()).toString("base64");
+  return page.evaluate(async picture=>{
+    const image=await createImageBitmap(await (await fetch("data:image/png;base64,"+picture)).blob()),top=Math.round(image.height*.25),c=new OffscreenCanvas(image.width,image.height-top).getContext("2d");
+    c.drawImage(image,0,-top);const {data}=c.getImageData(0,0,c.canvas.width,c.canvas.height);let n=0;
+    for(let i=0;i<data.length;i+=4)if(Math.min(data[i],data[i+1],data[i+2])>235)n++;return n/(data.length/4);
+  },picture);
+}
 try{
   const page=await enter(LAYOUTS.phone,{tier:"medium",routes:counter});await expectReady(page);
   await atTheTail(page);assert.equal(await shimmering(page),0,"cold");const cold=await counts(page);
@@ -37,5 +46,9 @@ try{
   await page.waitForTimeout(500);await page.evaluate(()=>lost.restoreContext());await page.waitForTimeout(500);
   await expectReady(page);await atTheTail(page);assert.ok(await shimmering(page)>0,"no shimmer after the restart");
   await page.locator("#placeButton").click();await page.waitForTimeout(1500);assert.equal(await shimmering(page),0,"in the cockpit");
+  // At night, looking along the ground towards the masts: a glare, but not a white sheet that hides the lines (12/26). A tall picture does not reach that far to the side.
+  await page.evaluate(()=>{const r=document.querySelector("#timeRange");r.value="21";for(const e of ["input","change"])r.dispatchEvent(new Event(e));});
+  await atTheTail(page);await page.setViewportSize({width:960,height:540});await sheet(page,"views");await page.locator('[data-view="outWing"]').click();await page.waitForTimeout(3000);
+  const white=await whiteGround(page);console.log("white ground at night",(white*100).toFixed(2)+"%");assert.ok(white<.01,"white ground at night: "+white);
   assert.deepEqual(errors,[],"browser page errors");await page.close();console.log("haze passed");
 }finally{await browser.close();}
