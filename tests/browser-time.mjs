@@ -15,12 +15,14 @@ const says=(page,id,pattern,timeout=8000)=>page.waitForFunction(([id,p])=>new Re
 /** The first steps of the guide, up to the three units, by the buttons that the guide highlights. */
 async function align(page){
   await sheet(page,"systems");
-  for(let i=0;i<6;i++){
+  for(let i=0;i<7;i++){
     await goOn(page);
     await page.locator("#coachGo").tap();await page.locator(".is-next").tap();
   }
   await goOn(page);await page.locator("#timeBox").waitFor({state:"visible",timeout:3000});
 }
+/** The FCU altitude that the guide asks for. */
+const altitude=async page=>{await system(page,"fcu");for(let i=0;i<4;i++)await page.locator(controlIn("alt-sel")).tap();};
 const close=async page=>{if(await visible(page,"#sidePanel"))await page.locator("#sheetClose").tap();};
 
 const parts={
@@ -143,9 +145,11 @@ const parts={
     await page.locator("#timeBox").waitFor({state:"hidden",timeout:9000}); // nothing is left to wait for
     assert.equal(await page.evaluate(()=>window.chimes),1,"one chime for one thing that is done");
     console.log("  real time",real.toFixed(2),"fast time",fast.toFixed(1));
-    // The guide waits for the APU: the strip makes way, and once it is ready only a press brings the next step.
+    // Somebody who starts the APU at once and sends the crew away: the guide waits for the APU. The strip makes way, and once it is ready only a press brings the next step.
     for(const id of ["APUMasterBtn","APUStartBtn"]){await system(page,"apu");await page.locator(controlIn(id)).tap();}
     await system(page,"fuel");for(const id of PUMP_BUTTONS)await page.locator(controlIn(id)).tap(); // what can be done meanwhile
+    await part(page,"ground","services");await page.locator(`[data-service="stairs"]`).tap();for(const id of ["fuelling","loadForward","loadAft","catering","boarding"])for(let i=0;i<2;i++)await page.locator(`[data-service="${id}"]`).tap();
+    await altitude(page);
     await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:8000});assert.equal(await text(page,"waitName"),"APU");
     await hurry(page);await says(page,"apuReadout",/AVAIL/,30000);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});
     assert.equal(await text(page,"waitName")+await text(page,"waitTime"),"APU 好了跳到下一個");assert.equal(await page.evaluate(()=>window.chimes),2,"and one for the next");await page.waitForTimeout(1500);assert.equal(await visible(page,"#coach"),false,"nothing comes by itself");

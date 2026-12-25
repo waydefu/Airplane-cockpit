@@ -2,12 +2,12 @@
 // The loading of the aircraft as a whole, for the guide, the tablet and the departure: whom to call, who is still at work and how far. Pure rules.
 // The services are run by ground-logic.mjs, the numbers come from load-logic.mjs. Whoever has been sent away is not asked for again.
 import {engineTurning} from "./engine-logic.mjs";
-import {serviceById} from "./ground-services.mjs";
+import {SERVICES, serviceById} from "./ground-services.mjs";
 import {broughtIn, secondsLeft} from "./ground-time-logic.mjs";
 import {LOADS, TASKS} from "./load-logic.mjs";
 
-/** In the order in which the guide calls them: fuel and baggage take longest, and the passengers need the stairs. */
-export const LOADING = Object.freeze(["fuelling", "loadForward", "loadAft", "catering", "boarding"]);
+/** In the order in which the guide calls them, after the stairs: that of the panel, so that it goes down the list once. */
+export const LOADING = Object.freeze(SERVICES.map(({id}) => id).filter(id => TASKS[id]));
 const SHORT = Object.freeze({fuelling: "加油", loadForward: "前艙行李", loadAft: "後艙行李", catering: "餐車", boarding: "旅客"});
 
 const isOpen = (s, id) => !s.load.ended[id] && TASKS[id].open(s) > 0;

@@ -82,7 +82,7 @@ test("whoever has started the engines on the stand is not led back",()=>{
 });
 test("the alignment holds nobody up: the next step can be done at once, and none waits for it",()=>{
   const s=onGroundPower();
-  for(const id of ["NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","stairs","fuelling","loadForward","loadAft","catering","boarding",...PUMP_BUTTONS,"alt-sel"]){
+  for(const id of ["NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","stairs","boarding","loadForward","loadAft","fuelling","catering",...PUMP_BUTTONS,"alt-sel"]){
     const step=nextStep(s);assert.deepEqual([step.service||step.id,step.waiting],[id,false]);assert.doesNotMatch(follow(s,step),/尚未|不能|拒絕|請先/);
   }
   assert.ok(s.inertial.every(unit=>unit.elapsed===0),"not a second has passed");
@@ -102,7 +102,7 @@ test("while they load, the guide says for whom it waits and how far they are, th
 test("whom the user has sent away or does not need is not asked for again",()=>{
   const s=prepare(onGroundPower());assert.equal(toCall(s).length,6);
   for(const id of ["loadForward","loadAft","catering"]){requestService(s,id);requestService(s,id);}
-  assert.deepEqual(toCall(s),["stairs","fuelling","boarding"]);s.fuel.kg=[...TANK_CAPACITY_KG];assert.deepEqual(toCall(s),["stairs","boarding"],"full tanks take nothing");
+  assert.deepEqual(toCall(s),["stairs","boarding","fuelling"]);s.fuel.kg=[...TANK_CAPACITY_KG];assert.deepEqual(toCall(s),["stairs","boarding"],"full tanks take nothing");
   requestService(s,"stairs");requestService(s,"boarding");requestService(s,"boarding");run(s,200);assert.deepEqual([toCall(s),atWork(s)],[[],[]]);assert.equal(nextStep(s).id,"APUMasterBtn");
   changeLoad(s,"trolleys",1);assert.deepEqual(toCall(s),["catering"],"another choice calls for it once more");
 });

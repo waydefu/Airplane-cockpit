@@ -88,7 +88,7 @@ test("calling the crew is one task with six calls: one tick, once all have been 
     if(step.waiting||!/^呼叫地勤/.test(step.text))return;
     const after=structuredClone(s);follow(after,step);called.push(step.service);if(achieved(step,nextStep(after),step.service,after))ticks++;
   });
-  assert.deepEqual([called,ticks],[["stairs","fuelling","loadForward","loadAft","catering","boarding"],1]);
+  assert.deepEqual([called,ticks],[["stairs","boarding","loadForward","loadAft","fuelling","catering"],1]);
 });
 test("the list has every step, its ticks and the present one",()=>{
   const s=initialState();assert.equal(stepList(s).filter(l=>l.done).length,0,"nothing is ticked before anything was done, although the APU is off");
