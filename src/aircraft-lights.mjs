@@ -22,9 +22,10 @@ const RED=[1,.06,.03],GREEN=[.05,1,.35],WHITE=[1,.95,.88],WARM=[1,.82,.60];
 export const GLASS_TINT=.022;
 /** How bright what is lit inside looks from outside. Daylight outshines it: the exposure of the scenery is much lower then. */
 export const seenFromOutside=night=>.10+.90*night;
+// The beacons are little brighter than their red glass can be: more would turn yellow or white on the screen. Their glare is drawn apart.
 const LENS={
-  navRed:[RED,9],navGreen:[GREEN,7],navWhite:[WHITE,8],strobe:[WHITE,22],beaconTop:[RED,16],beaconBottom:[RED,16],
-  landingLeft:[WHITE,14],landingRight:[WHITE,14],nose:[WHITE,14],turnoff:[WHITE,10],wingScan:[WHITE,8],
+  navRed:[RED,9],navGreen:[GREEN,7],navWhite:[WHITE,8],strobe:[WHITE,22],beaconTop:[RED,2.4],beaconBottom:[RED,2.4],
+  landingLeft:[WHITE,14],landingRight:[WHITE,14],taxi:[WHITE,14],takeoff:[WHITE,14],turnoff:[WHITE,10],wingScan:[WHITE,8],
   cabin:[WARM,.42/GLASS_TINT],cockpit:[WARM,1.7]
 };
 const at=(x,y,z,object="Fuselage")=>fit(object,[x+ORIGIN[0],z+ORIGIN[1],-y+ORIGIN[2]]); // moves with the object that carries it
@@ -36,14 +37,14 @@ const GLARE=[
   ["strobe",at(2.25,-17.2,.72,"SharkletL"),1.7,3,null],["strobe",at(2.25,17.2,.72,"SharkletR"),1.7,3,null],["strobe",at(18.86,-.05,.67),1.5,3,[1,0,0]],
   ["beaconTop",at(-3.586,0,2.05),1.1,2,null],["beaconBottom",at(-3.97,0,-2.62),1.1,2,null],
   ["landingLeft",at(-2.20,-2.22,-1.72,"LightWing"),1.9,3.2,AHEAD],["landingRight",at(-2.20,2.22,-1.72,"LightWing"),1.9,3.2,AHEAD],
-  ["nose",at(-13.62,-.185,-2.31,"NLGFitting"),1.5,3,AHEAD],["nose",at(-13.57,.204,-2.29,"NLGFitting"),1.5,3,AHEAD],
+  ["takeoff",at(-13.62,-.185,-2.31,"NLGFitting"),1.5,3,AHEAD],["taxi",at(-13.57,.204,-2.29,"NLGFitting"),1.2,2.6,AHEAD],
   ["turnoff",at(-13.60,-.21,-2.84,"NLGFitting"),1,2,[-.80,-.1,.6]],["turnoff",at(-13.60,.21,-2.84,"NLGFitting"),1,2,[-.80,-.1,-.6]],
   ["wingScan",at(-10.0,-2.02,-.2),.5,1,[.6,0,.8]],["wingScan",at(-10.0,2.02,-.2),.5,1,[.6,0,-.8]]
 ];
 // Pools on the ground while the aircraft stands: lamp, middle x and z, half length along x and half width, brightness. Later the rays go on
 // from there, as in ground-light-logic.mjs, and the light with them. From POOLS_END metres up there is nothing to be seen of it.
 const POOLS=[
-  ["nose",-9,0,11,3.6,.55],["turnoff",-6,8.5,9,5,.24],["turnoff",-6,-8.5,9,5,.24],
+  ["taxi",-7,0,9,3.4,.27],["takeoff",-9.5,0,11.5,3.7,.32],["turnoff",-6,8.5,9,5,.24],["turnoff",-6,-8.5,9,5,.24],
   ["landingLeft",-10,2.6,17,3.8,.60],["landingRight",-10,-2.6,17,3.8,.60],
   ["beaconBottom",12.5,0,7,7,.10],["navRed",18.3,17,3.2,3.2,.035],["navGreen",18.3,-17,3.2,3.2,.035]
 ];

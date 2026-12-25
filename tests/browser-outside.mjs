@@ -8,7 +8,7 @@ import {standRefusal} from "../src/departure-logic.mjs";
 import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,part,text,skip,outsidePoint,fingers,open,url,countDraws,comesToRest} from "./browser-kit.mjs";
 
 const MAX_DRAWS=130,MAX_TRIANGLES=450000;
-const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb";
+const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb",EQUIPMENT="**/public/assets/aircraft/equipment.glb";
 // View, name on the card, and where to tap: metres in the frame of the aircraft. The door comes last, its card is used on.
 const NAMED=[
   ["outEngine",/引擎/,[[9.7,-2.3,5.6]]],
@@ -120,6 +120,9 @@ try{
     await page.locator("#netButton").click();await isOutside(page);assert.ok(refusals<0,"the crew was not fetched again");
     await settled(page);
     assert.ok(requests.some(u=>u.endsWith("aircraft.glb"))&&requests.some(u=>u.endsWith("ground.glb")));
+    assert.ok(!requests.some(u=>u.endsWith("equipment.glb")),"what lies under the covers was fetched although all are shut");
+    // Its first answer, when the cowl opens below, is an error: that is said, and the view goes on without it.
+    await page.route(EQUIPMENT,route=>route.fulfill({status:404,body:"gone"}));
     // Every view: within budget and at the aircraft.
     for(const id of Object.keys(outsideViews)){
       await outsideView(page,id);await page.waitForTimeout(700);
@@ -137,12 +140,22 @@ try{
     assert.equal(await text(page,"partAction"),"開啟");await page.locator("#partAction").click();
     assert.match(await text(page,"partText"),/開啟中/);await skip(page,8);assert.match(await text(page,"partText"),/已開啟/);
     // A cowl opens the same way. What is behind it shares the pictures of the skin: more triangles, not one draw more.
+    // It has failed to arrive so far; the button brings it.
     await outsideView(page,"outEngine");await page.waitForTimeout(700);const shut=await counts(page),near=[];
     for(const point of [[10.2,-2.3,7],[10,-1.7,6.85],[10.5,-2.8,6.8]])near.push(await outsidePoint(page,"outEngine",point));
     await find(page,touch,/1 號引擎左側風扇罩/,near);await page.locator("#partAction").click();await skip(page,8);
-    assert.match(await text(page,"partText"),/已開啟/);await page.waitForTimeout(700);const open=await counts(page);
-    console.log(" ",layout,"cowl open",open.draws,"draws",open.triangles,"triangles, shut",shut.draws,shut.triangles);
-    assert.ok(open.triangles>shut.triangles+3000&&open.draws<=shut.draws+1&&open.triangles<=MAX_TRIANGLES);
+    assert.match(await text(page,"partText"),/已開啟/);
+    await page.locator("#netButton").waitFor({state:"visible",timeout:60000});assert.match(await text(page,"netText"),/沒有載入成功：蓋子裡的設備/);
+    await part(page,"settings","about");await page.waitForFunction(()=>/蓋子裡的設備失敗：伺服器回應 404/.test(document.querySelector("#partsList").textContent));await page.locator("#sheetClose").click();
+    await page.waitForTimeout(700);const bare=await counts(page);
+    // The failure made here on purpose, and nothing but that, leaves the list of errors.
+    const wanted=errors.filter(e=>/: 404 \S+\/equipment\.glb$|: 蓋子裡的設備載入失敗 .*404（equipment\.glb）/.test(e));
+    assert.equal(wanted.length,2,"one answer and one message: "+wanted.join(" | "));for(const e of wanted)errors.splice(errors.indexOf(e),1);
+    await page.unroute(EQUIPMENT);await page.locator("#netButton").click();await settled(page);
+    await part(page,"settings","about");await page.waitForFunction(()=>/蓋子裡的設備正常/.test(document.querySelector("#partsList").textContent));await page.locator("#sheetClose").click();
+    await page.waitForTimeout(700);const open=await counts(page);
+    console.log(" ",layout,"cowl open",open.draws,"draws",open.triangles,"triangles, before its equipment",bare.draws,bare.triangles,"shut",shut.draws,shut.triangles);
+    assert.ok(open.triangles>shut.triangles+3000&&open.triangles>bare.triangles+2000&&open.draws<=shut.draws+1&&open.triangles<=MAX_TRIANGLES);
     await page.locator("#partAction").click();await skip(page,8);assert.match(await text(page,"partText"),/已關閉/);
     if(touch)await expectOwnPlace(page,options.viewport);
     // A service while watching.
@@ -159,6 +172,9 @@ try{
     await page.locator("#sheetClose").click();await page.locator("#placeButton").click();
     assert.equal(await text(page,"placeButton"),"看機外");
     await sheet(page,"systems");await page.locator('[data-control="ExtPwrBtn"]').click();assert.equal(await text(page,"powerReadout"),"AC POWER");
+    // Not at rest yet: 120.75 and 125.5 s after the catering truck was called its door begins to open and is open, and the DOOR
+    // page of the ECAM shows each; the ISIS is ready 90 s after the power came on. All three are over before the count begins.
+    await skip(page,100);
     const inside=await counts(page);console.log(" ",layout,"captain",inside.draws,"draws",inside.triangles,"triangles");
     await expectStill(page,"inside");
     await page.screenshot({path:"a320-outside-"+layout+".png"});await page.close();
