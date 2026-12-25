@@ -252,6 +252,7 @@
 | `tug-drive-logic.mjs`、`tug-logic.mjs`、`tug-crew-logic.mjs` | 航機拖車與拖桿的尺寸、互相牽引的規則、每一段路；每個機位一份計畫 `tugPlan(機位)`，依階段、秒數與已走的距離算出兩者的位置；耳機員與兩位翼尖人員的走位（網頁尚未使用） |
 | `pavement-logic.mjs` | 跑道、滑行道 W、CC、N1、3 號停機坪與航廈前混凝土（範圍為示意）的鋪面：外形、標線、燈位、四周的斜坡。`BAKED_GROUND` 圓內由烘焙的地面圖負責 |
 | `pavement-place-logic.mjs`、`pavement.mjs` | 把鋪面和滑行道的藍色邊燈、綠色中線燈放進場景；畫鋪面與標線（飛機可以離開時才下載，燈則一直都用） |
+| `airport-lamps.mjs` | 把機場的燈畫成光點，以及濕地面上的倒影 |
 | `road-lamps-logic.mjs`、`road-lamps.mjs` | 國道上的車燈與場內車輛的頭尾燈：車在哪裡、朝哪邊、多亮；一次畫完，迎面是白、背面是紅。車流為示意。**試作，還沒接上畫面** |
 | `ground-light-logic.mjs` | 飛機抬頭、傾斜或離地後，自己的燈照在地面的哪裡、剩下多少 |
 | `depart-switch-logic.mjs`、`viewer-pose.mjs`、`sun-turn-logic.mjs` | 開發用開關 `?depart`；由飛機姿態決定畫窗外的鏡頭、窗外看得到什麼、陽光從哪裡照進座艙；轉彎時座艙裡的光怎麼從一張陰影圖換到下一張 |

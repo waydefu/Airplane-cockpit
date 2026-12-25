@@ -11,6 +11,7 @@ import {createAmbient,flashingLamps} from "./ambient-logic.mjs";
 import {VEHICLES,createTraffic} from "./traffic-logic.mjs";
 import {BAKED_GROUND} from "./pavement-logic.mjs";
 import {joinLamps} from "./pavement-place-logic.mjs";
+import {createAirportLamps} from "./airport-lamps.mjs";
 import {aimFloodlights,createApron,createOutsideLight,outsideGroundUniforms} from "./environment-outside.mjs";
 import {createLand} from "./land.mjs";
 import {createRuns,createSight} from "./draw-runs.mjs";
@@ -18,7 +19,7 @@ import {ballInView} from "./draw-runs-logic.mjs";
 import {createSky} from "./sky.mjs";
 import {createRain} from "./rain.mjs";
 import {placeStand} from "./stand-logic.mjs";
-import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS} from "./environment-shaders.mjs";
+import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS} from "./environment-shaders.mjs";
 
 const {RAD,PANO,STAND,clamp,smooth}=L,lerp=(a,b,t)=>a+(b-a)*t;
 /** The one switch: real ground and sea (land.mjs), or the three pictures of the horizon that take over when it cannot be had. */
@@ -264,10 +265,9 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     for(const p of json.meshes.movers.parts){const i=VEHICLES.findIndex(v=>v.name===p.name);if(i<0)throw Error("沒有這種車輛："+p.name);for(let k=p.start;k<p.start+p.count;k++)which[mg.index.array[k]]=i;}
     attribute(mg,"mover",which,1);movers=add(mg,mm,0,"movers");movers.frustumCulled=false;mustAim=true;
     moveTraffic(0);ambient.setMovers(rides);ambient.setLamps(flashingLamps(view("lights.position"),view("lights.info")));
-    const lit=joinLamps({position:view("lights.position"),color:view("lights.color"),info:view("lights.info")});
-    const g=keep(new THREE.BufferGeometry());attribute(g,"position",lit.position,3);attribute(g,"color",lit.color,4,true);attribute(g,"info",lit.info,3);
-    const lamps=mirrored=>{const m=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uToShip:extra.uToShip,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
-    wetPoints=lamps(true);points=lamps(false);rain.panes=buffer(view("panes.position"),view("panes.uv"));
+    const baked={position:view("lights.position"),color:view("lights.color"),info:view("lights.info")};
+    ({points,wetPoints}=createAirportLamps(joinLamps(baked),extra,{put,keep}));
+    rain.panes=buffer(view("panes.position"),view("panes.uv"));
     for(const part of scene.children)if(!earlier.has(part))shapesOnGpu(part);
   }
   const traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0],places=VEHICLES.map(()=>new THREE.Vector4()); // x, z, cosine and sine of the turn
