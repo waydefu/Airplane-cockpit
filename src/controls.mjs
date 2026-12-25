@@ -5,7 +5,7 @@
 import {NONE} from "./controls-kit.mjs";
 import {POWER_CONTROLS, GENERATOR_CONTROLS, BLEED_CONTROLS} from "./controls-power.mjs";
 import {FLIGHT_CONTROLS, LEVER_CONTROLS} from "./controls-flight.mjs";
-import {SIGN_CONTROLS, INTERIOR_LIGHT_CONTROLS} from "./controls-lights.mjs";
+import {CABIN_SIGN_CONTROLS, SIGN_CONTROLS, INTERIOR_LIGHT_CONTROLS} from "./controls-lights.mjs";
 import {ENGINE_CONTROLS, MANUAL_START_CONTROLS} from "./controls-engine.mjs";
 import {HYDRAULIC_CONTROLS} from "./controls-hydraulic.mjs";
 import {FUEL_CONTROLS} from "./controls-fuel.mjs";
@@ -16,7 +16,7 @@ import {ECAM_CONTROLS} from "./controls-ecam.mjs";
 export const CONTROLS = Object.freeze([
   ...POWER_CONTROLS, ...SIGN_CONTROLS, ...FLIGHT_CONTROLS, ...ENGINE_CONTROLS, ...INTERIOR_LIGHT_CONTROLS,
   ...GENERATOR_CONTROLS, ...BLEED_CONTROLS, ...MANUAL_START_CONTROLS, ...HYDRAULIC_CONTROLS, ...LEVER_CONTROLS,
-  ...FUEL_CONTROLS, ...EXTERIOR_LIGHT_CONTROLS, ...ECAM_CONTROLS
+  ...FUEL_CONTROLS, ...EXTERIOR_LIGHT_CONTROLS, ...ECAM_CONTROLS, ...CABIN_SIGN_CONTROLS
 ].map(entry => Object.freeze(entry)));
 
 /** Tabs of the phone panel, in order. A control appears in the tab named by its `group`; without one it is 3D only.
@@ -54,6 +54,9 @@ export function controlOfPart(name) {
   if (extraParts.has(name)) return extraParts.get(name);
   return longestFirst.find(id => name.startsWith(id) && SUBPART.test(name.slice(id.length))) || null;
 }
+
+/** A lamp beside a switch belongs to it, but does not turn with it. */
+export const standsStill = name => {const c = controlById(controlOfPart(name)); return !!c?.lamps && name in c.lamps && c.motion.kind === "switch";};
 
 /** Lamp text of a push button in the phone panel. Nothing else has a lamp. */
 export const legend = (state, id) => controlById(id)?.legend?.(state) || NONE;

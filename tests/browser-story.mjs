@@ -69,7 +69,7 @@ async function followGuide(page,{byHand=false,waited=[],fast=false}={}){
 const parts={
   async guide(page,layout){
     await sheet(page,"systems");const waited=[],taken=await followGuide(page,{byHand:layout==="phone",waited});
-    assert.equal(taken,STEPS.length+5); // one step asks for all six fuel pumps
+    assert.equal(taken,STEPS.length+7); // one step asks for all six fuel pumps, one for three signs
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
     assert.equal(await text(page,"apuReadout").then(t=>/OFF|STOPPING|冷卻/.test(t)),true);
     // The units went on aligning meanwhile. Nobody had to wait for them, and they are not called ready before they are.
@@ -90,7 +90,9 @@ const parts={
   },
   // The same with the fast time of the page. First the alignment, for which nobody has to wait, then what the guide waits for.
   async fast(page){
-    await sheet(page,"systems");for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])await set(page,"elec",id);
+    await sheet(page,"systems");for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])await set(page,"elec",id);await set(page,"exterior","NavLogoLtSwtch",1);
+    // Tried on the empty stand: allowed, but the guide has it put back before it calls somebody to the nose.
+    assert.match(await set(page,"exterior","StrobeLtSwtch",2),/→ ON.*先試/);
     for(const i of [1,2,3])await set(page,"irs","IR"+i+"ModeKnb",1);
     // It is there with the panel closed as well, and the two reports of the time agree.
     await page.locator("#sheetClose").click();await page.locator("#waitChip").waitFor({state:"visible"});await page.waitForTimeout(700);
@@ -112,13 +114,21 @@ const parts={
       asked.push(await next.getAttribute("data-control"));await page.waitForTimeout(450);await next.click();await page.waitForTimeout(450);
     }
     assert.match(await bar.innerText(),/開始後推/,"asked for "+asked);console.log("  before the push-back:",asked.join(" "));
+    assert.deepEqual([...new Set(asked)],["alt-sel"],"the guide has asked for all lights and signs of the stand");
+    // From here on the crew works at the nose: nothing that dazzles shines beside them. browser-depart.mjs has the lights of the way.
+    await system(page,"exterior");assert.equal(await page.locator(controlIn("StrobeLtSwtch",1)).getAttribute("aria-pressed"),"true","STROBE is back in AUTO");
+    assert.match(await set(page,"exterior","TurnoffLtSwtch",1),/先不要開：地勤在機頭前/,"the headset person has watched the start");await page.locator("#sheetClose").click();
+    await page.waitForTimeout(450);await bar.getByRole("button",{name:"開始後推",exact:true}).click();await page.waitForTimeout(300);
+    for(const [id,position] of [["NoseLtSwtch",1],["TurnoffLtSwtch",1],["LandingLtSwtch",2],["StrobeLtSwtch",2]]){
+      assert.match(await set(page,"exterior",id,position),/先不要開：.*眼睛/,id);await page.waitForTimeout(400);assert.equal(await page.locator(controlIn(id,position)).getAttribute("aria-pressed"),"false",id);
+    }
   },
   // Nothing is skipped and nothing runs fast: the first steps up to the bleed air of the APU, as long as they take.
   async real(page){
     const begun=Date.now(),clock=()=>(Date.now()-begun)/1000;await sheet(page,"systems");
     const step=async()=>{await page.waitForFunction(()=>document.querySelector("#coachGo").offsetHeight||document.querySelector("#timeBox.leads-on"),null,{timeout:120000});await goOn(page);await page.locator("#coachGo").click();await page.locator(".is-next").click();};
-    for(let i=0;i<4;i++)await step();
-    const [first,at]=[await text(page,"irsReadout"),clock()];for(let i=4;i<8;i++)await step();
+    for(let i=0;i<5;i++)await step();
+    const [first,at]=[await text(page,"irsReadout"),clock()];for(let i=5;i<9;i++)await step();
     const started=clock();assert.match(await told(page),/APU/);await page.waitForFunction(()=>document.querySelector("#coachText").textContent.includes("燃油泵"),null,{timeout:6000}); // the pause ends by itself
     // What can be done meanwhile comes first; then only the countdown is there.
     for(let i=0;i<PUMP_BUTTONS.length;i++)await step();
@@ -127,7 +137,7 @@ const parts={
     // The last unit was switched on some seconds after the first.
     const seconds=t=>{const [,m,s]=t.match(/(\d):(\d\d)/);return m*60+ +s;},passed=seconds(first)-seconds(await text(page,"irsReadout"));
     assert.ok(passed>clock()-at-30&&passed<=clock()-at+3,"the alignment went on by "+passed+" s of "+(clock()-at).toFixed(1));
-    console.log("  APU",took.toFixed(1)+" s, first eight steps",clock().toFixed(1)+" s");
+    console.log("  APU",took.toFixed(1)+" s, first nine steps",clock().toFixed(1)+" s");
   },
   async mistakes(page){
     await set(page,"elec","BatteryBtn1");await set(page,"elec","ExtPwrBtn");

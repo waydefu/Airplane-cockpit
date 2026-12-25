@@ -26,6 +26,7 @@ test("the place of a control: closed, on another page, and on its own tab",()=>{
   assert.equal(words(first,{page:"systems",tab:"elec"}),"按 BAT 1 頂板・就在這一頁");
   assert.equal(isHere(first,{page:"settings",tab:"elec"}),false);
   for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])operate(s,id);
+  assert.equal(words(nextStep(s),CLOSED),"撥 NAV & LOGO 到 1 頂板");operate(s,"NavLogoLtSwtch");
   assert.equal(words(nextStep(s),CLOSED),"轉 IR 1 到 NAV 頂板");
   const crew={service:"clearance",label:"淨空並許可開車"};
   assert.equal(words(crew,{page:"ground",part:"services"}),"按 淨空並許可開車 就在這一頁");assert.equal(words(crew,{page:"ground",part:"doors"}),"按 淨空並許可開車 「地勤」面板");
@@ -60,7 +61,7 @@ test("a step is ticked once it is done, and only by doing it",()=>{
   assert.equal(achieved(null,first,null,s),false);assert.equal(achieved(second,second,null,s),false);
 });
 test("turned to the wrong position, a knob gets no tick",()=>{
-  const s=initialState();for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])operate(s,id);
+  const s=initialState();for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn","NavLogoLtSwtch"])operate(s,id);
   const before=nextStep(s);selectPosition(s,"IR1ModeKnb",2);assert.equal(achieved(before,nextStep(s),"IR1ModeKnb",s),false);
   selectPosition(s,"IR1ModeKnb",1);assert.equal(achieved(before,nextStep(s),"IR1ModeKnb",s),true);
 });
@@ -132,7 +133,7 @@ test("while something is waited for the strip is away; ready calls once, and the
   assert.equal(quietNow("ready",step,{...step,index:9},on),"");assert.equal(quietNow("",step,step,on),"");assert.equal(quietNow("waiting",wait,null,on),"");
 });
 test("the guide may go on ahead of a step that waits, and come back: each is ticked for itself",()=>{
-  const s=initialState();for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","APUMasterBtn"])operate(s,id);
+  const s=initialState();for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn","NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","APUMasterBtn"])operate(s,id);
   const start=nextStep(s);operate(s,"APUStartBtn");let step=nextStep(s);assert.equal(achieved(start,step,"APUStartBtn",s),true);
   for(let i=0;i<5;i++){follow(s,step);step=nextStep(s);}
   // The last pump leads back to the step that waits, or to that step once the APU is there.

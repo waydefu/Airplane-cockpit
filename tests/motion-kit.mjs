@@ -9,6 +9,7 @@ import {timeStops} from "../src/departure-time-logic.mjs";
 import {engineRunning,engineStarting} from "../src/engine-logic.mjs";
 import {selectFlaps} from "../src/flight-controls-logic.mjs";
 import {irNavigates} from "../src/inertial-logic.mjs";
+import {lightsAt} from "../src/lights-order-logic.mjs";
 import {advanceMotion,beginTakeoff,initialMotion,placeOnRunway} from "../src/motion-logic.mjs";
 import {MASS_WITHOUT_FUEL,aircraftMass,takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
 import {ALIGNED,IR_KNOBS,press,run,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
@@ -54,7 +55,7 @@ export function follower({pause=4,starts=true}={}){
   const act=(s,id,position)=>{did.push(id);rest=pause;position===undefined?operate(s,id):selectPosition(s,id,position);};
   const user=(s,seconds)=>{
     const {stage}=s.departure;
-    if((rest-=seconds)>0||!["pushback","pushed","uncoupling","afterStart","askTaxi","holding"].includes(stage))return;
+    if((rest-=seconds)>0||!["pushback","pushed","uncoupling","afterStart","askTaxi","holding","askLineUp","lineUp"].includes(stage))return;
     if(starts&&["pushback","pushed"].includes(stage)&&!(engineRunning(s,0)&&engineRunning(s,1))){
       if(s.engineMode!==1)return act(s,"eng_mode",2);
       const next=[1,0].find(i=>!engineRunning(s,i));
@@ -74,11 +75,13 @@ function aligned(flight){
 }
 /** Above the end of the climb, as the crew selects it before the push-back. */
 const chooseAltitude=s=>adjustFcu(s,"altitude",5000-s.altitude);
+/** The lights and signs that are on before the push-back. */
+export const lightsOn=s=>{for(const {id,want} of [...lightsAt("stand"),...lightsAt("push")])selectPosition(s,id,want);};
 /** Everything the crew does before the push-back, with both engines running already: the short way for many tests. */
 export function readyToLeave(){
   const flight=moving(),{s}=flight;
   aligned(flight);chooseAltitude(s);
-  if(!s.beacon)operate(s,"BeaconLtSwtch");
+  lightsOn(s);
   selectPosition(s,"FlapsLever",1);run(s,40);
   flight.user=follower();
   return flight;
@@ -88,14 +91,16 @@ export function readyWithApu(){
   const s=withApuBleed();
   const flight=moving(s);press(s,...PUMP_BUTTONS,"fd1","fd2");
   aligned(flight);chooseAltitude(s);
-  press(s,"ExtPwrBtn");if(!s.beacon)operate(s,"BeaconLtSwtch");run(s,2);
+  press(s,"ExtPwrBtn");lightsOn(s);run(s,2);
   flight.user=follower();
   return flight;
 }
+/** On the runway, cleared for the take-off, and the lights for it are on. */
+export const readyToGo=s=>s.departure.stage==="lineUp"&&!openNeeds(s).length;
 /** On the runway, waiting for the user. */
 export function lineUp(){
   const flight=readyToLeave();startDeparture(flight.s);
-  until(flight,atStage("lineUp"),1800);holdTakeoff(flight.s);
+  until(flight,atStage("lineUp"),1800);holdTakeoff(flight.s);until(flight,readyToGo,60);
   return flight;
 }
 /** Straight onto the runway with this weight, both engines at idle, take-off begun. */

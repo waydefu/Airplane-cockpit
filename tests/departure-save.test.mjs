@@ -7,7 +7,7 @@ import {restoreDeparture} from "../src/departure-save-logic.mjs";
 import {needsFrames} from "../src/departure-time-logic.mjs";
 import {initialMotion,routeGoal} from "../src/motion-logic.mjs";
 import {selectPosition} from "../src/sim.mjs";
-import {atStage,follower,moving,readyToLeave,until,wait} from "./motion-kit.mjs";
+import {atStage,follower,moving,readyToGo,readyToLeave,until,wait} from "./motion-kit.mjs";
 
 /** What keep does: the text of the save, the parts it knows, then the movement. `change` is somebody's hand in the storage. */
 function loaded(s,change=()=>{}){
@@ -21,7 +21,7 @@ test("every stage is taken up standing, in its place, and leads into the climb f
   for(const {id,goal,seconds} of STAGES){
     const first=readyToLeave();if(id!=="parked")startDeparture(first.s);until(first,atStage(id),2000);if(!["afterStart","holding"].includes(id))wait(first,id==="takeoff"?20:3);
     if(id!=="over")assert.equal(first.s.departure.stage,id);
-    const {flight,s,dropped}=loaded(first.s),{motion:m,departure:d}=s,flown=["lineUp","takeoff","over"].includes(id);
+    const {flight,s,dropped}=loaded(first.s),{motion:m,departure:d}=s,flown=["askTakeoff","lineUp","takeoff","over"].includes(id);
     assert.deepEqual(dropped,[],id);assert.equal(d.stage,flown?"lineUp":id);assert.equal(m.groundSpeed,0);
     assert.ok(["parked","standing"].includes(m.phase));assert.deepEqual([m.height,m.liftOff,m.plan,s.groundSpoilers],[0,null,null,0]);
     if(!flown){
@@ -33,19 +33,19 @@ test("every stage is taken up standing, in its place, and leads into the climb f
     const place=m.way;wait(flight,240);
     assert.equal(s.motion.way,place,id);
     if(stageOf(s).goal){assert.match(stopReason(s),/已停下/);assert.equal(needsFrames(s),false);}
-    assert.equal(!!stageOf(s).goal,!!goal||["clearing","askPushback","coupling","afterStart","askTaxi","holding","askLineUp"].includes(id),id+" ends at a stop: "+s.departure.stage);
+    assert.equal(!!stageOf(s).goal,!!goal||["clearing","askPushback","coupling"].includes(id),id+" ends at a stop: "+s.departure.stage);
     if(flown)assert.equal(s.departure.stage,"lineUp");
     if(id==="parked"){assert.deepEqual([s.motion.way,d.stage],[0,"parked"]);startDeparture(s);}
     const act=follower();let goes=0;
     flight.user=(x,seconds)=>{act(x,seconds);if(underWay(x)&&x.departure.stoppedByUser){goes++;resumeTaxi(x);}};
     until(flight,x=>x.departure.stage==="takeoff"||x.departure.stage==="lineUp"&&x.departure.held,2000);
-    if(s.departure.stage==="lineUp"){assert.deepEqual(openNeeds(s),[]);startTakeoff(s);}
+    if(s.departure.stage==="lineUp"){until(flight,readyToGo,60);startTakeoff(s);}
     assert.equal(goes,flown||id==="parked"?0:1,id+": let go on once");
     until(flight,atStage("over"),400);assert.ok(s.motion.height>900,id);
   }
 });
 test("a take-off comes back with its flaps, and the weather is that of the page",()=>{
-  const flight=readyToLeave();startDeparture(flight.s);until(flight,atStage("lineUp"),1800);selectPosition(flight.s,"FlapsLever",3);wait(flight,30);
+  const flight=readyToLeave();startDeparture(flight.s);until(flight,readyToGo,1800);selectPosition(flight.s,"FlapsLever",3);wait(flight,30);
   startTakeoff(flight.s);until(flight,x=>x.motion.height>700,200);assert.ok(flight.s.flapLever<3,"retracting by now");
   const {s}=loaded(flight.s);assert.deepEqual([s.flapLever,s.flaps,s.motion.gear],[3,20,1]);
   setWeather(s.departure,"rain");assert.equal(plannedTakeoff(s).plan.wet,true);
@@ -54,12 +54,12 @@ test("a take-off comes back with its flaps, and the weather is that of the page"
 });
 test("a flight that waited for the runway goes there when told to, but does not take off while nobody touches anything",()=>{
   const first=readyToLeave();startDeparture(first.s);until(first,atStage("askLineUp"),1500);const {flight,s}=loaded(first.s);
-  until(flight,atStage("liningUp"),60);wait(flight,60);assert.equal(s.motion.way,routeGoal("hold"));resumeTaxi(s);
+  flight.user=follower();until(flight,atStage("liningUp"),60);wait(flight,60);assert.equal(s.motion.way,routeGoal("hold"));resumeTaxi(s);
   until(flight,atStage("lineUp"),200);wait(flight,300);assert.deepEqual([s.departure.stage,s.motion.groundSpeed],["lineUp",0]);assert.match(stageText(s),/準備好就按/);
   startTakeoff(s);wait(flight,20);assert.ok(s.motion.groundSpeed>10);
 });
 test("the panels that were out on the runway are not asked for any more",()=>{
-  const first=readyToLeave();startDeparture(first.s);until(first,atStage("lineUp"),1800);startTakeoff(first.s);wait(first,20);rejectTakeoff(first.s);
+  const first=readyToLeave();startDeparture(first.s);until(first,readyToGo,1800);startTakeoff(first.s);wait(first,20);rejectTakeoff(first.s);
   until(first,atStage("over"),60);assert.equal(first.s.groundSpoilers,1);
   for(const stage of ["over","askTaxi","parked"])assert.equal(loaded(first.s,raw=>{raw.departure.stage=stage;}).s.groundSpoilers,0,stage);
 });

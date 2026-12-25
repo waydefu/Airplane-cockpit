@@ -134,13 +134,15 @@ export function createPointer({canvas,cameras,isUsable,isOutside,tapOutside,getS
     },
     /**
      * The same for the selected control, which must not lie behind parts of the interface either: `boxes`, their places on
-     * the page or null. cover: how much of the picture the dock and the panel take, {right, bottom}.
+     * the page or null. cover: how much of the picture the dock and the panel take, {right, bottom}. id: another control that is
+     * asked for; the head turns to it only if it is in the picture, and not under a finger.
      */
-    keepClear(boxes,cover){
-      if(!selected)return;
+    keepClear(boxes,cover,id=selected){
+      if(!id||!tools||id!==selected&&gesture.state!=="idle")return;
       const {left,top,width,height}=canvas.getBoundingClientRect(),free={left:0,top:0,right:width-cover.right,bottom:height-cover.bottom};
       const covers=boxes.filter(Boolean).map(b=>({left:b.left-left,right:b.right-left,top:b.top-top,bottom:b.bottom-top}));
-      const to=tools.places.clear(selected,getState(),covers,cameras.goal,size(),free);
+      if(id!==selected){const {x,y}=tools.places.ring(id,getState(),cameras.goal,size());if(x<0||x>free.right||y<0||y>free.bottom)return;}
+      const to=tools.places.clear(id,getState(),covers,cameras.goal,size(),free);
       if(to)cameras.turnTo(to);
     },
     dispose(){

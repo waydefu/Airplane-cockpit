@@ -25,7 +25,7 @@ export const PHASES = Object.freeze({
 export const PHASE_OF_STAGE = Object.freeze({
   clearing: "start", askPushback: "start", coupling: "start", pushback: "pushback", pushed: "pushback", uncoupling: "pushback",
   afterStart: "running", askTaxi: "taxi", taxi: "taxi", holding: "taxi", askLineUp: "taxi", liningUp: "taxi",
-  lineUp: "takeoff", takeoff: "takeoff", over: "takeoff"
+  askTakeoff: "takeoff", lineUp: "takeoff", takeoff: "takeoff", over: "takeoff"
 });
 
 const either = test => s => test(s, 0) || test(s, 1);

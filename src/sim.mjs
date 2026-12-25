@@ -71,7 +71,8 @@ export function initialState() {
     motion: initialMotion(),         // actual: where the aircraft is and how it moves, see motion-logic.mjs
     departure: initialDeparture(),   // the stage of the way out, see departure-logic.mjs. Nothing moves the aircraft yet
     airframe: parkedAirframe(),      // actual: gear, wheels and rudders as seen outside; follows from motion, never saved
-    beacon: false, seatbelts: false, parkingBrake: true, fd: [false, false],
+    beacon: false, seatbelts: false, noSmoking: 0, emergencyLights: 0, // indices into the positions of signs-logic.mjs
+    parkingBrake: true, fd: [false, false],
     exteriorLights: {navLogo: 0, strobe: 0, wing: false, landing: [0, 0], nose: 0, turnoff: false}, // switch positions
     wipers: [0, 0],
     dome: 0, annunciator: 1,         // index into DOME_POSITIONS, ANNUNCIATOR_POSITIONS

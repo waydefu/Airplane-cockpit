@@ -138,7 +138,7 @@ export function createDepartureBar({after, deck, onPress, onAsk, onSize}) {
     },
     hide() {
       homeless ||= isIn();
-      box.hidden = true; unfold(false); taxi.hide();
+      box.hidden = true; unfold(false); view = null; taxi.hide();
     }
   };
 }

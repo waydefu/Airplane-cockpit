@@ -65,7 +65,7 @@ export function movingLimits(s) {
   if (stage === "taxi") return taxiLimit(s);
   if (stage === "liningUp" || stage === "lineUp") return RUNWAY;
   if (stage === "takeoff") return m.phase === "accelerate" ? CLIMB : m.height > 0 ? CLIMB_OUT : RUNWAY;
-  return stageOf(s).radio ? RADIO : NONE;
+  return stageOf(s).radio && s.departure.seconds < stageSeconds(s) ? RADIO : NONE; // then it only waits for the user
 }
 /** What the runner is to be given: the moving aircraft has its own limits, the standing one those of time-logic.mjs. */
 export function timeLimits(s, {voice = false, running = [], outside = false} = {}) {

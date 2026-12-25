@@ -12,7 +12,7 @@ import {advanceMotion,routeGoal} from "../src/motion-logic.mjs";
 import {createRunner} from "../src/runner.mjs";
 import {operate,selectPosition} from "../src/sim.mjs";
 import {chooseFactor,smallest,waitFor} from "../src/time-logic.mjs";
-import {atStage,follower,lineUp,moving,readyToLeave,readyWithApu,systemStep,until,wait} from "./motion-kit.mjs";
+import {atStage,follower,lineUp,moving,readyToLeave,readyWithApu,systemStep,until,wait,readyToGo} from "./motion-kit.mjs";
 
 const ready=readyWithApu(),plain=JSON.stringify(ready.s);
 const fresh=()=>{const flight=moving(JSON.parse(plain));flight.s.inertial=ready.s.inertial;flight.user=follower();return flight;};
@@ -72,8 +72,8 @@ test("each part of the way has its own fastest time",()=>{
   const list=Object.fromEntries(Object.entries(seen).map(([id,set])=>[id,[...set].sort()]));
   assert.deepEqual(list,{
     clearing:["16 "],askPushback:["1 radio"],coupling:["16 "],pushback:["1 starting","2 turning"],pushed:["16 "],
-    uncoupling:["16 "],afterStart:list.afterStart,askTaxi:["1 radio"],taxi:["1 runway","2 turning","4 taxiing"],askLineUp:["1 radio"],
-    liningUp:["1 runway"],lineUp:["1 runway"],takeoff:["1 climbing","1 runway","4 climbing"],...(list.holding?{holding:list.holding}:{})
+    uncoupling:["16 "],afterStart:list.afterStart,askTaxi:["1 radio","16 "],taxi:["1 runway","2 turning","4 taxiing"],askLineUp:["1 ","1 radio"],
+    liningUp:["1 runway"],askTakeoff:["1 radio"],lineUp:list.lineUp,takeoff:["1 climbing","1 runway","4 climbing"],...(list.holding?{holding:list.holding}:{})
   });
   assert.deepEqual(timeLimits(lineUp().s,{running:[]}),[{most:1,why:""}]);
 });
@@ -93,7 +93,7 @@ test("whoever stops the aircraft, or has something to do, does not find time run
   startDeparture(s);until(flight,atStage("taxi"),900);wait(flight,70);assert.ok(isMoving(s)&&departureProcedures(s).length===1);
   haltTaxi(s);assert.equal(departureProcedures(s).length,0);wait(flight,30);assert.deepEqual([most(),needsFrames(s),isMoving(s)],[1,false,false]);
   assert.ok(alertsOf(s).includes("halted"),"which also takes the user's wish back to 1");
-  resumeTaxi(s);assert.equal(needsFrames(s),true);until(flight,atStage("lineUp"),900);holdTakeoff(s);wait(flight,20);
+  resumeTaxi(s);assert.equal(needsFrames(s),true);until(flight,readyToGo,900);holdTakeoff(s);wait(flight,20);
   assert.deepEqual([needsFrames(s),departureProcedures(s),most()],[false,[],1]);
   startTakeoff(s);assert.deepEqual([needsFrames(s),isMoving(s)],[true,false]);wait(flight,20);assert.equal(isMoving(s),true);
   until(flight,atStage("over"),200);assert.deepEqual([needsFrames(s),isMoving(s),timeStops(s)],[false,false,true]);
@@ -111,7 +111,7 @@ test("whoever can only wait may do it fast: halted on the way and on the runway"
   operate(s,"Lcutoff");wait(flight,2);assert.equal(limit("apu").most<=4&&isMoving(s),true,"braking: still the limits of the taxi");wait(flight,30);
   assert.deepEqual([limit(),limit("apu")],[{most:1,why:""},{most:16,why:""}]);
   const second=readyToLeave(),{s:r}=second,most=(...ids)=>smallest(timeLimits(r,{running:ids.map(id=>({id}))}));
-  startDeparture(r);until(second,atStage("lineUp"),1800);assert.deepEqual(most("x"),{most:1,why:"runway"},"the countdown runs in real time");
+  startDeparture(r);until(second,readyToGo,1800);assert.deepEqual(most("x"),{most:1,why:"runway"},"the countdown runs in real time");
   second.user=null;selectPosition(r,"IR1ModeKnb",0);wait(second,5);selectPosition(r,"IR1ModeKnb",1);wait(second,1);
   assert.deepEqual([most("align"),most()],[{most:16,why:""},{most:1,why:""}]);
   until(second,()=>r.departure.seconds>0,340);assert.deepEqual(most("align"),{most:1,why:"runway"});

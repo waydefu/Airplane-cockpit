@@ -23,7 +23,7 @@ test("the bar: every stage has a title, at most two buttons with words, and lead
     if(v.need)assert.ok(CONTROLS.some(c=>c.id===v.need.control),v.need.control);
   });
   const of=id=>[...new Set(shown.get(id))];
-  assert.deepEqual(of("taxi"),["halt,"]);assert.deepEqual(of("lineUp"),["hold,lineUp"]);
+  assert.deepEqual(of("taxi"),["halt,"]);assert.deepEqual(of("lineUp"),["go,","hold,lineUp"],"first the last lights");
   assert.deepEqual(of("takeoff"),["reject,",","],"given up before V1 only");
   // The way back to the stand is a jump: it is folded away wherever the aircraft stands on its way, and never a key of its own there.
   for(const id of shown.keys())if(id!=="over")assert.ok(!of(id).some(keys=>keys.includes("stand")),id+": "+of(id));
@@ -47,7 +47,7 @@ function onlyTheBar(did,pause=4){
   };
 }
 test("the bar alone starts the engines after the push-back, in whatever state the switches are",()=>{
-  const usual=["eng_mode","Rcutoff","Lcutoff"],after=["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch"];
+  const usual=["eng_mode","Rcutoff","Lcutoff"],after=["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch","TurnoffLtSwtch"];
   for(const [name,upset,first] of [
     ["nothing done",()=>{},[]],
     ["master on in NORM",s=>operate(s,"Rcutoff"),["Rcutoff"]],
