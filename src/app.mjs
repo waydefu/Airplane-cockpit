@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Start-up and wiring. Interface parts live in ui.mjs, rendering in viewer.mjs, aircraft state in sim.mjs.
-import {initialState,operate,selectPosition,adjustFcu,turnControl,readouts,hasAc,requestService,operateDoor,operateTablet} from "./sim.mjs";
+import {initialState,operate,selectPosition,adjustFcu,turnControl,readouts,hasAc,requestService,operateDoor,changeLoad,operateTablet} from "./sim.mjs";
 import {createTimeControl} from "./time-control.mjs";
 import {setWeather as setDepartureWeather} from "./departure-logic.mjs";
 import {controlById,ENCODER_BY_TARGET} from "./controls.mjs";
@@ -45,7 +45,7 @@ let place="inside",seat="captain",outsideView="outFrontLeft"; // where the camer
 // The outside view that the user asked for and has not left. It outlives everything on the way there: a download, a lost
 // graphics context, a 3D view that is built again and a new page. Choosing an inside view or a failure for good ends it.
 let wish=null,asked=0;
-let part=null,guideDone=false,endSeen=false; // the outside part on show; the guide has been completed, and its last words were put away
+let part=null,guideDone=false,endSeen=false,goesOn=false; // goesOn: they were, to go on with the departure; the outside part on show; the guide has been completed, and its last words were put away
 let pressed=null,listFrom=null; // the control or service touched last, for the tick of the guide; where the list of steps was opened from
 // The control selected in the 3D cockpit; the page of the panel that is open; and whether the guide opened the one of the
 // ground crew for somebody who works in the 3D cockpit.
@@ -67,7 +67,7 @@ const away=createLookAway({now:()=>place==="outside"?outsideView:seat,go(id){she
 const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onResized:step=>void showMarked(step)});
 const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&isSmall.matches});
 const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame,onNext:()=>coach.open(),onLook:away.look,onReady:()=>sounds.announce()});
-const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,
+const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,onReady:()=>refresh(),
   lead:{show:id=>guideTo({id}),now:()=>({view:place==="outside"?outsideView:seat,panel:sheet.current&&sheet.current+"/"+sheet.at.tab}),go:id=>void setView(id),close:()=>sheet.close(),clear:uncover},getViewer:()=>viewer,
   bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
 const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext(jump){refresh();if(jump)goToStep();else bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
@@ -91,12 +91,12 @@ function lamp(id,live,busy){const c=qs(id).classList;c.toggle("is-live",!!live);
 function refresh(){
   const r=readouts(state),guides=settings.coach&&!departure.away;due=guides&&!guideDone?nextStep(state,due?.index):null;let step=due;
   if(guides&&!due)guideDone=true;
-  if(started&&guides)step=coach.update(due,{now:sheet.at,pressed,end:!endSeen,state,goesOn:closingText(state)});else coach.clear();
+  if(started&&guides)step=coach.update(due,{now:sheet.at,pressed,end:!endSeen,coming:goesOn&&endSeen&&departure.late,state,goesOn:closingText(state)});else coach.clear();
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
   lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT|校準/.test(r.ir));const running=/慢車|N1/.test(r.engines);lamp("lampEngines",running,!running&&r.engines!=="OFF");
   if(started)departure.update(guideOn());const next=step?!step.waiting&&step:departure.wanted;refreshControlPanel(panelButtons,state,next?.id||null,next?.position);showSteps();
-  refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
+  refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);if(step?.moved&&!step.waiting)bringNext(step);
   refreshPart();grip.refresh(state);
   timeControl.update(coach.wait);
   pressed=null;mark.follow(step);timeControl.giveWay(at=>place==="inside"&&!!due&&mark.isUnder(due,at));
@@ -202,9 +202,9 @@ async function showMarked(step){
 function bringNext(step=due){const target=step&&isHere(step,sheet.at)&&document.querySelector(".is-next");if(target)sheet.bring(target);}
 const guideOn=()=>settings.coach&&!(guideDone&&endSeen);
 /** Begins again, from what the aircraft needs now. */
-function restartGuide(){guideDone=endSeen=false;coach.clear();mark.hide();}
-/** After the last step: to the wing, whose flaps have just moved, or only away with the strip. */
-function endGuide(look){endSeen=true;keeper.changed();if(look){sheet.close();void setView("outWing");}refresh();frame();}
+function restartGuide(){guideDone=endSeen=goesOn=false;coach.clear();mark.hide();}
+/** After the last step the bar of the departure has the place of the strip; on: the user goes on with it at once. */
+function endGuide(on){endSeen=true;goesOn=on;keeper.changed();if(on)sheet.close();refresh();frame();}
 const isListOpen=()=>sheet.current==="systems"&&sheet.at.tab==="guide";
 /** The list of all steps, and back to where the user was. */
 function toggleSteps(){
@@ -327,7 +327,7 @@ qs("retryButton").addEventListener("click",retry);
 qs("systemsButton").addEventListener("click",()=>sheet.open("systems"));
 qs("resetButton").addEventListener("click",()=>{restartGuide();change(()=>newState(initialState()));toast("已重設為冷艙");});
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!guideOn();restartGuide();saveSettings(settings);refresh();frame();});
-for(const {kind,id,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>departure.standRefusal()||(kind==="service"?requestService(state,id):operateDoor(state,id)));});
+for(const {kind,id,step,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>departure.standRefusal()||({service:requestService,door:operateDoor,load:changeLoad})[kind](state,id,step));});
 qs("partAction").addEventListener("click",()=>inform(()=>departure.standRefusal()||operateDoor(state,part.door)));
 qs("placeButton").addEventListener("click",()=>void setView(place==="outside"?seat:outsideView));
 document.querySelectorAll("[data-place]").forEach(b=>b.addEventListener("click",()=>showViewsOf(b.dataset.place)));

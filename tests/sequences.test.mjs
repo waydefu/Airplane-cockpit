@@ -16,7 +16,7 @@ import {TANK_CAPACITY_KG} from "../src/fuel-logic.mjs";
 import {placeVehicle} from "../src/ground-layout.mjs";
 import {SERVICES} from "../src/ground-services.mjs";
 import {nextStep} from "../src/guide.mjs";
-import {follow} from "./aircraft-kit.mjs";
+import {follow,startEngines} from "./aircraft-kit.mjs";
 
 const SEEDS=Array.from({length:Number(process.env.SEQUENCES)||8},(_,i)=>i+1),ACTIONS=1500;
 // mulberry32, public domain
@@ -97,9 +97,9 @@ function assertSettles(s){
 
 function followGuide(s){
   let keep; // as the page does: what is asked for stays until it is done
-  for(let i=0;i<1500;i++){
+  for(let i=0;i<3000;i++){
     const step=nextStep(s,keep);
-    if(!step)return;
+    if(!step){startEngines(s);return;}
     keep=step.index;
     if(step.waiting){advance(s,1);continue;}
     follow(s,step);

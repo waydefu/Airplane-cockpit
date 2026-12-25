@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Starts everything that is heard: the sounds of the aircraft, the radio demo and the random exchanges. Each arrives by
+// Starts everything that is heard: the sounds of the aircraft, the radio demo, the tower on the way and the random exchanges. Each arrives by
 // itself after the page, may fail by itself and can be tried again. What is played when is decided in the modules that
 // are fetched here.
 import {initialState} from "./sim.mjs";
@@ -12,7 +12,7 @@ import {qs,toast,saveSettings} from "./ui.mjs";
  * use. load: like importCode(), for the tests. progress: see progress-logic.mjs, and subtitle.mjs for subtitle.
  */
 export function createSounds({settings,progress,subtitle,getState,getPlace,getFacts,isFresh,load=importCode}){
-  let audio=null,atc=null,chatter=null,soundBusy=false,soundTrouble=null,chatterBusy=false;
+  let audio=null,atc=null,chatter=null,tower=null,soundBusy=false,soundTrouble=null,chatterBusy=false;
   /** Sound and the radio demo. The retry button calls it again for what could not be fetched. */
   async function start(){
     if(soundBusy)return;soundBusy=true;soundTrouble=null;
@@ -33,11 +33,11 @@ export function createSounds({settings,progress,subtitle,getState,getPlace,getFa
     }
     // Subtitles work without sound, so the radio demo does not depend on the step above; sound may also arrive later.
     if(!atc)try{
-      const {createAtc}=await load("radio",{fresh:isFresh()});
+      const {createAtc,createTower}=await load("radio",{fresh:isFresh()});
       atc=createAtc({audio:{get ctx(){return audio?.ctx;},bus:name=>audio.bus(name),unlock:()=>audio?.unlock(),speech:(...line)=>audio?.speech(...line)},
         fetch:async(url,{signal})=>new Response(await downloads.fetchBytes(url,{signal,priority:PRIORITY.asked})),
         onSubtitle:subtitle.show,onWaiting:subtitle.wait,onEnd:()=>{subtitle.hide();listRadio();}});
-      listRadio();
+      tower=createTower({player:atc.player});listRadio();
     }catch(error){
       soundTrouble||=error;console.warn("塔台示範無法使用",error);
       qs("atcList").textContent="塔台示範沒有載入成功，可按畫面上方的「重試」。";
@@ -90,6 +90,7 @@ export function createSounds({settings,progress,subtitle,getState,getPlace,getFa
     setWeather(id){audio?.setWeather?.(id);listRadio();},
     /** Some real seconds have passed. isQuiet: the cockpit and everything else has arrived. inHurry: time runs fast, so nobody begins to speak by himself. */
     tick(seconds,isQuiet,inHurry=false){
+      tower?.tick(getState(),inHurry,document.hidden);
       if(chatter){if(!inHurry||atc.playing)chatter.tick(seconds);}
       else if(atc&&!chatterBusy&&isQuiet)void startChatter();
     }

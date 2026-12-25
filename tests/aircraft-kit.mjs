@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Aircraft states used by several system tests, reached with the same actions a user would take.
-import {initialState,operate,advance,requestService,selectPosition} from "../src/sim.mjs";
+import {adjustFcu,initialState,operate,advance,requestService,selectPosition} from "../src/sim.mjs";
 import {newApu,pressApuStart,setApuMaster,stepApu} from "../src/apu-cycle-logic.mjs";
+import {START_ORDER,engineRunning} from "../src/engine-logic.mjs";
+import {startStep} from "../src/engine-help-logic.mjs";
 import {restoreApu} from "../src/apu-logic.mjs";
 import {INERTIAL_KNOB,newInertial,stepInertial,turnInertialKnob} from "../src/inertial-cycle-logic.mjs";
 import {LATITUDE} from "../src/inertial-logic.mjs";
+import {boardAll} from "../src/load-logic.mjs";
 
 /** Lets time pass in steps of a quarter second, like the application does. Returns everything the user was told. */
 export function run(s,seconds){
@@ -26,7 +29,22 @@ export const unitsAt=(positions,seconds=ALIGNED)=>positions.map(position=>
   stepInertial(turnInertialKnob(newInertial(),INERTIAL_KNOB[position],LATITUDE),seconds,{powered:true}));
 
 /** Does what a step of the guide asks for, by pressing exactly the highlighted button. */
-export const follow=(s,step)=>step.service?requestService(s,step.service):step.position===undefined?operate(s,step.id):selectPosition(s,step.id,step.position);
+export const follow=(s,step)=>step.service?requestService(s,step.service):step.id==="alt-sel"?adjustFcu(s,"altitude",5000-s.altitude):step.position===undefined?operate(s,step.id):selectPosition(s,step.id,step.position);
+/**
+ * What follows the guide: starting both engines as the bar of the departure leads to it, then what comes after the start. Does the next of it, and
+ * returns "did", "wait" when there is only waiting, or "" when all of it is done.
+ */
+export function startNext(s){
+  const act=(id,position)=>{position===undefined?operate(s,id):selectPosition(s,id,position);return "did";};
+  const cold=START_ORDER.find(i=>!engineRunning(s,i));
+  if(cold!==undefined){const {control,position}=startStep(s,cold);return control?act(control,position):"wait";}
+  return s.engineMode!==0?act("eng_mode",1):s.apuBleed?act("APUBleedBtn"):s.apuMaster?act("APUMasterBtn"):s.flapLever===0?act("FlapsLever",1):"";
+}
+/** All of that, one second at a time. each(s) looks on. */
+export function startEngines(s,each=()=>{}){
+  for(let i=0;i<900;i++){const now=startNext(s);if(!now)return s;if(now==="wait")run(s,1);each(s);}
+  throw Error("the engines do not start: "+s.last);
+}
 /** The ground crew checks the stand and gives the signal. */
 export function clearToStart(s){requestService(s,"clearance");run(s,25);return s;}
 
@@ -41,9 +59,9 @@ export const APU_STOPS=170;
 export const startedApu=seconds=>stepApu(pressApuStart(setApuMaster(newApu(),true,true),true),seconds,true);
 /** The same aircraft with this APU. */
 export const giveApu=(s,apu)=>{restoreApu(s,{apu});return s;};
-/** Ground power, APU running and its bleed air on. */
+/** Everybody on board, ground power, APU running and its bleed air on. */
 export function withApuBleed(){
-  const s=onGroundPower();press(s,"APUMasterBtn","APUStartBtn");run(s,APU_STARTS+1);press(s,"APUBleedBtn");run(s,2);return s;
+  const s=boardAll(onGroundPower());press(s,"APUMasterBtn","APUStartBtn");run(s,APU_STARTS+1);press(s,"APUBleedBtn");run(s,2);return s;
 }
 /** On its own power, with the cable of the ground power taken away. */
 export function withoutCable(s){if(s.externalPower)operate(s,"ExtPwrBtn");requestService(s,"power");run(s,60);return s;}

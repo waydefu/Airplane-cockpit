@@ -3,6 +3,7 @@
 // and has to be shown as 計畫值. Nothing here is read by the simulation; what is really on board is in the state.
 // Grounds of the numbers: docs/REFERENCES.zh-TW.md, 13. Pure functions.
 import {STAND} from "./environment-logic.mjs";
+import {BAG_KG, LOADS, PASSENGER_KG} from "./load-logic.mjs";
 
 /** The call sign is the one of the radio demonstration, atc.mjs; no airline has it. */
 export const FLIGHT = Object.freeze({
@@ -10,9 +11,9 @@ export const FLIGHT = Object.freeze({
   from: Object.freeze({name: "松山", icao: STAND.icao}), to: Object.freeze({name: "台東", icao: "RCFN"})
 });
 
-/** With 95 kg for each passenger and the bags these are the 13.7 t of load in MASS_WITHOUT_FUEL of takeoff-speeds-logic.mjs. */
-export const PEOPLE = Object.freeze({passengers: 144, crew: 6});
-export const PASSENGER_WITH_BAGS = 95; // kg
+/** As many as come without a choice of the user, see load-logic.mjs. */
+export const PEOPLE = Object.freeze({passengers: LOADS.passengers.usual, crew: 6});
+export const PASSENGER_WITH_BAGS = PASSENGER_KG + BAG_KG;
 
 /** kg, 示意: about 140 nautical miles, then to another airport and half an hour in reserve. */
 export const FUEL_PLAN = Object.freeze({taxi: 200, trip: 1700, contingency: 200, alternate: 1300, reserve: 1100});

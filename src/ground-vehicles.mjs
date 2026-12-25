@@ -239,7 +239,7 @@ export function createVehicles({source, map, uniforms, stars = null}) {
       const turn = Math.floor((t / BAG_SECONDS - k) / BAGS.length) * BAGS.length + k,
         age = t - turn * BAG_SECONDS,
         onBelt = (age - BAG_ON_BELT) * BELT_SPEED;
-      const visible = t > 0 && turn >= 0 && age >= BAG_LIFTED && onBelt < BELT_RUN && (turn + 1) * BAG_SECONDS <= loadingLasts(service);
+      const visible = t > 0 && turn >= 0 && age >= BAG_LIFTED && onBelt < BELT_RUN && (turn + 1) * BAG_SECONDS <= loadingLasts(service, shown.ground.services[service]);
       if (visible || P[o + 5] > 0) any = true;
       P[o + 5] = visible ? 1 : 0;
       if (!visible) continue;

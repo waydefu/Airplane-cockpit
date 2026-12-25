@@ -21,7 +21,7 @@ const EXPECTED={
   slatsToOne:[13.3,"低","s","F1"],slatsToFull:[20,"低","s","F1"],flapsToFull:[34,"示意","s","F1"],spoilerTravel:[1.4,"低","s","F1"],surfaceDroop:[20,"示意","s","OWN"],surfaceRecover:[3,"示意","s","OWN"],
   doorTravel:[5,"示意","s","OWN"],cargoDoorTravel:[20,"示意","s","OWN"],gearExtend:[16,"高","s","R11"],gearRetract:[10,"低","s","SIM"],
   powerArrive:[49,"中","s","R12"],powerWork:[1,"中","s","R12"],powerLeave:[50,"中","s","R12"],stairsArrive:[120,"高","s","A4"],stairsLeave:[90,"高","s","A4"],boardingRate:[12,"高","人/分/門","A4"],
-  deboardingBridgeRate:[20,"高","人/分","A4"],deboardingStairsRate:[18,"高","人/分","A4"],lastSeatingAndCount:[120,"高","s","A4"],cargoArrive:[120,"高","s","A4"],cargoContainer:[90,"高","s","A4"],
+  deboardingBridgeRate:[20,"高","人/分","A4"],deboardingStairsRate:[18,"高","人/分","A4"],lastSeatingAndCount:[120,"高","s","A4"],cargoArrive:[120,"高","s","A4"],cargoContainer:[90,"高","s","A4"],bulkLoadRate:[120,"高","kg/分","A4"],
   cargoForwardContainers:[3,"高","個","A4"],cargoAftContainers:[4,"高","個","A4"],cargoLeave:[90,"高","s","A4"],fuelArrive:[150,"高","s","A4"],fuelRate:[1250,"高","L/分","A4"],fuelWork:[300,"高","s","A4"],
   fuelLeave:[150,"高","s","A4"],cateringArrive:[120,"高","s","A4"],cateringTrolley:[72,"高","s","A4"],cateringTrolleysFront:[4,"高","台","A4"],cateringTrolleysAft:[7,"高","台","A4"],
   cateringDoorMove:[120,"高","s","A4"],cateringLeave:[90,"高","s","A4"],clearanceArrive:[14,"示意","s","OWN"],clearanceWork:[5,"示意","s","OWN"],clearanceLeave:[1,"示意","s","OWN"],

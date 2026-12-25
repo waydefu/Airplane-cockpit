@@ -8,11 +8,11 @@ import {positionsOf, roomOf} from "../src/grip-logic.mjs";
 import {ISIS_INIT_SECONDS} from "../src/standby-logic.mjs";
 import {PAGES, tabletView, touchTabletView} from "../src/tablet-logic.mjs";
 import {adjustFcu, advance, initialState, needsTick, operate, operateDoor, operateTablet, requestService, selectPosition, turnControl} from "../src/sim.mjs";
-import {nextStep} from "../src/guide.mjs";
+import {STEPS, nextStep} from "../src/guide.mjs";
 import {runningProcedures} from "../src/procedures-logic.mjs";
 import {KNOWN_PARTS, VERSION, isCold, isRecent, openSave, packSave, restoreState, whatText, whenText} from "../src/state-save-logic.mjs";
 import {setWeather, startDeparture} from "../src/departure-logic.mjs";
-import {follow, onGroundPower, withApuBleed} from "./aircraft-kit.mjs";
+import {follow, onGroundPower, startNext, withApuBleed} from "./aircraft-kit.mjs";
 import {moving, readyWithApu, wait} from "./motion-kit.mjs";
 
 const VIEWS = {inside: ["captain", "fcu"], outside: ["outWing"]}, AT = Date.UTC(2026, 11, 22, 8);
@@ -25,12 +25,17 @@ const parts = s => {
   for (const stay of Object.values(kept.ground.services)) stay.wait = "";
   return kept;
 };
-/** Follows the guide to its step `count`; `until` ends it earlier. */
+/** Follows the guide to its step `count`, beyond the last one until both engines run; `until` ends it earlier. */
 function fly(count, until = () => false) {
   const s = initialState();
-  for (let n = 0; n < 5000; n++) {
+  for (let n = 0; n < 12000; n++) {
     const step = nextStep(s);
-    if (!step || step.index >= count || until(s)) return s;
+    if (step && step.index >= count || until(s)) return s;
+    if (!step) { // then the engines, as the bar of the departure asks for it
+      const now = count > STEPS.length ? startNext(s) : ""; if (!now) return s;
+      if (now === "wait") advance(s, .25);
+      continue;
+    }
     if (step.waiting) advance(s, .25); else follow(s, step);
   }
   assert.fail("did not get there");
@@ -157,7 +162,7 @@ test("broken, old and foreign data never comes through and never throws", () => 
     {v: VERSION, at: "x", state: {}}, {...save(fly(6)), v: VERSION - 1}, {...save(fly(6)), v: VERSION + 1}, {...save(fly(6)), at: -1}])
     assert.equal(openSave(raw, VIEWS), null, JSON.stringify(raw));
   // Any single value replaced by nonsense: the rest stays, and the result is a state the simulator can run.
-  const good = save(fly(19)), junk = [null, "x", -1, 1e99, {}, [], true, "__proto__"];
+  const good = save(fly(30)), junk = [null, "x", -1, 1e99, {}, [], true, "__proto__"];
   let cases = 0;
   const visit = (holder, path) => {
     for (const key of Object.keys(holder)) {
@@ -180,7 +185,7 @@ test("broken, old and foreign data never comes through and never throws", () => 
   assert.ok(cases > 1000);
 });
 test("a part that is out of range is dropped alone", () => {
-  const raw = save(fly(19));
+  const raw = save(fly(30));
   raw.state.flapLever = 9; raw.state.fuel.kg[0] = -5; raw.state.lights.panel = "bright"; raw.state.sdPage = "constructor"; raw.state.ground.services.toString = {};
   delete raw.state.wipers; // not there yet in an older save: no loss
   const {state, dropped} = openSave(raw, VIEWS);
@@ -195,15 +200,15 @@ test("a save without anything believable is a cold aircraft", () => {
   }
 });
 test("parts that contradict each other are dropped together", () => {
-  const engine = save(fly(19)); engine.state.engineMasters[1] = false; // burning with ENG MASTER off
+  const engine = save(fly(30)); engine.state.engineMasters[1] = false; // burning with ENG MASTER off
   const one = openSave(engine, VIEWS);
   assert.deepEqual(one.dropped, [".engines.1"]); assert.equal(one.state.engines[1].phase, "off"); assert.equal(one.state.engines[1].n2, 0);
-  const apu = save(fly(12)); apu.state.apu.master = false;
+  const apu = save(fly(14)); apu.state.apu.master = false;
   assert.deepEqual(openSave(apu, VIEWS).dropped, [".apu"]); assert.equal(openSave(apu, VIEWS).state.apuAvailable, false);
   // Without the crew's cable the button cannot stay ON, and the APU cannot run without any power.
   const cable = save(fly(6)); delete cable.state.ground.services.power;
   assert.equal(openSave(cable, VIEWS).state.externalPower, false);
-  const dark = save(fly(12)); dark.state.batteries = [false, false]; dark.state.apuGenerator = false; dark.state.externalPower = false;
+  const dark = save(fly(14)); dark.state.batteries = [false, false]; dark.state.apuGenerator = false; dark.state.externalPower = false;
   assert.equal(openSave(dark, VIEWS).state.apuAvailable, false);
 });
 test("what was running goes on from where it was", () => {
@@ -226,7 +231,7 @@ test("what was running goes on from where it was", () => {
   assert.ok(kg > 3000 && state.fuel.kg[0] === kg); pass(state, 420); assert.ok(state.fuel.kg[0] > kg && !state.ground.services.fuelling);
 });
 test("the guide goes on at the same step", () => {
-  for (let step = 1; step < 22; step++) { const s = fly(step); assert.deepEqual(nextStep(reopen(s).state), nextStep(s)); }
+  for (let step = 1; step < STEPS.length; step++) { const s = fly(step); assert.deepEqual(nextStep(reopen(s).state), nextStep(s)); }
   assert.equal(openSave(save(fly(30), {guideDone: true}), VIEWS).guideDone, true);
   assert.equal(openSave({...save(fly(3)), guide: {done: "yes"}}, VIEWS).guideDone, false);
   // Its last words come back only if they were still on show; a save from before that was written down counts as read.
@@ -247,8 +252,8 @@ test("a cold aircraft is nothing to go on with", () => {
 });
 test("procedures end; idling engines, a dry crank and waiting vehicles are none", () => {
   const s = fly(30);
-  // The guide is done long before the alignment and the APU, which cools down for two minutes and runs down for 50 s.
-  assert.deepEqual(runningProcedures(s).map(({id, text}) => [id, text]).slice(0, 2), [["apu", "APU 冷卻運轉中"], ["inertial", "慣性系統校準中"]]);
+  // The alignment is over long before the last passenger sits; the APU cools down for two minutes and runs down for 50 s.
+  assert.deepEqual(runningProcedures(s).map(({id, text}) => [id, text]).slice(0, 1), [["apu", "APU 冷卻運轉中"]]);
   assert.ok(runningProcedures(s).every(({left, share}) => left === null || left > 0 && share >= 0 && share < 1));
   pass(s, 175);
   assert.ok(needsTick(s), "engines warm up"); assert.deepEqual(runningProcedures(s), []);
@@ -266,7 +271,8 @@ test("the start screen says when and what", () => {
   assert.ok(isRecent(now - 3600e3, now) && !isRecent(now - 25 * 3600e3, now) && !isRecent(now + 1e6, now));
   assert.equal(whatText(initialState(), null), "沒有供電");
   const s = fly(30, s => s.engines[1].phase === "lit");
-  assert.equal(whatText(s, nextStep(s)), "APU 供電、2 號引擎啟動中、慣性系統校準中、另有 1 項進行中、引導第 19／23 步");
+  assert.equal(whatText(s, nextStep(s)), "APU 供電、2 號引擎啟動中");
+  const early = fly(14); assert.match(whatText(early, nextStep(early)), new RegExp("引導第 15／" + STEPS.length + " 步$"));
   assert.match(whatText(fly(30), null), /^引擎發電機供電、2 具引擎慢車/);
 });
 test("each visit of a service is one procedure from the call to the end, without a gap", () => {

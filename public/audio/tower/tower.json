@@ -1,0 +1,148 @@
+{
+ "notice": "合成語音，示意；依標準用語自撰，非真實塔台通話。應答機碼為虛構，不可用於航行。",
+ "voicesRevision": "97f2183611472245675bc257b5849a85ad0e853e",
+ "voices": {
+  "atis": "en_US-ljspeech-high",
+  "delivery": "en_GB-cori-high",
+  "ground": "en_US-kristin-medium",
+  "tower": "en_US-john-medium",
+  "pilot": "en_US-joe-medium"
+ },
+ "clips": {
+  "delivery-1": {
+   "duration": 7.146,
+   "cues": [
+    0
+   ],
+   "bytes": 14652,
+   "sha256": "0f79c7e824e4b22fcbd2a1308fa418ac36f1f02d05c3bf0a04594eb33042a6d3",
+   "text": "92c6f420e1c188a9"
+  },
+  "delivery-2": {
+   "duration": 6.979,
+   "cues": [
+    0
+   ],
+   "bytes": 14292,
+   "sha256": "8aa6a0ad46fc13f2d033391994d2506c36684e928f4e862e8ce927a51a539d78",
+   "text": "bffa6e30a5aacecb"
+  },
+  "delivery-3": {
+   "duration": 6.504,
+   "cues": [
+    0
+   ],
+   "bytes": 13356,
+   "sha256": "e167714ff96cb089d8f151beab1009357dca4782ece7673b119e2bf1d73534dc",
+   "text": "b968549bb7005a82"
+  },
+  "delivery-4": {
+   "duration": 3.099,
+   "cues": [
+    0
+   ],
+   "bytes": 6588,
+   "sha256": "317dc7263f8f908b8f51280e42f14c9fb293f2b2db2f49941eef5d0474177f82",
+   "text": "0482f4f3fe25ce0d"
+  },
+  "pushback-1": {
+   "duration": 5.746,
+   "cues": [
+    0
+   ],
+   "bytes": 11844,
+   "sha256": "a03c99fecfcb3bc56a5241575ae22f38f30bab5efa897ef336b412b5e0bc5d21",
+   "text": "1aade73b0121f999"
+  },
+  "pushback-2": {
+   "duration": 5.583,
+   "cues": [
+    0
+   ],
+   "bytes": 11556,
+   "sha256": "6acd67ba506a564453900fef0c68f6e5eeadee0aa9eb60bfba1bc8db9a6ab804",
+   "text": "d01c9321b9c13cb1"
+  },
+  "pushback-3": {
+   "duration": 3.792,
+   "cues": [
+    0
+   ],
+   "bytes": 7956,
+   "sha256": "bb0517a7be6e03f231d9b0135b5a60f58ef62759d6f4d7fee23e988e23897220",
+   "text": "8f8af1e27d8a2c0e"
+  },
+  "taxi-1": {
+   "duration": 4.218,
+   "cues": [
+    0
+   ],
+   "bytes": 8820,
+   "sha256": "45bf21d442b453a4bd63a851d32d7693956e5354c5279895656e9ccee3edd11b",
+   "text": "09cb71471ab04490"
+  },
+  "taxi-2": {
+   "duration": 4.855,
+   "cues": [
+    0
+   ],
+   "bytes": 10044,
+   "sha256": "f0df13d99ad709c205464e4894de69c5a93333bb6e8d289e1fdde4d8618d99a3",
+   "text": "6f49a83bd556fc3a"
+  },
+  "taxi-3": {
+   "duration": 4.426,
+   "cues": [
+    0
+   ],
+   "bytes": 9180,
+   "sha256": "a0681d960f23624d4b4777225efd3521a542b5a1b9dacbe1c8cfea76bbee133e",
+   "text": "147cb076cbb01aba"
+  },
+  "lineup-1": {
+   "duration": 6.321,
+   "cues": [
+    0
+   ],
+   "bytes": 12996,
+   "sha256": "937f1f5c44bef716d7150920d31f8ecb0406fe3f228bf98ea6719950f8cac976",
+   "text": "d9db7470201c7140"
+  },
+  "lineup-2": {
+   "duration": 6.459,
+   "cues": [
+    0
+   ],
+   "bytes": 13284,
+   "sha256": "b4071da7e723c24de8989aa90c41ecdf86ee5dd1c65a4d4ae29b218ebe9e9d2e",
+   "text": "a22eb9d7d87ab10e"
+  },
+  "lineup-3": {
+   "duration": 4.397,
+   "cues": [
+    0
+   ],
+   "bytes": 9180,
+   "sha256": "8333cf5e6f773b07e1587aba00fedd7e056aad4d7886c44a186c9872b5999ec7",
+   "text": "eb6dde0b5aa99168"
+  },
+  "takeoff-1": {
+   "duration": 7.78,
+   "cues": [
+    0
+   ],
+   "bytes": 15948,
+   "sha256": "7770d4f0b272af0927648604e4715f51a49db47dd181109c40a77903dbac3d70",
+   "text": "d29d5313ba570834"
+  },
+  "takeoff-2": {
+   "duration": 4.331,
+   "cues": [
+    0
+   ],
+   "bytes": 9036,
+   "sha256": "c60710fdb675429a609da1da1972d738ca314d34f5e93f8570b7ac23368e0805",
+   "text": "23b3b39ce15558e6"
+  }
+ }
+}

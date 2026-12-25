@@ -265,6 +265,12 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .list em[data-tone=green]{color:var(--green)}.list em[data-tone=amber]{color:var(--amber)}
 .list [aria-disabled=true]{cursor:default}
 .list .is-next{outline:2px solid var(--mark);outline-offset:-2px;border-radius:var(--r-cap);padding-inline:9px}
+/* How many are to come on board: − and ＋ for a thumb, the number between them. */
+.amount{display:flex;align-items:center;gap:6px;min-height:60px;padding:6px 2px 6px 12px;border-bottom:1px solid var(--line);font-size:var(--t-text)}
+.amount span{flex:1}.amount output{min-width:5.6em;text-align:center;font-weight:700;color:var(--engraved);font-variant-numeric:tabular-nums}
+.amount button{flex:none;width:48px;height:48px;font-size:22px;line-height:1;color:var(--act);background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised);border-radius:var(--r-cap)}
+.amount button:active{transform:translateY(1px)}
+.amount [aria-disabled=true]{color:var(--soft);opacity:.55}
 #doorList{grid-template-columns:1fr 1fr;column-gap:16px}
 .parts{display:grid;gap:4px;margin-top:14px;font-size:var(--t-note)}
 .parts div{display:grid;grid-template-columns:8.5em 1fr;gap:8px}.parts dt{color:var(--soft)}.parts dd{overflow-wrap:anywhere}
@@ -331,7 +337,10 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 /* One soft swell and no more; whoever asked for less motion only sees the colour and the words change. */
 .is-calling .wait-chip{animation:calling 1.2s ease-in-out}
 @keyframes calling{50%{box-shadow:var(--slab),0 0 0 2px var(--green)}}
-.wait-list{width:100%;max-height:max(148px,min(46dvh,100dvh - var(--dock) - var(--sheet-now) - 76px));overflow-y:auto;overscroll-behavior:contain;padding:2px 10px 10px 14px;font-size:var(--t-text)}
+.wait-list{width:100%;max-height:max(148px,min(46dvh,100dvh - var(--dock) - var(--sheet-now) - 76px));display:flex;flex-direction:column;padding:2px 10px 10px 14px;font-size:var(--t-text)}
+.wait-list[hidden]{display:none}.wait-head,#timeSpeeds{flex:none}
+/* Only the lines scroll; a shadow at an edge says that there is more behind it. */
+.wait-rows{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(var(--night) 40%,transparent) top/100% 28px local no-repeat,linear-gradient(transparent,var(--night) 60%) bottom/100% 28px local no-repeat,linear-gradient(rgb(142 166 184/.34),transparent) top/100% 12px scroll no-repeat,linear-gradient(transparent,rgb(142 166 184/.34)) bottom/100% 12px scroll no-repeat}
 .waits.is-open{width:min(100%,460px)}
 .wait-head{display:flex;align-items:center;justify-content:space-between}
 .wait-head button{display:grid;place-items:center;width:44px;height:44px;margin-right:-6px;color:var(--soft)}.wait-head svg{width:20px;height:20px}

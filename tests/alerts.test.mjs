@@ -7,7 +7,7 @@ import {hasAc} from "../src/electrical-logic.mjs";
 import {haltTaxi,rejectTakeoff,resumeTaxi,returnToStand,startDeparture,startTakeoff} from "../src/departure-logic.mjs";
 import {initialState,operate} from "../src/sim.mjs";
 import {nextStep} from "../src/guide.mjs";
-import {follow,onGroundPower,press,run,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
+import {follow,onGroundPower,press,run,startEngines,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
 import {atStage,lineUp,readyToLeave,readyWithApu,rolling,until,wait as pass} from "./motion-kit.mjs";
 
 /** Every id that was there at some moment. */
@@ -31,8 +31,8 @@ test("the sentences name the engine and the side that are meant",()=>{
 test("a cold aircraft and the normal way from the stand into the climb raise none",()=>{
   assert.deepEqual(alertsOf(initialState()),[]);
   const {seen,look}=collect(),guided=initialState();let steps=0;
-  for(let step;(step=nextStep(guided))&&steps<400;steps++){if(!step.waiting)follow(guided,step);look(guided);for(let i=0;i<4;i++){run(guided,.25);look(guided);}}
-  assert.ok(steps>20&&steps<400);assert.equal(guided.engines[0].phase,"idle");
+  for(let step;(step=nextStep(guided))&&steps<1600;steps++){if(!step.waiting)follow(guided,step);look(guided);for(let i=0;i<4;i++){run(guided,.25);look(guided);}}
+  assert.ok(steps>20&&steps<1600);startEngines(guided,look);assert.equal(guided.engines[0].phase,"idle");
   const flight=readyWithApu();look(flight.s);
   startDeparture(flight.s);until(flight,atStage("over"),1500,look);
   assert.deepEqual([...seen],[]);

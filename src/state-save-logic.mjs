@@ -25,6 +25,7 @@ import {PUMP_TANK, TANK_CAPACITY_KG} from "./fuel-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
 import {NORMAL_PSI} from "./hydraulic-logic.mjs";
 import {IR_POSITIONS, restoreInertial} from "./inertial-logic.mjs";
+import {LOADS, LOAD_IDS, TASKS, boardAll} from "./load-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {EMERGENCY_POSITIONS, NO_SMOKING_POSITIONS} from "./signs-logic.mjs";
 import {ISIS_INIT_SECONDS} from "./standby-logic.mjs";
@@ -77,6 +78,11 @@ const RULES = {
   wipers: twice(positionOf(WIPER_POSITIONS)), dome: positionOf(DOME_POSITIONS), annunciator: positionOf(ANNUNCIATOR_POSITIONS),
   lights: each(["panel", "overhead", "flood", "pedestalFlood"], share),
   speed: whole(100, 399), heading: whole(0, 359), altitude: whole(100, 49000), sdPage: oneOf(SD_PAGES),
+  load: {
+    wanted: Object.fromEntries(LOAD_IDS.map(id => [id, whole(LOADS[id].least, LOADS[id].most)])),
+    aboard: {passengers: range(0, LOADS.passengers.most), bagsForward: range(0, LOADS.bags.most), bagsAft: range(0, LOADS.bags.most),
+      trolleys: range(0, LOADS.trolleys.most), fuel: range(0, LOADS.fuel.most)}
+  },
   standby: {isisSeconds: range(0, ISIS_INIT_SECONDS)},
   // Which pages there are is known to tablet-logic.mjs, which loads with the cockpit; it shows its first page for another name or part.
   tablet: {on: bool, page: v => typeof v === "string" && /^[a-z]{0,20}$/.test(v), part: whole(0, 99), phase: oneOf(Object.keys(FLIGHT_PHASES)), chosen: bool,
@@ -120,6 +126,8 @@ function takeEngine(s, raw, i, dropped) {
 
 const STAYS = ["", "arriving", "active", "leaving"];
 const VISIT = {phase: oneOf([...STAYS.slice(1), "waiting"]), progress: share, next: oneOf(STAYS), cancel: bool, docked: bool};
+/** How many a visit brings: only who brings something, and never more than can be chosen. An older save has none. */
+const amountFits = (id, v) => v === undefined || v === 0 || !!TASKS[id] && range(0, LOADS[TASKS[id].load].most)(v);
 /** The vehicles and crews at the stand. What one waits for is worked out again, so its text is not taken over. */
 function takeGround(s, raw, dropped) {
   const ground = record(raw.ground), visits = ground.services;
@@ -127,8 +135,8 @@ function takeGround(s, raw, dropped) {
   s.ground = {services: {}, startClearance: false};
   for (const {id} of SERVICES) {
     if (!Object.hasOwn(visits, id)) continue;
-    const stay = visits[id], possible = fits(VISIT, stay) && (stay.phase === "waiting") === (stay.next !== "");
-    if (possible) s.ground.services[id] = {...take(VISIT, stay, {}, "", []), wait: ""};
+    const stay = visits[id], possible = fits(VISIT, stay) && amountFits(id, stay.amount) && (stay.phase === "waiting") === (stay.next !== "");
+    if (possible) s.ground.services[id] = {...take(VISIT, stay, {}, "", []), amount: stay.amount ?? TASKS[id]?.open(s) ?? 0, wait: ""};
     else dropped.push(".ground." + id);
   }
   // A save from before there were covers: whoever works through one has it open, or opens it now.
@@ -142,6 +150,13 @@ function takeGround(s, raw, dropped) {
   if (bool(ground.startClearance)) s.ground.startClearance = ground.startClearance;
   else dropped.push(".ground.startClearance");
   s.externalConnected = s.ground.services.power?.phase === "active"; // the cable lies as long as its crew says so
+}
+/** What has been done at the stand. A save from before there were passengers: who has left has them on board. */
+function takeEnded(s, raw) {
+  const marks = kind => Object.fromEntries(Object.keys(TASKS).filter(id => record(record(raw.load)[kind])[id] === true).map(id => [id, true]));
+  s.load.ended = marks("ended");
+  s.load.again = marks("again");
+  for (const id of Object.keys(s.load.again)) if (!s.ground.services[id]) delete s.load.again[id];
 }
 /** The modules of these parts read them themselves. apuMaster and the others only repeat what s.apu says. */
 const BY_THEIR_MODULE = ["apu", "apuMaster", "apuStarting", "apuAvailable", "apuSeconds", "apuN", "apuBleed", "inertial", "motion", "departure", "groundSpoilers"];
@@ -170,9 +185,11 @@ export function restoreState(raw) {
   restoreApu(s, raw, dropped);
   for (const i of [0, 1]) takeEngine(s, raw, i, dropped);
   takeGround(s, raw, dropped);
+  takeEnded(s, raw);
   if (record(raw.tablet).chosen === undefined && record(raw.tablet).page !== undefined) takeOldTablet(s.tablet);
   restoreInertial(s, raw.inertial, dropped); // needs the selectors
   const said = restoreDeparture(s, raw, dropped); // needs the flap lever
+  if (raw.load === undefined && s.departure.stage !== "parked") boardAll(s);
   if (s.motion.phase !== "parked") s.access = initialAccess(); // nobody could close them there
   settle(s); // what one dropped part means for the others, for example an APU without any power
   s.last = initialState().last;

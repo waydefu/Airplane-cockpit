@@ -1,0 +1,25 @@
+塔台許可（示意）：來源與授權 / Tower permissions: sources and licences
+
+這些音檔是合成語音，示意。台詞依標準用語自行撰寫，不是真實塔台通話，也不引用任何新聞報導的對話。
+呼號 DEMOAIR 320 與應答機碼為虛構，不可用於航行。未列出任何頻率。
+These clips are synthetic and illustrative. The words were written for this project in standard phraseology;
+they are not real ATC and quote no real exchange. Call sign and squawk are invented. No frequency is given.
+
+Script text and audio: GPL-2.0-only, as the rest of this project. The full source is in this repository:
+the script is src/tower-calls.mjs (CALLS) and the renderer is scripts/build-atc.mjs --set tower.
+
+Speech was synthesised with Piper (piper-tts 1.9.2, GPL-3.0-or-later, https://pypi.org/project/piper-tts/).
+Piper was only used as a tool; none of its code or voice models is distributed here.
+Radio colour, noise and squelch were generated with ffmpeg. No third-party recording is included.
+
+Voices, from https://huggingface.co/rhasspy/piper-voices (revision 97f2183611472245675bc257b5849a85ad0e853e).
+Dataset licences as stated in each MODEL_CARD, read on 2026-12-22:
+
+  role       voice               dataset                                    licence        training
+  delivery   cori (high)         https://librivox.org                       public domain  from scratch
+  ground     kristin (medium)    https://librivox.org                       public domain  from scratch
+  tower      john (medium)       https://librivox.org                       public domain  fine-tuned from kristin
+  pilot      joe (medium)        https://github.com/OHF-Voice/voice-datasets  CC0          fine-tuned from rdh (CC0)
+
+The wording follows common ICAO phraseology. It has not been compared line by line with ICAO Doc 4444 or CAP 413.
+Checksums and measured durations are in tower.json.

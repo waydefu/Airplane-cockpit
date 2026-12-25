@@ -681,3 +681,19 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 - 新市區較高樓房的樓層數，抽樣（https://data.gov.tw/dataset/151936）：臺北市建築管理工程處 2026 臺北市建築執照套繪圖 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
 - 河岸線，以及鋪面、草地與河水的顏色（https://esa-worldcover.org/en/data-access）：© ESA WorldCover project 2020, 2021 / Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium. CC BY 4.0
 - 各區房屋的一般高度（https://registry.opendata.aws/ghs-built-h/）：GHS-BUILT-H R2023A © European Union, European Commission, Joint Research Centre. CC BY 4.0
+
+## 16. 上機的數量與重量（`load-logic.mjs`）
+
+數量由使用者選，重量只算實際上了機的。**不是載重平衡資料，不可用於飛行。**
+
+| 項目 | 數據 | 可信度 |
+| --- | --- | --- |
+| 旅客 | 成人 84 公斤，含手提行李；不分大人小孩 | 【單一，官方】[EASA，AMC1 CAT.POL.MAB.100(e)](https://www.easa.europa.eu/en/downloads/1934/en) 的標準質量；每人都用同一個數字為**示意** |
+| 託運行李 | 國內線每件 11 公斤 | 同上 |
+| 空機加組員 | 44,320 公斤 | OpenAP；沒有另外算餐點，為**示意** |
+| 重量上限 | 79,000 公斤。數量加到會超過時就不能再加 | 【單一，官方】EASA A320 型別檢定資料表 A.064 |
+| 旅客上機 | 每分鐘 12 人，一個門、用登機梯；最後 2 分鐘入座與清點 | 【單一，官方】A4 |
+| 行李裝載 | 散裝每分鐘 120 公斤，一件 5.5 秒；前、後貨艙依 3:4 分 | 速率【單一，官方】A4；分法為**示意** |
+| 餐車 | 每台 72 秒；換新舊餐車，重量不計 | 時間【單一，官方】A4；重量為**示意** |
+| 預設數量 | 旅客 144 人、行李 144 件、餐車 4 台、加油 5,000 公斤 | **示意** |
+| 接駁車、排隊的間隔、走路速度、衣服 | 接駁車長 12.6 公尺；排隊間隔 1.6 公尺；步行 1.25 m/s | 自行設計，**示意**。松山 88 號位實際怎麼上機沒有查到 |

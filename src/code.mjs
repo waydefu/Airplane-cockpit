@@ -23,14 +23,15 @@ export const PARTS=Object.freeze({
   outside:modules(`outside access-parts service-parts outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic
     aircraft-equipment aircraft-lamps aircraft-lights aircraft-logic aircraft-names aircraft-stars-logic cabin-windows cabin-windows-logic cockpit-glass cockpit-glass-logic environment-mirror
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-people
-    ground-pick ground-shown-logic ground-stars ground-tug ground-vehicles tug-people-logic haze haze-logic outside-contact outside-contact-logic lamp-stars lamp-stars-logic lamp-sight-logic lamp-sight-data`),
+    ground-pick passengers passenger-body passenger-logic ground-shown-logic ground-stars ground-tug ground-vehicles tug-people-logic haze haze-logic
+    outside-contact outside-contact-logic lamp-stars lamp-stars-logic lamp-sight-logic lamp-sight-data`),
   sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic loudness-logic audio-moving-logic"),
-  radio:modules("atc weather-logic speech-player speech-logic"),
+  radio:modules("radio atc tower tower-calls tower-logic weather-logic flight-plan-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),
   departure:modules("departure-bar departure-view-logic taxi-view-logic taxi-panel taxi-map pavement tug tug-model"),
   depart:modules("depart depart-script-logic")
 });
-const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./atc.mjs"),
+const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./radio.mjs"),
   chatter:()=>import("./chatter.mjs"),departure:()=>import("./departure-bar.mjs"),depart:()=>import("./depart.mjs")};
 // three.js and what its loaders import, in the version pinned by the import map of index.html. The map also points
 // three.core.js, which the small build of three.js asks for by that name, to its small build.

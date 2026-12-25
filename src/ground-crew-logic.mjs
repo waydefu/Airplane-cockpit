@@ -2,7 +2,9 @@
 // The ground crew: who is there, where each person stands and what the body does. Pure rules, no three.js.
 // Everything follows from the aircraft state; only breathing-like idle movement uses the free-running clock.
 // Places are our own arrangement (示意). What the marshaller does is in marshaller-logic.mjs.
-import {SERVICES} from "./ground-services.mjs";
+import {serviceById} from "./ground-services.mjs";
+import {phaseSeconds} from "./ground-time-logic.mjs";
+import {BAG_SECONDS} from "./load-logic.mjs";
 import {VEHICLES, placeVehicle} from "./ground-layout.mjs";
 import {makePath, travelled, within} from "./ground-path-logic.mjs";
 import {MARSHALLER, P, POSES, between, engineOffered, hold, idle, signal} from "./marshaller-logic.mjs";
@@ -131,16 +133,15 @@ export const CREW = Object.freeze([
   })
 ]);
 const PATHS = new Map(CREW.filter(m => m.path).map(m => [m.id, makePath(m.path)]));
-const SECONDS = new Map(SERVICES.map(service => [service.id, service.seconds]));
 
 // ---- bags on the belt: one every BAG_SECONDS, so that the handler's hands and the bag meet
-export const BAG_SECONDS = 5;
-const DOCKING_SECONDS = 3; // the loader drives up first
-/** How long bags are loaded into the hold of this service. */
-export const loadingLasts = service => SECONDS.get(service).active - DOCKING_SECONDS;
+export {BAG_SECONDS};
+const loadingTime = (service, stay) => phaseSeconds(serviceById(service), stay, "active");
+/** How long bags are loaded into the hold of this service; the loader drives up first. */
+export const loadingLasts = (service, stay) => loadingTime(service, stay) - serviceById(service).lead;
 /** Seconds the crew has been loading, from the state of the visit. */
 export const loadingSeconds = (service, stay) =>
-  stay?.phase === "active" && stay.docked ? Math.max(0, stay.progress * SECONDS.get(service).active - DOCKING_SECONDS) : 0;
+  stay?.phase === "active" && stay.docked ? Math.max(0, stay.progress * loadingTime(service, stay) - serviceById(service).lead) : 0;
 
 // ---- what the body does; each writes out.a, out.b (pose numbers) and out.mix (0–1 from a to b)
 function sequence(out, t, steps) {
@@ -197,7 +198,7 @@ const WORK = {
   load(out, stay, clock, index) {
     const {service, turns: [toCart, toBelt]} = CREW[index],
       t = loadingSeconds(service, stay);
-    if (!t || t > loadingLasts(service) - BAG_SECONDS) {
+    if (!t || t > loadingLasts(service, stay) - BAG_SECONDS) {
       idle(out, clock, index);
       return;
     }
