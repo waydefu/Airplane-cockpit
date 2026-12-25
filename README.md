@@ -13,7 +13,9 @@
 ## 功能
 
 - 機外六個視角：全機外型、會轉的風扇、會動的襟翼與艙門；點任何部位會說明它是什麼。
-- 地勤：外部電源、登機梯、行李、加油、空廚，以及開車前的淨空確認。
+- 地勤：外部電源、登機梯、旅客登機、行李、加油、餐車，數量可以自己選；以及開車前的淨空確認。
+- 從上機到起飛的完整流程：引導會說還在等誰，塔台依流程給許可（自撰的標準用語，示意）。
+- 燈：開燈順序照真機，地勤走開後才能開刺眼的燈；夜裡會照亮地面、人與車。
 - 3D 駕駛艙：十三個視角，可直接操作 3D 面板：按鈕點一下，旋鈕與手柄先選取再滑動，有按壓動畫、燈號、聲音與震動。
 - 電力、APU、引氣、引擎啟動到慢車、液壓、襟翼與擾流板、燃油、艙門、內外燈光、ADIRS 與 FCU 目標值的簡化邏輯，附逐步引導。
 - PFD、ND、E/WD、SD、MCDU 自行繪製；沒有模擬的數值顯示琥珀色 XX。
@@ -54,7 +56,10 @@
 | environment*.mjs | 窗外場景、時間與天氣 |
 | sky*.mjs | 天空、雲與它們帶來的光 |
 | region-logic.mjs、stand-logic.mjs、land*.mjs、ground-height-logic.mjs | 松山周圍的真實地面；載入失敗時改用預先算好的遠山圖 |
-| outside.mjs、aircraft*.mjs、ground*.mjs | 機外場景、全機外型、地勤 |
+| outside.mjs、aircraft*.mjs、ground*.mjs、passenger*.mjs | 機外場景、全機外型、地勤、登機的旅客 |
+| turnaround-logic.mjs、load-logic.mjs | 上機作業做到哪、還在等誰；旅客、行李、餐車、加油的數量 |
+| lights-order-logic.mjs、ship-light-logic.mjs、airport-lamps.mjs、road-lamps*.mjs | 哪些燈什麼時候開；飛機的燈照到什麼；機場的燈與車燈 |
+| departure*.mjs、taxi*.mjs、tug*.mjs | 後推、滑行（自動或自己滑）、起飛 |
 | sounds.mjs、audio*.mjs、mix-logic.mjs、atc.mjs、speech*.mjs、chatter*.mjs | 啟動聲音；音效；塔台示範；語音播放；隨機對話與機組廣播 |
 | download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |
 | code.mjs | 匯入座艙、機外、聲音的程式前，先把檔案取齊 |
