@@ -598,7 +598,8 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 | 滑行燈等地勤走開 | 會照到推車駕駛的眼睛；看到淨空手勢才開 | 同上討論；[Airbus Safety First](https://safetyfirst.airbus.com/safe-ground-operations-with-engines-running/)：有塔台許可後還要等地勤手勢 | 手勢【確認】，眼睛只有討論 |
 | RWY TURN OFF 在滑行前開 | 一家航空公司的做法 | 同上討論 | 示意 |
 | NAV & LOGO 有電就開、標誌燈的條件、STROBE AUTO、起落架收起後熄滅 | 開關的規則 | [FlyByWire EXT LT](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/ext-lt/)（模擬器文件） | 非官方 |
-| SEAT BELTS、NO SMOKING、EMER EXIT LT | 加完油後才開 SEAT BELTS；平常是 ON、AUTO、ARM | [FlyByWire SIGNS](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/signs/)（模擬器文件） | 非官方 |
+| 三個標示平常的位置、加完油後才開 SEAT BELTS | SEAT BELTS 在 ON，加油完成前不開；NO SMOKING 在 AUTO；EMER EXIT LT 在 ARM | [FlyByWire 新手指南](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-beginner-guide/starting-the-aircraft/)（模擬器文件） | 非官方 |
+| 三個標示的規則 | NO SMOKING 與 EXIT 一起亮，AUTO 跟著起落架；EMER EXIT LT 在 ARM 時，正常電源、DC SHED ESS 或 AC BUS 1 失效就亮，EXIT 不看 AC BUS 1。程式沒有分出 DC SHED ESS | [FlyByWire SIGNS](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/signs/)（模擬器文件） | 非官方 |
 | 晚上起降時客艙調暗 | 讓眼睛先適應黑暗，由客艙組員操作 | [AFAR](https://www.afar.com/magazine/why-airplanes-dim-cabin-lights-for-takeoff-and-landing) | 媒體報導；亮度 30% 與時間為示意 |
 
 ## 尚未查證

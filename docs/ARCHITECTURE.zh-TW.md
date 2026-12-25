@@ -260,6 +260,7 @@
 | `motion-logic.mjs`、`departure-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；這些階段給使用者看的文字 |
 | `ground-tug.mjs`、`tug-people-logic.mjs` | 機外畫面裡的後推：拖車、三個人、影子與耳機線怎麼平順地跟著離場狀態；這三個人是誰、怎麼走過來、身體做什麼 |
 | `tug.mjs`、`tug-model.mjs` | 畫航機拖車與拖桿；它們的外形，全部在網頁裡用程式做出來，沒有下載檔。需要時才下載 |
+| `departure-lead.mjs` | 離場列的「帶我去」：帶到缺的開關、按完後回到原本的視角，開關被離場列蓋住時把畫面移開 |
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
 | `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
 | `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段 |
@@ -544,7 +545,9 @@
 12. 到達跑道、收到起飛許可（`askTakeoff`，10 秒）、最後的燈也開好後，10 秒自動起飛（`lineUp`）；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。
     - 後推前要求的項目（自己的電力、慣導、航行燈、三個標示、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
     - 燈的要求全部來自 `lights-order-logic.mjs` 的 `at`。滑行燈與頻閃燈要等塔台回答後才要求（同一階段的第 10 秒起），那時耳機員已經走開（`tug-crew-logic.mjs` 的 `headsetNear()`）。示範程式不再替使用者開燈。
-    - 刺眼的燈在耳機員走開前打不開（`lightRefusal()`）；回到停機位，或舊存檔停在地勤還在機頭前的階段時，`crewLightsOff()` 把它們關掉。
+    - 刺眼的燈在耳機員走開前打不開（`lightRefusal()`）；回到停機位，或舊存檔停在地勤還在機頭前的階段時，`crewLightsOff()` 把它們關掉，並回報關了哪些。停機位上看 `crewNear()`：電源線有人來去、淨空中或已許可啟動。燈亮著就不請人到機頭前（`noseRefusal()`），引導會先要求關燈。
+    - 途中關掉的燈與標示由 `TO_FLY` 再要求一次；起飛前還要轉到更亮位置的（NOSE）只在那時要求。
+    - `exitSigns()`（`signs-logic.mjs`）給出客艙 EXIT 標示亮不亮；目前還沒有畫面使用。
     - `cabinLight(state, dark)`（`lighting-logic.mjs`）給出客艙亮度 0 到 1；目前還沒有畫面使用。機外畫面拿不到 `state.scene`，要自己傳 `dark`。
     - `openNeeds()` 的 `control` 永遠是下一個有用的動作，沒有就是只能等待。`stageText()` 在飛機停在路上時就是 `stopReason()`。
 13. 天氣改變時呼叫 `setWeather(s.departure, id)`，頁面開啟與恢復飛行後也要呼叫一次。起飛開始後，計畫不再改變。
@@ -663,7 +666,7 @@ node tests/browser-sound.mjs                                            # 音量
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
-SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch,hand（自己滑行）
+SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,lead,switch,hand（自己滑行）
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。
