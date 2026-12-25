@@ -3,6 +3,7 @@
 // enlarge the page; and the guide can be read and followed whatever is open.
 //   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,clear,end,cockpit,side,rest,low,crew,waiting,look,jump,hand,handSide (default: all)
 import assert from "node:assert/strict";
+import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {STEPS} from "../src/guide.mjs";
 import {arrived,browser,risen,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn} from "./browser-kit.mjs";
 
@@ -368,7 +369,8 @@ const parts={
       if(n===1)await page.screenshot({path:"a320-guide-"+name+"-ir.png"});
       assert.match(await tapAndSet(page,at,1),new RegExp("IR "+n));
     }
-    await nextWords(page,/APU 主開關/);
+    await nextWords(page,/^呼叫地勤/);await startAt(page,STEPS.findIndex(step=>step.id==="APUMasterBtn"));await expectReady(page);await allThere(page);
+    await nextWords(page,/APU 主開關/);await go(page);await isFree(name+", APU MASTER");
     // Looking around takes the ring away; the button brings the picture and the ring back, also with the panel open.
     const touch=await fingers(page),[x,y]=[SIZES[name][0]*.4,SIZES[name][1]*.4];await touch.drag([x,y],[x+70,y+20]);assert.equal(await ring.isVisible(),false);
     await sheet(page,"scene");await go(page);await isFree(name+" with the panel");assert.equal(await free(page,".is-next"),true);
@@ -424,13 +426,13 @@ const parts={
       await tab.tap();await page.waitForTimeout(400);const rows=await band();if(rows>40)holes.push(await tab.textContent()+": "+rows+" px");
     }
     assert.deepEqual(holes,[],"a part of the picture is not drawn");
-    await startAt(page,16);await expectReady(page);await sheet(page,"systems");await go(page);await page.waitForTimeout(700);await inSight("step 17");
-    // The crew at the nose is done and its countdown goes: the picture does not move, so the ring stays as it is.
+    const pumps=STEPS.findIndex(step=>step.id===PUMP_BUTTONS[0]);await startAt(page,pumps);await expectReady(page);await sheet(page,"systems");await go(page);await page.waitForTimeout(700);await inSight("the first pump");
+    // The stairs have come and their countdown goes: the picture does not move, so the ring stays as it is.
     const ringAt=()=>ring.evaluate(e=>e.style.transform),stood=await ringAt();
     await ring.evaluate(e=>{globalThis.blinks=0;new MutationObserver(()=>{if(e.hidden)globalThis.blinks++;}).observe(e,{attributes:true,attributeFilter:["hidden"]});});
-    const names=()=>text(page,"waitName"),was=await names();await skip(page,60);await page.waitForTimeout(1500);assert.notEqual(await names(),was,"nothing has changed in the corner");
+    const names=()=>text(page,"waitName"),was=await names();await skip(page,130);await page.waitForTimeout(1500);assert.notEqual(await names(),was,"nothing has changed in the corner");
     assert.equal(await ringAt(),stood);assert.equal(await page.evaluate(()=>blinks),0,"the ring blinks");
-    await page.locator(".is-next").tap();await nextWords(page,/^打開 ENG MASTER/);await go(page);await page.waitForTimeout(1500);await inSight("step 18");
+    await page.locator(".is-next").tap();await nextWords(page,/還有 5 個/);await go(page);await page.waitForTimeout(1500);await inSight("the second pump");
     await page.screenshot({path:"a320-guide-low.png"});await page.close();
   },
   // Who works in the 3D cockpit is led to the ground crew and back to the 3D cockpit, not to the panel.
