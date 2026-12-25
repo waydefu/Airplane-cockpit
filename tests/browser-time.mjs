@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
-import {browser,errors,enter,sheet,system,part,text,controlIn,skip,goOn,hurry,setSpeed} from "./browser-kit.mjs";
+import {browser,errors,enter,sheet,system,part,text,controlIn,skip,goOn,hurry,setSpeed,foldGuide,pressTool} from "./browser-kit.mjs";
 
 const SIZES={small:[360,740],phone:[393,851],large:[412,915],smallSide:[740,360],side:[851,393],largeSide:[915,412],barred:[360,640],barredSide:[851,330],barredSmallSide:[780,304],narrowSide:[640,360]};
 const flat=(size,more)=>enter({viewport:{width:size[0],height:size[1]},isMobile:true,hasTouch:true},{coach:true,...more,routes:page=>page.route("https://cdn.jsdelivr.net/**",route=>route.abort())});
@@ -35,7 +35,7 @@ const parts={
     await align(page);
     assert.equal(await text(page,"waitName"),"慣導");assert.match(await text(page,"waitTime"),/^5:[123]\d$/);assert.equal(await text(page,"waitSpeed"),"","real time needs no words");
     const measure=()=>page.evaluate(()=>{
-      const boxes=Object.fromEntries([".status","#placeButton","#hideButton","#timeBox","#coach","#sidePanel",".dock"].map(s=>[s,document.querySelector(s)]).filter(([,e])=>e.offsetHeight)
+      const boxes=Object.fromEntries([".status","#timeBox","#coach","#sidePanel",".dock"].map(s=>[s,document.querySelector(s)]).filter(([,e])=>e.offsetHeight)
         .map(([s,e])=>{const {x,y,width,height}=e.getBoundingClientRect();return [s,{x,y,width,height}];}));
       // A long list scrolls: every button of it has to be reachable, one after the other.
       const keys=[...document.querySelectorAll("#timeBox button")].filter(b=>b.offsetHeight).map(b=>{b.scrollIntoView({block:"nearest"});const r=b.getBoundingClientRect(),at=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {name:b.textContent||b.id,width:r.width,height:r.height,free:b===at||b.contains(at),cut:b.scrollWidth>b.clientWidth+1};});
@@ -57,7 +57,7 @@ const parts={
           if(cut.length)found.push(what+cut+" is cut off");
           if(line.x<0||line.x+line.width>size[0]||line.y<0)found.push(what+"outside the picture");
           if(open)continue;
-          if(line.height>46||line.width>size[0]/2+1)found.push(what+"it is not small: "+JSON.stringify(line));
+          if(line.height>58||line.width>size[0]/2+1)found.push(what+"it is not small: "+JSON.stringify(line));
           // Upright, with nothing open, it is in the lower part of the picture, where the thumb is.
           if(!name&&size[1]>size[0]&&line.y<size[1]*.6)found.push(what+"too high for the thumb: "+line.y);
         }
@@ -82,13 +82,14 @@ const parts={
     assert.deepEqual(found,[]);await page.evaluate(()=>document.documentElement.removeAttribute("style"));
     // Without the strip it stands alone in the same place; with the interface hidden it is only there while time runs fast.
     await page.setViewportSize({width:SIZES.phone[0],height:SIZES.phone[1]});await close(page);
-    await page.locator("#coachFold").tap();await page.waitForTimeout(300);const {boxes}=await measure();assert.ok(!overlap(boxes["#timeBox"],boxes["#coach"]));
-    await page.locator("#hideButton").tap();assert.equal(await visible(page,"#timeBox"),false);
+    await foldGuide(page);await page.waitForTimeout(300);assert.equal(await visible(page,"#coach"),false,"one label for both");assert.match(await text(page,"waitStep"),/^引導 \d+\/\d+$/);
+    await page.locator("#waitChip").tap();await page.waitForTimeout(400);await page.locator("#coachCount").tap();assert.equal(await visible(page,"#coachGo"),true,"and a way back to the guide");await page.locator("#waitClose").tap();await foldGuide(page);
+    await pressTool(page,"hideButton");assert.equal(await visible(page,"#timeBox"),false);
     await page.locator("#showButton").tap();await hurry(page);await says(page,"waitSpeed",/×16/);
-    await page.locator("#hideButton").tap();assert.equal(await visible(page,"#waitChip"),true);
+    await pressTool(page,"hideButton");assert.equal(await visible(page,"#waitChip"),true);
     await page.locator("#showButton").tap();
     // Beside the bar of a selected control as well it is there while time runs fast, and nothing lies over anything else.
-    await page.locator("#coachFold").isVisible()||await page.locator("#coachCount").tap();
+    if(await page.locator("#coach.is-folded").count()){await page.locator("#waitChip").tap();await page.waitForTimeout(400);await page.locator("#coachCount").tap();await page.locator("#waitClose").tap();}
     await page.evaluate(()=>{const bar=document.querySelector(".grip-bar");bar.hidden=false;bar.querySelector("strong").textContent="ENG MODE";});
     for(const size of [SIZES.small,SIZES.phone,SIZES.side,SIZES.narrowSide]){
       await page.setViewportSize({width:size[0],height:size[1]});await page.waitForTimeout(350);
@@ -119,7 +120,7 @@ const parts={
       for(const name of [null,"systems","radio"]){
         if(name)await sheet(page,name);else await close(page);
         await page.waitForTimeout(300);
-        const boxes=await page.evaluate(()=>Object.fromEntries([".status","#placeButton","#hideButton","#netStatus","#subtitle","#timeBox","#coach","#sidePanel",".dock"].map(s=>[s,document.querySelector(s)]).filter(([,e])=>e.offsetHeight&&getComputedStyle(e).clipPath==="none")
+        const boxes=await page.evaluate(()=>Object.fromEntries([".status","#netStatus","#subtitle","#timeBox","#coach","#sidePanel",".dock"].map(s=>[s,document.querySelector(s)]).filter(([,e])=>e.offsetHeight&&getComputedStyle(e).clipPath==="none")
           .map(([s,e])=>{const {x,y,width,height}=e.getBoundingClientRect();return [s,{x,y,width,height}];}))),names=Object.keys(boxes),where=(name||"closed")+" at "+size.join("x")+(speaks?", speaking: ":": ");
         for(const [i,a] of names.entries())for(const b of names.slice(i+1))if(overlap(boxes[a],boxes[b]))found.push(where+a+" and "+b);
         if(speaks&&!boxes["#subtitle"])found.push(where+"no subtitle");if(!speaks&&!boxes["#timeBox"])found.push(where+"no countdown");

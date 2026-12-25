@@ -48,7 +48,9 @@ async function followGuide(page,{byHand=false,waited=[],fast=false}={}){
         const begun=Date.now();await hurry(page);await page.waitForFunction(()=>document.querySelector("#timeBox.leads-on")||!document.querySelector("#waitSpeed").textContent,null,{timeout:120000}); // passengers for a quarter of an hour
         console.log("  waited in fast time:",what,((Date.now()-begun)/1000).toFixed(1)+" s");
       }else await skip(page,40);
-      assert.equal(await chip.isVisible(),true,"the countdown is gone after "+what);continue;
+      assert.equal(await chip.isVisible(),true,"the countdown is gone after "+what);
+      if(!await page.locator("#sidePanel").isVisible())await sheet(page,"systems"); // on a phone the list takes the place of the panel; without one the guide leads into the cockpit
+      continue;
     }
     if(!await page.locator("#coach").isVisible())return taken;
     const words=await text(page,"coachText");

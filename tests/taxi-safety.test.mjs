@@ -41,7 +41,7 @@ test("the demonstration too stops before it touches anything or leaves the pavem
   Object.assign(s.motion,{u:1306,v:223,heading:Math.PI/2,noseWheel:0,groundSpeed:2});assert.ok(clearance(s.motion,solidsNow(300),9).metres>2);
   let least=99;wait(flight,40,x=>{least=Math.min(least,clearance(x.motion,solidsNow(x.motion.furthest),9).metres);});
   assert.ok(least>=.5,least+"");
-  assert.equal(s.motion.trouble,"aircraft");assert.equal(s.motion.groundSpeed,0);const view=departureView(s);assert.match(view.title,/太靠近/);assert.match(view.detail,/自己滑/);assert.equal(view.main.does,"towBack");
+  assert.equal(s.motion.trouble,"aircraft");assert.equal(s.motion.groundSpeed,0);const view=departureView(s);assert.match(view.title,/太靠近/);assert.match(view.detail,/手動滑行/);assert.equal(view.main.does,"towBack");
   assert.equal(chooseHand(s),TAXI_ANSWERS.taken);assert.equal(s.motion.trouble,"");
   const grass=byHand(700),m=grass.s.motion;grass.user=null;chooseProgram(grass.s);Object.assign(m,{v:m.v-30,groundSpeed:3});
   wait(grass,10);assert.equal(m.trouble,"grass");assert.equal(m.groundSpeed,0);assert.equal(departureView(grass.s).main.does,"towBack");

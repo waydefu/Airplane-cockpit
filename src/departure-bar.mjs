@@ -131,6 +131,7 @@ export function createDepartureBar({after, deck, onPress, onAsk, onSize}) {
       }
       putList();
       taxi.update(s);
+      box.classList.toggle("is-halting", view.main?.does === "halt"); // by hand the brake does that, see public/taxi.css
       box.classList.toggle("is-missing", !!view.need || !!s.motion.trouble); // these words stay when the tools of a phone are put away
       box.hidden = false;
       noteChanges();

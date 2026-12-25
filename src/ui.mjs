@@ -4,7 +4,7 @@ export const qs=id=>document.getElementById(id);
 const all=(selector,root=document)=>[...root.querySelectorAll(selector)];
 const KEY="a320-settings-v1";
 export const DEFAULTS=Object.freeze({
-  tier:"auto",fps:false,marksSeen:false,haptic:true,lookGrab:false,coach:true,coachFolded:false,time:17.5,weather:"clear",chatter:"all",toolsRest:true,
+  tier:"auto",fps:false,marksSeen:false,haptic:true,lookGrab:false,coach:true,coachFolded:false,time:17.5,weather:"clear",chatter:"all",toolsRest:true,placeStays:true,
   volume:Object.freeze({master:.8,cockpit:.9,ambient:.6,atc:.9,chatter:.6})
 });
 const clamp=(v,lo,hi,fallback)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):fallback;
@@ -22,7 +22,7 @@ export function sanitize(raw){
     time:clamp(r.time,0,23.99,DEFAULTS.time),
     weather:["clear","few","scattered","broken","cloudy","rain","fog"].includes(r.weather)?r.weather:DEFAULTS.weather,
     chatter:["all","radio","cabin","off"].includes(r.chatter)?r.chatter:DEFAULTS.chatter,
-    awake:r.awake!==false,toolsRest:r.toolsRest!==false,
+    awake:r.awake!==false,toolsRest:r.toolsRest!==false,placeStays:r.placeStays!==false,
     volume:Object.fromEntries(Object.entries(DEFAULTS.volume).map(([k,d])=>[k,clamp(v[k],0,1,d)]))
   };
 }
@@ -44,10 +44,12 @@ let toastTimer=0;
 export function toast(message){
   const el=qs("targetInfo");
   el.textContent=message;el.classList.add("is-on");
+  qs("coachSaid").classList.toggle("is-list",message.includes(" · ")); // several things that have happened by themselves: one line has to do
   qs("coachSaid").textContent=message; // shown in the strip of the guide instead, if that is open (styles.css)
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("is-on"),3200);
 }
-const TITLES={views:"視角",systems:"系統",ground:"地勤",scene:"場景",radio:"塔台",settings:"設定"};
+const TITLES={views:"視角",systems:"系統",ground:"地勤",scene:"場景",radio:"塔台",settings:"設定",more:"更多"};
+const BEHIND_MORE=["more","scene","radio","settings"]; // on a phone, see public/phone.css
 /**
  * The panel. A page may consist of tabs ([data-tab], "系統") or of parts ([data-part]) that the switch in its head chooses
  * between. Every page comes back as it was left: with its tab or part, and scrolled to the same place.
@@ -82,14 +84,14 @@ export function createSheet({onChange,isWhole=()=>false}){
   }
   function close(){
     if(current===null)return;
-    const opener=document.querySelector(`[data-sheet="${current}"]`),hadFocus=sheet.contains(document.activeElement);
+    const opener=all(`.dock [data-sheet="${current}"],#moreButton`).find(b=>b.offsetHeight),hadFocus=sheet.contains(document.activeElement);
     leave();
     current=null;sheet.hidden=true;sync();
     if(hadFocus)opener?.focus();
   }
   function sync(){
     deck.classList.toggle("sheet-open",current!==null);
-    all("[data-sheet]").forEach(b=>b.setAttribute("aria-expanded",String(b.dataset.sheet===current)));
+    all("[data-sheet]").forEach(b=>b.setAttribute("aria-expanded",String(b.dataset.sheet===current||b.dataset.sheet==="more"&&BEHIND_MORE.includes(current))));
     measure();onChange?.(current,insets());
   }
   /** What stands above the panel follows its height, which depends on the page. */
@@ -192,6 +194,10 @@ export function createSheet({onChange,isWhole=()=>false}){
     /** {page, tab, part} of what is open; page is null when nothing is. */
     get at(){return {page:current,tab,part:chosen[current]};}
   };
+}
+/** The buttons of the page behind 更多 that stand for another one, see index.html. */
+export function bindCopies(){
+  for(const copy of all("[data-press]")){const own=qs(copy.dataset.press);copy.hidden=own.hidden;copy.addEventListener("click",()=>own.click());}
 }
 // One tap = one step; holding repeats and speeds up.
 export function bindStepper(button,step){

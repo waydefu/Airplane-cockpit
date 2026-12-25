@@ -25,6 +25,7 @@
   <link rel="preload" href="./public/fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin/>
   <link rel="stylesheet" href="./styles.css"/>
   <link rel="stylesheet" href="./public/taxi.css"/>
+  <link rel="stylesheet" href="./public/phone.css"/>
   <script type="importmap">
   {
     "imports": {
@@ -90,7 +91,6 @@
       <button id="fullscreenButton" class="round" type="button" aria-label="全螢幕"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button id="hideButton" class="round" type="button" aria-label="隱藏介面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><path d="M4 20 20 4"/></svg></button>
     </div>
-    <button id="placeButton" class="place" type="button"><svg aria-hidden="true"><use href="#i-plane"/></svg><span id="placeText">看機外</span></button>
     <button id="toolsButton" class="round tools" type="button" aria-label="顯示工具" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
     <button id="showButton" class="show" type="button" hidden>顯示介面</button>
 
@@ -102,10 +102,10 @@
 
     <div class="notes">
       <div id="gripSlot" class="grip-slot"></div><!-- Filled by src/grip-panel.mjs. -->
-      <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
+      <div id="partCard" class="card" role="status" hidden><strong id="partName"></strong><button id="partClose" type="button" aria-label="關閉說明">✕</button><p id="partText"></p><button id="partAction" class="quiet" type="button" hidden></button></div>
       <!-- What is being waited for, written by src/wait-chip.mjs: a small countdown in the corner, and the list behind it. -->
       <div id="timeBox" class="waits" hidden>
-        <button id="waitChip" class="wait-chip" type="button" aria-expanded="false" aria-controls="waitList"><i class="wait-dial" aria-hidden="true"></i><b id="waitName"></b><span id="waitTime"></span><i id="waitMore"></i><em id="waitSpeed"></em></button>
+        <button id="waitChip" class="wait-chip" type="button" aria-expanded="false" aria-controls="waitList"><i class="wait-dial" aria-hidden="true"></i><b id="waitName"></b><span id="waitTime"></span><i id="waitMore"></i><em id="waitSpeed"></em><span id="waitStep"></span></button>
         <div id="waitList" class="wait-list" role="group" aria-label="正在進行" hidden>
           <div class="wait-head"><strong>正在進行</strong><button id="waitClose" type="button" aria-label="收起清單"><svg aria-hidden="true"><use href="#i-down"/></svg></button></div>
           <div class="wait-rows"><ul id="waitRows"></ul><p id="timeHint"></p></div>
@@ -157,10 +157,22 @@
           <button id="leafNext" type="button" aria-label="這個分頁的下一頁" hidden></button></div>
         <div id="systemPanels">
           <div role="tabpanel" data-panel="guide" hidden>
-            <div class="row"><button id="coachToggle" class="quiet" type="button">顯示逐步引導</button><button id="resetButton" class="quiet" type="button">重設為冷艙</button></div>
+            <div class="row"><button id="coachToggle" class="quiet" type="button">顯示逐步引導</button><button class="quiet" type="button" data-press="coachFold">收起引導</button><button id="resetButton" class="quiet" type="button">重設為冷艙</button></div>
+            <p id="guideWhy" class="hint"></p>
             <ol id="stepList" class="steps-list" aria-label="全部步驟"></ol>
           </div>
           <p class="hint" id="panelHint" data-panel="elec"></p>
+        </div>
+      </div>
+
+      <div class="page" data-page="more" hidden>
+        <!-- What a phone has no room for beside the picture. data-press: does the same as that button (ui.mjs). -->
+        <div class="tiles">
+          <button type="button" data-sheet="scene" aria-expanded="false"><svg aria-hidden="true"><use href="#i-scene"/></svg>場景</button>
+          <button type="button" data-sheet="radio" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.6-2 2.3-5 2.3"/></svg>塔台</button>
+          <button type="button" data-sheet="settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>設定</button>
+          <button type="button" data-press="fullscreenButton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>全螢幕</button>
+          <button type="button" data-press="hideButton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><path d="M4 20 20 4"/></svg>隱藏介面</button>
         </div>
       </div>
 
@@ -202,6 +214,7 @@
         <div data-part="touch" data-title="操作">
         <label class="switch"><span>拖曳時畫面跟著手指走</span><input id="lookGrabToggle" type="checkbox"/></label>
         <label class="switch"><span>手機上沒在用時收起工具</span><input id="toolsRestToggle" type="checkbox"/></label>
+        <label class="switch only-small"><span>收起時留著「看機外／回座艙」</span><input id="placeStaysToggle" type="checkbox"/></label>
         <label class="switch"><span>按鍵震動</span><input id="hapticToggle" type="checkbox"/></label></div>
         <div data-part="about" data-title="關於">
         <div class="list"><button id="manualButton" type="button">操作指南</button><a href="./docs/MANUAL.zh-TW.md" target="_blank" rel="noopener noreferrer">完整說明書</a><button id="aboutButton" type="button">授權與來源</button></div>
@@ -212,13 +225,15 @@
       <div id="moreBelow" class="more-below" aria-hidden="true" hidden><svg><use href="#i-down"/></svg>往下還有</div>
     </section>
 
-    <nav class="dock" aria-label="主要功能">
+    <nav class="dock" aria-label="主要功能"><!-- On a phone the last three are behind 更多, see public/phone.css. -->
+      <button type="button" id="placeButton"><svg aria-hidden="true"><use href="#i-plane"/></svg><span id="placeText">看機外</span></button>
       <button type="button" data-sheet="views" aria-expanded="false"><svg aria-hidden="true"><use href="#i-views"/></svg>視角</button>
       <button type="button" id="sideToggle" data-sheet="systems" aria-expanded="false"><svg aria-hidden="true"><use href="#i-systems"/></svg>系統</button>
       <button type="button" data-sheet="ground" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16V7h10v9M13 10h4l4 4v2M3 16h2M9.5 16H15M19.5 16H21"/><circle cx="7.2" cy="16.8" r="2"/><circle cx="17.2" cy="16.8" r="2"/></svg>地勤</button>
       <button type="button" data-sheet="scene" aria-expanded="false"><svg aria-hidden="true"><use href="#i-scene"/></svg>場景</button>
       <button type="button" data-sheet="radio" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.6-2 2.3-5 2.3"/></svg>塔台</button>
       <button type="button" data-sheet="settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>設定</button>
+      <button type="button" id="moreButton" data-sheet="more" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>更多</button>
     </nav>
   </main>
 

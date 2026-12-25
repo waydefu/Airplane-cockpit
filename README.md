@@ -59,7 +59,7 @@
 | outside.mjs、aircraft*.mjs、ground*.mjs、passenger*.mjs | 機外場景、全機外型、地勤、登機的旅客 |
 | turnaround-logic.mjs、load-logic.mjs | 上機作業做到哪、還在等誰；旅客、行李、餐車、加油的數量 |
 | lights-order-logic.mjs、ship-light-logic.mjs、airport-lamps.mjs、road-lamps*.mjs | 哪些燈什麼時候開；飛機的燈照到什麼；機場的燈與車燈 |
-| departure*.mjs、taxi*.mjs、tug*.mjs | 後推、滑行（自動或自己滑）、起飛 |
+| departure*.mjs、taxi*.mjs、tug*.mjs | 後推、滑行（自動或手動滑行）、起飛 |
 | sounds.mjs、audio*.mjs、mix-logic.mjs、atc.mjs、speech*.mjs、chatter*.mjs | 啟動聲音；音效；塔台示範；語音播放；隨機對話與機組廣播 |
 | download.mjs、download-logic.mjs、store.mjs | 下載：依重要性排隊、斷線續傳、重試、校驗；瀏覽器儲存 |
 | code.mjs | 匯入座艙、機外、聲音的程式前，先把檔案取齊 |

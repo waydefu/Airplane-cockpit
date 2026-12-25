@@ -1,0 +1,138 @@
+/* Airplane-cockpit: how a phone arranges the interface — GPL-2.0-only. After styles.css and taxi.css, whose materials it uses.
+   The rules, which tests/browser-touch.mjs (part "rules") measures:
+   1. One button counts at a time: the light one (.solid, #coachGo). Nothing is on the page twice.
+   2. The middle belongs to the aircraft. On its side: words and buttons at the left, what the right thumb holds at the right.
+      Upright: from the middle downwards. The map and who speaks are at the top.
+   3. The five of the dock are always the same; everything else is behind 更多. One panel at a time.
+   4. What is pressed often is --tap wide and high at least and --gap away from the next. What is drawn may be smaller. In a panel,
+      where all controls of a system have to be seen at once, tabs and the drawn hardware keep 44.
+   5. No words below 14 px, except the names engraved on the drawn hardware. Always on something dark, never on the picture.
+   6. Buttons stay where they are when the tools are put away. Then the guide and the countdown are one label, and nothing urges on. */
+.only-small,.tiles,#moreButton,#partClose,.quiet[data-press]{display:none}
+@media(max-aspect-ratio:1/1),(max-height:520px){
+  :root{--tap:57px;--gap:8px}
+  /* ---- the tools ---- */
+  .topline .round,.dock [data-sheet=scene],.dock [data-sheet=radio],.dock [data-sheet=settings]{display:none}
+  #moreButton{display:grid}
+  .round,.show{width:var(--tap);height:var(--tap)}.show{width:auto;padding:0 20px}.sheet[data-open=systems] .round{width:46px;height:44px}
+  /* The readouts belong to the panel of the systems and to 更多; beside the picture the displays and the words say it. */
+  .topline .status{display:none}.deck:has(#sidePanel:is([data-open=systems],[data-open=more]):not([hidden])) .status{display:flex}
+  .deck:not(.sheet-open) .above{top:calc(8px + var(--safe-t))}
+  .deck:has(.fps:not([hidden])):not(.sheet-open) .above{top:calc(56px + var(--safe-t))}
+  /* Put away, two buttons are left, each where it is in the dock: to the other side of the window, and at the place of 更多 the one that brings the rest back. */
+  .only-small{display:flex}
+  .tools{opacity:1;top:auto;right:calc(8px + var(--safe-r));bottom:calc(8px + var(--safe-b))}
+  .deck.is-resting:has(#placeStaysToggle:checked) #placeButton{visibility:visible;position:fixed;z-index:2;width:66px;height:var(--tap);background:linear-gradient(#1a2228,var(--night) 60%);border-radius:var(--r-box);box-shadow:var(--slab)}
+  .deck.is-resting .fps{margin-right:0}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);padding-bottom:4px}
+  .tiles button{display:grid;justify-items:center;align-content:center;gap:4px;min-height:80px;font-size:var(--t-text);background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised)}
+  .tiles button:active{transform:translateY(1px);box-shadow:var(--sunk)}.tiles svg{color:var(--soft)}
+  /* ---- what is on the pages of the panel ---- */
+  .sheet:not([data-open=systems]) .sheet-head .round{width:var(--tap);height:52px}
+  .choices:not(#timeSpeeds):not(:has(>:nth-child(5))) button,#timeSpeeds button{min-height:var(--tap)}
+  .choices:has(>:nth-child(6)){grid-auto-flow:row;grid-template-columns:repeat(4,1fr);gap:2px}.choices:has(>:nth-child(6)) button{min-height:var(--tap)}
+  .list>button,.list>a,.switch,.bench .quiet,.source summary{min-height:var(--tap)}
+  .sheet .quiet{min-height:var(--tap)}.amount button{width:var(--tap);height:var(--tap)}.amount{gap:8px}
+  .slider input{height:54px}
+  /* ---- the strip of the guide and the bar of the departure: the words, and the one button at their right ---- */
+  .coach:not(.is-folded){min-height:0;padding:8px;grid-template:"count words go"/var(--tap) minmax(0,1fr) auto;font-size:var(--t-mark)}
+  .coach button{min-height:var(--tap)}
+  .coach #coachWords{padding:0 6px 0 4px;border-left:0}
+  /* What the last press has done stands for a moment in the place of the name of the control: the strip does not grow and the picture keeps still. */
+  .toast.is-on+.coach:not(.is-told,.is-done) #coachWhere{display:none}
+  #coachSaid.is-list{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #coachText,.depart strong{font-size:var(--t-lead);line-height:1.3}
+  .coach:not(.is-done) #coachWhy{display:none}#coachPlace{margin-left:4px}#coachPlace:before{content:""}
+  #coachGo,.depart-keys .solid{min-width:84px;max-width:none;min-height:var(--tap)!important;font-size:var(--t-lead)}
+  /* Folding is on the page with all steps; the chip it leaves unfolds it. At the end this button puts the strip away and has the place of the number. */
+  .coach #coachFold{display:none}.coach #coachFold[aria-label=結束引導]{display:grid;grid-area:count}.coach:has(#coachFold[aria-label=結束引導]) #coachCount{display:none}
+  .deck:has(#coach:not([hidden],.is-folded)):not(:has(#coachFold[aria-label=結束引導])) .quiet[data-press]{display:block}
+  .coach.is-folded{min-height:var(--tap)}
+  /* Nobody is urged to press on: put away, the guide is a label with its number; a tap brings it back. After a step it says where to look, and no more. */
+  .coach.is-folded #coachGo,.deck.is-resting .coach.is-done:not(:has(#coachFold[aria-label=結束引導])) #coachGo{display:none!important}
+  .coach.is-folded{padding:0}.coach.is-folded #coachCount{padding:0 16px}
+  .coach.depart:not(.is-folded){grid-template:auto/minmax(0,1fr) auto}
+  .depart .depart-words{padding-left:6px}.depart:not(.is-missing) .depart-detail{display:none}.depart .depart-moving{font-variant-numeric:tabular-nums}
+  .depart button{min-height:var(--tap)}
+  .depart-keys{gap:var(--gap)}
+  .depart-keys:has(>.depart-dots:not([hidden])){grid-template-columns:var(--tap) minmax(84px,1fr)}
+  .depart .depart-keys>.depart-dots.depart-dots{min-width:var(--tap);min-height:var(--tap);font-size:22px}
+  .depart .depart-more button{min-height:var(--tap)}
+  /* Two buttons or more stand in a line of their own, the one that counts at the left: 停下 is where 煞車 is by hand. */
+  .coach.depart:not(.is-by-hand):has(.depart-keys>button:not([hidden],.depart-dots)~button:not([hidden],.depart-dots)){
+    grid-template:auto auto/1fr;
+    .depart-keys{grid-template:auto/none;grid-auto-flow:column;grid-auto-columns:1fr}
+    .depart-keys:has(>.depart-dots:not([hidden])){grid-template-columns:var(--tap)}
+    .depart-keys>button:not(.depart-dots){grid-column:auto}
+  }
+  /* ---- the countdown, the selected control, the card of a part ---- */
+  .wait-chip{height:var(--tap);min-width:var(--tap);padding:0 16px 0 14px}
+  .wait-head button{width:var(--tap);height:52px}.wait-list li button{min-width:var(--tap);min-height:var(--tap)}.wait-list li{min-height:calc(var(--tap) + 6px)}
+  .deck:has(#moreButton[aria-expanded=true]) .grip-bar{display:none} /* it comes back with the picture */
+  /* The countdown and the guide are one card. Small, it is one label with both; pressed, the list with the speeds and the step stand together. */
+  .deck:not(.is-reading){
+    .waits:not([hidden],.is-open)~#coach.is-folded{display:none}
+    .waits:not([hidden]):has(~#coach:not([hidden],.is-folded)){margin-bottom:-8px}
+    .waits:not([hidden]):has(~#coach:not([hidden],.is-folded))>:is(.wait-chip,.wait-list){border-bottom-left-radius:0;border-bottom-right-radius:0}
+    .waits:not([hidden])~#coach:not(.is-folded){border-top-left-radius:0}
+    .waits.is-open~#coach:not([hidden]){display:grid;border-top-right-radius:0}
+    /* Put away by the user it stays a label, below the list: else there would be no way to it while something is waited for. */
+    .waits.is-open:has(~#coach.is-folded:not([hidden])){margin-bottom:-8px}
+    .waits.is-open~#coach.is-folded{justify-self:stretch;justify-content:start;border-top-left-radius:0}
+  }
+  #waitStep:not(:empty){display:block;padding-left:9px;margin-left:2px;border-left:1px solid var(--line);color:var(--soft)}
+  .waits.is-told:not(.is-open):has(~.is-by-hand){display:none} /* time runs as it is while the user steers */
+  .grip-bar{padding:0 8px 8px}.grip-keys{gap:4px}.grip-keys button{height:var(--tap);font-size:var(--t-lead)}.grip-keys output{line-height:var(--tap)}
+  .grip-close{width:var(--tap);height:52px;margin-right:-8px}
+  .grip-back{min-height:var(--tap)!important;padding:0 20px!important}
+  #partClose{display:block;position:absolute;right:0;top:0;width:var(--tap);height:52px;color:var(--soft);font-size:16px}
+  .card{position:relative}.card strong{padding-right:48px;font-size:var(--t-lead)}.card p{font-size:var(--t-mark)}.card .quiet{min-height:var(--tap)}
+  .net button,.subtitle button{min-height:48px}
+}
+/* ---- upright ---- */
+@media(max-aspect-ratio:1/1){
+  .dock{padding-inline:calc(4px + var(--safe-l)) calc(4px + var(--safe-r))}
+  .sheet[data-open=systems]{--end:3px} /* the tabs and the dock are both pressed */
+  .deck.is-resting #placeButton{left:calc(10px + var(--safe-l));bottom:calc(8px + var(--safe-b))}
+  /* The bottom edge of a phone belongs to its own gestures: the buttons stay above the place of the dock. */
+  .deck.is-resting .notes{bottom:calc(74px + var(--safe-b))}
+  .deck:has(.is-by-hand:not([hidden])) .above{top:calc(122px + var(--safe-t))}
+  .status{flex:1 0 100%;justify-content:space-between}
+}
+/* ---- on its side ---- */
+@media(min-aspect-ratio:1/1) and (max-height:520px){
+  .deck.is-resting #placeButton{right:calc(5px + var(--safe-r));top:calc(10px + var(--safe-t))}
+  /* Also while the dock is away: nothing moves under the thumb, and the edge stays free for "back". */
+  .notes{right:calc(86px + var(--safe-r))}
+  .deck:not(.sheet-open,.is-reading) .notes{grid-template-columns:minmax(0,378px) minmax(220px,min(300px,38%))}
+  .deck .coach.depart.is-by-hand:not(.is-folded){width:min(100%,280px);grid-template:auto auto var(--tap)/minmax(0,1fr) var(--tap)}
+  .deck .is-by-hand{
+    .taxi-brake{grid-area:3/1;min-height:var(--tap);margin:0}
+    .taxi-pad{position:fixed;right:calc(86px + var(--safe-r));bottom:calc(10px + var(--safe-b));width:min(200px,26vw);height:150px;background:rgb(13 18 23/.8);box-shadow:var(--slab)}
+    .depart-keys>.depart-dots.depart-dots{grid-area:3/2}
+  }
+  .deck.sheet-open .is-by-hand .taxi-pad{right:calc(86px + var(--safe-r) + var(--sheet-w))}
+  /* The bar of a selected control has the corner then. */
+  .deck .notes:has(.grip-bar:not([hidden])) .is-by-hand .taxi-pad{bottom:calc(162px + var(--safe-b))}
+  .deck:has(.is-by-hand:not([hidden])) .above{left:calc(124px + var(--safe-l))}
+  .wait-list{max-height:calc(100dvh - 20px - var(--coach))}
+  .deck .waits.is-open{width:100%}
+  /* Beside a panel the words have little width; a subtitle needs the height as well. */
+  .deck.sheet-open .coach #coachWords{padding:0 4px}
+  .deck.sheet-open:has(#subtitle:not([hidden])) #coachPlace{display:none}
+  /* Beside a tablet there is little width. */
+  .is-reading:not(.sheet-open) .coach:not(.is-folded,.depart){grid-template:"words words" "count go"/var(--tap) minmax(0,1fr);gap:8px 6px;padding:8px}
+  .is-reading:not(.sheet-open) .coach:not(.is-folded) #coachWords{padding:0 2px}
+}
+/* On a narrow phone on its side the readouts stand in two rows beside the panel. */
+@media(min-aspect-ratio:1/1) and (max-width:720px) and (max-height:520px){
+  .deck.sheet-open .status{display:none}
+  .deck.sheet-open:has(#sidePanel:is([data-open=systems],[data-open=more])) .status{display:grid;grid-template-columns:1fr 1fr;flex:1 0 100%}
+  .deck.sheet-open .lamp{padding:2px 8px}.deck.sheet-open .lamp:nth-child(3):before{display:none}
+  .deck.sheet-open:has(#sidePanel:is([data-open=systems],[data-open=more])) .above{top:calc(100px + var(--safe-t))}
+  .deck.sheet-open:has(#subtitle:not([hidden])) .subtitle :is(small,i,[lang=en]){display:none}
+}
+/* On the lowest phones the control above an open panel needs every line. */
+@media(max-aspect-ratio:1/1) and (max-height:700px){.deck.sheet-open .coach:not(.is-folded,.depart){padding-block:3px}}
+/* So wide that every tab of the systems is 44 wide. */
+@media(min-aspect-ratio:1/1) and (min-width:721px) and (max-width:780px) and (max-height:520px){:root{--sheet-w:min(360px,47.5vw)}}

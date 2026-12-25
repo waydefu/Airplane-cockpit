@@ -2,7 +2,7 @@
 // Browser regression: random radio exchanges and crew announcements, their labels and sources, and when they keep quiet.
 // SMOKE_LAYOUT=desktop|phone|landscape runs one layout; SMOKE_PARTS=quiet,piece,cabin,limits a subset. SHOTS=DIR keeps pictures.
 import assert from "node:assert/strict";
-import {browser,errors,LAYOUTS,enter,expectReady,open,part,press,sheet,skip,system,text,url} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,enter,expectReady,open,part,press,pressTool,sheet,skip,system,text,url} from "./browser-kit.mjs";
 import {PIECES,heading} from "../src/chatter-scripts.mjs";
 
 const SIZES={...LAYOUTS,landscape:{viewport:{width:915,height:412},isMobile:true,hasTouch:true},narrow:{viewport:{width:360,height:740},isMobile:true,hasTouch:true}};
@@ -137,7 +137,7 @@ const parts={
     await skip(page,10);assert.equal(await visible(page,"subtitle"),false);
     // Hiding the interface clears the view: what came by itself ends and nothing new comes. What the user asked for goes on.
     await skip(page,LONG);await shown(page,"合成語音");await press(page,"#sheetClose");
-    await press(page,"#hideButton");await gone(page);await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
+    await pressTool(page,"hideButton");await gone(page);await skip(page,LONG);assert.equal(await visible(page,"subtitle"),false);
     await press(page,"#showButton");await part(page,"radio","chatter");await press(page,"#chatterNow");await shown(page,"合成語音");
     // Pressed inside the page: the shortest piece lasts eight seconds, and on a slow machine two clicks can take as long.
     const [before,after]=await page.evaluate(async()=>{

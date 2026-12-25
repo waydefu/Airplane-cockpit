@@ -95,7 +95,10 @@ export async function expectReady(page){
 }
 export async function sheet(page,name){
   const button=page.locator(`.dock [data-sheet="${name}"]`);
-  if(await button.getAttribute("aria-expanded")!=="true")await button.click();
+  if(await button.getAttribute("aria-expanded")!=="true"){
+    if(await button.isVisible())await button.click();
+    else{await page.locator("#moreButton").click();await risen(page,"more");await page.locator(`.tiles [data-sheet="${name}"]`).click();} // on a phone
+  }
   await risen(page,name);
 }
 /**
@@ -105,6 +108,17 @@ export async function sheet(page,name){
  */
 export const risen=(page,name)=>page.waitForFunction(name=>document.querySelector(`.dock [data-sheet="${name}"]`).getAttribute("aria-expanded")==="true"
   &&!document.querySelector("#sidePanel").getAnimations().length,name,{timeout:20000});
+/** Does what a button beside the picture does, "hideButton" or "fullscreenButton"; on a phone it is behind 更多. */
+export async function pressTool(page,id){
+  if(await page.locator("#"+id).isVisible()){await page.locator("#"+id).click();return;}
+  if(await page.locator("#moreButton").getAttribute("aria-expanded")==="true")await page.locator("#sheetClose").click();
+  await page.locator("#moreButton").click();await risen(page,"more");await page.locator(`[data-press="${id}"]`).click();
+}
+/** Folds the strip of the guide; on a phone the button for it is on the page with all steps. */
+export async function foldGuide(page){
+  if(await page.locator("#coachFold").isVisible()){await page.locator("#coachFold").click();return;}
+  await system(page,"guide");await page.locator('[data-press="coachFold"]').click();await page.locator("#sheetClose").click();
+}
 export async function system(page,tab){await sheet(page,"systems");await press(page,`[data-tab="${tab}"]`);}
 /**
  * The picture is where it was going, and a press operates again instead of stopping it. The page moves things by the time

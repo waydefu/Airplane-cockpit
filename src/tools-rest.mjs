@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // On a phone the tools around the 3D picture (readouts, round buttons, dock) are put away while nobody uses them, and
-// the strip of the guide and the subtitles become small. One button brings everything back. How it looks: styles.css,
-// .is-resting.
+// the strip of the guide and the subtitles become small. One button brings everything back. How it looks: styles.css
+// and public/phone.css, .is-resting.
 import {qs} from "./ui.mjs";
 const USED_MS=5000;    // the tools stay this long after they were touched
 const PICTURE_MS=1500; // and this long after a finger went to the picture: then it is the picture that is wanted
@@ -16,7 +16,7 @@ export function createToolsRest({mayRest,onChange}){
     deck.classList.toggle("is-resting",on);button.hidden=!on;onChange();
   }
   // Whoever goes through the page with the keyboard must not lose what is in use.
-  const isInUse=()=>!!deck.querySelector(":is(.topline,.place,.dock) :focus-visible,.place:focus-visible");
+  const isInUse=()=>!!deck.querySelector(":is(.topline,.dock) :focus-visible");
   function restIn(ms){
     clearTimeout(timer);
     timer=setTimeout(()=>{if(mayRest()&&!isInUse())put(true);else restIn(AGAIN_MS);},ms);

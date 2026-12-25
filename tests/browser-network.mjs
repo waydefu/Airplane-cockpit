@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {startServer} from "./net-server.mjs";
 import fs from "node:fs";
 import {PARTS} from "../src/code.mjs";
-import {stateOf,keepTools,risen} from "./browser-kit.mjs";
+import {stateOf,keepTools,sheet} from "./browser-kit.mjs";
 const ASSET=/\.(glb|bin|ktx2|gz|land|avif|webp|sky)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$|assets\/sky\//;
 const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 const text=(page,id)=>page.locator("#"+id).textContent();
@@ -32,10 +32,9 @@ export function networkParts(browser){
     try{await run(page,server,context);assert.equal(errors.length,expected,errors.join());}finally{await context.close();await server.close();}
   }
   async function enter(page,server){await page.goto(server.url,{waitUntil:"domcontentloaded"});await page.locator("#enterButton").tap();}
-  const openSheet=async(page,name)=>{await page.locator(`.dock [data-sheet=${name}]`).tap();await risen(page,name);};
   /** Opens the diagnostics and returns them as {name: state}. */
   async function diagnostics(page){
-    if(await page.locator("[data-sheet=settings]").getAttribute("aria-expanded")!=="true")await openSheet(page,"settings");
+    if(await page.locator(".dock [data-sheet=settings]").getAttribute("aria-expanded")!=="true")await sheet(page,"settings");
     // The page writes the list anew by its own timer, and only while it is on show: emptied, it tells when that has happened.
     await page.evaluate(()=>{const list=document.querySelector("#partsList");list.textContent="";delete list.dataset.shown;});
     await page.locator("[data-show-part=about]").tap();
@@ -134,7 +133,7 @@ export function networkParts(browser){
       const weather=id=>page.evaluate(id=>document.querySelector(`[data-weather=${id}]`).click(),id),asked=re=>server.log.some(e=>re.test(e.path));
       await limit(page,900e3,70);await enter(page,server);await reach(page,"ready");
       const clouds=()=>page.waitForFunction(()=>[...document.querySelectorAll("#partsList div")].some(d=>d.firstChild.textContent==="天空與雲"&&/^正常/.test(d.lastChild.textContent)),null,{timeout:60000,polling:100});
-      await openSheet(page,"settings");await page.locator("[data-show-part=about]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/sky\/grey-t/));
+      await sheet(page,"settings");await page.locator("[data-show-part=about]").tap();await clouds();await weather("cloudy");await page.waitForTimeout(300);await clouds();assert.ok(asked(/sky\/grey-t/));
       await weather("clear");await page.waitForTimeout(300);await clouds();await page.locator("#sheetClose").tap();await limit(page,0);
       await settled(page);assert.doesNotMatch(await text(page,"netText"),failed);await expectComplete(page);
       // Failed clouds are forgotten as soon as nobody wants them any more.
@@ -161,14 +160,14 @@ export function networkParts(browser){
       await page.setViewportSize({width:412,height:915});
       const list=await diagnostics(page);assert.match(list["座艙材質與陰影"],/失敗：伺服器回應 404（cockpit\.surface\.bin\.gz）/);assert.match(list["地面"],/^失敗：伺服器回應 404/);
       assert.equal(await page.locator("#world").getAttribute("data-surfaces"),"none");
-      await openSheet(page,"systems");await page.locator('[data-control="BatteryBtn1"]').tap();await page.locator("#sheetClose").tap();
+      await sheet(page,"systems");await page.locator('[data-control="BatteryBtn1"]').tap();await page.locator("#sheetClose").tap();
       // Twice the view was not the chosen one on the machine of the checks, and nobody knows why. The message says what each
       // touch and click reached, how high it was, and where the panel stood.
       const chosen=()=>page.evaluate(()=>[...document.querySelectorAll("[data-view][aria-pressed=true]")].map(b=>b.dataset.view).join());
       await page.evaluate(()=>{globalThis.reached=[];for(const type of ["touchstart","click","popstate"])addEventListener(type,e=>{const at=e.target.closest?.("button,[id]"),{clientY}=e.touches?.[0]||e;
         reached.push(Math.round(e.timeStamp)+" "+type+" "+(at?.dataset.view||at?.dataset.sheet||at?.id||"")+(clientY===undefined?"":" at "+Math.round(clientY))+", panel "+Math.round(document.querySelector("#sidePanel").getBoundingClientRect().top));},true);});
       const reached=async()=>(await page.evaluate(()=>globalThis.reached||["a new page"])).join(", ");
-      await openSheet(page,"views");await page.locator("[data-view=overhead]").tap();
+      await sheet(page,"views");await page.locator("[data-view=overhead]").tap();
       assert.equal(await chosen(),"overhead","right after the tap: "+await reached());
       server.fault=()=>null;const model=server.log.filter(e=>/opt\.glb/.test(e.path)).length;
       await page.locator("#netButton").tap();

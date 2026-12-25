@@ -6,6 +6,7 @@ import {hintFor} from "./look-hints-logic.mjs";
 import {comes} from "./time-view-logic.mjs";
 import {chipView} from "./waits-logic.mjs";
 import {qs} from "./ui.mjs";
+import {PROCEDURE_TEXT} from "./departure-texts.mjs";
 const NEWS_MS=6000;    // how long the chip says that something is done for which nobody has waited, 示意
 const AGAIN_MS=30000;  // and when it blinks once more, if the guide has waited for it and nobody has gone on, 示意
 const READY_MS=350;    // the list opens under a finger that may tap twice
@@ -31,10 +32,12 @@ export function createWaitChip({onWait,onSpeed,onNext,onLook,onReady,onSize}){
     leads=!!ready;
     for(const [name,on] of Object.entries({"is-open":open,"is-fast":pace.tone==="fast","is-limited":pace.tone==="limited","is-ready":tone==="ready","is-stuck":tone==="stuck","leads-on":leads,"is-alone":!!(wanted||ready)}))box.classList.toggle(name,on);
     if(box.hidden)box.classList.remove("is-right");
+    // The bar of the departure says already what goes on: then this is only the way to faster time.
+    const told=!!PROCEDURE_TEXT[said.list[0]?.id]&&tone===""&&!!qs("departBar")?.offsetHeight;box.classList.toggle("is-told",told);
     chip.hidden=open;list.hidden=!open;
-    put(qs("waitName"),view.name);put(qs("waitTime"),view.time);put(qs("waitMore"),view.more);put(qs("waitSpeed"),view.speed);
+    put(qs("waitName"),told?"快轉":view.name);put(qs("waitTime"),told?"":view.time);put(qs("waitMore"),view.more);put(qs("waitSpeed"),view.speed);
     chip.classList.toggle("is-counting",view.share!==null);chip.style.setProperty("--share",(view.share??0).toFixed(3));
-    chip.setAttribute("aria-label",[view.name,view.time,view.speed&&"時間 "+view.speed,view.more&&"另外 "+view.more.slice(1)+" 件",ready?"":"打開清單"].filter(Boolean).join("，"));
+    chip.setAttribute("aria-label",[view.name,view.time,view.speed&&"時間 "+view.speed,view.more&&"另外 "+view.more.slice(1)+" 件",qs("waitStep").offsetHeight&&qs("waitStep").textContent,ready?"":"打開清單"].filter(Boolean).join("，"));
     chip.setAttribute("aria-expanded",String(open));
     if(open)renderList();
     // Read aloud only when a wait begins and when it is over, not every second.
