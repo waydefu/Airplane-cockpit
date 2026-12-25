@@ -33,6 +33,26 @@ test("who steers keeps one button on the way: stop, and it does stop; the choice
   const stuck=byHand(700,{speed:7});askByHand(stuck.s,{steer:.6});wait(stuck,1);haltTaxi(stuck.s);wait(stuck,30);
   Object.assign(stuck.s.motion,{trouble:"grass",groundSpeed:0});assert.equal(keys(stuck.s),"towBack,,/stand,byProgram","going on does not help there");
 });
+test("who has pressed stop on the runway is not taken off with: only a press begins the take-off",()=>{
+  const flight=byHand(),{s}=flight,follow=flight.user;let pressed=false;
+  flight.user=(x,seconds)=>{follow(x,seconds);if(x.motion.driver==="hand"&&mayChoose(x)&&!pressed)driver(x);if(x.departure.stage==="liningUp"&&!pressed&&x.motion.u>70&&Math.cos(x.motion.heading)>.9995&&Math.abs(x.motion.v)<1){pressed=true;haltTaxi(x);askByHand(x,{steer:0,power:0});}};
+  until(flight,atStage("liningUp"),1200);wait(flight,400);assert.ok(pressed);
+  assert.equal(s.departure.stage,"lineUp");assert.deepEqual([s.departure.held,s.departure.stoppedByUser],[true,false]);
+  assert.deepEqual([s.motion.groundSpeed,departureView(s).main.does,departureView(s).second],[0,"lineUp",null]);
+  startTakeoff(s);assert.equal(s.departure.stage,"takeoff");
+});
+test("stopped while it is turned the wrong way: going on comes before the tow, after a reload as well",()=>{
+  const flight=byHand(700),{s}=flight;s.motion.heading+=Math.PI;
+  assert.equal(departureView(s).main.does,"towBack","nobody has pressed stop");haltTaxi(s);
+  const shown=departureView(s);assert.equal(shown.main.does,"resumeTaxi");assert.doesNotMatch(shown.detail,/拖回黃線/,"it names no button that is not there");
+  const next=moving(structuredClone(s));restoreDeparture(next.s,JSON.parse(JSON.stringify(s)),[]);assert.equal(next.s.departure.byHand,true);
+  assert.ok(Math.cos(next.s.motion.heading-s.motion.heading)>.99,"it is still turned");assert.equal(departureView(next.s).main.does,"resumeTaxi");
+  resumeTaxi(next.s);askByHand(next.s,{power:1});wait(next,15);assert.ok(next.s.motion.groundSpeed>1,"it can go on turning");
+});
+test("while it still rolls it brakes, and has not stopped",()=>{
+  const {s}=byHand(700,{speed:9});haltTaxi(s);assert.match(departureView(s).title,/煞車中/);assert.doesNotMatch(departureView(s).title,/已停下/);
+  s.motion.groundSpeed=0;assert.match(departureView(s).title,/已停下/);
+});
 test("a whole way to the runway by hand: holding position, clearance, line-up and take-off",()=>{
   const flight=byHand(),{s}=flight,follow=flight.user;let widest=0;
   flight.user=(x,seconds)=>{follow(x,seconds);if(x.motion.driver==="hand"&&mayChoose(x)){driver(x);widest=Math.max(widest,Math.abs(off(x.motion)));}};

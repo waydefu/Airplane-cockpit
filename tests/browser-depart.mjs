@@ -147,6 +147,25 @@ try{
     await page.keyboard.down("ArrowUp");await says(/你在操作・地速 [1-9]/,60000);assert.deepEqual(await keysNow(),["停下","更多"]);await press("停下");await says(/飛機已停下[^]*你在操作・(?!地速)/,30000);
     await page.keyboard.up("ArrowUp");assert.deepEqual(await keysNow(),["繼續滑行","更多"]);await press("繼續滑行");
     await unfold("交給自動");await says(/^(?![^]*你在操作)[^]*示範程式操作/);assert.equal(await pad.isVisible(),false);await says(/地速 [1-9]/,60000);const program=await most();
+    // One thumb stays on the pad, the other presses: a browser gives no click for a second finger. With the keyboard the focus is never lost.
+    const cdp=await page.context().newCDPSession(page),touch=(type,...points)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points});
+    const middle=async(item,id)=>{const b=await item.boundingBox();return {x:b.x+b.width/2,y:b.y+b.height/2,id};};
+    for(const [width,height] of [[393,851],[844,390]]){
+      await page.setViewportSize({width,height});await page.waitForTimeout(500);const key=name=>bar.getByRole("button",{name,exact:true});
+      if(await key("自己滑").isVisible())await press("自己滑");if(await key("繼續滑行").isVisible())await press("繼續滑行");
+      const held=await middle(pad,1),up={...held,y:held.y-45};
+      await touch("touchStart",held);await touch("touchMove",up);await says(/你在操作・地速 [1-9]/,60000);await page.waitForTimeout(500);
+      const tap=async name=>{const p=await middle(key(name),2);await touch("touchStart",up,p);await page.waitForTimeout(60);await touch("touchEnd",p);}; // the point that is lifted
+      await tap("停下");await key("繼續滑行").waitFor({timeout:3000}).catch(async()=>assert.fail(width+": a second finger cannot stop it: "+await bar.innerText()));
+      await page.waitForTimeout(700);assert.equal(await key("繼續滑行").count(),1,"one tap counts once");await says(/飛機已停下/,30000);await page.waitForTimeout(500); // then the list does not change any more
+      await tap("更多");await key("交給自動").waitFor({timeout:3000});await page.waitForTimeout(500);
+      const slid=await middle(key("交給自動"),2);await touch("touchStart",up,slid);const away={...slid,x:5,y:slid.y-150};await touch("touchMove",up,away);await touch("touchEnd",away);
+      await page.waitForTimeout(300);assert.match(await bar.innerText(),/你在操作/,"a finger that slides off presses nothing");
+      await touch("touchEnd",up);if(await key("交給自動").isVisible())await page.mouse.click(5,5);
+      await page.waitForTimeout(450);await key("更多").focus();await page.keyboard.press("Enter");await page.waitForTimeout(450);await key("交給自動").focus();await page.keyboard.press("Enter");
+      await page.waitForTimeout(400);assert.ok(await page.evaluate(()=>document.activeElement.closest("#departBar")&&document.activeElement.offsetHeight>0),width+": the focus after a choice from the list");
+    }
+    await press("繼續滑行");
     // When it has been braked to a stop more buttons come. None of them takes a tap that was meant for the one before.
     for(const [width,height] of [[393,851],[844,390]]){
       await page.setViewportSize({width,height});const key=name=>bar.getByRole("button",{name,exact:true});
