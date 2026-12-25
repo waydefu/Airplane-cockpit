@@ -49,6 +49,15 @@ test("stopped while it is turned the wrong way: going on comes before the tow, a
   assert.ok(Math.cos(next.s.motion.heading-s.motion.heading)>.99,"it is still turned");assert.equal(departureView(next.s).main.does,"resumeTaxi");
   resumeTaxi(next.s);askByHand(next.s,{power:1});wait(next,15);assert.ok(next.s.motion.groundSpeed>1,"it can go on turning");
 });
+test("stopped beside something solid: going on comes before the tow where it can be steered away, and only there",()=>{
+  const {s}=byHand(700);haltTaxi(s);
+  for(const what of ["aircraft","fence","building","thing","stand","people","vehicles","tug"]){
+    s.motion.trouble=what;const shown=departureView(s);assert.equal(shown.main.does,"resumeTaxi",what);assert.match(shown.title,/太靠近/);assert.match(shown.detail,/繼續滑行.*另一邊/);assert.doesNotMatch(shown.detail,/拖回黃線/);
+  }
+  for(const what of ["grass","CC","runway","astray"]){s.motion.trouble=what;assert.equal(departureView(s).main.does,"towBack",what);}
+  s.motion.trouble="fence";resumeTaxi(s);assert.equal(departureView(s).main.does,"towBack","who may roll has the tow as before");
+  haltTaxi(s);s.motion.driver="join";assert.notEqual(departureView(s).main?.does,"resumeTaxi","the demonstration does not get out of there");
+});
 test("while it still rolls it brakes, and has not stopped",()=>{
   const {s}=byHand(700,{speed:9});haltTaxi(s);assert.match(departureView(s).title,/煞車中/);assert.doesNotMatch(departureView(s).title,/已停下/);
   s.motion.groundSpeed=0;assert.match(departureView(s).title,/已停下/);

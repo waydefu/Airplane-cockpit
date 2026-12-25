@@ -158,6 +158,10 @@ try{
       const tap=async name=>{const p=await middle(key(name),2);await touch("touchStart",up,p);await page.waitForTimeout(60);await touch("touchEnd",p);}; // the point that is lifted
       await tap("停下");await key("繼續滑行").waitFor({timeout:3000}).catch(async()=>assert.fail(width+": a second finger cannot stop it: "+await bar.innerText()));
       await page.waitForTimeout(700);assert.equal(await key("繼續滑行").count(),1,"one tap counts once");await says(/飛機已停下/,30000);await page.waitForTimeout(500); // then the list does not change any more
+      // A thumb rolls a little while it is lifted: just beside the key still counts.
+      const roll=async(name,first)=>{const b=await key(name).boundingBox(),p={x:b.x+b.width/2,y:b.y+3,id:2},q={...p,y:b.y-7};await touch("touchStart",...first,p);await touch("touchMove",...first,q);await page.waitForTimeout(60);await touch("touchEnd",q);};
+      await roll("繼續滑行",[up]);await page.waitForFunction(()=>![...document.querySelectorAll("#departBar button")].some(b=>b.offsetHeight&&b.textContent==="繼續滑行"),null,{timeout:3000}).catch(()=>assert.fail(width+": lifted beside the key"));await says(/地速 [1-9]/,60000);await page.waitForTimeout(500);
+      await roll("停下",[up]);await key("繼續滑行").waitFor({timeout:3000});await says(/飛機已停下/,30000);await page.waitForTimeout(500);
       await tap("更多");await key("交給自動").waitFor({timeout:3000});await page.waitForTimeout(500);
       const slid=await middle(key("交給自動"),2);await touch("touchStart",up,slid);const away={...slid,x:5,y:slid.y-150};await touch("touchMove",up,away);await touch("touchEnd",away);
       await page.waitForTimeout(300);assert.match(await bar.innerText(),/你在操作/,"a finger that slides off presses nothing");

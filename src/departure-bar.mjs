@@ -12,6 +12,7 @@ import {tugPlan} from "./tug-logic.mjs";
 
 const TAP_MS = 400; // a tap that was meant for the buttons as they were must not reach one that has just come, changed its meaning or moved
 const CLICK_MS = 700; // a click so soon after a finger has pressed belongs to that finger
+const SLOP = 12; // pixels beside a key where a finger that began on it may be lifted
 const element = (tag, name, parent) => Object.assign(parent.appendChild(document.createElement(tag)), {className: name});
 const put = (el, text) => {if (el.textContent !== text) el.textContent = text;};
 
@@ -27,9 +28,11 @@ function onTap(key, act) {
   key.addEventListener("pointercancel", () => {finger = null;});
   key.addEventListener("pointerup", e => {
     if (e.pointerId !== finger) return;
-    finger = null; touched = performance.now();
-    const r = key.getBoundingClientRect(), on = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (on && meant === key.textContent) act();
+    finger = null;
+    const r = key.getBoundingClientRect(), {clientX: x, clientY: y} = e;
+    if (x < r.left - SLOP || x > r.right + SLOP || y < r.top - SLOP || y > r.bottom + SLOP) return; // it has slid off
+    touched = performance.now();
+    if (meant === key.textContent) act();
   });
   key.addEventListener("touchend", e => {if (performance.now() - touched < CLICK_MS && e.cancelable) e.preventDefault();}); // no click, not even on what is under a list that has just gone
   key.addEventListener("click", e => {if (!e.detail || performance.now() - touched >= CLICK_MS) act();});
