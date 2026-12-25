@@ -104,8 +104,8 @@ export const CREW = Object.freeze([
   person("operatorAft", "裝載機操作員", "控制輸送帶的高度和速度，靠近機身時慢慢對準貨艙門。", {
     service: "loadAft",
     path: [
-      [24.9, -14.6, 170],
-      [23.4, -11, 100],
+      [25.4, -21.6, 120],
+      [23.2, -14, 90],
       [21.9, -7.4, 170]
     ],
     work: "operate",

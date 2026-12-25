@@ -8,13 +8,15 @@ import {OUR_STAND,STANDS} from "../src/airport-logic.mjs";
 import {skip} from "../src/clock-logic.mjs";
 import {haltTaxi,resumeTaxi,startDeparture,STAGES} from "../src/departure-logic.mjs";
 import {restoreDeparture} from "../src/departure-save-logic.mjs";
-import {CONES,ENGINE,VEHICLES,inDangerArea} from "../src/ground-layout.mjs";
+import {CREW,placePerson} from "../src/ground-crew-logic.mjs";
+import {CONES,ENGINE,VEHICLES,VEHICLE_IDS,inDangerArea,placeVehicle} from "../src/ground-layout.mjs";
 import {BUS} from "../src/passenger-logic.mjs";
 import {isReserved,newReservation,ownReservation} from "../src/reservation-logic.mjs";
 import {ourRoute,poseAt} from "../src/tow-route-logic.mjs";
 import {CLEAR_OF_TAXI,TUG_CREW,newPersonPlace} from "../src/tug-crew-logic.mjs";
 import {BAR_ROOM,CREEP,TUG,buildWay,tugWays,wrap} from "../src/tug-drive-logic.mjs";
 import {COUPLING,UNCOUPLING,newTugPlace as newPlaceOf,tugDrives,tugPlan} from "../src/tug-logic.mjs";
+import {TAKEN_OVER} from "../src/tug-people-logic.mjs";
 import {atStage,moving,readyToLeave,stepsOf,until,wait} from "./motion-kit.mjs";
 import {aircraftAt,apart,boxAt,onStand,toLine,toShape} from "./tug-kit.mjs";
 import {RECORDED,RECORDED_PLAN} from "./tug-record.mjs";
@@ -181,6 +183,16 @@ test("on the way to the aircraft it stops 8 m before the nose and waits until th
   }
   assert.ok(stands>10,"stands for "+stands);
   assert.equal(wrongInPush(tugAt({stage:"coupling",t:COUPLE,way:0}),0),"");
+});
+test("the aircraft passes nothing that waits at the stand, neither a vehicle nor a person, from the push-back to the taxiway",()=>{
+  const spot={},parked={ground:{services:{},startClearance:false},engines:[{phase:"off"},{phase:"off"}]},near={};
+  const vehicles=VEHICLE_IDS.filter(id=>id!=="tug").map(id=>{placeVehicle(id,null,spot);return [id,boxAt(onStand(spot.x,spot.z,spot.heading),VEHICLES[id].size[0],VEHICLES[id].size[1])];});
+  const people=CREW.flatMap(({id},i)=>{placePerson(i,parked,0,spot);const {u,v}=onStand(spot.x,spot.z);return TAKEN_OVER.includes(id)||!spot.visible?[]:[[id,[u,v]]];});
+  for(let way=0;way<=pushEnd+260;way+=.5){const ours=aircraftAt(aircraftOf(way));
+    for(const [id,box] of vehicles)near[id]=Math.min(near[id]??99,apart(box,ours));
+    for(const [id,at] of people)near[id]=Math.min(near[id]??99,toShape(at,ours));}
+  assert.ok(vehicles.length>=11&&people.length>=8,vehicles.length+" "+people.length);
+  for(const [id,metres] of Object.entries(near))assert.ok(metres>2.5,id+" "+metres.toFixed(1)+" m from the aircraft");
 });
 test("tractor and bar stay clear of the aircraft, its engines, the other stands, the vehicles and the road",()=>{
   const others=Object.values(STANDS).filter(({id})=>id!=="88").map(stand=>aircraftAt(parkedAt(stand)));
