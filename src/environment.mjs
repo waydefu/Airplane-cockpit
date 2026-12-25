@@ -18,6 +18,7 @@ import {ballInView} from "./draw-runs-logic.mjs";
 import {createSky} from "./sky.mjs";
 import {createRain} from "./rain.mjs";
 import {placeStand} from "./stand-logic.mjs";
+import {createWandLamps} from "./wand-lamps-logic.mjs";
 import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS} from "./environment-shaders.mjs";
 
 const {RAD,PANO,STAND,clamp,smooth}=L,lerp=(a,b,t)=>a+(b-a)*t;
@@ -38,9 +39,9 @@ const stayingShip=()=>({away:false,toScene:new THREE.Matrix4(),toShip:new THREE.
 
 /**
  * textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen; it may resolve when the shaders are ready.
- * ship: see viewer-pose.mjs; without it nobody ever leaves the stand.
+ * ship: see viewer-pose.mjs; without it nobody ever leaves the stand. getState: of the simulator, for the marshaller.
  */
-export function createEnvironment({renderer,tier="phone",textures:pictures,progress,ship=stayingShip(),onGroup=()=>{},realGround=REAL_GROUND}={}){
+export function createEnvironment({renderer,tier="phone",textures:pictures,progress,ship=stayingShip(),getState=null,onGroup=()=>{},realGround=REAL_GROUND}={}){
   const scene=new THREE.Scene();scene.matrixAutoUpdate=false;
   const skyData=new Float32Array(L.SKY_W*L.SKY_H*4),dayData=new Float32Array(skyData.length),skyHalf=new Uint16Array(skyData.length);
   const skyTex=new THREE.DataTexture(skyHalf,L.SKY_W,L.SKY_H,THREE.RGBAFormat,THREE.HalfFloatType);skyTex.minFilter=skyTex.magFilter=THREE.LinearFilter;
@@ -264,13 +265,13 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     for(const p of json.meshes.movers.parts){const i=VEHICLES.findIndex(v=>v.name===p.name);if(i<0)throw Error("沒有這種車輛："+p.name);for(let k=p.start;k<p.start+p.count;k++)which[mg.index.array[k]]=i;}
     attribute(mg,"mover",which,1);movers=add(mg,mm,0,"movers");movers.frustumCulled=false;mustAim=true;
     moveTraffic(0);ambient.setMovers(rides);ambient.setLamps(flashingLamps(view("lights.position"),view("lights.info")));
-    const lit=joinLamps({position:view("lights.position"),color:view("lights.color"),info:view("lights.info")});
-    const g=keep(new THREE.BufferGeometry());attribute(g,"position",lit.position,3);attribute(g,"color",lit.color,4,true);attribute(g,"info",lit.info,3);
+    const lit=wands.join(joinLamps({position:view("lights.position"),color:view("lights.color"),info:view("lights.info")}));
+    const g=keep(new THREE.BufferGeometry());attribute(g,"position",lit.position,3);wands.attach(g.attributes.position);attribute(g,"color",lit.color,4,true);attribute(g,"info",lit.info,3);
     const lamps=mirrored=>{const m=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uToShip:extra.uToShip,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
     wetPoints=lamps(true);points=lamps(false);rain.panes=buffer(view("panes.position"),view("panes.uv"));
     for(const part of scene.children)if(!earlier.has(part))shapesOnGpu(part);
   }
-  const traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0],places=VEHICLES.map(()=>new THREE.Vector4()); // x, z, cosine and sine of the turn
+  const wands=createWandLamps(getState),traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0],places=VEHICLES.map(()=>new THREE.Vector4()); // x, z, cosine and sine of the turn
   const rides=VEHICLES.map(({front,back,half})=>({x:0,z:0,turn:0,radius:Math.max(front,-back)+half})); // the same for ambient-logic.mjs
   function moveTraffic(dt,on){
     if(!traffic.move(dt,on)&&dt)return false;
@@ -358,7 +359,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
      * different from the last picture, which drawn() tells about.
      */
     update(dt,camera,outlook=null){
-      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;const drove=moveTraffic(step,moving);
+      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;const drove=moveTraffic(step,moving);if(wands.update(step,!outsideUniforms&&extra.uOn.value>.02,moving,outlook))stirred=true;
       if(sky.update(step,camera,GROUND))stirred=true;plainSky.visible=!sky.shown;uPictured.value=sky.shown?1:0;
       const now=sky.behind;if(now.some((x,i)=>x!==behind[i]&&(Math.abs(x-behind[i])>.04||x===0||x===1))){behind=now;relight();}
       if(land&&camera){

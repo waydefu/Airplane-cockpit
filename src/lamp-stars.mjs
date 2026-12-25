@@ -46,13 +46,13 @@ void main(){
 const NONE=[],eye=new THREE.Vector3(),ownEye=new THREE.Vector3(),size=new THREE.Vector2();
 
 /**
- * uniforms: light shared by the outside views. ship: {toScene, toShip}, where the aircraft is.
+ * uniforms: light shared by the outside views. ship: {toScene, toShip}, where the aircraft is. others: the same of parked ones that may stand in between.
  * add(list) takes stars that others keep up to date: {at: [x, y, z], to: direction or null, colour, glow, size, rays, lens, see aircraft-stars-logic.mjs;
  * level: 0 to 1, how bright it shines now}. at and to are in the scene, but with cells, from readRuns(), in the frame of the aircraft.
  * owner: the box that carries it, which does not hide it.
  */
-export function createStars({renderer,uniforms,ship}){
-  const lists=new Set(),geometry=new THREE.InstancedBufferGeometry(),own={picture:{value:new THREE.Vector2(1,1)}},look={},place=[0,0,0],from=[0,0,0],far=[0,0,0];let room=0,data=null;
+export function createStars({renderer,uniforms,ship,others=NONE}){
+  const lists=new Set(),geometry=new THREE.InstancedBufferGeometry(),own={picture:{value:new THREE.Vector2(1,1)}},look={},place=[0,0,0],from=[0,0,0],to=[0,0,0],far=[0,0,0];let room=0,data=null;
   const corners=[0,1].flatMap(kind=>[[-1,-1],[1,-1],[1,1],[-1,1]].flatMap(([x,y])=>[x,y,kind]));
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(corners,3));geometry.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
   const material=new THREE.ShaderMaterial({uniforms:own,vertexShader:VERTEX,fragmentShader:FRAGMENT,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,depthTest:false});
@@ -64,14 +64,13 @@ export function createStars({renderer,uniforms,ship}){
       const a=new THREE.InstancedBufferAttribute(new Float32Array(room*wide),wide).setUsage(THREE.DynamicDrawUsage);geometry.setAttribute(name,a);data[name]=a;
     }
   }
+  const carry=(m,p,out)=>{for(let i=0;i<3;i++)out[i]=m[i]*p[0]+m[i+4]*p[1]+m[i+8]*p[2]+m[i+12];return out;};
+  /** Past an aircraft that does not carry the lamp. */
+  const beyond=({toShip:{elements}})=>freeBeyondAircraft(carry(elements,place,from),carry(elements,far,to));
   /** How much of a star the eye can see. */
   function seen(star,boxes){
-    if(star.cells){
-      const [x,y,z]=star.at,free=freeOfAircraft(star.cells,ownEye.x-x,ownEye.y-y,ownEye.z-z);
-      return free>0?free*freeOfBoxes(place,far,boxes,star.owner):0;
-    }
-    const m=ship.toShip.elements,[x,y,z]=star.at;for(let i=0;i<3;i++)from[i]=m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12];
-    const free=freeBeyondAircraft(from,[ownEye.x,ownEye.y,ownEye.z]);
+    const [x,y,z]=star.at;let free=star.cells?freeOfAircraft(star.cells,ownEye.x-x,ownEye.y-y,ownEye.z-z):beyond(ship);
+    for(const other of others)if(free>0)free*=beyond(other);
     return free>0?free*freeOfBoxes(place,far,boxes,star.owner):0;
   }
   return {
@@ -85,11 +84,11 @@ export function createStars({renderer,uniforms,ship}){
       const m=ship.toScene.elements,focal=size.y*camera.projectionMatrix.elements[5]/2,dark=darkness(uniforms);let n=0;
       for(const list of lists)for(const star of list){
         if(!(star.level>.002))continue;
-        const [x,y,z]=star.at,to=star.to;let cosine=1,dx,dy,dz;
+        const [x,y,z]=star.at,way=star.to;let cosine=1,dx,dy,dz;
         if(star.cells){for(let i=0;i<3;i++)place[i]=m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12];dx=ownEye.x-x;dy=ownEye.y-y;dz=ownEye.z-z;}
         else{place[0]=x;place[1]=y;place[2]=z;dx=far[0]-x;dy=far[1]-y;dz=far[2]-z;}
-        const distance=Math.hypot(dx,dy,dz);if(to)cosine=(dx*to[0]+dy*to[1]+dz*to[2])/(distance*Math.hypot(...to));
-        starLook(star,{cosine:to?cosine:null,distance,dark,haze:uniforms.haze.value.y,width:size.x,height:size.y,focal},look);
+        const distance=Math.hypot(dx,dy,dz);if(way)cosine=(dx*way[0]+dy*way[1]+dz*way[2])/(distance*Math.hypot(...way));
+        starLook(star,{cosine:way?cosine:null,distance,dark,haze:uniforms.haze.value.y,width:size.x,height:size.y,focal},look);
         if(look.glow<.004)continue;
         const free=seen(star,boxes);if(free<=.004)continue;
         data.centre.setXYZ(n,...place);data.tone.setXYZ(n,...star.colour.map(c=>c*look.glow*free));

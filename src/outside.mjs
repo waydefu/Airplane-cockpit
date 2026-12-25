@@ -10,7 +10,8 @@ import {clampFollowing,clampOutside,hullOf} from "./outside-logic.mjs";
 import {createShadow} from "./outside-shadow.mjs";
 import {createContacts} from "./outside-contact.mjs";
 import {createStars} from "./lamp-stars.mjs";
-import {BUILDING_BOXES} from "./outside-solids-logic.mjs";
+import {BUILDING_BOXES,PARKED_AIRCRAFT} from "./outside-solids-logic.mjs";
+import {createTrafficBoxes} from "./traffic-logic.mjs";
 
 const KEEP_MS=60000; // so long after the last outside view the shadow map goes, on small phones everything; pictures: picture-levels.mjs
 const CREW_WAIT_MS=3000; // the view opens without its crew after this time; they walk in when they have arrived
@@ -28,7 +29,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
   const shadow=createShadow({renderer,uniforms,tier,ship:craft.ship}),place=new Float64Array(3);
   const haze=createHaze({renderer,tier,ship:craft.ship});scene.add(haze.object);
   const contacts=createContacts({uniforms});scene.add(contacts.object); // lampFine: how finely the ground reads the shadow of the floodlights
-  const stars=createStars({renderer,uniforms,ship:craft.ship}),between=[];scene.add(stars.object);
+  const stars=createStars({renderer,uniforms,ship:craft.ship,others:PARKED_AIRCRAFT}),passing=createTrafficBoxes(environment.traffic),between=[];scene.add(stars.object);
   let aircraft=null,ground=null,abort=null,state=null,active=false,disposed=false,idle=0;
   const running=new Map(); // name of a part to its load: whoever asks meanwhile shares it
   const underway=new Set(); // parts that were moving at the last update
@@ -134,7 +135,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     },
     /** Right before a picture of `scene` is drawn. */
     beforePicture(camera){
-      between.length=0;if(ground)between.push(...ground.boxes||[],...ground.bodies);if(craft.ship.away)between.push(...BUILDING_BOXES);
+      between.length=0;between.push(...passing.follow());if(ground)between.push(...ground.boxes||[],...ground.bodies);if(craft.ship.away)between.push(...BUILDING_BOXES);
       stars.prepare(camera,between);haze.prepare(scene,camera);
     },
     /** For tests and measurements, see haze.mjs. */

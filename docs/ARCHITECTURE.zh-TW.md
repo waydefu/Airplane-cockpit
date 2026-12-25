@@ -239,6 +239,8 @@
 | `environment-mirror.mjs` | 光亮的東西映出的四周：這個時刻的天空、雲、天際線與燈火，讀場景已有的圖片 |
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
 | `ground-time-logic.mjs` | 一次地勤的時間：開車與作業分開、動畫走到幾成、是否佔路、還要多久 |
+| `marshaller-logic.mjs` | 地面指揮員的位置與手勢、人員共用的姿勢表與小動作；座艙也用到，所以自成一個模組 |
+| `wand-lamps-logic.mjs` | 從座位上看到的指揮棒：只有光，和機場的點燈一起畫 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-stars.mjs` | 指揮棒、車頂警示燈與車頭燈的位置，交給星芒 |
@@ -553,13 +555,21 @@
 15. 其他車輛與飛機要避開 `ownReservation()` 占用的地面；`motion-logic.mjs` 不會避讓它們。
 16. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，以及自己滑行時站得住的位置，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等航機拖車或等許可時保存的也一樣。
 
+### 燈看起來的樣子
+
+- 星芒是鏡頭裡的東西，不是場景裡的：畫在所有東西上面，亮度由「看不看得到這盞燈」乘上去，所以被擋住時整個一起淡掉，不會切一半。全部的燈合成一次繪製（`lamp-stars.mjs`），用四邊形而不用點，因為手機的點有大小上限。大小與亮度為示意。
+- 飛機擋住自己的燈，查 `lamp-sight-data.mjs`；車輛、人員與航廈是方塊；飛機擋住車燈與指揮棒，用幾根圓柱近似。襟翼、起落架與艙門的位置以停機時計算。
+- 要多一盞燈：在 `aircraft-stars-logic.mjs` 加一筆，重跑 `bake-lamp-sight.mjs`，在 `aircraft-lights.mjs` 給亮度。會動的東西（車、人）用 `stars.add(清單)`，自己更新位置與 `level`。
+- 客艙窗不是貼圖：`cabin-windows.mjs` 由窗戶往裡面追一條光，看打到牆、行李櫃、天花板還是椅背。遮陽板拉下多少寫在玻璃頂點的第四個數字。
+- 停放飛機的燈是窗外場景的小點，只有幾個像素，沒有星芒。
+
 ### 移動時的畫面與開發用開關 `?depart`
 
 使用者用離場列離開停機位，不需要開關。網址加 `?depart` 只多出開發用的面板，可以把飛機放到路上任何一處；網頁上不提到它。開關只有 `depart-switch-logic.mjs` 一處。
 
 - 參數：`&at=` 是 `depart-script-logic.mjs` 的地點（`stand`、`push60`、`push95`、`turn`、`taxi`、`hold`、`lineUp`、`roll100`、`rotate`、`ft500`、`ft2000`；下雨與起霧時示範在雲底結束，沒有 `ft2000`）、沿路線的公尺數，或某階段的第幾秒（`coupling:40`）；`&run` 立刻開始；`&speed=4`；`&panel=0` 隱藏面板；`&alone` 之後缺的開關由畫面前的人按，程式不代按。飛機不是直接擺過去，而是不畫圖地從停機位跑到那裡，所以速度、引擎與燈都對得上。
 - 加了開關就不保存飛行。
-- 機外鏡頭跟著飛機，但保持水平、轉得慢一點（`followFrame()`）；`clampFollowing()` 讓它不進入機身、地面與車輛。拖車與三個地勤人員只在機外畫面裡畫，從座艙看不到。
+- 機外鏡頭跟著飛機，但保持水平、轉得慢一點（`followFrame()`）；`clampFollowing()` 讓它不進入機身、地面與車輛。拖車與地勤人員只在機外畫面裡畫，從座艙看不到；夜裡看得到地面指揮員手上的棒子（只有光）。
 - 飛機離開機位時，`viewer.leave()` 把鋪面與拖車交給窗外、請行駛的車輛等在路口（`roadHeld()`）。
 - 三個座標：場景固定；座艙、手指、標記與兩個既有鏡頭都在飛機座標；`viewer-pose.mjs` 的第三個鏡頭等於「飛機姿態 × 遠鏡頭」，只用來畫窗外。只設定它的位置與方向，不直接寫矩陣。
 - 每張畫面的次序：`runner.frame()` → 機外活動部件 → 兩步之間的姿態 → 鏡頭 → 窗外看得到什麼 → 顯示器（移動時每張畫面最多重畫一個）→ 陽光 → 繪製。飛機換了位置（`runner.jumps` 變大）時，不與之前的位置混合。
