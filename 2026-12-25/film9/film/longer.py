@@ -1,6 +1,6 @@
 """The piece with its strokes 4 to 7 played twice: harmony and beat come back every 24 s, and the loudness fits there best."""
 import subprocess,numpy as np,wave
-SR=48000;a=np.frombuffer(subprocess.run(["ffmpeg","-v","error","-i","../v7/music/titan.mp3","-ac","2","-ar",str(SR),"-f","f32le","-"],capture_output=True).stdout,np.float32).reshape(-1,2).astype(float)
+SR=48000;a=np.frombuffer(subprocess.run(["ffmpeg","-v","error","-i","music/titan.mp3","-ac","2","-ar",str(SR),"-f","f32le","-"],capture_output=True).stdout,np.float32).reshape(-1,2).astype(float)
 S=lambda k:13.69+6*k
 from scipy.signal import butter,sosfiltfilt
 def env(t,l,lo,hi):
