@@ -241,11 +241,11 @@
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
 | `audio.mjs`、`audio-samples.mjs`、`audio-items.mjs` | 播放音效；哪個控制器、哪個狀態用哪種聲音；每一種聲音現在與之前的做法，全在一張表 |
-| `audio-moving-logic.mjs` | 飛機動起來之後多出來的聲音：推力、輪胎、風各有多大聲、多高，只看實際的 N1、地速與空速 |
+| `audio-moving-logic.mjs` | 飛機動起來之後多出來的聲音：推力的低頻嗡鳴與吼聲、風扇葉尖的鋸齒聲、輪胎、風各有多大聲、多高，只看實際的 N1、地速與空速 |
 | `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、背景的低音、講話時讓開多少、換地方與換視角的交替、機身悶音與遮擋、距離與方向；依規則接出 Web Audio 節點 |
 | `loudness-logic.mjs` | 算出背景有多大聲（LUFS，連同加厚的低音）：每種聲音準備好時量一次，之後只做加法 |
 | `audio-prepare.mjs`、`audio-texture.mjs` | 逐一、分段準備聲音並記下耗時；把短錄音重新排列成長迴圈 |
-| `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、氣流、電源車、雨、APU、襟翼馬達、鐘聲、國道；風 |
+| `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、起飛的嗡鳴、吼聲與鋸齒聲、氣流、電源車、雨、APU、襟翼馬達、鐘聲、國道；風 |
 | `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
 | `sounds.mjs` | 啟動一切會發出聲音的東西：飛機音效、塔台示範、隨機對話；失敗時的重試與塔台清單 |
 | `atc.mjs` | 塔台示範的腳本 |
@@ -263,7 +263,7 @@
 | `tug.mjs`、`tug-model.mjs` | 畫航機拖車與拖桿；它們的外形，全部在網頁裡用程式做出來，沒有下載檔。需要時才下載 |
 | `departure-lead.mjs` | 離場列的「帶我去」：帶到缺的開關、按完後回到原本的視角（使用者接著做別的事就不回），開關被離場列蓋住時把畫面移開 |
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
-| `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
+| `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕、哪些收在「⋯」裡。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
 | `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段 |
 | `taxi-ground-logic.mjs`、`taxi-line-logic.mjs` | 自己滑行時哪裡是鋪面、什麼不能碰、有沒有越過等待線；離黃線多遠、下一個轉彎在哪裡 |
 | `taxi-hand-logic.mjs`、`taxi-join-logic.mjs` | 自己滑行時飛機怎麼動、什麼會讓它停下；示範程式怎麼開回黃線，接不回去的原因。兩者都由移動的模組呼叫 |
@@ -454,7 +454,7 @@
 
 **聲音跟著網頁走**：網頁隱藏時 `audio.mjs` 會停住整個聲音環境，回來時依當下的狀態重新套用；塔台示範則直接停止。接著上次時，`sounds.mjs` 用讀回的狀態開始播放。繪圖環境遺失只重建 3D 畫面，聲音環境不重建：位置先回到座艙內；使用者原本在機外時，`app.mjs` 的 `goOn()` 會重新打開機外視角，聲音跟著回到機外。`browser-sound.mjs` 的最後一段檢查這三種情形。
 
-**講話時退讓多少**：每種聲音準備好時，`loudness-logic.mjs` 量一次它有多大聲；`audio.mjs` 的 `backgroundNow()` 把正在播的加起來，就知道當下的背景。`speechLevel()` 讓背景至少退 6 dB，並比語音低約 10 LU，最多退 15.4 dB（引擎旁）；講完之後以每秒相同的 dB 回來。講話途中背景變大（換到引擎旁）會再退；下一句只需要退得較少時，背景以每半秒最多 4 dB 回升。不用邊播邊聽，換視角之前就算得出來。
+**講話時退讓多少**：每種聲音準備好時，`loudness-logic.mjs` 量一次它有多大聲；`audio.mjs` 的 `backgroundNow()` 把正在播的加起來，就知道當下的背景。`speechLevel()` 讓背景至少退 6 dB，並比語音低約 10 LU，最多退 16.7 dB（引擎旁、起飛推力時）；講完之後以每秒相同的 dB 回來。講話途中背景變大（換到引擎旁）會再退；下一句只需要退得較少時，背景以每半秒最多 4 dB 回升。不用邊播邊聽，換視角之前就算得出來。
 
 **換地方**：
 

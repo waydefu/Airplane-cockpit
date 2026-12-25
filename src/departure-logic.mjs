@@ -259,6 +259,7 @@ export function stageText(s) {
 function enter(s, id) {
   const stage = STAGES[indexOf(id)];
   Object.assign(s.departure, {stage: id, seconds: 0});
+  if (stage.auto && s.departure.stoppedByUser) Object.assign(s.departure, {held: true, stoppedByUser: false}); // who has pressed stop wants no take-off by itself
   if (s.departure.byHand && s.motion.groundSpeed === 0) steerByHand(s); // nothing sets out by itself then
   const added = stage.enter?.(s) || "";
   if (stage.goal) driveTo(s, stage.goal);
@@ -348,7 +349,7 @@ export function stopReason(s) {
   const lost = byTractor ? undefined : [0, 1].find(i => !engineRunning(s, i));
   const why = door ? STOP_TEXT.door(DOORS[door].name) : cover ? cover : cableAtNose(s) ? STOP_TEXT.cable : crew ? STOP_TEXT.crew(crew)
     : lost !== undefined ? STOP_TEXT.engine(lost + 1) : s.parkingBrake ? STOP_TEXT.brake : "";
-  return why ? stopText(why, byTractor) : s.departure.stoppedByUser ? stoppedByUserText(byTractor) : "";
+  return why ? stopText(why, byTractor) : s.departure.stoppedByUser ? stoppedByUserText(byTractor, s.motion.groundSpeed > 0) : "";
 }
 
 // ---- what the user may move ----

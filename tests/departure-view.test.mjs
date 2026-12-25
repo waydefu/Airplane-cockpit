@@ -15,22 +15,25 @@ import {initialState,operate,readouts,selectPosition} from "../src/sim.mjs";
 import {atStage,readyWithApu,until,wait} from "./motion-kit.mjs";
 
 test("the bar: every stage has a title, at most two buttons with words, and leads to controls that exist",()=>{
-  const flight=readyWithApu(),{s}=flight,shown=new Map();startDeparture(s);
+  const flight=readyWithApu(),{s}=flight,shown=new Map(),folded=new Map();startDeparture(s);
   until(flight,atStage("over"),1800,()=>{
-    const v=departureView(s),id=s.departure.stage;shown.set(id,[...(shown.get(id)||[]),[v.main?.does,v.second?.does].join()]);
+    const v=departureView(s),id=s.departure.stage;shown.set(id,[...(shown.get(id)||[]),[v.main?.does,v.second?.does].join()]);if(v.more.length)folded.set(id,v.more.map(b=>b.does).join());
     assert.ok(v.title.length>1,id);
-    for(const b of [v.main,v.second])if(b)assert.ok(b.label===BUTTONS[b.does]||b.does==="go"&&v.need,id+" "+b.does);
+    for(const b of [v.main,v.second,...v.more])if(b)assert.ok(b.label===BUTTONS[b.does]||b.does==="go"&&v.need,id+" "+b.does);
     if(v.need)assert.ok(CONTROLS.some(c=>c.id===v.need.control),v.need.control);
   });
   const of=id=>[...new Set(shown.get(id))];
-  assert.deepEqual(of("taxi"),["halt,"]);assert.deepEqual(of("lineUp"),["go,stand","hold,lineUp"],"first the last lights");
-  assert.deepEqual(of("takeoff"),["reject,",","],"given up before V1 only");assert.ok(of("clearing").includes(",stand"));
+  assert.deepEqual(of("taxi"),["halt,"]);assert.deepEqual(of("lineUp"),["go,","hold,lineUp"],"first the last lights");
+  assert.deepEqual(of("takeoff"),["reject,",","],"given up before V1 only");
+  // The way back to the stand is a jump: it is folded away wherever the aircraft stands on its way, and never a key of its own there.
+  for(const id of shown.keys())if(id!=="over")assert.ok(!of(id).some(keys=>keys.includes("stand")),id+": "+of(id));
+  assert.ok(folded.size>=5);for(const id of ["clearing","askPushback","coupling","afterStart","askTaxi"])assert.equal(folded.get(id),"stand",id);
   assert.deepEqual([departureView(s).main.does,departureView(s).second.does],["again","stand"]);
 });
 test("the bar: a cold aircraft is told what is missing first, and whoever stops can go on",()=>{
   const cold=departureView(initialState());assert.equal(cold.main.does,"go");assert.ok(cold.need.control&&cold.detail);
   const taxi=aircraftAt("700");assert.match(movementText(taxi),/^地速 \d+ 節$/);haltTaxi(taxi);assert.equal(departureView(taxi).main.does,"resumeTaxi");
-  const line=aircraftAt("lineUp");holdTakeoff(line);assert.deepEqual([departureView(line).main.does,departureView(line).second.does],["lineUp","stand"]);
+  const line=aircraftAt("lineUp");holdTakeoff(line);const held=departureView(line);assert.deepEqual([held.main.does,held.second,held.more.map(b=>b.does)],["lineUp",null,["stand"]]);
 });
 /** Somebody who knows nothing: presses only what the bar leads to, as often as it does. Notes each control and its position. */
 function onlyTheBar(did,pause=4){

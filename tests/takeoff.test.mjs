@@ -18,7 +18,7 @@ const between=(value,low,high,what)=>assert.ok(value>=low&&value<=high,what+" "+
 
 /** Flies one take-off and notes what matters. */
 function fly(mass,flaps=1,conditions={}){
-  const flight=rolling(mass,flaps,conditions),{s}=flight,start=s.motion.u,seen={flight,start,top:0,drop:0,load:0,groundPitch:0,pitch:0,gradient:9,path:[]};
+  const flight=rolling(mass,flaps,conditions),{s}=flight,start=s.motion.u,seen={flight,start,top:0,drop:0,load:0,groundPitch:0,pitch:0,gradient:9,path:[],raised:[]};
   seen.seconds=until(flight,over,240,({motion:m})=>{
     if(m.height===0)seen.groundPitch=Math.max(seen.groundPitch,m.pitch);
     else seen.liftOff??={u:m.u,speed:m.airspeed,steps:seen.path.length};
@@ -27,6 +27,7 @@ function fly(mass,flaps=1,conditions={}){
     seen.load=Math.max(seen.load,m.load);seen.pitch=Math.max(seen.pitch,m.pitch);
     seen.top=Math.max(seen.top,m.airspeed);seen.drop=Math.max(seen.drop,seen.top-m.airspeed);
     seen.path.push([m.u,m.height]);
+    if(m.phase!=="roll")seen.raised.push(m.pitch/DEGREE);
   });
   return seen;
 }
@@ -49,6 +50,18 @@ test("every weight leaves the runway in time and climbs as the departure asks",(
     }
   }
 });
+test("the nose goes up in one movement and stays there, in five to six seconds at the weight of the demonstration",()=>{
+  // Airbus: about 3 degrees a second to about 15 degrees, then the guidance. raised: degrees every .02 s from VR on.
+  for(const f of flights){
+    const name=f.mass+" kg, flaps "+f.flaps,settled=f.raised[12*50],up=f.raised.slice(0,20*50);
+    between(settled,14,16.5,name+" pitch of the climb");
+    between(up.findIndex(v=>v>=settled-.8)*.02,4.5,7.2,name+" seconds"); // 72 t with reduced thrust is the slowest: the margin to the stall holds the nose
+    let top=0,least=0,fastest=0;up.forEach((v,i)=>{top=Math.max(top,v);least=Math.max(least,top-v);if(i)fastest=Math.max(fastest,(v-up[i-1])/.02);});
+    assert.ok(Math.max(...up.slice(0,12*50))<settled+.1&&least<.1,name+": goes too far and comes back");
+    assert.ok(fastest<3.05,name+": "+fastest+" degrees a second");
+  }
+  between(flights[0].raised.findIndex(v=>v>=15)*.02,5,6,"seconds to 15 degrees");
+});
 test("the numbers lie where A320s are seen to fly",()=>{
   // Ranges of WRAP (Sun, Ellerbroek and Hoekstra, TU Delft 2019) from ADS-B of the A320, as noted in REFERENCES.
   for(const f of flights){
@@ -63,13 +76,13 @@ test("the numbers lie where A320s are seen to fly",()=>{
 });
 test("the numbers are those of the plan",()=>{
   // [weight, V1, VR, V2, lift-off and 35 ft in metres after the start of the roll]
-  for(const [mass,v1,vr,v2,lift,screen] of [[64000,135,138,144,1345,1668],[72000,144,147,153,1716,2085],[77000,149,152,158,1541,1890],[79000,151,154,161,1623,1978]]){
+  for(const [mass,v1,vr,v2,lift,screen] of [[64000,135,138,144,1331,1602],[72000,144,147,153,1702,2073],[77000,149,152,158,1526,1821],[79000,151,154,161,1606,1905]]){
     const f=flights.find(x=>x.mass===mass&&x.flaps===1),{plan,liftOff}=f.flight.s.motion;
     assert.deepEqual([plan.v1,plan.vr,plan.v2],[v1,vr,v2]);
     between(f.liftOff.u-f.start,lift-3,lift+3,mass+" lift-off");between(f.screen-f.start,screen-3,screen+3,mass+" 35 ft");
     between(liftOff,f.liftOff.steps*.02,f.liftOff.steps*.02+.021,"the moment of the lift-off is noted");
   }
-  assert.ok(Math.abs(flights[0].seconds-133)<=1&&Math.abs(flights[0].flight.s.motion.u-9315)<5);
+  assert.ok(Math.abs(flights[0].seconds-133)<=1&&Math.abs(flights[0].flight.s.motion.u-9179)<5);
 });
 test("a new roll forgets the last lift-off, and what is burned shows in the temperature",()=>{
   const {s}=flights[0].flight,e=s.engines[0];assert.ok(s.motion.liftOff>30);
