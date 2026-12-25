@@ -4,6 +4,7 @@
 // scripts/build-aircraft.mjs makes the model.
 import * as THREE from "three";
 import {createMotion} from "./aircraft-logic.mjs";
+import {createEquipment,LATER} from "./aircraft-equipment.mjs";
 import {createPlaces} from "./aircraft-parts.mjs";
 import {createAircraftLights,seenFromOutside,GLASS_TINT} from "./aircraft-lights.mjs";
 import {LAMP} from "./aircraft-lamps.mjs";
@@ -15,6 +16,7 @@ import {pixelsOnGpu,setAnisotropy} from "./gpu-only.mjs";
 import {picturesOf} from "./picture-levels.mjs";
 
 const FOLDER=new URL("../public/assets/aircraft/",import.meta.url);
+const CLEAR=.05; // share of what is behind it that the clear cover of a wing tip lamp hides
 const ANISOTROPY={low:2,medium:4,high:8};
 /** Attribute names in our material, by their names in the file. */
 const ATTRIBUTES={position:"position",normal:"normal",uv:"uv",_surface:"surface"};
@@ -36,16 +38,28 @@ function cornersOf(mesh,{start,count}){
   return Array.from({length:count*3},(_,i)=>p.fromBufferAttribute(position,index.getX(start*3+i)).applyMatrix4(mesh.matrixWorld).toArray());
 }
 
-/** pictures: see textures.mjs. mirror: of the environment, what the windows of the flight deck show of it. ship: where the aircraft is, see viewer-pose.mjs. */
-export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,ship}){
+/** pictures: see textures.mjs. mirror: of the environment, what the windows of the flight deck show of it. ship: where the aircraft is, see viewer-pose.mjs. progress: see progress-logic.mjs. */
+export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,ship,progress}){
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const object=new THREE.Group();object.name="aircraft";object.matrixAutoUpdate=false;
   const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),deck=createCockpitGlass({mirror,toShip:ship?.toShip,lamp:LAMP.cockpit,tier}),shadow=createShadowMaterial();
   object.add(lights.object);
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
-  const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3();
-  let ready=false,disposed=false,bytes=0,scale=1;
+  const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3(),eye=new THREE.Vector3(),spot=[0,0,0];
+  let ready=false,disposed=false,bytes=0,scale=1,equipment=null,arrived=0; // arrived: updates left in which new parts count as moving, so that the shadow is drawn anew
 
+  /** An empty batch for everything of the main file that shares a picture. */
+  function createBatch(key,map){
+    const glass=key==="glass",clear=key==="clear",material=createOutsideMaterial({
+      map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass||clear?null:lights.spots,special:glass?deck.special:null,
+      tint:new THREE.Color().setScalar(glass?GLASS_TINT:1),glass:clear&&CLEAR
+    },uniforms);
+    if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
+    const batch=new THREE.BatchedMesh(0,0,0,material);
+    batch.name="aircraft:"+key;batch.sortObjects=false;batch.castShadow=!clear;batch.userData={shadowMaterial:shadow,entries:[],vertices:0,indices:0};
+    batches.push(batch);object.add(batch);return batch;
+  }
+  /** Puts the parts of a file into the batches. meta: of the main file; null for the equipment, which joins them later without a draw call of its own. */
   function build(gltf,meta){
     const byMaterial=new Map();gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(mesh=>{
@@ -56,34 +70,35 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
       byMaterial.get(key).list.push({name,mesh});
     });
     for(const [key,{map,list}] of [...byMaterial].sort((a,b)=>a[0]<b[0]?-1:1)){
-      const glass=key==="glass",material=createOutsideMaterial({
-        map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass?null:lights.spots,special:glass?deck.special:null,
-        tint:new THREE.Color().setScalar(glass?GLASS_TINT:1)
-      },uniforms);
-      if(glass)deck.setPanes(cornersOf(list[0].mesh,meta.ranges.glass.find(r=>r.object==="Windsheild")));
-      if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
+      const batch=meta?createBatch(key,map):batches.find(b=>b.name==="aircraft:"+key);if(!batch)throw new Error("沒有圖片 "+key);
+      if(key==="glass")deck.setPanes(cornersOf(list[0].mesh,meta.ranges.glass.find(r=>r.object==="Windsheild")));
       // Two parts may have one shape, as what hangs on both engines: it is on the GPU once.
       const shapes=new Map();for(const {mesh} of list)if(!shapes.has(mesh.geometry))shapes.set(mesh.geometry,{plain:plainGeometry(mesh.geometry),id:-1});
       const count=f=>[...shapes.values()].reduce((s,{plain})=>s+f(plain),0);
-      const batch=new THREE.BatchedMesh(list.length,count(g=>g.attributes.position.count),count(g=>g.index.count),material);
-      batch.name="aircraft:"+key;batch.sortObjects=false;batch.castShadow=true;batch.userData={shadowMaterial:shadow,entries:[]};
+      const size=batch.userData;size.vertices+=count(g=>g.attributes.position.count);size.indices+=count(g=>g.index.count);
+      batch.setInstanceCount(batch.instanceCount+list.length);batch.setGeometrySize(size.vertices,size.indices);
       for(const shape of shapes.values())shape.id=batch.addGeometry(shape.plain);
       list.forEach(({name,mesh})=>{
         const geometry=shapes.get(mesh.geometry).id,id=batch.addInstance(geometry),part=motion.parts.find(p=>p.id===name);
         scale=mesh.matrixWorld.elements[0];batch.setMatrixAt(id,mesh.matrixWorld);
-        batch.userData.entries[id]={part,ranges:part?null:meta.ranges[key],start:batch.getGeometryRangeAt(geometry).start/3};
+        batch.userData.entries[id]={part,ranges:part?null:meta?.ranges[key],start:batch.getGeometryRangeAt(geometry).start/3};
         if(part){if(!instances.has(part))instances.set(part,[]);instances.get(part).push({mesh:batch,id});}
       });
       for(const shape of shapes.keys())shape.dispose();
-      batch.computeBoundingSphere();batch.boundingSphere.radius+=3; // room for open doors and flaps
-      batches.push(batch);object.add(batch);
+      if(meta){batch.computeBoundingSphere();batch.boundingSphere.radius+=3;} // room for open doors and flaps
     }
   }
-  function place(){
+  /** What lay under the covers has arrived. */
+  async function addEquipment(data,signal){
+    const {gltf}=await pictures.model(data.buffer);if(disposed||signal.aborted)return;
+    build(gltf,null);place(true);arrived=2;
+  }
+  /** fresh: the parts of the equipment have just arrived and stand as they were built. */
+  function place(fresh=false){
     places.update(motion.poses);gearShut.fromArray(motion.shut);
     motion.parts.forEach((part,i)=>{
       const list=instances.get(part);if(!list)return;
-      const visible=motion.visible(part),turned=places.changed[i];
+      const visible=motion.visible(part),turned=places.changed[i]||fresh&&part.later;
       if(turned){
         // The pivot is the origin of the node; the file counts in whole steps, hence the scale.
         const m=places.matrices[i],[x,y,z]=part.pivot,s=scale,to=k=>m[k]*x+m[k+1]*y+m[k+2]*z+m[k+3];
@@ -100,7 +115,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
     get bytes(){return bytes;},
     get ready(){return ready;},
     /** True while something moves that changes the shadow, see aircraft-logic.mjs; it is drawn anew once that stops. */
-    get moving(){return motion.moving;},
+    get moving(){return motion.moving||arrived>0;},
     async load({signal,onProgress}={}){
       const meta=await readList(new URL("aircraft.json",FOLDER),signal);bytes=meta.bytes;
       const file={url:new URL("aircraft.glb",FOLDER),bytes:meta.bytes,sha256:meta.sha256,what:"機外模型"};
@@ -111,12 +126,15 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
         throw disposed||signal?.aborted?new DOMException("aborted","AbortError"):missing;
       }
       build(gltf,meta);place();ready=true;
+      equipment=createEquipment({url:new URL("equipment.glb",FOLDER),list:new URL("aircraft.json",FOLDER),meta,read:addEquipment,progress});
       pictures.levels.add("outside",file,picturesOf(gltf,textures));
     },
     setState(state){motion.setState(state);lights.setState(state);deck.setState(state);},
-    /** dt in seconds, height of the picture in pixels. True if a new picture is needed. */
-    update(dt,height){
-      const moved=motion.update(dt);if(moved&&ready)place();
+    /** dt in seconds, height of the picture in pixels, outlook: see outlook-logic.mjs. True if a new picture is needed. */
+    update(dt,height,outlook){
+      const moved=motion.update(dt)||arrived>0;if(moved&&ready)place();
+      if(arrived)arrived--;
+      equipment?.update(LATER.some(p=>motion.visible(p)),outlook?.eye&&eye.fromArray(outlook.eye).applyMatrix4(matrix.copy(object.matrix).invert()).toArray(spot));
       const relit=deck.stale;if(relit)deck.relight(seenFromOutside(uniforms.night.value));
       return lights.update(dt,height)||moved||relit;
     },
@@ -133,7 +151,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
       return {distance:hit.distance,...nameOfFixed(range.object,object.worldToLocal(hit.point))};
     },
     dispose(){
-      disposed=true;ready=false;pictures.levels.remove(textures);
+      disposed=true;ready=false;pictures.levels.remove(textures);equipment?.dispose();
       for(const b of batches){b.dispose();b.material.dispose();object.remove(b);}
       for(const t of textures)t.dispose();
       lights.dispose();shadow.dispose();batches.length=textures.length=0;instances.clear();

@@ -52,6 +52,7 @@ const stage={},legAt=(s,i)=>gearStage(airframeOf(s).gear[i],stage).leg,doorAt=(s
 /** How far the strut has come out, 0 to 1. */
 const outAt=(s,i)=>1-within("compression",airframeOf(s).compression[i]);
 
+const PRESSED=.35; // above this share the strut is so long that the tyre hardly presses on the ground
 /** Tube, wheels and links of one strut. on: the part that carries them, i: number of the gear. */
 function strutParts({name,side,shift,links},{on,i,axle,leg}){
   // In the fitted shape the main legs lean a little, so the tube slides along the fitted strut.
@@ -60,7 +61,7 @@ function strutParts({name,side,shift,links},{on,i,axle,leg}){
   const parts=[
     {id:tube,on,with:side?["MLGCables"+side+"2"]:[],name:leg==="鼻輪"?"前起落架減震支柱":leg.slice(0,1)+"主起落架減震支柱",text:"內筒隨機重伸縮，離地後完全伸出。",moves:["compression"],
       pivot:axle,axis:ACROSS,pose:(s,o)=>{const k=outAt(s,i);o.x=out[0]*k;o.y=out[1]*k;o.z=out[2]*k;}},
-    {id:name+"Wheels"+side,on:tube,name:leg,text,moves:[],pivot:add(axle,shift),axis:ACROSS,pose:(s,o,motion)=>{o.angle=motion.wheel?.[i]||0;}}
+    {id:name+"Wheels"+side,on:tube,name:leg,text,moves:[],pivot:add(axle,shift),axis:ACROSS,...(side==="R"&&{like:name+"WheelsL"}),pose:(s,o,motion)=>{o.angle=motion.wheel?.[i]||0;}}
   ];
   for(const link of links){
     const pressed=linksOf(link)(shift),[base,,end]=link.points,upper=link.id+"1",lower=link.id+"2";
@@ -69,6 +70,7 @@ function strutParts({name,side,shift,links},{on,i,axle,leg}){
     parts.push({id:upper,...about,fitted:true,to:[lower,place[1]],pivot:place[0],axis:ACROSS,pose:(s,o)=>take(o,bent(outAt(s,i)).upper)},
       {id:lower,...about,fitted:true,to:[tube,place[2]],pivot:place[1],axis:ACROSS,pose:(s,o)=>take(o,bent(outAt(s,i)).lower)});
   }
+  parts.push({id:"TyreBulge"+(side||"N"),on:tube,name:leg,text,moves:[],pivot:add(axle,shift),axis:ACROSS,shows:s=>outAt(s,i)<PRESSED,pose(){}});
   return parts;
 }
 
@@ -159,5 +161,8 @@ function noseGear(){
  */
 export function doorsShut(state,i){const k=1-Math.min(1,legAt(state,i)/.25);return k*k*(3-2*k);}
 
+/** What hangs on the walls of the main wheel wells, made in scripts/aircraft/wells.mjs. It shows while one of the big doors is open. */
+const fittings={id:"WellFittings",later:true,fitted:true,name:"主輪艙的液壓設備",text:"蓄壓器、閥塊、濾清器與管線，供起落架、煞車和舵面使用。樣子與位置為示意。",door:"wells",moves:[],pivot:[15,-1.5,0],axis:ACROSS,
+  shows:s=>doorAt(s,1)>0||doorAt(s,2)>0,pose(){}};
 /** Every part of the landing gear, in the form of the table in aircraft-parts.mjs. */
-export const GEAR_PARTS=[...mainGear("L",1,1),...mainGear("R",-1,2),...noseGear()].map(part=>({moves:["gear"],...part}));
+export const GEAR_PARTS=[...mainGear("L",1,1),...mainGear("R",-1,2),...noseGear(),fittings].map(part=>({moves:["gear"],...part}));

@@ -87,14 +87,23 @@ export function rod(object,paint,a,b,radii,sides=10){
   const widest=Math.max(...radii.map(([,r])=>r)),enough=Math.max(6,Math.ceil(Math.PI/Math.acos(Math.max(0,1-FACET/widest))));
   return solid(object,paint,radii.map(([k,r])=>circle(mix(a,b,k),minus(b,a),r,Math.min(sides,enough))),{soft:true});
 }
+/** The points without those that lie on the straight line between their neighbours, closer than `off`. */
+function bends(line,off){
+  const keep=[line[0]];
+  for(let from=0,i=2;i<=line.length;i++){
+    const a=line[from],way=i<line.length&&unit(minus(line[i],a));
+    if(!way||line.slice(from+1,i).some(p=>{const v=minus(p,a);return length(add(v,way,-dot(v,way)))>off;})){from=i-1;keep.push(line[from]);}
+  }
+  return keep;
+}
 /** Smooth pipe through points. */
 export function pipe(object,paint,points,radius,sides=6,step=.09){
-  const line=[],n=points.length;
+  let line=[];const n=points.length;
   for(let i=1;i<n;i++){
     const [a,b,c,d]=[points[Math.max(0,i-2)],points[i-1],points[i],points[Math.min(n-1,i+1)]],pieces=Math.max(1,Math.round(length(minus(c,b))/step));
     for(let k=i===1?0:1;k<=pieces;k++){const t=k/pieces,t2=t*t,t3=t2*t;line.push([0,1,2].map(q=>.5*(2*b[q]+(c[q]-a[q])*t+(2*a[q]-5*b[q]+4*c[q]-d[q])*t2+(3*b[q]-a[q]-3*c[q]+d[q])*t3)));}
   }
-  let u=null;
+  line=bends(line,.0015);let u=null;
   const sections=line.map((p,i)=>{
     const way=unit(minus(line[Math.min(line.length-1,i+1)],line[Math.max(0,i-1)]));u=u?unit(add(u,way,-dot(u,way))):unit(cross(way,Math.abs(way[0])<.9?[1,0,0]:[0,1,0]));const v=cross(way,u);
     return Array.from({length:sides},(_,k)=>{const f=k/sides*2*Math.PI;return add(add(p,u,Math.cos(f)*radius),v,Math.sin(f)*radius);});
