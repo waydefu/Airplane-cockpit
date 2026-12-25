@@ -5,7 +5,7 @@
 // Around it lies the real ground (land.mjs), half a metre lower. Only when that cannot be had, a plain field goes with the eye.
 import * as THREE from "three";
 import {KEY_HOURS, STAND, sunPosition} from "./environment-logic.mjs";
-import {FLOOD_LIGHT, LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
+import {CAR_LIGHT, FLOOD_LIGHT, LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
 import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
 import {DEPTH, under} from "./land-shaders.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
@@ -22,7 +22,7 @@ vec2 runwayFrame(vec2 p){return vec2(${f(STAND.runwayLength / 2 + STAND.along)},
   +vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}`;
 /** Light on level ground without shadows, wet or dry, and the haze. pud: how much water stands there, 0 to 1. */
 const LIT = /*glsl*/`
-uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform vec2 uShipAt;uniform vec3 uBeams;uniform mat3 uNoseRays,uWingRays;${FLOOD_LIGHT}
+uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform vec2 uShipAt;uniform vec3 uBeams;uniform mat3 uNoseRays,uWingRays;${FLOOD_LIGHT}${CAR_LIGHT}
 #ifdef OUTSIDE
 ${LIVE_SHADOW}
 #endif
@@ -86,6 +86,7 @@ void main(){
   flood*=lampReaches(vPos); // as on the picture of the ground, so that the shadow crosses its edge
   #endif
   vec3 light=levelLight(vPos.xz)+flood;
+  light+=carLight(vPos,vec3(0.,1.,0.));
   if(uLamp>0.&&vAt.x>0.&&vAt.x<${f(RUNWAY.length)}){ // the runway lamps light the ground at their feet, 示意; far away that is less than a pixel
     vec2 edge=vec2(mod(vAt.x,60.)-30.,side-31.5),mid=vec2(mod(vAt.x,30.)-15.,vAt.y-.4);
     light+=vec3(1.,.93,.78)*(uLamp*(1.-smoothstep(150.,500.,dist))*(.4/(1.+dot(edge,edge)/5.)+.35/(1.+dot(mid,mid)*2.)));

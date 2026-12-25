@@ -17,7 +17,7 @@ export const PARTS=Object.freeze({
     sun-lid-logic glass glass-logic glass-light-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
     panel-names-logic tablet-logic tablet-kit-logic tablet-ground-logic tablet-departure-logic
     tablet-about-logic tablet-flight-logic flight-plan-logic tablet-weather-logic tablet-marks-logic weather-logic
-    environment environment-outside environment-shaders rain glass-drops-logic sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic pavement-place-logic airport-lamps
+    environment environment-outside environment-shaders rain glass-drops-logic sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic pavement-place-logic airport-lamps road-lamps road-lamps-logic
     land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic`),
   outside:modules(`outside access-parts service-parts outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic
     aircraft-lamps aircraft-lights aircraft-logic aircraft-names cockpit-glass cockpit-glass-logic environment-mirror

@@ -73,6 +73,15 @@ test("interior light covers day, night and every weather",()=>{
   assert.equal(L.interiorLight(22).isNight,true);assert.equal(L.interiorLight(12).isNight,false);assert.ok(L.interiorLight(12).sunIntensity>L.interiorLight(12,"rain").sunIntensity*5);
   assert.equal(L.lampFactor(12),0);assert.equal(L.lampFactor(22),1);
 });
+test("in the twilight the lamps rule until the sky has become as bright, and go out only with the day",()=>{
+  // 3.4 lux where civil twilight begins, 400 at sunrise; a stand has 20.
+  near(L.skyLux(-6),3.4,1e-9);near(L.skyLux(0),400,1e-9);assert.ok(L.skyLux(-3)>25&&L.skyLux(-3)<50);
+  const sky=.07,ground=h=>L.lampsOnGround(h,sky)*L.STAND_LIGHT.level;
+  for(const h of [0,3,4.3,4.6,21])assert.equal(L.lampsOnGround(h,.043),1,"night, "+h);
+  assert.ok(ground(4.95)>1.8*sky,"5 degrees below the horizon the lamps rule");assert.ok(ground(5.05)>1.3*sky);assert.ok(ground(5.2)<ground(5.05));
+  for(let h=6.5;h<=17.5;h+=.25)assert.equal(L.lampsOnGround(h,.2),0,"day, "+h);
+  let last=1;for(let h=4.3;h<6;h+=1/60){const now=L.lampsOnGround(h,sky);assert.ok(now<=last+1e-9&&last-now<.1,"no jump at "+h);last=now;}
+});
 test("panorama packing is continuous and reversible",()=>{
   for(let r=-179;r<180;r+=.7){const u=L.panoU(r);assert.ok(u>=0&&u<1);near(((L.panoRel(u)-r+540)%360)-180,0,1e-6);}
   assert.ok((L.panoU(20)-L.panoU(19))>4*(L.panoU(170)-L.panoU(169)));

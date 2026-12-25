@@ -12,7 +12,7 @@ uniform float uPix,uOn,uTime,uHaze,uLength;uniform vec3 uWay[CORNERS];uniform ve
 void main(){
   vec3 p;vec2 ahead;float size=.8,ends=1.,both=1.;
   if(car.z>-5.5&&car.z<-.5){ // a vehicle of the airport: x, z, cosine and sine of its turn
-    vec4 m=uMovers[int(-car.z-.5)];ahead=vec2(-m.z,-m.w);p=vec3(m.x+ahead.x*car.x-ahead.y*car.y,GROUND+.75,m.y+ahead.y*car.x+ahead.x*car.y);ahead*=look.y;both=look.y;size=.62;
+    vec4 m=uMovers[int(-car.z-.5)];ahead=vec2(-m.z,m.w);p=vec3(m.x+ahead.x*car.x-ahead.y*car.y,GROUND+.75,m.y+ahead.y*car.x+ahead.x*car.y);ahead*=look.y;both=look.y;size=.62;
   }else{
     float s=mod(car.x+car.z*uTime,uLength),at=s/uLength*float(CORNERS-1);int i=min(int(at),CORNERS-2);
     vec3 a=uWay[i],b=uWay[i+1];ahead=normalize(b.xz-a.xz);p=mix(a,b,at-float(i));p.xz+=vec2(-ahead.y,ahead.x)*car.y;ahead*=sign(car.z);
@@ -25,20 +25,23 @@ void main(){
   vSoft=1.;vCore=min(.25,point*point/(glow*glow)*.25);gl_PointSize=clamp(glow,1.6,48.);if(uOn<.01)gl_Position=vec4(2.,2.,2.,1.);
 }`;
 
-/** baked: the lamps in the file of the airport. places: where the vehicles are, uMovers in environment-shaders.mjs. uniforms: uPix, uOn, uTime and uHaze of the other lamps. */
-export function createRoadLamps(baked, places, {uPix, uOn, uTime, uHaze}, random) {
+/**
+ * baked: the lamps in the file of the airport. places: where the vehicles are, uMovers in environment-shaders.mjs. uniforms, put, keep: see airport-lamps.mjs.
+ * Returns {points, way}; way: corners of the motorway, three numbers each.
+ */
+export function createRoadLamps(baked, places, {uPix, uOn, uTime, uHaze}, {put, keep}, random = Math.random) {
   const way = motorwayWay(baked), corners = way.length / 3;
   let length = 0;
   for (let i = 3; i < way.length; i += 3) length += Math.hypot(way[i] - way[i - 3], way[i + 2] - way[i - 1]);
-  const {car, look} = roadLamps(length, random), geometry = new THREE.BufferGeometry();
+  const {car, look} = roadLamps(length, random), geometry = keep(new THREE.BufferGeometry());
   geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(car), 3)); // three counts the points by it
   geometry.setAttribute("car", new THREE.BufferAttribute(new Float32Array(car), 3));
   geometry.setAttribute("look", new THREE.BufferAttribute(new Float32Array(look), 2));
   const list = Array.from({length: corners}, (_, i) => new THREE.Vector3(...way.slice(3 * i, 3 * i + 3)));
-  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({vertexShader: ROAD_VS, fragmentShader: POINT_FS,
+  const points = put(new THREE.Points(geometry, keep(new THREE.ShaderMaterial({vertexShader: ROAD_VS, fragmentShader: POINT_FS,
     defines: {CORNERS: corners, MOVERS: VEHICLES.length, GROUND: STAND.groundY.toFixed(4)},
     uniforms: {uPix, uOn, uTime, uHaze, uLength: {value: length}, uWay: {value: list}, uMovers: {value: places}, uMirrored: {value: 0}},
-    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false}));
-  points.frustumCulled = false; points.name = "road-lamps"; points.renderOrder = 4;
-  return points;
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false}))), 4, "road-lamps");
+  points.frustumCulled = false; points.visible = false;
+  return {points, way};
 }

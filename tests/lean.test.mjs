@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {WINDOWS,MARGIN,createOutlook} from "../src/outlook-logic.mjs";
-import {FLASHING,LEAST_PIXELS,createAmbient,flashingLamps,glow} from "../src/ambient-logic.mjs";
+import {FLASHING,LEAST_PIXELS,ROAD_EVERY,createAmbient,flashingLamps,glow} from "../src/ambient-logic.mjs";
 import {EASE_MS,KEEP_MS,createPlaces,easedLevel,levelsBetween} from "../src/picture-levels-logic.mjs";
 import {cutTo,glbPictures,readLevels} from "../src/ktx2-logic.mjs";
 import {watchGraphics} from "../src/graphics-watch.mjs";
@@ -133,4 +133,9 @@ test("the highest direction in view is never underrated",()=>{
   }
   assert.ok(open>350);
   assert.ok(look(HEAD,[-1,.6,.4]).up<.75,"from the seat, ahead: "+look(HEAD,[-1,.6,.4]).up);
+});
+test("cars on the motorway ask for ten pictures a second, only with their lamps lit and only while it is in view",()=>{
+  const ambient=createAmbient(),at=(time,on)=>({time,on,drift:.5,y:-3}),see=yes=>({open:true,pixels:1000,eye:[0,0,0],up:1,sees:()=>yes});ambient.setRoad([0,0,-400]);
+  ambient.drawn(at(0,1));assert.equal(ambient.differs(at(.033,1),see(true)),false);assert.equal(ambient.differs(at(ROAD_EVERY+.001,1),see(true)),true);
+  assert.equal(ambient.differs(at(1,1),see(false)),false,"out of view");assert.equal(ambient.differs(at(1,0),see(true)),false,"by day");
 });

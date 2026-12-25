@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The lamps of the airport as points of light, and the same lamps once more as the wet ground mirrors them. How they look: POINT_VS and POINT_FS.
+// The lamps of the airport as points of light, the same lamps once more as the wet ground mirrors them, and those of cars. How they look: POINT_VS and POINT_FS.
 import * as THREE from "three";
+import {createRoadLamps} from "./road-lamps.mjs";
 import {POINT_VS, POINT_FS} from "./environment-shaders.mjs";
 
-/** lamps: {position, color, info} of all of them, see joinLamps() in pavement-place-logic.mjs. uniforms: `extra` of environment.mjs. put, keep: how it adds something to its scene and remembers what to dispose of. */
-export function createAirportLamps({position, color, info}, {uPix, uOn, uTime, uHaze, uOutside, uToShip}, {put, keep}) {
-  const geometry = keep(new THREE.BufferGeometry());
+/** lamps: {position, color, info} of all of them, see joinLamps() in pavement-place-logic.mjs. places: where the vehicles are. uniforms: `extra` of environment.mjs. put, keep: how it adds something to its scene and remembers what to dispose of. */
+export function createAirportLamps({position, color, info}, places, uniforms, {put, keep}) {
+  const {uPix, uOn, uTime, uHaze, uOutside, uToShip} = uniforms, geometry = keep(new THREE.BufferGeometry());
   geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(color, 4, true));
   geometry.setAttribute("info", new THREE.BufferAttribute(info, 3));
@@ -18,5 +19,13 @@ export function createAirportLamps({position, color, info}, {uPix, uOn, uTime, u
     return points;
   };
   const wetPoints = draw(1, "lamps-wet"), points = draw(0, "lamps");
-  return {points, wetPoints};
+  const road = createRoadLamps({position, color, info}, places, uniforms, {put, keep});
+  return {
+    /** Corners of the motorway, three numbers each. */
+    way: road.way,
+    /** seen: whether clouds or fog hide nothing of them. wet: whether the ground mirrors. on: how far the lamps are switched on. */
+    show(seen, wet, on) {
+      points.visible = seen; wetPoints.visible = seen && wet && on > .05; road.points.visible = seen && on > .02;
+    }
+  };
 }

@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {CORNER_EVERY, LANES, motorwayWay, roadLamps} from "../src/road-lamps-logic.mjs";
-import {VEHICLES} from "../src/traffic-logic.mjs";
+import {VEHICLES, createTraffic} from "../src/traffic-logic.mjs";
+import {runwayPose} from "../src/environment-logic.mjs";
 
 const raw = gunzipSync(fs.readFileSync(new URL("../public/assets/rcss/airport.bin.gz", import.meta.url))), size = raw.readUInt32LE(4), {buffers} = JSON.parse(raw.subarray(8, 8 + size));
 const view = (name, Type) => { const {offset, length} = buffers[name], from = raw.byteOffset + 8 + size + offset; return new Type(raw.buffer.slice(from, from + length * Type.BYTES_PER_ELEMENT)); };
@@ -34,4 +35,13 @@ test("every vehicle of the airport has two lamps ahead and two astern, outside i
     assert.equal(own.length, 4);
     for (const [along, side, way] of own) { assert.ok(way > 0 ? along > front : along < back); assert.ok(Math.abs(side) < half); }
   });
+});
+test("the lamps and their light point where the vehicle drives", () => {
+  const traffic = createTraffic(), read = name => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8");
+  VEHICLES.forEach((_, i) => {
+    const [u, v, heading] = traffic.place(i, [0, 0, 0]), [x, z, turn] = runwayPose([u, v, heading], []), [a, b] = runwayPose([u + Math.cos(heading), v + Math.sin(heading), 0], []);
+    assert.ok(Math.hypot(a - x + Math.cos(turn), b - z - Math.sin(turn)) < 1e-6, "ahead is (-cosine, sine)");
+  });
+  assert.match(read("road-lamps.mjs"), /ahead=vec2\(-m\.z,m\.w\)/);
+  assert.match(read("environment-outside.mjs"), /ahead=vec2\(-uMovers\[i\]\.z,uMovers\[i\]\.w\)/);
 });

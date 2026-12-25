@@ -4,13 +4,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {CONTACTS,SPOT,writeContacts} from "../src/outside-contact-logic.mjs";
-import {FLOOD_SHADOW,floodShadow,lampFactor,smooth,sunPosition} from "../src/environment-logic.mjs";
+import {FLOOD_SHADOW,floodShadow,lampsOnGround} from "../src/environment-logic.mjs";
 import {CHOCKS,CONES,VEHICLES,VEHICLE_IDS,placeVehicle} from "../src/ground-layout.mjs";
 import {initialState} from "../src/sim.mjs";
 import {poseMatrix,poseOf} from "../src/pose-logic.mjs";
 
-/** The strength of the lamps on the ground, as relight() in environment.mjs has it. */
-const lampOnGround=(hours,low=0)=>{const el=sunPosition(hours).elevation;return Math.max(lampFactor(hours)*(.10+.90*(1-smooth(-12,-3,el))),low*.35);};
+/** The strength of the lamps on the ground, as relight() in environment.mjs has it. .043 to .085: how bright the sky lights the ground in the picture from night to dusk, as measured in a browser. */
+const lampOnGround=(hours,low=0)=>Math.max(lampsOnGround(hours,.07),low*.35);
 
 test("by day the lamps throw no shadow, not even in rain or fog when they are lit",()=>{
   for(let hours=6.5;hours<=17.5;hours+=.25)for(const low of [0,.4,.55])assert.equal(floodShadow(lampOnGround(hours,low)),0,hours+" h");

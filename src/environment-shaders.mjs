@@ -4,7 +4,7 @@
 // as soon as the aircraft has left its stand: until then the eye is always near the origin, for which the pictures were made.
 import * as L from "./environment-logic.mjs";
 import * as D from "./glass-drops-logic.mjs";
-import {AIRCRAFT_MIRROR,FLOOD_LIGHT,MIRROR_COLUMN,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outside.mjs";
+import {AIRCRAFT_MIRROR,CAR_LIGHT,FLOOD_LIGHT,MIRROR_COLUMN,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outside.mjs";
 
 const {RAD,STAND}=L,GROUND=STAND.groundY,EYE=GROUND+STAND.eyeHeight;
 const f=(x,d=5)=>x.toFixed(d);
@@ -28,7 +28,7 @@ export const GROUND_VS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vPos,vFog;uniform float uReach;
 void main(){vUv=uv;vPos=position;float r=length(position.xz);if(r>uReach)vPos.xz*=uReach/r;vec3 d=vPos-cameraPosition;vFog=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);}`;
 export const GROUND_FS=/*glsl*/`${SCENERY_PARS}
-varying vec2 vUv;varying vec3 vPos,vFog;uniform sampler2D uColor,uLight,uNight,uMirror;uniform float uLevelSun,uAway,uReach;uniform vec3 uOpenSun;${FLOOD_LIGHT}
+varying vec2 vUv;varying vec3 vPos,vFog;uniform sampler2D uColor,uLight,uNight,uMirror;uniform float uLevelSun,uAway,uReach;uniform vec3 uOpenSun;${FLOOD_LIGHT}${CAR_LIGHT}
 #ifdef WET
 ${MIRROR_COLUMN}
 #endif
@@ -37,7 +37,7 @@ void main(){
   vec4 a=texture2D(uColor,vUv),l=texture2D(uLight,vUv);vec3 n=mix(texture2D(uNight,vUv).rgb,floodLight(vPos.xz)/1.6,toPavement(vPos.xz,uReach));${OUTSIDE_SURFACE}
   vec3 d=vPos-cameraPosition;float dist=length(d);
   vec3 alb=a.rgb*vec3(${L.CONCRETE_TINT.map(x=>f(x))})*(1.-.50*uWet);
-  vec3 c=alb*(uSun*(dot(l.rgb,uKey)*uLevelSun)+uAmb*l.a+n*(1.6*uLamp));
+  vec3 c=alb*(uSun*(dot(l.rgb,uKey)*uLevelSun)+uAmb*l.a+n*(1.6*uLamp)+carLight(vPos,vec3(0.,1.,0.)));
   #ifdef WET
   float up=max(-d.y/dist,.004),fr=.02+.98*pow(1.-up,5.);
   float pud=smoothstep(.30,.62,a.a);
@@ -105,12 +105,12 @@ void main(){
   vec3 d=vPos-cameraPosition;vFog=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));gl_Position=projectionMatrix*viewMatrix*w;
 }`;
 export const NEAR_FS=/*glsl*/`${SCENERY_PARS}
-varying vec2 vUv;varying vec4 vDay,vNight;varying vec3 vN,vPos,vFog;uniform sampler2D uColor,uGlowMap;
+varying vec2 vUv;varying vec4 vDay,vNight;varying vec3 vN,vPos,vFog;uniform sampler2D uColor,uGlowMap;${CAR_LIGHT}
 void main(){
   vec4 a=texture2D(uColor,vUv);vec3 e=texture2D(uGlowMap,vUv).rgb,n=normalize(vN),v=vPos-cameraPosition;float dist=length(v);v/=dist;
   float sun=dot(vDay.rgb,uKey),nv=clamp(-dot(n,v),0.,1.),fr=1.-nv;fr*=fr;fr*=fr;
   float gloss=max(a.a,uWet*.55);vec3 r=reflect(v,n);
-  vec3 c=a.rgb*(uSun*sun+uAmb*vDay.a+vNight.rgb*uLamp)+e*(vNight.a*2.1*uLamp);
+  vec3 c=a.rgb*(uSun*sun+uAmb*vDay.a+vNight.rgb*uLamp+carLight(vPos,n))+e*(vNight.a*2.1*uLamp);
   vec3 sky=r.y>0.?skyAt(r):uAmb*.16;
   c+=sky*((mix(.045,.15,smoothstep(.8,.95,a.a))+.80*fr)*gloss*gloss*(.35+.65*vDay.a));
   float s=max(dot(r,uSunDir),0.);s*=s;s*=s;s*=s;s*=s;s*=s;c+=uSun*(s*s*gloss*gloss*min(sun*3.,1.)*2.2);

@@ -102,6 +102,19 @@ export function groundSunScale(hours){
 }
 /** 0 in daylight, 1 when every lamp is on. */
 export const lampFactor=hours=>1-smooth(-3.5,3.5,sunPosition(hours).elevation);
+/** Horizontal light of a clear sky in lux: 3.4 where civil twilight begins, 400 when the sun rises, evenly in stops between and beyond. */
+export const skyLux=elevation=>3.4*(400/3.4)**((elevation+6)/6);
+/** What the floodlights give a stand: 20 lux by the standard, and .233 in the picture (.145*1.6, see NEAR_FS and GROUND_FS). */
+export const STAND_LIGHT=Object.freeze({lux:20,level:.233});
+/** 示意. gain: the ground under the evening sky is shown darker than a camera would show it. slow: lamps fade that much more slowly than they really do. */
+const DUSK=Object.freeze({gain:2.5,slow:.35});
+/**
+ * How bright the lamps are on what they light, 0 to 1. sky: how bright the light of the sky is in the picture. In the twilight the picture is
+ * developed for the sky, so the lamps are measured against it: they rule until the sun is about 3 degrees below the horizon, as on a real
+ * stand, and until sunrise one still sees that they are lit.
+ */
+export const lampsOnGround=(hours,sky)=>lampFactor(hours)
+  *Math.min(1,DUSK.gain*(STAND_LIGHT.lux/skyLux(sunPosition(hours).elevation))**DUSK.slow*sky/STAND_LIGHT.level);
 /**
  * The floodlights: `nearest` is the share of the nearest mast, whose light the shadow map knows about; the others make up the rest, so
  * no shadow is ever black. 示意. It comes in while the lamps grow from `from` to `full` (uLamp): by day, in rain and fog as well, there is none.
