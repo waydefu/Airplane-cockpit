@@ -89,25 +89,25 @@ export const ITEMS=Object.freeze({
   "idle-inside":{ // calculated: noise with the octaves of two cabin recordings that fit the LEAP-1A, and its tones. The deep ones are not in those recordings (示意).
     // An open door makes them louder here. The same tones from outside would add to these or cancel them, as chance has it.
     now:{loops:{
-      ...both("Core","core",{sample:"rumble",gain:.052,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.059,place:[1,0],leak:.77}),
-      ...both("Shaft","shaft",{sample:"shaft",gain:.045,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.072,place:[1,0]}),
-      ...both("Wash","wash",{sample:"wash",gain:.038,place:[1,0]})}},
+      ...both("Core","core",{sample:"rumble",gain:.052,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.058,place:[1,0],leak:.77}),
+      ...both("Shaft","shaft",{sample:"shaft",gain:.045,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.088,place:[1,0]}),
+      ...both("Wash","wash",{sample:"wash",gain:.056,place:[1,0]})}},
     before:{samples:{engineInside:{file:"engine-inside.mp3",loopStart:.149977,loopEnd:5.149977}},
       loops:both("Core","core",{sample:"engineInside",gain:.5,place:[1,0]})}
   },
   "idle-outside":{
     now:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977,long:22}},loops:{
-      ...both("CoreOutside","core",{sample:"engineOutside",gain:.184,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.069,place:[0,1],from:"jet"}),
-      ...both("ShaftOutside","shaft",{sample:"shaft",gain:.057,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.237,place:[0,1],from:"inlet"}),
-      ...both("WashOutside","wash",{sample:"wash",gain:.1,place:[0,1],from:"pipe"})}},
+      ...both("CoreOutside","core",{sample:"engineOutside",gain:.19,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.069,place:[0,1],from:"jet"}),
+      ...both("ShaftOutside","shaft",{sample:"shaft",gain:.057,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.315,place:[0,1],from:"inlet"}),
+      ...both("WashOutside","wash",{sample:"wash",gain:.105,place:[0,1],from:"pipe"})}},
     before:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977}},
       loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:1})}
   },
   // The aircraft under way. Engines and wheels are heard outside too; there the camera goes with the aircraft, so the wind does not.
   moving:{now:{loops:{
-    ...both("Thrust","roar",{sample:"roar",gain:.08,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.222,place:[0,1],from:"plume",fade:[1,.8]}),
-    ...both("Hum","hum",{sample:"body",gain:.168,place:[1,0],fade:[1,.8]}),...both("HumOutside","hum",{sample:"body",gain:.136,place:[0,1],from:"jet",fade:[1,.8]}),
-    ...both("Buzz","buzz",{sample:"buzz",gain:.262,place:[1,1],from:"buzz",fade:[1,.8]}),
+    ...both("Thrust","roar",{sample:"roar",gain:.166,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.224,place:[0,1],from:"plume",fade:[1,.8]}),
+    ...both("Hum","hum",{sample:"body",gain:.158,place:[1,0],fade:[1,.8]}),...both("HumOutside","hum",{sample:"body",gain:.138,place:[0,1],from:"jet",fade:[1,.8]}),
+    ...both("Buzz","buzz",{sample:"buzz",gain:.13,place:[1,1],from:"buzz",fade:[1,.8]}),
     tyres:{sample:"road",gain:.34,place:[1,0],hear:tyreNoise},tyresOutside:{sample:"road",gain:.1,place:[0,1],from:"belly",hear:tyreNoise},
     airstream:{sample:"airflow",gain:.33,place:[1,0],hear:windNoise}}},before:{}},
   "apu-start":{now:{loops:{

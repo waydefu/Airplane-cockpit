@@ -25,8 +25,8 @@ export const thrustHum=n1=>({...part(n1,v=>interpolate(HUM,v)),rate:n1/100*LEAP.
  * The blades of the fan, by its real N1, from the first turns of a start on: 1 at idle, and louder and higher from there (示意). In a start the
  * fan turns slowly for long, so it is heard early.
  */
-export const bladeNoise=n1=>n1>1?{level:Math.min(1,n1/IDLE_N1)**.6*Math.max(1,n1/IDLE_N1)**.2,rate:Math.max(.05,n1/IDLE_N1)}:SILENT;
-const PIPE=[[IDLE_N1,1],[35,1.08],[50,1.17],[65,1.28],[TAKEOFF_N1,1.37]];
+export const bladeNoise=n1=>n1>1?{level:Math.min(1,n1/IDLE_N1)**.6*Math.max(1,n1/IDLE_N1)**.32,rate:Math.max(.05,n1/IDLE_N1)}:SILENT;
+const PIPE=[[IDLE_N1,1],[35,1.1],[50,1.21],[65,1.35],[TAKEOFF_N1,1.45]];
 /** The air out of the tail pipe: 1 at idle, thicker and faster with N1 (示意). lit: 0-1, how far the engine has come since light-off. */
 export const tailPipe=(n1,lit=1)=>({level:Math.min(1,.35+.65*lit)*interpolate(PIPE,n1)*Math.min(1,lit*6),rate:.8+.2*lit+.45*Math.max(0,n1-IDLE_N1)/(TAKEOFF_N1-IDLE_N1)});
 
