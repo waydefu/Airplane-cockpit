@@ -124,7 +124,7 @@ test("a selected control stays in the picture when the phone is turned, wherever
   assert.ok(project(away,point,phone.upright).depth<0);const back=places.clear("hdg_sel",cold,bars.upright,away,phone.upright);assert.ok(framed(places.ring("hdg_sel",cold,back,phone.upright),back,phone.upright));
 });
 test("what the guide leads to is in the picture, beside the open panel and after closing it",()=>{
-  const ids=new Set([...STEPS.map(step=>step.id),...PUMP_BUTTONS].filter(Boolean)),turned=[];
+  const ids=new Set([...STEPS.map(step=>step.id),...PUMP_BUTTONS,"BeaconLtSwtch"].filter(Boolean)),turned=[];
   for(const [size,[x,y],[panelX,panelY]] of [[{width:393,height:851},[0,32],[0,230]],[{width:360,height:780},[0,32],[0,215]],[{width:851,height:393},[38,0],[210,0]]])for(const id of ids){
     const pose=poseOf(controlById(id).views[0],panelX,panelY),next=places.clear(id,cold,null,pose,size);
     if(next){turned.push(id);pose.set(next);}

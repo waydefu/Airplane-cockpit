@@ -19,7 +19,7 @@ function loaded(s,change=()=>{}){
 // The seconds count only in a stage that has a length of its own.
 test("every stage is taken up standing, in its place, and leads into the climb from there",()=>{
   for(const {id,goal,seconds} of STAGES){
-    const first=readyToLeave();if(id!=="parked")startDeparture(first.s);until(first,atStage(id),2000);if(!["afterStart","holding"].includes(id))wait(first,id==="takeoff"?20:3);
+    const first=readyToLeave();if(id!=="parked")startDeparture(first.s);until(first,atStage(id),2000);if(!["afterStart","holding"].includes(id))wait(first,id==="takeoff"?20:id==="brakesOff"?1:3); // "brakesOff" lasts 3 s
     if(id!=="over")assert.equal(first.s.departure.stage,id);
     const {flight,s,dropped}=loaded(first.s),{motion:m,departure:d}=s,flown=["askTakeoff","lineUp","takeoff","over"].includes(id);
     assert.deepEqual(dropped,[],id);assert.equal(d.stage,flown?"lineUp":id);assert.equal(m.groundSpeed,0);
@@ -33,7 +33,9 @@ test("every stage is taken up standing, in its place, and leads into the climb f
     const place=m.way;wait(flight,240);
     assert.equal(s.motion.way,place,id);
     if(stageOf(s).goal){assert.match(stopReason(s),/已停下/);assert.equal(needsFrames(s),false);}
-    assert.equal(!!stageOf(s).goal,!!goal||["clearing","askPushback","coupling"].includes(id),id+" ends at a stop: "+s.departure.stage);
+    assert.equal(!!stageOf(s).goal,!!goal||id==="brakesOff",id+" ends at a stop: "+s.departure.stage);
+    // Before the push-back it waits for what only the user can do; in "brakesOff" the brake was released before the visit ended.
+    if(["clearing","cabinReady","coupling","askPushback","confirmPush","chocks"].includes(id))assert.ok(["confirmPush","brakesOff"].includes(s.departure.stage)&&s.parkingBrake&&openNeeds(s).length,id+" "+s.departure.stage);
     if(flown)assert.equal(s.departure.stage,"lineUp");
     if(id==="parked"){assert.deepEqual([s.motion.way,d.stage],[0,"parked"]);startDeparture(s);}
     const act=follower();let goes=0;
@@ -43,6 +45,14 @@ test("every stage is taken up standing, in its place, and leads into the climb f
     assert.equal(goes,flown||id==="parked"?0:1,id+": let go on once");
     until(flight,atStage("over"),400);assert.ok(s.motion.height>900,id);
   }
+});
+test("a save from the time when the tower was asked before the tractor came goes on with the tractor, and no save puts the chocks back",()=>{
+  const first=readyToLeave();startDeparture(first.s);until(first,atStage("clearing"),60);wait(first,3);
+  const {flight,s,dropped}=loaded(first.s,raw=>Object.assign(raw.departure,{stage:"askPushback",seconds:4,tug:"away"}));
+  assert.deepEqual([dropped,s.departure.stage,s.departure.seconds,s.departure.tug,s.departure.chocks],[[],"coupling",0,"coming",true]);
+  flight.user=follower();resumeTaxi(s);until(flight,x=>x.departure.stage==="pushback",400);if(underWay(s)&&s.departure.stoppedByUser)resumeTaxi(s);until(flight,atStage("taxi"),900);
+  const later=readyToLeave();startDeparture(later.s);until(later,atStage("chocks"),400);
+  for(const t of [2,17,19,30]){until(later,x=>x.departure.seconds>=t,40);const again=loaded(later.s).s;assert.deepEqual([again.departure.stage,again.departure.chocks],["chocks",t<18],"at "+t);}
 });
 test("a take-off comes back with its flaps, and the weather is that of the page",()=>{
   const flight=readyToLeave();startDeparture(flight.s);until(flight,readyToGo,1800);selectPosition(flight.s,"FlapsLever",3);wait(flight,30);

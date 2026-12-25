@@ -12,7 +12,7 @@ import {poseMatrix,poseOf} from "../src/pose-logic.mjs";
 import {aircraftAt} from "../src/depart-script-logic.mjs";
 import {engineStarting} from "../src/engine-logic.mjs";
 import {initialState,operate,readouts,selectPosition} from "../src/sim.mjs";
-import {atStage,readyWithApu,until,wait} from "./motion-kit.mjs";
+import {atStage,readyWithApu,until,untilPush,wait} from "./motion-kit.mjs";
 
 test("the bar: every stage has a title, at most two buttons with words, and leads to controls that exist",()=>{
   const flight=readyWithApu(),{s}=flight,shown=new Map(),folded=new Map();startDeparture(s);
@@ -27,7 +27,7 @@ test("the bar: every stage has a title, at most two buttons with words, and lead
   assert.deepEqual(of("takeoff"),["reject,",","],"given up before V1 only");
   // The way back to the stand is a jump: it is folded away wherever the aircraft stands on its way, and never a key of its own there.
   for(const id of shown.keys())if(id!=="over")assert.ok(!of(id).some(keys=>keys.includes("stand")),id+": "+of(id));
-  assert.ok(folded.size>=5);for(const id of ["clearing","askPushback","coupling","afterStart","askTaxi"])assert.equal(folded.get(id),"stand",id);
+  assert.ok(folded.size>=5);for(const id of ["clearing","cabinReady","coupling","askPushback","confirmPush","chocks","brakesOff","afterStart","askTaxi"])assert.equal(folded.get(id),"stand",id);
   assert.deepEqual([departureView(s).main.does,departureView(s).second.does],["again","stand"]);
 });
 test("the bar: a cold aircraft is told what is missing first, and whoever stops can go on",()=>{
@@ -57,15 +57,22 @@ test("the bar alone starts the engines after the push-back, in whatever state th
     ["started without air",(s,flight)=>{operate(s,"APUBleedBtn");wait(flight,3);selectPosition(s,"eng_mode",2);operate(s,"Rcutoff");wait(flight,40);selectPosition(s,"eng_mode",1);},["Rcutoff","APUBleedBtn"]]
   ]){
     const flight=readyWithApu(),{s}=flight,did=[];flight.user=null;startDeparture(s);
-    until(flight,atStage("pushed"),900);selectPosition(s,"ParkBrk",1);upset(s,flight);
+    untilPush(flight);until(flight,atStage("pushed"),400);selectPosition(s,"ParkBrk",1);upset(s,flight);
     flight.user=onlyTheBar(did);until(flight,atStage("taxi"),1500);assert.deepEqual(did,[...first,...usual,...after],name);
   }
 });
 test("while an engine starts the bar waits, and leads nowhere",()=>{
-  const flight=readyWithApu(),{s}=flight;flight.user=null;startDeparture(s);until(flight,atStage("pushed"),900);
+  const flight=readyWithApu(),{s}=flight;flight.user=null;startDeparture(s);untilPush(flight);until(flight,atStage("pushed"),400);
   selectPosition(s,"ParkBrk",1);selectPosition(s,"eng_mode",2);operate(s,"Rcutoff");wait(flight,5);
   assert.ok(engineStarting(s,1));assert.equal(departureView(s).need,null);assert.match(departureView(s).detail,/2 號引擎啟動中/);
   assert.deepEqual(openNeeds(s).map(n=>n.control),[undefined,undefined]);
+});
+test("who sets the parking brake on the way is led to it, and the aircraft goes on once it is released",()=>{
+  for(const place of ["push60","700"]){
+    const s=aircraftAt(place);assert.equal(departureView(s).main.does,"halt");selectPosition(s,"ParkBrk",1);
+    const v=departureView(s);assert.match(v.title,/停留煞車已設定/);assert.deepEqual([v.main.does,v.need],["go",{control:"ParkBrk",position:0}],place);
+    selectPosition(s,"ParkBrk",0);assert.deepEqual([departureView(s).main.does,departureView(s).need],["halt",null]);
+  }
 });
 test("speed, height and thrust are what the aircraft has",()=>{
   const roll=aircraftAt("roll100"),up=aircraftAt("ft500");

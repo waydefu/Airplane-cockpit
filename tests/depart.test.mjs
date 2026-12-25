@@ -111,10 +111,10 @@ test("every place of the way is reached by leaving from the stand",()=>{
   assert.ok(m("rotate").pitch>.13&&m("rotate").height<30);near(m("ft500").height,152.4,.2,"m");near(m("ft2000").height,609.6,.2,"m");
   assert.equal(aircraftAt("nowhere",{ready:structuredClone(ready)}),null);near(aircraftAt("700",{ready:structuredClone(ready)}).motion.way,700,.2,"way");
 });
-test("boarding can be looked at from any second, with everything else at work around it",()=>{
+test("boarding can be looked at from any second, after the fuel and with the stairs there",()=>{
   const s=aircraftAt("boarding:90",{ready:structuredClone(ready)});
   assert.equal(s.ground.services.boarding.phase,"active");assert.ok(s.load.aboard.passengers>4&&s.load.aboard.passengers<8,s.load.aboard.passengers);
-  for(const id of ["stairs","loadForward","loadAft"])assert.equal(s.ground.services[id].phase,"active",id);assert.equal(s.motion.phase,"parked");
+  assert.equal(s.ground.services.stairs.phase,"active");assert.ok(s.load.ended.fuelling,"the fuel came first, as usual");assert.equal(s.motion.phase,"parked");
 });
 test("while the aircraft moves, at most one picture of a display is made in each frame, and each gets its turn",()=>{
   const s=structuredClone(there.get("turn"));let now=0;

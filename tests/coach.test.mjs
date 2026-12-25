@@ -82,13 +82,14 @@ test("the crew has been told, which is not the same as done",()=>{
   });
   assert.equal(seen,1);
 });
-test("calling the crew is one task with six calls: one tick, once all have been told",()=>{
-  let ticks=0;const called=[];
+test("calling the crew is one task with six calls: a tick once the vehicles have been told, and one for the answer to the purser",()=>{
+  let ticks=0,asked=0;const called=[];
   walk((s,step)=>{
+    if(!step.waiting&&step.service==="boarding"){assert.match(step.text,/^座艙長：/);asked++;const after=structuredClone(s);follow(after,step);if(achieved(step,nextStep(after),step.service,after))ticks++;return;}
     if(step.waiting||!/^呼叫地勤/.test(step.text))return;
     const after=structuredClone(s);follow(after,step);called.push(step.service);if(achieved(step,nextStep(after),step.service,after))ticks++;
   });
-  assert.deepEqual([called,ticks],[["stairs","boarding","loadForward","loadAft","fuelling","catering"],1]);
+  assert.deepEqual([called,asked,ticks],[["stairs","fuelling","loadForward","loadAft","catering"],1,2]);
 });
 test("the list has every step, its ticks and the present one",()=>{
   const s=initialState();assert.equal(stepList(s).filter(l=>l.done).length,0,"nothing is ticked before anything was done, although the APU is off");

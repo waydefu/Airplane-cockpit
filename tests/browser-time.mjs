@@ -148,9 +148,11 @@ const parts={
     assert.deepEqual(await page.evaluate(()=>window.chimes),["慣導好了"],"one chime for one thing that is done");
     console.log("  real time",real.toFixed(2),"fast time",fast.toFixed(1));
     // Somebody who starts the APU at once and sends the crew away: the guide waits for the APU. The strip makes way, and once it is ready only a press brings the next step.
+    // The passengers come once the purser has asked: the stairs first, so that the time they take is not that of the APU.
+    await part(page,"ground","services");await page.locator(`[data-service="stairs"]`).tap();for(let i=0;i<20&&!/可以登機嗎/.test(await page.locator("#sidePanel").textContent());i++)await skip(page,10);
     for(const id of ["APUMasterBtn","APUStartBtn"]){await system(page,"apu");await page.locator(controlIn(id)).tap();}
     await system(page,"fuel");for(const id of PUMP_BUTTONS)await page.locator(controlIn(id)).tap(); // what can be done meanwhile
-    await part(page,"ground","services");await page.locator(`[data-service="stairs"]`).tap();for(const id of ["fuelling","loadForward","loadAft","catering","boarding"])for(let i=0;i<2;i++)await page.locator(`[data-service="${id}"]`).tap();
+    await part(page,"ground","services");for(const id of ["fuelling","loadForward","loadAft","catering","boarding"])for(let i=0;i<2;i++)await page.locator(`[data-service="${id}"]`).tap();
     await altitude(page);
     await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:8000});await says(page,"waitName",/^APU$/,30000);
     await hurry(page);await says(page,"apuReadout",/AVAIL/,30000);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});

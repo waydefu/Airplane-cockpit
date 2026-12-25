@@ -27,6 +27,8 @@ function run(s, until, limit = 2500) {
   throw Error("not reached: " + JSON.stringify(s.ground.services));
 }
 const gone = id => s => !s.ground.services[id], active = id => s => s.ground.services[id]?.phase === "active";
+/** As a save of the time when the passengers could be called together with the stairs. */
+const early = s => { requestService(s, "stairs"); s.ground.services.boarding = {...s.ground.services.stairs, amount: 144}; return s; };
 const board = s => { requestService(s, "stairs"); run(s, active("stairs")); requestService(s, "boarding"); return s; };
 
 test("a cold aircraft is empty, and one that starts further on has everybody on board", () => {
@@ -110,10 +112,18 @@ test("the manual has the numbers that can be chosen", () => {
   }
 });
 
+test("the passengers are asked for by the purser once the stairs are there, and fuel together with them is allowed, with a word", () => {
+  const s = ready(); assert.match(requestService(s, "boarding"), /請先呼叫登機梯/); requestService(s, "stairs");
+  assert.match(requestService(s, "boarding"), /還沒靠妥/); assert.equal(s.ground.services.boarding, undefined); assert.doesNotMatch(serviceStatus(s, "boarding").text, /可以登機嗎/);
+  run(s, active("stairs")); assert.match(serviceStatus(s, "boarding").text, /座艙長：「.*可以登機嗎？」/); assert.equal(serviceStatus(s, "boarding").action, "可以登機");
+  assert.doesNotMatch(requestService(s, "boarding"), /另外申請/); assert.match(requestService(s, "fuelling"), /另外申請.*消防車待命（示意）/); assert.ok(s.ground.services.fuelling);
+  const other = ready(); requestService(other, "stairs"); run(other, active("stairs")); assert.doesNotMatch(requestService(other, "fuelling"), /另外申請/);
+  assert.match(requestService(other, "boarding"), /另外申請.*消防車待命（示意）/); run(other, gone("boarding")); assert.equal(other.load.aboard.passengers, 144);
+});
 // ---- what a review found ----
 test("the end of boarding has its own words, and nobody is said to sit who has not come", () => {
   const s = board(ready()); run(s, gone("boarding")); assert.equal(finishedText(s, "boarding"), "旅客都坐好了");
-  const none = ready(); requestService(none, "stairs"); requestService(none, "boarding"); const told = [];
+  const none = early(ready()); const told = [];
   run(none, x => x.ground.services.boarding.next === "active"); told.push(requestService(none, "boarding"), serviceStatus(none, "boarding").text);
   while (none.ground.services.boarding) if (advance(none, STEP)) told.push(none.last);
   assert.equal(none.load.aboard.passengers, 0); assert.doesNotMatch(told.join(), /入座|坐好/); assert.match(told.join(), /還沒開始就取消/); assert.equal(finishedText(none, "boarding"), "旅客登機已取消");
@@ -143,7 +153,7 @@ test("the panel says what is really on board, whatever is chosen", () => {
   requestService(s, "fuelling"); run(s, gone("fuelling")); assert.match(amountStatus(s, "fuel").text, /^已加 5,000 公斤，油箱現有 11,000 公斤/); assert.match(requestService(s, "fuelling"), /請先增加/);
 });
 test("passengers who wait for stairs that were sent away are not said to sit down", () => {
-  const s = ready(); requestService(s, "stairs"); requestService(s, "boarding"); const said = () => openNeeds(s).map(({text}) => typeof text === "function" ? text(s) : text).join();
+  const s = early(ready()); const said = () => openNeeds(s).map(({text}) => typeof text === "function" ? text(s) : text).join();
   assert.match(said(), /旅客還沒有上機，等登機梯靠妥/); run(s, x => x.ground.services.boarding.next === "active"); requestService(s, "stairs");
   run(s, gone("stairs")); assert.match(said(), /請呼叫登機梯，或取消旅客登機/); assert.doesNotMatch(said(), /坐好/);
 });
@@ -155,7 +165,8 @@ test("a save cannot bring more than can be chosen, nor anything with the stairs"
 });
 test("the guide says that the number can be chosen, as long as it can", () => {
   const s = ready(); for (const id of ["NavLogoLtSwtch"]) selectPosition(s, id, 1); let seen = {};
-  for (let i = 0, step; i < 60 && (step = nextStep(s)) && step.service !== "boarding" | !step.waiting; i++) {
+  for (let i = 0, step; i < 60 && (step = nextStep(s)) && i < 60; i++) {
+    if (step.waiting) { run(s, x => !nextStep(x).waiting); continue; }
     if (step.service) {seen[step.service] = step.text; requestService(s, step.service);} else if (step.position !== undefined) selectPosition(s, step.id, step.position); else operate(s, step.id);
     if (Object.keys(seen).length === 6) break;
   }

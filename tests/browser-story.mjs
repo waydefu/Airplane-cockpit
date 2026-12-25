@@ -21,7 +21,7 @@ async function until(page,test,what,seconds=200){
   assert.fail(what+" did not happen within "+seconds+" s");
 }
 // An upright phone shows less to the sides than these buttons lie apart: the guide has to lead the picture to them.
-const BY_HAND=[...PUMP_BUTTONS,"BeaconLtSwtch"];
+const BY_HAND=[...PUMP_BUTTONS];
 /** Puts the panel away, asks the guide again and presses the real button inside its ring. Then the panel is back. */
 async function pressInCockpit(page,id){
   await page.locator("#sheetClose").click();await page.locator("#coachGo").click();
@@ -138,7 +138,7 @@ const parts={
     const begun=Date.now(),clock=()=>(Date.now()-begun)/1000;await sheet(page,"systems");
     const step=async()=>{await page.waitForFunction(()=>document.querySelector("#coachGo").offsetHeight||document.querySelector("#timeBox.leads-on"),null,{timeout:120000});await goOn(page);await page.locator("#coachGo").click();await page.locator(".is-next").click();};
     for(let i=0;i<5;i++)await step();
-    const [first,at]=[await text(page,"irsReadout"),clock()];for(let i=5;i<13;i++)await step(); // two units and the six calls
+    const [first,at]=[await text(page,"irsReadout"),clock()];for(let i=5;i<12;i++)await step(); // two units and the five calls; the passengers wait for the fuel
     await page.waitForFunction(()=>document.querySelector("#coachText").textContent.includes("燃油泵"),null,{timeout:6000}); // the pause ends by itself
     await set(page,"apu","APUMasterBtn");await set(page,"apu","APUStartBtn");const started=clock();assert.match(await told(page),/APU/);
     for(let i=0;i<PUMP_BUTTONS.length;i++)await step();

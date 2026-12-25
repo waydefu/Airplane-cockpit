@@ -83,7 +83,7 @@ test("it uses the one player of the page, and random exchanges keep quiet from t
 test("the clearance is given once, to passengers who are really on board", () => {
   const s = onGroundPower(), talk = createTowerTalk(), next = () => talk.next(s, {free: true})?.id ?? null, heard = [];
   const until = done => {for (let i = 0; i < 9000 && !done(); i++) {advance(s, .25); const id = next(); if (id) heard.push([id, s.load.aboard.passengers, !!s.ground.services.boarding]);}};
-  requestService(s, "stairs"); requestService(s, "boarding"); until(() => s.ground.services.boarding.next === "active"); requestService(s, "boarding"); until(() => !s.ground.services.boarding); requestService(s, "clearance"); until(() => s.ground.startClearance);
+  requestService(s, "stairs"); until(() => s.ground.services.stairs.phase === "active"); requestService(s, "boarding"); requestService(s, "boarding"); until(() => !s.ground.services.boarding); requestService(s, "clearance"); until(() => s.ground.startClearance);
   assert.deepEqual(heard, [], "nobody is on board"); requestService(s, "stairs"); until(() => s.ground.services.stairs.phase === "active"); requestService(s, "boarding"); until(() => !s.ground.services.boarding); until(() => heard.length);
   assert.deepEqual(heard, [["tower-delivery", 144, false]]);
   changeLoad(s, "passengers", 1); next(); requestService(s, "boarding"); until(() => !s.ground.services.boarding); operate(s, "ExtPwrBtn"); next(); operate(s, "ExtPwrBtn"); assert.equal(next(), null); assert.equal(heard.length, 1);

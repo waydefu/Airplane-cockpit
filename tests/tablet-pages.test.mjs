@@ -175,7 +175,7 @@ function putAway(s){
 test("from the real end of the guide the flaps come in, and the tablet says what they lack",()=>{
   const s=awake(startEngines(guided(initialState())));assert.equal(s.flapLever,1);run(s,200);press(s,"Lcutoff","Rcutoff");
   const said=putAway(s);
-  assert.deepEqual(said,["等待：引擎停轉","停妥之後：防撞燈","停妥之後：燃油泵","停妥之後：襟翼","停妥之後：襟翼沒液壓，請地勤接電源","等待：接上外部電源線","停妥之後：襟翼沒液壓，打開 EXT PWR","停妥之後：襟翼沒液壓，打開 ELEC 黃","等待：液壓建立中","等待：襟翼收回中"]);
+  assert.deepEqual(said,["等待：引擎停轉","停妥之後：燃油泵","停妥之後：襟翼","停妥之後：襟翼沒液壓，請地勤接電源","等待：接上外部電源線","停妥之後：襟翼沒液壓，打開 EXT PWR","停妥之後：襟翼沒液壓，打開 ELEC 黃","等待：液壓建立中","等待：襟翼收回中"]);
   assert.equal(s.slats+s.flaps+s.flapLever,0);assert.equal(show(s,"flight",0).at(-1).value,"「停妥之後」已完成");assert.equal(s.tablet.phase,"shutdown");
 });
 test("the way to pressure when a line, a tie or the PTU is missing",()=>{

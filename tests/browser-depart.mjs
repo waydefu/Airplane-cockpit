@@ -41,8 +41,8 @@ try{
       }
       assert.fail(goal+" does not come: "+await said());
     };
-    await begin("stand");await comes(/地速 [1-9]/,90);await press("停下");await comes(/繼續後推/,10);await press("繼續後推");await comes(/停下/,5);
-    await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.deepEqual(led,["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch","TurnoffLtSwtch"]);
+    await begin("stand");await comes(/地速 [1-9]/,120);assert.deepEqual(led,["BeaconLtSwtch","ParkBrk"],"the beacon when the ground is clear, the brake when the chocks are away");led.length=0;await press("停下");await comes(/繼續後推/,10);await press("繼續後推");await comes(/停下/,5);
+    led.length=0;await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.deepEqual(led,["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch","TurnoffLtSwtch"]);
     // Every light has its moment: the strobes with the clearance onto the runway, the last ones with that for the take-off.
     led.length=0;await begin("hold");await comes(/^進入跑道/,60);assert.deepEqual(led,["StrobeLtSwtch"]);
     led.length=0;await begin("askTakeoff:0");assert.match(await said(),/等待起飛許可/);await comes(/秒後自動起飛/,60);assert.deepEqual(led,["LandingLtSwtch","LandingLtRSwtch","NoseLtSwtch"]);
@@ -95,7 +95,7 @@ try{
     }
     await taxi.close();
 
-    const stand=await start(LAYOUTS[layout],"stand");await system(stand,"exterior");await stand.locator('[data-control="BeaconLtSwtch"]').first().click();await stand.locator("#sheetClose").click();
+    const stand=await start(LAYOUTS[layout],"stand");await system(stand,"exterior");await stand.locator('[data-control="NavLogoLtSwtch"][data-position="0"]').click();await stand.locator("#sheetClose").click();
     await stand.waitForTimeout(450);await go(stand).click();await stand.locator(".is-next").waitFor({timeout:5000});await stand.waitForTimeout(300);await stand.locator(".is-next").click();await stand.waitForTimeout(200);
     assert.equal(await stand.locator(".is-next").count(),0,"the last thing is done, nothing is marked");await isBack(stand,"on the stand");await stand.close();
 

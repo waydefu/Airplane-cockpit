@@ -136,13 +136,13 @@ test("an aircraft that waits with pictures changes its speed of time at once, no
   }
 });
 test("the push-back begins at its own limit, however fast the time was before",()=>{
-  const flight=readyToLeave(),{s}=flight,fast=["clearing","coupling","pushed"];press(s,...PUMP_BUTTONS);startDeparture(s);
+  const flight=readyToLeave(),{s}=flight,fast=["clearing","cabinReady","coupling","chocks","pushed"];press(s,...PUMP_BUTTONS);startDeparture(s);
   const stage=()=>s.departure.stage,runner=createRunner({
     getState:()=>s,running:()=>fast.includes(stage())?[{id:stage()}]:[],limits:()=>[{most:fast.includes(stage())?16:1,why:"starting"}],
     needsFrames:()=>["coupling","pushback"].includes(stage()),isMoving,
     steps:{motion:advanceMotion,system:(x,seconds)=>systemStep(flight,seconds)}});
   runner.tick(0);chooseFactor(runner.time,16);let now=0;
-  for(let i=0;stage()!=="pushback"&&i<20000;i++){now+=1000/60;if(i%15===0)runner.tick(now);runner.frame(now);}
+  for(let i=0;stage()!=="pushback"&&i<20000;i++){now+=1000/60;if(stage()==="brakesOff"&&s.parkingBrake)operate(s,"ParkBrk");if(i%15===0)runner.tick(now);runner.frame(now);}
   assert.equal(stage(),"pushback");assert.ok(now<60000,"it was fast before");
   const from=runner.seconds;for(let i=0;i<180;i++)runner.frame(now+=1000/60);
   near(runner.seconds-from,3,.05);assert.ok(s.motion.way<2,"moved "+s.motion.way);

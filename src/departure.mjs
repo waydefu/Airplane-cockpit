@@ -3,7 +3,7 @@
 // the pavement and the tractor (part "departure" of code.mjs) once the aircraft could leave. The rules are in departure-logic.mjs.
 import {DEPART} from "./depart-switch-logic.mjs";
 import {createLead} from "./departure-lead.mjs";
-import {advanceDeparture, haltTaxi, heldText, holdTakeoff, openNeeds, rejectTakeoff, resumeTaxi, returnToStand, standRefusal, startDeparture, startTakeoff,
+import {advanceDeparture, haltTaxi, heldText, holdTakeoff, rejectTakeoff, resumeTaxi, returnToStand, standRefusal, startDeparture, startTakeoff,
   takeoffAgain} from "./departure-logic.mjs";
 import {isMoving, needsFrames, timeStops} from "./departure-time-logic.mjs";
 import {ownPower} from "./electrical-logic.mjs";
@@ -80,7 +80,7 @@ export function createDeparture({time, getState, importPart, change, notify, onR
     if (!view && (due || ownPower(s))) {void fetchPart(); return;}
     if (!due) {view?.hide(); return;}
     view.update(s);
-    lead.update({need: view.need?.control, isDone: () => !openNeeds(getState()).some(({control}) => control), isAway: () => getState().departure.stage !== "parked", top: view.box()?.top ?? 0});
+    lead.update({need: view.need?.control, isDone: () => !view.need?.control, isAway: () => getState().departure.stage !== "parked", top: view.box()?.top ?? 0});
   }
   return {
     update,

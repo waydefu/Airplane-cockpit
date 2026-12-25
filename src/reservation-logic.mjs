@@ -18,7 +18,7 @@ const RADIUS = LONGEST + MARGIN;
 const RUNWAY_SIDE = RUNWAY.width / 2 + MARGIN; // from the centre line, 示意
 
 // How far the way is ours in each stage, before the aircraft moves: whoever is there has to have time to leave.
-const PUSH = ["clearing", "askPushback", "coupling", "pushback"], TAXI = ["askTaxi", "taxi"], RUNWAY_FROM = ["liningUp", "askTakeoff", "lineUp", "takeoff", "over"];
+const PUSH = ["clearing", "cabinReady", "coupling", "askPushback", "confirmPush", "chocks", "brakesOff", "pushback"], TAXI = ["askTaxi", "taxi"], RUNWAY_FROM = ["liningUp", "askTakeoff", "lineUp", "takeoff", "over"];
 const BESIDE_US = ["uncoupling", "afterStart"]; // the tractor lets go and waits in front of the aircraft
 const goalOf = stage => PUSH.includes(stage) ? "pushEnd" : TAXI.includes(stage) ? "hold" : stage === "liningUp" ? "lineUp" : "";
 

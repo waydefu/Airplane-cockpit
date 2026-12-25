@@ -4,6 +4,7 @@
 // aircraft as it is drawn, so that the bar never slips on the nose wheel.
 import * as THREE from "three";
 import {OUR_STAND} from "./airport-logic.mjs";
+import {engineTurning} from "./engine-logic.mjs";
 import {APRON_Y} from "./ground-layout.mjs";
 import {createShade} from "./ground-lines.mjs";
 import {createPeople} from "./ground-people.mjs";
@@ -16,15 +17,15 @@ import {TUG} from "./tug-drive-logic.mjs";
 import {tugPlan, UNCOUPLING} from "./tug-logic.mjs";
 import {TUG_PEOPLE, placeTugPerson} from "./tug-people-logic.mjs";
 
-const HEADSET = TUG_PEOPLE.findIndex(({id}) => id === "headset"), WORKS = ["coupling", "pushback", "uncoupling"];
+const HEADSET = TUG_PEOPLE.findIndex(({id}) => id === "headset"), WORKS = ["coupling", "chocks", "pushback", "uncoupling"];
 /** The lead is unplugged when the bar has been taken away, see tug-crew-logic.mjs. */
-const UNPLUGGED = UNCOUPLING.hooked + 5, SPEAKS = ["askPushback", "coupling", "pushback", "pushed", "uncoupling"];
+const UNPLUGGED = UNCOUPLING.hooked + 5, SPEAKS = ["cabinReady", "coupling", "askPushback", "confirmPush", "chocks", "brakesOff", "pushback", "pushed", "uncoupling"];
 
 const BEACON = [1, TUG.height + .09]; // metres ahead of its middle and up
 
 /** module: tug.mjs. source, map: body and picture of the people, see ground.mjs. ship: the frame of the aircraft. */
 export function createGroundTug({module, source, map, uniforms, ship, stars}) {
-  const object = new THREE.Group(), seconds = createFlow(), now = {stage: "parked", seconds: 0, way: 0, speed: 0};
+  const object = new THREE.Group(), seconds = createFlow(), now = {stage: "parked", seconds: 0, way: 0, speed: 0, turning: false};
   const machine = module.createTug({uniforms, apron: APRON_Y, createMaterial: createOutsideMaterial, createShadowMaterial});
   // Before they take over, the crew of the stand is there: see TAKEN_OVER.
   const people = createPeople({source, map, uniforms, stars, crew: TUG_PEOPLE, placeOne: placeTugPerson, hidden: (i, {stage}) => stage === "parked" || stage === "clearing", anywhere: true});
@@ -62,7 +63,7 @@ export function createGroundTug({module, source, map, uniforms, ship, stars}) {
     update(dt, clock, blink, night, outlook) {
       if (!state) return false;
       seconds.advance(dt);
-      Object.assign(now, {stage, seconds: seconds.value, way: wayShown(state), speed: state.motion.groundSpeed});
+      Object.assign(now, {stage, seconds: seconds.value, way: wayShown(state), speed: state.motion.groundSpeed, turning: engineTurning(state, 0) || engineTurning(state, 1)});
       const drove = machine.update(now, blink, night), walked = people.update(now, clock, night, outlook), first = fresh;
       fresh = false;
       placeFlash();

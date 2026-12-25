@@ -12,7 +12,7 @@ import {advanceMotion,routeGoal} from "../src/motion-logic.mjs";
 import {createRunner} from "../src/runner.mjs";
 import {operate,selectPosition} from "../src/sim.mjs";
 import {chooseFactor,smallest,waitFor} from "../src/time-logic.mjs";
-import {atStage,follower,lineUp,moving,readyToLeave,readyWithApu,systemStep,until,wait,readyToGo} from "./motion-kit.mjs";
+import {atStage,follower,lineUp,moving,readyToLeave,readyWithApu,systemStep,until,untilPush,wait,readyToGo} from "./motion-kit.mjs";
 
 const ready=readyWithApu(),plain=JSON.stringify(ready.s);
 const fresh=()=>{const flight=moving(JSON.parse(plain));flight.s.inertial=ready.s.inertial;flight.user=follower();return flight;};
@@ -71,7 +71,7 @@ test("each part of the way has its own fastest time",()=>{
   for(let i=0;s.departure.stage!=="over";i++){if(i>6000)throw Error(s.departure.stage);wait(flight,.25);if(s.departure.stage!=="over")note();}
   const list=Object.fromEntries(Object.entries(seen).map(([id,set])=>[id,[...set].sort()]));
   assert.deepEqual(list,{
-    clearing:["16 "],askPushback:["1 radio"],coupling:["16 "],pushback:["1 starting","2 turning"],pushed:["16 "],
+    clearing:["16 "],cabinReady:["16 "],coupling:["16 "],askPushback:["1 radio"],confirmPush:["1 "],chocks:["16 "],brakesOff:["1 "],pushback:["1 starting","2 turning"],pushed:["16 "],
     uncoupling:["16 "],afterStart:list.afterStart,askTaxi:["1 radio","16 "],taxi:["1 runway","2 turning","4 taxiing"],askLineUp:["1 ","1 radio"],
     liningUp:["1 runway"],askTakeoff:["1 radio"],lineUp:list.lineUp,takeoff:["1 climbing","1 runway","4 climbing"],...(list.holding?{holding:list.holding}:{})
   });
@@ -97,7 +97,7 @@ test("whoever stops the aircraft, or has something to do, does not find time run
   assert.deepEqual([needsFrames(s),departureProcedures(s),most()],[false,[],1]);
   startTakeoff(s);assert.deepEqual([needsFrames(s),isMoving(s)],[true,false]);wait(flight,20);assert.equal(isMoving(s),true);
   until(flight,atStage("over"),200);assert.deepEqual([needsFrames(s),isMoving(s),timeStops(s)],[false,false,true]);
-  const other=fresh();other.user=null;startDeparture(other.s);until(other,atStage("pushed"),400);wait(other,10);
+  const other=fresh();other.user=null;startDeparture(other.s);untilPush(other);until(other,atStage("pushed"),400);wait(other,10);
   assert.deepEqual(departureProcedures(other.s),[]);assert.deepEqual(timeLimits(other.s,{running:[]}),[{most:1,why:""}]);
   assert.equal(timeLimits(other.s,{running:[{id:"x"}],voice:true})[0].why,"radio");
 });
@@ -130,11 +130,12 @@ test("what goes on is named with the time or the share that is left",()=>{
     const [now]=departureProcedures(s);if(!now)return;
     const list=parts.get(now.id)||[];parts.set(now.id,list);list.push(now);
   });
-  assert.deepEqual([...parts.keys()],["clearing","coupling","pushback","uncoupling","taxi","liningUp","takeoff"]);
+  assert.deepEqual([...parts.keys()],["clearing","cabinReady","coupling","chocks","pushback","uncoupling","taxi","liningUp","takeoff"]);
   for(const [id,list] of parts){
     const numbers=list.map(x=>x.share);assert.match(list[0].text,/[\u4e00-\u9fff]/);
     if(numbers[0]===null)continue;
-    assert.ok(numbers[0]<.01&&numbers.at(-1)>.98,id+" "+numbers.at(-1));for(let i=1;i<numbers.length;i++)assert.ok(numbers[i]>=numbers[i-1],id);
+    const step=list[0].left?.25/list[0].left:0; // the clock counts in quarters of a second, a large share of a short stage
+    assert.ok(numbers[0]<Math.max(.01,step+1e-9)&&numbers.at(-1)>=Math.min(.98,1-step-1e-9),id+" "+numbers.at(-1));for(let i=1;i<numbers.length;i++)assert.ok(numbers[i]>=numbers[i-1],id);
   }
   assert.ok(Math.abs(parts.get("coupling")[0].left-134)<.3&&parts.get("coupling").at(-1).left<.3);assert.equal(parts.get("taxi")[0].left,null);
   assert.equal(taxiShare(s),0);

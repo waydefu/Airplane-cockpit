@@ -24,7 +24,7 @@ test("guide walks through the whole demo and ends",()=>{
     assert.equal(nextStep(s).waiting,false);step=nextStep(s);
     follow(s,step);
   }
-  assert.deepEqual(s.load.aboard,{passengers:144,bagsForward:62,bagsAft:82,trolleys:4,fuel:5000});assert.ok(s.ground.startClearance&&s.beacon);
+  assert.deepEqual(s.load.aboard,{passengers:144,bagsForward:62,bagsAft:82,trolleys:4,fuel:5000});assert.deepEqual([s.ground.startClearance,s.beacon],[true,false]);
   assert.ok(s.engines.every(e=>e.phase==="off")&&!s.externalPower&&s.apuBleed&&s.ir.every(mode=>mode===1));
 });
 test("clock text and Taipei time",()=>{

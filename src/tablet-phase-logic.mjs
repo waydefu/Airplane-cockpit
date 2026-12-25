@@ -23,7 +23,7 @@ export const PHASES = Object.freeze({
 });
 /** The stages of departure-logic.mjs, all but "parked": there the aircraft itself says what it is ready for. */
 export const PHASE_OF_STAGE = Object.freeze({
-  clearing: "start", askPushback: "start", coupling: "start", pushback: "pushback", pushed: "pushback", uncoupling: "pushback",
+  clearing: "start", cabinReady: "start", coupling: "start", askPushback: "start", confirmPush: "start", chocks: "start", brakesOff: "start", pushback: "pushback", pushed: "pushback", uncoupling: "pushback",
   afterStart: "running", askTaxi: "taxi", taxi: "taxi", holding: "taxi", askLineUp: "taxi", liningUp: "taxi",
   askTakeoff: "takeoff", lineUp: "takeoff", takeoff: "takeoff", over: "takeoff"
 });
