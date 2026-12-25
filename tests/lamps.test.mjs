@@ -10,6 +10,7 @@ import {lampLevels} from "../src/aircraft-logic.mjs";
 import {MODEL, PLACES, SIGHT} from "../src/lamp-sight-data.mjs";
 import {SIDE, fold, freeBeyondAircraft, freeOfAircraft, freeOfBoxes, packCell, packRuns, readRuns, unfold} from "../src/lamp-sight-logic.mjs";
 import {darkness, starLook} from "../src/lamp-stars-logic.mjs";
+import {createWandStars} from "../src/ground-stars.mjs";
 import {blindByte, blindOf, writeBlinds} from "../src/cabin-windows-logic.mjs";
 import {CREW, POSES, placePerson} from "../src/ground-crew-logic.mjs";
 import {MARSHALLER, crewTakenOver} from "../src/marshaller-logic.mjs";
@@ -146,4 +147,26 @@ test("wands cost a picture only while they are lit, in view and moving", () => {
   state.departure = {stage: "pushback"}; assert.ok(crewTakenOver(state.departure) && !crewTakenOver({stage: "clearing"}));
   assert.equal(pictures(1, true, true, seen), 1, "he goes with the tractor"); assert.ok(lit.position.slice(6).every(v => v < -900)); assert.equal(pictures(1, true, true, seen), 0);
   assert.equal(createWandLamps(null).update(1, true, true, null), false);
+});
+test("a light wand shines all along its tube, from close by and from afar", () => {
+  const mesh = {position: [], normal: [], uv: [], color: [], surface: [], joint: [], index: []}; buildWand(mesh, "L"); buildWand(mesh, "R");
+  const attribute = (array, itemSize) => ({array, itemSize, count: array.length / itemSize}), count = mesh.position.length / 3, wide = name => mesh[name].length / count;
+  const source = {attributes: {position: attribute(mesh.position, 3), _joint: attribute(mesh.joint, wide("joint")), _surface: attribute(mesh.surface, wide("surface"))}};
+  const names = Object.keys(POSE_SHAPES), poses = names.flatMap(name => poseMatrices(POSE_SHAPES[name]).flatMap(m => m.slice(0, 12))), bones = poses.length / names.length / 12;
+  const made = createWandStars({source, poses, bones, scale: 1, crew: [{height: 1, wands: true}]});
+  const spot = {visible: true, a: 0, b: 0, mix: 0, heading: 0, x: 0, y: 0, z: 0}; made.follow([spot], 1);
+  const each = made.stars.length / 2, apart = (a, b) => Math.hypot(...a.at.map((v, k) => v - b.at[k]));
+  for (const wand of [made.stars.slice(0, each), made.stars.slice(each)]) {
+    assert.ok(apart(wand[0], wand.at(-1)) > .2, "only a point: " + apart(wand[0], wand.at(-1)));
+    for (let i = 1; i < each; i++) {
+      assert.ok(apart(wand[i - 1], wand[i]) < 2 * wand[i].lens, "a gap in the line");
+      for (const distance of [5, 40, 150]) assert.ok(look(wand[i], {distance}).core > .4 * apart(wand[i - 1], wand[i]) * 1100 / distance, "beads at " + distance + " m");
+    }
+  }
+  assert.ok(made.stars.every(s => s.rays === 0 && s.level === 1)); spot.visible = false; made.follow([spot], 1); assert.ok(made.stars.every(s => s.level === 0));
+});
+test("the floodlights of the aprons do not go along to the runway", () => {
+  const text = fs.readFileSync(new URL("../src/outside-material.mjs", import.meta.url), "utf8"), shader = text.slice(text.indexOf("const FRAGMENT"));
+  assert.equal(shader.match(/\bfloodColor\b/g).length, 2, "the uniform and the one place that weakens it");
+  assert.match(shader, /lampColor=floodColor\*vFlood;groundColor=groundSky\+groundLamp\*vFlood;/);
 });

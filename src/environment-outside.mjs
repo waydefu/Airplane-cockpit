@@ -138,7 +138,7 @@ const LAMP_DIRECTIONS=[[-.96,.22,-.17],[-.88,.21,.42]];
 const FLOOD=[1.1,.99,.81],FLOOD_ON_APRON=.233,APRON_COLOUR=[.217,.203,.176];
 /** Fills one reused object: arrays of three numbers and plain numbers. `sky` is the table that skyAt() reads. */
 export function createOutsideLight(){
-  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
+  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],groundLamp:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
   const row=Math.round(Math.sqrt(.035/(Math.PI/2))*(L.SKY_H-1));
   return (shared,sky,levelSun,weather)=>{
     const {uSun,uAmb,uSunDir,uBeta,uLamp,uWet}=shared;
@@ -148,7 +148,8 @@ export function createOutsideLight(){
     for(let c=0;c<3;c++){
       let horizon=0;for(let i=0;i<L.SKY_W;i++)horizon+=sky[(row*L.SKY_W+i)*4+c]/L.SKY_W;
       light.fogColor[c]=horizon;
-      light.groundColor[c]=APRON_COLOUR[c]*(1-.5*light.wet)*(light.sunColor[c]*level+light.skyColor[c]+FLOOD[c]*FLOOD_ON_APRON*light.night);
+      const apron=APRON_COLOUR[c]*(1-.5*light.wet);
+      light.groundColor[c]=apron*(light.sunColor[c]*level+light.skyColor[c]);light.groundLamp[c]=apron*FLOOD[c]*FLOOD_ON_APRON*light.night;
     }
     return light;
   };

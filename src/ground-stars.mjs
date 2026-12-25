@@ -4,8 +4,14 @@
 import {APRON_Y} from "./ground-layout.mjs";
 
 const ORANGE = [1, .27, .04], AMBER = [1, .5, .08], WHITE = [1, .95, .85];
-const WAND_LAMP = 4, HEADLIGHT = 1, FIRST_BEACON = 4; // numbers in the attribute `surface` of the models
+const ALONG = 5, WAND_LAMP = 4, HEADLIGHT = 1, FIRST_BEACON = 4; // numbers in the attribute `surface` of the models
 
+/** The two ends of a stick: the corners farthest from each other, or nearly. corners: [x, y, z] of each. */
+function endsOf(corners) {
+  const far = from => corners.reduce((best, c) => Math.hypot(...c.map((v, k) => v - from[k])) > Math.hypot(...best.map((v, k) => v - from[k])) ? c : best, from);
+  const one = far(corners[0]);
+  return [one, far(one)];
+}
 /** Middle of each group of corners: keyOf(i) names the group of corner i, or null. Returns {key: [x, y, z]} as the shader reads them. */
 function middles(position, count, keyOf) {
   const sums = {};
@@ -23,16 +29,21 @@ function middles(position, count, keyOf) {
 }
 
 /**
- * Two stars for everybody in `crew` who has wands. source: the geometry of the person in ground.glb; poses: numbers of its table, four for each of
+ * A row of stars along both wands of everybody in `crew` who has wands. source: the geometry of the person in ground.glb; poses: numbers of its table, four for each of
  * the three rows of a bone. follow() puts them where the hands are; dark: see darkness() in lamp-stars-logic.mjs. By day the wands are switched off.
  */
 export function createWandStars({source, poses, bones, scale, crew}) {
   const {position, _joint: joint, _surface: surface} = source.attributes;
-  const hands = Object.entries(middles(position, position.count, i =>
-    joint.array[i * joint.itemSize + 3] && surface.array[i * surface.itemSize + 2] === WAND_LAMP ? joint.array[i * joint.itemSize] : null)
-  ).map(([bone, at]) => ({bone: Number(bone), at: at.map(v => v * scale)}));
+  const sticks = {}, unit = position.normalized ? 32767 : 1;
+  for (let i = 0; i < position.count; i++) if (joint.array[i * joint.itemSize + 3] && surface.array[i * surface.itemSize + 2] === WAND_LAMP)
+    (sticks[joint.array[i * joint.itemSize]] ||= []).push([0, 1, 2].map(k => position.array[i * position.itemSize + k] / unit * scale));
+  // The whole tube shines, so there is a row of lamps along it, close enough to run into one line of light.
+  const hands = Object.entries(sticks).flatMap(([bone, corners]) => {
+    const [a, b] = endsOf(corners);
+    return Array.from({length: ALONG}, (_, i) => ({bone: Number(bone), at: a.map((v, k) => v + (b[k] - v) * (i + .5) / ALONG)}));
+  });
   const holders = crew.flatMap((member, i) => member.wands ? hands.map(hand => ({i, hand, height: member.height})) : []);
-  const stars = holders.map(() => ({at: [0, 0, 0], to: null, colour: ORANGE, glow: .75, size: .5, rays: .12, lens: .05, level: 0, owner: null})); // the body that holds them does hide them
+  const stars = holders.map(() => ({at: [0, 0, 0], to: null, colour: ORANGE, glow: .62, size: .42, rays: 0, lens: .05, level: 0, owner: null})); // the body that holds them does hide them
   const p = [0, 0, 0];
   return {
     stars,

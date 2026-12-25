@@ -39,7 +39,7 @@ void main(){
       rays=ray(vec2(.940,.342),vShape.z)+.85*ray(vec2(.342,.940),vShape.z*.86)+ray(vec2(-.342,.940),vShape.z)+.85*ray(vec2(-.940,.342),vShape.z*.86);
       rays+=.5*(ray(vec2(.731,.682),vShape.z*.55)+ray(vec2(-.682,.731),vShape.z*.6)+ray(vec2(-.052,.9986),vShape.z*.5));
     }
-    light=vTone*(soft+rays*vShape.w*.85)+mix(vTone,vec3(bright),.75)*white;
+    light=vTone*(soft+rays*vShape.w*.85)+mix(vTone,vec3(bright),mix(.12,.75,smoothstep(0.,.004,vShape.w)))*white; // without rays it is no bare lamp but a tinted tube
   }
   gl_FragColor=vec4(light,1.);
 }`;

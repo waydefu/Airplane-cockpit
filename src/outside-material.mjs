@@ -3,28 +3,30 @@
 // All meshes share one set of light uniforms, so a change of time or weather is a single update.
 //
 // Colours are radiances in the exposure of the scenery: `sunColor` is what a white matt surface facing the sun
-// sends out, `skyColor` the same for a surface that sees only sky, `groundColor` for one that sees only the apron.
+// sends out, `skyColor` the same for a surface that sees only sky, `groundColor` for one that sees only the apron; `groundLamp` is what the
+// floodlights add to that. `lampColor` is their light at our stand: the masts stand at the aprons, and on the runway next to nothing is left of it.
 import * as THREE from "three";
+import {FLOOD_LIGHT} from "./environment-outside.mjs";
 
 const v3=(x=0,y=0,z=0)=>({value:new THREE.Vector3(x,y,z)}),number=(x=0)=>({value:x});
 
 export function createOutsideUniforms(){
   return {
-    sunDirection:v3(0,1,0),sunColor:v3(),skyColor:v3(.5,.5,.5),groundColor:v3(.2,.2,.2),
+    sunDirection:v3(0,1,0),sunColor:v3(),skyColor:v3(.5,.5,.5),groundSky:v3(.2,.2,.2),groundLamp:v3(),
     fogColor:v3(.5,.5,.5),haze:v3(), // colour of the horizon; extinction per metre
     // Floodlights: two directions towards the masts. The first one casts the shadow once the sun is gone.
-    lampDirection:v3(.5,.17,-.85),lampDirection2:v3(-.4,.15,-.9),lampColor:v3(),
+    lampDirection:v3(.5,.17,-.85),lampDirection2:v3(-.4,.15,-.9),floodColor:v3(),
     night:number(),wet:number(),
     shadowMap:{value:null},shadowMatrix:{value:new THREE.Matrix4()},
     shadowTexel:number(.03), // size of one shadow map texel in metres, 0 without a map
     shadowFromLamp:number()  // 0: the map belongs to the sun, 1: to the first floodlight
   };
 }
-const FIELDS=["sunDirection","sunColor","skyColor","groundColor","lampColor","haze","fogColor"];
+const FIELDS={sunDirection:"sunDirection",sunColor:"sunColor",skyColor:"skyColor",groundColor:"groundSky",groundLamp:"groundLamp",lampColor:"floodColor",haze:"haze",fogColor:"fogColor"};
 /** Copies what environment.getOutsideLight() returns: arrays of three numbers, plus the numbers night and wet. */
 export function applyOutsideLight(uniforms,light){
-  for(const name of FIELDS){const v=light[name];if(v)uniforms[name].value.set(v[0],v[1],v[2]);}
-  uniforms.lampColor.value.multiplyScalar(light.night);
+  for(const [name,uniform] of Object.entries(FIELDS)){const v=light[name];if(v)uniforms[uniform].value.set(v[0],v[1],v[2]);}
+  uniforms.floodColor.value.multiplyScalar(light.night);
   uniforms.night.value=light.night;uniforms.wet.value=light.wet;
 }
 
@@ -49,7 +51,7 @@ attribute vec4 color;varying vec3 vColor;varying float vOpen;
 #include <color_pars_vertex>
 #endif
 uniform mat4 shadowMatrix;uniform float shadowTexel;
-varying vec2 vUv;varying vec3 vWorld,vNormal;varying vec3 vShadow;
+varying vec2 vUv;varying vec3 vWorld,vNormal;varying vec3 vShadow;varying float vFlood;${FLOOD_LIGHT}
 #ifdef SURFACE
 attribute vec4 surface;varying vec3 vSurface;flat varying int vLamp;
 #endif
@@ -64,7 +66,7 @@ void main(){
   #else
   #include <color_vertex>
   #endif
-  vUv=uv;vWorld=world.xyz;vNormal=normalize(mat3(toWorld)*objectNormal);
+  vUv=uv;vWorld=world.xyz;vFlood=min(floodLight(world.xz).r*4.,1.);vNormal=normalize(mat3(toWorld)*objectNormal);
   #ifdef SURFACE
   vSurface=vec3(surface.xy,surface.w);vLamp=int(surface.z*255.+.5);
   #endif
@@ -82,7 +84,8 @@ varying vec3 vColor;varying float vOpen;
 #else
 #include <color_pars_fragment>
 #endif
-uniform vec3 sunDirection,sunColor,skyColor,groundColor,fogColor,haze,lampDirection,lampDirection2,lampColor;
+uniform vec3 sunDirection,sunColor,skyColor,groundSky,groundLamp,fogColor,haze,lampDirection,lampDirection2,floodColor;
+varying float vFlood;vec3 groundColor,lampColor; // here, see main()
 uniform float night,wet,shadowTexel,shadowFromLamp,roughness,metalness;uniform vec3 tint;
 uniform highp sampler2DShadow shadowMap;
 varying vec2 vUv;varying vec3 vWorld,vNormal;varying vec3 vShadow;
@@ -125,6 +128,7 @@ float highlight(vec3 n,vec3 v,vec3 l,float rough){
 }
 SPECIAL_PARS
 void main(){
+  lampColor=floodColor*vFlood;groundColor=groundSky+groundLamp*vFlood;
   vec4 base=vec4(tint,1.);
   #ifdef MAP
   base*=texture2D(map,vUv);
