@@ -58,6 +58,8 @@ function look({LAYERS,BOXES}){
 
 /** What is wrong with the interface as it is shown now, as a list of sentences. middle: how much of the middle may be covered, 1 with a panel. */
 export async function broken(page,{middle=.1}={}){
+  // What is still gliding in is not where it belongs yet; on a slow machine that takes a while.
+  await page.waitForFunction(()=>!document.getAnimations().some(a=>a.playState==="running"&&Number.isFinite(a.effect.getComputedTiming().endTime)),null,{timeout:15000});
   const source=look.toString().replace("SMALLER_SELECTORS",JSON.stringify(SMALLER.map(([s])=>s)));
   const {keys,words,boxes,layers,middle:covered}=await page.evaluate(`(${source})(${JSON.stringify({LAYERS,BOXES})})`),found=[];
   if(!keys.length||!words.length)found.push("nothing is measured");

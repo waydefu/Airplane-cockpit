@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {startServer} from "./net-server.mjs";
 import fs from "node:fs";
 import {PARTS} from "../src/code.mjs";
-import {stateOf,keepTools,sheet} from "./browser-kit.mjs";
+import {stateOf,keepTools,sheet,risen} from "./browser-kit.mjs";
 const ASSET=/\.(glb|bin|ktx2|gz|land|avif|webp|sky)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$|assets\/sky\//;
 const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 const text=(page,id)=>page.locator("#"+id).textContent();
