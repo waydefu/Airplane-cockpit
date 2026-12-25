@@ -1,4 +1,4 @@
-# bash setup.sh SITE WORK: makes the folder of the film. SITE: a checkout of the website (main, with #91 to #96 merged). WORK: new folder, not inside a repository.
+# bash setup.sh SITE WORK: makes the folder of the film. SITE: a checkout of the website (main with #97 merged, or the branch claude/full-flow). WORK: new folder, not inside a repository.
 # Afterwards: cd WORK; (cd SITE && python3 -m http.server 8172 --bind 127.0.0.1 &); see README.md
 set -e; HERE=$(cd "$(dirname "$0")" && pwd); SITE=$(cd "$1" && pwd); mkdir -p "$2"; cd "$2"
 cp -r "$HERE/film" "$HERE/cards" "$HERE/voice" .; ln -sfn "$SITE" site; mkdir -p music font plan/voice plan/logo plan/shoot plan/test seq out hd clips film/logo9/three

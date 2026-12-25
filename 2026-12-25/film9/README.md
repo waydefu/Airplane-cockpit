@@ -23,7 +23,7 @@
 
 ## 從空的機器開始
 
-    git clone https://github.com/waydefu/Airplane-cockpit site        # main，要有 #91 到 #96
+    git clone https://github.com/waydefu/Airplane-cockpit site        # main，要有 #97（完整流程）；還沒進 main 就用分支 claude/full-flow，內容相同
     git -C site worktree add ../notes origin/backup/notes
     bash notes/2026-12-25/film9/setup.sh site film9                    # 約 1 分鐘：音樂、字型、three.js、語音
     (cd site && python3 -m http.server 8172 --bind 127.0.0.1 &); cd film9
@@ -37,7 +37,7 @@
 
 ## 其他說明
 
-第九版小檔是用六個 PR 合在一起的本機版拍的。使用者 12/25 同意六個都合併，上線後就用 main 拍；狀態看 #25。沒有全部上線就不能公開影片，否則片裡的燈光、流程與「72 個開關」都不是真的。72 ＝ 75 個控制器扣掉 3 個還沒實作的（`ap1` 與兩支推力手柄），要 #94 上線才成立。
+第九版小檔是用六個 PR 合在一起的本機版拍的。其中完整流程（#93）合錯分支，要等 #97 進 main；狀態看 #25。沒有全部上線就不能公開影片，否則片裡的燈光、流程與「72 個開關」都不是真的。72 ＝ 75 個控制器扣掉 3 個還沒實作的（`ap1` 與兩支推力手柄），要 #94 上線才成立。
 
 | 檔案 | 做什麼 |
 | --- | --- |
