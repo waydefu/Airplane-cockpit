@@ -5,12 +5,14 @@
 import {FOOT, KNOT, REPORTED, speedForLift} from "./air-logic.mjs";
 import {FLAP_DEGREES, FLAP_POSITIONS, SLAT_DEGREES} from "./flight-controls-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
+import {EMPTY_KG, USUAL_PAYLOAD_KG, payloadKg} from "./load-logic.mjs";
 import {interpolate} from "./rates-logic.mjs";
 
 export const WING_AREA = 122.6;                // m², Airbus
-/** Aircraft with people and bags, without fuel, kg. 示意: 44.3 t empty (OpenAP) and 13.7 t of load. */
-export const MASS_WITHOUT_FUEL = 58000;
-export const aircraftMass = s => MASS_WITHOUT_FUEL + totalFuel(s);
+/** With as many people and bags as usual, without fuel, kg. 示意 */
+export const MASS_WITHOUT_FUEL = EMPTY_KG + USUAL_PAYLOAD_KG;
+/** What is really on board: people, bags and fuel. */
+export const aircraftMass = s => EMPTY_KG + payloadKg(s) + totalFuel(s);
 
 /** Positions of the flap lever that are made for a take-off. */
 export const TAKEOFF_FLAPS = Object.freeze([1, 2, 3]);

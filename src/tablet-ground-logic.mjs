@@ -23,7 +23,7 @@ const PARTS = [
     {label: "燃油", value: tons(totalFuel(s)) + " 公噸（示意）", tone: "", go},
     {label: "啟動許可", value: s.ground.startClearance ? "已許可" : "尚未許可", tone: s.ground.startClearance ? "green" : "", go}
   ]},
-  {title: "登機門與服務門", rows: s => DOOR_IDS.filter(id => !isCargo(id)).map(id => door(s, id))},
+  {title: "登機門與服務門", rows: s => [...DOOR_IDS.filter(id => !isCargo(id)).map(id => door(s, id)), service(s, "boarding")]},
   {title: "貨艙", rows: s => [...DOOR_IDS.filter(isCargo).map(id => door(s, id)), service(s, "loadForward"), service(s, "loadAft")]},
   {title: "車輛與人員", rows: s => ["power", "stairs", "fuelling", "catering", "clearance"].map(id => service(s, id))}
 ];

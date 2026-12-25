@@ -9,8 +9,11 @@ import {advanceDeparture, openNeeds, startDeparture} from "./departure-logic.mjs
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {IR_NAV, irNavigates} from "./inertial-logic.mjs";
 import {lightsAt} from "./lights-order-logic.mjs";
+import {boardAll} from "./load-logic.mjs";
 import {advanceMotion} from "./motion-logic.mjs";
-import {adjustFcu, advance, initialState, operate, selectPosition} from "./sim.mjs";
+import {phaseSeconds} from "./ground-time-logic.mjs";
+import {serviceById} from "./ground-services.mjs";
+import {adjustFcu, advance, initialState, operate, requestService, selectPosition} from "./sim.mjs";
 
 const PAUSE = 4;                      // s between two actions of the scripted user
 const ACTS_IN = ["pushback", "pushed", "uncoupling", "afterStart", "askTaxi", "holding", "askLineUp", "lineUp"];
@@ -54,9 +57,9 @@ export function createFollower() {
   };
 }
 
-/** On the stand: power and air from the APU, inertial systems aligned, pumps and beacon on, altitude set. Nothing has moved. */
+/** On the stand, everybody on board: power and air from the APU, inertial systems aligned, pumps and beacon on, altitude set. Nothing has moved. */
 export function readyAircraft() {
-  const s = initialState(), press = (...ids) => ids.forEach(id => operate(s, id));
+  const s = boardAll(initialState()), press = (...ids) => ids.forEach(id => operate(s, id));
   const wait = (done, most = 400) => {
     for (let t = 0; !done(s) && t < most; t += SYSTEM_STEP) advance(s, SYSTEM_STEP);
     if (!done(s)) throw Error("the aircraft did not get ready");
@@ -69,6 +72,16 @@ export function readyAircraft() {
   wait(() => [0, 1, 2].every(i => irNavigates(s, i)));
   press("ExtPwrBtn");
   adjustFcu(s, "altitude", 5000 - s.altitude);
+  return s;
+}
+
+/** On the stand on ground power, everything called at once: the passengers have been coming for so many seconds. */
+export function boardingAircraft(seconds) {
+  const s = initialState(), service = serviceById("boarding");
+  for (const id of ["BatteryBtn1", "BatteryBtn2", "ExtPwrBtn"]) operate(s, id);
+  for (const id of ["stairs", "boarding", "loadForward", "loadAft", "catering", "fuelling"]) requestService(s, id);
+  const been = stay => stay?.phase === "active" ? stay.progress * phaseSeconds(service, stay) : stay ? 0 : Infinity;
+  for (let t = 0; t < LONGEST && been(s.ground.services.boarding) < seconds; t += SYSTEM_STEP) advance(s, SYSTEM_STEP);
   return s;
 }
 
@@ -92,12 +105,17 @@ export const PLACES = Object.freeze([
 
 /**
  * The aircraft at one of the places, `metres` along the route to the runway, or at a second of a stage: "coupling:40". It has its speed there, and goes on with the
- * same user. Null for an unknown place.
+ * same user. "boarding:90": still on the stand, 90 seconds after the first passengers have left the bus. Null for an unknown place.
  */
 export function aircraftAt(id, {ready = readyAircraft(), user = createFollower(), prepare = () => {}} = {}) {
   const metres = Number(id), [, name, second] = /^(\w+):(\d+)$/.exec(id) || [];
   const place = PLACES.find(p => p.id === id) || name && {reached: s => s.departure.stage === name && s.departure.seconds >= Number(second)} ||
     (id !== "" && metres >= 0 && {reached: way(metres)});
+  if (name === "boarding") {
+    const s = boardingAircraft(Number(second));
+    prepare(s);
+    return s;
+  }
   if (!place) return null;
   prepare(ready);
   if (place.reached(ready) || metres === 0) return ready;

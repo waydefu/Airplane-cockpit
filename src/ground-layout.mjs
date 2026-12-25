@@ -10,6 +10,7 @@
 // push-back it comes across to the nose wheel. Nothing stops on the road. tests/traffic.test.mjs checks that.
 import {STAND} from "./environment-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
+import {phaseSeconds} from "./ground-time-logic.mjs";
 import {makePath, travelled, within} from "./ground-path-logic.mjs";
 
 export const APRON_Y = STAND.groundY;
@@ -49,7 +50,7 @@ const loader = (service, path) => ({
   path,
   reach: 2.6,
   arriving: {drive: [0, 0.55], raise: [0.55, 0.8]},
-  active: {dock: [0, DOCKING / serviceById(service).seconds.active]},
+  active: {dockSeconds: DOCKING},
   leaving: {dock: [0.3, 0.42], raise: [0.42, 0.55], drive: [0.5, 1]}
 });
 // A train drives one closed loop: from its waiting place to the stop beside the loader and on, back to where it began.
@@ -231,7 +232,7 @@ export function placeVehicle(id, stay, out) {
     distance = stop;
     raise = 1;
     // A loader drives up only when the cargo door is open, everything else has already done so on arrival.
-    dock = !vehicle.active ? 1 : !stay.docked ? 0 : phase === "active" ? share(stay, vehicle.active.dock) : 1;
+    dock = !vehicle.active ? 1 : !stay.docked ? 0 : phase === "active" ? travelled(Math.min(1, stay.progress * phaseSeconds(serviceById(vehicle.service), stay) / vehicle.active.dockSeconds)) : 1;
   } else if (phase === "leaving") {
     const t = within(stay.progress, times.drive);
     distance = stop + (finish - stop) * travelled(t);

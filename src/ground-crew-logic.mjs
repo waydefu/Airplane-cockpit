@@ -4,7 +4,9 @@
 // Places are our own arrangement (示意). The start signal follows ICAO Annex 2, Appendix 1, in our own words:
 // the right hand circles beside the head, the raised left arm points to the engine that may be started.
 import {START_ORDER, engineRunning, engineStarting} from "./engine-logic.mjs";
-import {SERVICES} from "./ground-services.mjs";
+import {serviceById} from "./ground-services.mjs";
+import {phaseSeconds} from "./ground-time-logic.mjs";
+import {BAG_SECONDS} from "./load-logic.mjs";
 import {VEHICLES, placeVehicle} from "./ground-layout.mjs";
 import {makePath, travelled, within} from "./ground-path-logic.mjs";
 
@@ -164,16 +166,15 @@ export const CREW = Object.freeze([
   })
 ]);
 const PATHS = new Map(CREW.filter(m => m.path).map(m => [m.id, makePath(m.path)]));
-const SECONDS = new Map(SERVICES.map(service => [service.id, service.seconds]));
 
 // ---- bags on the belt: one every BAG_SECONDS, so that the handler's hands and the bag meet
-export const BAG_SECONDS = 5;
-const DOCKING_SECONDS = 3; // the loader drives up first
-/** How long bags are loaded into the hold of this service. */
-export const loadingLasts = service => SECONDS.get(service).active - DOCKING_SECONDS;
+export {BAG_SECONDS};
+const loadingTime = (service, stay) => phaseSeconds(serviceById(service), stay, "active");
+/** How long bags are loaded into the hold of this service; the loader drives up first. */
+export const loadingLasts = (service, stay) => loadingTime(service, stay) - serviceById(service).lead;
 /** Seconds the crew has been loading, from the state of the visit. */
 export const loadingSeconds = (service, stay) =>
-  stay?.phase === "active" && stay.docked ? Math.max(0, stay.progress * SECONDS.get(service).active - DOCKING_SECONDS) : 0;
+  stay?.phase === "active" && stay.docked ? Math.max(0, stay.progress * loadingTime(service, stay) - serviceById(service).lead) : 0;
 
 // ---- what the body does; each writes out.a, out.b (pose numbers) and out.mix (0–1 from a to b)
 function hold(out, pose) {
@@ -258,7 +259,7 @@ const WORK = {
   load(out, stay, clock, index) {
     const {service, turns: [toCart, toBelt]} = CREW[index],
       t = loadingSeconds(service, stay);
-    if (!t || t > loadingLasts(service) - BAG_SECONDS) {
+    if (!t || t > loadingLasts(service, stay) - BAG_SECONDS) {
       idle(out, clock, index);
       return;
     }

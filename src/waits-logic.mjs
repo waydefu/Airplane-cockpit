@@ -11,7 +11,7 @@ import {countdown} from "./timing-logic.mjs";
 /** Short names: the chip is hardly wider than a thumb. Anything else keeps the words of its procedure. */
 const NAMES = Object.freeze({
   apu: "APU", inertial: "慣導", engine1: "1 號引擎", engine2: "2 號引擎", power: "電源線", stairs: "登機梯", loadForward: "前貨艙",
-  loadAft: "後貨艙", fuelling: "加油", catering: "空廚", clearance: "淨空檢查"
+  loadAft: "後貨艙", fuelling: "加油", catering: "空廚", boarding: "旅客登機", clearance: "淨空檢查"
 });
 const nameOf = ({id, text}) => NAMES[id] || text;
 const TOO_SHORT = Object.freeze(["doors", "flaps"]); // done before anybody has read about them

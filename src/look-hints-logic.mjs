@@ -10,6 +10,7 @@ const HINTS = Object.freeze({
   engine2: {view: "main", text: "中間的螢幕：N2、EGT 與燃油流量"},
   power: {view: "outFront", text: "機頭下方：電源線與電源車人員"},
   stairs: {view: "outFrontLeft", text: "左前門：登機梯靠上、機門打開"},
+  boarding: {view: "outFrontLeft", text: "左前門：旅客從接駁車走上登機梯"},
   loadForward: {view: RIGHT, text: "前貨艙：行李一件件上輸送帶"},
   loadAft: {view: RIGHT, text: "後貨艙：行李一件件上輸送帶"},
   fuelling: {view: RIGHT, text: "右翼下方：加油車與油管"},
