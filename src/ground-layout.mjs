@@ -146,9 +146,11 @@ export const VEHICLES = Object.freeze({
     name: "輸送帶裝載機",
     text: "輸送帶抬到貨艙門檻的高度，行李一件一件送進貨艙。",
     ...loader("loadAft", [
-      [30, -16.6, 180],
-      [28.6, -16.6, 180],
-      [20.36, -9.4, 90],
+      // outside the way of the right wing, which passes here in the push-back, and beyond the baggage train
+      [33.4, -25.4, 180],
+      [30.5, -25.4, 180],
+      [26.2, -22.6, 135],
+      [20.36, -13, 90],
       [20.36, -5.2, 90]
     ])
   },
