@@ -18,9 +18,12 @@ const KEPT=.1;
 const RUSH=.7,FADES_IN=.2;   // seconds
 const LOOKS=.5;              // seconds between two looks whether a shimmer that was too weak or out of the picture has grown
 const LEAST_POINTS=.35;      // a shimmer that moves nothing by this many points is left out
-const MOST=.012;             // radians: no swirl bends more. Beyond, it would show islands of the background, which look like puffs of smoke. 示意
+const MOST=.026;             // radians: no swirl bends more. Beyond, it would show islands of the background, which look like puffs of smoke. 示意
+/** Bent light is gathered in some places and missing in others: thin bright and dark lines, as in the shadow of hot air on a wall. Without them nobody sees hot
+ * air before a white hull or bare concrete. This much brighter or darker at most; no colour of its own. 示意 */
+const LINES=.2;
 const PATTERN=128,FINE=1/2.6,COARSE=1/7; // the pattern repeats after this many metres: its smallest swirls are 0.08 and 0.22 m. 示意
-const DRIFT={apu:4.5,engine:7};  // metres per second at which swirls are seen to go, 示意: the real speed would only flicker
+const DRIFT={apu:5,engine:8};  // metres per second at which swirls are seen to go, 示意: the real speed would only flicker
 
 const VERTEX=/*glsl*/`
 uniform vec3 uFrom[3],uAlong[3],uBend[3];uniform vec4 uShape[3]; // uShape: length, radius, spread, half
@@ -43,7 +46,7 @@ varying vec3 vPos;flat varying int vJet;
 // Metres of depth in the small picture, and how far light bent at a depth of dist still goes: nothing that touches the hot air
 // is displaced, however much the light is bent, and the hull a few metres behind it hardly; the horizon is.
 float farOf(vec2 at){float d=texture2D(uDepth,at).r*2.-1.,n=uDepthRange.x,f=uDepthRange.y;return 2.*n*f/(f+n-d*(f-n));}
-float roomAt(vec2 at,float dist){float f=farOf(at);return max(0.,1.-dist/f)*smoothstep(1.,14.,f-dist);}
+float roomAt(vec2 at,float dist){float f=farOf(at);return max(0.,1.-dist/f)*smoothstep(.4,5.,f-dist);}
 void main(){
   vec3 from=uFrom[vJet]-uEye,along=uAlong[vJet],bend=uBend[vJet],ray=normalize(vPos-uEye);vec4 shape=uShape[vJet];
   // Where the line of sight comes nearest to the jet, once for a straight jet and once more for the bent one.
@@ -70,7 +73,8 @@ void main(){
   if(roomAt(there,dist)<room*.5||any(lessThan(there,vec2(0.)))||any(greaterThan(there,uInPicture)))there=here;
   float points=most*uAngle[vJet]*uKept*uPerRadian.y*room/uPoint.y; // how many points of the picture it moves things by
   // Swirls smaller than a point only blur, a little.
-  vec2 soft=uPoint*min(.3+points*.2,1.5);
+  vec2 soft=uPoint*min(.3+points*.1,.9);
+  float lines=1.+clamp((sum.x*.6+sum.y)*uAngle[vJet]*uKept*90.,-1.,1.)*${LINES.toFixed(3)}*smoothstep(.0,.3,most)*smoothstep(.3,2.,dist);
   // Four samples side by side; one that would catch the edge of something nearer is left out, or it would draw a thin line there.
   vec3 c=vec3(0.);float count=0.;
   for(int i=0;i<4;i++){
@@ -78,7 +82,7 @@ void main(){
     if(farOf(there+(soft+uPoint)*aside)<dist+.6)continue;
     c+=texture2D(uPicture,there+soft*aside).rgb;count++;
   }
-  gl_FragColor=vec4(c/max(count,1.),count>0.?smoothstep(.2,1.1,points)*smoothstep(.06,.2,room):0.); // the picture holds finished colours
+  gl_FragColor=vec4(c/max(count,1.)*lines,count>0.?smoothstep(.2,1.1,points)*smoothstep(.02,.1,room):0.); // the picture holds finished colours
 }`;
 
 /** A closed tube around the jet. Its triangles face inwards: the far side is drawn, and it stays when the camera is inside. */
@@ -161,8 +165,8 @@ export function createHaze({renderer,tier="medium",ship}){
   /** Swirls go with the jet. Two layers at two speeds: they never look the same twice. */
   function drift(dt){
     const e=view.elements,fraction=x=>x-Math.floor(x);
-    jets.forEach(({source:{id,along},flow},i)=>{
-      const v=DRIFT[id==="apu"?"apu":"engine"]*Math.max(.12,Math.sqrt(Math.min(1.5,flow)))*dt,d=u.uDrift.value[i];
+    jets.forEach(({source:{id,along},flow,rush},i)=>{
+      const v=DRIFT[id==="apu"?"apu":"engine"]*Math.max(.12,Math.sqrt(Math.min(1.5,flow)))*rush*dt,d=u.uDrift.value[i];
       const x=along[0]*e[0]+along[1]*e[1]+along[2]*e[2],y=along[0]*e[4]+along[1]*e[5]+along[2]*e[6];
       // The coarse layer also climbs and the fine one boils sideways, or the whole would look like a picture that is pulled along.
       d.set(fraction(d.x+(x*v+.35*dt)*FINE),fraction(d.y+(y*v+.5*dt)*FINE),fraction(d.z+(x*v*.6-.2*dt)*COARSE),fraction(d.w+(y*v*.6+.7*dt)*COARSE));

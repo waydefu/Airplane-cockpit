@@ -273,9 +273,17 @@ export function slide(page,touch,{x,y,step},steps){
  * has led to what it asks for, or there is something to wait for.
  */
 export async function goOn(page){
-  const next=page.locator("#coach.is-done #coachGo",{hasText:/跳到下一個|繼續/});if(await next.isVisible())await next.click();
-  if(await page.locator("#timeBox.leads-on #waitChip").isVisible())await page.locator("#waitChip").click();
+  await pressIfThere(page,"#coach.is-done #coachGo","跳到下一個|繼續");await pressIfThere(page,"#timeBox.leads-on #waitChip");
 }
+/**
+ * Looks and presses in one go: the pause after a step ends by itself, and looked at first, pressed later, the same button may
+ * have become the one that leaves the guide. What is there but disabled or covered is waited for, and fails as a click does.
+ */
+const pressIfThere=(page,selector,words="")=>page.waitForFunction(({selector,words})=>{
+  const e=document.querySelector(selector);if(!e?.checkVisibility({visibilityProperty:true})||!new RegExp(words).test(e.textContent))return true;
+  const b=e.getBoundingClientRect(),at=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);if(e.disabled||!e.contains(at))return false;
+  e.click();return true;
+},{selector,words},{timeout:30000});
 /** Opens the list behind the countdown and waits in fast time for one line, the first without a name; or stops that. */
 export async function hurry(page,name=""){
   await page.locator("#waitChip").click();

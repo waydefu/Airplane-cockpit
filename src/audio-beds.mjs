@@ -15,26 +15,30 @@ export const DEEP_IDLE_HZ=61; // the lowest of them at idle
 export const DING_HZ=494,GROWL_HZ=160,CRANK_HZ=LEAP.n2Hz*.25; // at rate 1; audio-items.mjs says how they move
 
 /**
- * seconds: loop length. shot: played once. partials: tones [multiple of base, level] that wander by a share of their pitch and
+ * seconds: loop length. shot: played once. air: smooth noise beside the tones, [lowpass Hz, level]. partials: tones [multiple of base, level] that wander by a share of their pitch and
  * swell by a share (sway) of their level, each with a narrow band of noise around it (blur, q). lows: noise as a sum of
  * rate: samples a second if it has no treble. grain: how much the noise is torn into gusts of a tenth of a second and less.
  * [lowpass Hz, level] above floor Hz, press: how hard its peaks are rounded off; fitted to the octaves of a spectrum.
  */
 export const BEDS=Object.freeze({
+  // The fan of a large bypass engine: a smooth stream of air, and in it one even tone, the passing of its blades; twice that is much weaker, more is next to nothing.
+  // Never let it swell with each turn, nor its multiples stand out: that is a propeller (tests/audio-fan.test.mjs). How strong the air is: 示意.
+  fan:{rate:16000,seconds:8.3,base:FAN_IDLE_HZ,wander:.004,sway:.1,partials:[[1,.13],[2,.022],[3,.004]],blur:.9,q:12,air:[[900,1]]},
+  // The tail pipe from idle on (示意): thick air, most of it from 150 to 900 Hz, where the speaker of a phone still plays, torn into gusts.
+  wash:{rate:16000,seconds:5.7,lows:[[180,.6],[450,1],[1100,1.5],[2600,.6]],floor:90,swell:.2,press:1.1,grain:.3},
   // Measured in two cabin recordings that fit the LEAP-1A, see REFERENCES: the core shaft and the pump, about equally strong,
   // and next to nothing else there. The multiples of the pump are stronger here than there, for the speaker of a phone (示意).
   shaft:{seconds:9.3,base:SHAFT_IDLE_HZ,wander:.0028,sway:.38,partials:[[1,.3],[PUMP_TONE,.3],[2*PUMP_TONE,.06],[3*PUMP_TONE,.06]],blur:.8,q:20},
   // The deep tones below the shaft, which glide up together during a start. That they do is known from another simulator only,
   // and the two recordings do not have them: they are here because it sounds better (示意).
-  deep:{rate:12000,seconds:10.7,base:DEEP_IDLE_HZ,wander:.003,sway:.16,partials:[[1,.42],[1.57,.36],[2.5,.27],[3.9,.17]],blur:.3,q:10},
-  fan:{seconds:8.3,base:FAN_IDLE_HZ,wander:.006,partials:[[1,.26],[2,.15],[3,.08]],blur:2.2,q:16},
+  deep:{rate:12000,seconds:10.7,base:DEEP_IDLE_HZ,wander:.003,sway:.16,partials:[[1,.5],[1.57,.42],[2.5,.38],[3.9,.22]],blur:.45,q:10},
   // The low growl after light-off. Measured: the first two equally strong, the third 8 dB weaker; third and fourth raised for a phone (示意).
   growl:{seconds:8.9,base:GROWL_HZ,wander:.0035,sway:.14,partials:[[1,.25],[2,.25],[3,.18],[4,.11]],blur:1.2,q:12},
   crank:{seconds:6.1,base:CRANK_HZ,wander:.003,sway:.2,partials:[[1,.6],[2,.06]],blur:.5,q:12}, // the core shaft on the starter
   rumble:{seconds:11.3,lows:[[130,.2],[600,1.1],[4000,.02]],floor:45,swell:.05},             // an idling engine behind the cabin wall
-  roar:{seconds:5.9,lows:[[80,1.3],[190,.7],[520,1],[1500,1.3],[3500,.8]],floor:38,swell:.26,press:1.05,grain:.36}, // the jets above idle: deep and uneven, with much above 300 Hz for the speaker of a phone (示意)
+  roar:{seconds:5.9,lows:[[80,1.3],[190,1.1],[520,1.1],[1500,2],[3500,.5]],floor:38,swell:.26,press:1.05,grain:.36}, // the jets above idle: deep and uneven, with much above 300 Hz for the speaker of a phone (示意)
   // What is felt more than heard: the turning of the fan in the structure. Its multiples tell the ear the deepest one, which the speaker of a phone cannot play (示意).
-  body:{rate:12000,seconds:6.7,base:BUZZ_HZ,wander:.006,sway:.3,partials:[[.5,.2],[1,.56],[2,.55],[3,.34],[4,.25],[5,.2],[6,.15],[8,.09]],blur:1.3,q:7},
+  body:{rate:12000,seconds:6.7,base:BUZZ_HZ,wander:.006,sway:.3,partials:[[.5,.03],[1,.5],[2,.54],[3,.36],[4,.26],[5,.17],[6,.09],[8,.05]],blur:1.3,q:7},
   buzz:{seconds:4.16,patterns:3}, // whole turns of the fan; the seam needs a length of 1920 samples times a whole number
   road:{seconds:12.1,lows:[[70,2.41],[250,.687],[900,.417],[2500,.036]],floor:35,swell:.12}, // the motorway beside Songshan, far away
   flapMotor:{seconds:4.7,base:560,wander:.0015,sway:.12,partials:[[1,.26],[2,.24],[3,.1],[4,.08],[6,.05],[8,.035]],blur:.5,q:16},
@@ -78,6 +82,7 @@ export async function renderBed(name,Offline,rest=async()=>{}){
         const g=chain(o,out,level);for(const cycles of [2+i,5+2*i,11+3*i])sway(g.gain,cycles,level*swell*.82);
         chain(white,out,level*spec.blur*Math.sqrt(spec.q/multiple),["bandpass",f,spec.q],["bandpass",f,spec.q/3]);
       });
+      for(const [frequency,level] of spec.air||[]){const g=chain(noise(),out,level,["lowpass",frequency,.5],["highpass",220,.5]);sway(g.gain,3,level*.04);sway(g.gain,7,level*.03);}
     }else if(spec.lows){
       const white=noise();let to=out;
       if(spec.press){                      // its peaks are rounded off, so that it can be loud without the limiter: louder, not harder

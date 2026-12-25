@@ -9,7 +9,7 @@ import {flapsMoving,slatsMoving} from "./flight-controls-logic.mjs";
 import {IDLE_N1,IDLE_N2,LIGHT_OFF_N2} from "./engine-logic.mjs";
 import {interpolate} from "./rates-logic.mjs";
 import {CRANK_HZ,DING_HZ,GROWL_HZ,LEAP} from "./audio-beds.mjs";
-import {buzzSaw,thrustHum,thrustRoar,tyreNoise,windNoise} from "./audio-moving-logic.mjs";
+import {bladeNoise,buzzSaw,tailPipe,thrustHum,thrustRoar,tyreNoise,windNoise} from "./audio-moving-logic.mjs";
 
 /** Ids of ITEMS that sound as they did before. */
 export const PUT_BACK=Object.freeze([]);
@@ -19,29 +19,32 @@ const on=(test,rate=1)=>({level:test?1:0,rate});
 // Percent N2 to Hz and to loudness, measured in a cabin during an engine start (REFERENCES). The growl does not follow the shaft.
 const GROWL=[[29.5,136],[33,140],[36,142],[39,147],[42,151],[44,155],[47,162],[50,173],[52,193],[55,197]];
 const GROWLS=[[29.5,0],[33,.8],[36,1],[50,1],[52.5,.6],[55,0]],CRANKS=[[4,0],[20,1],[25,1],[28,.16],[34,0]];
+const CORE_GROWS=.6; // the core growls louder above idle: with this power of N2 (示意)
 /**
  * One engine as layers that follow their own shaft. N1 and N2 in percent.
- * core: broadband noise. shaft: tones of the core shaft and its pump, follow N2. fan: blade passing tones, follow N1.
+ * core: broadband noise. shaft: tones of the core shaft and its pump, follow N2. fan: its blades as one hears them go round, follow N1.
  * deep: a family of deep tones that follow N2 from the first turn on.
  * startAir: the starter's air, which steps back once the engine burns. crank: the hum of the shaft on the starter.
  * burner: the light-off. growl: the low tones after it, for some 24 seconds.
+ * wash: the air out of the tail pipe, from light-off to full thrust.
  * roar: what thrust adds above idle. There the tones go on upwards with their shafts, the fan's louder too. hum: the fan felt in the structure. buzz: the buzz-saw of its tips.
  */
 export function engineLayers({n1,n2,phase,starterTurning}){
-  const fast=clamp(n2/IDLE_N2),slow=clamp(n1/IDLE_N1),above=Math.max(1,n2/IDLE_N2),fanAbove=Math.max(1,n1/IDLE_N1),burning=phase==="lit"||phase==="idle";
-  if(n2<1.5)return {core:OFF,shaft:OFF,deep:OFF,fan:OFF,startAir:starterTurning?{level:.35,rate:.7}:OFF,crank:OFF,burner:OFF,growl:OFF,roar:OFF,hum:OFF,buzz:OFF};
+  const fast=clamp(n2/IDLE_N2),above=Math.max(1,n2/IDLE_N2),burning=phase==="lit"||phase==="idle";
+  if(n2<1.5)return {core:OFF,shaft:OFF,deep:OFF,fan:OFF,startAir:starterTurning?{level:.35,rate:.7}:OFF,crank:OFF,burner:OFF,growl:OFF,roar:OFF,hum:OFF,buzz:OFF,wash:OFF};
   // Rises from light-off, is strongest a little later and has gone at idle.
   const since=clamp((n2-LIGHT_OFF_N2)/(IDLE_N2-LIGHT_OFF_N2));
   return {
     core:{level:fast**1.6*(burning?1:.6),rate:(.3+.7*fast)*above},
     shaft:{level:fast**.7,rate:Math.max(.05,fast)*above},
-    deep:{level:fast**.6,rate:Math.max(.05,fast)*above},
-    fan:{level:slow**1.5*fanAbove**.7,rate:Math.max(.05,slow)*fanAbove},
+    deep:{level:fast**.6*above**CORE_GROWS,rate:Math.max(.05,fast)*above},
+    fan:bladeNoise(n1),
     startAir:starterTurning?{level:(.45+.55*clamp(n2/30))*(burning?1-.37*Math.min(1,since*8):1),rate:.75+.5*clamp(n2/50)}:OFF,
     crank:{level:starterTurning?interpolate(CRANKS,n2):0,rate:Math.max(.05,n2/100*LEAP.n2Hz/CRANK_HZ)},
     burner:phase==="lit"?{level:(.45+.55*Math.min(1,since*8))*(1-since)**1.3,rate:.85+.5*since}:OFF,
     growl:phase==="lit"?{level:interpolate(GROWLS,n2),rate:interpolate(GROWL,n2)/GROWL_HZ}:OFF,
-    roar:phase==="idle"?thrustRoar(n1):OFF,hum:phase==="idle"?thrustHum(n1):OFF,buzz:phase==="idle"?buzzSaw(n1):OFF
+    roar:phase==="idle"?thrustRoar(n1):OFF,hum:phase==="idle"?thrustHum(n1):OFF,buzz:phase==="idle"?buzzSaw(n1):OFF,
+    wash:burning?tailPipe(n1,phase==="lit"?since:1):OFF
   };
 }
 /** The same layer of both engines. They never turn at exactly the same speed, and the slight beat between them is heard in reality too. */
@@ -81,28 +84,30 @@ export const ITEMS=Object.freeze({
     before:{samples:{starter:{file:"starter.mp3",loopStart:.149977,loopEnd:4.649977}},
       loops:{starter:{sample:"starter",gain:.4,place:[1,0],fade:[1.5,2.5],hear:s=>on(s.engines.some(e=>e.starterTurning))}}}
   },
-  lightoff:{now:{loops:{...both("Burner","burner",{sample:"burner",gain:.16,place:[1,2.2],fade:[.8,.6]}),
-    ...both("Growl","growl",{sample:"growl",gain:.35,place:[1,1],fade:[.6,.6]}),...both("Crank","crank",{sample:"crank",gain:.12,place:[1,.6]})}},before:{}},
+  lightoff:{now:{loops:{...both("Burner","burner",{sample:"burner",gain:.16,place:[1,1.7],fade:[.8,.6]}),
+    ...both("Growl","growl",{sample:"growl",gain:.375,place:[1,.75],fade:[.6,.6]}),...both("Crank","crank",{sample:"crank",gain:.12,place:[1,.6]})}},before:{}},
   "idle-inside":{ // calculated: noise with the octaves of two cabin recordings that fit the LEAP-1A, and its tones. The deep ones are not in those recordings (示意).
     // An open door makes them louder here. The same tones from outside would add to these or cancel them, as chance has it.
     now:{loops:{
-      ...both("Core","core",{sample:"rumble",gain:.16,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.062,place:[1,0],leak:.77}),
-      ...both("Shaft","shaft",{sample:"shaft",gain:.07,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.03,place:[1,0]})}},
+      ...both("Core","core",{sample:"rumble",gain:.052,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.058,place:[1,0],leak:.77}),
+      ...both("Shaft","shaft",{sample:"shaft",gain:.045,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.088,place:[1,0]}),
+      ...both("Wash","wash",{sample:"wash",gain:.056,place:[1,0]})}},
     before:{samples:{engineInside:{file:"engine-inside.mp3",loopStart:.149977,loopEnd:5.149977}},
       loops:both("Core","core",{sample:"engineInside",gain:.5,place:[1,0]})}
   },
   "idle-outside":{
     now:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977,long:22}},loops:{
-      ...both("CoreOutside","core",{sample:"engineOutside",gain:.28,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.08,place:[0,1],from:"jet"}),
-      ...both("ShaftOutside","shaft",{sample:"shaft",gain:.075,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.15,place:[0,1]})}},
+      ...both("CoreOutside","core",{sample:"engineOutside",gain:.19,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.069,place:[0,1],from:"jet"}),
+      ...both("ShaftOutside","shaft",{sample:"shaft",gain:.057,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.315,place:[0,1],from:"inlet"}),
+      ...both("WashOutside","wash",{sample:"wash",gain:.105,place:[0,1],from:"pipe"})}},
     before:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977}},
       loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:1})}
   },
   // The aircraft under way. Engines and wheels are heard outside too; there the camera goes with the aircraft, so the wind does not.
   moving:{now:{loops:{
-    ...both("Thrust","roar",{sample:"roar",gain:.16,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.263,place:[0,1],from:"plume",fade:[1,.8]}),
-    ...both("Hum","hum",{sample:"body",gain:.148,place:[1,0],fade:[1,.8]}),...both("HumOutside","hum",{sample:"body",gain:.119,place:[0,1],from:"jet",fade:[1,.8]}),
-    ...both("Buzz","buzz",{sample:"buzz",gain:.17,place:[1.1,1],from:"buzz",fade:[1,.8]}),
+    ...both("Thrust","roar",{sample:"roar",gain:.166,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.224,place:[0,1],from:"plume",fade:[1,.8]}),
+    ...both("Hum","hum",{sample:"body",gain:.158,place:[1,0],fade:[1,.8]}),...both("HumOutside","hum",{sample:"body",gain:.138,place:[0,1],from:"jet",fade:[1,.8]}),
+    ...both("Buzz","buzz",{sample:"buzz",gain:.13,place:[1,1],from:"buzz",fade:[1,.8]}),
     tyres:{sample:"road",gain:.34,place:[1,0],hear:tyreNoise},tyresOutside:{sample:"road",gain:.1,place:[0,1],from:"belly",hear:tyreNoise},
     airstream:{sample:"airflow",gain:.33,place:[1,0],hear:windNoise}}},before:{}},
   "apu-start":{now:{loops:{
