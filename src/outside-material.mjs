@@ -8,6 +8,8 @@
 import * as THREE from "three";
 import {FLOOD_LIGHT} from "./environment-outside.mjs";
 import {SHIP_LIGHT} from "./ship-light-logic.mjs";
+import {SHINE} from "./outside-shine.mjs";
+import {PAINT} from "./outside-shine-logic.mjs";
 
 const v3=(x=0,y=0,z=0)=>({value:new THREE.Vector3(x,y,z)}),number=(x=0)=>({value:x});
 
@@ -19,12 +21,13 @@ export function createOutsideUniforms(){
     lampDirection:v3(.5,.17,-.85),lampDirection2:v3(-.4,.15,-.9),floodColor:v3(),
     uBeamFrame:{value:new THREE.Matrix4()},uBeams:{value:new THREE.Vector4()},uBounce:{value:new THREE.Vector4()},uBeacon:number(), // its own lamps, see ship-light-logic.mjs; environment.mjs keeps them
     night:number(),wet:number(),
+    shine:number(),shineMap:{value:null},groundAlbedo:v3(.2,.2,.2),groundTone:number(1),uApron:{value:null},uApronOn:number(), // see outside-shine.mjs; shine 0: the plain gradient
     shadowMap:{value:null},shadowMatrix:{value:new THREE.Matrix4()},
     shadowTexel:number(.03), // size of one shadow map texel in metres, 0 without a map
     shadowFromLamp:number()  // 0: the map belongs to the sun, 1: to the first floodlight
   };
 }
-const FIELDS={sunDirection:"sunDirection",sunColor:"sunColor",skyColor:"skyColor",groundColor:"groundSky",groundLamp:"groundLamp",lampColor:"floodColor",haze:"haze",fogColor:"fogColor"};
+const FIELDS={sunDirection:"sunDirection",sunColor:"sunColor",skyColor:"skyColor",groundColor:"groundSky",groundLamp:"groundLamp",groundAlbedo:"groundAlbedo",lampColor:"floodColor",haze:"haze",fogColor:"fogColor"};
 /** Copies what environment.getOutsideLight() returns: arrays of three numbers, plus the numbers night and wet. */
 export function applyOutsideLight(uniforms,light){
   for(const [name,uniform] of Object.entries(FIELDS)){const v=light[name];if(v)uniforms[uniform].value.set(v[0],v[1],v[2]);}
@@ -128,9 +131,15 @@ float highlight(vec3 n,vec3 v,vec3 l,float rough){
   vec3 h=normalize(l+v);float a=rough*rough,a2=a*a,nh=max(dot(n,h),0.),nl=max(dot(n,l),0.),lh=max(dot(l,h),.05),q=nh*nh*(a2-1.)+1.;
   return min(a2/(q*q)*.25/(lh*lh*(rough+.5))*nl,30.);
 }
+#ifdef SHINE
+${SHINE}
+#endif
 SPECIAL_PARS
 void main(){
-  lampColor=floodColor*vFlood;groundColor=groundSky+groundLamp*vFlood;
+  lampColor=floodColor*vFlood;groundColor=groundSky+groundLamp*vFlood;bool shiny=false;
+  #ifdef SHINE
+  shiny=shine>.5;if(shiny)groundColor*=groundTone;
+  #endif
   vec4 base=vec4(tint,1.);
   #ifdef MAP
   base*=texture2D(map,vUv);
@@ -158,8 +167,20 @@ void main(){
   if(!gl_FrontFacing)n=-n;
   #endif
   vec3 toEye=cameraPosition-vWorld;float dist=length(toEye);vec3 v=toEye/dist;
-  float up=smoothstep(.3,.95,n.y)*wet;
-  base.rgb*=1.-.22*wet;rough=mix(rough,.12+rough*.35,max(up,.35*wet));
+  float up=smoothstep(.3,.95,n.y)*wet,coat=0.;vec3 bent=n;
+  #ifdef SHINE
+  float spread=0.;
+  if(shiny)coat=metal<.02&&abs(rough-${PAINT.was.toFixed(3)})<.004?1.:0.;
+  shiny=shiny&&(coat>.5||metal>.5); // rubber, dull paint and plastic keep the plain gradient, which costs less
+  if(shiny){
+    vec3 s=(uBeamFrame*vec4(vWorld,1.)).xyz;float px=length(fwidth(s)),bend=length(fwidth(n));
+    if(coat>.5)rough=mix(${PAINT.rough.toFixed(3)},${PAINT.belly.toFixed(3)},smoothstep(-.35,-.9,n.y));
+    if(metal>.9&&rough<.15)base.rgb=vec3(.62,.63,.65)*mix(.55,1.,base.a); // chrome has no paint of its own
+    vec3 g=waves(s,px)*mat3(uBeamFrame);bent=normalize(n+g-n*dot(g,n));
+    spread=2.*bend;rough=sqrt(sqrt(min(rough*rough*rough*rough+.25*bend*bend,1.))); // where the surface turns within a pixel its highlight is wider, or it would glitter
+  }
+  #endif
+  base.rgb*=1.-.22*wet*(1.-coat);rough=min(rough,mix(rough,.12+rough*.35,max(up,.35*wet))); // paint does not get darker when it is wet
   float shade=lightReaches(),sunlit=mix(shade,1.,shadowFromLamp),lamplit=mix(1.,shade,shadowFromLamp);
   float nl=max(dot(n,sunDirection),0.);
   vec3 lamp=lampColor*((max(dot(n,lampDirection),0.)*lamplit*.6+max(dot(n,lampDirection2),0.)*.35)*mix(open,1.,.35)+.10*open);
@@ -171,13 +192,21 @@ void main(){
     lit+=spotColor[i]*(max(dot(n,l),0.)/(d2+spotCone[i].z)*smoothstep(spotCone[i].x,spotCone[i].y,-dot(l,normalize(spotTo[i]-spotFrom[i]))));
   }
   #endif
-  vec3 mirror=mix(vec3(.04),base.rgb,metal);
-  float nv=clamp(dot(n,v),0.,1.);
-  vec3 fresnel=mirror+(max(vec3(1.-rough),mirror)-mirror)*pow(1.-nv,5.);
-  vec3 r=reflect(-v,n);
+  vec3 mirror=mix(vec3(mix(.04,${PAINT.mirrored.toFixed(3)},coat)),base.rgb,metal);
+  float nv=clamp(dot(bent,v),0.,1.);
+  vec3 fresnel=mirror+(max(vec3(1.-rough),mirror)-mirror)*pow(1.-nv,5.-coat*${PAINT.wider.toFixed(1)});
+  vec3 r=reflect(-v,bent);
   float seen=clamp(pow(nv+open,exp2(-6.*rough-1.))-1.+open,0.,1.);
-  vec3 c=base.rgb*(1.-metal)*lit+surroundings(r,rough)*fresnel*seen;
-  c+=mirror*(sunColor*(highlight(n,v,sunDirection,max(rough,.09))*sunlit)+lampColor*(highlight(n,v,lampDirection,max(rough,.16))*lamplit*.5));
+  vec3 c=base.rgb*(1.-metal)*lit,around_;
+  #ifdef SHINE
+  if(shiny){
+    around_=shining(vWorld,r,rough,spread);c*=1.-fresnel*seen;
+    if(lampColor.g>.001)c+=mirror*lampColor*(highlight(bent,v,lampDirection2,rough)*.35);
+  }else
+  #endif
+  around_=surroundings(r,rough);
+  c+=around_*fresnel*seen;
+  c+=mirror*(sunColor*(highlight(bent,v,sunDirection,max(rough,.09))*sunlit)+lampColor*(highlight(bent,v,lampDirection,shiny?rough:max(rough,.16))*lamplit*.5));
   #ifdef LAMPS
   if(vLamp>0)c+=lamps[vLamp-1]*base.rgb;
   #endif
@@ -204,6 +233,7 @@ void main(){
  * spots: {from, to, color, cone} arrays of THREE.Vector3 of one length, cone: cosines of its edge and of its full light, and how slowly it falls off, m², and on:{value:boolean}: small floodlights on the aircraft.
  * roughness, metalness, tint: used where there is no surface attribute or map.
  * glass: false, or the share of the background it hides (0 to 1); such a material is drawn last.
+ * shine: true for paint and metal that show their surroundings, see outside-shine.mjs.
  * InstancedMesh and BatchedMesh are recognised by three.js, nothing has to be set for them.
  * vertex: {uniforms, pars, begin}: GLSL put before main() and right after `transformed` and `objectNormal` are read,
  *   for example to blend poses. Give the shadow material the same object.
@@ -211,13 +241,14 @@ void main(){
  *   statement that may replace the colour `c` before haze is added, see cockpit-glass.mjs.
  */
 export function createOutsideMaterial({map=null,occlusion=false,surface=false,gearShut=null,lamps=null,spots=null,roughness=.6,metalness=0,tint=0xffffff,
-  glass=false,doubleSided=false,vertexColors=false,vertex=null,special=null}={},uniforms){
+  glass=false,shine=false,doubleSided=false,vertexColors=false,vertex=null,special=null}={},uniforms){
   const defines={},own={roughness:number(roughness),metalness:number(metalness),tint:{value:new THREE.Color(tint)}};
   if(map){defines.MAP=1;own.map={value:map};}
   if(occlusion==="alpha")defines.OCCLUSION_ALPHA=1;
   else if(occlusion==="color")defines.OCCLUSION_COLOR=1;
   else if(occlusion){defines.OCCLUSION_MAP=1;own.occlusionMap={value:occlusion};}
   if(surface)defines.SURFACE=1;
+  if(shine)defines.SHINE=1;
   if(gearShut){defines.GEAR_DOORS=1;own.gearShut={value:gearShut};}
   if(surface&&lamps?.length){defines.LAMPS=lamps.length;own.lamps={value:lamps};}
   if(spots){defines.SPOTS=spots.from.length;own.spotFrom={value:spots.from};own.spotTo={value:spots.to};own.spotColor={value:spots.color};own.spotCone={value:spots.cone};own.spotsOn=spots.on;}
