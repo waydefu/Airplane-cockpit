@@ -5,7 +5,7 @@ import {HATCHES,RADOME,bayId,hatchId} from "../../src/service-parts.mjs";
 import {PALE,RED,STEEL} from "./cowls.mjs";
 import {mend} from "./mend.mjs";
 import {piecesOf} from "./pieces.mjs";
-import {patchOf,seals} from "./seals.mjs";
+import {DEEPER,patchOf,seals} from "./seals.mjs";
 import {mainEdges,outline,rings} from "./seams.mjs";
 import {BELOW,add,circle,cross,dot,facing,length,loft,minus,mix,paintOf,pipe,rod,solid,split,unit} from "./shapes.mjs";
 
@@ -147,7 +147,7 @@ export function cutHatches(triangles){
   // between them. None behind them: that edge lies free while the gear is down.
   const along=([a,b])=>Math.abs(b[0]-a[0])>Math.abs(b[2]-a[2]);
   for(const side of ["L","R"])extra.push(...seals(list.filter(t=>t.object==="NLGForewardDoor"+side),e=>
-    e.every(p=>Math.abs(p[2])<.012)?side==="L"&&"NLGForewardDoorL":(e.every(p=>p[0]<.7)||along(e)&&e.every(p=>Math.abs(p[2])>.3))&&"Fuselage"));
+    e.every(p=>Math.abs(p[2])<.012)?side==="L"&&"NLGForewardDoorL":(e.every(p=>p[0]<.7)||along(e)&&e.every(p=>Math.abs(p[2])>.3))&&"Fuselage",DEEPER));
   // Upstream their inner sides end level with the skin there, and the two flicker through each other. They go behind the seal.
   const joint=c=>Math.abs(c.p[2])<.003?{...c,p:add(c.p,[0,1,0],.006)}:c;
   list=list.map(t=>/^NLGForewardDoor[LR]\.Inner$/.test(t.object)?{...t,corners:t.corners.map(joint)}:t);
@@ -163,7 +163,7 @@ export function cutHatches(triangles){
       own=own.map(q=>({...q,object:hatchId(id)}));patch.push(...own);return [...rest,...own];
     });
     // Where the two doors of the APU meet, the left one carries it.
-    extra.push(...seals(patch,e=>depth||e.some(p=>Math.abs(p[2])>.01)?on:id==="apuL"&&hatchId(id),depth?undefined:.0055));
+    extra.push(...seals(patch,e=>depth||e.some(p=>Math.abs(p[2])>.01)?on:id==="apuL"&&hatchId(id),depth?undefined:DEEPER));
     const corners=patch.flatMap(t=>t.corners.map(c=>c.p));
     for(const h of hinge){const off=Math.min(...corners.map(p=>length(minus(p,h))));if(!(off<.012))throw new Error(id+": no corner of the cover at its hinge, nearest "+off.toFixed(3)+" m");}
     extra.push(...innerSide(hatchId(id)+".Inner",patch.filter(t=>t.corners.every(c=>c.n[1]<-.3)),depth?.010:.02,PRIMER));

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Bends the flat faces of the upstream skin into the curve that their normals describe, so that an outline shows no
 // corners from a few metres: nose, belly fairing, tail cone, wing tips. An edge gets the same new corners on both of its
-// sides. One that has no neighbour, as at an opening, stays straight, or a gap would show there.
+// sides. One that has no neighbour stays straight, or a gap would show there. What else ends on an edge, as the frame of a
+// door and its lining do, takes the new corners too: the joint is closed while the door is shut, and stays so when it opens.
 import {add,cross,dot,length,minus,unit} from "./shapes.mjs";
 import {cutEdges} from "./round.mjs";
 
@@ -11,6 +12,7 @@ const SHARP=.55; // the cosine between two normals from which an edge crosses a 
 /** How much steeper the middle of a face may become than the flat one. Upstream normals are up to 4 degrees off, which would make a step out of a face that is long and thin. */
 const TILT=.2;
 const key=p=>p.map(x=>Math.round(x*1e4)).join();
+const ON=5e-4; // metres off an edge within which a corner of something else lies on it
 const first=(a,b)=>{for(let k=0;k<3;k++)if(a.p[k]!==b.p[k])return a.p[k]<b.p[k];return true;};
 
 /** How far the middle of the curve from a to b lies beside that of the straight line. For an arc this is exact. */
@@ -28,10 +30,21 @@ export function smoothOut(triangles,test,error=CURVE_ERROR,rims=()=>false){
   const own=triangles.filter(test),edges=new Map(),name=(a,b)=>{const k=key(a.p),l=key(b.p);return k<l?k+"|"+l:l+"|"+k;};
   const allowed=typeof error==="function"?error:()=>error;
   for(const t of own)for(let k=0;k<3;k++){
-    const a=t.corners[k],b=t.corners[(k+1)%3],id=name(a,b);if(!edges.has(id))edges.set(id,{middle:add(a.p,minus(b.p,a.p),.5),list:[]});edges.get(id).list.push(Object.assign(bulge(a,b),{n:a.n}));
+    const a=t.corners[k],b=t.corners[(k+1)%3],id=name(a,b);if(!edges.has(id))edges.set(id,{middle:add(a.p,minus(b.p,a.p),.5),ends:[a.p,b.p],list:[]});edges.get(id).list.push(Object.assign(bulge(a,b),{n:a.n}));
+  }
+  // Something else may end on an edge with corners of its own. It could not follow, so that edge stays straight.
+  const others=triangles.filter(t=>!test(t)),ends=others.flatMap(t=>t.corners.map(c=>c.p)).sort((a,b)=>a[0]-b[0]);
+  const from=x=>{let a=0,b=ends.length;while(a<b){const m=(a+b)>>1;if(ends[m][0]<x)a=m+1;else b=m;}return a;};
+  function touched([a,b]){
+    const way=minus(b,a),l=length(way),low=a.map((x,k)=>Math.min(x,b[k])-ON),high=a.map((x,k)=>Math.max(x,b[k])+ON);
+    for(let i=from(low[0]);i<ends.length&&ends[i][0]<=high[0];i++){
+      const p=ends[i];if(p[1]<low[1]||p[1]>high[1]||p[2]<low[2]||p[2]>high[2])continue;
+      const off=minus(p,a),u=dot(off,way)/l;if(u>.002&&u<l-.002&&length(add(off,way,-u/l))<ON)return true;
+    }
+    return false;
   }
   const flatRim=list=>{const [curve,face]=length(list[0])>length(list[1])?list:[list[1],list[0]];return dot(curve.n,face.n)<.95&&length(face)<length(curve)*.2&&add(curve,face.n,-dot(curve,face.n));};
-  for(const [id,{list,middle}] of edges)edges.set(id,list.length===2?rims(middle)&&flatRim(list)||list[0].map((x,k)=>(x+list[1][k])/2):list.length===1&&rims(middle)?list[0]:null);
+  for(const [id,{list,middle,ends}] of edges)edges.set(id,touched(ends)?null:list.length===2?rims(middle)&&flatRim(list)||list[0].map((x,k)=>(x+list[1][k])/2):list.length===1&&rims(middle)?list[0]:null);
   // Takes from the larger of two curves in a face until they agree. Less curve is always possible, and both sides of an edge see it.
   for(let again=true,round=0;again&&round<20;round++){
     again=false;
@@ -57,5 +70,6 @@ export function smoothOut(triangles,test,error=CURVE_ERROR,rims=()=>false){
       return {p:add(blend(a.p,b.p),away,h),n:unit(blend(a.n,b.n)),uv:blend(a.uv,b.uv),shares:blend(...of)};
     });
   };
-  const left=triangles.filter(t=>!test(t));return [...left,...cutEdges(own,between)];
+  const follows=t=>t.corners.some((a,k)=>edges.get(name(a,t.corners[(k+1)%3])));
+  return [...others.filter(t=>!follows(t)),...cutEdges(others.filter(follows),between),...cutEdges(own,between)];
 }

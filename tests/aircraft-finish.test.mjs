@@ -10,6 +10,8 @@ import {add,cross,dot,facing,length,loft,minus,paintOf,pipe,rod,unit} from "../s
 import {coverage,makeCharts,pointOn} from "../scripts/aircraft/atlas.mjs";
 import {moveAlong} from "../scripts/aircraft/fittings.mjs";
 import {evenOut} from "../scripts/aircraft/rolling.mjs";
+import {gapsAt} from "../scripts/aircraft/openings.mjs";
+import {patchOf,proudSeals,seals} from "../scripts/aircraft/seals.mjs";
 import {smoothOut} from "../scripts/aircraft/smooth.mjs";
 import {bulges} from "../scripts/aircraft/tyres.mjs";
 
@@ -47,6 +49,31 @@ test("a plate on a flat face stays on the skin when that is bent",()=>{
   const flat=[...tube(),...plate],bent=[...smoothOut(tube(),()=>true,.002),...plate],height=list=>Math.min(...list.slice(-2).flatMap(t=>t.corners.map(c=>Math.hypot(c.p[1],c.p[2])-2)));
   assert.ok(height(bent)<-.05,"it was under the skin");const moved=height(moveAlong(flat,bent,"Fuselage"));assert.ok(Math.abs(moved)<.005,"as close as the bent faces come to the circle, not "+moved);
   assert.equal(moveAlong(flat,bent,"Wings").at(-1),bent.at(-1),"other parts are left alone");
+});
+/** The tube with one face of it as a door, and a frame that goes 10 cm inwards from the edge of the opening. */
+function doorway(){
+  const skin=tube().map((t,k)=>({...t,object:k===10||k===11?"DoorL1":"Fuselage"})),FRAME=paintOf([90,90,90],[.5,0],"Static-Elements"),door=skin.filter(t=>t.object==="DoorL1");
+  const rim=open(door).map(id=>id.split("|").map(p=>p.split(",").map(x=>x/1e6))),inwards=p=>[p[0],p[1]*.95,p[2]*.95],corner=p=>({p,n:[1,0,0],uv:[0,0]});
+  const frame=rim.flatMap(([a,b])=>[[a,b,inwards(b)],[a,inwards(b),inwards(a)]].map(c=>({object:"Static-Elements",colour:FRAME,corners:c.map(corner)})));
+  return {skin,frame,flat:[...skin,...frame]};
+}
+test("the frame of a door follows the bent skin, so no gap shows when the door opens",()=>{
+  const {skin,frame,flat}=doorway(),isSkin=t=>t.object!=="Static-Elements",bent=smoothOut(flat,isSkin,.002);
+  assert.ok(gapsAt(flat,[...smoothOut(skin,()=>true,.002),...frame],["DoorL1"]).DoorL1>5,"a frame that stays straight is noticed");
+  assert.ok(gapsAt(flat,bent,["DoorL1"]).DoorL1<.1,JSON.stringify(gapsAt(flat,bent,["DoorL1"])));
+  assert.ok(bent.filter(t=>!isSkin(t)).length>frame.length,"it is bent, not the skin left flat");
+});
+test("an edge stays straight where something ends in the middle of it",()=>{
+  const {skin,frame}=doorway(),isSkin=t=>t.object!=="Static-Elements";
+  const halves=frame.flatMap(t=>{const [a,b,c]=t.corners,m={...a,p:a.p.map((x,k)=>(x+b.p[k])/2)};return [{...t,corners:[a,m,c]},{...t,corners:[m,b,c]}];}),flat=[...skin,...halves];
+  assert.ok(gapsAt(flat,smoothOut(flat,isSkin,.002),["DoorL1"]).DoorL1<.1);
+});
+test("a seal that comes through the skin is noticed",()=>{
+  const {skin}=doorway(),paper=skin.map(t=>({...t,texture:"skin.png"})),cover=paper.filter(t=>t.object==="DoorL1"),at=under=>proudSeals([...paper,...seals(cover,()=>"Fuselage",under)]);
+  // The skin of a cowl folds inwards at one corner. The seal follows the large face, whichever comes last.
+  const fold={...cover[0],corners:[cover[0].corners[0],...[[.001,0,0],[0,.001,0]].map(d=>({...cover[0].corners[0],p:add(cover[0].corners[0].p,d,1)}))].map(c=>({...c,n:[1,0,0]}))};
+  assert.deepEqual(patchOf([...cover,fold]).normalAt(cover[0].corners[0].p),cover[0].corners[0].n);
+  assert.deepEqual(at(.1),[]);const out=at(-.004);assert.ok(out.length>3&&out[0].out>.003&&out[0].out<.01,JSON.stringify(out[0]));
 });
 test("a static discharger is drawn with few triangles, at the same place",()=>{
   const fine=rod("Rudder",GREY,[30,5,0],[30.2,5,0],[[0,.006],[.5,.006],[1,.006]],10).flatMap(t=>[t,...Array.from({length:4},()=>({...t}))]),panel=tube("Rudder");
