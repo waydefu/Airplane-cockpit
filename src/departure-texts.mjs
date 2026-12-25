@@ -90,8 +90,9 @@ export const NEED_TEXT = Object.freeze({
     takeoffLandingLtSwtch: "請把 LAND L 轉到 ON", takeoffLandingLtRSwtch: "請把 LAND R 轉到 ON", takeoffNoseLtSwtch: "請把 NOSE 燈轉到 T.O"
   }),
   dark: Object.freeze(Object.fromEntries(Object.entries({
-    NoseLtSwtch: "NOSE 燈", TurnoffLtSwtch: "RWY TURN OFF", StrobeLtSwtch: "STROBE", LandingLtSwtch: "LAND L", LandingLtRSwtch: "LAND R"
-  }).map(([id, name]) => [id, "請關掉 " + name + "，會照到機頭前地勤的眼睛"]))),
+    NoseLtSwtch: "請關掉 NOSE 燈", TurnoffLtSwtch: "請關掉 RWY TURN OFF", StrobeLtSwtch: "請把 STROBE 轉回 AUTO",
+    LandingLtSwtch: "請關掉 LAND L", LandingLtRSwtch: "請關掉 LAND R"
+  }).map(([id, what]) => [id, what + "，會照到機頭前地勤的眼睛"]))),
   altitude: "FCU 高度要高於 3,000 呎，例如 5,000：後推之後不能再改（示意）",
   fuelToLeave: "燃油少於 1,500 公斤（示意），不夠滑行與離場：請在停機位加油",
   fuel: "燃油少於 1,000 公斤（示意），不夠離場：請在停機位加油",
