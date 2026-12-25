@@ -38,21 +38,23 @@ def breaker(hum=1.8):
     buzz=sum(g*np.sin(2*np.pi*f*t+k) for k,(f,g) in enumerate(((120,1),(240,.8),(360,.45),(480,.5),(600,.25),(840,.18))))*np.clip(t/.05,0,1)*np.exp(-np.clip(t,0,None)/hum)
     y/=np.abs(y).max();y+=.022*buzz[:,None];return y*np.clip((n-np.arange(n))/(.5*SR),0,1)[:,None],pre
 GO=S(21);low=np.zeros((NN,2));B_=bass()
-for at,g in ((S0,.42),(S(1),.30),(S(7),.34),(S(8),.32),(S(12),.40),(S(14),.42),(HIT,1.0),(GO,.42),(S(22),.45),(S(23),.45),(S(24),.62),(LOGO,.85),(LOGO+2.25,.45)):i=int(at*SR);low[i:i+len(B_)]+=B_[:NN-i]*g
+# the last half second before the lamps is dark for the ear as well
+mu*=np.interp(TA,[HIT-.62,HIT-.45,HIT-.02,HIT],[1,.12,.12,1])[:,None]
+for at,g in ((S0,.42),(S(1),1.15),(S(7),.34),(S(8),.32),(S(12),.40),(S(14),.42),(HIT,1.9),(GO,.42),(S(22),.45),(S(23),.45),(S(24),.62),(LOGO,.85),(LOGO+2.25,.45)):i=int(at*SR);low[i:i+len(B_)]+=B_[:NN-i]*g
 # the breaker: for the title and for all the lamps on the runway; a small one when the title goes dark
 iron=np.zeros((NN,2));K_,pre=breaker()
-for at,g in ((TITLE,.80),(HIT,1.75)):i=int((at-pre)*SR);iron[i:i+len(K_)]+=K_[:NN-i]*g
+for at,g in ((TITLE,.80),(POWER,1.25),(HIT,1.9)):i=int((at-pre)*SR);iron[i:i+len(K_)]+=K_[:NN-i]*g
 q=K_[:int(1.3*SR)]*np.linspace(1,0,int(1.3*SR))[:,None];i=int((DARK-pre)*SR);iron[i:i+len(q)]+=q*.17
 # the machines in front: each place at its own level, going over into the next around the cut
 machine=raw("plan/loops.raw")[:NN].copy();bottom=sosfilt(butter(2,130,fs=SR,output="sos"),machine,axis=0);rise=np.tanh(3*bottom/np.abs(bottom).max()*2)*np.abs(bottom).max()*.35
 machine+=.7*bottom+sosfilt(butter(2,[110,500],"band",fs=SR,output="sos"),rise,axis=0)
 machine+=.9*sosfilt(butter(2,[250,5500],"band",fs=SR,output="sos"),machine,axis=0)
-LV=[(0,S0,-33),(S0,S(0,3),-35),(S(0,3),S(1),-34),(S(1),S(1,1.5),-28),(S(1,1.5),S(2,4.5),-33),(S(2,4.5),S(3),-27),(S(3),S(6,.75),-24),(S(6,.75),S(6,3.75),-31),
- (S(6,3.75),S(7),-14.5),(S(7),S(7,3),-11.5),(S(7,3),S(8,1.5),-29),(S(8,1.5),S(8,3),-24),(S(8,3),S(8,4.5),-30),(S(8,4.5),S(10,3),-24),(S(10,3),S(10,4.5),-30),(S(10,4.5),S(11,3),-24),(S(11,3),S(11,4.875),-30),(S(11,4.875),S(12,3),-23),(S(12,3),S(13),-30),(S(13),S(13,2.25),-27),
- (S(13,2.25),S(14),-13),(S(14),S(14,2.25),-11.5),(S(14,2.25),S(14,4.5),-10),(S(14,4.5),S(15,1.5),-26),(S(15,1.5),S(16),-19.5),(S(16),S(16,3),-20),(S(16,3),S(16,4.5),-27),(S(16,4.5),S(17),-18.5),(S(17),S(17,2.25),-20),(S(17,2.25),S(17,3.75),-28),(S(17,3.75),S(18,4.5),-20),(S(18,4.5),S(19,3),-30),(S(19,3),S(19,4.5),-28),(S(19,4.5),HIT,-33),
+LV=[(0,S0,-33),(S0,S(0,3),-35),(S(0,3),S(1),-38),(S(1),S(1,3),-26),(S(1,3),S(1,4.5),-27),(S(1,4.5),S(3,1.5),-33),(S(3,1.5),S(6,.75),-24),(S(6,.75),S(6,3.75),-31),
+ (S(6,3.75),S(7),-12),(S(7),S(7,3),-9),(S(7,3),S(8,1.5),-29),(S(8,1.5),S(8,3),-24),(S(8,3),S(8,4.5),-30),(S(8,4.5),S(10,3),-24),(S(10,3),S(10,4.5),-30),(S(10,4.5),S(11,3),-24),(S(11,3),S(11,4.875),-30),(S(11,4.875),S(12,3),-23),(S(12,3),S(13),-30),(S(13),S(13,2.25),-27),
+ (S(13,2.25),S(14),-9),(S(14),S(14,2.25),-7.5),(S(14,2.25),S(14,4.5),-6),(S(14,4.5),S(15,1.5),-26),(S(15,1.5),S(16),-15),(S(16),S(16,3),-15.5),(S(16,3),S(16,4.5),-27),(S(16,4.5),S(17),-14),(S(17),S(17,2.25),-16.5),(S(17,2.25),S(17,3.75),-28),(S(17,3.75),S(18,4.5),-15.5),(S(18,4.5),S(19,3),-30),(S(19,3),S(19,4.5),-27),(S(19,4.5),HIT,-33),
  # the take-off: from idle up to the loudest there is, beside the engine and behind it more than in front of the windows
- (HIT,S(20,2.6),-20),(S(20,2.6),S(20,3.75),-17.5),(S(20,3.75),S(20,5),-14.5),(S(20,5),GO,-12.5),(GO,S(21,.75),-10.5),(S(21,.75),S(21,1.5),-8.5),(S(21,1.5),S(21,3),-7.5),(S(21,3),S(21,4.5),-10.5),(S(21,4.5),S(22,4.5),-8.5),(S(22,4.5),S(23),-10.5),(S(23),S(23,3),-8.5),(S(23,3),S(23,4.5),-10.5),(S(23,4.5),S(24),-8.5),
- (S(24),S(24,3),-8),(S(24,3),S(25),-10),(S(25),S(25,3),-7),(S(25,3),S(26),-11.5),(S(26),S(26,3),-17),(S(26,3),S(27,3),-25),(S(27,3),LOGO-.45,-29),(LOGO-.45,LOGO,-23),(LOGO,LOGO+1.5,-17),(LOGO+1.5,LOGO+2.6,-20),(LOGO+2.6,CARD,-60),(CARD,END,-34)]
+ (HIT,S(20,2.6),-19),(S(20,2.6),S(20,3.75),-14),(S(20,3.75),S(20,5),-10.5),(S(20,5),GO,-8.5),(GO,S(21,.75),-6.5),(S(21,.75),S(21,1.5),-5),(S(21,1.5),S(21,3),-4),(S(21,3),S(21,4.5),-7.5),(S(21,4.5),S(22,4.5),-5),(S(22,4.5),S(23),-8),(S(23),S(23,3),-5),(S(23,3),S(23,4.5),-8),(S(23,4.5),S(24),-5),
+ (S(24),S(24,3),-4.5),(S(24,3),S(25),-7.5),(S(25),S(25,3),-3.5),(S(25,3),S(26),-8),(S(26),S(26,3),-17),(S(26,3),S(27,3),-25),(S(27,3),LOGO-.45,-29),(LOGO-.45,LOGO,-23),(LOGO,LOGO+1.5,-17),(LOGO+1.5,LOGO+2.6,-20),(LOGO+2.6,CARD,-60),(CARD,END,-34)]
 key=[]
 for a,b,level in LV:
     i,j=int((a+.2)*SR),int((b-.15)*SR);now=20*np.log10(np.sqrt((machine[i:j]**2).mean())+1e-6);g=np.clip(level-now,-60,30);key+=[(a+.2,g),(b-.13,g)]
@@ -71,7 +73,7 @@ m=int(1.6*SR);r=np.random.default_rng(5);air=r.standard_normal((m,2))*np.exp(-np
 press=np.zeros(NN)
 for k,at,_ in CLICKS:i=int(at*SR);press[max(0,i-int(.03*SR)):i+int(.11*SR)]=1 # a hand's breadth of room for every key that is pressed
 step=lambda d,k:10**((-d*avg(duck,int(.22*SR))-k*avg(press,int(.05*SR)))/20)[:,None];mu*=step(3,0);machine*=step(6,2) # only words still move the music, and only a little
-room_=1-.55*np.interp(TA,[HIT-.02,HIT,HIT+.22,HIT+.9],[0,1,1,0]);machine*=room_[:,None];low*=room_[:,None] # the engines leave the stroke its place, the music does not move
+room_=1-.55*np.interp(TA,[HIT-.02,HIT,HIT+.22,HIT+.9],[0,1,1,0])-.7*np.interp(TA,[HIT-.6,HIT-.45,HIT-.03,HIT-.02],[0,1,1,0]);machine*=room_[:,None] # the engines leave the stroke its place, the music does not move
 clicks=raw("plan/clicks.raw")[:NN]*3.6
 # every key that is pressed is heard over what else there is: at least -3 dB in its tenth of a second
 rest=mu*.62+machine+vo+low*.9+iron;level=lambda z,a:20*np.log10(np.sqrt((z[int(a*SR):int((a+.12)*SR)]**2).mean())+1e-9)
@@ -95,7 +97,7 @@ for _ in range(3):
     y=limit(x*g);save("plan/mix.wav",y);l=lufs("plan/mix.wav");g*=10**((-14-l[0])/20)
 print("loudness, peak, range",l)
 R=lambda z,a,b:20*np.log10(np.sqrt((z[int(a*SR):int(b*SR)]**2).mean())+1e-9)
-for n_,a in (("title",TITLE),("runway",HIT)):
+for n_,a in (("title",TITLE),("power",POWER),("runway",HIT)):
     f=butter(2,[200,900],"band",fs=SR,output="sos");q=lambda z:sosfilt(f,z[int((a-.1)*SR):int((a+.4)*SR)],axis=0)[int(.1*SR):];l_=lambda z:round(20*np.log10(np.sqrt((q(z)**2).mean())+1e-9),1)
     print("breaker,",n_,"200-900 Hz in .4 s: breaker, rest, all in the film",l_(iron*g),l_((x-iron)*g),l_(y))
 print("voice against the rest",[(i,round(R(vo*g,a,a+.6)-R((x-vo)*g,a,a+.6),1)) for a,i,_ in VOICE])

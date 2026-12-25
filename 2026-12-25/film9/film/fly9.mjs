@@ -43,7 +43,7 @@ export const clips={
  flaps:{at:"afterStart:11",time:4.79,s:3.6,skip:.6,adv:4.5,cam:move([22.4,-2.55,7.3],[22.0,-2.5,7.0],[18.2,-1.25,6.4],[18.2,-1.25,6.4],38)},
  hold:{at:"hold",time:4.95,s:3.6,cam:move([44,6.5,10],[40,5.8,12],[-12,0,0],[-14,0,0],38)},
  capline:{at:"lineUp",time:5.08,s:3.6,off:"taxi",still:true,view:"captain",cam:B(.87)},
- line:{at:"lineUp",time:5.08,s:9,off:"taxi",still:true,lampsAt:6,cam:u=>{const e=u*.6+ease(u)*.4;return {p:mix([-41,-3.0,-1.3],[-30.5,-2.95,-.35],e),t:[6,-.4,0],fov:27};}},
+ line:{at:"lineUp",time:5.08,s:11,off:"taxi",still:true,lampsAt:6,cam:u=>{const e=u*.6+ease(u)*.4;return {p:mix([-41,-3.0,-1.3],[-30.5,-2.95,-.35],e),t:[6,-.4,0],fov:27};}},
  behind:{at:"lineUp",time:5.09,s:2.2,still:true,cam:move([47,-1.6,1.4],[45,-1.2,.9],[0,.6,0],[0,.6,0],40)},
  above:{at:"lineUp",time:5.09,s:2.2,still:true,cam:move([4,46,.1],[4,42,.1],[-8,0,0],[-8,0,0],46)},
  caplit:{at:"lineUp",time:5.09,s:2.6,still:true,view:"captain",cam:B(.87,.22,.18)},

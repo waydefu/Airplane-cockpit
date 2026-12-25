@@ -23,6 +23,14 @@ await boot();
 const A0={p:[.60,.60,.42],t:[-.55,.36,.12],fov:55},A1={p:[.44,.57,.36],t:[-.55,.37,.10],fov:52};
 await take("wake",10.2,u=>{const t=u*10.2,g=ease((t-2.0)/3.6),d=cl(t/5.6),b=ov(BC,25,22.5)(cl((t-3)/7.2)),p=mix(A0.p,A1.p,d),q=mix(A0.t,A1.t,d);
   const d0=add(q,p,-1),d1=add(b.t,b.p,-1),l0=Math.hypot(...d0),l1=Math.hypot(...d1),dir=mix(d0.map(v=>v/l0),d1.map(v=>v/l1),g),P=mix(p,b.p,g);return {p:P,t:add(P,dir),fov:n(n(A0.fov,A1.fov,d),b.fov,g)};},[[6.09,"BatteryBtn1"],[7.59,"BatteryBtn2"]]);
+const adv=s=>r.p.evaluate(async s=>{const sim=await import(new URL('./src/sim.mjs',document.baseURI).href),st=film.getState();for(;s>0;s-=.05)sim.advance(st,Math.min(.05,s));},s);
+const lights=(panel,flood)=>r.p.evaluate(([p,f])=>Object.assign(film.getState().lights,{panel:p,overhead:p,flood:f,pedestalFlood:f}),[panel,flood]);
+// ground power: the finger on EXT PWR, and everything comes on at once, with the flood lights of the panel
+await take("extpress",3.2,near("ExtPwrBtn",[.15,-.176,.012],[.128,-.150,.006],23,21),[[2.70,"ExtPwrBtn"]]);
+await r.push("ExtPwrBtn");await r.skip(4);
+{const N=Math.round(4.2*FPS)+1,dir=`${process.env.OUT||"clips"}/power`;if(!only.length||only.includes("power")){fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir,{recursive:true});await r.hold();
+ const at=u=>({p:mix([.36,.60,0],[.20,.505,0],soft(u)),t:mix([-.38,.150,0],[-.42,.165,0],u),fov:n(56,53,u),inside:true});for(let i=0;i<5;i++)await r.frame(at(0),null,33);
+ for(let i=0;i<N;i++){if(i===6){await lights(1,.9);await r.push("ExtPwrBtn");}await r.frame(at(i/(N-1)),`${dir}/${String(i).padStart(4,"0")}.jpg`,1000/FPS);}await r.free();await lights(.6,0);await r.push("ExtPwrBtn");await r.skip(4);console.log("power",N);}}
 await take("ext",3.6,u=>({p:mix([.50,.40,0],[.45,.45,0],soft(u)),t:[.10,1.0,0],fov:n(43,40,u)}),[[.75,"ExtPwrBtn"]]);
 await r.push("ExtPwrBtn");await r.skip(4);
 await take("screens",3,square([-.5665,.2217,-.008],.60,10.0,9.1),[[.02,"ExtPwrBtn"]]);
@@ -30,6 +38,11 @@ await r.push("ExtPwrBtn");await r.skip(4);
 await take("pfdon",3,square([-.559,.2365,.576],.62,11.6,10.8),[[.02,"ExtPwrBtn"]]);
 await r.skip(8);
 await take("irs",3.6,ov(part("IR3ModeKnb"),25,24),[[.75,"IR1ModeKnb",1],[1.5,"IR2ModeKnb",1],[2.25,"IR3ModeKnb",1]]);
+// from all red to all there: the three units align, the minutes of it in seconds. WHEN: second of the clip, second of the alignment
+if(!only.length||only.includes("align")){const dir=`${process.env.OUT||"clips"}/align`,N=Math.round(5.2*FPS)+1,at=square([-.559,.2365,.576],.62,11.6,10.6);fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir,{recursive:true});
+ await r.hold();const T=[[0,0],[.8,.4],[1.1,3.6],[2.5,27.5],[2.7,40],[6,460]],when=t=>{let i=1;while(T[i][0]<t)i++;const [a,b]=T[i-1],[c,d]=T[i];return b+(d-b)*(t-a)/(c-a);};let was=0;for(let i=0;i<4;i++)await r.frame({...at(0),inside:true},null,33);
+ for(let i=0;i<N;i++){const now=when(i/FPS);await adv(Math.max(0,now-was));was=now;await r.frame({...at(i/(N-1)),inside:true},`${dir}/${String(i).padStart(4,"0")}.jpg`,1000/FPS);}await r.free();console.log("align",N);}
+if(only.length&&only.every(x=>["wake","ext","extpress","power","screens","pfdon","irs","align"].includes(x))){await r.close();process.exit();}
 await r.skip(Number(process.env.ATT||24));
 await take("pfd",7,square([-.559,.2365,.576],.62,11.6,10.6));
 await take("navsw",2.1,group(20.5,19,-.012),[[.75,"NavLogoLtSwtch",1]]);

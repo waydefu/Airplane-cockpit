@@ -33,7 +33,8 @@ def picture(i,t):
     k=max(1,min(c-1,int(round((start(a)+x*v)*FPS))));im=load(f"{HD}{n}/{k:04d}.jpg")
     if im.size!=(W,H):im=im.resize((W,H),Image.LANCZOS)
     if n=="nav":im=red(im)
-    if t0==HIT and x<.17:im=im.point(lambda q,e=1+.9*(1-x/.17):min(255,int(q*e)))
+    for hit,k in ((HIT,.9),(POWER,.8)): # the eye is not ready for so much light
+        if 0<=t-hit<.2 and n in ("line","power"):im=im.point(lambda q,e=1+k*(1-(t-hit)/.2):min(255,int(q*e)))
     f.paste(im,(0,TOP));return f
 def frame(t):
     i=max(k for k,s in enumerate(SHOTS) if s[0]<=t+1e-6);t0,s,a,v,d=SHOTS[i];f=picture(i,t)
