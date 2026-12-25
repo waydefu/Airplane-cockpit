@@ -42,19 +42,36 @@ export const isMissing = ({get, want}, s) => get(s) < want;
 export const DAZZLING = Object.freeze(LIGHTS.filter(({beside, id}, i) => !beside && LIGHTS.findIndex(row => row.id === id) === i));
 export const isLit = ({get, lit}, s) => get(s) >= lit;
 
+const nameOf = ({label}) => label.split(" → ")[0];
+const toAuto = ({id}) => id === "StrobeLtSwtch"; // AUTO does not shine on the ground
+/** What the user does to put out this light; alone: without its name. */
+export const howOff = (row, alone = false) => toAuto(row) ? (alone ? "" : "把 " + nameOf(row) + " ") + "轉回 AUTO" : "關掉" + (alone ? "" : " " + nameOf(row));
+/** The first light that dazzles and is on, or undefined. */
+export const dazzlingNow = s => DAZZLING.find(row => isLit(row, s));
+/** Signs that wait: the seat belts stay open while it is fuelled. */
+export const waitsForFuel = ({id}, s) => id === "SeatBeltSwtch" && Boolean(s.ground.services.fuelling);
+
+/** On the stand: somebody goes to the power socket or comes back, or the start is prepared and watched from before the nose. */
+const atStand = ({services, startClearance}) => startClearance || Boolean(services.clearance) || Boolean(services.power) && services.power.phase !== "active";
 /** The ground crew works at the nose, or is about to. */
-export const crewNear = s => headsetNear(s.departure.stage, s.departure.seconds);
+export const crewNear = s => s.departure.stage === "parked" ? atStand(s.ground) : headsetNear(s.departure.stage, s.departure.seconds);
 const dazzles = (id, position) => DAZZLING.some(row => row.id === id && position >= row.lit);
 const COMING = ["clearing", "askPushback"];
 /** "" or why this control may not be put there now. */
 export function lightRefusal(s, id, position) {
-  return !dazzles(id, position) || !crewNear(s) ? ""
-    : COMING.includes(s.departure.stage) ? "先不要開：地勤正要到機頭前工作，燈會照到他們的眼睛"
-      : "先不要開：耳機員還在機頭前，燈會照到他的眼睛。等他比完手勢走開";
+  if (!dazzles(id, position) || !crewNear(s)) return "";
+  const {stage} = s.departure;
+  if (stage === "parked") return "先不要開：地勤在機頭前工作，燈會照到他們的眼睛";
+  if (COMING.includes(stage)) return "先不要開：地勤正要到機頭前工作，燈會照到他們的眼睛";
+  return "先不要開：耳機員還在機頭前，燈會照到他的眼睛。" + (stage === "askTaxi" ? "他正在走開，等幾秒" : "先完成離場列的項目，他就會走開");
 }
-/** What is added to the answer on the stand, where everything may be tried. */
+/** What is added to the answer on the stand, where everything may be tried while nobody is at the nose. */
 export const lightHint = (s, id, position) => s.departure.stage === "parked" && dazzles(id, position) ? "（可以先試；實際上要等地勤走開才開）" : "";
-/** Puts out what dazzles, for a crew that is there all of a sudden: after a jump, or in a save from before this rule. */
+/** "" or why nobody goes to the nose now. */
+export const noseRefusal = s => dazzlingNow(s) ? "機頭前的地勤會被燈照到，請先" + howOff(dazzlingNow(s)) : "";
+/** Puts out what dazzles, for a crew that is there all of a sudden: after a jump, or in a save from before this rule. Returns what it did, or "". */
 export function crewLightsOff(s) {
-  for (const row of DAZZLING) if (isLit(row, s)) row.put(s, row.dark);
+  const lit = DAZZLING.filter(row => isLit(row, s)), off = lit.filter(row => !toAuto(row));
+  for (const row of lit) row.put(s, row.dark);
+  return lit.length ? [off.length && "已關掉 " + off.map(nameOf).join("、"), lit.length > off.length && "STROBE 轉回 AUTO", "免得照到地勤"].filter(Boolean).join("，") : "";
 }

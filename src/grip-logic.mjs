@@ -53,6 +53,9 @@ export function createSlide(axis, x, y) {
   };
 }
 
+/** Which position was refused with this sentence, or -1. refusal(id, position): why it cannot be chosen now, or "". */
+export const refusedAt = (id, grip, text, refusal) => grip?.positions ? grip.positions.findIndex((_, i) => text !== "" && refusal(id, i) === text) : -1;
+
 /** A mouse wheel turns one step for each notch. Rolling away from the user means more, or up for a lever. */
 export function createWheel() {
   let sum = 0;

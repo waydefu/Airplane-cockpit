@@ -125,7 +125,9 @@ const parts={
   },
   // The guide, then the bar until the crew works at the nose: nothing that dazzles shines beside them. browser-depart.mjs has the lights of the way.
   async crew(page){
-    await sheet(page,"systems");await followGuide(page);await page.locator("#sheetClose").click();
+    // Tried on the empty stand: allowed, but the guide has it put back before it calls somebody to the nose.
+    assert.match(await set(page,"exterior","StrobeLtSwtch",2),/→ ON.*先試/);await followGuide(page);
+    await system(page,"exterior");assert.equal(await page.locator(controlIn("StrobeLtSwtch",1)).getAttribute("aria-pressed"),"true","STROBE is back in AUTO");await page.locator("#sheetClose").click();
     const bar=page.locator("#departBar"),said=()=>bar.innerText();
     const press=async name=>{await page.waitForTimeout(450);await bar.getByRole("button",{name,exact:true}).click();await page.waitForTimeout(300);};
     const ready=async()=>{
@@ -137,9 +139,8 @@ const parts={
       assert.match(await said(),/開始後推/);return [...asked];
     };
     await bar.waitFor({state:"visible",timeout:30000});assert.deepEqual(await ready(),[],"the guide has asked for all lights and signs of the stand");
-    // Tried on the stand: allowed, but it has to be off again before the crew comes.
-    assert.match(await set(page,"exterior","TurnoffLtSwtch",1),/→ ON.*先試/);await page.waitForTimeout(400);assert.match(await said(),/RWY TURN OFF/);
-    assert.deepEqual(await ready(),["TurnoffLtSwtch"]);await page.locator("#sheetClose").click();await press("開始後推");
+    // The headset person has checked the stand and is still there.
+    assert.match(await set(page,"exterior","TurnoffLtSwtch",1),/先不要開：地勤在機頭前/);await page.locator("#sheetClose").click();await press("開始後推");
     for(const [id,position] of [["NoseLtSwtch",1],["TurnoffLtSwtch",1],["LandingLtSwtch",2],["StrobeLtSwtch",2]]){
       assert.match(await set(page,"exterior",id,position),/先不要開：.*眼睛/,id);await page.waitForTimeout(400);assert.equal(await page.locator(controlIn(id,position)).getAttribute("aria-pressed"),"false",id);
     }

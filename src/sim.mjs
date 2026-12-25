@@ -16,7 +16,7 @@ import {advanceGround, groundBusy, initialGround, requestDoor, requestService as
 import {advanceHydraulics, hydraulicsChanging} from "./hydraulic-logic.mjs";
 import {advanceInertial, inertialChanging, initialInertial, irReadout, settleInertial} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
-import {initialLoad} from "./load-logic.mjs";
+import {changeLoad as changeAmount, initialLoad} from "./load-logic.mjs";
 import {initialMotion} from "./motion-logic.mjs";
 import {advanceStandby, initialStandby, isisStarting, settleStandby} from "./standby-logic.mjs";
 import {initialTablet, settleTablet, touchTablet} from "./tablet-rules-logic.mjs";
@@ -121,6 +121,8 @@ export function selectPosition(s, id, index) {
 export const turnControl = (s, id, steps) => finish(s, turnGrip(controlById(id).grip, s, steps));
 /** Calls a ground service or sends it away. */
 export const requestService = (s, id) => finish(s, callService(s, id));
+/** One press on − or ＋ of what is to come on board. */
+export const changeLoad = (s, id, step) => finish(s, changeAmount(s, id, step));
 /** Opens or closes a door from outside. */
 export const operateDoor = (s, id) => finish(s, requestDoor(s, id));
 /** Something was touched on the glass of a tablet, see tablet-rules-logic.mjs. */

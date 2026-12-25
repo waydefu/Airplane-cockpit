@@ -201,7 +201,7 @@ export const gripPoint=(page,view,id,state,selectedIn=state,from=null)=>page.eva
   const dock=document.querySelector(".dock").getBoundingClientRect(),side=dock.height>dock.width,pose=writePose(new Float64Array(POSE_SIZE),view,innerWidth/innerHeight);
   if(from)pose.set(from.slice(0,7));
   if(side)pose[7]=Math.round(innerWidth-dock.left)/2;else pose[8]=Math.round(innerHeight-dock.top)/2;
-  const [bar,strip]=[".grip-bar","#coach"].map(s=>document.querySelector(s).getBoundingClientRect()),now=places.clear(id,selectedIn,strip.height?[bar,strip]:bar,pose,size)||pose;
+  const [bar,coach,depart]=[".grip-bar","#coach","#departBar"].map(s=>document.querySelector(s)?.getBoundingClientRect()),strip=coach.height||!depart?coach:depart,now=places.clear(id,selectedIn,strip.height?[bar,strip]:bar,pose,size)||pose;
   const ring=places.ring(id,state,now,size),axis=slideAxis(controlById(id).grip,places.travel(id,state,now,size),1,0);
   const clear=ring.x+ring.radius<=bar.left||ring.x-ring.radius>=bar.right||ring.y+ring.radius<=bar.top||ring.y-ring.radius>=bar.bottom;
   return {x:ring.x,y:ring.y,radius:ring.radius,clear,pose:[...now],step:{right:axis.x*axis.pixels,down:axis.y*axis.pixels},hit:document.elementFromPoint(ring.x,ring.y)?.id};

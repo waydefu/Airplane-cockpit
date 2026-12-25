@@ -12,7 +12,7 @@ import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {pumpsOff} from "./fuel-logic.mjs";
 import {IR_NAV, irSecondsLeft} from "./inertial-logic.mjs";
 import {START_CHECKS} from "./start-checks-logic.mjs";
-import {isMissing, lightsAt} from "./lights-order-logic.mjs";
+import {dazzlingNow, howOff, isMissing, lightsAt} from "./lights-order-logic.mjs";
 import {END_HEIGHT} from "./takeoff-speeds-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
 import {atWork, fuelToCome, toCall, workingText} from "./turnaround-logic.mjs";
@@ -53,6 +53,13 @@ const powerSwitch = s => !s.apuAvailable ? {id: "Gen1Btn", text: "打開 GEN 1�
   : !s.apuGenerator ? {id: "APUGenBtn", text: "打開 APU GEN，讓 APU 供電"} : {id: "BusTieBtn", text: "把 BUS TIE 恢復 AUTO，讓 APU 的電送到螢幕"};
 /** Nobody has to wait until the crew at the nose has gone. */
 const cableGoes = s => {const stay = s.ground.services.power; return !stay || stay.cancel || stay.phase === "leaving" || stay.next === "leaving";};
+
+const AT_NOSE = ["power", "clearance"];
+/** Nobody is called to the nose while a light shines there: it goes out first, see noseRefusal() in lights-order-logic.mjs. */
+function darkFirst(s, {service}) {
+  const row = AT_NOSE.includes(service) && dazzlingNow(s);
+  return row ? {id: row.id, position: row.dark, text: "先" + howOff(row) + "，再請地勤過來", why: "地勤要到機頭前工作，燈會照到他們的眼睛。"} : null;
+}
 
 const DETOUR_LOOK = "看這個開關：位置或燈號變了";
 
@@ -136,7 +143,7 @@ function openStep(s, keep) {
 export function nextStep(s, keep = -1) {
   const index = openStep(s, keep);
   if (index < 0) return null;
-  const step = STEPS[index], waitText = step.wait?.(s) || "", detour = step.detour?.(s), {id, service, text, position} = detour || step;
+  const step = STEPS[index], waitText = step.wait?.(s) || "", asked = step.detour?.(s), detour = !waitText && darkFirst(s, asked || step) || asked, {id, service, text, position} = detour || step;
   const control = id && controlById(id), wanted = typeof position === "function" ? position(s) : position;
   return {
     index, total: STEPS.length, id, service, position: wanted, view: control && control.views[0],

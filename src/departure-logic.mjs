@@ -25,7 +25,7 @@ import {crewAtStand, requestService} from "./ground-logic.mjs";
 import {pumpOff} from "./hydraulic-logic.mjs";
 import {inertialLeft} from "./inertial-cycle-logic.mjs";
 import {IR_NAV, irAligning, irNavigates} from "./inertial-logic.mjs";
-import {DAZZLING, crewLightsOff, isLit, isMissing, lightsAt} from "./lights-order-logic.mjs";
+import {DAZZLING, LIGHTS, crewLightsOff, isLit, isMissing, lightsAt, waitsForFuel} from "./lights-order-logic.mjs";
 import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion, placeOnRunway, steerByHand, stopTakeoff} from "./motion-logic.mjs";
 import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
 import {PRESETS, ceiling} from "./sky-logic.mjs";
@@ -95,7 +95,6 @@ const NEEDS = {
     need(s => s.ir[n - 1] === IR_NAV && !irNavigates(s, n - 1),
       s => irAligning(s, n - 1) ? NEED_TEXT.irsAligning(n, countdown(inertialLeft(s.inertial[n - 1]))) : NEED_TEXT.irsNoPower(n))
   ]),
-  beacon: need(s => !s.beacon, NEED_TEXT.lights.pushBeaconLtSwtch, "BeaconLtSwtch", 1),
   // Above the end of the climb, and before the push-back: from then on the target is held.
   altitude: need(s => s.altitude * FOOT <= END_HEIGHT, NEED_TEXT.altitude, "alt-sel"),
   // Everything else leaves when it is asked to; people who are on the stairs are waited for.
@@ -123,9 +122,11 @@ const NEEDS = {
   clearance: need(s => !s.ground.startClearance, NEED_TEXT.clearance)
 };
 /** The lights of one moment, see lights-order-logic.mjs. after: seconds of the stage until the tower has answered. */
-const lights = (moment, after = 0) => lightsAt(moment).map(row =>
-  need(s => s.departure.seconds >= after && isMissing(row, s) && !(row.id === "SeatBeltSwtch" && s.ground.services.fuelling),
-    NEED_TEXT.lights[moment + row.id], row.id, row.want));
+const lightNeed = (row, after = 0) =>
+  need(s => s.departure.seconds >= after && isMissing(row, s) && !waitsForFuel(row, s), NEED_TEXT.lights[row.at + row.id], row.id, row.want);
+const lights = (moment, after) => lightsAt(moment).map(row => lightNeed(row, after));
+/** What was switched on earlier and may have been switched off again. Whatever is turned further for the take-off is asked for only there. */
+const STILL_ON = LIGHTS.filter(({at, id}) => ["stand", "push", "taxi"].includes(at) && !lightsAt("takeoff").some(row => row.id === id)).map(row => lightNeed(row));
 /** What was tried on the stand and dazzles the crew that comes now. */
 const DARK = DAZZLING.map(row => need(s => isLit(row, s), NEED_TEXT.dark[row.id], row.id, row.dark));
 const SET_UP = [NEEDS.power, NEEDS.external, ...lights("stand"), ...NEEDS.irs, ...lights("push"), NEEDS.altitude];
@@ -137,7 +138,7 @@ const TO_PUSH = [...SET_UP, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.covers, 
 const TO_CALL_TUG = [NEEDS.brake, ...TO_PUSH], TO_CONNECT = [NEEDS.brakeToConnect, ...TO_PUSH];
 // In the order of the usual flow after the engine start.
 const TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu, NEEDS.flaps];
-const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.covers, NEEDS.beacon];
+const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.covers, ...STILL_ON];
 const now = (s, value) => typeof value === "function" ? value(s) : value;
 const missing = (s, list) => list.filter(item => item.open(s))
   .map(({text, control, position}) => ({text: now(s, text), control: now(s, control), position: now(s, position)}));
@@ -246,7 +247,7 @@ export function stageText(s) {
   if (stage === "pushed" && s.parkingBrake)
     return both ? STAGE_TEXT.pushedReady : engineStarting(s, 0) || engineStarting(s, 1) ? STAGE_TEXT.pushedWaiting : STAGE_TEXT.pushedStart;
   if (stage === "afterStart") return afterStartText(openNeeds(s).length);
-  if (stage === "lineUp") return held ? HELD_TEXT : openNeeds(s).length ? CLEARED_TEXT.lineUp : lineUpText(Math.ceil(COUNTDOWN - seconds));
+  if (stage === "lineUp") return openNeeds(s).length ? CLEARED_TEXT.lineUp : held ? HELD_TEXT : lineUpText(Math.ceil(COUNTDOWN - seconds));
   if (CLEARED_TEXT[stage] && seconds >= stageSeconds(s)) return CLEARED_TEXT[stage];
   return stage === "over" && endText(s) || STAGE_TEXT[stage];
 }
@@ -316,13 +317,13 @@ function settleAircraft(s) {
   settleSurfaces(s);
   s.parkingBrake = true;
 }
-/** Back to the stand at once, from anywhere. The switches in the cockpit stay as they are, except the parking brake and the lights that dazzle the crew. */
+/** Back to the stand at once, from anywhere. The switches in the cockpit stay as they are, except the parking brake and the lights that dazzle the crew: the answer names them. */
 export function returnToStand(s) {
   settleAircraft(s);
-  crewLightsOff(s);
+  const off = crewLightsOff(s);
   s.motion = initialMotion();
   s.departure = {...initialDeparture(), conditions: s.departure.conditions};
-  return ANSWERS.toStand;
+  return ANSWERS.toStand + (off && "。" + off);
 }
 /** Stands on the runway, ready for a take-off that waits for the user. */
 export function waitOnRunway(s, flaps) {

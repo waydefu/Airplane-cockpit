@@ -5,15 +5,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {CONTROLS,controlById} from "../src/controls.mjs";
-import {STAGES,openNeeds,returnToStand,startDeparture,stageText} from "../src/departure-logic.mjs";
+import {STAGES,holdTakeoff,openNeeds,returnToStand,startDeparture,stageText} from "../src/departure-logic.mjs";
 import {restoreDeparture} from "../src/departure-save-logic.mjs";
+import {openSave,packSave} from "../src/state-save-logic.mjs";
 import {displayModel} from "../src/displays-logic.mjs";
 import {exteriorLighting} from "../src/exterior-lights-logic.mjs";
 import {lampOn} from "../src/feedback-logic.mjs";
-import {STEPS} from "../src/guide.mjs";
+import {STEPS,nextStep} from "../src/guide.mjs";
 import {cabinLight} from "../src/lighting-logic.mjs";
-import {LIGHTS,crewLightsOff} from "../src/lights-order-logic.mjs";
-import {emergencyExitLights,noSmokingSign,seatBeltSign,signsSet} from "../src/signs-logic.mjs";
+import {LIGHTS,crewLightsOff,crewNear} from "../src/lights-order-logic.mjs";
+import {emergencyExitLights,exitSigns,noSmokingSign,seatBeltSign,signsSet} from "../src/signs-logic.mjs";
 import {initialState,operate,requestService,selectPosition} from "../src/sim.mjs";
 import {CHECKLIST_PAGE} from "../src/tablet-checklist-logic.mjs";
 import {AWAY,headsetNear} from "../src/tug-crew-logic.mjs";
@@ -58,7 +59,7 @@ test("a plain tap on a refused position turns back instead of asking for the sam
   operate(s,"StrobeLtSwtch");assert.equal(at(s,"StrobeLtSwtch"),1);operate(s,"StrobeLtSwtch");assert.equal(at(s,"StrobeLtSwtch"),0);
 });
 test("on the stand everything can be tried, with a word about the crew, and is off before they come",()=>{
-  const flight=readyToLeave(),{s}=flight;
+  const flight=readyToLeave(),{s}=flight;s.ground.startClearance=false; // nobody is there
   for(const [id,lit] of DAZZLING){assert.match(selectPosition(s,id,lit.at(-1)),/實際.*地勤走開/,id);assert.equal(at(s,id),lit.at(-1));}
   assert.match(startDeparture(s),/^還不能後推：.*地勤/);assert.equal(s.departure.stage,"parked");
   for(let i=0;i<9&&openNeeds(s).length;i++){const [{control,position}]=openNeeds(s);selectPosition(s,control,position);}
@@ -132,4 +133,77 @@ test("the cabin is lit with mains power, and dimmed in the dark from the holding
     const seen=[...by.night[id]];
     if(dim.includes(id))assert.ok(seen.length===1&&seen[0]>0&&seen[0]<.6,id+" "+seen);else if(id==="takeoff")assert.equal(seen.length,2,"bright again on the way up");else assert.deepEqual(seen,[1],id);
   }
+});
+
+const VIEWS={inside:["captain"],outside:[]};
+test("a light or sign that was switched off on the way is asked for again before the take-off, and each switch once",()=>{
+  const all=["NavLogoLtSwtch","SeatBeltSwtch","NoSmokingSwtch","EmerExtLtSwtch","BeaconLtSwtch","TurnoffLtSwtch"];
+  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("taxi"),1800);flight.user=null;
+  for(const id of all)selectPosition(s,id,0);
+  until(flight,atStage("holding"),900);assert.deepEqual(asked(s),all);wait(flight,30);assert.equal(s.departure.stage,"holding");
+  for(const {control,position} of openNeeds(s))selectPosition(s,control,position);
+  flight.user=null;until(flight,()=>asked(s).includes("StrobeLtSwtch"),60);selectPosition(s,"StrobeLtSwtch",2);until(flight,atStage("lineUp"),300);
+  for(const id of [...all,"NoseLtSwtch"])selectPosition(s,id,0);
+  assert.deepEqual(asked(s).toSorted(),[...all,"LandingLtSwtch","LandingLtRSwtch","NoseLtSwtch"].toSorted());
+  wait(flight,60);assert.equal(s.departure.stage,"lineUp");
+});
+test("on the stand nothing dazzles somebody at the nose: with the power cable, for the clearance and during the start",()=>{
+  const s=onGroundPower(),refused=()=>DAZZLING.every(([id,lit])=>/先不要開.*地勤|先不要開.*耳機員/.test(selectPosition(s,id,lit[0])));
+  assert.equal(crewNear(s),false,"the cable lies there, but nobody is with it");
+  selectPosition(s,"StrobeLtSwtch",2);assert.match(requestService(s,"clearance"),/STROBE.*AUTO/);assert.equal(s.ground.services.clearance,undefined,"nobody walks into the light");
+  selectPosition(s,"StrobeLtSwtch",1);requestService(s,"clearance");assert.ok(refused(),"he is about to come");
+  run(s,30);assert.equal(s.ground.startClearance,true);assert.ok(refused(),"he watches the start");
+  assert.match(requestService(s,"stairs"),/./);assert.equal(s.ground.startClearance,false);run(s,60);assert.equal(crewNear(s),false);
+  press(s,"ExtPwrBtn");selectPosition(s,"NoseLtSwtch",1);assert.match(requestService(s,"power"),/NOSE/);assert.ok(s.ground.services.power);
+  selectPosition(s,"NoseLtSwtch",0);requestService(s,"power");assert.ok(refused(),"he takes the cable away");run(s,60);assert.equal(s.ground.services.power,undefined);
+  assert.match(selectPosition(s,"NoseLtSwtch",1),/→ TAXI/);selectPosition(s,"NoseLtSwtch",0);requestService(s,"power");assert.ok(refused(),"he brings it");
+});
+test("a refusal says what makes the headset person walk away",()=>{
+  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("afterStart"),900);flight.user=null;
+  s.flapLever=0;assert.match(selectPosition(s,"NoseLtSwtch",1),/先完成離場列的項目/);
+  s.flapLever=1;until(flight,atStage("askTaxi"),60);assert.match(selectPosition(s,"NoseLtSwtch",1),/正在走開/);
+});
+test("whoever is put back to the stand, or goes on with a save, hears which lights went out",()=>{
+  const flight=readyToLeave(),{s}=flight;assert.equal(returnToStand(s),"回到 88 號停機位","nothing was on");
+  startDeparture(s);until(flight,atStage("takeoff"),1800);assert.match(returnToStand(s),/^回到 88 號停機位。已關掉 NOSE、RWY TURN OFF、LAND L、LAND R，STROBE 轉回 AUTO/);
+  const other=readyToLeave();startDeparture(other.s);until(other,atStage("afterStart"),900);
+  const save=()=>openSave(JSON.parse(JSON.stringify(packSave({state:other.s,guideDone:true,endSeen:true,seat:"captain",outside:null},1000))),VIEWS);
+  assert.equal(save().said,"");other.s.exteriorLights.nose=1;const back=save();assert.match(back.said,/已關掉 NOSE/);assert.equal(back.state.exteriorLights.nose,0);
+});
+test("the list on the tablet agrees with the departure about what is too early, and about the seat belts during fuelling",()=>{
+  const part=CHECKLIST_PAGE.parts.indexOf("燈光與標示"),{s}=readyToLeave(),rows=()=>CHECKLIST_PAGE.rows(s,part);s.ground.startClearance=false;
+  for(const [id,lit] of DAZZLING)selectPosition(s,id,lit.at(-1));
+  for(const row of rows().slice(2)){assert.equal(row.done,false,row.label);assert.equal(row.wait,"");assert.match(row.value,/先關|轉回 AUTO/);assert.match(row.todo,/關掉|轉回/);assert.ok(DAZZLING.some(([id])=>id===row.go.id));}
+  for(const [id,,dark] of DAZZLING)selectPosition(s,id,dark);assert.ok(rows().slice(2).every(row=>!row.done&&row.wait));
+  selectPosition(s,"SeatBeltSwtch",0);assert.equal(rows()[1].go.id,"SeatBeltSwtch");
+  s.engineMasters=[false,false];s.ground.services.fuelling={phase:"active",progress:.5,next:"",wait:"",cancel:false,docked:true};
+  assert.deepEqual([rows()[1].done,rows()[1].wait,rows()[1].go],[false,"加油完成",undefined]);
+  selectPosition(s,"NoSmokingSwtch",0);assert.equal(rows()[1].go.id,"NoSmokingSwtch","what can be done now comes first");
+});
+test("on the runway the title never asks for a button that is not there",()=>{
+  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("lineUp"),1800);flight.user=null;
+  holdTakeoff(s);assert.ok(openNeeds(s).length);assert.match(stageText(s),/收到起飛許可/);assert.doesNotMatch(stageText(s),/按「開始起飛」/);
+  for(const {control,position} of openNeeds(s))selectPosition(s,control,position);assert.match(stageText(s),/按「開始起飛」/);
+});
+test("what is asked for and what is marked are the same position",()=>{
+  const {s}=readyToLeave();s.ground.startClearance=false;selectPosition(s,"StrobeLtSwtch",2);
+  const [{text,position}]=openNeeds(s);assert.equal(position,1);assert.match(text,/STROBE 轉回 AUTO/);assert.doesNotMatch(text,/關掉/);
+});
+test("without power no sentence says that a sign is lit",()=>{
+  const s=initialState();assert.equal(selectPosition(s,"NoSmokingSwtch",1),"NO SMOKING → AUTO（沒有電，不會亮）");
+  assert.match(selectPosition(onGroundPower(),"NoSmokingSwtch",1),/標示亮/);
+});
+test("the EXIT signs go with NO SMOKING; armed, they wait for the loss of all mains power, the emergency lights for that of AC BUS 1",()=>{
+  const s=onGroundPower(),now=()=>[exitSigns(s),emergencyExitLights(s)];
+  for(const id of ["NoSmokingSwtch","EmerExtLtSwtch"])selectPosition(s,id,0);assert.deepEqual(now(),[false,false]);
+  selectPosition(s,"NoSmokingSwtch",1);assert.deepEqual(now(),[true,false]);s.motion.gear=0;assert.deepEqual(now(),[false,false]);
+  selectPosition(s,"EmerExtLtSwtch",2);assert.deepEqual(now(),[true,true]);selectPosition(s,"EmerExtLtSwtch",1);assert.deepEqual(now(),[false,false]);
+  press(s,"ExtPwrBtn");assert.deepEqual(now(),[true,true]);
+  const {s:only2}=readyToLeave();for(const id of ["EmerExtLtSwtch"])selectPosition(only2,id,1);only2.motion.gear=0;press(only2,"Gen1Btn","BusTieBtn");
+  assert.deepEqual([exitSigns(only2),emergencyExitLights(only2)],[false,true],"AC BUS 1 alone is lost");
+});
+test("the guide has the lights put out before it calls somebody to the nose",()=>{
+  const s=onGroundPower();press(s,"ExtPwrBtn");requestService(s,"power");run(s,60);selectPosition(s,"StrobeLtSwtch",2);
+  const step=nextStep(s);assert.deepEqual([step.id,step.position],["StrobeLtSwtch",1]);assert.match(step.text,/STROBE 轉回 AUTO/);
+  selectPosition(s,step.id,step.position);assert.equal(nextStep(s).service,"power");
 });

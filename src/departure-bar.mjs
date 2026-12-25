@@ -68,6 +68,6 @@ export function createDepartureBar({after, deck, onPress, onAsk, onSize}) {
       box.hidden = false;
       noteChanges();
     },
-    hide() {box.hidden = true; taxi.hide();}
+    hide() {box.hidden = true; view = null; taxi.hide();}
   };
 }

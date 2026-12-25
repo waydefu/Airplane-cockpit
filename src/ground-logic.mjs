@@ -14,6 +14,7 @@ import {engineTurning} from "./engine-logic.mjs";
 import {SERVICES, serviceById} from "./ground-services.mjs";
 import {broughtIn, goOn, onItsWay, phaseSeconds} from "./ground-time-logic.mjs";
 import {TASKS} from "./load-logic.mjs";
+import {noseRefusal} from "./lights-order-logic.mjs";
 
 const visit = (phase, progress = 0) => ({phase, progress, next: "", wait: "", cancel: false, docked: false, amount: 0});
 
@@ -113,7 +114,8 @@ function endClearance(s) {
 export function requestService(s, id) {
   const service = serviceById(id);
   if (!service) return "沒有「" + id + "」這項地勤服務";
-  const stay = s.ground.services[id];
+  const stay = s.ground.services[id], dazzled = service.zone === "nose" || service.clearsStand && !stay ? noseRefusal(s) : "";
+  if (dazzled) return dazzled;
   if (stay) return sendAway(s, service, stay);
   const reason = service.clearsStand && s.ground.startClearance ? "引擎周圍已淨空，可以啟動引擎" : refusal(s, service);
   if (reason) return reason;
