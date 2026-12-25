@@ -166,6 +166,8 @@
 | `waits-logic.mjs`、`wait-chip.mjs` | 正在等什麼、排在第幾、好了怎麼說；角落的小倒數與它展開的清單，變綠時響一次提示音 |
 | `bench-panel.mjs` | 「設定」頁的 20 秒幀率測試；下方放長時間測試，兩個不會同時跑 |
 | `long-bench-logic.mjs`、`long-bench.mjs` | 長時間幀率測試：每段的結果、有沒有降速的跡象、可以複製的文字；開始、停止、讓螢幕亮著、複製 |
+| `lights-order-logic.mjs` | 唯一的開燈清單：哪個燈、什麼時候、誰開、地勤在旁邊時能不能亮；離場的要求、開關的拒絕、平板與說明書都用它 |
+| `signs-logic.mjs` | SEAT BELTS、NO SMOKING、EMER EXIT LT 的位置、什麼時候亮、OFF 燈與說明文字 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
 | `engine-help-logic.mjs` | 還沒運轉的引擎下一步要按哪個開關，或只要等；離場列的「帶我去」用它。會中斷啟動的開關不會被指到 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
@@ -539,8 +541,11 @@
 9. 收起落架的秒數讀 `timing-logic.mjs` 的 `TIMES`；航機拖車接上與脫離的秒數依機位而不同，讀 `stageSeconds(s)`（88 號位的值也來自 `TIMES`）。其他真實時間接上時也一樣，不可留兩份。
 10. 三組慣導校準完成才能離開停機位，起飛前再查一次；校準中移動飛機會重新開始校準。`advanceInertial()` 讀 `state.motion.groundSpeed`，沒有 `motion` 時當成停著。
 11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
-12. 到達跑道並且一切就緒後，10 秒自動起飛；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。
-    - 後推前要求的項目（自己的電力、慣導、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
+12. 到達跑道、收到起飛許可（`askTakeoff`，10 秒）、最後的燈也開好後，10 秒自動起飛（`lineUp`）；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。
+    - 後推前要求的項目（自己的電力、慣導、航行燈、三個標示、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
+    - 燈的要求全部來自 `lights-order-logic.mjs` 的 `at`。滑行燈與頻閃燈要等塔台回答後才要求（同一階段的第 10 秒起），那時耳機員已經走開（`tug-crew-logic.mjs` 的 `headsetNear()`）。示範程式不再替使用者開燈。
+    - 刺眼的燈在耳機員走開前打不開（`lightRefusal()`）；回到停機位，或舊存檔停在地勤還在機頭前的階段時，`crewLightsOff()` 把它們關掉。
+    - `cabinLight(state, dark)`（`lighting-logic.mjs`）給出客艙亮度 0 到 1；目前還沒有畫面使用。機外畫面拿不到 `state.scene`，要自己傳 `dark`。
     - `openNeeds()` 的 `control` 永遠是下一個有用的動作，沒有就是只能等待。`stageText()` 在飛機停在路上時就是 `stopReason()`。
 13. 天氣改變時呼叫 `setWeather(s.departure, id)`，頁面開啟與恢復飛行後也要呼叫一次。起飛開始後，計畫不再改變。
 14. `motion.driver` 是誰真的在操作：`route` 照路線表走，`hand` 是使用者，`join` 是示範程式從使用者手上接回去之後。使用者的選擇是 `departure.byHand`。只有 `route` 的位置等於路線表；其他時候 `motion.way` 是離飛機最近的路線位置，`furthest` 是到過的最遠處（拖車依它離開）。設計見 [HAND-TAXI](HAND-TAXI.zh-TW.md)。

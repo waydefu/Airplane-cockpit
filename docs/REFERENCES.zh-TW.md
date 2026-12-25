@@ -585,6 +585,22 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 
 沒有找到 A320neo 液晶顯示器的公開量測。照片只用來讀出事實，沒有使用任何圖片。
 
+## 15. 外部燈光與標示的順序
+
+查於 2026-12-25。各航空公司的程序略有不同，這裡取共同的部分。
+
+| 用在哪裡 | 內容 | 來源 | 程度 |
+| --- | --- | --- | --- |
+| 航行燈、防撞燈、標誌燈 | 滑行前打開；防撞燈在引擎運轉時亮 | [FAA AIM 4-3](https://www.faa.gov/air_traffic/publications/atpubs/AIM/aim0403.html) | 【確認】 |
+| 滑行燈 | 飛機要動或準備動時開，停下或會照到別人時關 | 同上 | 【確認】 |
+| 頻閃燈 | 會影響別人時不在滑行中開；進跑道時打開 | 同上 | 【確認】 |
+| 落地燈 | 收到起飛許可、開始滾行時打開 | 同上；[飛行員討論](https://www.pprune.org/tech-log/552985-a320-lights-takeoff-sequence.html) | 【確認】，NOSE T.O 的時機只有討論 |
+| 滑行燈等地勤走開 | 會照到推車駕駛的眼睛；看到淨空手勢才開 | 同上討論；[Airbus Safety First](https://safetyfirst.airbus.com/safe-ground-operations-with-engines-running/)：有塔台許可後還要等地勤手勢 | 手勢【確認】，眼睛只有討論 |
+| RWY TURN OFF 在滑行前開 | 一家航空公司的做法 | 同上討論 | 示意 |
+| NAV & LOGO 有電就開、標誌燈的條件、STROBE AUTO、起落架收起後熄滅 | 開關的規則 | [FlyByWire EXT LT](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/ext-lt/)（模擬器文件） | 非官方 |
+| SEAT BELTS、NO SMOKING、EMER EXIT LT | 加完油後才開 SEAT BELTS；平常是 ON、AUTO、ARM | [FlyByWire SIGNS](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/signs/)（模擬器文件） | 非官方 |
+| 晚上起降時客艙調暗 | 讓眼睛先適應黑暗，由客艙組員操作 | [AFAR](https://www.afar.com/magazine/why-airplanes-dim-cabin-lights-for-takeoff-and-landing) | 媒體報導；亮度 30% 與時間為示意 |
+
 ## 尚未查證
 
 - EXT PWR 的 ON 燈顏色、地平線顏色、ELEC 頁 EXT PWR 標題顏色：來源衝突。
