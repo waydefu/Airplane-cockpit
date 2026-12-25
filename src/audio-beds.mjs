@@ -3,7 +3,7 @@
 // Everything that feeds a bed (noise, pulses, slow changes) repeats exactly once per loop, so the loop has no seam.
 import {random} from "./audio-texture.mjs";
 
-const RATE=24000,LEAD=.4; // Hz; seconds for the filters to settle
+const FULL_RATE=24000,LEAD=.4; // Hz; seconds for the filters to settle
 // LEAP-1A: N1 100 % = 3856 rpm, N2 100 % = 16645 rpm (EASA type certificate data sheet E.110), 18 fan blades, fan 78 inches across. Idle: 20.1 % and 70.2 %.
 export const LEAP=Object.freeze({n1Hz:3856/60,n2Hz:16645/60,blades:18,fanMetres:1.981,idleN1:20.1,idleN2:70.2});
 export const FAN_IDLE_HZ=LEAP.blades*LEAP.n1Hz*LEAP.idleN1/100;  // blades passing one point: 232.5 Hz
@@ -17,6 +17,7 @@ export const DING_HZ=494,GROWL_HZ=160,CRANK_HZ=LEAP.n2Hz*.25; // at rate 1; audi
 /**
  * seconds: loop length. shot: played once. partials: tones [multiple of base, level] that wander by a share of their pitch and
  * swell by a share (sway) of their level, each with a narrow band of noise around it (blur, q). lows: noise as a sum of
+ * rate: samples a second if it has no treble. grain: how much the noise is torn into gusts of a tenth of a second and less.
  * [lowpass Hz, level] above floor Hz, press: how hard its peaks are rounded off; fitted to the octaves of a spectrum.
  */
 export const BEDS=Object.freeze({
@@ -25,13 +26,15 @@ export const BEDS=Object.freeze({
   shaft:{seconds:9.3,base:SHAFT_IDLE_HZ,wander:.0028,sway:.38,partials:[[1,.3],[PUMP_TONE,.3],[2*PUMP_TONE,.06],[3*PUMP_TONE,.06]],blur:.8,q:20},
   // The deep tones below the shaft, which glide up together during a start. That they do is known from another simulator only,
   // and the two recordings do not have them: they are here because it sounds better (示意).
-  deep:{seconds:10.7,base:DEEP_IDLE_HZ,wander:.003,sway:.16,partials:[[1,.42],[1.57,.36],[2.5,.27],[3.9,.17]],blur:.3,q:10},
+  deep:{rate:12000,seconds:10.7,base:DEEP_IDLE_HZ,wander:.003,sway:.16,partials:[[1,.42],[1.57,.36],[2.5,.27],[3.9,.17]],blur:.3,q:10},
   fan:{seconds:8.3,base:FAN_IDLE_HZ,wander:.006,partials:[[1,.26],[2,.15],[3,.08]],blur:2.2,q:16},
   // The low growl after light-off. Measured: the first two equally strong, the third 8 dB weaker; third and fourth raised for a phone (示意).
   growl:{seconds:8.9,base:GROWL_HZ,wander:.0035,sway:.14,partials:[[1,.25],[2,.25],[3,.18],[4,.11]],blur:1.2,q:12},
   crank:{seconds:6.1,base:CRANK_HZ,wander:.003,sway:.2,partials:[[1,.6],[2,.06]],blur:.5,q:12}, // the core shaft on the starter
   rumble:{seconds:11.3,lows:[[130,.2],[600,1.1],[4000,.02]],floor:45,swell:.05},             // an idling engine behind the cabin wall
-  roar:{seconds:5.9,lows:[[80,2],[190,1],[520,1],[1500,1.05],[3500,.55]],floor:38,swell:.26,press:.8}, // the jets above idle: deep and uneven, with much above 300 Hz for the speaker of a phone (示意)
+  roar:{seconds:5.9,lows:[[80,1.3],[190,.7],[520,1],[1500,1.3],[3500,.8]],floor:38,swell:.26,press:1.05,grain:.36}, // the jets above idle: deep and uneven, with much above 300 Hz for the speaker of a phone (示意)
+  // What is felt more than heard: the turning of the fan in the structure. Its multiples tell the ear the deepest one, which the speaker of a phone cannot play (示意).
+  body:{rate:12000,seconds:6.7,base:BUZZ_HZ,wander:.006,sway:.3,partials:[[1,.24],[2,.5],[3,.42],[4,.32],[5,.22],[6,.15],[8,.09]],blur:1.3,q:7},
   buzz:{seconds:4.16,patterns:3}, // whole turns of the fan; the seam needs a length of 1920 samples times a whole number
   road:{seconds:12.1,lows:[[70,2.41],[250,.687],[900,.417],[2500,.036]],floor:35,swell:.12}, // the motorway beside Songshan, far away
   flapMotor:{seconds:4.7,base:560,wander:.0015,sway:.12,partials:[[1,.26],[2,.24],[3,.1],[4,.08],[6,.05],[8,.035]],blur:.5,q:16},
@@ -41,14 +44,14 @@ export const BEDS=Object.freeze({
 });
 
 /** White noise as long as the loop, so that it repeats with it. */
-function whiteNoise(ctx,length,seed){
-  const buffer=ctx.createBuffer(1,length,RATE),d=buffer.getChannelData(0),rnd=random(seed);
+function whiteNoise(ctx,length,seed,rate){
+  const buffer=ctx.createBuffer(1,length,rate),d=buffer.getChannelData(0),rnd=random(seed);
   for(let i=0;i<length;i++)d[i]=2*rnd()-1;
   return buffer;
 }
 /** rest(): awaited between pieces of work on the main thread, so that the caller can spread them. */
 export async function renderBed(name,Offline,rest=async()=>{}){
-  const spec=BEDS[name],length=Math.round(spec.seconds*RATE),lead=spec.shot?0:Math.round(LEAD*RATE),channels=spec.channels||1;
+  const spec=BEDS[name],RATE=spec.rate||FULL_RATE,length=Math.round(spec.seconds*RATE),lead=spec.shot?0:Math.round(LEAD*RATE),channels=spec.channels||1;
   const ctx=new Offline(channels,lead+length,RATE),merger=channels>1?ctx.createChannelMerger(channels):null;merger?.connect(ctx.destination);
   const play=buffer=>{const s=ctx.createBufferSource();s.buffer=buffer;s.loop=true;s.start();return s;};
   const chain=(from,to,level,...filters)=>{
@@ -65,7 +68,7 @@ export async function renderBed(name,Offline,rest=async()=>{}){
   for(let ch=0;ch<channels;ch++){
     if(ch)await rest();
     const out=ctx.createGain();if(merger)out.connect(merger,0,ch);else out.connect(ctx.destination);
-    const seed=[...name].reduce((h,c)=>h*31+c.charCodeAt(0)|0,7)+ch*977,noise=()=>play(whiteNoise(ctx,length,seed));
+    const seed=[...name].reduce((h,c)=>h*31+c.charCodeAt(0)|0,7)+ch*977,noise=()=>play(whiteNoise(ctx,length,seed,RATE));
     if(spec.partials){
       // A machine tone is never quite still: all multiples of one shaft wander together, and turbulence blurs each into a narrow band.
       const white=noise(),swell=spec.sway??.2;
@@ -80,6 +83,10 @@ export async function renderBed(name,Offline,rest=async()=>{}){
       if(spec.press){                      // its peaks are rounded off, so that it can be loud without the limiter: louder, not harder
         const shape=ctx.createWaveShaper(),range=4,push=ctx.createGain(),steps=1024;push.gain.value=1/range;
         shape.curve=Float32Array.from({length:steps+1},(_,i)=>Math.tanh((2*i/steps-1)*range*spec.press)/spec.press);push.connect(shape);shape.connect(out);to=push;
+      }
+      if(spec.grain){                      // torn air, coarse and never regular: noise below 25 Hz moves the level
+        const torn=ctx.createGain();torn.connect(to);to=torn;
+        chain(play(whiteNoise(ctx,length,seed+1,RATE)),torn.gain,spec.grain*24,["lowpass",25],["highpass",4]);
       }
       spec.lows.forEach(([frequency,level],i)=>{const g=chain(white,to,level,["lowpass",frequency],["highpass",spec.floor]);sway(g.gain,2+i,level*spec.swell);sway(g.gain,5+2*i,level*spec.swell*.7);});
     }else if(name==="buzz"){              // the buzz-saw of the fan: a shock of each blade, none like the next, so every multiple of one turn sounds

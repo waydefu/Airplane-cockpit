@@ -124,7 +124,7 @@ export const hull=opening=>({
 // smaller for a phone; browser-sound.mjs compares every place.
 const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.4,rolloff:.18,faces:-1,back:[-8,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.85,rolloff:.03,faces:1,back:[-1,5000],hull:true,shaded:true});
 const buzz=z=>({...engine(z),back:[-14,2500],inside:[0,1800]}); // the shocks run forward out of the inlet: next to nothing of them behind
-const plume=z=>({...jet(z),rolloff:.16,at:[23,-2.3,z],back:[-2.2,4500]});
+const plume=z=>({...jet(z),rolloff:.15,at:[23,-2.3,z],back:[-2.4,5000]});
 const door=z=>({at:[2.9,-.3,z],ref:6,level:.5,clear:2500});
 export const SOURCES=Object.freeze({
   engine1:engine(5.75),engine2:engine(-5.75), // what comes out of the inlet: fan, shaft, starter

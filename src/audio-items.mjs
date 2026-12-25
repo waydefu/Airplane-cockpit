@@ -9,7 +9,7 @@ import {flapsMoving,slatsMoving} from "./flight-controls-logic.mjs";
 import {IDLE_N1,IDLE_N2,LIGHT_OFF_N2} from "./engine-logic.mjs";
 import {interpolate} from "./rates-logic.mjs";
 import {CRANK_HZ,DING_HZ,GROWL_HZ,LEAP} from "./audio-beds.mjs";
-import {buzzSaw,thrustRoar,tyreNoise,windNoise} from "./audio-moving-logic.mjs";
+import {buzzSaw,thrustHum,thrustRoar,tyreNoise,windNoise} from "./audio-moving-logic.mjs";
 
 /** Ids of ITEMS that sound as they did before. */
 export const PUT_BACK=Object.freeze([]);
@@ -25,11 +25,11 @@ const GROWLS=[[29.5,0],[33,.8],[36,1],[50,1],[52.5,.6],[55,0]],CRANKS=[[4,0],[20
  * deep: a family of deep tones that follow N2 from the first turn on.
  * startAir: the starter's air, which steps back once the engine burns. crank: the hum of the shaft on the starter.
  * burner: the light-off. growl: the low tones after it, for some 24 seconds.
- * roar: what thrust adds above idle. There the tones go on upwards with their shafts, the fan's louder too. buzz: the buzz-saw of its tips.
+ * roar: what thrust adds above idle. There the tones go on upwards with their shafts, the fan's louder too. hum: the fan felt in the structure. buzz: the buzz-saw of its tips.
  */
 export function engineLayers({n1,n2,phase,starterTurning}){
   const fast=clamp(n2/IDLE_N2),slow=clamp(n1/IDLE_N1),above=Math.max(1,n2/IDLE_N2),fanAbove=Math.max(1,n1/IDLE_N1),burning=phase==="lit"||phase==="idle";
-  if(n2<1.5)return {core:OFF,shaft:OFF,deep:OFF,fan:OFF,startAir:starterTurning?{level:.35,rate:.7}:OFF,crank:OFF,burner:OFF,growl:OFF,roar:OFF,buzz:OFF};
+  if(n2<1.5)return {core:OFF,shaft:OFF,deep:OFF,fan:OFF,startAir:starterTurning?{level:.35,rate:.7}:OFF,crank:OFF,burner:OFF,growl:OFF,roar:OFF,hum:OFF,buzz:OFF};
   // Rises from light-off, is strongest a little later and has gone at idle.
   const since=clamp((n2-LIGHT_OFF_N2)/(IDLE_N2-LIGHT_OFF_N2));
   return {
@@ -41,7 +41,7 @@ export function engineLayers({n1,n2,phase,starterTurning}){
     crank:{level:starterTurning?interpolate(CRANKS,n2):0,rate:Math.max(.05,n2/100*LEAP.n2Hz/CRANK_HZ)},
     burner:phase==="lit"?{level:(.45+.55*Math.min(1,since*8))*(1-since)**1.3,rate:.85+.5*since}:OFF,
     growl:phase==="lit"?{level:interpolate(GROWLS,n2),rate:interpolate(GROWL,n2)/GROWL_HZ}:OFF,
-    roar:phase==="idle"?thrustRoar(n1):OFF,buzz:phase==="idle"?buzzSaw(n1):OFF
+    roar:phase==="idle"?thrustRoar(n1):OFF,hum:phase==="idle"?thrustHum(n1):OFF,buzz:phase==="idle"?buzzSaw(n1):OFF
   };
 }
 /** The same layer of both engines. They never turn at exactly the same speed, and the slight beat between them is heard in reality too. */
@@ -93,17 +93,18 @@ export const ITEMS=Object.freeze({
   },
   "idle-outside":{
     now:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977,long:22}},loops:{
-      ...both("CoreOutside","core",{sample:"engineOutside",gain:.285,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.085,place:[0,1],from:"jet"}),
+      ...both("CoreOutside","core",{sample:"engineOutside",gain:.28,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.08,place:[0,1],from:"jet"}),
       ...both("ShaftOutside","shaft",{sample:"shaft",gain:.075,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.15,place:[0,1]})}},
     before:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977}},
       loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:1})}
   },
   // The aircraft under way. Engines and wheels are heard outside too; there the camera goes with the aircraft, so the wind does not.
   moving:{now:{loops:{
-    ...both("Thrust","roar",{sample:"roar",gain:.255,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.3,place:[0,1],from:"plume",fade:[1,.8]}),
-    ...both("Buzz","buzz",{sample:"buzz",gain:.215,place:[1.15,1],from:"buzz",fade:[1,.8]}),
-    tyres:{sample:"road",gain:.3,place:[1,0],hear:tyreNoise},tyresOutside:{sample:"road",gain:.1,place:[0,1],from:"belly",hear:tyreNoise},
-    airstream:{sample:"airflow",gain:.28,place:[1,0],hear:windNoise}}},before:{}},
+    ...both("Thrust","roar",{sample:"roar",gain:.16,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.25,place:[0,1],from:"plume",fade:[1,.8]}),
+    ...both("Hum","hum",{sample:"body",gain:.165,place:[1,0],fade:[1,.8]}),...both("HumOutside","hum",{sample:"body",gain:.119,place:[0,1],from:"jet",fade:[1,.8]}),
+    ...both("Buzz","buzz",{sample:"buzz",gain:.17,place:[1.1,1],from:"buzz",fade:[1,.8]}),
+    tyres:{sample:"road",gain:.34,place:[1,0],hear:tyreNoise},tyresOutside:{sample:"road",gain:.1,place:[0,1],from:"belly",hear:tyreNoise},
+    airstream:{sample:"airflow",gain:.33,place:[1,0],hear:windNoise}}},before:{}},
   "apu-start":{now:{loops:{
     apuMotor:{sample:"apuMotor",gain:.07,place:[2,1.4],from:"apu",hear:s=>apuStart(s).motor},
     apuLight:{sample:"burner",gain:.09,place:[2,1.1],from:"apu",hear:s=>apuStart(s).light},

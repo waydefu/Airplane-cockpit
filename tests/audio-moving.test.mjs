@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {ITEMS,engineLayers} from "../src/audio-items.mjs";
-import {buzzSaw,fanTipMach,thrustRoar,tyreNoise,windNoise} from "../src/audio-moving-logic.mjs";
+import {buzzSaw,fanTipMach,thrustHum,thrustRoar,tyreNoise,windNoise} from "../src/audio-moving-logic.mjs";
 import {IDLE_N1,IDLE_N2} from "../src/engine-logic.mjs";
 import {TAKEOFF_N1} from "../src/engine-power-logic.mjs";
 import {initialState} from "../src/sim.mjs";
@@ -50,7 +50,15 @@ test("the buzz-saw comes with the speed of sound at the blade tips, follows N1 a
   const beat=two.hear(s).rate/one.hear(s).rate;assert.ok(beat>1.002&&beat<1.02,"the two beat against each other");
   s.engines[0].phase="stopping";assert.equal(one.hear(s).level,0);
 });
-test("thrust swells evenly in dB with the real N1",()=>{
-  const loud=n1=>10*Math.log10(1+(10**.6-1)*thrustRoar(n1).level**2);
+test("thrust swells evenly in dB with the real N1, and gets more to it on the way: first the hum, then the roar, then the saw",()=>{
+  // At the full take-off thrust hum and roar have the same share of what is added.
+  const loud=n1=>10*Math.log10(1+(10**.6-1)*(thrustRoar(n1).level**2+thrustHum(n1).level**2)/2);
   for(let n1=IDLE_N1+4;n1<TAKEOFF_N1;n1+=4)assert.ok(Math.abs(loud(n1+2)-loud(n1)-6*2/(TAKEOFF_N1-IDLE_N1))<.02,"N1 "+n1);
+  assert.ok(thrustHum(35).level>3*thrustRoar(35).level,"the deep end grows first");
+  const steps=[IDLE_N1,35,50,65,76,TAKEOFF_N1],made=f=>steps.map(n1=>f(n1).level);
+  for(const f of [thrustHum,thrustRoar])made(f).forEach((v,i,all)=>assert.ok(!i||v>all[i-1],f.name+" does not grow up to N1 "+steps[i]));
+  const step=(f,from,to)=>f(to).level-f(from).level;
+  assert.ok(step(thrustRoar,50,65)>step(thrustRoar,20,35)&&step(thrustRoar,50,65)>step(thrustHum,50,65),"then the roar");
+  assert.equal(buzzSaw(65).level,0);assert.ok(buzzSaw(70).level>.1&&buzzSaw(76).level>buzzSaw(70).level,"the saw last");
+  assert.ok(Math.abs(thrustHum(80).rate/thrustHum(40).rate-2)<1e-9,"the hum turns with the fan");
 });
