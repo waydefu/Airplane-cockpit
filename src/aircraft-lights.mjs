@@ -22,8 +22,9 @@ const RED=[1,.06,.03],GREEN=[.05,1,.35],WHITE=[1,.95,.88],WARM=[1,.82,.60];
 export const GLASS_TINT=.022;
 /** How bright what is lit inside looks from outside. Daylight outshines it: the exposure of the scenery is much lower then. */
 export const seenFromOutside=night=>.10+.90*night;
+// The beacons are little brighter than their red glass can be: more would turn yellow or white on the screen. Their glare is drawn apart.
 const LENS={
-  navRed:[RED,9],navGreen:[GREEN,7],navWhite:[WHITE,8],strobe:[WHITE,22],beaconTop:[RED,16],beaconBottom:[RED,16],
+  navRed:[RED,9],navGreen:[GREEN,7],navWhite:[WHITE,8],strobe:[WHITE,22],beaconTop:[RED,2.4],beaconBottom:[RED,2.4],
   landingLeft:[WHITE,14],landingRight:[WHITE,14],taxi:[WHITE,14],takeoff:[WHITE,14],turnoff:[WHITE,10],wingScan:[WHITE,8],
   cabin:[WARM,.42/GLASS_TINT],cockpit:[WARM,1.7]
 };
