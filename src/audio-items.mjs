@@ -19,7 +19,7 @@ const on=(test,rate=1)=>({level:test?1:0,rate});
 // Percent N2 to Hz and to loudness, measured in a cabin during an engine start (REFERENCES). The growl does not follow the shaft.
 const GROWL=[[29.5,136],[33,140],[36,142],[39,147],[42,151],[44,155],[47,162],[50,173],[52,193],[55,197]];
 const GROWLS=[[29.5,0],[33,.8],[36,1],[50,1],[52.5,.6],[55,0]],CRANKS=[[4,0],[20,1],[25,1],[28,.16],[34,0]];
-const CORE_GROWS=1.4; // the core growls louder above idle: with this power of N2 (示意)
+const CORE_GROWS=.6; // the core growls louder above idle: with this power of N2 (示意)
 /**
  * One engine as layers that follow their own shaft. N1 and N2 in percent.
  * core: broadband noise. shaft: tones of the core shaft and its pump, follow N2. fan: its blades as one hears them go round, follow N1.
@@ -85,29 +85,29 @@ export const ITEMS=Object.freeze({
       loops:{starter:{sample:"starter",gain:.4,place:[1,0],fade:[1.5,2.5],hear:s=>on(s.engines.some(e=>e.starterTurning))}}}
   },
   lightoff:{now:{loops:{...both("Burner","burner",{sample:"burner",gain:.16,place:[1,1.7],fade:[.8,.6]}),
-    ...both("Growl","growl",{sample:"growl",gain:.35,place:[1,.75],fade:[.6,.6]}),...both("Crank","crank",{sample:"crank",gain:.12,place:[1,.6]})}},before:{}},
+    ...both("Growl","growl",{sample:"growl",gain:.375,place:[1,.75],fade:[.6,.6]}),...both("Crank","crank",{sample:"crank",gain:.12,place:[1,.6]})}},before:{}},
   "idle-inside":{ // calculated: noise with the octaves of two cabin recordings that fit the LEAP-1A, and its tones. The deep ones are not in those recordings (示意).
     // An open door makes them louder here. The same tones from outside would add to these or cancel them, as chance has it.
     now:{loops:{
-      ...both("Core","core",{sample:"rumble",gain:.085,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.053,place:[1,0],leak:.77}),
-      ...both("Shaft","shaft",{sample:"shaft",gain:.055,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.08,place:[1,0]}),
-      ...both("Wash","wash",{sample:"wash",gain:.06,place:[1,0]})}},
+      ...both("Core","core",{sample:"rumble",gain:.052,place:[1,0]}),...both("Deep","deep",{sample:"deep",gain:.059,place:[1,0],leak:.77}),
+      ...both("Shaft","shaft",{sample:"shaft",gain:.045,place:[1,0]}),...both("Fan","fan",{sample:"fan",gain:.072,place:[1,0]}),
+      ...both("Wash","wash",{sample:"wash",gain:.038,place:[1,0]})}},
     before:{samples:{engineInside:{file:"engine-inside.mp3",loopStart:.149977,loopEnd:5.149977}},
       loops:both("Core","core",{sample:"engineInside",gain:.5,place:[1,0]})}
   },
   "idle-outside":{
     now:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977,long:22}},loops:{
-      ...both("CoreOutside","core",{sample:"engineOutside",gain:.2,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.052,place:[0,1],from:"jet"}),
-      ...both("ShaftOutside","shaft",{sample:"shaft",gain:.052,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.29,place:[0,1],from:"inlet"}),
-      ...both("WashOutside","wash",{sample:"wash",gain:.125,place:[0,1],from:"pipe"})}},
+      ...both("CoreOutside","core",{sample:"engineOutside",gain:.184,place:[0,1],from:"jet",leak:1}),...both("DeepOutside","deep",{sample:"deep",gain:.069,place:[0,1],from:"jet"}),
+      ...both("ShaftOutside","shaft",{sample:"shaft",gain:.057,place:[0,1]}),...both("FanOutside","fan",{sample:"fan",gain:.237,place:[0,1],from:"inlet"}),
+      ...both("WashOutside","wash",{sample:"wash",gain:.1,place:[0,1],from:"pipe"})}},
     before:{samples:{engineOutside:{file:"engine-outside.mp3",loopStart:.149977,loopEnd:6.049977}},
       loops:both("CoreOutside","core",{sample:"engineOutside",gain:.45,place:[0,1],from:"jet",leak:1})}
   },
   // The aircraft under way. Engines and wheels are heard outside too; there the camera goes with the aircraft, so the wind does not.
   moving:{now:{loops:{
-    ...both("Thrust","roar",{sample:"roar",gain:.155,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.175,place:[0,1],from:"plume",fade:[1,.8]}),
-    ...both("Hum","hum",{sample:"body",gain:.11,place:[1,0],fade:[1,.8]}),...both("HumOutside","hum",{sample:"body",gain:.095,place:[0,1],from:"jet",fade:[1,.8]}),
-    ...both("Buzz","buzz",{sample:"buzz",gain:.18,place:[1,1],from:"buzz",fade:[1,.8]}),
+    ...both("Thrust","roar",{sample:"roar",gain:.08,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.222,place:[0,1],from:"plume",fade:[1,.8]}),
+    ...both("Hum","hum",{sample:"body",gain:.168,place:[1,0],fade:[1,.8]}),...both("HumOutside","hum",{sample:"body",gain:.136,place:[0,1],from:"jet",fade:[1,.8]}),
+    ...both("Buzz","buzz",{sample:"buzz",gain:.262,place:[1,1],from:"buzz",fade:[1,.8]}),
     tyres:{sample:"road",gain:.34,place:[1,0],hear:tyreNoise},tyresOutside:{sample:"road",gain:.1,place:[0,1],from:"belly",hear:tyreNoise},
     airstream:{sample:"airflow",gain:.33,place:[1,0],hear:windNoise}}},before:{}},
   "apu-start":{now:{loops:{

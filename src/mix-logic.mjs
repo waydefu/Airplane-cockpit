@@ -124,7 +124,7 @@ export const hull=opening=>({
 // smaller for a phone; browser-sound.mjs compares every place.
 const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.4,rolloff:.18,faces:-1,back:[-8,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.85,rolloff:.03,faces:1,back:[-1,5000],hull:true,shaded:true});
 const buzz=z=>({...engine(z),rolloff:.27,back:[-14,2500],inside:[0,1800]}); // the shocks run forward out of the inlet: next to nothing of them behind
-const plume=z=>({...jet(z),rolloff:.13,at:[23,-2.3,z],back:[-6,4000]});
+const plume=z=>({...jet(z),rolloff:.13,at:[17.5,-2.3,z],back:[-6,4000]});
 const inlet=z=>({...engine(z),rolloff:.27,back:[-12,2200]});     // the blades are heard from ahead: behind the wing next to nothing of them is left
 const pipe=z=>({...jet(z),rolloff:.2,at:[16,-2.3,z],back:[-9,2200],hull:false,inside:[0,2000]}); // and the tail pipe from behind
 const door=z=>({at:[2.9,-.3,z],ref:6,level:.5,clear:2500});
