@@ -229,7 +229,11 @@
 | `access-logic.mjs`、`access-parts.mjs`、`service-parts.mjs` | 在地面用手打開的蓋子：誰能開、現在開到哪裡；引擎罩、滑油小門、RAT、排氣活門與攻角葉片；雷達罩、APU 艙門與地勤服務蓋 |
 | `aircraft-moves-logic.mjs`、`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs` | 每個動作的行程、來源與輸入 `state.airframe`；起落架與艙門；撐桿、連桿與致動器的幾何 |
 | `haze-logic.mjs`、`haze.mjs` | APU 與引擎後方的熱空氣：溫度、長度、被風吹的方向、彎折多少；繪製熱浪 |
-| `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
+| `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的亮度、照明與地上的光 |
+| `aircraft-stars-logic.mjs` | 飛機每一盞燈的位置、照向哪裡、星芒多強；星芒與照明都讀這一份 |
+| `lamp-stars-logic.mjs`、`lamp-stars.mjs` | 星芒的大小與亮度：方向、距離、天色、霧；全部燈的星芒合成一次繪製 |
+| `lamp-sight-logic.mjs`、`lamp-sight-data.mjs` | 從眼睛看不看得到某盞燈（0–1）；由模型算出的遮擋表，產生檔，不手改 |
+| `cabin-windows-logic.mjs`、`cabin-windows.mjs` | 哪些窗拉下遮陽板、客艙剖面的尺寸；從窗外看到的客艙，畫在玻璃上的著色器 |
 | `aircraft-equipment.mjs` | 蓋子裡的設備：打開蓋子或走近時才下載 `equipment.glb`，失敗可以重試 |
 | `cockpit-glass-logic.mjs`、`cockpit-glass.mjs` | 從機外看的駕駛艙玻璃：六片的輪廓、後面簡化座艙的尺寸、艙內哪些燈亮著；畫在玻璃上的著色器 |
 | `environment-mirror.mjs` | 光亮的東西映出的四周：這個時刻的天空、雲、天際線與燈火，讀場景已有的圖片 |
@@ -237,6 +241,7 @@
 | `ground-time-logic.mjs` | 一次地勤的時間：開車與作業分開、動畫走到幾成、是否佔路、還要多久 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
+| `ground-stars.mjs` | 指揮棒、車頂警示燈與車頭燈的位置，交給星芒 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
 | `audio.mjs`、`audio-samples.mjs`、`audio-items.mjs` | 播放音效；哪個控制器、哪個狀態用哪種聲音；每一種聲音現在與之前的做法，全在一張表 |
 | `audio-moving-logic.mjs` | 飛機動起來之後多出來的聲音：推力、輪胎、風各有多大聲、多高，只看實際的 N1、地速與空速 |
@@ -620,6 +625,7 @@
 | `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做；控制器多了位置或改變轉角時也要，因為陰影是依各個位置算的（測試不會提醒） |
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`access-parts.mjs`、`service-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
+| `src/lamp-sight-data.mjs` | `node scripts/bake-lamp-sight.mjs`（約半分鐘，只需要 meshoptimizer） | 重做 `aircraft.glb` 之後，或改變 `aircraft-stars-logic.mjs` 的燈位；測試會提醒 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
 | `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做 |
 | `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |

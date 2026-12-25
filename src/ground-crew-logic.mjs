@@ -73,6 +73,7 @@ export const CREW = Object.freeze([
       [-17.1, 3.2, -11]
     ],
     work: "signal",
+    wands: true,
     tint: 1,
     height: 1.03
   }),

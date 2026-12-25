@@ -20,9 +20,9 @@ export const PARTS=Object.freeze({
     environment environment-outside environment-shaders rain glass-drops-logic sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic pavement-place-logic
     land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic`),
   outside:modules(`outside access-parts service-parts outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic
-    aircraft-equipment aircraft-lamps aircraft-lights aircraft-logic aircraft-names cockpit-glass cockpit-glass-logic environment-mirror
+    aircraft-equipment aircraft-lamps aircraft-lights aircraft-logic aircraft-names aircraft-stars-logic cabin-windows cabin-windows-logic cockpit-glass cockpit-glass-logic environment-mirror
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-people
-    ground-pick ground-shown-logic ground-tug ground-vehicles tug-people-logic haze haze-logic outside-contact outside-contact-logic`),
+    ground-pick ground-shown-logic ground-stars ground-tug ground-vehicles tug-people-logic haze haze-logic outside-contact outside-contact-logic lamp-stars lamp-stars-logic lamp-sight-logic lamp-sight-data`),
   sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic loudness-logic audio-moving-logic"),
   radio:modules("atc weather-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),

@@ -96,7 +96,7 @@ varying float vShut;
 uniform vec3 lamps[LAMPS];
 #endif
 #ifdef SPOTS
-uniform vec3 spotFrom[SPOTS],spotTo[SPOTS],spotColor[SPOTS];uniform bool spotsOn;
+uniform vec3 spotFrom[SPOTS],spotTo[SPOTS],spotColor[SPOTS],spotCone[SPOTS];uniform bool spotsOn;
 #endif
 #ifdef MAP
 uniform sampler2D map;
@@ -162,7 +162,7 @@ void main(){
   if(spotsOn)for(int i=0;i<SPOTS;i++){
     // Brightness falls with distance and towards the edge of the cone; spotColor is what arrives one metre away.
     vec3 l=spotFrom[i]-vWorld;float d2=max(dot(l,l),.25);l*=inversesqrt(d2);
-    lit+=spotColor[i]*(max(dot(n,l),0.)/d2*smoothstep(.80,.97,-dot(l,normalize(spotTo[i]-spotFrom[i]))));
+    lit+=spotColor[i]*(max(dot(n,l),0.)/(d2+spotCone[i].z)*smoothstep(spotCone[i].x,spotCone[i].y,-dot(l,normalize(spotTo[i]-spotFrom[i]))));
   }
   #endif
   vec3 mirror=mix(vec3(.04),base.rgb,metal);
@@ -195,7 +195,7 @@ void main(){
  *   are shut, 0 to 1. Where the fourth byte of `surface` is not 255 it is the light on the outer skin of such a door when
  *   shut, and the third byte is the number of its gear instead of a lamp.
  * lamps: array of THREE.Vector3, shared with whoever switches them; needs `surface`.
- * spots: {from, to, color} arrays of THREE.Vector3 of one length and on:{value:boolean}: small floodlights on the aircraft.
+ * spots: {from, to, color, cone} arrays of THREE.Vector3 of one length, cone: cosines of its edge and of its full light, and how slowly it falls off, m², and on:{value:boolean}: small floodlights on the aircraft.
  * roughness, metalness, tint: used where there is no surface attribute or map.
  * glass: false, or the share of the background it hides (0 to 1); such a material is drawn last.
  * InstancedMesh and BatchedMesh are recognised by three.js, nothing has to be set for them.
@@ -214,7 +214,7 @@ export function createOutsideMaterial({map=null,occlusion=false,surface=false,ge
   if(surface)defines.SURFACE=1;
   if(gearShut){defines.GEAR_DOORS=1;own.gearShut={value:gearShut};}
   if(surface&&lamps?.length){defines.LAMPS=lamps.length;own.lamps={value:lamps};}
-  if(spots){defines.SPOTS=spots.from.length;own.spotFrom={value:spots.from};own.spotTo={value:spots.to};own.spotColor={value:spots.color};own.spotsOn=spots.on;}
+  if(spots){defines.SPOTS=spots.from.length;own.spotFrom={value:spots.from};own.spotTo={value:spots.to};own.spotColor={value:spots.color};own.spotCone={value:spots.cone};own.spotsOn=spots.on;}
   if(doubleSided)defines.DOUBLE_SIDED=1;
   if(glass!==false)defines.GLASS=Number(glass).toFixed(3);
   const material=new THREE.ShaderMaterial({

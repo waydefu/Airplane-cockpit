@@ -136,7 +136,7 @@ export function createCockpitGlass({mirror,toShip=new THREE.Matrix4(),lamp,tier}
     setTier(id){uniforms.deckRays.value=RAYS[id]||1;},
     setState(state){deckLights(state,lights);if(lights.flood!==shown.flood||lights.screens!==shown.screens){Object.assign(shown,lights);stale=true;}},
     /** strength: how bright lamps are beside daylight. */
-    relight(strength){uniforms.deckFlood.value.set(1,.86,.68).multiplyScalar(shown.flood*strength);uniforms.deckScreens.value.setScalar(.24*shown.screens*strength);stale=false;},
+    relight(strength){uniforms.deckFlood.value.set(1,.86,.68).multiplyScalar(7*shown.flood*strength);uniforms.deckScreens.value.setScalar(1.8*shown.screens*strength);stale=false;},
     get stale(){return stale;}
   };
 }

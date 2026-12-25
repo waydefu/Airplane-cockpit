@@ -15,7 +15,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // The surface data belong to one exact cockpit model, so the first list always runs as a whole.
 const STEPS = {
   cockpit: ["optimize-assets.mjs", "bake-surface.mjs", "build-surface-detail.mjs"],
-  outside: ["build-aircraft.mjs", "build-ground.mjs"]
+  outside: ["build-aircraft.mjs", "bake-lamp-sight.mjs", "build-ground.mjs"]
 };
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (name !== "hashes" && !STEPS[name]) throw new Error("Unknown step: " + name);

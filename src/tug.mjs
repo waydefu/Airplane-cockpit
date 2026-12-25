@@ -42,6 +42,8 @@ export function createTug({uniforms, apron, createMaterial, createShadowMaterial
     object, place, bar: barPlace,
     /** What a camera must stay out of. */
     box: {place, size: [2 * TUG.hitch, TUG.width, TUG.height + .2], raisedBy: 0},
+    /** How bright its beacon is now. */
+    flash: lamps[2],
     /** Whether it needs the service road before the stand now, or will before long. */
     get needsRoad() {return at.needsRoad;},
     /** now: {stage, seconds, way}. blink, night: as for the other vehicles. True if it looks different from before. */
