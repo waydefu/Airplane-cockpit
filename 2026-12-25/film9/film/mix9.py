@@ -19,8 +19,29 @@ def bass():
     x=sub+sosfilt(butter(2,900,fs=SR,output="sos"),body)+knock*.8+grit*.75
     m=int(2.6*SR);tail=r.standard_normal((m,2))*np.exp(-np.arange(m)/SR/.75)[:,None];tail=sosfilt(butter(2,240,fs=SR,output="sos"),tail,axis=0);tail/=np.sqrt((tail**2).sum(0))
     y=np.stack([x+.5*fftconvolve(x,tail[:,c])[:n] for c in range(2)],1);y*=np.linspace(1,0,n)[:,None]**.6;return y/np.abs(y).max()
+def breaker(hum=1.8):
+    """A big breaker falls and a hall full of lamps comes on: the lever, a thick stroke of iron, the room, and the current that stays a while. The stroke is .08 s after the start. Made of sines and noise only."""
+    pre=.08;n=int(4.6*SR);t=np.arange(n)/SR-pre;r=np.random.default_rng(21);on=lambda a:np.clip((t-a)*4000,0,1)
+    band=lambda a,b,o=2:sosfilt(butter(o,[a,b],"band",fs=SR,output="sos"),r.standard_normal(n))
+    ring=lambda a,modes:sum(g*np.sin(2*np.pi*f*(t-a)+k)*np.exp(-np.clip(t-a,0,None)/d) for k,(f,g,d) in enumerate(modes))*on(a)
+    lever=sum(g*(band(1100,5200)*np.exp(-np.clip(t-a,0,None)/.005)*on(a)*1.2+.30*ring(a,((1180,1,.030),(1730,.8,.026),(2410,.6,.020),(3350,.4,.014)))) for a,g in ((-.066,.55),(-.022,.35),(.0,.5)))
+    drop=2*np.pi*np.cumsum(np.where(t>0,46+52*np.exp(-np.clip(t,0,None)/.045),0))/SR
+    iron=lambda a,g:g*(ring(a,((94,1.,.34),(149,1.,.28),(213,1.05,.24),(317,.95,.19),(446,.8,.15),(604,.6,.11),(838,.42,.08)))+1.5*band(170,1300)*np.exp(-np.clip(t-a,0,None)/.022)*on(a))
+    dry=np.tanh(.62*(iron(0,1)+iron(.047,.38)))*1.0+.85*np.sin(drop)*np.exp(-np.clip(t,0,None)/.42)*on(0)+.55*lever
+    m=int(3.2*SR);s=np.arange(m)/SR;hall=np.zeros((m,2))
+    for lo,hi,d,g in ((80,300,.85,1.),(300,1000,.70,1.),(1000,3500,.38,.6)):
+        z=sosfilt(butter(2,[lo,hi],"band",fs=SR,output="sos"),r.standard_normal((m,2)),axis=0);hall+=g*z/z.std()*np.exp(-s/d)[:,None]
+    hall*=np.clip((s-.024)/.012,0,1)[:,None];hall/=np.sqrt((hall**2).sum(0));taps=np.zeros((m,2))
+    for k,(a,g) in enumerate(((.029,.42),(.043,.36),(.067,.30),(.098,.24),(.141,.18))):taps[int(a*SR),k%2]+=g;taps[int(a*1.13*SR),1-k%2]+=g*.8
+    y=np.stack([dry+fftconvolve(dry,.75*hall[:,c]+taps[:,c])[:n] for c in range(2)],1)
+    buzz=sum(g*np.sin(2*np.pi*f*t+k) for k,(f,g) in enumerate(((120,1),(240,.8),(360,.45),(480,.5),(600,.25),(840,.18))))*np.clip(t/.05,0,1)*np.exp(-np.clip(t,0,None)/hum)
+    y/=np.abs(y).max();y+=.022*buzz[:,None];return y*np.clip((n-np.arange(n))/(.5*SR),0,1)[:,None],pre
 GO=S(21);low=np.zeros((NN,2));B_=bass()
 for at,g in ((S0,.42),(S(1),.30),(S(7),.34),(S(8),.32),(S(12),.40),(S(14),.42),(HIT,1.0),(GO,.42),(S(22),.45),(S(23),.45),(S(24),.62),(LOGO,.85),(LOGO+2.25,.45)):i=int(at*SR);low[i:i+len(B_)]+=B_[:NN-i]*g
+# the breaker: for the title and for all the lamps on the runway; a small one when the title goes dark
+iron=np.zeros((NN,2));K_,pre=breaker()
+for at,g in ((TITLE,.80),(HIT,1.75)):i=int((at-pre)*SR);iron[i:i+len(K_)]+=K_[:NN-i]*g
+q=K_[:int(1.3*SR)]*np.linspace(1,0,int(1.3*SR))[:,None];i=int((DARK-pre)*SR);iron[i:i+len(q)]+=q*.17
 # the machines in front: each place at its own level, going over into the next around the cut
 machine=raw("plan/loops.raw")[:NN].copy();bottom=sosfilt(butter(2,130,fs=SR,output="sos"),machine,axis=0);rise=np.tanh(3*bottom/np.abs(bottom).max()*2)*np.abs(bottom).max()*.35
 machine+=.7*bottom+sosfilt(butter(2,[110,500],"band",fs=SR,output="sos"),rise,axis=0)
@@ -49,9 +70,10 @@ m=int(1.6*SR);r=np.random.default_rng(5);air=r.standard_normal((m,2))*np.exp(-np
 press=np.zeros(NN)
 for k,at,_ in CLICKS:i=int(at*SR);press[max(0,i-int(.03*SR)):i+int(.11*SR)]=1 # a hand's breadth of room for every key that is pressed
 step=10**((-8.5*avg(duck,int(.22*SR))-3.5*avg(press,int(.05*SR)))/20)[:,None];mu*=step;machine*=step
+room_=1-.55*np.interp(TA,[HIT-.02,HIT,HIT+.22,HIT+.9],[0,1,1,0]);mu*=room_[:,None];machine*=room_[:,None];low*=room_[:,None] # the music leaves the stroke its place
 clicks=raw("plan/clicks.raw")[:NN]*3.6
 # every key that is pressed is heard over what else there is: at least -3 dB in its tenth of a second
-rest=mu*.62+machine+vo+low*.9;level=lambda z,a:20*np.log10(np.sqrt((z[int(a*SR):int((a+.12)*SR)]**2).mean())+1e-9)
+rest=mu*.62+machine+vo+low*.9+iron;level=lambda z,a:20*np.log10(np.sqrt((z[int(a*SR):int((a+.12)*SR)]**2).mean())+1e-9)
 gk=[(a,max(0,-3-(level(clicks,a)-level(rest,a)))) for k,a,_ in sorted(CLICKS,key=lambda c:c[1])];kp=[]
 for i,(a,g_) in enumerate(gk):kp+=[(a-.03,g_),(min(a+.25,gk[i+1][0]-.04) if i+1<len(gk) else a+.25,g_)]
 clicks*=10**(np.interp(TA,*zip(*kp))/20)[:,None]
@@ -72,6 +94,9 @@ for _ in range(3):
     y=limit(x*g);save("plan/mix.wav",y);l=lufs("plan/mix.wav");g*=10**((-14-l[0])/20)
 print("loudness, peak, range",l)
 R=lambda z,a,b:20*np.log10(np.sqrt((z[int(a*SR):int(b*SR)]**2).mean())+1e-9)
+for n_,a in (("title",TITLE),("runway",HIT)):
+    f=butter(2,[200,900],"band",fs=SR,output="sos");q=lambda z:sosfilt(f,z[int((a-.1)*SR):int((a+.4)*SR)],axis=0)[int(.1*SR):];l_=lambda z:round(20*np.log10(np.sqrt((q(z)**2).mean())+1e-9),1)
+    print("breaker,",n_,"200-900 Hz in .4 s: breaker, rest, all in the film",l_(iron*g),l_((x-iron)*g),l_(y))
 print("voice against the rest",[(i,round(R(vo*g,a,a+.6)-R((x-vo)*g,a,a+.6),1)) for a,i,_ in VOICE])
 print("clicks against the rest",[(round(a,1),round(R(clicks*g,a,a+.12)-R((x-clicks)*g,a,a+.12),1)) for k,a,_ in CLICKS])
 print("each 1.5 s from the first stroke: all/music/machine");print(" ".join(f"{t:.0f}:{R(y,t,t+1.5):.0f}/{R(mu*.62*g,t,t+1.5):.0f}/{R(machine*g,t,t+1.5):.0f}" for t in np.arange(S0-13.5,END-1.5,1.5)))

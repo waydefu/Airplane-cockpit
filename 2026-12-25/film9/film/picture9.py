@@ -4,7 +4,7 @@ from PIL import Image
 sys.path.insert(0,"film");from edit9 import *
 HD=os.environ.get('HD','hd/');SCALE=int(sys.argv[4]) if len(sys.argv)>4 else (640 if sys.argv[1]=="sheet" else 1920)
 W=SCALE;TH=W*9//16;H=round(W*.41875/2)*2;TOP=(TH-H)//2;LOGOS=os.environ.get("LOGOS","brand9/");cache={}
-CARDS="cards/";card={n[:-4]:Image.open(CARDS+n).convert("RGBA").resize((W,TH),Image.LANCZOS) for n in (os.listdir(CARDS) if os.path.isdir(CARDS) else [])}
+CARDS=os.environ.get("CARDS","cards/");card={n[:-4]:Image.open(CARDS+n).convert("RGBA").resize((W,TH),Image.LANCZOS) for n in (os.listdir(CARDS) if os.path.isdir(CARDS) else [])}
 def length(i):return float(subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",f"plan/voice/{i}.wav"],capture_output=True,text=True).stdout or 2)
 SUB=[(t,t+length(i)+.3,i) for t,i,_ in VOICE if i in card];SUB=[(a,min(b,SUB[k+1][0]) if k+1<len(SUB) else b,n) for k,(a,b,n) in enumerate(SUB)]
 COUNT={src(s[1]):len(os.listdir(HD+src(s[1]))) for s in SHOTS if ":" not in s[1] and os.path.isdir(HD+src(s[1]))}

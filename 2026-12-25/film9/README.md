@@ -19,7 +19,16 @@
 3. **起飛開哪些燈**：查過了，真機起飛不是只開一種。進跑道開頻閃燈；收到起飛許可、開始滾行時開落地燈（FAA AIM 4-3，見 REFERENCES 第 15 節），A320 的 NOSE 同時轉到 T.O；航行燈與防撞燈一直亮。鼻輪上的燈在起落架收起時自己熄滅，之後看得到的大燈只剩落地燈。使用者說的條件是「如果起飛只開一種燈」才關掉其他的，這個條件不成立，所以片子**維持現在的拍法**。已在對話裡回答使用者；他若仍要只留一種，再照他的意思。
 4. **英文版**：另外輸出一個檔。字幕用 `voice/lines.json` 的英文原句，時間地點、片尾、數字卡全部英文，標誌的大字改 COLD & DARK。網站的介面只有繁體中文，英文版片尾要寫明（例：Website in Traditional Chinese）。片尾的誠實標示也要翻：以本站 3D 引擎預先算圖／非 Airbus 官方產品、非經認證的飛行訓練設備／起飛與爬升由示範程式操作，還不能自己駕駛。
 
-做完這四點再輸出：1080p、720p、7 MB 以內的 540p（`film/out9.sh`），中文與英文各一份。每次改完先給使用者看小檔。**公開發布要使用者另外說可以。**
+**四點都做了（12/25，下一個聊天）：**
+
+| 點 | 做法 |
+| --- | --- |
+| 開頭標題 | `stage.mjs` 的 `state("dead")`：全黑 0.5 秒→後上方兩盞大燈與前側燈同時亮→結霜的 COLD & DARK 整行留住 3 秒→燈滅，`sleep` 從 3.4 秒溶接進來。中英文版共用同一組圖；舊的局部特寫留在 `deadOld` |
+| 咚 | `mix9.py` 的 `breaker()`：扳動的喀→鐵的一聲→大廳迴響→120 Hz 電流嗡聲，全部用正弦波與雜訊合成。用在 `TITLE`（0.5 秒）與 `HIT`（133.702 秒，配樂同時讓開 0.2 秒），標題燈滅時有很小的一聲。量到的：200 到 900 Hz，跑道那一聲比其他聲音大 9.5 dB。**沒有人聽過** |
+| 起飛的燈 | 維持原樣 |
+| 英文版 | 環境變數 `FILM=en`：`cards-en/`、`voice/lines-en.json`、`logo8.js` 的英文片尾、結尾標誌的大字也是 COLD & DARK（中文版是「冷艙」）。聲音兩版相同 |
+
+先給使用者看小檔；說可以才拍 1080p（`film/out9.sh`，中英各跑一次）。**公開發布要使用者另外說可以。**
 
 ## 從空的機器開始
 
@@ -30,10 +39,14 @@
     export REEL_URL=http://127.0.0.1:8172/ SITE=site
     node film/logo9/bake.mjs                                           # 標誌要用的飛機外形
     bash film/reshoot.sh 640 clips; bash film/inside.sh 640 clips; W=640 OUT=clips node film/inside9b.mjs; W=640 OUT=clips node film/stand9.mjs
-    bash film/logo9/all.sh 640 8 logo640; python3 film/logo9/join.py 640 logo640 brand640
-    HD=clips/ LOGOS=brand640/ bash film/draft.sh out/draft.mp4
+    node film/inside9.mjs                                              # 再跑一次：inside9b 會蓋掉其中三個開關的鏡頭
+    bash film/logo9/both.sh 640 8                                      # 標誌，中英各一組：brand640-zh/、brand640-en/
+    HD=clips/ LOGOS=brand640-zh/ bash film/draft.sh out/draft-zh.mp4
+    SOUND=0 FILM=en CARDS=cards-en/ HD=clips/ LOGOS=brand640-en/ bash film/draft.sh out/draft-en.mp4
 
-`setup.sh`、`fly9.mjs`、`inside9b.mjs`、`cards9.mjs`、`bake.mjs`、標誌的一張圖都在空的資料夾實際跑過；上面整串沒有從頭跑完。正式版把 640 換成 1920（機外兩路同時約 75 分鐘，每秒約 1 到 1.5 張），標誌用 20 次取樣，再把鏡頭與標誌放進 `mixfull/`、`brand1920/` 跑 `film/out9.sh`。舊機器上已經算好的 1920 鏡頭（3.3 GB）沒有備份，要重拍；先用 640 給使用者看過再拍正式版。
+先裝 `pip install numpy scipy pillow fonttools`。
+
+`setup.sh`、`fly9.mjs`、`inside9b.mjs`、`cards9.mjs`、`bake.mjs`、標誌的一張圖都在空的資料夾實際跑過；上面整串 640 寬的 12/25 從頭跑過。正式版把 640 換成 1920（機外兩路同時約 75 分鐘，每秒約 1 到 1.5 張），標誌用 20 次取樣，鏡頭放 `mixfull/`、標誌放 `brand1920-zh/` 與 `brand1920-en/`，跑 `film/out9.sh`，再跑 `SOUND=0 FILM=en bash film/out9.sh`。舊機器上已經算好的 1920 鏡頭（3.3 GB）沒有備份，要重拍；先用 640 給使用者看過再拍正式版。
 
 ## 其他說明
 
