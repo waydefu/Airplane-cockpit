@@ -48,7 +48,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const pixel=(r,g,b,a,srgb)=>{const t=new THREE.DataTexture(new Uint8Array([r,g,b,a]),1,1);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;};
   const stub={grey:pixel(120,120,120,90,true),lit:pixel(70,250,70,255),black:pixel(0,0,0,255),none:pixel(0,0,0,0)};
   const v3=()=>({value:new THREE.Vector3()}),v1=(x=0)=>({value:x}),places=VEHICLES.map(()=>new THREE.Vector4()); // places: x, z, cosine and sine of the turn
-  const shared={uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex},uMovers:{value:places}};
+  const shared={uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex},uMovers:{value:places},uCars:v1(+(tier!=="low"))};
   const extra={uLevelSun:v1(1),uTime:v1(),uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1(),uOutside:v1(),uAway:v1(),uReach:v1(PICTURE_ALL),uToShip:{value:ship.toShip}};
   const make=(vs,fs,uniforms={},o={})=>new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:{...shared,...uniforms},...o});
   const owned=new Set(),keep=x=>{owned.add(x);return x;},textures=new Set([skyTex,...Object.values(stub)]);
@@ -118,7 +118,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     shared.uWet.value=w.wet;extra.uRain.value=w.rain;
     layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
     const covered=o>.1||behind[1]>.6&&L.weatherParams(weather).overcast>.1;
-    lamps?.show(!(covered&&(weather==="fog"?Math.max(...behind):behind[1])>.9),w.wet>0,extra.uOn.value);
+    lamps?.show(!(covered&&(weather==="fog"?Math.max(...behind):behind[1])>.9),w.wet>0,extra.uOn.value,shared.uCars.value>0);
     rain.set(w,!!outsideUniforms);interior=L.interiorLight(hours,w);
     if(own){interior.ambientColor=L.hueOf(own.ambient,interior.ambientColor,lerp(.8,.5,smooth(0,12,el)));interior.ambientIntensity*=Math.min(more,2.6)**.8;if(!interior.isNight&&L.luma(own.sun)>.004)interior.sunColor=L.hueOf(own.sun,interior.sunColor,.5);}
     pending=true;
@@ -266,7 +266,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     attribute(mg,"mover",which,1);movers=add(mg,mm,0,"movers");movers.frustumCulled=false;mustAim=true;
     moveTraffic(0);ambient.setMovers(rides);ambient.setLamps(flashingLamps(view("lights.position"),view("lights.info")));
     const lit=joinLamps({position:view("lights.position"),color:view("lights.color"),info:view("lights.info")});
-    lamps=createAirportLamps(lit,places,extra,{put,keep});ambient.setRoad(lamps.way);
+    lamps=createAirportLamps(lit,places,extra,{put,keep});
     rain.panes=buffer(view("panes.position"),view("panes.uv"));
     for(const part of scene.children)if(!earlier.has(part))shapesOnGpu(part);
   }
@@ -348,7 +348,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     scene,load,
     setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;tellSky();},
     setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;tellSky();},
-    setTier(id){tier=id;land?.setTier(id);sky.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture)setAnisotropy(renderer,t,a);pending=true;},
+    setTier(id){tier=id;land?.setTier(id);sky.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture)setAnisotropy(renderer,t,a);shared.uCars.value=+(id!=="low");relight();},
     /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling, and vehicles still leave a held road. */
     setAmbientMotion(on){moving=!!on;sky.setMotion(moving);pending=true;},
     /** The road at the nose of our stand: hold(true) keeps vehicles off it, clear tells when the last one has left. */
@@ -378,7 +378,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       if(need){pending=stirred=false;idle=0;}
       return need;
     },
-    drawn(){ambient.drawn(present);},
+    drawn(){ambient.drawn(present);lamps?.drawn(time);},
     /** What the real ground is doing, for tests and measurements; null without it. */
     get ground(){return land&&{state:landState,settled:land.settled,bytes:land.bytes,...land.status};},
     /** What the sky shows, for tests and measurements. */

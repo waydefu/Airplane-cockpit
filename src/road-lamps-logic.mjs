@@ -37,3 +37,7 @@ export function roadLamps(length, random) {
   });
   return {car, look};
 }
+
+const MOST = .1; // seconds: what a car drives between two pictures, however long the first one stood
+/** The clock of the cars after a picture at `now`, the one before at `last`: they go on where they were seen, without a jump. */
+export const roadTime = (clock, last, now) => (clock + Math.min(MOST, Math.max(0, now - last))) % 4096;

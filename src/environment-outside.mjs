@@ -59,9 +59,9 @@ float toPavement(vec2 p,float reach){return smoothstep(.7*reach,.97*reach,length
  * 示意, and the lamps shine from higher up than they are, else the ground gets nothing beside a wall.
  */
 export const CAR_LIGHT=/*glsl*/`
-uniform vec4 uMovers[${VEHICLES.length}]; // x, z, cosine and sine of the turn of each vehicle
+uniform float uCars;uniform vec4 uMovers[${VEHICLES.length}]; // uCars: whether they have lamps; x, z, cosine and sine of the turn of each vehicle
 vec3 carLight(vec3 p,vec3 n){
-  float sum=0.;if(uLamp<.05)return vec3(0.);
+  float sum=0.;if(uLamp*uCars<.05)return vec3(0.);
   const float front[${VEHICLES.length}]=float[](${VEHICLES.map(v=>f(v.front)).join(",")});
   for(int i=0;i<${VEHICLES.length};i++){
     vec2 ahead=vec2(-uMovers[i].z,uMovers[i].w);vec3 l=vec3(uMovers[i].x+ahead.x*front[i],${f(L.STAND.groundY+1.6)},uMovers[i].y+ahead.y*front[i])-p;

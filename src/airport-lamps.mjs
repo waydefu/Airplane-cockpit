@@ -21,11 +21,13 @@ export function createAirportLamps({position, color, info}, places, uniforms, {p
   const wetPoints = draw(1, "lamps-wet"), points = draw(0, "lamps");
   const road = createRoadLamps({position, color, info}, places, uniforms, {put, keep});
   return {
-    /** Corners of the motorway, three numbers each. */
-    way: road.way,
-    /** seen: whether clouds or fog hide nothing of them. wet: whether the ground mirrors. on: how far the lamps are switched on. */
-    show(seen, wet, on) {
-      points.visible = seen; wetPoints.visible = seen && wet && on > .05; road.points.visible = seen && on > .02;
+    /** Where the lamps are, for whoever moves some of them. */
+    positions: geometry.attributes.position,
+    /** Call after each picture, with the time of the scene. */
+    drawn: road.drawn,
+    /** seen: whether clouds or fog hide nothing of them. wet: whether the ground mirrors. on: how far the lamps are switched on. cars: whether cars have lamps, not at the cheapest quality. */
+    show(seen, wet, on, cars) {
+      points.visible = seen; wetPoints.visible = seen && wet && on > .05; road.points.visible = cars && seen && on > .02;
     }
   };
 }

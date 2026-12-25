@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {gunzipSync} from "node:zlib";
-import {CORNER_EVERY, LANES, motorwayWay, roadLamps} from "../src/road-lamps-logic.mjs";
+import {CORNER_EVERY, LANES, motorwayWay, roadLamps, roadTime} from "../src/road-lamps-logic.mjs";
 import {VEHICLES, createTraffic} from "../src/traffic-logic.mjs";
 import {runwayPose} from "../src/environment-logic.mjs";
 
@@ -44,4 +44,11 @@ test("the lamps and their light point where the vehicle drives", () => {
   });
   assert.match(read("road-lamps.mjs"), /ahead=vec2\(-m\.z,m\.w\)/);
   assert.match(read("environment-outside.mjs"), /ahead=vec2\(-uMovers\[i\]\.z,uMovers\[i\]\.w\)/);
+});
+test("cars go on only with a picture that is drawn anyway, without a jump, and not at the cheapest quality", () => {
+  const read = name => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8");
+  assert.ok(Math.abs(roadTime(5, 10, 10.03) - 5.03) < 1e-9); assert.ok(Math.abs(roadTime(5, 10, 99) - 5.1) < 1e-9, "after a long rest"); assert.equal(roadTime(5, 10, 3), 5);
+  assert.doesNotMatch(read("ambient-logic.mjs"), /road|motorway/i, "they ask for no picture");
+  assert.match(read("environment.mjs"), /uCars:v1\(\+\(tier!=="low"\)\)/); assert.match(read("environment.mjs"), /uCars\.value=\+\(id!=="low"\);relight\(\)/);
+  assert.match(read("airport-lamps.mjs"), /road\.points\.visible = cars && /); assert.match(read("environment-outside.mjs"), /uLamp\*uCars<\.05/);
 });

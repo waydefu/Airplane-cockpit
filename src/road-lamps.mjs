@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Draws the lamps of cars, one draw for all of them. White for whoever looks at the front of a car, red from behind. Where they drive: road-lamps-logic.mjs.
 import * as THREE from "three";
-import {motorwayWay, roadLamps} from "./road-lamps-logic.mjs";
+import {motorwayWay, roadLamps, roadTime} from "./road-lamps-logic.mjs";
 import {POINT_FS} from "./environment-shaders.mjs";
 import {STAND} from "./environment-logic.mjs";
 import {VEHICLES} from "./traffic-logic.mjs";
@@ -27,13 +27,13 @@ void main(){
 
 /**
  * baked: the lamps in the file of the airport. places: where the vehicles are, uMovers in environment-shaders.mjs. uniforms, put, keep: see airport-lamps.mjs.
- * Returns {points, way}; way: corners of the motorway, three numbers each.
+ * Returns {points, drawn(time)}: call drawn() after each picture. The cars never ask for a picture of their own, that would cost a phone its battery.
  */
-export function createRoadLamps(baked, places, {uPix, uOn, uTime, uHaze}, {put, keep}, random = Math.random) {
+export function createRoadLamps(baked, places, {uPix, uOn, uHaze}, {put, keep}, random = Math.random) {
   const way = motorwayWay(baked), corners = way.length / 3;
   let length = 0;
   for (let i = 3; i < way.length; i += 3) length += Math.hypot(way[i] - way[i - 3], way[i + 2] - way[i - 1]);
-  const {car, look} = roadLamps(length, random), geometry = keep(new THREE.BufferGeometry());
+  const {car, look} = roadLamps(length, random), geometry = keep(new THREE.BufferGeometry()), uTime = {value: 0};
   geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(car), 3)); // three counts the points by it
   geometry.setAttribute("car", new THREE.BufferAttribute(new Float32Array(car), 3));
   geometry.setAttribute("look", new THREE.BufferAttribute(new Float32Array(look), 2));
@@ -43,5 +43,6 @@ export function createRoadLamps(baked, places, {uPix, uOn, uTime, uHaze}, {put, 
     uniforms: {uPix, uOn, uTime, uHaze, uLength: {value: length}, uWay: {value: list}, uMovers: {value: places}, uMirrored: {value: 0}},
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false}))), 4, "road-lamps");
   points.frustumCulled = false; points.visible = false;
-  return {points, way};
+  let last = 0;
+  return {points, drawn(time) {uTime.value = roadTime(uTime.value, last, time); last = time;}};
 }
