@@ -3,7 +3,7 @@
 // waited for. Folded it is a small chip. After each step it says where to look and leaves the user a pause for that; while there
 // is only something to wait for it is away, and the countdown in the corner has its place (wait-chip.mjs).
 // The texts come from guide.mjs and coach-logic.mjs.
-import {END,JUMP,LOOK_MS,achieved,doneText,isHere,phrases,quietNow,whereTexts} from "./coach-logic.mjs";
+import {COMING,END,JUMP,LOOK_MS,achieved,doneText,isHere,isMoved,phrases,quietNow,whereTexts} from "./coach-logic.mjs";
 import {runningProcedures} from "./procedures-logic.mjs";
 import {finishedText} from "./waits-logic.mjs";
 import {qs} from "./ui.mjs";
@@ -20,7 +20,7 @@ function putPhrases(id,text,parts=phrases(text)){
  */
 export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
   const box=qs("coach"),deck=qs("simulator");
-  let step=null,panel={page:null},done=null,ending=false,beside="",timer=0,quiet="",waited="",ready="";
+  let step=null,panel={page:null},done=null,ending=false,beside="",timer=0,quiet="",waited="",ready="",coming=false;
   function render(){
     const shown=done||(quiet?null:step)||(ending&&!step?END:null),ended=shown===END,asks=!!step&&!step.waiting&&!done; // asks: there is something to press
     box.hidden=!shown;
@@ -36,10 +36,10 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     qs("coachWords").setAttribute("aria-live",waits?"off":"polite");
     qs("coachWhere").hidden=!asks;
     if(asks){const {verb,goal,place}=whereTexts(step,panel);put("coachVerb",verb);put("coachLabel",step.label);put("coachGoal",goal);put("coachPlace",place);}
-    put("coachWhy",done?done.look:waits?"接著："+step.label+(step.goal&&" 到 "+step.goal):ended?beside+shown.why:shown.why);
+    put("coachWhy",done?done.look:waits?"接著："+step.label+(step.goal&&" 到 "+step.goal):ended?coming?COMING:beside+shown.why:shown.why);
     qs("coachBar").hidden=!waits||step.share===null;
     qs("coachBar").firstElementChild.style.transform="scaleX("+Math.min(1,Math.max(0,step?.share||0)).toFixed(3)+")";
-    putPhrases("coachGo",ended?"準備離場":!done?"帶我去":leads()?JUMP.join(""):"繼續",done&&leads()?JUMP:undefined);qs("coachGo").disabled=!asks&&!ended&&!done;
+    putPhrases("coachGo",ended?coming?"載入中":"準備離場":!done?"帶我去":leads()?JUMP.join(""):"繼續",done&&leads()?JUMP:undefined);qs("coachGo").disabled=!done&&(ended?coming:!asks);
   }
   /** Is there a place to go to for the next step? Not while there is only something to wait for, nor after the last one. */
   const leads=()=>!!step&&!step.waiting;
@@ -59,19 +59,19 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     /**
      * next: from nextStep(), or null after the last one; then `end` says whether that is still to be told. now: {page,
      * tab, part} of the open panel. pressed: what the user has just touched. state: of the aircraft.
-     * goesOn: what still goes on by itself, to be told at the end. Returns the step as the rest of the page is to show it:
-     * nothing of it is asked for (waiting) during the pause, or before the user goes on after a wait.
+     * goesOn: what still goes on by itself, to be told at the end. coming: the user goes on, but the bar of the departure is still on its way. Returns the step as the rest of the page is to show it:
+     * nothing of it is asked for (waiting) during the pause, or before the user goes on after a wait. moved: another button of the same step is the next one.
      */
-    update(next,{now,pressed,end,state,goesOn=""}){
-      panel=now;ending=end;beside=goesOn;
-      const isDone=achieved(step,next,pressed,state),before=quiet;
+    update(next,{now,pressed,end,state,goesOn="",coming:late=false}){
+      panel=now;ending=end||late;beside=goesOn;coming=late;
+      const isDone=achieved(step,next,pressed,state),before=quiet,moved=isMoved(step,next);
       if(isDone){done=step;clearTimeout(timer);timer=setTimeout(()=>goOn(false),LOOK_MS);}
       else if(pressed&&done){clearTimeout(timer);done=null;} // the user has gone on already
       quiet=quietNow(quiet,step,next,{pressed,isGoing:id=>runningProcedures(state).some(one=>one.id===id),finished:id=>finishedText(state,id)});
       if(next?.waiting)waited=next.waits;
       if(quiet!=="ready")ready="";else if(before!=="ready"){ready=finishedText(state,waited);if(done)quiet=ready="";} // it was over before anybody waited
       step=next;render();
-      return step&&(done||quiet)?{...step,waiting:true}:step;
+      return step&&{...step,moved,waiting:step.waiting||!!(done||quiet)};
     },
     /** For the countdown, see update() of time-control.mjs: nothing before the user has looked. */
     get wait(){return done?{}:{wanted:step?.waits||"",ready};},

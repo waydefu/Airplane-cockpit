@@ -36,8 +36,8 @@ function amountRow(id) {
   box.append(words, entries[0].button, value, entries[1].button);
   return {box, entries};
 }
-/** The last service of the table that brings it: its amount stands below that one. */
-const LAST = Object.fromEntries(SERVICES.filter(({id}) => TASKS[id]).map(({id}) => [TASKS[id].load, id]));
+/** The first service of the table that brings it: its amount stands below that one, seen before a press there locks it. */
+const FIRST = Object.fromEntries(SERVICES.filter(({id}) => TASKS[id]).reverse().map(({id}) => [TASKS[id].load, id]));
 
 /** Fills two empty elements of class "list". Returns the entries for refreshGroundPanel(). */
 export function buildGroundPanel(services, doors) {
@@ -46,7 +46,7 @@ export function buildGroundPanel(services, doors) {
     const entry = row("service", id, label), load = TASKS[id]?.load;
     services.append(entry.button);
     entries.push(entry);
-    if (!load || LAST[load] !== id) continue;
+    if (!load || FIRST[load] !== id) continue;
     const amount = amountRow(load);
     services.append(amount.box);
     entries.push(...amount.entries);

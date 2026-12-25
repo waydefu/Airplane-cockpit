@@ -7,7 +7,7 @@ import {run as pass} from "./aircraft-kit.mjs";
 import {advance, initialState, operate, operateDoor, requestService} from "../src/sim.mjs";
 import {groundBusy, startBlockedBy} from "../src/ground-logic.mjs";
 import {SERVICES, serviceById} from "../src/ground-services.mjs";
-import {LOADS} from "../src/load-logic.mjs";
+import {changeLoad, LOADS} from "../src/load-logic.mjs";
 import {AIRCRAFT_BOXES, APRON_Y, CONES, VEHICLES, VEHICLE_IDS, inDangerArea, placeVehicle, vehiclesOf} from "../src/ground-layout.mjs";
 import {movedShare, onItsWay} from "../src/ground-time-logic.mjs";
 import {TIMES} from "../src/timing-logic.mjs";
@@ -69,8 +69,9 @@ test("cargo doors need AC power; the crew waits and says why", () => {
 test("fuelling raises the real quantity and stops when the tanks are full", () => {
   const s = ready(), before = totalFuel(s); requestService(s, "fuelling"); run(s, gone("fuelling"));
   assert.ok(Math.abs(totalFuel(s) - before - Math.min(LOADS.fuel.usual, 19050.9 - before)) < 30, totalFuel(s) - before + " kg");
-  for (let i = 0; i < 6 && !/滿/.test(requestService(s, "fuelling")); i++) run(s, gone("fuelling"));
-  assert.match(requestService(s, "fuelling"), /滿/);
+  assert.match(requestService(s, "fuelling"), /請先增加預定加油/); s.fuel.kg = [6000, 5000, 6000];
+  for (let i = 0; i < 5; i++) changeLoad(s, "fuel", 1);
+  requestService(s, "fuelling"); run(s, gone("fuelling")); assert.match(requestService(s, "fuelling"), /滿/); assert.ok(totalFuel(s) > 19050 && s.load.aboard.fuel < 7100);
 });
 test("the power cable cannot be pulled while the aircraft uses it", () => {
   const s = ready(); assert.match(requestService(s, "power"), /EXT PWR/); assert.equal(s.ground.services.power.phase, "active");

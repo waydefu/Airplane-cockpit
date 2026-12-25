@@ -4,9 +4,14 @@
 import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {advance, initialState, requestService} from "../src/sim.mjs";
+import {advance, initialState, operate, requestService, selectPosition} from "../src/sim.mjs";
 import {totalFuel} from "../src/fuel-logic.mjs";
-import {amountStatus} from "../src/ground-panel-logic.mjs";
+import {amountStatus, serviceStatus} from "../src/ground-panel-logic.mjs";
+import {buildGroundPanel} from "../src/ground-panel.mjs";
+import {openNeeds} from "../src/departure-logic.mjs";
+import {finishedText} from "../src/waits-logic.mjs";
+import {atWork, toCall, workingText} from "../src/turnaround-logic.mjs";
+import {nextStep} from "../src/guide.mjs";
 import {serviceById} from "../src/ground-services.mjs";
 import {phaseSeconds, secondsLeft} from "../src/ground-time-logic.mjs";
 import {
@@ -31,7 +36,7 @@ test("a cold aircraft is empty, and one that starts further on has everybody on 
 test("without any choice the usual flight comes on board, in whole people and bags", () => {
   const s = board(ready()); for (const id of ["loadForward", "loadAft"]) requestService(s, id);
   const wasFuel = totalFuel(s); run(s, x => ["boarding", "loadForward", "loadAft"].every(id => gone(id)(x)));
-  assert.deepEqual(s.load.aboard, {passengers: 144, bagsForward: 62, bagsAft: 82}); assert.equal(aircraftMass(s), MASS_WITHOUT_FUEL + wasFuel);
+  assert.deepEqual(s.load.aboard, {passengers: 144, bagsForward: 62, bagsAft: 82, trolleys: 0, fuel: 0}); assert.equal(aircraftMass(s), MASS_WITHOUT_FUEL + wasFuel);
   for (const id of ["boarding", "loadForward", "loadAft"]) { assert.equal(s.load.ended[id], true); assert.match(requestService(s, id), /請先增加/); }
 });
 test("only what has come in counts for the weight, not what was chosen", () => {
@@ -63,10 +68,10 @@ test("more takes longer, by what one of them takes, and the countdown knows it",
     assert.ok(Math.abs(seconds(id, load, 2) - seconds(id, load, 0) - 2 * LOADS[load].step * TASKS[id].each) < 1.5, id);
 });
 test("the panel shows the number, what it means, and which of − and ＋ changes something", () => {
-  const s = ready(); assert.deepEqual(amountStatus(s, "passengers"), {text: "每位以 84 公斤計，含手提行李", value: "144 人", less: true, more: true});
+  const s = ready(); assert.deepEqual(amountStatus(s, "passengers"), {text: "機上 0 人，每位 84 公斤", value: "144 人", less: true, more: true});
   assert.equal(amountStatus(s, "fuel").value, "5,000 公斤"); assert.match(amountStatus(s, "fuel").text, /現有 6,000 公斤/); assert.match(amountStatus(s, "trolleys").text, /重量不計（示意）/);
   for (let i = 0; i < 20; i++) changeLoad(s, "trolleys", 1); assert.deepEqual([amountStatus(s, "trolleys").less, amountStatus(s, "trolleys").more], [true, false]);
-  requestService(s, "catering"); const {text, less, more} = amountStatus(s, "trolleys"); assert.match(text, /正在/); assert.deepEqual([less, more], [false, false]);
+  requestService(s, "catering"); const {text, less, more} = amountStatus(s, "trolleys"); assert.match(text, /作業中/); assert.deepEqual([less, more], [false, false]);
 });
 test("a number that is being worked on stays as it is; more can be asked for afterwards", () => {
   const s = ready(); requestService(s, "catering"); assert.match(changeLoad(s, "trolleys", 1), /做完才能改/); assert.equal(s.load.wanted.trolleys, 4);
@@ -103,4 +108,64 @@ test("the manual has the numbers that can be chosen", () => {
     const {usual, unit, least, most} = LOADS[id];
     assert.ok(manual.includes(`| ${tell(usual)} ${unit} | ${tell(least)}–${tell(most)} |`), id);
   }
+});
+
+// ---- what a review found ----
+test("the end of boarding has its own words, and nobody is said to sit who has not come", () => {
+  const s = board(ready()); run(s, gone("boarding")); assert.equal(finishedText(s, "boarding"), "旅客都坐好了");
+  const none = ready(); requestService(none, "stairs"); requestService(none, "boarding"); const told = [];
+  run(none, x => x.ground.services.boarding.next === "active"); told.push(requestService(none, "boarding"), serviceStatus(none, "boarding").text);
+  while (none.ground.services.boarding) if (advance(none, STEP)) told.push(none.last);
+  assert.equal(none.load.aboard.passengers, 0); assert.doesNotMatch(told.join(), /入座|坐好/); assert.match(told.join(), /還沒開始就取消/); assert.equal(finishedText(none, "boarding"), "旅客登機已取消");
+});
+test("more that is chosen while a crew leaves is asked for once it has gone, and nothing is locked meanwhile", () => {
+  for (const [id, load, seats] of [["fuelling", "fuel"], ["catering", "trolleys"], ["loadAft", "bags"], ["boarding", "passengers", true]]) {
+    const s = seats ? board(ready()) : ready(); if (!seats) requestService(s, id); const {step, usual} = LOADS[load];
+    run(s, x => x.ground.services[id]?.phase === "leaving"); const wanted = s.load.wanted[load]; assert.match(changeLoad(s, load, 1), /→/, id); assert.equal(s.load.wanted[load], wanted + step);
+    assert.deepEqual([amountStatus(s, load).less, amountStatus(s, load).more], [true, true], id); assert.doesNotMatch(amountStatus(s, load).text, /作業中/);
+    if (!seats) assert.ok(!atWork(s).includes(id), id); assert.equal(/入座中/.test(workingText(s)), !!seats, id); assert.ok(!toCall(s).includes(id));
+    run(s, gone(id)); assert.ok(toCall(s).includes(id), id); assert.deepEqual(s.load.again, {});
+    requestService(s, id); if (id !== "loadAft") assert.equal(s.ground.services[id].amount, step, id + " brings the difference");
+    run(s, gone(id)); if (load !== "bags") assert.equal(s.load.aboard[load], usual + step, id); assert.ok(!toCall(s).includes(id));
+  }
+});
+test("boarding ended early: those who are asked for meanwhile are not forgotten", () => {
+  const s = board(ready()); run(s, x => x.load.aboard.passengers >= 30); requestService(s, "boarding"); changeLoad(s, "passengers", 1); assert.equal(s.load.ended.boarding, true);
+  const {state, dropped} = restoreState(JSON.parse(JSON.stringify(s))); assert.deepEqual(dropped, []); assert.deepEqual(state.load, s.load);
+  run(s, gone("boarding")); const {passengers} = s.load.aboard; requestService(s, "boarding"); assert.equal(s.ground.services.boarding.amount, 156 - passengers);
+  requestService(s, "clearance"); assert.deepEqual(s.load.again, {}, "who wants to leave is not asked");
+});
+test("the panel says what is really on board, whatever is chosen", () => {
+  const s = board(ready()); run(s, x => x.load.aboard.passengers >= 30); requestService(s, "boarding"); run(s, gone("boarding"));
+  const at = s.load.aboard.passengers; assert.ok(at < 60); assert.deepEqual([amountStatus(s, "passengers").text, amountStatus(s, "passengers").value], ["機上 " + at + " 人，每位 84 公斤", "144 人"]);
+  changeLoad(s, "passengers", -1); assert.match(amountStatus(s, "passengers").text, new RegExp("機上 " + at + " 人")); assert.equal(amountStatus(s, "passengers").value, "132 人");
+  requestService(s, "loadForward"); run(s, gone("loadForward")); assert.match(amountStatus(s, "bags").text, /^已裝 62 件/);
+  requestService(s, "fuelling"); run(s, gone("fuelling")); assert.match(amountStatus(s, "fuel").text, /^已加 5,000 公斤，油箱現有 11,000 公斤/); assert.match(requestService(s, "fuelling"), /請先增加/);
+});
+test("passengers who wait for stairs that were sent away are not said to sit down", () => {
+  const s = ready(); requestService(s, "stairs"); requestService(s, "boarding"); const said = () => openNeeds(s).map(({text}) => typeof text === "function" ? text(s) : text).join();
+  assert.match(said(), /旅客還沒有上機，等登機梯靠妥/); run(s, x => x.ground.services.boarding.next === "active"); requestService(s, "stairs");
+  run(s, gone("stairs")); assert.match(said(), /請呼叫登機梯，或取消旅客登機/); assert.doesNotMatch(said(), /坐好/);
+});
+test("a save cannot bring more than can be chosen, nor anything with the stairs", () => {
+  for (const [id, amount] of [["stairs", 5], ["boarding", 181], ["catering", 12], ["loadForward", 217]]) {
+    const s = board(ready()); for (const one of ["catering", "loadForward"]) requestService(s, one); const raw = JSON.parse(JSON.stringify(s)); raw.ground.services[id].amount = amount;
+    const {state, dropped} = restoreState(raw); assert.deepEqual(dropped, [".ground." + id]); advance(state, STEP);
+  }
+});
+test("the guide says that the number can be chosen, as long as it can", () => {
+  const s = ready(); for (const id of ["NavLogoLtSwtch"]) selectPosition(s, id, 1); let seen = {};
+  for (let i = 0, step; i < 60 && (step = nextStep(s)) && step.service !== "boarding" | !step.waiting; i++) {
+    if (step.service) {seen[step.service] = step.text; requestService(s, step.service);} else if (step.position !== undefined) selectPosition(s, step.id, step.position); else operate(s, step.id);
+    if (Object.keys(seen).length === 6) break;
+  }
+  for (const id of ["boarding", "loadForward", "fuelling", "catering"]) assert.match(seen[id], /呼叫前可以先選數量/, id);
+  for (const id of ["stairs", "loadAft"]) assert.doesNotMatch(seen[id], /先選數量/, id);
+});
+test("each number stands below the first service that brings it", () => {
+  const made = () => ({dataset: {}, children: [], append(...all) { this.children.push(...all); }, setAttribute() {}}), before = globalThis.document; globalThis.document = {createElement: made};
+  try {
+    const list = made(); buildGroundPanel(list, made()); const names = list.children.map(e => e.dataset.service || "amount");
+    assert.equal(names[names.indexOf("loadForward") + 1], "amount"); assert.notEqual(names[names.indexOf("loadAft") + 1], "amount"); assert.equal(names.filter(name => name === "amount").length, 4);
+  } finally { globalThis.document = before; }
 });

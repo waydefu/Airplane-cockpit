@@ -53,6 +53,7 @@ export function finishedText(s, id) {
   if (id === "clearance") return s.ground.startClearance ? "可以開車了" : "";
   const service = serviceById(id), stay = service && s.ground.services[id];
   if (!service) return "";
+  if (!stay && id === "boarding") return s.load.aboard.passengers > 0 ? service.texts.done : "旅客登機已取消";
   if (!stay) return service.crew + "已離開";
   return service.stays && stay.phase === "active" ? NAMES[id] + "好了" : "";
 }

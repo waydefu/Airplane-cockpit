@@ -32,7 +32,7 @@ import {PRESETS, ceiling} from "./sky-logic.mjs";
 import {END_HEIGHT, TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
-import {countText} from "./turnaround-logic.mjs";
+import {countText, noStairs} from "./turnaround-logic.mjs";
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
 const COUNTDOWN = 10;                          // decided by the user: from "everything is ready" on the runway to the roll
@@ -65,6 +65,8 @@ export function setWeather(departure, id) {
 // ---- what is needed ----
 // open(s) says whether it is missing; text and control (with its position) say what the user can do about it. All three
 // may be functions of the state. Without a control there is only waiting.
+/** Those who have come in are waited for; for those still outside the stairs count. */
+const boardingText = s => s.ground.services.boarding?.docked ? NEED_TEXT.boarding(countText(s, "boarding")) : noStairs(s) ? NEED_TEXT.boardingStuck : NEED_TEXT.boardingSoon;
 const need = (open, text, control, position) => Object.freeze({open, text, control, position});
 const cableAtNose = s => s.externalConnected || Boolean(s.ground.services.power);
 const POWER_CONTROL = {battery: "BatteryBtn1", master: "APUMasterBtn", start: "APUStartBtn", apuGenerator: "APUGenBtn", busTie: "BusTieBtn"};
@@ -98,7 +100,7 @@ const NEEDS = {
   // Above the end of the climb, and before the push-back: from then on the target is held.
   altitude: need(s => s.altitude * FOOT <= END_HEIGHT, NEED_TEXT.altitude, "alt-sel"),
   // Everything else leaves when it is asked to; people who are on the stairs are waited for.
-  boarding: need(s => Boolean(s.ground.services.boarding), s => NEED_TEXT.boarding(countText(s, "boarding"))),
+  boarding: need(s => Boolean(s.ground.services.boarding), boardingText),
   fuelToLeave: need(s => totalFuel(s) < FUEL_TO_LEAVE, NEED_TEXT.fuelToLeave),
   fuel: need(s => totalFuel(s) < LEAST_FUEL, NEED_TEXT.fuel),
   engines: [1, 0].map(i => need(s => !engineRunning(s, i), s => startText(s, i), s => startStep(s, i).control, s => startStep(s, i).position)),
@@ -329,6 +331,7 @@ export function returnToStand(s) {
   settleAircraft(s);
   const off = crewLightsOff(s);
   s.motion = initialMotion();
+  s.load.aboard.fuel = 0; // what the truck brought before has been flown with: the same amount may come again
   s.departure = {...initialDeparture(), conditions: s.departure.conditions};
   return ANSWERS.toStand + (off && "。" + off);
 }

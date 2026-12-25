@@ -268,6 +268,33 @@ const parts={
     await page.locator(".is-next").tap();assert.match(await text(page,"coachText"),/已通知地勤/);
     await page.close();
   },
+  // Calling everybody: each press marks the next service, and the page goes to it. Then all of them at once behind the countdown.
+  async stand(){
+    for(const size of ["phone","side"]){
+      const page=await flat(SIZES[size],{coach:true});await startAt(page,STEPS.findIndex(step=>step.service==="stairs"));await go(page);
+      for(let n=6;n>0;n--){
+        await page.waitForTimeout(250);assert.equal(await free(page,".is-next"),true,size+": in view with "+n+" left: "+await text(page,"coachText"));
+        if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/stand-"+size+"-"+n+".png"});
+        await page.locator(".is-next").tap();
+      }
+      await page.locator("#sheetClose").tap();await page.locator("#waitChip").tap();await page.waitForTimeout(500);
+      assert.ok(await page.locator("#waitRows li").count()>5);const look=()=>page.evaluate(()=>{
+        const e=document.querySelector(".wait-rows"),box=e.getBoundingClientRect(),keys=document.querySelector("#timeSpeeds").getBoundingClientRect(),list=document.querySelector("#waitList").getBoundingClientRect();
+        return {rows:box.height,more:e.scrollHeight-e.clientHeight,keys:keys.top>=box.bottom-1&&keys.bottom<=list.bottom};});
+      const seen=await look();assert.ok(seen.keys&&seen.rows>=56,size+": "+JSON.stringify(seen));assert.equal(await free(page,'#timeSpeeds [data-factor="16"]'),true,size);
+      if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/stand-"+size+"-list.png"});
+      await page.close();
+    }
+  },
+  // On a slow line the bar of the departure is asked for while the guide still goes on; until it is there the strip says so.
+  async slow(){
+    let asked=0,letGo;const held=new Promise(done=>{letGo=done;});
+    const page=await enter({viewport:{width:SIZES.phone[0],height:SIZES.phone[1]},isMobile:true,hasTouch:true},{coach:true,routes:page=>page.route("**/src/departure-bar.mjs*",async route=>{asked++;await held;await route.continue();})});
+    await startAt(page,STEPS.length-1);await page.waitForTimeout(600);assert.ok(asked>0,"fetched before the guide has ended");
+    await go(page);await page.locator(".is-next").tap();await nextWords(page,/^飛機準備好了，可以後推$/);await page.locator("#coachGo").tap();await page.waitForTimeout(500);
+    assert.equal(await text(page,"coachGo"),"載入中");assert.match(await text(page,"coachWhy"),/離場控制還在載入/);assert.equal(await visible(page,"#coach"),true);
+    letGo();await page.locator("#departBar").waitFor({state:"visible",timeout:15000});assert.equal(await visible(page,"#coach"),false);await page.close();
+  },
   // The last step: the strip says that the guide is through, offers the wing, and goes when it is put away.
   async end(){
     const page=await flat(SIZES.phone,{coach:true});await startAt(page,STEPS.length-1);

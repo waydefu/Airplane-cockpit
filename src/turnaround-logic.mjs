@@ -12,15 +12,17 @@ const SHORT = Object.freeze({fuelling: "加油", loadForward: "前艙行李", lo
 
 const isOpen = (s, id) => !s.load.ended[id] && TASKS[id].open(s) > 0;
 const goes = stay => !stay || stay.phase === "leaving" || stay.next === "leaving";
+/** Nobody can come up: the stairs are not there, or leave. */
+export const noStairs = s => goes(s.ground.services.stairs);
 /** The services that the user has neither called nor sent away: ids, stairs first if the passengers need them. Nobody may come to a turning engine. */
 export function toCall(s) {
   if (engineTurning(s, 0) || engineTurning(s, 1)) return [];
   const {services} = s.ground, missing = LOADING.filter(id => isOpen(s, id) && !services[id]);
   const {boarding} = services, comes = boarding ? boarding.phase === "arriving" || boarding.next === "arriving" || boarding.next === "active" : missing.includes("boarding");
-  return comes && goes(services.stairs) ? ["stairs", ...missing] : missing;
+  return comes && noStairs(s) ? ["stairs", ...missing] : missing;
 }
-/** Those who still bring something, the slowest first. The passengers count until they sit. */
-export const atWork = s => LOADING.filter(id => s.ground.services[id] && (id === "boarding" || !s.load.ended[id]))
+/** Those who still bring something, the slowest first. The passengers who have come in count until they sit. */
+export const atWork = s => LOADING.filter(id => s.ground.services[id] && (id === "boarding" && s.ground.services[id].docked || !s.load.ended[id]))
   .map(id => [id, secondsLeft(s, serviceById(id), s.ground.services[id])]).sort((a, b) => b[1] - a[1]).map(([id]) => id);
 
 /** "56／144": how many of this visit have come in; "" when that says nothing. */
@@ -35,9 +37,9 @@ export function countText(s, id) {
 function workText(s, id) {
   const stay = s.ground.services[id];
   if (stay.phase === "active") return SHORT[id] + " " + countText(s, id);
-  if (stay.phase === "leaving") return SHORT[id] + "入座中";
+  if (stay.phase === "leaving") return SHORT[id] + (id === "boarding" ? "入座中" : "收尾中");
   return SHORT[id] + (stay.wait && !stay.wait.includes("通過") ? "（" + stay.wait + "）" : "準備中");
 }
 export const workingText = s => atWork(s).map(id => workText(s, id)).join("、");
 /** Fuel is still to come or flows: the APU is started and the seat belt signs are switched on after it. */
-export const fuelToCome = s => toCall(s).includes("fuelling") || atWork(s).includes("fuelling");
+export const fuelToCome = s => toCall(s).includes("fuelling") || !!s.load.again.fuelling || atWork(s).includes("fuelling");

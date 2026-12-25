@@ -29,7 +29,7 @@
 import {doorRefusal} from "./doors-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {addFuel} from "./fuel-logic.mjs";
-import {LOADS, PASSENGER_SECONDS, TASKS, tanksFull} from "./load-logic.mjs";
+import {LOADS, PASSENGER_SECONDS, TASKS, roomForFuel, tanksFull} from "./load-logic.mjs";
 import {START_ORDER, engineTurning} from "./engine-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
 
@@ -81,7 +81,7 @@ const usually = (id, load, share = 1, lead = 0) => lead + LOADS[load].usual * sh
 const times = (name, active) => Object.freeze({arriving: TIMES[name + "Arrive"].value, active, leaving: TIMES[name + "Leave"].value});
 /** One hold: as many bags as are still to come there. */
 const bags = id => ({
-  lead: DOCKING, complete: "這一艙的行李都裝好了；要再裝，請先增加行李件數",
+  lead: DOCKING, complete: "這一艙的行李都裝好了；要再裝，請先增加預定行李",
   seconds: times("cargo", usually(id, "bags", id === "loadForward" ? 3 / 7 : 4 / 7, DOCKING)),
   work: TASKS[id].add
 });
@@ -152,7 +152,7 @@ export const SERVICES = Object.freeze([
     stops: "還在上機",
     watched: true,
     awaited: "等待旅客坐好",
-    complete: "旅客都上機了；要再登機，請先增加旅客人數",
+    complete: "旅客都上機了；要再登機，請先增加預定旅客",
     allowed: s => engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能登機"
       : !s.ground.services.stairs || s.ground.services.stairs.phase === "leaving" || s.ground.services.stairs.next === "leaving" ? "請先呼叫登機梯，旅客才能上機" : "",
     ready: s => (stairsThere(s) ? "" : "等待登機梯靠妥"),
@@ -204,13 +204,17 @@ export const SERVICES = Object.freeze([
     zone: "frontRight",
     help: "從右翼加油，每分鐘約 " + Math.round(60 / TASKS.fuelling.each).toLocaleString("en-US") + " 公斤。",
     seconds: times("fuel", usually("fuelling", "fuel")),
-    complete: "再加油就超過最大起飛重量",
+    complete: "選的油量都加好了；要再加，請先增加預定加油",
     drive: {arriving: 18, leaving: 17},
     blocks: [],
     stops: "加油尚未結束",
     ...atCovers(["fuelPanel", "fuelPort"]),
-    allowed: s => (engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能加油" : tanksFull(s) ? "油箱已滿" : ""),
-    work: (s, kg) => addFuel(s, kg) < kg * 0.999, // full
+    allowed: s => (engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能加油" : tanksFull(s) ? "油箱已滿" : roomForFuel(s) < 1 ? "再加油就超過最大起飛重量" : ""),
+    work(s, kg) {
+      const added = addFuel(s, kg);
+      TASKS.fuelling.add(s, added);
+      return added < kg * 0.999; // full
+    },
     texts: {arriving: "加油車靠近右翼，接上接地線與油管", active: "油管已接妥，加油中", leaving: "加油完成，收好油管後離開", done: "加油車已離開"}
   },
   {
@@ -219,6 +223,8 @@ export const SERVICES = Object.freeze([
     crew: "空廚車",
     zone: "frontRight",
     help: "升降車廂靠上右前門補給餐車。",
+    complete: "選的餐車都換好了；要再換，請先增加預定餐車",
+    work: TASKS.catering.add,
     seconds: times("catering", usually("catering", "trolleys")),
     drive: {arriving: 16, leaving: 15},
     blocks: [],
@@ -246,3 +252,5 @@ export const SERVICES = Object.freeze([
 
 const BY_ID = new Map(SERVICES.map(service => [service.id, service]));
 export const serviceById = id => BY_ID.get(id);
+/** What is said while a crew leaves. One that has never begun has finished nothing. */
+export const leavingText = (service, stay) => TASKS[service.id] && !stay.docked ? service.label + "：還沒開始就取消了" : service.texts.leaving;

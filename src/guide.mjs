@@ -15,6 +15,7 @@ import {START_CHECKS} from "./start-checks-logic.mjs";
 import {dazzlingNow, howOff, isMissing, lightsAt} from "./lights-order-logic.mjs";
 import {END_HEIGHT} from "./takeoff-speeds-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
+import {TASKS, isLoading} from "./load-logic.mjs";
 import {atWork, fuelToCome, toCall, workingText} from "./turnaround-logic.mjs";
 // Button texts come from the control registry.
 export {legend, stateText} from "./controls.mjs";
@@ -40,6 +41,8 @@ const CALL_REASONS = Object.freeze({
   catering: "餐車從右前門換進來。",
   boarding: "登機梯靠妥後，旅客才會下車走過來。"
 });
+/** The number can still be changed; once the crew is called it cannot. */
+const choice = (s, id) => TASKS[id] && !isLoading(s, TASKS[id].load) ? "，呼叫前可以先選數量" : "";
 const signsLeft = s => lightsAt("push").filter(row => Object.hasOwn(SIGN_REASONS, row.id) && isMissing(row, s));
 const SIGN_REASONS = Object.freeze({
   SeatBeltSwtch: "加完油、要推出了，請客艙裡的人坐好。",
@@ -93,7 +96,7 @@ export const STEPS = Object.freeze([
     short: "IR 3 → NAV", look: "三組都在校準，可以轉頭逛逛", why: "第三組是備援。", done: s => s.ir[2] === IR_NAV},
   {service: "stairs", short: "呼叫地勤", many: true, needs: hasAc, done: s => !toCall(s).length, waits: "stairs",
     wait: s => toCall(s)[0] === "stairs" && s.ground.services.stairs ? "登機梯正要離開，走了再叫一次" : "", look: "從機外看：車子一輛輛開過來",
-    text: "呼叫地勤", detour: s => {const open = toCall(s); return {service: open[0], text: "呼叫地勤：" + serviceById(open[0]).label + "（還有 " + open.length + " 項）", why: CALL_REASONS[open[0]]};}},
+    text: "呼叫地勤", detour: s => {const open = toCall(s); return {service: open[0], text: "呼叫地勤：" + serviceById(open[0]).label + "（還有 " + open.length + " 項）" + choice(s, open[0]), why: CALL_REASONS[open[0]]};}},
   {service: "boarding", short: "等旅客、行李、餐點與加油", look: "都上機了，車輛準備離開", why: "他們同時進行，等最慢的那一項。",
     done: s => !atWork(s).length, wait: s => "等待旅客上機與裝載：" + workingText(s), waits: s => atWork(s)[0], share: s => crewShare(s, atWork(s)[0])},
   {id: "APUMasterBtn", text: "打開 APU 主開關",

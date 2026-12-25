@@ -11,7 +11,7 @@ import {ACCESS, ACCESS_IDS, accessOpenText, accessWaitText, closeAccess, isAcces
 import {hasAc} from "./electrical-logic.mjs";
 import {DOORS, DOOR_IDS, operateDoor} from "./doors-logic.mjs";
 import {engineTurning} from "./engine-logic.mjs";
-import {SERVICES, serviceById} from "./ground-services.mjs";
+import {SERVICES, leavingText, serviceById} from "./ground-services.mjs";
 import {broughtIn, goOn, onItsWay, phaseSeconds} from "./ground-time-logic.mjs";
 import {TASKS} from "./load-logic.mjs";
 import {noseRefusal} from "./lights-order-logic.mjs";
@@ -67,6 +67,7 @@ function lastOnes(service, stay) {
 }
 
 function clearStand(s) {
+  s.load.again = {};
   for (const other of SERVICES) {
     const stay = s.ground.services[other.id];
     if (stay && other.zone !== "nose" && other.id !== "clearance") sendAway(s, other, stay);
@@ -179,7 +180,7 @@ function follow(s, service, stay) {
     service.onActive?.(s);
   }
   if (service.clearsStand && phase === "leaving" && !s.ground.startClearance) return service.texts.cancelled;
-  return service.texts[phase];
+  return phase === "leaving" ? leavingText(service, stay) : service.texts[phase];
 }
 
 function finishPhase(s, service, stay) {
@@ -200,7 +201,11 @@ function finishPhase(s, service, stay) {
   }
   delete s.ground.services[service.id];
   service.onDone?.(s);
-  return service.texts.done;
+  if (s.load.again[service.id]) {
+    delete s.load.again[service.id];
+    if (TASKS[service.id].open(s) > 0) delete s.load.ended[service.id];
+  }
+  return service.id === "boarding" && !stay.docked ? "" : service.texts.done;
 }
 
 const settled = (service, stay) => service.stays && stay.phase === "active" && stay.progress >= 1;

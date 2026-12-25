@@ -41,8 +41,13 @@ export const LOOK_MS = 4000;
 /** What the way on is called when it leads to a control or a panel; the words between which a line may break. */
 export const JUMP = Object.freeze(["跳到", "下一個"]);
 
+/** Instead of the reason there, while the bar of the departure has not arrived. */
+export const COMING = "離場控制還在載入，好了會自己接上。";
+
 const target = step => step.service || step.id;
 const sameTask = (a, b) => a.index === b.index && target(a) === target(b) && a.position === b.position;
+/** The same step goes on with another button, which may lie further down the page. */
+export const isMoved = (before, after) => !!before && !!after?.many && before.index === after.index && target(before) !== target(after);
 /**
  * Has the user just done what `before` asked for? `pressed` is the id of the control or service touched since then. A step
  * that only gave way to something else, because a switch was set back, is not done. s: the state now.
