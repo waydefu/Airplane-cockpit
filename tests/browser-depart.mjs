@@ -43,6 +43,9 @@ try{
     };
     await begin("stand");await comes(/地速 [1-9]/,90);await press("停下");await comes(/繼續後推/,10);await press("繼續後推");await comes(/停下/,5);
     await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.deepEqual(led,["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch","TurnoffLtSwtch"]);
+    // Every light has its moment: the strobes with the clearance onto the runway, the last ones with that for the take-off.
+    led.length=0;await begin("hold");await comes(/^進入跑道/,60);assert.deepEqual(led,["StrobeLtSwtch"]);
+    led.length=0;await begin("askTakeoff:0");assert.match(await said(),/等待起飛許可/);await comes(/秒後自動起飛/,60);assert.deepEqual(led,["LandingLtSwtch","LandingLtRSwtch","NoseLtSwtch"]);
     await begin("lineUp");await press("先停在這裡");await page.waitForTimeout(12000);assert.match(await said(),/開始起飛/,"it waits for the user");
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");await press("開始起飛");
     await comes(/空速 [1-9]\d+ 節/,60);assert.match(await said(),/放棄起飛/);await comes(/離地 [1-9]/,120);
@@ -51,7 +54,7 @@ try{
     // The guide that was asked for in the air goes on at the stand with what is missing there; it has not come to its end.
     await begin("ft2000");await system(page,"guide");await page.locator("#coachToggle").click();await page.locator("#sheetClose").click();await comes(/示範結束/,120);await press("回到停機位");
     await page.locator("#coach").waitFor({state:"visible",timeout:10000});assert.match(await text(page,"coachText"),/襟翼手柄放到 1/,"the guide after a flight");
-    console.log(layout,"way: led to",led.join(" "));await page.close();
+    console.log(layout,"way");await page.close();
     // The tools of a phone put themselves away: the bar gets small, but says what is missing, who flies, and keeps its buttons.
     const small=await open(LAYOUTS[layout]);
     await small.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10})));
