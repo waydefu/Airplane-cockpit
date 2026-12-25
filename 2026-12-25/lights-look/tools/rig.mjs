@@ -3,6 +3,7 @@ import {createRequire} from "node:module";import fs from "node:fs";
 const {chromium}=createRequire("/opt/node-tools/node_modules/")("playwright");
 const src=process.env.SRC||"REPO";
 const kit=await import(src+"/tests/aircraft-kit.mjs"),sim=await import(src+"/src/sim.mjs"),dep=await import(src+"/src/depart-script-logic.mjs"),dl=await import(src+"/src/departure-logic.mjs");
+const mo=await import(src+"/src/motion-logic.mjs");
 const sel=(s,...a)=>{for(const [id,p] of a)sim.selectPosition(s,id,p);return s;};
 const allOn=s=>{for(const id of ["BeaconLtSwtch","TurnoffLtSwtch","WingLtSwtch"]){const k={BeaconLtSwtch:()=>s.beacon,TurnoffLtSwtch:()=>s.exteriorLights.turnoff,WingLtSwtch:()=>s.exteriorLights.wing}[id];if(!k())kit.press(s,id);}
   sel(s,["NavLogoLtSwtch",1],["StrobeLtSwtch",2],["LandingLtSwtch",2],["LandingLtRSwtch",2],["NoseLtSwtch",2]);kit.run(s,3);return s;};
@@ -51,6 +52,12 @@ export const SHOTS={
  holdoff:{time:21,at:"hold",off:true,dark:true,p:[16,5,8],t:[-60,-3,-2],fov:44},
  eye:{time:21,at:'lineUp',all:true,bare:1,p:[1,.6,.5],t:[-60,-3.2,.5],fov:50},
  eyedawn:{time:5.08,at:'lineUp',all:true,bare:1,p:[1,.6,.5],t:[-60,-3.2,.5],fov:50},
+ rot3:{time:21,at:'roll100',rot:.058,p:[40,8,8],t:[-60,-3,0],fov:50},
+ rot3side:{time:21,at:'roll100',rot:.058,p:[-27,1,20],t:[0,-2,0],fov:48},
+ rotate:{time:21,at:'rotate',p:[-27,1,20],t:[0,-2,0],fov:48},
+ climb:{time:21,at:'ft2000',p:[-20,-5,7],t:[4,-1,0],fov:34},
+ climboff:{time:21,at:'ft2000',lamps0:1,p:[-20,-5,7],t:[4,-1,0],fov:34},
+ coupling:{time:21,at:'coupling:56',p:[-28,-2,-12.5],t:[-6,-1.5,0],fov:44},
  day:{time:12,from:stand(allOn),p:[-26,-2.4,14],t:[4,-.8,0],fov:38},
  dayfront:{time:12,from:stand(allOn),p:[-31,-2.0,2.2],t:[6,-.6,0],fov:32}
 };
@@ -58,7 +65,7 @@ const [,,port,dir,...names]=process.argv,W=Number(process.env.W||1280),H=Number(
 const b=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
 const p=await b.newPage({viewport:{width:640,height:360}});p.on("pageerror",e=>console.log("ERR",e.message));p.on("console",m=>{if(/^F /.test(m.text())||m.type()==="error"||/THREE/.test(m.text()))console.log(m.text().slice(0,1500));});
 await p.goto(`http://127.0.0.1:${port}/`,{waitUntil:"domcontentloaded"});
-const make=q=>{if(q.at)get();const s=q.at?at(q.at):q.from();if(q.all)allOn(s);if(q.dark)for(const [i,p] of [['LandingLtSwtch',0],['LandingLtRSwtch',0],['NoseLtSwtch',0]])sel(s,[i,p]);if(q.dark&&s.exteriorLights.turnoff)kit.press(s,'TurnoffLtSwtch');if(q.off)sel(s,['NavLogoLtSwtch',0]);return s;};
+const make=q=>{if(q.at)get();const s=q.at?at(q.at):q.from();if(q.rot)while(s.motion.pitch<q.rot)mo.advanceMotion(s,.02);if(q.lamps0)for(const i of ['LandingLtSwtch','LandingLtRSwtch','NoseLtSwtch'])sel(s,[i,0]);if(q.all)allOn(s);if(q.dark)for(const [i,p] of [['LandingLtSwtch',0],['LandingLtRSwtch',0],['NoseLtSwtch',0]])sel(s,[i,p]);if(q.dark&&s.exteriorLights.turnoff)kit.press(s,'TurnoffLtSwtch');if(q.off)sel(s,['NavLogoLtSwtch',0]);return s;};
 await p.evaluate(async({W,H,state,time})=>{
   const load=n=>import(new URL("src/"+n,document.baseURI)),THREE=await import("three"),[{createEnvironment},{createOutside},{createTextures},{createProgress},{createViewerPose},{poseOf},tug]=await Promise.all(["environment.mjs","outside.mjs","textures.mjs","progress-logic.mjs","viewer-pose.mjs","pose-logic.mjs","tug.mjs"].map(load));
   const canvas=document.createElement("canvas"),r=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});r.autoClear=false;r.setPixelRatio(1);r.setSize(320,180);r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.2;r.info.autoReset=false;

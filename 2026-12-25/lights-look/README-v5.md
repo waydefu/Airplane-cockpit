@@ -30,3 +30,7 @@
 - 光沒有影子：車後面的地面照樣亮。
 - 雲與霧裡沒有光柱；遠處全景圖上的建築不會亮。
 - 客艙調暗要等 `claude/lights-order` 合併，改用它的 `cabinLight(state, dark)`（`aircraft-lights.mjs` 現在自己有一個只看電力的）。
+
+## 複查後的修正（v6，提交 933ed9a）
+
+改前是 eaa188b。`v6-1-takeoff-climb.jpg`：抬頭時跑道上的白斑、2,000 呎時機頭下方的灰白、後推對接時被舊拖車的框擋住的指揮棒。`v6-2-wands-from-seat.jpg`：從機長席看指揮棒，五種天氣與時間。

@@ -1,0 +1,10 @@
+import {createRequire} from "node:module";const {chromium}=createRequire("/opt/node-tools/node_modules/")("playwright");
+const b=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]}),p=await b.newPage();await p.goto("http://127.0.0.1:8131/",{waitUntil:"domcontentloaded"});
+console.log(await p.evaluate(async()=>{const im=n=>import(new URL("src/"+n,document.baseURI)),T=await import("three"),m=await im("ship-light-logic.mjs"),q=await im("pose-logic.mjs");
+const r=new T.WebGLRenderer(),t=new T.WebGLRenderTarget(1,1,{type:T.FloatType});let worst=0,n=0;const u={uBeamFrame:{value:new T.Matrix4()},uBeams:{value:new T.Vector4()},uBounce:{value:new T.Vector4()},uBeacon:{value:0},p:{value:new T.Vector3()},nn:{value:new T.Vector3()}};
+const s=new T.Scene();s.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:u,vertexShader:"void main(){gl_Position=vec4(position,1.);}",fragmentShader:m.SHIP_LIGHT+"uniform vec3 p,nn;void main(){gl_FragColor=vec4(shipLight(p,nn),1.);}"})));const c=new T.Camera(),o=new Float32Array(4);
+for(const [height,pitch,roll] of [[0,0,0],[0,3.4,0],[3,9,2],[11,12,-15],[600,8,20]]){const M=new T.Matrix4();q.poseMatrix({u:5,v:3,height,heading:0,pitch:pitch*Math.PI/180,roll:roll*Math.PI/180},M.elements);u.uBeamFrame.value.copy(M).invert();
+for(const on of [[1,0,0,0],[1,1,1,1]])for(const a of [[-20,-4,0],[-9,-4,0],[-100,-4,5],[-12,-3,14],[2,-1.5,1],[1.5,-2,0],[10,-2,5.7]])for(const v of [[0,1,0],[1,0,0],[.6,0,.8],[0,-1,0],[-.7,-.714,0],[.3,.95,0]]){
+ const P=new T.Vector3(...a).applyMatrix4(M),bea=on[1];u.uBeams.value.set(...on);u.uBounce.value.fromArray(m.bounceFrom(M.elements,u.uBeams.value,[]));u.uBeacon.value=bea;u.p.value.copy(P);const N=new T.Vector3(...v).normalize();u.nn.value.copy(N);r.setRenderTarget(t);r.render(s,c);r.readRenderTargetPixels(t,0,0,1,1,o);
+ const w=m.lightAt(M.elements,P.toArray(),N.toArray(),on,bea);n++;const e=Math.abs(o[0]-w);if(e>worst)worst=e;if(e>.02&&e>.01*w)console.log("BAD",height,a,v,o[0],w);}}
+return {n,worst};}));await b.close();

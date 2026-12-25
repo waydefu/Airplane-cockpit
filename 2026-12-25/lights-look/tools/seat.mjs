@@ -10,7 +10,7 @@ const p=await b.newPage({viewport:{width:w,height:h},isMobile:w<h,hasTouch:w<h})
 p.on("pageerror",e=>console.log("ERR",e.message));p.on("console",m=>{if(m.type()==="error"||/viewer\]|WebGL/.test(m.text()))console.log(m.text().slice(0,400));});
 await p.addInitScript(()=>{globalThis.drawCalls=0;globalThis.frames=[];const q=WebGL2RenderingContext.prototype;for(const n of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]){const r=q[n];q[n]=function(...a){globalThis.drawCalls++;return r.apply(this,a);};}
  if(WebGL2RenderingContext.prototype.multiDrawElementsWEBGL);const step=()=>{frames.push(drawCalls);requestAnimationFrame(step);};requestAnimationFrame(step);});
-await p.addInitScript(([t])=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"high",coach:false,toolsRest:false,time:Number(t),weather:"scattered"})),[time]);
+await p.addInitScript(([t,wx])=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"high",coach:false,toolsRest:false,time:Number(t),weather:wx})),[time,process.env.WX||"scattered"]);
 const L=await import(R+"/src/state-save-logic.mjs");const text=JSON.stringify(L.packSave({state:s,guideDone:false,endSeen:false,seat:"captain",outside:null},Date.now()));
 await p.addInitScript(x=>{if(!localStorage.getItem("a320-save"))localStorage.setItem("a320-save",x);},text);
 await p.goto(`http://127.0.0.1:${port}/`);await p.locator(process.env.BTN||"#enterButton").click();
