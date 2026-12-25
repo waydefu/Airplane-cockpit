@@ -82,8 +82,10 @@ jobs:
         test: [browser-outside, browser-chatter, browser-screens, browser-keep, browser-lean]
         include:
           # The whole guide twice, by hand and in fast time, takes a slow machine a quarter of an hour: one each.
+          # On the desktop "fast" and "mistakes" take up to seven minutes each: alone as well.
           - {layout: desktop, test: browser-story, parts: "guide,real"}
-          - {layout: desktop, test: browser-story, parts: "fast,mistakes"}
+          - {layout: desktop, test: browser-story, parts: fast}
+          - {layout: desktop, test: browser-story, parts: mistakes}
           - {layout: phone, test: browser-story, parts: "guide,real"}
           - {layout: phone, test: browser-story, parts: "fast,mistakes"}
           # Every control in 26 pictures alone takes up to twelve minutes on a slow machine: in halves, and the rest beside them.
