@@ -52,6 +52,7 @@ Paving paving(vec2 p,vec2 at,float asphalt,vec3 blots){
 float facing(Paving o,vec3 l,float share){return max(1.-share*dot(o.lean,l.xz)/max(l.y,.22),.25);}
 /** Sheen of the rough ground at a flat angle towards the light l. v: to the eye. rough: .3 worn and wet to .6. */
 float sheen(Paving o,vec3 v,vec3 l,float rough){
+  vec3 to=l+v;if(uFine<1.5&&to.y*to.y<.42*dot(to,to))return 0.; // so far from the glare a fiftieth of it is left
   vec3 n=normalize(vec3(-o.lean.x*.5,1.,-o.lean.y*.5)),h=normalize(l+v);
   float a=rough*rough,a2=a*a,nh=max(dot(n,h),0.),t=nh*nh*(a2-1.)+1.,lh=max(dot(l,h),.05),k=1.-lh,fr=.04+.96*k*k*k*k*k;
   return a2/(t*t)*.25/(lh*lh*(rough+.5))*max(l.y,.05)*fr*(1.-.7*o.tar);

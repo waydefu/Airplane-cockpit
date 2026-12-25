@@ -28,6 +28,10 @@ vec3 waves(vec3 s,float px){
 vec3 groundShine(vec3 p,vec3 r,float rough,float spread,vec3 far,bool paint){
   float way=max(p.y-(${f(G)}),.05)/max(-r.y,.004);vec2 q=p.xz+r.xz*way;
   vec3 shadowAt=(shadowMatrix*vec4(q.x,${f(G+.03)},q.y,1.)).xyz;
+  if(shine<1.5&&!paint){ // paint at the medium quality: the shadow and one colour of ground, darker where the aircraft also hides the sky
+    float bright=all(greaterThan(shadowAt,vec3(0.)))&&all(lessThan(shadowAt,vec3(1.)))&&shadowTexel>0.?texture(shadowMap,shadowAt):1.;
+    return groundTone*(groundSky*mix(.32,1.,mix(bright,1.,shadowFromLamp))+groundLamp*(vFlood*mix(1.,bright,shadowFromLamp)));
+  }
   float lit=1.,blur=way*(rough*rough+spread); // metres on the ground
   if(rough<.32&&shadowTexel>0.&&all(greaterThan(shadowAt,vec3(0.)))&&all(lessThan(shadowAt,vec3(1.)))){
     vec2 w=(blur/shadowTexel*.6+.7)/vec2(textureSize(shadowMap,0));

@@ -171,12 +171,15 @@ void main(){
   #ifdef SHINE
   float spread=0.;
   if(shiny)coat=metal<.02&&abs(rough-${PAINT.was.toFixed(3)})<.004?1.:0.;
-  shiny=shiny&&(coat>.5||metal>.5); // rubber, dull paint and plastic keep the plain gradient, which costs less
+  // Rubber, dull paint and plastic keep the plain gradient, which costs less; at the medium quality rough metal too, as fan blades.
+  shiny=shiny&&(coat>.5||metal>.5&&(shine>1.5||rough<.35));
   if(shiny){
-    vec3 s=(uBeamFrame*vec4(vWorld,1.)).xyz;float px=length(fwidth(s)),bend=length(fwidth(n));
+    float bend=length(fwidth(n));
     if(coat>.5)rough=mix(${PAINT.rough.toFixed(3)},${PAINT.belly.toFixed(3)},smoothstep(-.35,-.9,n.y));
     if(metal>.9&&rough<.15)base.rgb=vec3(.62,.63,.65)*mix(.55,1.,base.a); // chrome has no paint of its own
-    vec3 g=waves(s,px)*mat3(uBeamFrame);bent=normalize(n+g-n*dot(g,n));
+    // Skin on frames. The lip and the cowls of the engines and the wings have none, so the medium quality saves it there.
+    vec3 s=(uBeamFrame*vec4(vWorld,1.)).xyz;float px=length(fwidth(vWorld));
+    if(shine>1.5||coat>.5&&abs(s.z)<3.&&px<.25){vec3 g=waves(s,px)*mat3(uBeamFrame);bent=normalize(n+g-n*dot(g,n));}
     spread=2.*bend;rough=sqrt(sqrt(min(rough*rough*rough*rough+.25*bend*bend,1.))); // where the surface turns within a pixel its highlight is wider, or it would glitter
   }
   #endif
