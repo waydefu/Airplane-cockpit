@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Real fingers on a phone: what they start on decides whether a control moves or the page scrolls; two fingers never
 // enlarge the page; and the guide can be read and followed whatever is open.
-//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,clear,end,cockpit,side,rest,low,crew,waiting,look,jump,hand,handSide,card,rules (default: all)
+//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,clear,stand,slow,end,cockpit,side,rest,low,crew,waiting,look,jump,hand,handSide,card,rules (default: all)
 import assert from "node:assert/strict";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {STEPS} from "../src/guide.mjs";

@@ -97,10 +97,13 @@ jobs:
           - {layout: desktop, test: browser-hands, parts: taps, shard: 2/2}
           - {layout: desktop, test: browser-hands, parts: "around,ring,crowded,bar,hidden,still"}
           - {layout: phone, test: browser-time}
-          - {layout: phone, test: browser-touch} # has its own phones, upright and on their side
+          # Each a quarter of an hour in one piece, the limit of this job. tests/workflows.test.mjs sees to it that no part is left out.
+          - {layout: phone, test: browser-touch, parts: "slide,scroll,range,zoom,fit,stack,strip,clear,stand,slow,end,waiting,look,jump,cockpit,crew"} # has its own phones, upright and on their side
+          - {layout: phone, test: browser-touch, parts: "side,rest,low,hand,handSide,card,rules"}
           - {layout: desktop, test: browser-sound} # numbers only, the same in every layout
           - {layout: phone, test: browser-haze} # has its own layout
-          - {layout: phone, test: browser-depart} # the developer switch ?depart
+          - {layout: phone, test: browser-depart, parts: "way,said"} # the developer switch ?depart
+          - {layout: phone, test: browser-depart, parts: "lead,switch,hand"}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
