@@ -10,6 +10,7 @@ import {clampFollowing,clampOutside,hullOf} from "./outside-logic.mjs";
 import {createShadow} from "./outside-shadow.mjs";
 import {createContacts} from "./outside-contact.mjs";
 import {createStars} from "./lamp-stars.mjs";
+import {createShine} from "./outside-shine.mjs";
 import {BUILDING_BOXES,PARKED_AIRCRAFT} from "./outside-solids-logic.mjs";
 import {createTrafficBoxes} from "./traffic-logic.mjs";
 
@@ -27,6 +28,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
   const scene=new THREE.Scene();scene.name="outside";
   const uniforms={...createOutsideUniforms(),...environment.shipLight,lampFine:{value:tier==="low"?0:1}},raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),size=new THREE.Vector2();
   const shadow=createShadow({renderer,uniforms,tier,ship:craft.ship}),place=new Float64Array(3);
+  const shine=createShine({renderer,mirror:environment.mirror,uniforms,tier});
   const haze=createHaze({renderer,tier,ship:craft.ship});scene.add(haze.object);
   const contacts=createContacts({uniforms});scene.add(contacts.object); // lampFine: how finely the ground reads the shadow of the floodlights
   const stars=createStars({renderer,uniforms,ship:craft.ship,others:PARKED_AIRCRAFT}),passing=createTrafficBoxes(environment.traffic),between=[];scene.add(stars.object);
@@ -40,7 +42,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     const now=environment.getOutsideLight();let sum=now.night*3.1+now.wet*7.7;
     for(let i=0;i<3;i++)sum+=now.sunDirection[i]*(1.3+i)+now.sunColor[i]*(2.1+i)+now.skyColor[i]*(3.7+i)+now.haze[i]*900;
     if(sum===light)return false;
-    light=sum;applyOutsideLight(uniforms,now);shadowStale=true;
+    light=sum;applyOutsideLight(uniforms,now);shadowStale=true;shine.relight();
     for(const p of parts())p.relight?.();
     return true;
   }
@@ -102,7 +104,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       if(on===active)return;
       active=on;clearTimeout(idle);haze.setActive(on);
       if(on){scene.add(environment.scene);light=NaN;opened=true;}
-      else{uniforms.uBeacon.value=0;scene.remove(environment.scene);idle=setTimeout(()=>{if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
+      else{uniforms.uBeacon.value=0;scene.remove(environment.scene);idle=setTimeout(()=>{shine.clear();if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
       share();
     },
     /** The aircraft leaves its stand: module tug.mjs. */
@@ -119,8 +121,8 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
      * Returns true if a new picture is needed.
      */
     update(dt,outlook,moved){
-      let changed=takeLight();
-      if(moved||opened){opened=false;aircraft?.place(craft.ship.toScene);if(!shadow.follow()||ground&&leavesStand())shadowStale=true;}
+      let changed=takeLight();shine.pass(dt);
+      if(moved||opened){opened=false;aircraft?.place(craft.ship.toScene);shine.place(craft.ship.toScene);if(!shadow.follow()||ground&&leavesStand())shadowStale=true;}
       renderer.getDrawingBufferSize(size);
       for(const p of parts()){
         if(p.update(dt,size.y,outlook))changed=true;
@@ -136,11 +138,11 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
     /** Right before a picture of `scene` is drawn. */
     beforePicture(camera){
       between.length=0;between.push(...passing.follow());if(ground)between.push(...ground.boxes||[],...ground.bodies);if(craft.ship.away)between.push(...BUILDING_BOXES);
-      stars.prepare(camera,between);haze.prepare(scene,camera);
+      shine.draw();stars.prepare(camera,between);haze.prepare(scene,camera);
     },
     /** For tests and measurements, see haze.mjs. */
     get haze(){return haze.status;},
-    setTier(id){tier=id;uniforms.lampFine.value=id==="low"?0:1;haze.setTier(id);shadow.setTier(id);shadowStale=true;for(const p of parts())p.setTier(id);},
+    setTier(id){tier=id;uniforms.lampFine.value=id==="low"?0:1;haze.setTier(id);shine.setTier(id);shadow.setTier(id);shadowStale=true;for(const p of parts())p.setTier(id);},
     /** For "reduced motion": the crew stands still, vehicles that are called still come and go. */
     setAmbientMotion(on){ambientMotion=on;haze.setAmbientMotion(on);ground?.setAmbientMotion(on);},
     /** What lies under a point of the picture (-1 to 1): {name, text, distance, …} or null. */
@@ -148,7 +150,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       raycaster.setFromCamera(pointer.set(x,y),camera);
       return parts().map(p=>p.pick(raycaster)).filter(Boolean).sort((a,b)=>a.distance-b.distance)[0]||null;
     },
-    dispose(){disposed=true;api.setActive(false);clearTimeout(idle);release();shadow.dispose();haze.dispose();contacts.dispose();stars.dispose();}
+    dispose(){disposed=true;api.setActive(false);clearTimeout(idle);release();shadow.dispose();shine.dispose();haze.dispose();contacts.dispose();stars.dispose();}
   };
   return api;
 }

@@ -18,6 +18,7 @@ import {createRuns,createSight} from "./draw-runs.mjs";
 import {ballInView} from "./draw-runs-logic.mjs";
 import {createSky} from "./sky.mjs";
 import {createRain} from "./rain.mjs";
+import {createGrain} from "./ground-grain.mjs";
 import {placeStand} from "./stand-logic.mjs";
 import {createWandLamps} from "./wand-lamps-logic.mjs";
 import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS} from "./environment-shaders.mjs";
@@ -141,7 +142,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const next=options?.uniforms||null;extra.uOutside.value=next?1:0;
     if(next){
       aimFloodlights(next);
-      apron||=createApron({blank:stub.grey,pattern,random:random(11)});fetchApron();
+      apron||=createApron({blank:stub.grey,pattern,random:random(11)});apron.join(next);fetchApron();
       if(next!==groundOut?.shared)groundOut=outsideGround(next);
     }
     outsideUniforms=next;mustAim=true;pavement?.setOutside(next);const w=L.weatherParams(weather);layGround(w);rain.set(w,!!outsideUniforms);pending=true;
@@ -149,7 +150,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   /** The ground of the outside views reads one set of shared uniforms (shadow map): a new set needs new materials. */
   function outsideGround(shared){
     for(const m of [groundOut?.dry,groundOut?.wet])if(m){owned.delete(m);m.dispose();}
-    const uniforms={...groundU,...apron.uniforms,...outsideGroundUniforms(shared)},material=defines=>keep(make(GROUND_VS,GROUND_FS,uniforms,{side:THREE.DoubleSide,defines}));
+    const uniforms={...groundU,...apron.uniforms,...stones.uniforms,...outsideGroundUniforms(shared)},material=defines=>keep(make(GROUND_VS,GROUND_FS,uniforms,{side:THREE.DoubleSide,defines}));
     return {shared,dry:material({OUTSIDE:1}),wet:material({OUTSIDE:1,WET:1})};
   }
   /** The sharp apron is fetched when an outside view is first opened, after the horizon and the airport, which every view shows. A failure is told and can be repaired. */
@@ -160,11 +161,11 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   }
 
   const pattern=(data,w,h,format)=>{const t=new THREE.DataTexture(data,w,h,format);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;textures.add(t);return t;};
-  const random=q=>()=>(q=q*16807%2147483647)/2147483647,rain=createRain({make,add,put,keep,pattern,random,extra,ship});
+  const random=q=>()=>(q=q*16807%2147483647)/2147483647,rain=createRain({make,add,put,keep,pattern,random,extra,ship}),stones=createGrain({pattern,random,tier});
   /** module: pavement.mjs. As soon as its shaders are ready it is the ground of the airport. For good: a parked aircraft stands on it as well as on the picture. */
   async function pave(module){
     if(pavement||disposed)return;
-    pavement=module.createPavement({make,add,pattern,random,levelSun:extra.uLevelSun,ship});pavement.setOutside(outsideUniforms);
+    pavement=module.createPavement({make,add,pattern,random,levelSun:extra.uLevelSun,ship,stones:stones.uniforms});pavement.setOutside(outsideUniforms);
     await onGroup();if(disposed)return;
     paved.level=true;extra.uReach.value=PICTURE_FROM;pavement.show();pending=true;
   }
@@ -184,8 +185,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const anisotropy=()=>Math.min(renderer.capabilities.getMaxAnisotropy(),tier==="high"?8:tier==="low"?1:3);
   const made=new Map(),late=new Set(),plans=new Map(); // pictures by name; large mipmaps still to come; what is needed first of each file
   const broken=new Set();let stale=false; // groups that failed; whether the list of files belongs to an older version of the site
-  const list=new URL("manifest.json",base);
-  const sourceOf=name=>({url:new URL(name,base),bytes:files.files[name],sha256:files.sha256?.[name],what:"窗外素材"});
+  const list=new URL("manifest.json",base),sourceOf=name=>({url:new URL(name,base),bytes:files.files[name],sha256:files.sha256?.[name],what:"窗外素材"});
   const file=name=>{if(!files.files[name])throw new DownloadError("清單裡沒有 "+name);const source=sourceOf(name);return openFile(source.url,source);};
   // plan: what the group needs of each file, for the progress display.
   async function texture(name,wrap,plan,{priority,whole}){
@@ -349,7 +349,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     scene,load,
     setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;tellSky();},
     setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;tellSky();},
-    setTier(id){tier=id;land?.setTier(id);sky.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture)setAnisotropy(renderer,t,a);shared.uCars.value=+(id!=="low");relight();},
+    setTier(id){tier=id;stones.setTier(id);land?.setTier(id);sky.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture)setAnisotropy(renderer,t,a);shared.uCars.value=+(id!=="low");relight();},
     /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling, and vehicles still leave a held road. */
     setAmbientMotion(on){moving=!!on;sky.setMotion(moving);pending=true;},
     /** The road at the nose of our stand: hold(true) keeps vehicles off it, clear tells when the last one has left. */

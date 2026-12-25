@@ -10,6 +10,8 @@ import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
 import {DEPTH, under} from "./land-shaders.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
 import {SENT_BACK, SHIP_LIGHT} from "./ship-light-logic.mjs";
+import {PAVING} from "./ground-grain.mjs";
+import {WET_SHINE} from "./ground-wet.mjs";
 import {PAINT, SLOPE} from "./pavement-logic.mjs";
 import {placePavement} from "./pavement-place-logic.mjs";
 import {TURN} from "./scene-frame-logic.mjs";
@@ -22,16 +24,17 @@ vec2 runwayFrame(vec2 p){return vec2(${f(STAND.runwayLength / 2 + STAND.along)},
   +vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}`;
 /** Light on level ground without shadows, wet or dry, and the haze. pud: how much water stands there, 0 to 1. */
 const LIT = /*glsl*/`
-uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;${FLOOD_LIGHT}${SHIP_LIGHT}${CAR_LIGHT}
+uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform float uFine;${PAVING}${FLOOD_LIGHT}${SHIP_LIGHT}${CAR_LIGHT}
 #ifdef OUTSIDE
 ${LIVE_SHADOW}
+${WET_SHINE}
 #endif
-float sentBack=1.; // see SENT_BACK; 1 for what scatters evenly
+vec2 lean=vec2(0.);float sunny=1.;float sentBack=1.; // see SENT_BACK; 1 for what scatters evenly
 /** On level ground at p: sun and sky, and the lights of the aircraft itself. */
 vec3 levelLight(vec2 p){
   vec3 light=uSun*(dot(uKeyUp,uKey)*uLevelSun);
   #ifdef OUTSIDE
-  light*=sunReaches(vec3(p.x,${f(GROUND)},p.y));
+  sunny=sunReaches(vec3(p.x,${f(GROUND)},p.y));light*=sunny;
   #endif
   light+=uAmb;
   return light+sentBack*shipLight(vec3(p.x,${f(GROUND)},p.y),vec3(0.,1.,0.));
@@ -45,15 +48,19 @@ vec3 lampsAround(vec3 p,vec2 at,float dist){
   }
   return light;
 }
-vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud){
-  vec3 c=alb*(1.-.5*uWet)*light;
+vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud,vec3 sheen_){
+  vec3 c=alb*(1.-.5*uWet)*light+sheen_;
   if(uWet>0.){
     float up=max(-d.y/dist,.004),fr=.02+.98*pow(1.-up,5.);
-    vec3 refl=skyAt(vec3(d.x,abs(d.y)*2.+.06*dist,d.z)/dist);
+    float much=.10;vec3 refl;
     #ifdef OUTSIDE
-    refl=mix(refl,uAmb*.42+vec3(.10,.09,.075)*uLamp,mirrorsAircraft(cameraPosition+d,normalize(vec3(d.x,abs(d.y),d.z)))*.9);
+    if(shine>.5&&uFine>.5){refl=wetMirror(cameraPosition+d,d,dist,pud,lean);much=.32;}else
     #endif
-    c+=refl*(fr*uWet*mix(.10,.55,pud));
+    refl=skyAt(vec3(d.x,abs(d.y)*2.+.06*dist,d.z)/dist);
+    #ifdef OUTSIDE
+    if(much<.2)refl=mix(refl,uAmb*.42+vec3(.10,.09,.075)*uLamp,mirrorsAircraft(cameraPosition+d,normalize(vec3(d.x,abs(d.y),d.z)))*.9);
+    #endif
+    c+=refl*(fr*uWet*mix(much,mix(.55,.85,step(.11,much)),pud));
   }
   return fogged(c,skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z))),dist);
 }`;
@@ -70,6 +77,8 @@ void main(){
   // Rubber where aircraft touch down, in streaks along the runway.
   float end=min(vAt.x,${f(RUNWAY.length)}-vAt.x),streak=texture2D(uGrain,vec2(vAt.x*.0021,vAt.y*.19)).r;
   alb*=1.-runway*smoothstep(150.,330.,end)*(1.-smoothstep(650.,1000.,end))*exp(-side*side/70.)*(.25+.5*streak);
+  // Two darker ways where the main wheels of everything roll.
+  if(uFine>.5)alb*=1.-runway*.20*(.6+.8*streak)*exp(-(side-4.)*(side-4.)*.35);
   if(vApron>.5){ // slabs of concrete; a joint thinner than a pixel becomes paler
     vec2 cell=fract(vAt/5.)*5.,w=fwidth(vAt);cell=min(cell,5.-cell);
     vec2 joint=(1.-smoothstep(vec2(.02),vec2(.05)+w,cell))*.07/(.07+w);
@@ -85,7 +94,11 @@ void main(){
   #endif
   vec3 light=levelLight(vPos.xz)+flood;
   light+=lampsAround(vPos,vAt,dist);
-  gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4)),1.);${FINISH}
+  vec3 sheen_=vec3(0.);if(uFine>.5&&slope<1.){
+    vec3 rough=alb/n;Paving o=paving(vPos.xz,vAt,1.-step(.5,vApron),vec3(fine,broad,wide));lean=o.lean;pave(rough,sheen_,o,-d/dist,sunny,flood,1.-step(.5,vApron));
+    alb=mix(rough,alb,slope);sheen_*=1.-slope;
+  }
+  gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4),sheen_),1.);${FINISH}
 }`;
 // A line thinner than a pixel would flicker: it gets the width of a pixel and is as much paler instead.
 const PAINT_VS = /*glsl*/`${SCENERY_PARS}${AT}
@@ -108,7 +121,7 @@ void main(){
   if(vLine.z>${f(PAINT.doubleYellow - .5)})a*=mix(.67,step(1./3.,abs(vSide)),clamp(vLine.y-1.,0.,1.));
   vec3 alb=vLine.z>${f(PAINT.yellow - .5)}?vec3(.62,.40,.045):vec3(.60,.60,.57);
   sentBack=${f(SENT_BACK)};
-  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+floodLight(vPos.xz)*uLamp+lampsAround(vPos,vAt,dist),d,dist,smoothstep(.45,.72,broad*.6+n*.4)),1.);${FINISH}
+  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+floodLight(vPos.xz)*uLamp+lampsAround(vPos,vAt,dist),d,dist,smoothstep(.45,.72,broad*.6+n*.4),vec3(0.)),1.);${FINISH}
   gl_FragColor.a=min(a,1.);
 }`;
 const FIELD_VS = /*glsl*/`${SCENERY_PARS}${AT}
@@ -149,11 +162,11 @@ const geometryOf = (attributes, index) => {
 
 /**
  * make, add, pattern: how environment.mjs builds a material, a mesh in its scene and a texture that repeats. levelSun: its
- * uniform. random(seed) returns a generator. ship: see viewer-pose.mjs.
+ * uniform. random(seed) returns a generator. ship: see viewer-pose.mjs. stones: uniforms of ground-grain.mjs.
  */
-export function createPavement({make, add, pattern, random, levelSun, ship}) {
+export function createPavement({make, add, pattern, random, levelSun, ship, stones}) {
   const size = 256, {surface, paint, lamps} = placePavement(), {position, index} = disc(24, 48);
-  const uniforms = {uGrain: {value: pattern(grain(size, random(23)), size, size, THREE.RedFormat)}, uLevelSun: levelSun,
+  const uniforms = {...stones, uGrain: {value: pattern(grain(size, random(23)), size, size, THREE.RedFormat)}, uLevelSun: levelSun,
     uKeyUp: {value: new THREE.Vector3(...KEY_HOURS.map(hour => Math.max(0, sunPosition(hour).direction[1])))}};
   uniforms.uGrain.value.anisotropy = 4;
   const picture = {value: new THREE.Vector2(1, 1)}, reach = {value: 700};

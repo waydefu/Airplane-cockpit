@@ -14,6 +14,7 @@ import {withCabinWindows} from "./cabin-windows.mjs";
 import {writeBlinds} from "./cabin-windows-logic.mjs";
 import {nameOfFixed} from "./aircraft-names.mjs";
 import {createOutsideMaterial,createShadowMaterial} from "./outside-material.mjs";
+import {POLISHED,TUBE_FROM} from "./outside-shine-logic.mjs";
 import {download,readList,PRIORITY} from "./download.mjs";
 import {pixelsOnGpu,setAnisotropy} from "./gpu-only.mjs";
 import {picturesOf} from "./picture-levels.mjs";
@@ -47,6 +48,21 @@ function drawBlinds(mesh){
   writeBlinds(position.count,i=>p.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld).toArray(),
     i=>Math.round(surface.getZ(i)*255)===LAMP.cabin,(i,byte)=>surface.setW(i,byte/255));
 }
+/** Chrome and bare metal, see POLISHED. name: of the mesh; ranges: the fixed objects in it, or null for a part that moves. */
+function polish(mesh,name,ranges){
+  const {_surface:surface,position}=mesh.geometry.attributes,{index}=mesh.geometry,p=new THREE.Vector3();
+  for(const [names,rough,metal] of POLISHED){
+    const shine=i=>{surface.setX(i,rough);surface.setY(i,metal);};
+    if(ranges)for(const {start,count} of ranges.filter(r=>names.test(r.object)))for(let i=start*3;i<(start+count)*3;i++)shine(index.getX(i));
+    else if(names.test(name)){
+      const up=i=>p.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld).y;
+      for(let i=0;i<index.count;i+=3){
+        const three=[0,1,2].map(k=>index.getX(i+k)),high=three.map(up);
+        if(Math.max(...high)-Math.min(...high)>TUBE_FROM)three.forEach(shine);
+      }
+    }
+  }
+}
 /** pictures: see textures.mjs. mirror: of the environment, what the windows of the flight deck show of it. ship: where the aircraft is, see viewer-pose.mjs. progress: see progress-logic.mjs. */
 export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,ship,progress,stars}){
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -60,7 +76,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
   function createBatch(key,map){
     const glass=key==="glass",clear=key==="clear",material=createOutsideMaterial({
       map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass||clear?null:lights.spots,special:glass?withCabinWindows(deck.special,LAMP.cabin):null,
-      tint:new THREE.Color().setScalar(glass?GLASS_TINT:1),glass:clear&&CLEAR
+      tint:new THREE.Color().setScalar(glass?GLASS_TINT:1),glass:clear&&CLEAR,shine:!glass&&!clear
     },uniforms);
     if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
     const batch=new THREE.BatchedMesh(0,0,0,material);
@@ -80,6 +96,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
     for(const [key,{map,list}] of [...byMaterial].sort((a,b)=>a[0]<b[0]?-1:1)){
       const batch=meta?createBatch(key,map):batches.find(b=>b.name==="aircraft:"+key);if(!batch)throw new Error("沒有圖片 "+key);
       if(key==="glass"){deck.setPanes(cornersOf(list[0].mesh,meta.ranges.glass.find(r=>r.object==="Windsheild")));drawBlinds(list[0].mesh);}
+      if(tier!=="low")for(const {name,mesh} of list)if(motion.parts.some(p=>p.id===name))polish(mesh,name,null);else if(meta?.ranges[key])polish(mesh,name,meta.ranges[key]);
       // Two parts may have one shape, as what hangs on both engines: it is on the GPU once.
       const shapes=new Map();for(const {mesh} of list)if(!shapes.has(mesh.geometry))shapes.set(mesh.geometry,{plain:plainGeometry(mesh.geometry),id:-1});
       const count=f=>[...shapes.values()].reduce((s,{plain})=>s+f(plain),0);

@@ -5,6 +5,8 @@
 import * as L from "./environment-logic.mjs";
 import * as D from "./glass-drops-logic.mjs";
 import {AIRCRAFT_MIRROR,CAR_LIGHT,FLOOD_LIGHT,MIRROR_COLUMN,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outside.mjs";
+import {PAVING} from "./ground-grain.mjs";
+import {WET_SHINE} from "./ground-wet.mjs";
 import {SHIP_LIGHT} from "./ship-light-logic.mjs";
 
 const {RAD,STAND}=L,GROUND=STAND.groundY,EYE=GROUND+STAND.eyeHeight;
@@ -34,11 +36,17 @@ varying vec2 vUv;varying vec3 vPos,vFog;uniform sampler2D uColor,uLight,uNight,u
 ${MIRROR_COLUMN}
 #endif
 ${OUTSIDE_PARS}
+#ifdef OUTSIDE
+${PAVING}
+#ifdef WET
+${WET_SHINE}
+#endif
+#endif
 void main(){
-  vec4 a=texture2D(uColor,vUv),l=texture2D(uLight,vUv);vec3 n=mix(texture2D(uNight,vUv).rgb,floodLight(vPos.xz)/1.6,toPavement(vPos.xz,uReach));${OUTSIDE_SURFACE}
+  vec3 sheen_=vec3(0.);vec2 lean=vec2(0.);vec4 a=texture2D(uColor,vUv),l=texture2D(uLight,vUv);vec3 n=mix(texture2D(uNight,vUv).rgb,floodLight(vPos.xz)/1.6,toPavement(vPos.xz,uReach));${OUTSIDE_SURFACE}
   vec3 d=vPos-cameraPosition;float dist=length(d);
   vec3 alb=a.rgb*vec3(${L.CONCRETE_TINT.map(x=>f(x))})*(1.-.50*uWet);
-  vec3 c=alb*(uSun*(dot(l.rgb,uKey)*uLevelSun)+uAmb*l.a+n*(1.6*uLamp)+shipLight(vPos,vec3(0.,1.,0.))+carLight(vPos,vec3(0.,1.,0.)));
+  vec3 c=alb*(uSun*(dot(l.rgb,uKey)*uLevelSun)+uAmb*l.a+n*(1.6*uLamp)+shipLight(vPos,vec3(0.,1.,0.))+carLight(vPos,vec3(0.,1.,0.)))+sheen_;
   #ifdef WET
   float up=max(-d.y/dist,.004),fr=.02+.98*pow(1.-up,5.);
   float pud=smoothstep(.30,.62,a.a);
@@ -51,17 +59,20 @@ void main(){
   if(uAway>.5)column=mirrorColumn(d.xz);
   #endif
   vec2 m=vec2(column+rip*.0011*(1.2-pud),up*${f(1/(L.MIRROR_TOP*RAD))}+rip*.012);
+  float much=.16;vec3 refl;
   #ifdef OUTSIDE
+  if(shine>.5&&uFine>.5){refl=wetMirror(vPos,d,dist,pud,lean+vec2(rip*.12));much=.36;}else{
   vec4 r=textureLod(uMirror,m,mix(4.2,2.8,pud)); // nearer to the ground than the cockpit, the picture is stretched more
   #else
   vec4 r=textureLod(uMirror,m,mix(3.2,1.6,pud));
   #endif
   vec3 sky=skyAt(vec3(d.x,abs(d.y)*2.+.06*dist,d.z)/dist);
-  vec3 refl=mix(sky,uAmb*.10,r.a*.85)+r.rgb*(3.4*uLamp);
+  refl=mix(sky,uAmb*.10,r.a*.85)+r.rgb*(3.4*uLamp);
   #ifdef OUTSIDE
   refl=mix(refl,uAmb*.42+vec3(.10,.09,.075)*uLamp,mirrorsAircraft(vPos,normalize(vec3(d.x+rip*.012*dist,abs(d.y),d.z)))*.9);
+  }
   #endif
-  c+=refl*(fr*uWet*mix(.16,.62,pud)*step(.08,a.a));
+  c+=refl*(fr*uWet*mix(much,mix(.62,.88,step(.17,much)),pud)*step(.08,a.a));
   #endif
   gl_FragColor=vec4(fogged(c,vFog,dist),1.);${FINISH}
 }`;

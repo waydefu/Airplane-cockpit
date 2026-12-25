@@ -21,18 +21,23 @@ const NIGHT_TINT=[1.07,.97,.80];
  * the model closely enough for wet concrete: fuselage and engines as thick lines, wing and fin as flat outlines.
  */
 export const AIRCRAFT_MIRROR=/*glsl*/`
+float metUp=0.,metAll=0.; // how far the side that the last ray met faces up, -1 to 1, mixed where parts overlap
+float blurred=0.; // how much the outline widens on each metre of the ray, beyond a calm surface
 float meetsLine(vec3 p,vec3 r,vec3 a,vec3 b,float radius){
   vec3 u=b-a,w=p-a;float k=dot(r,u),c=dot(u,u),d=dot(r,w),e=dot(u,w),s=clamp((e-k*d)/max(c-k*k,.001),0.,1.),t=max(k*s-d,0.);
-  return 1.-smoothstep(radius*.9-.03*t,radius*1.05+.05*t,length(w+t*r-s*u));
+  vec3 off=w+t*r-s*u;float far=length(off),h=1.-smoothstep(radius*.9-(.03+blurred)*t,radius*1.05+(.05+blurred)*t,far);
+  metAll+=h*h;metUp+=h*h*clamp(off.y/radius-r.y*sqrt(max(1.-far*far/(radius*radius),0.)),-1.,1.);
+  return h;
 }
+float ofTail=0.; // how much of what the last ray met is the fin
 float meetsAircraft(vec3 p,vec3 r){
-  float h=max(meetsLine(p,r,vec3(1.8,-.1,0.),vec3(27.,.2,0.),2.),meetsLine(p,r,vec3(27.,.4,0.),vec3(34.,1.2,0.),1.1));
+  metUp=0.;metAll=1e-5;float h=max(meetsLine(p,r,vec3(1.8,-.1,0.),vec3(27.,.2,0.),2.),meetsLine(p,r,vec3(27.,.4,0.),vec3(34.,1.2,0.),1.1));
   h=max(h,max(meetsLine(p,r,vec3(9.37,-2.24,5.76),vec3(13.36,-2.2,5.76),1.15),meetsLine(p,r,vec3(9.37,-2.24,-5.76),vec3(13.36,-2.2,-5.76),1.15)));
   float y=max(r.y,.01);vec3 w=p+r*((-.7-p.y)/y);w=p+r*((-1.25+.08*abs(w.z)-p.y)/y); // the wing rises outwards
   float z=abs(w.z),front=11.6+.53*(z-2.),back=max(18.2,16.9+.17*z);
-  h=max(h,smoothstep(-.3,.3,min(min(w.x-front,back-w.x),17.4-z)));
-  float t=-p.z/(abs(r.z)<.002?.002:r.z);vec3 q=p+r*t;
-  return max(h,t<0.?0.:smoothstep(-.3,.3,min(min(q.x-28.6-.88*(q.y-2.),35.2-q.x),min(q.y-1.5,7.9-q.y))));
+  float soft=.3+blurred*length(w-p),under=smoothstep(-soft,soft,min(min(w.x-front,back-w.x),17.4-z));h=max(h,under);metAll+=under*under*3.;metUp-=under*under*3.;
+  float t=-p.z/(abs(r.z)<.002?.002:r.z);vec3 q=p+r*t;soft=.3+blurred*max(t,0.);
+  ofTail=t<0.?0.:smoothstep(-soft,soft,min(min(q.x-28.6-.88*(q.y-2.),35.2-q.x),min(q.y-1.5,7.9-q.y)));metUp/=metAll;h=max(h,ofTail);ofTail=ofTail*ofTail/(ofTail*ofTail+metAll);return h;
 }`;
 
 /** The uniforms of SHIP_LIGHT in ship-light-logic.mjs, one set for all that is drawn. dark: 0 to 1, for every lamp that is off by
@@ -109,12 +114,16 @@ float mirrorsAircraft(vec3 p,vec3 r){return meetsAircraft((uToShip*vec4(p,1.)).x
 /** GLSL for the ground shader when OUTSIDE is defined: parameters, surface and light, wet reflection. */
 export const OUTSIDE_PARS=/*glsl*/`
 #ifdef OUTSIDE
-uniform sampler2D uApron,uGrain;uniform float uApronOn;${LIVE_SHADOW}
+uniform sampler2D uApron,uGrain;uniform float uApronOn,uFine;${LIVE_SHADOW}
 /** Brightness of the concrete next to its average: grain in three sizes and the joints between the slabs. */
+vec2 apronFrame(vec2 xz){return -vec2(${f(Math.cos(TURN))}*xz.x-(${f(Math.sin(TURN))})*xz.y,${f(Math.sin(TURN))}*xz.x+${f(Math.cos(TURN))}*xz.y);}
+vec3 blots=vec3(.5); // what concrete() has read last; the third, over 160 m, is read only for the grain
 float concrete(vec2 xz){
-  vec2 p=-vec2(${f(Math.cos(TURN))}*xz.x-(${f(Math.sin(TURN))})*xz.y,${f(Math.sin(TURN))}*xz.x+${f(Math.cos(TURN))}*xz.y);
+  vec2 p=apronFrame(xz);
   float on=smoothstep(${f(CONCRETE[0])},${f(CONCRETE[0]+1)},p.y)*(1.-smoothstep(${f(CONCRETE[1]-2)},${f(CONCRETE[1]-1)},p.y));
-  float grain=texture2D(uGrain,p*.9).r*.45+texture2D(uGrain,p*.21+.37).r*.75+texture2D(uGrain,p*.043+.11).r*.8; // average 1
+  blots=vec3(texture2D(uGrain,p*.21+.37).r,texture2D(uGrain,p*.043+.11).r,.5);
+  float grain=.225;if(uFine<.5||uFine>1.5)grain=texture2D(uGrain,p*.9).r*.45; // at the medium quality the stones stand for it
+  grain+=blots.x*.75+blots.y*.8; // average 1
   vec2 cell=fract(p/${f(SLAB)})*${f(SLAB)},width=fwidth(p);cell=min(cell,${f(SLAB)}-cell);
   // A joint thinner than a pixel becomes a paler line of one pixel, and fades once whole slabs shrink to pixels.
   vec2 joint=(1.-smoothstep(vec2(.02),vec2(.05)+width,cell))*.07/(.07+width);
@@ -129,6 +138,11 @@ export const OUTSIDE_SURFACE=/*glsl*/`
   a.rgb=mix(a.rgb*concrete(vPos.xz),near.rgb,inside);
   n=mix(n,dot(n,vec3(.2126,.7152,.0722))*vec3(${NIGHT_TINT.map(f)}),open);
   l=mix(l,vec4(uOpenSun,1.),open);l.a*=mix(1.,near.a,inside);l.rgb*=sunReaches(vPos);n*=lampReaches(vPos);
+  if(uFine>.5)blots.z=texture2D(uGrain,apronFrame(vPos.xz)*.0061+.77).r;
+  if(uFine>.5&&l.a>0.&&a.a>.08){ // what is no pavement holds no water
+    float sunny=clamp(dot(l.rgb,uKey)*uLevelSun/max(uSunDir.y,.02),0.,1.);
+    Paving o=paving(vPos.xz,apronFrame(vPos.xz),0.,blots);lean=o.lean;pave(a.rgb,sheen_,o,normalize(cameraPosition-vPos),sunny,n*(1.6*uLamp),0.);
+  }
   #else
   l=mix(l,vec4(uOpenSun,1.),open*uAway); // the aircraft has gone and taken its shadow along
   #endif`;
@@ -137,7 +151,7 @@ export function aimFloodlights({lampDirection,lampDirection2}){[lampDirection,la
 
 /** Uniforms the ground shader needs in addition; those of the outside views are shared, not copied. */
 export function outsideGroundUniforms(shared){
-  const {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp,lampFine}=shared;return {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp,lampFine};
+  const {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp,lampFine,shine,shineMap}=shared;return {shadowMap,shadowMatrix,shadowTexel,shadowFromLamp,lampFine,shine,shineMap};
 }
 /** Brightness noise that repeats without a seam, 0 to 255, 128 on average. */
 export function grain(size,random){
@@ -157,17 +171,23 @@ export function grain(size,random){
  */
 export function createApron({blank,pattern,random}){
   const size=256,uniforms={uApron:{value:blank},uApronOn:{value:0},uGrain:{value:pattern(grain(size,random),size,size,THREE.RedFormat)}};
-  return {uniforms,show(picture){uniforms.uApron.value=picture;uniforms.uApronOn.value=1;}};
+  let shared=null;
+  const tell=()=>{for(const name of ["uApron","uApronOn"])if(shared?.[name])shared[name].value=uniforms[name].value;};
+  return {uniforms,show(picture){uniforms.uApron.value=picture;uniforms.uApronOn.value=1;tell();},
+    /** The uniforms of the outside views: the aircraft mirrors this apron. */
+    join(next){shared=next;tell();}};
 }
 
 // Towards the two nearest floodlight masts (MASTS in scripts/build-terrain.mjs, 105 m and 110 m away, 26 m high).
 const LAMP_DIRECTIONS=[[-.96,.22,-.17],[-.88,.21,.42]];
+/** The first of them, of length 1. */
+export const LAMP_WAY=Object.freeze(LAMP_DIRECTIONS[0].map(x=>x/Math.hypot(...LAMP_DIRECTIONS[0])));
 // How bright a surface is that faces the floodlights: 示意, chosen so that the apron gets what ground-night.ktx2 holds
 // for it near our stand, .16/.145/.12 times 1.6 in the shader.
 const FLOOD=[1.1,.99,.81],FLOOD_ON_APRON=.233,APRON_COLOUR=[.217,.203,.176];
 /** Fills one reused object: arrays of three numbers and plain numbers. `sky` is the table that skyAt() reads. */
 export function createOutsideLight(){
-  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],groundLamp:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
+  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],groundLamp:[0,0,0],groundAlbedo:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
   const row=Math.round(Math.sqrt(.035/(Math.PI/2))*(L.SKY_H-1));
   return (shared,sky,levelSun,weather)=>{
     const {uSun,uAmb,uSunDir,uBeta,uLamp,uWet}=shared;
@@ -177,7 +197,7 @@ export function createOutsideLight(){
     for(let c=0;c<3;c++){
       let horizon=0;for(let i=0;i<L.SKY_W;i++)horizon+=sky[(row*L.SKY_W+i)*4+c]/L.SKY_W;
       light.fogColor[c]=horizon;
-      const apron=APRON_COLOUR[c]*(1-.5*light.wet);
+      const apron=light.groundAlbedo[c]=APRON_COLOUR[c]*(1-.5*light.wet);
       light.groundColor[c]=apron*(light.sunColor[c]*level+light.skyColor[c]);light.groundLamp[c]=apron*FLOOD[c]*FLOOD_ON_APRON*light.night;
     }
     return light;

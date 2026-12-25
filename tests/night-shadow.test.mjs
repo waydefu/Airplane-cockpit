@@ -32,7 +32,7 @@ test("on both sides of the edge between the picture of the ground and the paveme
   assert.match(pavement,/#ifdef OUTSIDE\s+flood\*=lampReaches\(vPos\);[^\n]*\n\s*#endif\s+vec3 light=levelLight\(vPos\.xz\)\+flood;/);
   assert.match(pavement,/\$\{LIVE_SHADOW\}/);assert.doesNotMatch(pavement,/float lampReaches/,"one function for both, not a copy");
   // Both materials get what it reads, the number of readings included.
-  assert.match(pavement,/\.\.\.outsideGroundUniforms\(shared\)/);assert.match(read("environment-outside.mjs"),/return \{shadowMap,shadowMatrix,shadowTexel,shadowFromLamp,lampFine\}/);
+  assert.match(pavement,/\.\.\.outsideGroundUniforms\(shared\)/);assert.match(read("environment-outside.mjs"),/return \{shadowMap,shadowMatrix,shadowTexel,shadowFromLamp,lampFine,shine,shineMap\}/);
 });
 test("the floodlight falls to nothing with the distance, by one function on both sides of that edge, without a reading more",()=>{
   const read=name=>fs.readFileSync(new URL("../"+name,import.meta.url),"utf8"),outside=read("src/environment-outside.mjs"),ground=read("src/environment-shaders.mjs"),pavement=read("src/pavement.mjs");
