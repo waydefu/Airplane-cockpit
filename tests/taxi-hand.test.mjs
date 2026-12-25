@@ -3,13 +3,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {OUTER_WHEEL,TURNING_RADII} from "../src/aircraft-size-logic.mjs";
-import {initialDeparture,resumeTaxi,setWeather,startTakeoff,returnToStand} from "../src/departure-logic.mjs";
+import {haltTaxi,initialDeparture,resumeTaxi,setWeather,startTakeoff,returnToStand} from "../src/departure-logic.mjs";
 import {restoreDeparture} from "../src/departure-save-logic.mjs";
 import {departureProcedures,needsFrames,timeLimits} from "../src/departure-time-logic.mjs";
 import {departureView} from "../src/departure-view-logic.mjs";
 import {initialMotion} from "../src/motion-logic.mjs";
 import {operate} from "../src/sim.mjs";
-import {askByHand,chooseProgram,mayChoose,towBack} from "../src/taxi-control-logic.mjs";
+import {askByHand,chooseHand,chooseProgram,mayChoose,towBack} from "../src/taxi-control-logic.mjs";
 import {beyondHolding,clearance,legsOnPavement} from "../src/taxi-ground-logic.mjs";
 import {TAXI_ANSWERS} from "../src/taxi-texts.mjs";
 import {roll} from "../src/taxi-hand-logic.mjs";
@@ -20,6 +20,18 @@ test("who does not choose sees the demonstration exactly as before",()=>{
   const {s}=first;assert.equal(s.motion.driver,"route");assert.equal(initialDeparture().byHand,false);
   const view=departureView(s);assert.match(view.who,/^示範程式操作$/);assert.deepEqual([view.main.does,view.third.label],["halt","自己滑"]);
   assert.equal(askByHand(s,{power:1}),false,"the controls do nothing before that");
+});
+test("who steers keeps one button on the way: stop, and it does stop; the choice that was made is folded away",()=>{
+  const keys=s=>{const v=departureView(s);return [v.main,v.second,v.third].map(b=>b?.does||"").join()+"/"+v.more.map(b=>b.does).join();};
+  const led=byHand(700),{s:auto}=led;led.user=null;chooseProgram(auto);wait(led,20);assert.equal(keys(auto),"halt,,byHand/");
+  assert.equal(chooseHand(auto),TAXI_ANSWERS.soon);assert.equal(keys(auto),"halt,,/byProgram","chosen, the demonstration still steers");
+  const flight=byHand(700,{speed:4}),{s}=flight;askByHand(s,{power:1});wait(flight,2);assert.equal(keys(s),"halt,,/byProgram");
+  haltTaxi(s);assert.equal(keys(s),"resumeTaxi,,/byProgram");wait(flight,20);assert.equal(s.motion.groundSpeed,0,"with the thrust still asked for");assert.equal(keys(s),"resumeTaxi,,/stand,byProgram");
+  resumeTaxi(s);wait(flight,15);assert.ok(s.motion.groundSpeed>1);
+  askByHand(s,{brake:1});wait(flight,8);assert.equal(keys(s),",,/stand,byProgram","braked to a stop there is nothing to stop");
+  chooseProgram(s);assert.equal(keys(s),"halt,,byHand/");haltTaxi(s);wait(flight,20);assert.equal(keys(s),"resumeTaxi,,byHand/stand");
+  const stuck=byHand(700,{speed:7});askByHand(stuck.s,{steer:.6});wait(stuck,1);haltTaxi(stuck.s);wait(stuck,30);
+  Object.assign(stuck.s.motion,{trouble:"grass",groundSpeed:0});assert.equal(keys(stuck.s),"towBack,,/stand,byProgram","going on does not help there");
 });
 test("a whole way to the runway by hand: holding position, clearance, line-up and take-off",()=>{
   const flight=byHand(),{s}=flight,follow=flight.user;let widest=0;
@@ -51,7 +63,7 @@ test("off the pavement it gets stuck and says so; towing it back is a jump that 
   assert.equal(s.motion.trouble,"grass");assert.ok(legsOnPavement(s.motion)<3);assert.ok(Math.abs(off(s.motion))<40);
   askByHand(s,{steer:0,power:1});const stuck=place(s.motion);wait(flight,20);assert.deepEqual(place(s.motion),stuck);
   assert.match(chooseProgram(s),/接不回黃線.*鋪面.*拖回黃線/);assert.equal(s.motion.driver,"hand","nothing has changed");
-  const view=departureView(s);assert.match(view.title,/離開鋪面/);assert.deepEqual([view.main.does,view.second.does],["towBack","stand"]);
+  const view=departureView(s);assert.match(view.title,/離開鋪面/);assert.deepEqual([view.main.does,view.second,view.more.map(b=>b.does)],["towBack",null,["stand","byProgram"]]);
   assert.match(towBack(s),/省略/);assert.deepEqual([s.motion.trouble,s.motion.groundSpeed,legsOnPavement(s.motion)],["",0,3]);assert.ok(Math.abs(off(s.motion))<.1);
   askByHand(s,{power:1});wait(flight,15);assert.ok(s.motion.groundSpeed>1);
   assert.equal(chooseProgram(s),TAXI_ANSWERS.givenJoin);until(flight,atStage("holding"),900);

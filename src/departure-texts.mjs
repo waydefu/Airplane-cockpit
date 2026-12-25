@@ -127,7 +127,7 @@ export const STOP_TEXT = Object.freeze({
   engine: number => number + " 號引擎停了"
 });
 export const stopText = (why, pushing) => why + (pushing ? "，航機拖車停下" : "，飛機停下");
-export const stoppedByUserText = pushing => (pushing ? "航機拖車已停下，可以繼續後推" : "飛機已停下，可以繼續滑行") + "或回到停機位";
+export const stoppedByUserText = pushing => pushing ? "航機拖車已停下，可以繼續後推" : "飛機已停下，可以繼續滑行";
 
 /** Answers to the buttons. */
 export const ANSWERS = Object.freeze({

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The bar of the departure, in the place of the strip of the guide: what the demonstration is doing, what is missing, and
-// the buttons. What it says comes from departure-view-logic.mjs. Fetched together with the pavement and the tractor when the
+// the buttons; those that are seldom wanted unfold from one of their own. What it says comes from departure-view-logic.mjs. Fetched together with the pavement and the tractor when the
 // aircraft could leave: this module hands them on.
 import {OUR_STAND} from "./airport-logic.mjs";
 import {departureView} from "./departure-view-logic.mjs";
@@ -23,20 +23,51 @@ export function createDepartureBar({after, deck, onPress, onAsk, onSize}) {
   const words = element("div", "depart-words", box), title = element("strong", "", words);
   const detail = element("p", "depart-detail", words), moving = element("p", "depart-moving", words);
   title.setAttribute("aria-live", "polite"); detail.setAttribute("aria-live", "polite");
-  const row = element("div", "depart-keys", box), keys = ["main", "second", "third"].map(name => {
+  const row = element("div", "depart-keys", box), keys = ["main", "second", "third", "more"].map(name => {
     const key = element("button", name === "main" ? "solid" : "quiet", row);
     key.type = "button";
     const own = {name, key, changedAt: -Infinity, does: "", place: ""};
-    key.addEventListener("click", () => {if (performance.now() - own.changedAt > TAP_MS && view?.[name]) onPress(view[name].does, view.need);});
+    key.addEventListener("click", () => {
+      if (performance.now() - own.changedAt <= TAP_MS || !shows(name)) return;
+      if (name === "more") unfold(fold.hidden);
+      else onPress(view[name].does, view.need);
+    });
     return own;
   });
-  let view = null, shown = "";
+  const more = keys.at(-1).key, fold = element("div", "depart-more", row);
+  more.classList.add("depart-dots"); more.textContent = "⋯"; more.setAttribute("aria-label", "更多");
+  fold.id = "departMore"; more.setAttribute("aria-controls", fold.id);
+  let view = null, shown = "", listed = "", unfoldedAt = 0;
+  const shows = name => name === "more" ? view?.more.length > 0 : Boolean(view?.[name]);
+  function unfold(open) {
+    if (open && fold.hidden) unfoldedAt = performance.now();
+    fold.hidden = !open;
+    more.setAttribute("aria-expanded", String(open));
+  }
+  unfold(false);
+  /** The list as it is now. Another list under the finger counts as newly unfolded. */
+  function putList() {
+    const now = view.more.map(({does}) => does).join();
+    if (now === listed) return;
+    listed = now; unfoldedAt = performance.now();
+    if (!now) unfold(false);
+    fold.replaceChildren(...view.more.map(({does, label}) => {
+      const key = Object.assign(document.createElement("button"), {type: "button", className: "quiet", textContent: label});
+      key.addEventListener("click", () => {
+        if (performance.now() - unfoldedAt <= TAP_MS) return;
+        unfold(false); onPress(does, null);
+      });
+      return key;
+    }));
+  }
+  document.addEventListener("pointerdown", e => {if (!fold.hidden && !fold.contains(e.target) && !more.contains(e.target)) unfold(false);}, true);
+  box.addEventListener("keydown", e => {if (e.key === "Escape" && !fold.hidden) {e.stopPropagation(); unfold(false); more.focus();}});
   /** When one comes or goes, others may move. Those that stay as they are can be pressed all the time. */
   function noteChanges() {
-    const now = keys.map(({name}) => view[name]?.does || "").join();
+    const doing = name => name === "more" ? shows(name) ? name : "" : view[name]?.does || "", now = keys.map(({name}) => doing(name)).join();
     if (now === shown) return;
     for (const own of keys) {
-      const {x, y} = own.key.getBoundingClientRect(), place = Math.round(x) + " " + Math.round(y), does = view[own.name]?.does || "";
+      const {x, y} = own.key.getBoundingClientRect(), place = Math.round(x) + " " + Math.round(y), does = doing(own.name);
       if (shown && (does !== own.does || place !== own.place)) own.changedAt = performance.now();
       Object.assign(own, {does, place});
     }
@@ -60,14 +91,15 @@ export function createDepartureBar({after, deck, onPress, onAsk, onSize}) {
       view = departureView(s);
       put(title, view.title); put(detail, view.detail); put(moving, view.who + (view.moving && "・" + view.moving));
       for (const {name, key} of keys) {
-        key.hidden = !view[name];
-        if (view[name]) put(key, view[name].label);
+        key.hidden = !shows(name);
+        if (name !== "more" && view[name]) put(key, view[name].label);
       }
+      putList();
       taxi.update(s);
       box.classList.toggle("is-missing", !!view.need || !!s.motion.trouble); // these words stay when the tools of a phone are put away
       box.hidden = false;
       noteChanges();
     },
-    hide() {box.hidden = true; taxi.hide();}
+    hide() {box.hidden = true; unfold(false); taxi.hide();}
   };
 }

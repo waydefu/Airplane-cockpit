@@ -26,7 +26,7 @@ export function whoSteers(s) {
   if (s.departure.byHand) return WHO.waiting;
   return s.motion.driver === "join" && underWay(s) && !s.motion.trouble && s.motion.way !== s.motion.goal && Math.abs(wayAhead(s).off) > BESIDE ? WHO.joining : WHO.program;
 }
-/** The third button: the change between the two, or null. */
+/** The change between the two, or null. */
 export const switchKey = s => mayChoose(s) ? button(s.departure.byHand ? "byProgram" : "byHand") : null;
 
 const at = {};
@@ -53,13 +53,13 @@ function guide(s, {off, way, metres, what}) {
 }
 const NEXT = {left: "左轉", right: "右轉", turningLeft: "左轉結束", turningRight: "右轉結束", hold: "等待點", align: "起飛位置"};
 
-/** While the user steers: the parts of departureView() that are different. `stand`: the button that goes back to the stand. */
-export function handView(s, stand) {
+/** While the user steers: the parts of departureView() that are different. main: only where nothing else helps. */
+export function handView(s) {
   const m = s.motion, still = m.groundSpeed === 0, stopped = stopReason(s), waits = m.way === m.goal;
   const next = wayAhead(s), key = guide(s, next), back = !waits && isReversed(m, next.way);
   const [title, help] = m.trouble && !waits ? troubleText(m.trouble, {by: m.driver, onRunway: overRunway(m)}) : [stopped || GUIDE_TEXT[key], key === "passed" ? NOTE_PASSED : key === "reversed" ? NOTE_REVERSED : m.overran && waits ? OVERRAN : NOTE_HAND];
   const words = [...(still ? [] : ["地速 " + Math.round(m.groundSpeed / KNOT) + " 節"]), ...(waits || back ? [] : [nextText(NEXT[next.what], tens(next.metres))]),
     ...(!waits && Math.abs(next.off) >= 1 ? [offText(Math.round(Math.abs(next.off)), next.off > 0 !== back)] : [])]; // to the right as the pilot sees it
   const helpless = still && !waits && (m.trouble || key === "passed" || key === "reversed");
-  return {title, detail: help, moving: words.join("，"), main: helpless ? button("towBack") : null, second: still ? stand : null};
+  return {title, detail: help, moving: words.join("，"), main: helpless ? button("towBack") : null};
 }
