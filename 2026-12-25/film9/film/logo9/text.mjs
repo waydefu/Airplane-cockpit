@@ -1,0 +1,10 @@
+// node film/logo9/text.mjs W OUT: the numbers with the address and the credits, on nothing, for the stage behind them. Text and pace as in version 8.
+import {createRequire} from "node:module";import fs from "node:fs";import path from "node:path";const {chromium}=createRequire("/opt/node-tools/")("playwright");
+const here=path.dirname(new URL(import.meta.url).pathname),[,,w,out]=process.argv,W=Number(w),H=W*9/16,b=await chromium.launch(),p=await b.newPage({viewport:{width:W,height:H}});
+let js=fs.readFileSync(here+"/logo8.js","utf8");js=js.replaceAll('c.fillStyle="#000";c.fillRect(0,0,W,H);mark(c,W/2,H*.18,.34*s,{glow:.3});',"").replace('function credits(c,W,H){const s=W/1280;c.fillStyle="#000";c.fillRect(0,0,W,H);','function credits(c,W,H){const s=W/1280;');
+const css=["noto-sans-tc/400","noto-sans-tc/700","b612/400","b612/700"].map(x=>{const [f,w]=x.split("/");return `<link rel=stylesheet href="/fontsource-${f}/package/${w}.css">`;}).join("");
+await p.route("http://film/**",r=>{const u=new URL(r.request().url()).pathname;if(u==="/")return r.fulfill({contentType:"text/html",body:`<!doctype html><meta charset=utf-8>${css}<canvas width=${W} height=${H}></canvas><script>${js}</script>`});return r.fulfill({path:here+"/../../font"+u});});
+await p.goto("http://film/");await p.evaluate(async t=>{for(const f of ['400 30px "Noto Sans TC"','700 30px "Noto Sans TC"'])await document.fonts.load(f,t);await document.fonts.load('400 30px B612',"Aa1");await document.fonts.load('700 30px B612',"Aa1");},js.replace(/[\x00-\x7f]/g,""));
+const shot=async(f,t,file)=>{const d=await p.evaluate(([f,t])=>{const v=document.querySelector("canvas"),c=v.getContext("2d");c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,v.width,v.height);window[f](c,v.width,v.height,t);return v.toDataURL("image/png").split(",")[1];},[f,t]);fs.writeFileSync(file,Buffer.from(d,"base64"));};
+for(const [f,s] of [["last",4.8],["credits",.04]]){fs.mkdirSync(`${out}/${f}`,{recursive:true});for(let i=0;i<Math.round(s*30);i++)await shot(f,i/30,`${out}/${f}/${String(i).padStart(4,"0")}.png`);}
+await b.close();
