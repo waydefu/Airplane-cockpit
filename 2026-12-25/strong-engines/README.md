@@ -22,3 +22,7 @@
 | `before-start.mp3`、`after-start.mp3` | 啟動 |
 
 `measured-before.json`、`measured-after.json`：各位置、各階段、各層的響度、頻段與峰值。`frame-times.txt`：幀時間（8002 是改前，8003 是改後）。`tools/`：錄音、量測與拍照的程式。
+
+`bands.txt`：試聽檔在 3、10、17、23 秒（各 4 秒）的 30–150、150–800、800–8000 Hz，改前 > 改後（差），由 `tools/bands.py` 算出。
+
+改後的聲音是第二版（程式提交 222e4d8）：第一版的低頻比改前小，已補回。圖與幀時間是第一版拍的，之後熱浪沒有再改。
