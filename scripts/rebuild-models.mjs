@@ -25,7 +25,7 @@ for (const [name, scripts] of Object.entries(STEPS))
     for (const script of scripts) execFileSync(process.execPath, [path.join(ROOT, "scripts", script)], {cwd: ROOT, stdio: "inherit"});
 
 // Only what the scripts above make gets a new hash. The audited sources and the licences are changed by hand, on purpose.
-const MADE = /^(cockpit\.opt|cockpit\.surface|surface-detail|\.\.\/aircraft\/aircraft|\.\.\/ground\/ground)\.\w/;
+const MADE = /^(cockpit\.opt|cockpit\.surface|surface-detail|\.\.\/aircraft\/aircraft|\.\.\/aircraft\/equipment|\.\.\/ground\/ground)\.\w/;
 const list = path.join(ROOT, "scripts/verify-assets.sh");
 const text = fs.readFileSync(list, "utf8").replace(/^check (\S+) ([0-9a-f]{40})$/gm, (line, file, old) => {
   if (!MADE.test(file)) return line;

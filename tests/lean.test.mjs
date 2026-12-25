@@ -104,7 +104,7 @@ test("a picture is cut to a size and stays a complete file",()=>{
   assert.equal(cutTo(whole,1<<20).length,whole.length);
 });
 test("pictures are found in every model file, wherever they lie",()=>{
-  for(const [name,count] of [["a320/cockpit.opt.glb",10],["aircraft/aircraft.glb",4],["ground/ground.glb",1]]){
+  for(const [name,count] of [["a320/cockpit.opt.glb",10],["aircraft/aircraft.glb",4],["aircraft/equipment.glb",0],["ground/ground.glb",1]]){
     const whole=new Uint8Array(read(name)),found=glbPictures(whole);assert.equal(found.length,count,name);
     for(const {from,length} of found){const file=whole.subarray(from,from+length);assert.ok(readLevels(file,length).length>3&&readLevels(cutTo(file,1024),length).length>3);}
   }

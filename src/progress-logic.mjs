@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What has arrived, what is missing and why, and the sentences that say so. No DOM: tested in Node.
 export const LABELS=Object.freeze({code:"3D 程式",model:"座艙外形與面板",surfaces:"座艙材質與陰影",controls:"按鈕動畫與燈號",
-  horizon:"遠山與地形",city:"市區",airport:"機場與停放的飛機",ground:"地面",clouds:"天空與雲",sharp:"清晰的座艙圖片","outside-sharp":"清晰的窗外圖片","sky-sharp":"清晰的天空圖片",outside:"機外的飛機",crew:"地勤人員與車輛",apron:"停機坪近景",sound:"聲音",chatter:"隨機對話與廣播"});
+  horizon:"遠山與地形",city:"市區",airport:"機場與停放的飛機",ground:"地面",clouds:"天空與雲",sharp:"清晰的座艙圖片","outside-sharp":"清晰的窗外圖片","sky-sharp":"清晰的天空圖片",outside:"機外的飛機",covers:"蓋子裡的設備",crew:"地勤人員與車輛",apron:"停機坪近景",sound:"聲音",chatter:"隨機對話與廣播"});
 const OPENING=["code","model","surfaces"]; // needed before the cockpit opens
-const ASKED=["outside","crew"]; // fetched when an outside view is first opened, ahead of everything else
+const ASKED=["outside","covers","crew"]; // fetched when an outside view is first opened, ahead of everything else
 const SCENERY=["horizon","city","airport","ground"],PICTURES=[...SCENERY,"clouds","sharp","outside-sharp","sky-sharp"]; // these arrive by themselves after the start
 export const mb=bytes=>(bytes/1e6).toFixed(1);
 export const speedText=speed=>speed===null?"":speed>=950e3?"每秒 "+mb(speed)+" MB":"每秒 "+Math.round(speed/1e4)*10+" KB";
@@ -66,7 +66,7 @@ export function statusText(progress,{trouble=null,seconds=null}={}){
   const {failed,offered,loading}=progress,names=list=>list.map(p=>p.label).join("、");
   let text="",action=null,rest=null;
   if(failed.length){text="沒有載入成功："+names(failed);action=failed.some(p=>p.retry)?"retry":null;}
-  else if(offered.length){text=names(offered)+offered[0].why+"，重新載入 3D 畫面即可套用";action="apply";}
+  else if(offered.length){text=[...new Set(offered.map(p=>p.why))].map(why=>names(offered.filter(p=>p.why===why))+why).join("，")+"，重新載入 3D 畫面即可套用";action="apply";}
   if(loading.length){
     const sizes=progress.awaited(),is=ids=>loading.some(p=>ids.includes(p.id)),asked=loading.filter(p=>ASKED.includes(p.id)),outside=is(["outside"]);
     const arrived=outside&&(!sizes||sizes.received>=sizes.total); // or not begun: its program comes first

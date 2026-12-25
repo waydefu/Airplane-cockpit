@@ -5,6 +5,6 @@
 /** Names in the order of their numbers: the first one is number 1. */
 export const LAMPS=Object.freeze([
   "navRed","navGreen","navWhite","strobe","beaconTop","beaconBottom","landingLeft","landingRight",
-  "nose","turnoff","wingScan","cabin","cockpit"
+  "taxi","takeoff","turnoff","wingScan","cabin","cockpit"
 ]);
 export const LAMP=Object.freeze(Object.fromEntries(LAMPS.map((name,i)=>[name,i+1])));

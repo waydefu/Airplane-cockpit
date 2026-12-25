@@ -2,6 +2,7 @@
 // Signs of use, kept faint: a well kept aircraft some weeks after its last wash. Everything is a small step towards the
 // colour of dust, oil or soot at a place where it gathers on a real one; how much is by eye (示意).
 import {COWL} from "../../src/access-parts.mjs";
+import {wheelsOf} from "./tyres.mjs";
 
 const clamp=x=>x<0?0:x>1?1:x,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
 const blend=(c,d,t)=>{for(let k=0;k<3;k++)c[k]+=(d[k]-c[k])*t;};
@@ -60,6 +61,7 @@ export function wear(t,p,n,out){
 function soil(t,p,n,out){
   const name=t.object;
   if(/^(Fan|FanSpinning|Intake|GuideVanes|WindowFrames|WindshildWiper)/.test(name)&&!/^FanC/.test(name))return;
+  if(wheelsOf(name))return blend(out,DUST,.09);           // as the tyre around it
   if(t.colour.rgb){                                       // our own shapes: oil gathers at the bottom of an engine
     if(/^(Gearbox|FanCase|EnginePipes|Engine[SGP])/.test(name))blend(out,OIL,.34*smooth(-2.9,-3.35,p[1])*smooth(.4,.75,rough(p[0]*6,p[1]*6,p[2]*6)));
     return;
