@@ -6,7 +6,7 @@
 // SMOKE_LAYOUT=desktop|phone|landscape: the page of the last part, a phone if left out.
 import assert from "node:assert/strict";
 import {browser,controlIn,errors,expectReady,LAYOUTS,open,press,system,url} from "./browser-kit.mjs";
-import {PLACES,REAL,target} from "./real-levels.mjs";
+import {LOUDER,PLACES,REAL,THRUST,target} from "./real-levels.mjs";
 const page=await open({viewport:{width:393,height:851}}),db=v=>20*Math.log10(v);
 const cdp=await page.context().newCDPSession(page);
 /** Runs f(modules, value) in a page without the program itself. */
@@ -147,8 +147,11 @@ try{
     }
     return {table:Object.fromEntries(states.map(state=>[state,places.map(id=>at(made[state],id))])),recorded};
   },[PLACES,Object.keys(REAL)]);
-  console.log("LUFS of the places ("+PLACES.join(", ")+"), and how far from the target: "+Object.entries(levels.table).map(([state,row])=>state+" "+row.map((v,i)=>v.toFixed(1)+"/"+(v-target(REAL[state][i])).toFixed(1)).join(" ")).join("; ")+"; recorded: "+Object.entries(levels.recorded).map(([n,v])=>n+" "+v.toFixed(1)).join(", "));
-  for(const [state,row] of Object.entries(levels.table))row.forEach((v,i)=>assert.ok(Math.abs(v-target(REAL[state][i]))<1.5,state+" "+PLACES[i]+": "+v));
+  const goal=(state,i)=>target(REAL[state][i],THRUST.includes(state),PLACES[i]==="inside");
+  console.log("LUFS of the places ("+PLACES.join(", ")+"), and how far from the target: "+Object.entries(levels.table).map(([state,row])=>state+" "+row.map((v,i)=>v.toFixed(1)+"/"+(v-goal(state,i)).toFixed(1)).join(" ")).join("; ")+"; recorded: "+Object.entries(levels.recorded).map(([n,v])=>n+" "+v.toFixed(1)).join(", "));
+  for(const [state,row] of Object.entries(levels.table))row.forEach((v,i)=>assert.ok(Math.abs(v-goal(state,i))<1.5,state+" "+PLACES[i]+": "+v));
+  for(const [i,place] of PLACES.entries()){const {engines,roll}=levels.table;assert.ok(roll[i]-engines[i]>=LOUDER,"take-off thrust is not much louder: "+place+" "+(roll[i]-engines[i]));}
+  for(const state of ["engines",...THRUST]){const row=levels.table[state];assert.equal(Math.max(...row),row[PLACES.indexOf("outEngine")],state+": nothing is louder than beside the engine");assert.equal(Math.min(...row),row[0],state+": the flight deck is the quietest");}
   for(const [name,v] of Object.entries(levels.recorded)){const [state,id]=name.split(" ");assert.ok(Math.abs(v-levels.table[state][PLACES.indexOf(id)])<1,name+": calculated "+levels.table[state][PLACES.indexOf(id)]+", recorded "+v);}
 
   // ---- a voice beside the engines, with the volumes of a new visitor ----
@@ -221,21 +224,36 @@ try{
   assert.ok(starts.PTU.more[2]<starts.PTU.more[0],"the PTU rests when green has pressure");
 
   // ---- a real take-off, from the line-up until it climbs: it swells, and nothing jumps ----
-  const takeoffs=await Promise.all(["inside","outEngine"].map(where=>inPage(async({bench,createAudio,baseUrl,lufs,db,rms},where)=>{
+  const heardFrom=["inside","outFront","outEngine","outTail"],takeoffs=await Promise.all(heardFrom.map(where=>inPage(async({bench,createAudio,baseUrl,lufs,db,rms},where)=>{
     const from=f=>import(new URL(f,document.baseURI).href),[{writeOutsidePose},{aircraftAt,createFollower,pass}]=await Promise.all(["src/views-outside.mjs","src/depart-script-logic.mjs"].map(from));
-    const user=createFollower(),s=aircraftAt("lineUp",{user}),ear=[],marks={};writeOutsidePose(ear,"outEngine",2);pass(s,({motion})=>motion.phase==="roll",{user});
-    const {channels}=await bench.record({createAudio,baseUrl,seconds:60,begin:a=>{for(const [bus,v] of Object.entries({master:.8,cockpit:.9,ambient:.6,atc:.9}))a.setVolume(bus,v);if(where!=="inside")a.setPlace("outside",ear.slice(0,6));a.sync(s);},
-      step:(t,a)=>{if(t>6)pass(s,()=>false,{user,most:.25});if(s.motion.thrustSet)marks.thrust??=t;if(s.motion.height>1)marks.off??=t;a.sync(s);}});
+    const user=createFollower(),s=aircraftAt("lineUp",{user}),ear=[],marks={};if(where!=="inside")writeOutsidePose(ear,where,2);pass(s,({motion})=>motion.phase==="roll",{user});
+    const saved=structuredClone(s),run=async(s,user,seconds,{direct,marks={}}={})=>(await bench.record({createAudio,baseUrl,seconds,direct,begin:a=>{for(const [bus,v] of Object.entries({master:.8,cockpit:.9,ambient:.6,atc:.9}))a.setVolume(bus,v);if(where!=="inside")a.setPlace("outside",ear.slice(0,6));a.sync(s);},
+      step:(t,a)=>{if(t>6)pass(s,()=>false,{user,most:.25});if(s.motion.thrustSet)marks.thrust??=t;if(s.motion.height>1)marks.off??=t;a.sync(s);}})).channels;
+    // The same without the limiter, as far as it takes to see what that does to full thrust.
+    const plain=await run(saved,createFollower(),32,{direct:true}),channels=await run(s,user,60,{marks}),{gain,loudest}=bench.difference(plain[0],channels[0].subarray(0,32*48000),{from:20*48000});
     const now=t=>lufs(channels,t-.1,t+.1);let rise=0,fall=0;for(let t=5;t<59;t+=.05){const step=now(t+.5)-now(t);rise=Math.max(rise,step);fall=Math.min(fall,step);}
-    const k=1-Math.exp(-2*Math.PI*120/48000),deep=channels[0].slice();for(let n=0;n<4;n++){let y=0;for(let i=0;i<deep.length;i++)deep[i]=y+=k*(deep[i]-y);} // below about 120 Hz
-    const bass=(a,b)=>db(rms(deep,Math.round(a*48000),Math.round(b*48000)));
-    return {rise,fall,marks,bass:bass(marks.thrust+1,marks.thrust+3)-bass(4.2,5.9),idle:lufs(channels,4.2,5.9),thrust:lufs(channels,marks.thrust+1,marks.thrust+3),fastest:lufs(channels,marks.off-3,marks.off-.5),climb:lufs(channels,marks.off+4,marks.off+7)};
+    const filtered=(hz,high,data=channels[0])=>{const k=1-Math.exp(-2*Math.PI*hz/48000);let from=data;for(let n=0;n<4;n++){const to=new Float32Array(from.length);let y=0;for(let i=0;i<from.length;i++){y+=k*(from[i]-y);to[i]=high?from[i]-y:y;}from=to;}return from;};
+    const deep=filtered(120),speaker=filtered(300,true),more=data=>db(rms(data,Math.round((marks.thrust+1)*48000),Math.round((marks.off-1)*48000))/rms(data,201600,283200));
+    return {rise,fall,marks,limiter:[gain,loudest].map(db),bass:more(deep),chest:more(filtered(60,true,filtered(250))),phone:more(speaker),idle:lufs(channels,4.2,5.9),thrust:lufs(channels,marks.thrust+1,marks.thrust+6),fastest:lufs(channels,marks.off-6,marks.off-.5),climb:lufs(channels,marks.off+4,marks.off+10)};
   },where)));
-  console.log("take-off: "+takeoffs.map((t,i)=>["inside","outEngine"][i]+" LUFS at idle "+t.idle.toFixed(1)+", thrust set ("+t.marks.thrust+" s) "+t.thrust.toFixed(1)+", before lift-off ("+t.marks.off+" s) "+t.fastest.toFixed(1)+", climbing "+t.climb.toFixed(1)+", with thrust "+t.bass.toFixed(1)+" dB more below 120 Hz; in half a second at most +"+t.rise.toFixed(1)+", "+t.fall.toFixed(1)+" dB").join("; "));
+  console.log("take-off: "+takeoffs.map((t,i)=>heardFrom[i]+" LUFS at idle "+t.idle.toFixed(1)+", thrust set ("+t.marks.thrust+" s) "+t.thrust.toFixed(1)+", before lift-off ("+t.marks.off+" s) "+t.fastest.toFixed(1)+", climbing "+t.climb.toFixed(1)+", with thrust "+t.bass.toFixed(1)+" dB more below 120 Hz, "+t.chest.toFixed(1)+" from 60 to 250 and "+t.phone.toFixed(1)+" above 300 Hz, the limiter takes "+t.limiter.map(v=>v.toFixed(1)).join(", ")+" dB (all, loudest part); in half a second at most +"+t.rise.toFixed(1)+", "+t.fall.toFixed(1)+" dB").join("; "));
   for(const [i,t] of takeoffs.entries()){
-    assert.ok(t.thrust>t.idle+.5&&t.climb>t.idle+.5,"thrust is not heard");assert.ok(t.bass>3,"thrust is not deep: "+t.bass);assert.ok(t.rise<4.5&&t.fall>-4.5,"a jump: "+t.rise+" "+t.fall);
+    assert.ok(t.thrust>t.idle+4&&t.fastest>t.idle+LOUDER&&t.climb>t.idle+4,heardFrom[i]+": thrust is not much louder than idle");assert.ok(t.bass>6,"thrust is not deep: "+t.bass);assert.ok(t.chest>5.5,heardFrom[i]+": nothing for the chest: "+t.chest);
+    assert.ok(t.phone>LOUDER,heardFrom[i]+": not louder on the speaker of a phone: "+t.phone);assert.ok(t.limiter[0]>-1&&t.limiter[1]>-2,heardFrom[i]+": the limiter flattens the thrust: "+t.limiter);assert.ok(t.rise<4.5&&t.fall>-4.5,"a jump: "+t.rise+" "+t.fall);
     if(!i)assert.ok(t.fastest>t.thrust+.5,"on the flight deck wheels and wind come on top");
   }
+
+  // ---- the buzz-saw: many multiples of one turn of the fan, not one whistle ----
+  const saw=await inPage(async({baseUrl,db})=>{
+    const {renderBed,BUZZ_HZ,LEAP}=await import(new URL("src/audio-beds.mjs",document.baseURI).href),{buffer}=await renderBed("buzz",OfflineAudioContext),d=buffer.getChannelData(0),rate=buffer.sampleRate;
+    const at=hz=>{let re=0,im=0;const n=rate/2;for(let i=0;i<n;i++){const w=.5-.5*Math.cos(2*Math.PI*i/n);re+=w*d[i]*Math.cos(2*Math.PI*hz*i/rate);im+=w*d[i]*Math.sin(2*Math.PI*hz*i/rate);}return Math.hypot(re,im)/n;};
+    const lines=Array.from({length:48},(_,k)=>db(at(BUZZ_HZ*(k+1)))),between=Array.from({length:48},(_,k)=>db(at(BUZZ_HZ*(k+1.5))));
+    return {lines,between,blade:LEAP.blades,step:Math.abs(d[0]-d.at(-1)),usual:Math.max(...Array.from({length:4800},(_,i)=>Math.abs(d[i+1]-d[i])))};
+  });
+  const strongest=Math.max(...saw.lines),strong=saw.lines.filter(v=>v>strongest-12).length;
+  console.log("buzz-saw, dB of the multiples of one turn: "+saw.lines.slice(0,40).map(v=>(v-strongest).toFixed(0)).join(" ")+"; within 12 dB of the strongest: "+strong);
+  assert.ok(strong>=10,"it whistles");assert.ok(new Set(saw.lines.slice(3,24).map(v=>Math.round(v-strongest))).size>=6,"all multiples are alike");
+  assert.ok(saw.lines.slice(4,20).filter((v,i)=>v>saw.between[i+4]+6).length>=12,"no tones, only noise");assert.ok(saw.step<=saw.usual,"a click at the seam");
 
   // ---- a door, and the six views ----
   const places=await inPage(async({bench,createAudio,sim,baseUrl,db,rms})=>{
