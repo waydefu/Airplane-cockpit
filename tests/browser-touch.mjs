@@ -571,7 +571,7 @@ const parts={
       await turn(page,SIZES[name]);await page.locator(".is-resting").waitFor({timeout:20000});await page.locator("#coach.is-done").waitFor({state:"detached",timeout:9000});await page.waitForTimeout(400);
       assert.equal(await visible(page,"#coach"),false,name+": one label, not two");assert.match(await text(page,"waitStep"),/^引導 \d+\/\d+$/);assert.match(await chip.getAttribute("aria-label"),/引導 \d+/);
       assert.equal((await broken(page)).join("\n"),"",name+": small");
-      await chip.tap();await page.waitForTimeout(600);
+      await chip.tap();await page.waitForTimeout(600);await arrived(page); // the guide unfolds with the next picture, and that one can take longer than any fixed time
       for(const id of ["#coachText","#coachGo",'#timeSpeeds [data-factor="16"]',"#waitClose"]){const isFree=await free(page,id);assert.equal(isFree,true,name+": "+id+(isFree?"":" "+await whatLies(page,id)));}
       const [list,strip]=await Promise.all(["#waitList","#coach"].map(s=>page.locator(s).boundingBox()));
       assert.ok(Math.abs(list.y+list.height-strip.y)<2&&Math.abs(list.x-strip.x)<2&&Math.abs(list.width-strip.width)<2,name+": one card "+JSON.stringify([list,strip]));
