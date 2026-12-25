@@ -16,7 +16,7 @@ const SPEED_BRAKE = Object.freeze({id: "speedBrake", name: "減速板", answer: 
 export const CHECKLISTS = Object.freeze([
   {id: "beforeStart", title: "啟動前檢查單", from: 10, stages: ["coupling", "askPushback"],
     items: [shared("brake", "已設定"), shared("doors", "已關閉"), shared("signs", "已打開", "客艙標示"), shared("inertial", "已校準"), shared("pumps", "已打開")]},
-  {id: "afterStart", title: "啟動後檢查單", from: 6, stages: ["uncoupling", "afterStart", "askTaxi"],
+  {id: "afterStart", title: "啟動後檢查單", from: 6, stages: ["uncoupling", "afterStart"], // over before the taxi clearance: then the bar must not lie over the lights
     items: [shared("mode", "NORM"), shared("generators", "供電中"), shared("external", "已關閉"), shared("apu", "已關閉")]},
   {id: "beforeTakeoff", title: "起飛前檢查單", from: 0, stages: ["holding", "askLineUp", "liningUp", "askTakeoff"],
     items: [FLAPS, SPEED_BRAKE, shared("signs", "已打開", "客艙標示"), shared("engines", "運轉中", "兩具引擎")]}
