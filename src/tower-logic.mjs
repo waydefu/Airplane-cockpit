@@ -4,6 +4,7 @@
 import {STAGES, stageSeconds} from "./departure-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {CALLS} from "./tower-calls.mjs";
+import {seated} from "./turnaround-logic.mjs";
 
 const FRESH_SECONDS = 15;    // an answer that could not be said this long after the next stage began is left out
 const RADIO = STAGES.map(({radio}, at) => ({radio, at})).filter(({radio}) => radio);
@@ -12,7 +13,6 @@ const MOMENTS = [{id: ""}, {id: "delivery", call: "delivery", part: "answer", at
   ...RADIO.flatMap(({radio, at}) => ["ask", "answer"].map(part => ({id: radio + "-" + part, call: radio, part, at})))];
 const stageAt = s => STAGES.findIndex(({id}) => id === s.departure.stage);
 
-const seated = s => s.load.aboard.passengers > 0 && s.load.ended.boarding && !s.ground.services.boarding;
 /** The number of the last moment that has come. The clearance is asked for once the passengers are on board and sit, or with the push-back. */
 function momentAt(s) {
   const stage = stageAt(s), last = RADIO.findLast(({at}) => at <= stage);

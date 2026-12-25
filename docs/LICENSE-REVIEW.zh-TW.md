@@ -22,6 +22,7 @@
 | public/assets/a320/flightgear-audio-source.tar.gz | 第二個對應來源包：同一上游修訂的 5 個未修改 WAV，附授權全文、修訂編號與上游版權說明，GPL-2.0。原來源包沒有這 5 個檔；機外模型綁定原包的雜湊，因此另成一包。站內可下載。 |
 | public/audio/atc/ | 自撰腳本，以 Piper 離線合成。使用的語音模型訓練資料為公有領域或 CC0，模型與合成程式均未散布；見該目錄 NOTICE.txt。 |
 | public/audio/tower/ | 流程中的塔台許可（示意）。台詞自撰，沒有引用新聞或真實通話；合成方式與語音模型和 atc/ 相同，見該目錄 NOTICE.txt。 |
+| public/audio/crew/ | 機組、座艙長與耳機員的對話、起飛喊話與檢查單（示意）。台詞自撰，沒有抄自手冊或任何錄音；語音模型為 cori、john（公有領域）與 joe、mike（CC0），見該目錄 NOTICE.txt。 |
 | public/audio/chatter/ 語音 | 以 Piper 離線合成，模型與合成程式均未散布，沒有使用任何錄音。語音資料為公有領域或 CC0，見該目錄 NOTICE.txt。 |
 | public/audio/chatter/ 無線電台詞 | **不屬於本專案的 GPL 範圍**：新聞報導引述的真實通話短句，逐段列出出處，本專案不主張權利。中文翻譯、說明與機組廣播為自撰，GPL-2.0-only。 |
 | public/assets/rcss/ 山形（pano-*，真實地面失敗時才用） | SRTM、GMTED2010、ETOPO1，公有領域，經 Terrain Tiles on AWS 取得。 |

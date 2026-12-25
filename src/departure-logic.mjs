@@ -38,7 +38,7 @@ import {countText, noStairs} from "./turnaround-logic.mjs";
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
 const COUNTDOWN = 10;                          // decided by the user: from "everything is ready" on the runway to the roll
 const CABIN_SECONDS = 10;                      // 示意: the purser reports; the three people of the push-back walk to the nose
-const CLEAR_SECONDS = 6;                       // 示意: the captain passes the permission on, the headset person looks round and answers
+const CLEAR_SECONDS = 16;                      // 示意: the captain passes the permission on, the headset person looks round and answers
 const RELEASE_SECONDS = 3;                     // 示意: from the released parking brake to the push
 const SETTLE_SECONDS = 5;                      // after the push-back, before anybody asks for the parking brake, 示意
 const LEAST_FUEL = 1000;                       // kg, 示意: about three times what the way into the climb burns
@@ -49,6 +49,7 @@ export const initialDeparture = () => ({
   chocks: true, tug: "away",                   // away, coming, attached, leaving
   stoppedByUser: false,                        // on the way: waits until the user lets it go on
   byHand: false,                               // the user wants to steer on the way to the runway, see taxi-control-logic.mjs
+  check: null,                                 // what has been read, see checklist-read-logic.mjs
   held: false,                                 // no take-off by itself, the runway is only reached
   conditions: {...WEATHER.clear}               // for the plan of the take-off, see setWeather()
 });
@@ -152,7 +153,7 @@ const TO_PUSH = [...SET_UP, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.covers, 
 // items 8 and 9. That the tractor does not even set out without it is our own choice, 示意. It stays set until the chocks are away.
 const TO_CONNECT = [NEEDS.brake, ...TO_PUSH];
 // In the order of the usual flow after the engine start.
-const TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu, NEEDS.flaps];
+const AFTER_START = [NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu], TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, ...AFTER_START, NEEDS.flaps];
 const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.covers, ...STILL_ON];
 const now = (s, value) => typeof value === "function" ? value(s) : value;
 const missing = (s, list) => list.filter(item => item.open(s))
@@ -214,10 +215,7 @@ export const STAGES = Object.freeze([
   {id: "pushback", goal: "pushEnd"},
   // The tractor holds the aircraft until its own brake does.
   {id: "pushed", seconds: SETTLE_SECONDS, needs: [NEEDS.brake, ...NEEDS.engines]},
-  {
-    id: "uncoupling", seconds: () => tugPlan(OUR_STAND).seconds.uncoupling, needs: [NEEDS.brake],
-    enter: s => {s.departure.tug = "leaving";}
-  },
+  {id: "uncoupling", seconds: () => tugPlan(OUR_STAND).seconds.uncoupling, needs: [NEEDS.brake], enter: s => {s.departure.tug = "leaving";}},
   {id: "afterStart", needs: TO_TAXI, enter: s => {s.departure.tug = "away";}},
   // The lights come after the answer: by then the headset person has walked away.
   {id: "askTaxi", radio: "taxi", seconds: REPLY_SECONDS, needs: [...TO_TAXI, ...lights("taxi", REPLY_SECONDS)]},
@@ -253,6 +251,8 @@ export function stageSeconds(s) {
 }
 /** What this stage still waits for: [{text, control, position}]; with a control if the user has to do it. */
 export const openNeeds = s => missing(s, stageOf(s).needs || []);
+/** What belongs between the start and its checklist. It can be done while the tractor is uncoupled, and does not hold that up. */
+export const startLeft = s => missing(s, AFTER_START);
 /** "" or why no vehicle, no cable and no open door may come to the aircraft now. Whoever calls one has to ask here first. */
 export const standRefusal = s => s.departure.stage === "parked" ? "" : LOCKED.leaving;
 /** The tractor holds the aircraft, with the parking brake released: that is how the engines are started in the push-back. */

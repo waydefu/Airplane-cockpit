@@ -464,7 +464,7 @@ const parts={
       // Pressed while finer pictures still arrive, the control makes room for the line about them; then it has to come back.
       await allThere(page);
       await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);const at=await placed(ring);
-      for(const other of [".status","#coach",".grip-back","#sidePanel"]){const box=await visible(page,other)&&await page.locator(other).boundingBox();if(box)assert.ok(!overlap(at,box),what+": "+other+" lies over the ring "+JSON.stringify(at));}
+      for(const other of [".status","#timeBox","#coach",".grip-back","#sidePanel"]){const box=await visible(page,other)&&await page.locator(other).boundingBox();if(box)assert.ok(!overlap(at,box),what+": "+other+" lies over the ring "+JSON.stringify(at));}
     };
     await sheet(page,"systems");
     for(const index of [0,1]){await go(page);await page.waitForTimeout(700);await inSight("step "+(index+1));await page.locator(".is-next").tap();await page.waitForTimeout(1300);}
@@ -475,10 +475,17 @@ const parts={
     }
     assert.deepEqual(holes,[],"a part of the picture is not drawn");
     const pumps=STEPS.findIndex(step=>step.id===PUMP_BUTTONS[0]);await startAt(page,pumps);await expectReady(page);await sheet(page,"systems");await go(page);await page.waitForTimeout(700);await inSight("the first pump");
-    // The stairs have come and their countdown goes: the picture does not move, so the ring stays as it is.
+    // The stairs have come and the purser asks: while the subtitle is there the control makes room for it, and then it is clear of everything again.
+    await skip(page,130);await page.locator("#subtitle").waitFor({state:"visible",timeout:15000});await page.waitForTimeout(1500);
+    { // so low a page leaves 42 px between the two, less than the ring is high: its middle has to be there
+      const [said,own,strip]=await Promise.all([page.locator("#subtitle"),ring,page.locator("#coach")].map(e=>e.boundingBox())),y=own.y+own.height/2;
+      assert.ok(y>said.y+said.height+15&&y<strip.y-15,"the pump is covered while the purser asks: "+JSON.stringify([said,own,strip]));
+    }
+    await page.locator("#subtitleStop").tap();await page.locator("#subtitle").waitFor({state:"hidden",timeout:5000});await page.waitForTimeout(1500);await inSight("after the purser");
+    // Now a countdown goes and nobody speaks: the picture does not move, so the ring stays as it is.
     const ringAt=()=>ring.evaluate(e=>e.style.transform),stood=await ringAt();
     await ring.evaluate(e=>{globalThis.blinks=0;new MutationObserver(()=>{if(e.hidden)globalThis.blinks++;}).observe(e,{attributes:true,attributeFilter:["hidden"]});});
-    const names=()=>text(page,"waitName"),was=await names();await skip(page,130);await page.waitForTimeout(1500);assert.notEqual(await names(),was,"nothing has changed in the corner");
+    const names=()=>text(page,"waitName"),was=await names();for(let i=0;i<20&&await names()===was;i++)await skip(page,15);await page.waitForTimeout(1500);assert.equal(await visible(page,"#subtitle"),false);assert.notEqual(await names(),was,"nothing has changed in the corner");
     assert.equal(await ringAt(),stood);assert.equal(await page.evaluate(()=>blinks),0,"the ring blinks");
     await page.locator(".is-next").tap();await nextWords(page,/還有 5 個/);await go(page);await page.waitForTimeout(1500);await inSight("the second pump");
     await page.screenshot({path:"a320-guide-low.png"});await page.close();

@@ -58,22 +58,28 @@ export const stoppedText = metres => metres >= 0 ? "已在跑道上停下，前�
 
 export const BUTTONS = Object.freeze({
   parked: "開始後推", lineUp: "開始起飛", hold: "先停在這裡", halt: "停下", resumePush: "繼續後推", resumeTaxi: "繼續滑行",
-  reject: "放棄起飛", again: "再飛一次起飛", stand: "回到停機位"
+  leaveCheck: "交給副機長", reject: "放棄起飛", again: "再飛一次起飛", stand: "回到停機位"
 });
 
 /**
  * Who says what on the way from the stand, by stage: [from this second on, who, what]. Our own words after the usual order, 示意.
  * What an answer reports is so by then: the stages wait for it, see departure-logic.mjs. See saidNow() in departure-view-logic.mjs.
  */
+const RELEASE = "輪擋已拿走，請確認放開停留煞車";
 export const CREW = Object.freeze({
+  clearing: [[0, "機長", "可以，請關艙門"]],
   cabinReady: [[0, "座艙長", "艙門已預位，客艙準備好"], [5, "機長", "收到"]],
   coupling: [[0, "耳機員", "請確認停留煞車已設定"], [4, "機長", "停留煞車已設定"]],
-  confirmPush: [[0, "機長", "塔台許可了，可以後推"], [3, "耳機員", "地面淨空"]],
-  chocks: [[0, "耳機員", "現在拿走輪擋，先不要放煞車"]],
-  brakesOff: [[0, "機長", "停留煞車已放開"]],
+  // The tower is still speaking when this begins.
+  confirmPush: [[9, "機長", "塔台許可了，可以後推"], [13, "耳機員", "地面淨空"]],
+  chocks: [[0, "耳機員", "現在拿走輪擋，先不要放煞車"], [32, "耳機員", RELEASE]],
+  brakesOff: [[.25, "機長", "停留煞車已放開"]],
   pushed: [[0, "耳機員", "後推完成，請設定停留煞車"]],
   uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"]]
 });
+
+/** What the purser asks at the stand. */
+export const PURSER = Object.freeze({mayBoard: "客艙準備好了，可以登機嗎？", mayClose: "旅客到齊，人數相符，可以關艙門嗎？"});
 
 /** What is missing before it can go on. */
 export const NEED_TEXT = Object.freeze({
@@ -127,7 +133,7 @@ export const NEED_TEXT = Object.freeze({
   }),
   brake: "請設定停留煞車",
   goOn: "要繼續，請放開停留煞車",
-  release: "耳機員：「輪擋已拿走，請確認放開停留煞車」",
+  release: "耳機員：「" + RELEASE + "」",
   modeNorm: "請把 ENG MODE 轉回 NORM",
   bleed: "請關閉 APU BLEED",
   apu: "請關閉 APU MASTER",

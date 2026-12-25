@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// When the crew, the purser and the headset person are heard: with what the aircraft really does, its own speed and height in the take-off.
+// Pure rules; crew-calls.mjs has the words. What comes too late to be true is left out; nobody talks over another voice.
+import {airAt} from "./air-logic.mjs";
+import {CABIN_CALLS, CHECK_CALLS, CHECK_DONE, STAGE_CALLS, TAKEOFF_CALLS} from "./crew-calls.mjs";
+import {checkNow} from "./checklist-read-logic.mjs";
+import {STAGES} from "./departure-logic.mjs";
+import {inTakeoff} from "./motion-logic.mjs";
+import {callsBetween, heard} from "./takeoff-program-logic.mjs";
+import {asksToBoard, asksToClose} from "./turnaround-logic.mjs";
+
+const LATE = 12, LATE_NEXT = 6;  // seconds in the same stage, and in the next one
+const LATE_FLYING = 3;           // seconds: a speed that is long gone is not called
+const stageAt = s => STAGES.findIndex(({id}) => id === s.departure.stage);
+const MOMENTS = STAGE_CALLS.map(call => ({...call, at: STAGES.findIndex(({id}) => id === call.stage)}));
+const lastMoment = s => MOMENTS.findLastIndex(({at, from}) => at < stageAt(s) || at === stageAt(s) && s.departure.seconds >= from);
+const isFresh = (s, {at, from}) => {
+  const later = stageAt(s) - at, {seconds} = s.departure;
+  return later === 0 ? seconds < from + LATE : later === 1 && seconds < LATE_NEXT;
+};
+const FLYING = Object.values(TAKEOFF_CALLS).flat();
+
+/** What is said when a list goes on from `was` to `now`, both as checkNow() returns them. */
+function checkLines(was, now, left) {
+  const {title, items} = CHECK_CALLS[now.list.id], goesOn = was?.list === now.list && now.at > was.at;
+  const asks = items[now.at] ? [items[now.at].ask] : left?.bad ? [] : [CHECK_DONE];
+  if (goesOn) return left ? asks : [items[now.at - 1].answer, ...asks];
+  return now.at ? asks : [title, ...asks];
+}
+
+/**
+ * next(state, {free}): the item for the speech player that is due now, {id, lines, ...}, or null; free as in tower-logic.mjs. least: how much of the
+ * background stays, where the engines have to be heard. ahead(state): the lines to fetch before they are needed.
+ */
+export function createCrewTalk() {
+  let was = null, moment = -1, stand = {}, check = null, before = null, queue = [], said = null;
+  const add = (id, lines, holds, more) => queue.push({id: "crew-" + id, lines, holds, ...more});
+  function atStand(s) {
+    const now = {board: asksToBoard(s), called: !!s.ground.services.boarding, close: asksToClose(s)};
+    if (now.board && !stand.board) add("may-board", [CABIN_CALLS.mayBoard], asksToBoard);
+    if (now.called && !stand.called && stand.board) add("board", [CABIN_CALLS.board], t => !!t.ground.services.boarding);
+    if (now.close && !stand.close) add("may-close", [CABIN_CALLS.mayClose], asksToClose);
+    stand = now;
+  }
+  function onTheWay(s) {
+    const now = lastMoment(s);
+    if (now > moment) for (const call of MOMENTS.slice(moment + 1, now + 1)) add(call.line.id, [call.line], t => isFresh(t, call));
+    moment = now;
+  }
+  function checklists(s) {
+    const now = checkNow(s);
+    if (now && (now.list !== check?.list || now.at !== check.at)) {
+      queue = queue.filter(({reads}) => !reads); // only what is read now
+      const lines = checkLines(check, now, s.departure.check?.left && s.departure.check);
+      if (lines.length) add("check", lines, t => checkNow(t)?.list === now.list && checkNow(t).at === now.at, {reads: true});
+    }
+    check = now;
+  }
+  function flying(s) {
+    const {motion: m} = s, now = inTakeoff(s) && m.plan ? heard(m, airAt(m.plan.weather, m.height), 0) : null;
+    if (now && before) for (const id of callsBetween(before, now, m.plan)) if (TAKEOFF_CALLS[id]) {
+      const at = m.seconds;
+      add("fly-" + id, TAKEOFF_CALLS[id], t => inTakeoff(t) && t.motion.phase !== "stopping" && t.motion.phase !== "stopped" && t.motion.seconds - at < LATE_FLYING, {least: .3});
+    }
+    before = now;
+  }
+  return {
+    next(s, {free}) {
+      if (s !== was) {            // another flight, or one that is opened again: what lies behind it is not said
+        was = s; queue = []; said = null; before = null; check = checkNow(s); moment = lastMoment(s);
+        stand = {board: false, called: !!s.ground.services.boarding, close: false};
+      }
+      if (stageAt(s) === 0) atStand(s); else stand = {};
+      onTheWay(s); checklists(s); flying(s);
+      queue = queue.filter(({holds}) => holds(s));
+      if (!free || !queue.length) return null;
+      said = queue.shift();
+      const {holds, reads, ...item} = said;
+      return item;
+    },
+    again() {if (said) queue.unshift(said); said = null;},
+    ahead: s => s.departure.stage === "askTakeoff" || s.departure.stage === "lineUp" ? FLYING : []
+  };
+}

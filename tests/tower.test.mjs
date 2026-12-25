@@ -17,6 +17,8 @@ import {boardAll, changeLoad} from "../src/load-logic.mjs";
 import {onGroundPower} from "./aircraft-kit.mjs";
 
 const DIR = new URL("../public/audio/tower/", import.meta.url), manifest = JSON.parse(readFileSync(new URL(TOWER_FILE, DIR)));
+/** What the crew says goes through the same player, see crew.test.mjs; here only the tower counts. */
+const towerOnly = played => played.filter(one => [one].flat()[0].startsWith("tower-"));
 const says = part => part.map(({cues}) => cues[0].en).join(" ");
 const at = (s, stage, seconds = 0) => Object.assign(s.departure, {stage, seconds});
 
@@ -76,7 +78,8 @@ test("it uses the one player of the page, and random exchanges keep quiet from t
   const played = [], player = {playing: null, play(item, set) {played.push([item.id, set.bus, set.heading, item.lines.length]);}}, tower = createTower({player});
   const s = onGroundPower(); tower.tick(s, false); boardAll(s); player.playing = "atis-clear"; tower.tick(s, false); assert.deepEqual(played, []);
   player.playing = null; tower.tick(s, true); assert.deepEqual(played, [], "not in fast time"); tower.tick(s, false);
-  assert.deepEqual(played, [["tower-delivery", "atc", "示意通話・合成語音", 4]]);
+  assert.deepEqual(played.map(([id]) => id), ["crew-may-close"], "one after the other: the purser first"); tower.tick(s, false);
+  assert.deepEqual(towerOnly(played), [["tower-delivery", "atc", "示意通話・合成語音", 4]]);
   assert.equal(aircraftFacts(s).parked, true); at(s, "askPushback"); assert.equal(aircraftFacts(s).parked, false);
 });
 
@@ -91,7 +94,8 @@ test("the clearance is given once, to passengers who are really on board", () =>
 });
 test("a page that nobody sees keeps its words until somebody is back", () => {
   const played = [], player = {playing: null, play(item) {this.playing = item.id; played.push(item.id);}}, s = onGroundPower(), tower = createTower({player});
-  tower.tick(s, false); boardAll(s); tower.tick(s, false, true); assert.deepEqual(played, []); tower.tick(s, false, false); assert.deepEqual(played, ["tower-delivery"]);
+  tower.tick(s, false); boardAll(s); tower.tick(s, false, true); assert.deepEqual(played, []); tower.tick(s, false, false); assert.deepEqual(played, ["crew-may-close"]);
   player.playing = null; tower.tick(s, false, true); tower.tick(s, false, true); tower.tick(s, false, false); assert.equal(played.length, 2, "it was cut off when the page was left");
-  player.playing = null; tower.tick(s, false, false); tower.tick(s, false, true); tower.tick(s, false, false); assert.equal(played.length, 2, "it had come to its end");
+  player.playing = null; tower.tick(s, false, false); assert.deepEqual(played.slice(2), ["tower-delivery"], "the purser had come to an end, so the next one speaks");
+  player.playing = null; tower.tick(s, false, false); tower.tick(s, false, true); tower.tick(s, false, false); assert.equal(played.length, 3, "it had come to its end");
 });

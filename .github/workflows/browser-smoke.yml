@@ -102,7 +102,7 @@ jobs:
           - {layout: phone, test: browser-touch, parts: "side,rest,low,hand,handSide,card,rules"}
           - {layout: desktop, test: browser-sound} # numbers only, the same in every layout
           - {layout: phone, test: browser-haze} # has its own layout
-          - {layout: phone, test: browser-depart, parts: "way,said"} # the developer switch ?depart
+          - {layout: phone, test: browser-depart, parts: "way,said,crew"} # the developer switch ?depart
           - {layout: phone, test: browser-depart, parts: "lead,switch,hand"}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

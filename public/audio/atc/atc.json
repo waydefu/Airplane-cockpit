@@ -90,33 +90,33 @@
    "text": "1565978c703ba615"
   },
   "clearance-1": {
-   "duration": 6.888,
+   "duration": 6.728,
    "cues": [
     0
    ],
-   "bytes": 21132,
-   "sha256": "4872b3a77528fae6219af2d76af4c25ce9ff64be208db7a6af558049c0fd5f1a",
-   "text": "76b65247351332e5"
+   "bytes": 20592,
+   "sha256": "0adca6b3e9f0481e6b534b5f370a88bceaf9ec2e4767ca7044e9c68568ff13fe",
+   "text": "e0767c1fac90af41"
   },
   "clearance-2": {
-   "duration": 8.672,
+   "duration": 8.885,
    "cues": [
     0,
-    5.439
+    5.392
    ],
-   "bytes": 26424,
-   "sha256": "3d862cebc54b0748e7d6483f6bddee7ebc4f2946170eb214817d38c71a315d64",
-   "text": "a59f02923d68ce41"
+   "bytes": 27072,
+   "sha256": "b41b8308eb883214ecce23a1506ff529167c794866ec1574d6c3c8c958351d4a",
+   "text": "8230df631f2f5053"
   },
   "clearance-3": {
-   "duration": 8.499,
+   "duration": 8.699,
    "cues": [
     0,
-    3.539
+    3.591
    ],
-   "bytes": 25992,
-   "sha256": "c24013b4f71da618dfcd31a02c30529d4bc56e37a6d386055f670444e1f92fae",
-   "text": "fa94eebbfc337992"
+   "bytes": 26532,
+   "sha256": "2582d03f2a62295f1786ab04159978f87b61e0f230ace84d52231869182ee23b",
+   "text": "0e2e2c1925bc1ab8"
   },
   "clearance-4": {
    "duration": 5.871,

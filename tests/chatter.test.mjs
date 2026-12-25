@@ -66,7 +66,7 @@ test("an article that copies another one, or the same agency, proves nothing mor
 });
 test("the spoken form adds and drops no word",()=>{
   const say={"1009":"ten oh nine","30":"thirty","1r":"one right","4977":"forty nine seventy seven","8948":"eighty nine forty eight","2179":"twenty one seventy nine","1997":"nineteen ninety seven","300":"three hundred","5432":"fifty four thirty two","2 300":"two thousand three hundred","363":"three sixty three","3626":"thirty six twenty six","5827":"fifty eight twenty seven","2021":"twenty twenty one"};
-  const sounds={"wˈʌz":"was","mjˈaʊ":"meow","dˈaʊtfəl":"doubtful","ˌeɪˌoʊˈeɪ":"aoa","ˈaɪɚn":"iron","kˈɪnmˈɛn":"kinmen","pˈʌŋ hˈuː":"penghu","nəɹˈiːtə":"narita"};
+  const sounds={"wˈʌz":"was","mjˈaʊ":"meow","dˈaʊtfəl":"doubtful","ˌeɪˌoʊˈeɪ":"aoa","ˈaɪɚn":"iron","tˈaɪtˈʊŋ":"taitung","pˈʌŋ hˈuː":"penghu","nəɹˈiːtə":"narita"};
   const plain=t=>t.replace(/（略）/g," ").replace(/\[\[ (.*?) \]\]/g,(_,x)=>{assert.ok(sounds[x],x);return sounds[x];}).toLowerCase()
     .replace(/commuteair/g,"commute air").replace(/skywest/g,"sky west").replace(/\bok\b/g,"okay").replace(/\bt a\b/g,"ta").replace(/\bv f r\b/g,"vfr").replace(/\bu f o\b/g,"ufo").replace(/l\.a\./g,"la")
     .replace(/[^a-z0-9']+/g," ").trim().replace(/\b(2 300|[0-9]+[a-z]?)\b/g,x=>{assert.ok(say[x],x);return say[x];});

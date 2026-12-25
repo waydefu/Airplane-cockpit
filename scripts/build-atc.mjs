@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-2.0-only
 // Renders public/audio/atc/*.mp3 and atc.json from SCENARIOS in src/atc.mjs; with --set tower public/audio/tower/ from
-// src/tower-calls.mjs. Offline tool, not used by the site.
+// src/tower-calls.mjs; with --set crew public/audio/crew/ from src/crew-calls.mjs. Offline tool, not used by the site.
 //   python3 -m venv VENV && VENV/bin/pip install piper-tts==1.9.2
-//   node scripts/build-atc.mjs --python VENV/bin/python --voices DIR [--set tower] [--keep-dry DIR] [--only ID,ID]
+//   node scripts/build-atc.mjs --python VENV/bin/python --voices DIR [--set tower|crew] [--keep-dry DIR] [--only ID,ID]
 // Needs ffmpeg with libmp3lame. Missing voices are downloaded into --voices at the pinned revision and MD5-checked.
 // Speech synthesis has a random part, so a rebuild sounds alike but is not byte-identical.
 import {spawnSync} from "node:child_process";
@@ -13,12 +13,14 @@ import {tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {SCENARIOS,ROLES,MANIFEST_FILE,DISCLAIMER_ZH} from "../src/atc.mjs";
-import {TOWER_FILE,TOWER_LINES,TOWER_NOTICE} from "../src/tower-calls.mjs";
+import {TOWER_FILE,TOWER_LINES,TOWER_NOTICE,TOWER_ROLES} from "../src/tower-calls.mjs";
+import {CREW_FILE,CREW_LINES,CREW_NOTICE,CREW_ROLES} from "../src/crew-calls.mjs";
 
 const AUDIO=resolve(dirname(fileURLToPath(import.meta.url)),"../public/audio");
 const SETS={
-atc:{out:join(AUDIO,"atc"),file:MANIFEST_FILE,notice:DISCLAIMER_ZH,lines:SCENARIOS.flatMap(s=>s.lines),bitrate:"24k"},
-tower:{out:join(AUDIO,"tower"),file:TOWER_FILE,notice:TOWER_NOTICE,lines:TOWER_LINES,bitrate:"16k"}
+atc:{out:join(AUDIO,"atc"),file:MANIFEST_FILE,notice:DISCLAIMER_ZH,lines:SCENARIOS.flatMap(s=>s.lines),roles:ROLES,bitrate:"24k"},
+tower:{out:join(AUDIO,"tower"),file:TOWER_FILE,notice:TOWER_NOTICE,lines:TOWER_LINES,roles:TOWER_ROLES,bitrate:"16k"},
+crew:{out:join(AUDIO,"crew"),file:CREW_FILE,notice:CREW_NOTICE,lines:CREW_LINES,roles:CREW_ROLES,bitrate:"24k",near:true}
 };
 export const REVISION="97f2183611472245675bc257b5849a85ad0e853e";
 const REPO="https://huggingface.co/rhasspy/piper-voices/resolve/"+REVISION+"/";
@@ -31,6 +33,17 @@ ground:{model:"en_US-kristin-medium",path:"en/en_US/kristin/medium/",md5:"5fed42
 tower:{model:"en_US-john-medium",path:"en/en_US/john/medium/",md5:"70480857f21f2560f3a232722023b36d",speed:1},
 pilot:{model:"en_US-joe-medium",path:"en/en_US/joe/medium/",md5:"8dd388e2a102cbde27ca3fba4e78f488",speed:1}
 };
+/** For the voices that are not on the radio. mike: CC0, trained from the CC0 voice rdh. pitch: factor; the headset person is not the tower. */
+export const MIKE={model:"en_US-mike-medium",path:"en/en_US/mike/medium/",md5:"4d59d1813484bedfb99a44204ce6e991"};
+const NEAR={
+captain:{...MIKE,speed:1.05},
+pilot:VOICES.pilot,
+delivery:{...VOICES.delivery,speed:1.05},
+headset:{...VOICES.tower,speed:1.05,pitch:1.07}
+};
+// In the flight deck: the first officer beside us; the headset person and the purser on the interphone, a little narrower, without hiss.
+const COLOUR={captain:[110,7000],pilot:[110,7000],delivery:[220,5000],headset:[260,4200]};
+const NEAR_TAIL=.12; // seconds of silence, so that the coder does not cut the last sound
 // Radio colour per role: audio band in Hz, noise floor in dBFS, squelch tail or not.
 const RADIO={
 atis:{low:300,high:3400,noise:-50,squelch:false},
@@ -51,7 +64,7 @@ return text
 .replace(/\b(\d)00 metres\b/g,(_,n)=>DIGITS[n]+" hundred metres")
 .replace(/\d+/g,n=>[...n].map(d=>DIGITS[d]).join(" "))
 .replace(/DEMOAIR/g,"Demo air").replace(/QNH/g,"Q N H").replace(/CAVOK/g,"Cav, oh, kay").replace(/Alfa/g,"Alpha")
-.replace(/Climb to/g,"[[ klˈaɪm tuː ]]").replace(/Songshan/g,"[[ sˈʌŋ ʃˈɑːn ]]").replace(/Kinmen/g,"[[ kˈɪnmˈɛn ]]").replace(/Taitung/g,"[[ tˈaɪtˈʊŋ ]]").replace(/, dewpoint/g,"; dew point");
+.replace(/Climb to/g,"[[ klˈaɪm tuː ]]").replace(/Songshan/g,"[[ sˈʌŋ ʃˈɑːn ]]").replace(/Taitung/g,"[[ tˈaɪtˈʊŋ ]]").replace(/, dewpoint/g,"; dew point");
 }
 
 export function exec(command,args,options={}){
@@ -98,6 +111,12 @@ const mixed=output.replace(/\.mp3$/,".wav");
 ffmpeg("-i",input,"-filter_complex",graph,"-ar",String(RATE),"-c:a","pcm_f32le",mixed);
 encode(mixed,output,bitrate);
 }
+/** A voice that is not on the radio: its band, and another pitch at the same speed. */
+function colour(input,output,[low,high],pitch=1,bitrate){
+const mixed=output.replace(/\.mp3$/,".wav"),change=pitch===1?"":`asetrate=${Math.round(RATE*pitch)},aresample=${RATE},atempo=${(1/pitch).toFixed(4)},`;
+ffmpeg("-i",input,"-af",`${change}highpass=f=${low},lowpass=f=${high},acompressor=threshold=0.12:ratio=3:attack=5:release=120:makeup=1.3`,"-ar",String(RATE),"-c:a","pcm_f32le",mixed);
+encode(mixed,output,bitrate);
+}
 /** Same loudness for every clip, then a small mono file. */
 export function encode(wav,output,bitrate="24k"){
 const report=String(ffmpeg("-i",wav,"-af","ebur128","-f","null","-").stderr);
@@ -117,10 +136,10 @@ export const seconds=file=>ffmpeg("-i",file,"-ac","1","-ar","16000","-f","s16le"
 
 async function main(){
 const arg=name=>{const i=process.argv.indexOf("--"+name);return i<0?null:process.argv[i+1];};
-const {out:OUT,file:FILE,notice,lines:all,bitrate}=SETS[arg("set")||"atc"];
+const {out:OUT,file:FILE,notice,lines:all,bitrate,roles,near}=SETS[arg("set")||"atc"],speakers=near?NEAR:VOICES;
 const python=arg("python")||"python3",voices=resolve(arg("voices")||"piper-voices"),dry=arg("keep-dry");
 mkdirSync(voices,{recursive:true});mkdirSync(OUT,{recursive:true});if(dry)mkdirSync(dry,{recursive:true});
-for(const voice of Object.values(VOICES))await ensureVoice(voices,voice);
+for(const voice of Object.values(speakers))await ensureVoice(voices,voice);
 const work=mkdtempSync(join(tmpdir(),"atc-"));
 const only=arg("only")?.split(","),todo=only?all.filter(l=>only.includes(l.id)):all;
 if(!todo.length)throw new Error("Unknown line id: "+only);
@@ -128,13 +147,13 @@ const clips=only?JSON.parse(readFileSync(join(OUT,FILE))).clips:{};
 try{
 for(const line of todo){
 const {role,id,cues}=line;
-const key=ROLES[role].voice,parts=cues.map(c=>synthesise(python,voices,work,VOICES[key],toSpeech(c.en)));
-const {starts,duration,samples}=assemble(parts);
+const key=roles[role].voice,parts=cues.map(c=>synthesise(python,voices,work,speakers[key],toSpeech(c.en)));
+const {starts,duration,samples}=near?{starts:[0],duration:parts[0].length/RATE+NEAR_TAIL,samples:Float32Array.from([...parts[0],...Array(Math.round(NEAR_TAIL*RATE)).fill(0)])}:assemble(parts);
 const raw=join(work,"line.f32"),wav=join(work,"line.wav"),mp3=join(work,id+".mp3");
 writeFileSync(raw,Buffer.from(samples.buffer));
 ffmpeg("-f","f32le","-ar",String(RATE),"-ac","1","-i",raw,wav);
 if(dry)copyFileSync(wav,join(dry,id+".wav"));
-radio(wav,mp3,RADIO[key],duration,bitrate);
+if(near)colour(wav,mp3,COLOUR[key],speakers[key].pitch,bitrate);else radio(wav,mp3,RADIO[key],duration,bitrate);
 const data=readFileSync(mp3);
 clips[id]={duration:round(seconds(mp3)),cues:starts.map((v,i)=>i?round(v):0),bytes:data.length,sha256:hash("sha256",data),text:textHash(line)};
 console.log(id.padEnd(16),clips[id].duration.toFixed(2)+" s",data.length+" B");
@@ -143,7 +162,7 @@ console.log(id.padEnd(16),clips[id].duration.toFixed(2)+" s",data.length+" B");
 if(!only)for(const name of readdirSync(OUT))if(name.endsWith(".mp3"))rmSync(join(OUT,name));
 for(const {id} of todo)copyFileSync(join(work,id+".mp3"),join(OUT,id+".mp3"));
 }finally{rmSync(work,{recursive:true,force:true});}
-const models=Object.fromEntries(Object.entries(VOICES).map(([k,v])=>[k,v.model]));
+const models=Object.fromEntries(Object.entries(speakers).map(([k,v])=>[k,v.model]));
 writeFileSync(join(OUT,FILE),JSON.stringify({notice,voicesRevision:REVISION,voices:models,clips},null,1)+"\n");
 const rendered=Object.values(clips);
 console.log("total",round(rendered.reduce((n,c)=>n+c.duration,0))+" s",rendered.reduce((n,c)=>n+c.bytes,0)+" B");

@@ -25,7 +25,9 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
   let arrived=""; // the step whose ring has come in: it moves once to lead the eye, and from then on only stands there
   const load=()=>loading||=readList(new URL("../public/assets/a320/cockpit.opt.json",import.meta.url))
     .then(list=>{meta={parts:new Map(list.parts.map(p=>[p.name,p])),axes:list.axes};}).catch(error=>{loading=null;throw error;});
-  const placeOf=(e,box)=>{const {left,top,right,bottom}=e.getBoundingClientRect();return {left:left-box.left,top:top-box.top,right:right-box.left,bottom:bottom-box.top};};
+  const STILL={m41:0,m42:0},slidIn=e=>e.getAnimations().length?new DOMMatrix(getComputedStyle(e).transform):STILL;
+  /** Where something stands on the canvas. While it still slides in, that is where it will stand. */
+  const placeOf=(e,box)=>{const {left,top,right,bottom}=e.getBoundingClientRect(),{m41,m42}=slidIn(e),x=box.left+m41,y=box.top+m42;return {left:left-x,top:top-y,right:right-x,bottom:bottom-y};};
   /** The places of what is on show and takes room, on the canvas. */
   const isSeen=e=>{const {clipPath,visibility}=getComputedStyle(e);return clipPath==="none"&&visibility!=="hidden";};
   const shown=(selector,box)=>[...deck.querySelectorAll(selector)].filter(e=>e.offsetHeight&&isSeen(e)).map(e=>placeOf(e,box));

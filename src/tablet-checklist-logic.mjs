@@ -81,25 +81,25 @@ const PARTS = [
       go: s => ({id: s.batteries[0] ? "BatteryBtn2" : "BatteryBtn1"})},
     {label: "備用儀表", done: isisReady, now: s => isisReady(s) ? "正常" : isisStarting(s) ? "初始化，約 " + Math.ceil(isisSecondsLeft(s) / 10) * 10 + " 秒" : "沒有電力", go: () => ({view: "main"})},
     {label: "交流電", done: hasAc, now: s => SOURCE[busSource(s, 0) || busSource(s, 1)] || "沒有電力", go: () => ({id: "ExtPwrBtn"})},
-    {label: "慣性系統", done: s => [0, 1, 2].every(i => irNavigates(s, i)), now: inertialNow,
+    {id: "inertial", label: "慣性系統", done: s => [0, 1, 2].every(i => irNavigates(s, i)), now: inertialNow,
       go: s => ({id: "IR" + (Math.max(0, s.ir.findIndex(position => position !== IR_NAV)) + 1) + "ModeKnb"})},
-    {label: "停留煞車", done: s => s.parkingBrake, now: s => s.parkingBrake ? "已設定" : "已放開", go: () => ({id: "ParkBrk"})}
+    {id: "brake", label: "停留煞車", done: s => s.parkingBrake, now: s => s.parkingBrake ? "已設定" : "已放開", go: () => ({id: "ParkBrk"})}
   ]},
   {title: "啟動引擎之前", items: [
-    {label: "燃油泵", done: s => !pumpsOff(s).length, now: s => (PUMPS - pumpsOff(s).length) + "／" + PUMPS + " 開啟", go: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0] ?? 0]})},
+    {id: "pumps", label: "燃油泵", done: s => !pumpsOff(s).length, now: s => (PUMPS - pumpsOff(s).length) + "／" + PUMPS + " 開啟", go: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0] ?? 0]})},
     {label: "啟動用空氣", done: s => s.bleedPsi.every(psi => psi === SUPPLY_PSI), now: s => s.bleedPsi.map(Math.round).join("／") + " PSI", wait: s => s.apuStarting ? "APU 啟動" : "",
       go: s => ({id: s.apuAvailable ? "APUBleedBtn" : s.apuMaster ? "APUStartBtn" : "APUMasterBtn"})},
-    {label: "艙門", done: s => doorsClosed(s) && accessClosed(s), now: s => !doorsClosed(s) ? "有艙門未關" : accessClosed(s) ? "全部關閉" : "有蓋子未關", go: () => ({service: true})},
+    {id: "doors", label: "艙門", done: s => doorsClosed(s) && accessClosed(s), now: s => !doorsClosed(s) ? "有艙門未關" : accessClosed(s) ? "全部關閉" : "有蓋子未關", go: () => ({service: true})},
     {label: "引擎周圍", done: s => s.ground.startClearance, now: s => s.ground.startClearance ? "已許可啟動" : "尚未許可", go: () => ({service: true})},
     {label: "防撞燈", done: s => s.beacon, now: s => onOff(s.beacon), wait: s => s.beacon || lightsDue(s, "clear") ? "" : "地面淨空", go: () => ({id: "BeaconLtSwtch"})}
   ]},
   {title: "啟動引擎之後", items: [
-    {label: "引擎 1、2", done: both(engineRunning), now: s => running(s) + "／2 慢車",
+    {id: "engines", label: "引擎 1、2", done: both(engineRunning), now: s => running(s) + "／2 慢車",
       wait: startWaits, go: s => ({id: both(engineRunning)(s) ? "Lcutoff" : engineNeeds(s).control})},
-    {label: "ENG MODE", done: s => both(engineRunning)(s) && s.engineMode === 0, now: s => ["CRANK", "NORM", "IGN/START"][s.engineMode + 1], go: () => ({id: "eng_mode"})},
-    {label: "引擎發電機", done: both(generatorOnline), now: s => [0, 1].filter(i => generatorOnline(s, i)).length + "／2 供電", go: () => ({id: "Gen1Btn"})},
-    {label: "外部電源", done: s => both(generatorOnline)(s) && !s.externalPower, now: s => onOff(s.externalPower), go: () => ({id: "ExtPwrBtn"})},
-    {label: "APU", done: s => both(engineRunning)(s) && !s.apuMaster && !s.apuBleed, now: s => s.apuAvailable ? "運轉中" : s.apuMaster ? "主開關開" : "關", go: s => ({id: s.apuBleed ? "APUBleedBtn" : "APUMasterBtn"})}
+    {id: "mode", label: "ENG MODE", done: s => both(engineRunning)(s) && s.engineMode === 0, now: s => ["CRANK", "NORM", "IGN/START"][s.engineMode + 1], go: () => ({id: "eng_mode"})},
+    {id: "generators", label: "引擎發電機", done: both(generatorOnline), now: s => [0, 1].filter(i => generatorOnline(s, i)).length + "／2 供電", go: s => ({id: generatorOnline(s, 0) && !generatorOnline(s, 1) ? "Gen2Btn" : "Gen1Btn"})},
+    {id: "external", label: "外部電源", done: s => both(generatorOnline)(s) && !s.externalPower, now: s => onOff(s.externalPower), go: () => ({id: "ExtPwrBtn"})},
+    {id: "apu", label: "APU", done: s => both(engineRunning)(s) && !s.apuMaster && !s.apuBleed, now: s => s.apuAvailable ? "運轉中" : s.apuMaster ? "主開關開" : "關", go: s => ({id: s.apuBleed ? "APUBleedBtn" : "APUMasterBtn"})}
   ]},
   {title: "停妥之後", items: [
     {label: "停留煞車", done: s => s.parkingBrake, now: s => s.parkingBrake ? "已設定" : "已放開", go: () => ({id: "ParkBrk"})},
@@ -114,12 +114,15 @@ const PARTS = [
   ]},
   {title: "燈光與標示", items: [
     lightRow("航行燈、標誌燈", "stand", s => onOff(s.exteriorLights.navLogo > 0)),
-    lightRow("三個標示", "push", s => signs().filter(row => !isMissing(row, s)).length + "／" + signs().length + " 已設定"),
+    {id: "signs", ...lightRow("三個標示", "push", s => signs().filter(row => !isMissing(row, s)).length + "／" + signs().length + " 已設定")},
     lightRow("滑行燈", "taxi", s => "NOSE " + NOSE_POSITIONS[s.exteriorLights.nose] + "，TURN OFF " + (s.exteriorLights.turnoff ? "ON" : "OFF")),
     lightRow("頻閃燈", "runway", s => STROBE_POSITIONS[s.exteriorLights.strobe]),
     lightRow("落地燈、起飛燈", "takeoff", s => s.exteriorLights.landing.filter(position => position === 2).length + "／2，NOSE " + NOSE_POSITIONS[s.exteriorLights.nose])
   ]}
 ];
+
+/** The same item for the lists that are read aloud, see checklist-read-logic.mjs: {label, done, now, go}. */
+export const checkItem = id => PARTS.flatMap(({items}) => items).find(item => item.id === id);
 
 export const CHECKLIST_PAGE = {
   id: "checklist", on: true, title: "檢查單", parts: PARTS.map(part => part.title),

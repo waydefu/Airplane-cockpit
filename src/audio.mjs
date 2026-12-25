@@ -33,7 +33,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
   const abort=new AbortController();
   let ctx=null,mixer=null,muted=false,disposed=false,armed=false,unlocking=null;
   let heard=null,next={},lastState=null,apu=null,speed=1,weather="clear",hours=12,place=0,presses=0;
-  let ear=FIRST_EAR,head=FIRST_HEAD,crossing=false,late=0,voiceBus="atc"; // crossing: to another place or view, right now; late: seconds for what comes in now, because its recording was late
+  let ear=FIRST_EAR,head=FIRST_HEAD,crossing=false,late=0,voiceBus="atc",voiceLeast; // voiceLeast: see speechLevel();  crossing: to another place or view, right now; late: seconds for what comes in now, because its recording was late
   const preparer=createPreparer({getContext:()=>ctx,Offline:env.OfflineAudioContext||env.webkitOfflineAudioContext,isOver:()=>disposed,
     fetchFile:(file,cache)=>fetchBytes(new URL("a320/"+file,base).href,{signal:abort.signal,cache})});
 
@@ -218,7 +218,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     else if(!reached&&heard?.apu&&heard.apu!=="off")add("apu",apuLevel(heard.apuN),"apu","cockpit"); // about to begin
     return loudness(parts);
   }
-  const depth=()=>speechLevel(backgroundNow(),VOICE+20*Math.log10(volumes[voiceBus]||1));
+  const depth=()=>speechLevel(backgroundNow(),VOICE+20*Math.log10(volumes[voiceBus]||1),voiceLeast);
   /** Whoever speaks stays above a background that grows. */
   function keepBelow(){if(mixer?.speaking)mixer.deepen(depth());}
   /** Levels of all aircraft loops from the state and the place of the listener. */
@@ -350,7 +350,7 @@ export function createAudio({baseUrl,onFailures=()=>{},fetchBytes,env=globalThis
     get pending(){return [...cache.keys()].filter(name=>!loaded.has(name)&&!failures.has(name));},
     unlock,retry,setVolume,setMuted,bus:name=>mixer?.buses[name]||null,
     /** Somebody speaks on this bus for so many seconds from now, 0: no longer. Loops step back meanwhile; presses, chimes and warnings do not. */
-    speech(seconds,bus="atc"){if(seconds)voiceBus=bus;if(!seconds||audible(bus))mixer?.speech(seconds,depth());},
+    speech(seconds,bus="atc",least){if(seconds){voiceBus=bus;voiceLeast=least;}if(!seconds||audible(bus))mixer?.speech(seconds,depth());},
     /** The countdown in the corner is done. A sound of the page, not of the aircraft: as loud in every view, and it follows the volume of the cockpit. */
     announce:()=>audible("cockpit")&&play("ready",{to:mixer?.buses.cockpit}),
     play,press,setLoop,setWeather,setTime,setPlace,setEar,setSpeed,sync,dispose

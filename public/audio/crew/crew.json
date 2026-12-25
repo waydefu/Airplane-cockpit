@@ -1,0 +1,453 @@
+{
+ "notice": "合成語音，示意；對話自撰，不是任何航空公司或製造商的用語。",
+ "voicesRevision": "97f2183611472245675bc257b5849a85ad0e853e",
+ "voices": {
+  "captain": "en_US-mike-medium",
+  "pilot": "en_US-joe-medium",
+  "delivery": "en_GB-cori-high",
+  "headset": "en_US-john-medium"
+ },
+ "clips": {
+  "cabin-may-board": {
+   "duration": 3.573,
+   "cues": [
+    0
+   ],
+   "bytes": 11196,
+   "sha256": "f1be9df501353660bac56d13ab341754ab6f04b0481fb4dc818bbae39fa69696",
+   "text": "07dae647d8cc1ad6"
+  },
+  "cabin-board": {
+   "duration": 1.329,
+   "cues": [
+    0
+   ],
+   "bytes": 4392,
+   "sha256": "6e234a883386c1078a2c161c6afba9cf40eca4c66ee02a5bfe6962c529ea955b",
+   "text": "82e7226203690ded"
+  },
+  "cabin-may-close": {
+   "duration": 4.085,
+   "cues": [
+    0
+   ],
+   "bytes": 12708,
+   "sha256": "2a64e5f4f04145bbac4126b54b82a8f4388eb2f095b761cf1fd310649c7163f8",
+   "text": "571f4a5b889f6aba"
+  },
+  "clearing-1": {
+   "duration": 1.776,
+   "cues": [
+    0
+   ],
+   "bytes": 5796,
+   "sha256": "042d54ce5786952e27d5201404978d3d882bba73f05732300463810514397941",
+   "text": "5bbfa9e6e887e892"
+  },
+  "cabinready-1": {
+   "duration": 2.283,
+   "cues": [
+    0
+   ],
+   "bytes": 7308,
+   "sha256": "5fcd6a44906ec3a7e595db8dfc5aac3b2c3624a30468e4b431ae1e1e31d9b58a",
+   "text": "bc3028ac2e324301"
+  },
+  "cabinready-2": {
+   "duration": 0.746,
+   "cues": [
+    0
+   ],
+   "bytes": 2664,
+   "sha256": "a780b1aaf4ed281b24825f80eab815809ff8ac2735182566f9cd276d9ee19468",
+   "text": "8569efc4ed5a6273"
+  },
+  "coupling-1": {
+   "duration": 3.274,
+   "cues": [
+    0
+   ],
+   "bytes": 10224,
+   "sha256": "ca638074fbaa853aae2f8565a4c6fe924339ba4c36d5c85be0b58e1265051982",
+   "text": "38871496c33ea219"
+  },
+  "coupling-2": {
+   "duration": 1.28,
+   "cues": [
+    0
+   ],
+   "bytes": 4284,
+   "sha256": "4124c8c8946d856f57a46f1fd3bbbe091762c93d34fd23ee1f46dc5b9cb1c979",
+   "text": "a896fd61da25a86f"
+  },
+  "confirmpush-1": {
+   "duration": 2.627,
+   "cues": [
+    0
+   ],
+   "bytes": 8280,
+   "sha256": "06e3419cfbe176c8d6eeaf49403ca958dec665f7b06de409c53fdae15b91e5ba",
+   "text": "930aa29d42b107e0"
+  },
+  "confirmpush-2": {
+   "duration": 2.066,
+   "cues": [
+    0
+   ],
+   "bytes": 6660,
+   "sha256": "919d0c53c54160abdaa4c5694b7e2b361850405a915fb25c5eea74b97169602a",
+   "text": "4c98c00f55475b97"
+  },
+  "chocks-1": {
+   "duration": 2.991,
+   "cues": [
+    0
+   ],
+   "bytes": 9468,
+   "sha256": "7d9f954594715f7494d1b1e41cecb2633081e2d8c00008682c9d5be5aef485a7",
+   "text": "43baeb229b27f1ee"
+  },
+  "chocks-2": {
+   "duration": 2.984,
+   "cues": [
+    0
+   ],
+   "bytes": 9360,
+   "sha256": "73276e735b864b157ffa74d79b6927345c3f5ecbd9e57e4a4692df48ccd09608",
+   "text": "cdcc6adac6067b05"
+  },
+  "brakesoff-1": {
+   "duration": 1.023,
+   "cues": [
+    0
+   ],
+   "bytes": 3528,
+   "sha256": "70247bff2756c682d45a71ea030df91ca1a8a012beff45b7128bcc28c9c28292",
+   "text": "1f51c3ec0e66645f"
+  },
+  "pushed-1": {
+   "duration": 2.667,
+   "cues": [
+    0
+   ],
+   "bytes": 8496,
+   "sha256": "a3b97ad679f767fdb550f1d79b3b73e78b73fbbebbb215a4a82c6790a85f0785",
+   "text": "28993781cdd4e7c4"
+  },
+  "uncoupling-1": {
+   "duration": 2.575,
+   "cues": [
+    0
+   ],
+   "bytes": 8172,
+   "sha256": "90991885c5a8fcfc620a56a928cf7616505c7606cbc32f05597d246c98d5d5bf",
+   "text": "27549418ab92f05a"
+  },
+  "uncoupling-2": {
+   "duration": 3.793,
+   "cues": [
+    0
+   ],
+   "bytes": 11844,
+   "sha256": "5b9aee01fea0ea5ae7ef6afedefb4c793491c72217df9a61633fcfbc870c4811",
+   "text": "022db3cea5d5173a"
+  },
+  "fly-hundred": {
+   "duration": 1.392,
+   "cues": [
+    0
+   ],
+   "bytes": 4608,
+   "sha256": "041d829e033b82b81fd4f41ebc86ffe6fa96abcad64d63295b1600ac25e83df8",
+   "text": "feef19095699232d"
+  },
+  "fly-v1": {
+   "duration": 0.561,
+   "cues": [
+    0
+   ],
+   "bytes": 2124,
+   "sha256": "df90a716647f8b73e1f9f32172509899e0d80fb4884c0c56afb45f4849815239",
+   "text": "764ff6b7c53e2158"
+  },
+  "fly-rotate": {
+   "duration": 0.634,
+   "cues": [
+    0
+   ],
+   "bytes": 2340,
+   "sha256": "90bf31ad45eaa7820c3b102b862761040c113eb5bbafe712be9d4cfc9541ebe1",
+   "text": "6d48a0521d7bba0e"
+  },
+  "fly-climb": {
+   "duration": 1.254,
+   "cues": [
+    0
+   ],
+   "bytes": 4176,
+   "sha256": "2e5a7a7b8c353d96669625c8bbfd1e0f346250afb0938481605afc2d30eb9005",
+   "text": "16bbbc9b1d6bbbc3"
+  },
+  "fly-gear": {
+   "duration": 0.693,
+   "cues": [
+    0
+   ],
+   "bytes": 2556,
+   "sha256": "47943fb55b69137b1dda27a643565207e90850f048477914f056bd6894c63778",
+   "text": "4913c537b0cac888"
+  },
+  "check-beforestart": {
+   "duration": 1.366,
+   "cues": [
+    0
+   ],
+   "bytes": 4500,
+   "sha256": "600235223dc08d276b9cf81949caacdb3d939230296c07127b8437cd09b75405",
+   "text": "f110831bc03b7ce7"
+  },
+  "ask-brake": {
+   "duration": 0.894,
+   "cues": [
+    0
+   ],
+   "bytes": 3096,
+   "sha256": "b26ba04d3ea9a5eb8d57cd22e23a5db21143e119a3b2de08654bdb695df7c981",
+   "text": "2cc8bc45c83b2b88"
+  },
+  "say-brake": {
+   "duration": 0.66,
+   "cues": [
+    0
+   ],
+   "bytes": 2448,
+   "sha256": "4c07458c9b1b3be57282e9a6a7aae87bbd1d234ced9e5f77b7676d5b00b522f9",
+   "text": "d5c2562e9bcbf64f"
+  },
+  "ask-doors": {
+   "duration": 0.707,
+   "cues": [
+    0
+   ],
+   "bytes": 2556,
+   "sha256": "30fa5f2a16ddcd3c343c591988edade484693eaf9c5d1a2ae32663504107f58f",
+   "text": "4f6b35cdb3c8e23d"
+  },
+  "say-doors": {
+   "duration": 0.765,
+   "cues": [
+    0
+   ],
+   "bytes": 2772,
+   "sha256": "2fafc68aa2347b551364fc8459a7c6a104d9f563b72258833172db6f37414b67",
+   "text": "e01c351df5b7bfe2"
+  },
+  "ask-signs": {
+   "duration": 1.067,
+   "cues": [
+    0
+   ],
+   "bytes": 3636,
+   "sha256": "938b6ce436bdf6fb4b6a5e147cb844c7d45882ab06cf0cb6bffdd5fe162e5c67",
+   "text": "78c716876f153047"
+  },
+  "say-signs": {
+   "duration": 0.634,
+   "cues": [
+    0
+   ],
+   "bytes": 2340,
+   "sha256": "502b3afe888956c091bc37f3278e9504ac82c61539b48c51cbbe0075be8abb6d",
+   "text": "fba3f9498fc2d099"
+  },
+  "ask-inertial": {
+   "duration": 1.304,
+   "cues": [
+    0
+   ],
+   "bytes": 4392,
+   "sha256": "1bdb0983ab3952f5fd4e9e442eb87b1ed5fb466a4a9349f1b29188a86bfb2743",
+   "text": "b0bd51f7cb549a4d"
+  },
+  "say-inertial": {
+   "duration": 0.743,
+   "cues": [
+    0
+   ],
+   "bytes": 2664,
+   "sha256": "0fb18695a593034365a922f87fc523d9d119e66f3c3db4936dfdcc30776f3aed",
+   "text": "d11ea8e4d3e434de"
+  },
+  "ask-pumps": {
+   "duration": 0.986,
+   "cues": [
+    0
+   ],
+   "bytes": 3420,
+   "sha256": "f7899f49f24898cf93ceb21b43f4eb7741afcef94c92b975e21ef87ee016b41a",
+   "text": "4351e73cba134f51"
+  },
+  "say-pumps": {
+   "duration": 0.621,
+   "cues": [
+    0
+   ],
+   "bytes": 2340,
+   "sha256": "57252f8959c1ff87c0ff3eaa10461e7758d3110c54227b386ab26e16bab2fd51",
+   "text": "fba3f9498fc2d099"
+  },
+  "check-afterstart": {
+   "duration": 1.367,
+   "cues": [
+    0
+   ],
+   "bytes": 4500,
+   "sha256": "55348af3c9064d76b725410676809fcace89d63dac6197243cc18fd341e710ad",
+   "text": "151adb449031fee7"
+  },
+  "ask-mode": {
+   "duration": 0.915,
+   "cues": [
+    0
+   ],
+   "bytes": 3204,
+   "sha256": "edf3bf963e91d06a8760efacc5665a4807f2738630a16295eb78dbd11342ec0a",
+   "text": "f0ae23bb471ed13f"
+  },
+  "say-mode": {
+   "duration": 0.761,
+   "cues": [
+    0
+   ],
+   "bytes": 2772,
+   "sha256": "90fbf88551d4743f03f0c1c8d79d2b29f76e1894fe1fcd08e15e6a1d5899d77a",
+   "text": "3d34205acfb1495e"
+  },
+  "ask-generators": {
+   "duration": 0.998,
+   "cues": [
+    0
+   ],
+   "bytes": 3420,
+   "sha256": "1bfb324dccca7d6691da7440f7fab1086a7d477037eba1bcaf94f10672a47d7f",
+   "text": "cfc0cd4fed9b9bb0"
+  },
+  "say-generators": {
+   "duration": 0.616,
+   "cues": [
+    0
+   ],
+   "bytes": 2340,
+   "sha256": "1ed7f378c83a66a1eb4f57ca988b42e8e24fde9d375cc6b0c41a86179a64b962",
+   "text": "fba3f9498fc2d099"
+  },
+  "ask-external": {
+   "duration": 1.106,
+   "cues": [
+    0
+   ],
+   "bytes": 3744,
+   "sha256": "7f7ac4404f6207ed71c71ed38a970f97d620c74f22660251f737191bfc6cdb5b",
+   "text": "0b991c3a78d8692f"
+  },
+  "say-external": {
+   "duration": 0.568,
+   "cues": [
+    0
+   ],
+   "bytes": 2124,
+   "sha256": "0274867ff847238ef98f4fbefbcfd2cf67b719806da20a31d6b378b40bae3d76",
+   "text": "c1fc792d8dcc62a1"
+  },
+  "ask-apu": {
+   "duration": 1.85,
+   "cues": [
+    0
+   ],
+   "bytes": 6012,
+   "sha256": "ceb29cfa7722e8e23e38acd22b5bced4ae1d8ec319afe433fcf9371e9ce7616d",
+   "text": "571f6d29a2f18c31"
+  },
+  "say-apu": {
+   "duration": 0.59,
+   "cues": [
+    0
+   ],
+   "bytes": 2232,
+   "sha256": "bf3270cfdaab3408ee944012a10730afac372e5db5b8eb17f7d04912268a987a",
+   "text": "c1fc792d8dcc62a1"
+  },
+  "check-beforetakeoff": {
+   "duration": 1.515,
+   "cues": [
+    0
+   ],
+   "bytes": 5040,
+   "sha256": "53493df514b8d49d7772ad51fbcd8f819b7ae8de19818aa4b35d2a1685189165",
+   "text": "567372e38be4c45d"
+  },
+  "ask-flaps": {
+   "duration": 0.726,
+   "cues": [
+    0
+   ],
+   "bytes": 2664,
+   "sha256": "5807495380b4a0aade99d6c8b59e54cfac49b0f73e79722181659cf68c6192c9",
+   "text": "e20ecc68e7db3c5d"
+  },
+  "say-flaps": {
+   "duration": 1.16,
+   "cues": [
+    0
+   ],
+   "bytes": 3960,
+   "sha256": "e42efee94d9552cc2f5ee752ee4e624883f93c53803c16259c3d7c1b50498606",
+   "text": "32fd738410fd81d0"
+  },
+  "ask-speedbrake": {
+   "duration": 0.874,
+   "cues": [
+    0
+   ],
+   "bytes": 3096,
+   "sha256": "899295bca4bfaf18dc89219df51e0862dbec19eb5701ac8462bfe9c4c61d8154",
+   "text": "b43e712701ceefdf"
+  },
+  "say-speedbrake": {
+   "duration": 0.843,
+   "cues": [
+    0
+   ],
+   "bytes": 2988,
+   "sha256": "0320bbd4f04a3543f87e38c6599086a63fc161b12e06ec540c816884005f4a67",
+   "text": "3bb49f5dcb712411"
+  },
+  "ask-engines": {
+   "duration": 1.048,
+   "cues": [
+    0
+   ],
+   "bytes": 3636,
+   "sha256": "f95ad84458fbd7185823be121d46e0274d2ba1d31bb99f6b810af20c8b1f4a96",
+   "text": "8676fba384bb12a6"
+  },
+  "say-engines": {
+   "duration": 0.705,
+   "cues": [
+    0
+   ],
+   "bytes": 2556,
+   "sha256": "13ab633034fe0b21145c5106d9b40dd0627ec7effe7a0228348c164ee2f1d864",
+   "text": "117f7d1eef9783f0"
+  },
+  "check-complete": {
+   "duration": 1.059,
+   "cues": [
+    0
+   ],
+   "bytes": 3636,
+   "sha256": "31b3b6059e6469c2907aca6e122a57ecdb197a2315a5ee27263f0bc68d4b5bc4",
+   "text": "b843dd6fc39c8de6"
+  }
+ }
+}

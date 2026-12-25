@@ -261,6 +261,8 @@
 | `sounds.mjs` | 啟動一切會發出聲音的東西：飛機音效、塔台示範、隨機對話；失敗時的重試與塔台清單 |
 | `atc.mjs` | 塔台示範的腳本 |
 | `radio.mjs` | 「塔台」那一批程式的入口：示範通話與流程中的塔台，共用一個播放器 |
+| `checklist-read-logic.mjs` | 副機長念的三張檢查單：念到哪一項、以實際狀態判定、哪一項不符、交給副機長 |
+| `crew-calls.mjs`、`crew-talk-logic.mjs` | 機長、副機長、座艙長、耳機員說的話（示意，英文語音、中文字幕）；什麼時候該說哪一句 |
 | `tower-calls.mjs`、`tower-logic.mjs`、`tower.mjs` | 流程中的塔台許可（示意）：自撰的標準用語；什麼時候該說哪一段；交給播放器 |
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
 | `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
@@ -548,6 +550,13 @@
 4. 每句的 `wait` 是回覆前的秒數範圍，播放時才抽出實際長度，不錄進聲音檔。
 5. 新的警告音要加進 `chatter-logic.mjs` 的 `aircraftFacts()`，隨機對話才會讓開。飛機是否還在停機位，讀 `state.motion.phase`：不是 `parked` 就不播；沒有 `motion` 時一律當成停著。
 
+### 機組、座艙長與耳機員的對話
+
+- 每一句只寫一次：離場列也會顯示的中文在 `departure-texts.mjs` 的 `CREW` 與 `PURSER`，英文在 `crew-calls.mjs`，檢查單的項目在 `checklist-read-logic.mjs`。改了英文要重錄：`node scripts/build-atc.mjs --set crew --only 句子代號`。
+- 起飛喊話跟著飛機實際的空速與高度，判斷用 `takeoff-program-logic.mjs` 的 `callsBetween()`，不看時間表。這幾段先抓好，不等網路；說話時引擎聲最多只降約 10 分貝。
+- 太晚就不補：同一階段過 12 秒、下一階段過 6 秒，起飛時過 3 秒。快轉、跳段、重新載入都不補說。
+- 檢查單不擋任何事：沒有人回答，離場照樣往下走。離場還缺東西時，先說缺什麼，檢查單讓開。
+
 ## 真實時間的規則
 
 `timing-logic.mjs` 是唯一的時間表，`inertial-cycle-logic.mjs`、`apu-cycle-logic.mjs`、`system-timer-logic.mjs` 依它推進。慣導與 APU 已經接到網頁；`system-timer-logic.mjs` 已有測試，但還沒有接上，那些時間網頁用的是舊的。
@@ -677,7 +686,7 @@
 | `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |
 | `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效；空調聲由 `scripts/synth-aircond.mjs` 計算，沒有錄音 |
-| `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞 |
+| `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞。`--set tower` 是流程中的塔台，`--set crew` 是機組、座艙長與耳機員 |
 | `public/audio/chatter/*` | `node scripts/build-chatter.mjs` | 改變隨機對話或機組廣播；念法寫在 `scripts/chatter-speech.mjs`。`--only` 可只重做一段 |
 
 座艙、飛機與地勤的 GLB 由 `scripts/glb.mjs` 寫成，外形資料比一般 GLB 小一半以上，但一般的檢視程式打不開。需要一般檔案時，用 `src/ktx2-logic.mjs` 的 `unpackGlb()` 還原，內容逐位元相同；格式說明在 `src/model-pack-logic.mjs` 開頭。圖片由 `scripts/pictures.mjs` 編碼，`scripts/repeat-blocks.mjs` 讓看起來一樣的區塊重複使用，下載量變小，顯示記憶體不變。每張圖的損失設定寫在 `optimize-assets.mjs` 的 `TEXTURE_LOSS` 與 `build-aircraft.mjs` 的 `LOSS`；印刷文字所在的圖調高以前，要先放大比對。`fd_glare` 的透明度就是印刷線框與文字的形狀，重複區塊會讓直線邊緣出現鋸齒，因此不套用。全平的塗裝區域會有 1 到 3 階的細微重複紋路，目前被材質的顆粒蓋住；日後減弱顆粒時要重新檢查。
@@ -711,7 +720,7 @@ node tests/browser-sound.mjs                                            # 音量
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
-SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,said,lead,switch,hand（手動滑行）
+SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,said,crew,lead,switch,hand（手動滑行）
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。
