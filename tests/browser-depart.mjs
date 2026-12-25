@@ -18,8 +18,21 @@ function watch([strip,patch]){
 }
 const at=id=>`#departPanel [data-at="${id}"]`,panel=page=>page.locator("#departPanel").textContent();
 
-const parts=process.env.SMOKE_PARTS?.split(",")||["way","lead","switch","hand"];
+const parts=process.env.SMOKE_PARTS?.split(",")||["way","crew","lead","switch","hand"];
 try{
+  for(const layout of parts.includes("crew")?wantedLayouts(["phone"]):[]){
+    // The first officer reads, the user answers with one key; the voices come with subtitles, and what does not match is named.
+    const page=await open(LAYOUTS[layout]);
+    await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10,toolsRest:false})));
+    await page.goto(url+"?depart&alone&panel=0&at=coupling:20",{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
+    const bar=page.locator("#departBar"),key=name=>bar.getByRole("button",{name,exact:true}),says=goal=>page.waitForFunction(([id,goal])=>new RegExp(goal).test(document.querySelector(id).innerText),["#departBar",goal],{timeout:8000});
+    await says("啟動前檢查單 1／5");for(const name of ["已設定","交給副機長"]){const r=await key(name).boundingBox();assert.ok(r&&r.x>=0&&r.x+r.width<=page.viewportSize().width&&r.height>=40,name);}
+    await page.waitForTimeout(450);await key("已設定").click();await says("2／5");
+    await page.waitForFunction(()=>/示意・(副)?機長/.test(document.querySelector("#subtitleWho").textContent)&&!document.querySelector("#subtitle").hidden,null,{timeout:15000});
+    await page.waitForTimeout(450);await key("已關閉").click();await says("3／5");await page.waitForTimeout(450);await key("交給副機長").click();
+    await page.waitForFunction(()=>!/檢查單/.test(document.querySelector("#departBar").innerText),null,{timeout:5000});
+    await page.close();console.log(layout,"crew");
+  }
   for(const layout of parts.includes("way")?wantedLayouts(["phone"]):[]){
     // As a user: only the buttons of the bar and what they lead to. The long ways between are jumped over.
     const page=await open(LAYOUTS[layout]);
