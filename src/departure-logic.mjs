@@ -384,14 +384,14 @@ const LIGHT_KNOBS = ["DomeLtSwtch", "AnnunciatorLtSwtch", "OHPMarkLtKnb", "integ
 /** Cockpit light and display pages: nothing outside or in the systems follows from them. */
 const alwaysFree = id => LIGHT_KNOBS.includes(id) || id.startsWith("ecam_");
 const LEAVING_FROM = indexOf("pushback"), modes = {};
-/** The tractor comes or is on the nose wheel, and the chocks are still in place: the parking brake that is set stays set. */
-const chocksHold = s => s.departure.chocks && s.parkingBrake && ["coming", "attached"].includes(s.departure.tug);
+/** The tractor comes or is on the nose wheel: the parking brake that is set stays set until the headset person reports that the chocks are away, and not only until they are. */
+const brakeHeld = ({parkingBrake, departure: {chocks, stage, tug}}) => !parkingBrake || !["coming", "attached"].includes(tug) ? "" : chocks ? LOCKED.chocks : stage === "chocks" ? LOCKED.walking : "";
 /** "" or why the user cannot move this control now. The interface asks here before it lets anybody move one. */
 export function heldText(s, id) {
   const {phase} = s.motion;
   if (phase === "ended") return alwaysFree(id) ? "" : LOCKED.ended;
   if (inTakeoff(s) && phase !== "stopped" && HELD_CONTROLS.includes(id)) return LOCKED.flying;
-  if (id === "ParkBrk" && chocksHold(s)) return LOCKED.chocks;
+  if (id === "ParkBrk") return brakeHeld(s);
   if (id === "ap1") return flightModes(s, modes).ap ? LOCKED.autopilot : "";
   return id === "alt-sel" && indexOf(s.departure.stage) >= LEAVING_FROM ? LOCKED.altitude : "";
 }
