@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Plays the whole demonstration in the page: from the cold aircraft along the guide, with everybody on board, until it may be
 // pushed back; two running engines and flaps 1, then the shutdown; and the mistakes people make. Only visible buttons are pressed.
-//   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,fast,real,mistakes (default: all)
+//   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,fast,crew,real,mistakes (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {controlById} from "../src/controls.mjs";
@@ -122,6 +122,28 @@ const parts={
       asked.push(await next.getAttribute("data-control"));await page.waitForTimeout(450);await next.click();await page.waitForTimeout(450);
     }
     assert.match(await bar.innerText(),/開始後推/,"asked for "+asked);assert.deepEqual(asked,[],"the guide has left something out");
+  },
+  // The guide, then the bar until the crew works at the nose: nothing that dazzles shines beside them. browser-depart.mjs has the lights of the way.
+  async crew(page){
+    await sheet(page,"systems");await followGuide(page);await page.locator("#sheetClose").click();
+    const bar=page.locator("#departBar"),said=()=>bar.innerText();
+    const press=async name=>{await page.waitForTimeout(450);await bar.getByRole("button",{name,exact:true}).click();await page.waitForTimeout(300);};
+    const ready=async()=>{
+      const asked=new Set();
+      for(let i=0;i<40&&!/開始後推/.test(await said());i++){
+        if(!/帶我去/.test(await said())){await skip(page,30);continue;}
+        await press("帶我去");const next=page.locator(".is-next");await next.waitFor({state:"visible",timeout:5000});asked.add(await next.getAttribute("data-control"));await next.click();await page.waitForTimeout(300);
+      }
+      assert.match(await said(),/開始後推/);return [...asked];
+    };
+    await bar.waitFor({state:"visible",timeout:30000});assert.deepEqual(await ready(),[],"the guide has asked for all lights and signs of the stand");
+    // Tried on the stand: allowed, but it has to be off again before the crew comes.
+    assert.match(await set(page,"exterior","TurnoffLtSwtch",1),/→ ON.*先試/);await page.waitForTimeout(400);assert.match(await said(),/RWY TURN OFF/);
+    assert.deepEqual(await ready(),["TurnoffLtSwtch"]);await page.locator("#sheetClose").click();await press("開始後推");
+    for(const [id,position] of [["NoseLtSwtch",1],["TurnoffLtSwtch",1],["LandingLtSwtch",2],["StrobeLtSwtch",2]]){
+      assert.match(await set(page,"exterior",id,position),/先不要開：.*眼睛/,id);await page.waitForTimeout(400);assert.equal(await page.locator(controlIn(id,position)).getAttribute("aria-pressed"),"false",id);
+    }
+    console.log("  crew: nothing dazzles them");
   },
   // Nothing is skipped and nothing runs fast: the first steps up to the pumps, and an APU started by hand meanwhile, as long as they take.
   async real(page){
