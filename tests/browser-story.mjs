@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Plays the whole demonstration in the page: from the cold aircraft along the guide to two running engines and
 // flaps 1, then the shutdown; and the mistakes people make. Only visible buttons are pressed.
-//   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,fast,crew,real,mistakes (default: all)
+//   SMOKE_LAYOUT=desktop|phone (default: both)   SMOKE_PARTS=guide,fast,real,mistakes (default: all)
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {controlById} from "../src/controls.mjs";
@@ -91,6 +91,8 @@ const parts={
   // The same with the fast time of the page. First the alignment, for which nobody has to wait, then what the guide waits for.
   async fast(page){
     await sheet(page,"systems");for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])await set(page,"elec",id);await set(page,"exterior","NavLogoLtSwtch",1);
+    // Tried on the empty stand: allowed, but the guide has it put back before it calls somebody to the nose.
+    assert.match(await set(page,"exterior","StrobeLtSwtch",2),/→ ON.*先試/);
     for(const i of [1,2,3])await set(page,"irs","IR"+i+"ModeKnb",1);
     // It is there with the panel closed as well, and the two reports of the time agree.
     await page.locator("#sheetClose").click();await page.locator("#waitChip").waitFor({state:"visible"});await page.waitForTimeout(700);
@@ -112,29 +114,14 @@ const parts={
       asked.push(await next.getAttribute("data-control"));await page.waitForTimeout(450);await next.click();await page.waitForTimeout(450);
     }
     assert.match(await bar.innerText(),/開始後推/,"asked for "+asked);console.log("  before the push-back:",asked.join(" "));
-  },
-  // The guide, then the bar until the crew works at the nose: nothing that dazzles shines beside them. browser-depart.mjs has the lights of the way.
-  async crew(page){
-    // Tried on the empty stand: allowed, but the guide has it put back before it calls somebody to the nose.
-    assert.match(await set(page,"exterior","StrobeLtSwtch",2),/→ ON.*先試/);await followGuide(page);
-    await system(page,"exterior");assert.equal(await page.locator(controlIn("StrobeLtSwtch",1)).getAttribute("aria-pressed"),"true","STROBE is back in AUTO");await page.locator("#sheetClose").click();
-    const bar=page.locator("#departBar"),said=()=>bar.innerText();
-    const press=async name=>{await page.waitForTimeout(450);await bar.getByRole("button",{name,exact:true}).click();await page.waitForTimeout(300);};
-    const ready=async()=>{
-      const asked=new Set();
-      for(let i=0;i<40&&!/開始後推/.test(await said());i++){
-        if(!/帶我去/.test(await said())){await skip(page,30);continue;}
-        await press("帶我去");const next=page.locator(".is-next");await next.waitFor({state:"visible",timeout:5000});asked.add(await next.getAttribute("data-control"));await next.click();await page.waitForTimeout(300);
-      }
-      assert.match(await said(),/開始後推/);return [...asked];
-    };
-    await bar.waitFor({state:"visible",timeout:30000});assert.deepEqual(await ready(),["alt-sel"],"the guide has asked for all lights and signs of the stand");
-    // The headset person has watched the engine start and is still there.
-    assert.match(await set(page,"exterior","TurnoffLtSwtch",1),/先不要開：地勤在機頭前/);await page.locator("#sheetClose").click();await press("開始後推");
+    assert.deepEqual([...new Set(asked)],["alt-sel"],"the guide has asked for all lights and signs of the stand");
+    // From here on the crew works at the nose: nothing that dazzles shines beside them. browser-depart.mjs has the lights of the way.
+    await system(page,"exterior");assert.equal(await page.locator(controlIn("StrobeLtSwtch",1)).getAttribute("aria-pressed"),"true","STROBE is back in AUTO");
+    assert.match(await set(page,"exterior","TurnoffLtSwtch",1),/先不要開：地勤在機頭前/,"the headset person has watched the start");await page.locator("#sheetClose").click();
+    await page.waitForTimeout(450);await bar.getByRole("button",{name:"開始後推",exact:true}).click();await page.waitForTimeout(300);
     for(const [id,position] of [["NoseLtSwtch",1],["TurnoffLtSwtch",1],["LandingLtSwtch",2],["StrobeLtSwtch",2]]){
       assert.match(await set(page,"exterior",id,position),/先不要開：.*眼睛/,id);await page.waitForTimeout(400);assert.equal(await page.locator(controlIn(id,position)).getAttribute("aria-pressed"),"false",id);
     }
-    console.log("  crew: nothing dazzles them");
   },
   // Nothing is skipped and nothing runs fast: the first steps up to the bleed air of the APU, as long as they take.
   async real(page){
