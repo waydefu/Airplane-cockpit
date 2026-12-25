@@ -90,7 +90,7 @@ export function createSounds({settings,progress,subtitle,getState,getPlace,getFa
     setWeather(id){audio?.setWeather?.(id);listRadio();},
     /** Some real seconds have passed. isQuiet: the cockpit and everything else has arrived. inHurry: time runs fast, so nobody begins to speak by himself. */
     tick(seconds,isQuiet,inHurry=false){
-      tower?.tick(getState(),inHurry);
+      tower?.tick(getState(),inHurry,document.hidden);
       if(chatter){if(!inHurry||atc.playing)chatter.tick(seconds);}
       else if(atc&&!chatterBusy&&isQuiet)void startChatter();
     }

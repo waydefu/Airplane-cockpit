@@ -12,10 +12,11 @@ const MOMENTS = [{id: ""}, {id: "delivery", call: "delivery", part: "answer", at
   ...RADIO.flatMap(({radio, at}) => ["ask", "answer"].map(part => ({id: radio + "-" + part, call: radio, part, at})))];
 const stageAt = s => STAGES.findIndex(({id}) => id === s.departure.stage);
 
-/** The number of the last moment that has come. The clearance is asked for once everybody is on board, or the stand is clear. */
+const seated = s => s.load.aboard.passengers > 0 && s.load.ended.boarding && !s.ground.services.boarding;
+/** The number of the last moment that has come. The clearance is asked for once the passengers are on board and sit, or with the push-back. */
 function momentAt(s) {
   const stage = stageAt(s), last = RADIO.findLast(({at}) => at <= stage);
-  if (!last) return hasAc(s) && (s.load.ended.boarding || s.ground.startClearance) || stage > 0 ? 1 : 0;
+  if (!last) return hasAc(s) && seated(s) || stage > 0 ? 1 : 0;
   const waits = last.at === stage && s.departure.seconds < stageSeconds(s);
   return MOMENTS.findIndex(({id}) => id === last.radio + (waits ? "-ask" : "-answer"));
 }
@@ -28,21 +29,31 @@ function isFresh(s, {at, call, part}) {
 
 /**
  * next(state, {free}): the item for the speech player that is due now, {id, lines}, or null. free: nobody speaks and time does not run
- * fast. What waits is replaced by what comes after it. A jump, or a flight that is opened again, says nothing.
+ * fast. What waits is replaced by what comes after it. A jump, or a flight that is opened again, says nothing. The clearance is given
+ * once: whatever changes at the stand afterwards, it holds until the aircraft has been away or is another one.
+ * again(): what was said last was cut off, so it is due once more, as long as it fits.
  */
 export function createTowerTalk() {
-  let last = null, due = null;
+  let last = null, due = null, said = null, cleared = false, was = null, wasAway = false;
   return {
     next(s, {free}) {
-      const now = momentAt(s);
+      const away = stageAt(s) > 0;
+      if (s !== was) last = said = null;
+      if (s !== was || wasAway && !away) cleared = false;
+      was = s;
+      wasAway = away;
+      const now = Math.max(momentAt(s), cleared ? 1 : 0);
+      if (last === null || now > last) cleared ||= now > 0;
       if (last === null || now < last || now > last + 2) due = null;
       else if (now !== last) due = MOMENTS[now];
       last = now;
       if (due && !isFresh(s, due)) due = null;
       if (!due || !free) return null;
       const {id, call, part} = due, lines = CALLS[call][part];
+      said = due;
       due = null;
       return lines.length ? {id: "tower-" + id, lines} : null;
-    }
+    },
+    again() {due ??= said;}
   };
 }
