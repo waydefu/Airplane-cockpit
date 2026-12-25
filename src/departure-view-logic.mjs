@@ -3,17 +3,17 @@
 // The stages are those of departure-logic.mjs, the words those of departure-texts.mjs. Speed and height are what the
 // aircraft really has, never a target.
 import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
-import {openNeeds, stageText, underWay} from "./departure-logic.mjs";
-import {BUTTONS, NOTES} from "./departure-texts.mjs";
+import {heldByBrake, openNeeds, stageText, underWay} from "./departure-logic.mjs";
+import {BUTTONS, CREW, NEED_TEXT, NOTES} from "./departure-texts.mjs";
 import {canReject, inTakeoff} from "./motion-logic.mjs";
 import {steersByHand} from "./taxi-control-logic.mjs";
-import {OVERRAN} from "./taxi-texts.mjs";
+import {NOTE_HAND, OVERRAN} from "./taxi-texts.mjs";
 import {handView, switchKey, whoSteers} from "./taxi-view-logic.mjs";
 
 const HERE = "帶我去";
 /** Each button by what it does: see PRESSES in departure.mjs. "go" leads to the control that is missing. */
 const button = (does, label = BUTTONS[does]) => ({does, label});
-const NOTE = {parked: "push", clearing: "push", askPushback: "push", coupling: "push", pushback: "push", afterStart: "taxi", askTaxi: "taxi", taxi: "taxi",
+const NOTE = {parked: "push", clearing: "push", cabinReady: "push", coupling: "push", askPushback: "push", confirmPush: "push", chocks: "push", brakesOff: "push", pushback: "push", afterStart: "taxi", askTaxi: "taxi", taxi: "taxi",
   askLineUp: "taxi", liningUp: "taxi", askTakeoff: "takeoff", lineUp: "takeoff", takeoff: "takeoff", over: "path"};
 
 /** The speed over the ground on the way, the indicated airspeed and the height in the take-off; "" while it stands. */
@@ -28,15 +28,20 @@ export function movementText(s) {
   return m.groundSpeed > 0 ? "地速 " + Math.round(m.groundSpeed / KNOT) + " 節" : "";
 }
 
+/** What was said last in this stage, "耳機員：…", or "". */
+export function saidNow({departure: {stage, seconds}}) {
+  const said = CREW[stage]?.findLast(([from]) => seconds >= from);
+  return said ? said[1] + "：「" + said[2] + "」" : "";
+}
 /**
- * {title, detail, moving, who, main, second, third, more, need}. title: what goes on. detail: what is missing, or the note about what the demonstration
- * does. moving: numbers that change all the time, not to be read aloud. who: steers now. main, second: {does, label} or null; third: the offer to steer, gone once it is taken.
+ * {title, detail, note, moving, who, main, second, third, more, need}. title: what goes on. detail: what is missing, what went wrong or what somebody says now, or "": always to be seen. note: what the demonstration
+ * does and what is only 示意; a phone shows it elsewhere. moving: numbers that change all the time, not to be read aloud. who: steers now. main, second: {does, label} or null; third: the offer to steer, gone once it is taken.
  * more: what is not pressed on the way and must not be pressed by mistake, behind a button of its own: the change back to the demonstration and the jump to the stand. need: {control, position} for "go".
  */
 export function departureView(s) {
   const {stage, held, stoppedByUser} = s.departure, open = openNeeds(s), moves = underWay(s);
   const missing = open.find(({control}) => control) || null, first = open[0];
-  const view = {title: stageText(s), detail: first?.text || NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
+  const view = {title: stageText(s), detail: first?.text || saidNow(s), note: steersByHand(s) ? NOTE_HAND : NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
   const stand = button("stand"), choice = switchKey(s), chosen = s.departure.byHand;
   if (choice && !chosen) view.third = choice;
   /** Everything that is folded away now. standing: the aircraft may be taken back. The list grows upwards: what may come and go is on top. */
@@ -52,6 +57,7 @@ export function departureView(s) {
       return Object.assign(fold(still), hand, {main: hand.main || (stoppedByUser || !still ? view.main : null)});
     }
     if (trouble) Object.assign(view, handView(s));
+    else if (heldByBrake(s)) Object.assign(view, {need: {control: "ParkBrk", position: 0}, main: button("go", HERE), detail: NEED_TEXT.goOn});
     return fold(halted || trouble && still);
   }
   if (missing) Object.assign(view, {need: {control: missing.control, position: missing.position}, main: button("go", HERE), detail: missing.text});

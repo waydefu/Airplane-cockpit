@@ -16,10 +16,10 @@ import {SIGNS,clearToStart,follow,onGroundPower,press,run,withApuBleed,withBothE
 /** What the guide asks for before the crew is called, and what can be done while it works. */
 const COCKPIT=["NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb",...PUMP_BUTTONS];
 const prepare=s=>{press(s,...COCKPIT);adjustFcu(s,"altitude",5000-s.altitude);return s;};
-/** Everybody on board, the stand is clear, only the beacon is missing. */
-function readyForBeacon(){
+/** Everybody on board, the stand is clear, all is set up. The beacon is still off: its moment is in the departure. */
+function readyToPush(){
   const s=prepare(clearToStart(withoutCable(withApuBleed())));press(s,...SIGNS);
-  assert.equal(nextStep(s).id,"BeaconLtSwtch");return s;
+  assert.equal(nextStep(s),null);assert.equal(s.beacon,false);return s;
 }
 /** Only what `guide` waits for keeps it: lets time pass until it asks for something else. */
 const until=(s,done,most=2000)=>{for(let t=0;t<most;t+=.25){if(done(s))return t;advance(s,.25);}assert.fail("never: "+JSON.stringify(nextStep(s)));};
@@ -38,22 +38,22 @@ test("the guide leads around switches the user has changed",()=>{
   assert.equal(nextStep(s).id,"Gen1Btn","never switch the only source off");
 });
 test("whoever comes to the stand ends the clearance, and the guide asks for it again",()=>{
-  const s=readyForBeacon();changeLoad(s,"bags",1);requestService(s,"loadForward");run(s,2);
+  const s=readyToPush();changeLoad(s,"bags",1);requestService(s,"loadForward");run(s,2);
   assert.equal(nextStep(s).service,"loadAft","12 more bags are for both holds");follow(s,nextStep(s));assert.match(nextStep(s).text,/^等待旅客上機與裝載：後艙行李準備中、前艙行李準備中$/);
   requestService(s,"loadForward");requestService(s,"loadAft");
   assert.equal(nextStep(s).service,"clearance");follow(s,nextStep(s));run(s,1);assert.equal(nextStep(s).waiting,true);assert.match(nextStep(s).text,/等待前貨艙/);
-  run(s,150);assert.equal(nextStep(s).id,"BeaconLtSwtch");
+  run(s,150);assert.equal(nextStep(s),null);
 });
 test("one step switches on all six fuel pumps, whichever are off",()=>{
   const s=withApuBleed();press(s,"NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","CFuelTank1Btn");const total=nextStep(s).total,index=nextStep(s).index;
   for(let left=5;left>0;left--){const step=nextStep(s);assert.equal(step.index,index);assert.notEqual(step.id,"CFuelTank1Btn");assert.match(step.text,new RegExp("還有 "+left+" 個"));follow(s,step);}
   assert.ok(s.fuel.pumps.every(Boolean));assert.equal(nextStep(s).id,"alt-sel");follow(s,nextStep(s));assert.equal(nextStep(s).id,"ExtPwrBtn");assert.equal(total,STEPS.length);
 });
-test("the beacon comes last, after the stand is clear and the signs are set",()=>{
+test("the signs come last, after the stand is clear, and nobody asks for the beacon on the stand",()=>{
   const at=id=>STEPS.findIndex(step=>step.id===id||step.service===id);
-  assert.ok(at("clearance")<at("SeatBeltSwtch")&&at("SeatBeltSwtch")<at("BeaconLtSwtch"));assert.equal(at("BeaconLtSwtch"),STEPS.length-1);
+  assert.ok(at("clearance")<at("SeatBeltSwtch"));assert.equal(at("SeatBeltSwtch"),STEPS.length-1);assert.equal(at("BeaconLtSwtch"),-1);
   const s=prepare(clearToStart(withoutCable(withApuBleed())));
-  assert.deepEqual([nextStep(s).id,nextStep(s).many],["SeatBeltSwtch",true]);press(s,...SIGNS);assert.equal(nextStep(s).id,"BeaconLtSwtch");
+  assert.deepEqual([nextStep(s).id,nextStep(s).many],["SeatBeltSwtch",true]);press(s,...SIGNS);assert.equal(nextStep(s),null);
 });
 test("ENG MASTER names the first point that is still open",()=>{
   const started=prepare=>{const s=withApuBleed();selectPosition(s,"eng_mode",2);prepare(s);return press(s,"Rcutoff")[0];};
@@ -72,7 +72,7 @@ test("without the ground power cable the guide asks the crew for it",()=>{
 });
 test("the guide ends ready for the push-back, and a cold aircraft begins at the first step",()=>{
   assert.equal(nextStep(initialState()).index,0);assert.equal(nextStep(onGroundPower()).id,"NavLogoLtSwtch");
-  const s=readyForBeacon();follow(s,nextStep(s));assert.equal(nextStep(s),null);
+  const s=readyToPush();
   assert.match(closingText(s),/^慣性系統還要校準/);run(s,331);assert.equal(closingText(s),"");
   assert.deepEqual(openNeeds(s),[],"nothing is missing for the push-back");assert.match(startDeparture(s),/地勤撤離/);
 });
@@ -82,33 +82,40 @@ test("whoever has started the engines on the stand is not led back",()=>{
 });
 test("the alignment holds nobody up: the next step can be done at once, and none waits for it",()=>{
   const s=onGroundPower();
-  for(const id of ["NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","stairs","boarding","loadForward","loadAft","fuelling","catering",...PUMP_BUTTONS,"alt-sel"]){
+  for(const id of ["NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","stairs","fuelling","loadForward","loadAft","catering",...PUMP_BUTTONS,"alt-sel"]){
     const step=nextStep(s);assert.deepEqual([step.service||step.id,step.waiting],[id,false]);assert.doesNotMatch(follow(s,step),/尚未|不能|拒絕|請先/);
   }
   assert.ok(s.inertial.every(unit=>unit.elapsed===0),"not a second has passed");
-  // From here the guide only ever waits for the crew and the APU.
+  // From here the guide only ever waits for the crew and the APU: first for the fuel, then the purser asks and the passengers come.
+  assert.deepEqual([nextStep(s).waiting,nextStep(s).waits],[true,"fuelling"]);assert.match(nextStep(s).text,/先加油，再請旅客登機/);
+  until(s,x=>!nextStep(x).waiting);assert.equal(nextStep(s).service,"boarding");assert.match(nextStep(s).text,/座艙長：「.*可以登機嗎？」/);assert.ok(s.load.ended.fuelling);
   for(let i=0;i<8000&&nextStep(s);i++){const step=nextStep(s);if(step.waiting){assert.doesNotMatch(step.text,/慣性/);run(s,.25);}else follow(s,step);}
   assert.equal(nextStep(s),null);
 });
 test("while they load, the guide says for whom it waits and how far they are, the slowest first",()=>{
   const s=prepare(onGroundPower());while(!nextStep(s).waiting)follow(s,nextStep(s));
-  until(s,()=>s.load.aboard.passengers>=20);const step=nextStep(s);
-  assert.equal(step.waiting,true);assert.equal(step.waits,"boarding");assert.match(step.text,/^等待旅客上機與裝載：旅客 \d+／144、/);assert.equal(countText(s,"boarding"),Math.floor(s.load.aboard.passengers+1e-6)+"／144");
+  until(s,()=>nextStep(s).service==="boarding"&&!nextStep(s).waiting);follow(s,nextStep(s));
+  // The fuel is in: the APU is asked for while the passengers still come.
+  assert.equal(nextStep(s).id,"APUMasterBtn");assert.ok(s.load.ended.fuelling);assert.equal(s.seatbelts,initialState().seatbelts);
+  until(s,()=>{while(nextStep(s)&&!nextStep(s).waiting)follow(s,nextStep(s));return s.load.aboard.passengers>=20&&nextStep(s).waits!=="apu";});const step=nextStep(s);
+  assert.equal(step.waiting,true);assert.equal(step.waits,"boarding");assert.match(step.text,/^等待旅客上機與裝載：旅客 \d+／144$/);assert.equal(countText(s,"boarding"),Math.floor(s.load.aboard.passengers+1e-6)+"／144");
   assert.ok(step.share>0&&step.share<1);assert.equal(atWork(s)[0],"boarding");
-  // The APU is asked for once the fuel is in, while the passengers still come.
-  until(s,()=>nextStep(s).id==="APUMasterBtn");assert.ok(!s.ground.services.fuelling||s.load.ended.fuelling);assert.ok(atWork(s).includes("boarding"));assert.equal(s.seatbelts,initialState().seatbelts);
-  follow(s,nextStep(s));follow(s,nextStep(s));until(s,()=>!atWork(s).length);assert.deepEqual([nextStep(s).id,nextStep(s).waiting],["APUBleedBtn",false]);
+  until(s,()=>!atWork(s).length);assert.notEqual(nextStep(s).id,"APUMasterBtn");
+  // Whoever lets them come with the fuel, which is allowed: all are named, the slowest first.
+  const both=prepare(onGroundPower());for(const id of toCall(both))requestService(both,id);until(both,()=>both.ground.services.stairs.phase==="active");requestService(both,"boarding");
+  until(both,()=>both.load.aboard.passengers>=20);const busy=nextStep(both);assert.deepEqual([busy.waiting,busy.waits,atWork(both)[0]],[true,"boarding","boarding"]);assert.match(busy.text,/^等待旅客上機與裝載：旅客 \d+／144、/);
 });
 test("whom the user has sent away or does not need is not asked for again",()=>{
   const s=prepare(onGroundPower());assert.equal(toCall(s).length,6);
   for(const id of ["loadForward","loadAft","catering"]){requestService(s,id);requestService(s,id);}
-  assert.deepEqual(toCall(s),["stairs","boarding","fuelling"]);s.fuel.kg=[...TANK_CAPACITY_KG];assert.deepEqual(toCall(s),["stairs","boarding"],"full tanks take nothing");
-  requestService(s,"stairs");requestService(s,"boarding");requestService(s,"boarding");run(s,200);assert.deepEqual([toCall(s),atWork(s)],[[],[]]);assert.equal(nextStep(s).id,"APUMasterBtn");
+  assert.deepEqual(toCall(s),["stairs","fuelling","boarding"]);s.fuel.kg=[...TANK_CAPACITY_KG];assert.deepEqual(toCall(s),["stairs","boarding"],"full tanks take nothing");
+  requestService(s,"stairs");until(s,()=>s.ground.services.stairs.phase==="active");requestService(s,"boarding");requestService(s,"boarding");run(s,200);assert.deepEqual([toCall(s),atWork(s)],[[],[]]);assert.equal(nextStep(s).id,"APUMasterBtn");
   changeLoad(s,"trolleys",1);assert.deepEqual(toCall(s),["catering"],"another choice calls for it once more");
 });
 test("stairs that were sent away under the waiting passengers are asked for again",()=>{
-  const s=prepare(onGroundPower());for(const id of toCall(s))requestService(s,id);run(s,12);requestService(s,"stairs");
-  until(s,()=>!nextStep(s).waiting&&nextStep(s).service==="stairs");follow(s,nextStep(s));until(s,()=>s.ground.services.boarding?.phase==="active");
+  const s=prepare(onGroundPower());for(const id of toCall(s))requestService(s,id);until(s,()=>s.ground.services.stairs.phase==="active");requestService(s,"boarding");requestService(s,"stairs");
+  until(s,()=>!nextStep(s).waiting&&nextStep(s).service==="stairs");follow(s,nextStep(s));
+  until(s,()=>!nextStep(s).waiting&&nextStep(s).service==="boarding");follow(s,nextStep(s));until(s,()=>s.ground.services.boarding?.phase==="active");
 });
 /** While the APU starts with everybody on board: everything before it is done. */
 function apuStarts(){const s=boardAll(onGroundPower());press(s,"NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","APUMasterBtn","APUStartBtn");return s;}

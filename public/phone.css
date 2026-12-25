@@ -52,10 +52,12 @@
   .coach.is-folded #coachGo,.deck.is-resting .coach.is-done:not(:has(#coachFold[aria-label=結束引導])) #coachGo{display:none!important}
   .coach.is-folded{padding:0}.coach.is-folded #coachCount{padding:0 16px}
   .coach.depart:not(.is-folded){grid-template:auto/minmax(0,1fr) auto}
-  .depart .depart-words{padding-left:6px}.depart:not(.is-missing) .depart-detail{display:none}.depart .depart-moving{font-variant-numeric:tabular-nums}
+  .depart .depart-words{padding-left:6px}.depart.is-note .depart-detail{display:none}.depart .depart-moving{font-variant-numeric:tabular-nums}
   .depart button{min-height:var(--tap)}
   .depart-keys{gap:var(--gap)}
   .depart-keys:has(>.depart-dots:not([hidden])){grid-template-columns:var(--tap) minmax(84px,1fr)}
+  .depart:not(.is-by-hand) .depart-keys:not(:has(>button:not([hidden],.depart-dots))){grid-template-columns:var(--tap);min-width:0} /* it stands alone at the right */
+  .depart .depart-detail{color:var(--engraved);font-size:var(--t-text)} /* what somebody says, or what is wrong: before who steers */
   .depart .depart-keys>.depart-dots.depart-dots{min-width:var(--tap);min-height:var(--tap);font-size:22px}
   .depart .depart-more button{min-height:var(--tap)}
   /* Two buttons or more stand in a line of their own, the one that counts at the left: 停下 is where 煞車 is by hand. */

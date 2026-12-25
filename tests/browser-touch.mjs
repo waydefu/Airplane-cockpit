@@ -24,6 +24,8 @@ const free=(page,selector)=>page.locator(selector).first().evaluate(e=>{const b=
 const overlap=(a,b)=>Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)>1;
 /** Where the next step is done; the pause after the last one is skipped. */
 const go=async page=>{await goOn(page);await page.locator("#coachGo").tap();};
+/** The last step of the guide: the three signs, one after the other. */
+const doLast=async page=>{for(let i=0;i<3;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}};
 /** To the next leaf of a tab. Pages without leaves scroll instead, which is how this file fails on them. */
 /** The line about downloads has gone. Until then the control that the guide points to may have to make room for it. */
 const allThere=async page=>{await page.locator("#netStatus").waitFor({state:"hidden",timeout:60000});await arrived(page);await page.waitForTimeout(100);};
@@ -255,10 +257,10 @@ const parts={
     // Something runs now: the label is part of the countdown, which opens to both.
     assert.equal(await visible(page,"#coach"),false);assert.equal(await text(page,"waitStep"),"引導 8/"+STEPS.length);
     await page.locator("#waitChip").tap();await page.waitForTimeout(400);await page.locator("#coachCount").tap();assert.equal(await visible(page,"#coachText"),true);await page.locator("#waitClose").tap();
-    // The ground crew comes next: six calls, one after the other, from the row the guide highlights. A control on another leaf
+    // The ground crew comes next: five calls, one after the other; the passengers wait until the fuel is in and the purser asks. The calls come from the row the guide highlights. A control on another leaf
     // follows; then only the countdown is there, and it leads on.
     await nextWords(page,/^呼叫地勤：.*還有 6 項/);
-    for(let i=0;i<6;i++){await go(page);await page.waitForTimeout(200);assert.equal(await text(page,"sheetTitle"),"地勤");{const isFree=await free(page,".is-next");assert.equal(isFree,true,"the row of call "+(i+1)+" is in view");}await page.locator(".is-next").tap();await page.waitForTimeout(100);}
+    for(let i=0;i<5;i++){await go(page);await page.waitForTimeout(200);assert.equal(await text(page,"sheetTitle"),"地勤");{const isFree=await free(page,".is-next");assert.equal(isFree,true,"the row of call "+(i+1)+" is in view");}await page.locator(".is-next").tap();await page.waitForTimeout(100);}
     await nextWords(page,/打開六個燃油泵/);
     for(let i=0;i<6;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
     await nextWords(page,/FCU 高度/);for(let i=0;i<3;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
@@ -274,17 +276,17 @@ const parts={
     await page.locator(".is-next").tap();assert.match(await text(page,"coachText"),/已通知地勤/);
     await page.close();
   },
-  // Calling everybody: each press marks the next service, and the page goes to it. Then all of them at once behind the countdown.
+  // Calling everybody but the passengers, who wait for the fuel: each press marks the next service, and the page goes to it. Then all of them at once behind the countdown.
   async stand(){
     for(const size of ["phone","side"]){
       const page=await flat(SIZES[size],{coach:true});await startAt(page,STEPS.findIndex(step=>step.service==="stairs"));await go(page);
-      for(let n=6;n>0;n--){
+      for(let n=5;n>0;n--){
         await page.waitForTimeout(250);assert.equal(await free(page,".is-next"),true,size+": in view with "+n+" left: "+await text(page,"coachText"));
         if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/stand-"+size+"-"+n+".png"});
         await page.locator(".is-next").tap();
       }
       await page.locator("#sheetClose").tap();await page.locator("#waitChip").tap();await page.waitForTimeout(500);
-      assert.ok(await page.locator("#waitRows li").count()>5);const look=()=>page.evaluate(()=>{
+      assert.ok(await page.locator("#waitRows li").count()>=5,"all five are on the list");const look=()=>page.evaluate(()=>{
         const e=document.querySelector(".wait-rows"),box=e.getBoundingClientRect(),keys=document.querySelector("#timeSpeeds").getBoundingClientRect(),list=document.querySelector("#waitList").getBoundingClientRect();
         return {rows:box.height,more:e.scrollHeight-e.clientHeight,keys:keys.top>=box.bottom-1&&keys.bottom<=list.bottom};});
       const seen=await look();assert.ok(seen.keys&&seen.rows>=56,size+": "+JSON.stringify(seen));assert.equal(await free(page,'#timeSpeeds [data-factor="16"]'),true,size);
@@ -297,14 +299,14 @@ const parts={
     let asked=0,letGo;const held=new Promise(done=>{letGo=done;});
     const page=await enter({viewport:{width:SIZES.phone[0],height:SIZES.phone[1]},isMobile:true,hasTouch:true},{coach:true,routes:page=>page.route("**/src/departure-bar.mjs*",async route=>{asked++;await held;await route.continue();})});
     await startAt(page,STEPS.length-1);await page.waitForTimeout(600);assert.ok(asked>0,"fetched before the guide has ended");
-    await go(page);await page.locator(".is-next").tap();await nextWords(page,/^飛機準備好了，可以後推$/);await page.locator("#coachGo").tap();await page.waitForTimeout(500);
+    await doLast(page);await nextWords(page,/^飛機準備好了，可以後推$/);await page.locator("#coachGo").tap();await page.waitForTimeout(500);
     assert.equal(await text(page,"coachGo"),"載入中");assert.match(await text(page,"coachWhy"),/離場控制還在載入/);assert.equal(await visible(page,"#coach"),true);
     letGo();await page.locator("#departBar").waitFor({state:"visible",timeout:15000});assert.equal(await visible(page,"#coach"),false);await page.close();
   },
   // The last step: the strip says that the guide is through, offers the wing, and goes when it is put away.
   async end(){
     const page=await flat(SIZES.phone,{coach:true});await startAt(page,STEPS.length-1);
-    await go(page);await page.locator(".is-next").tap();await nextWords(page,/^飛機準備好了，可以後推$/);
+    await doLast(page);await nextWords(page,/^飛機準備好了，可以後推$/);
     assert.equal(await text(page,"coachCount"),STEPS.length+"/"+STEPS.length);assert.equal(await text(page,"coachGo"),"準備離場");
     await system(page,"guide");assert.equal(await text(page,"coachToggle"),"關閉逐步引導");
     await page.locator("#coachFold").tap();assert.equal(await visible(page,"#coach"),false);assert.equal(await text(page,"coachToggle"),"顯示逐步引導");

@@ -29,7 +29,7 @@ test("the whole part up to the next stop is ours from the moment it is asked for
   const [end,hold,line]=["pushEnd","hold","lineUp"].map(routeGoal);
   assert.equal(ownReservation(s,out).count,1,"on the stand only its own place");assert.equal(has(end),false);assert.equal(out.runway,false);
   startDeparture(s);
-  for(const id of ["clearing","askPushback","coupling","pushback"]){until(flight,atStage(id),400);assert.ok(has(end/2)&&has(end),id);assert.equal(has(end+200),false,id);}
+  for(const id of ["clearing","cabinReady","coupling","askPushback","confirmPush","chocks","brakesOff","pushback"]){until(flight,atStage(id),400);assert.ok(has(end/2)&&has(end),id);assert.equal(has(end+200),false,id);}
   until(flight,atStage("afterStart"),400);assert.equal(has(end+200),false);
   until(flight,atStage("askTaxi"),60);assert.ok(has(end+20)&&has((end+hold)/2)&&has(hold));assert.equal(out.runway,false,"not the runway");
   until(flight,atStage("taxi"),60);wait(flight,150);haltTaxi(s);wait(flight,20);

@@ -14,7 +14,7 @@ const field = name => ({get: s => Number(s[name])});
 
 /**
  * One row for each light and moment. id: its control, "" where the cockpit has none. label: as on the panel. when, who: for the manual.
- * beside: it may shine beside the ground crew. at: the moment in which the departure asks for it: stand, push, taxi, runway or
+ * beside: it may shine beside the ground crew. at: the moment in which the departure asks for it: stand, push, clear (to push), taxi, runway or
  * takeoff; "" is never asked for. want: the position it is asked to have at least. For what dazzles, lit: the first position in
  * which it shines, dark: the one it is put to for the crew, and put(s, position).
  */
@@ -26,7 +26,7 @@ export const LIGHTS = Object.freeze([
   {id: "SeatBeltSwtch", label: "SEAT BELTS", beside: true, at: "push", want: 1, when: "加完油、推出前轉到 ON", who: CREW, ...field("seatbelts")},
   {id: "NoSmokingSwtch", label: "NO SMOKING", beside: true, at: "push", want: 1, when: "推出前在 AUTO：起落架放下時亮，收起時熄", who: CREW, ...field("noSmoking")},
   {id: "EmerExtLtSwtch", label: "EMER EXIT LT", beside: true, at: "push", want: 1, when: "推出前在 ARM：平常不亮，斷電時自動亮", who: CREW, ...field("emergencyLights")},
-  {id: "BeaconLtSwtch", label: "BEACON", beside: true, at: "push", want: 1, when: "推出與啟動引擎之前，亮到引擎停妥", who: CREW, ...field("beacon")},
+  {id: "BeaconLtSwtch", label: "BEACON", beside: true, at: "clear", want: 1, when: "收到後推許可、耳機員說地面淨空之後，亮到引擎停妥", who: CREW, ...field("beacon")},
   {id: "NoseLtSwtch", label: "NOSE → TAXI", beside: false, at: "taxi", want: 1, lit: 1, dark: 0, when: "耳機員走開、收到滑行許可之後", who: CREW, ...outside("nose")},
   {id: "TurnoffLtSwtch", label: "RWY TURN OFF", beside: false, at: "taxi", want: 1, lit: 1, dark: 0, when: "和 NOSE → TAXI 一起", who: CREW,
     get: s => Number(s.exteriorLights.turnoff), put: (s, i) => {s.exteriorLights.turnoff = i === 1;}},
@@ -56,7 +56,7 @@ const atStand = ({services, startClearance}) => startClearance || Boolean(servic
 /** The ground crew works at the nose, or is about to. */
 export const crewNear = s => s.departure.stage === "parked" ? atStand(s.ground) : headsetNear(s.departure.stage, s.departure.seconds);
 const dazzles = (id, position) => DAZZLING.some(row => row.id === id && position >= row.lit);
-const COMING = ["clearing", "askPushback"];
+const COMING = ["clearing", "cabinReady"];
 /** "" or why this control may not be put there now. */
 export function lightRefusal(s, id, position) {
   if (!dazzles(id, position) || !crewNear(s)) return "";

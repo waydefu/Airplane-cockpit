@@ -6,7 +6,7 @@ import {SERVICES, serviceById} from "./ground-services.mjs";
 import {broughtIn, secondsLeft} from "./ground-time-logic.mjs";
 import {LOADS, TASKS} from "./load-logic.mjs";
 
-/** In the order in which the guide calls them, after the stairs: that of the panel, so that it goes down the list once. */
+/** In the order in which the guide calls them, after the stairs: that of the panel, so that it goes down the list once. The passengers are the last. */
 export const LOADING = Object.freeze(SERVICES.map(({id}) => id).filter(id => TASKS[id]));
 const SHORT = Object.freeze({fuelling: "加油", loadForward: "前艙行李", loadAft: "後艙行李", catering: "餐車", boarding: "旅客"});
 
@@ -21,6 +21,9 @@ export function toCall(s) {
   const {boarding} = services, comes = boarding ? boarding.phase === "arriving" || boarding.next === "arriving" || boarding.next === "active" : missing.includes("boarding");
   return comes && noStairs(s) ? ["stairs", ...missing] : missing;
 }
+/** The purser asks whether the passengers may come: the stairs are there, and nobody has answered yet. */
+export const asksToBoard = s => s.ground.services.stairs?.phase === "active" && toCall(s).includes("boarding");
+export const PURSER_ASKS = "座艙長：「客艙準備好了，可以登機嗎？」";
 /** Those who still bring something, the slowest first. The passengers who have come in count until they sit. */
 export const atWork = s => LOADING.filter(id => s.ground.services[id] && (id === "boarding" && s.ground.services[id].docked || !s.load.ended[id]))
   .map(id => [id, secondsLeft(s, serviceById(id), s.ground.services[id])]).sort((a, b) => b[1] - a[1]).map(([id]) => id);
@@ -43,3 +46,9 @@ function workText(s, id) {
 export const workingText = s => atWork(s).map(id => workText(s, id)).join("、");
 /** Fuel is still to come or flows: the APU is started and the seat belt signs are switched on after it. */
 export const fuelToCome = s => toCall(s).includes("fuelling") || !!s.load.again.fuelling || atWork(s).includes("fuelling");
+/** What the guide waits for before it lets the passengers come: {id, text} of a service, or null. First the fuel, then the people, as usual. */
+export function boardingAfter(s) {
+  if (toCall(s)[0] !== "boarding") return null;
+  if (atWork(s).includes("fuelling")) return {id: "fuelling", text: "先加油，再請旅客登機：" + workText(s, "fuelling")};
+  return asksToBoard(s) ? null : {id: "stairs", text: "等待登機梯靠妥，座艙長會問可不可以登機"};
+}

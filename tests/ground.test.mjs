@@ -109,7 +109,7 @@ test("the services that block an engine are exactly those that stand in its dang
 test("the panel always says what happens and what a press would do", () => {
   for (const {id, texts} of SERVICES) if (id !== "power") {
     const s = ready(id);
-    assert.equal(serviceStatus(s, id).action, "呼叫"); requestService(s, id);
+    assert.equal(serviceStatus(s, id).action, id === "boarding" ? "可以登機" : "呼叫"); requestService(s, id);
     run(s, x => { const now = serviceStatus(x, id); assert.ok(now.text, id); return !x.ground.services[id] || x.ground.services[id].phase === "active"; });
     assert.ok(serviceStatus(s, id).text.startsWith(id === "clearance" && !s.ground.services[id] ? "已許可" : texts.active), id);
     if (id === "stairs") { assert.equal(serviceStatus(s, id).action, "請登機梯離開"); requestService(s, id); }

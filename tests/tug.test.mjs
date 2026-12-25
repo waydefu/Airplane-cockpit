@@ -17,7 +17,7 @@ import {CLEAR_OF_TAXI,TUG_CREW,newPersonPlace} from "../src/tug-crew-logic.mjs";
 import {BAR_ROOM,CREEP,TUG,buildWay,tugWays,wrap} from "../src/tug-drive-logic.mjs";
 import {COUPLING,UNCOUPLING,newTugPlace as newPlaceOf,tugDrives,tugPlan} from "../src/tug-logic.mjs";
 import {TAKEN_OVER} from "../src/tug-people-logic.mjs";
-import {atStage,moving,readyToLeave,stepsOf,until,wait} from "./motion-kit.mjs";
+import {atStage,moving,readyToLeave,stepsOf,until,untilPush,wait} from "./motion-kit.mjs";
 import {aircraftAt,apart,boxAt,onStand,toLine,toShape} from "./tug-kit.mjs";
 import {RECORDED,RECORDED_PLAN} from "./tug-record.mjs";
 
@@ -28,15 +28,16 @@ const newTugPlace=()=>newPlaceOf(PLAN.kind);
 const {route,limits}=ourRoute(),{pushEnd}=route,DEGREE=Math.PI/180;
 const seconds=id=>STAGES.find(stage=>stage.id===id).seconds,{coupling:COUPLE,uncoupling:UNCOUPLE}=PLAN.seconds,ASK=seconds("askTaxi");
 /** Before the coupling: the stand may take any time to get clear, so this is longer than all the work of the coupling. */
-const CLEARING=150,BEFORE=["parked","clearing","askPushback"];
+const CLEARING=150,BEFORE=["parked","clearing","cabinReady"],JOINED=["askPushback","confirmPush","chocks","brakesOff"];
 const aircraftOf=way=>poseAt(route,way,{});
 /** Every moment of the departure: {stage, t: its seconds, way, dt since the moment before}. dt 0 at the beginning of a stage. */
 function* moments(step=.1){
   const timed=function*(stage,length,way){for(let i=0;i<=Math.round(length/step);i++)yield {stage,t:i*step,way,dt:i?step:0};};
   yield {stage:"parked",t:0,way:0,dt:0};
   yield* timed("clearing",CLEARING,0);
-  yield* timed("askPushback",seconds("askPushback"),0);
+  yield* timed("cabinReady",seconds("cabinReady"),0);
   yield* timed("coupling",COUPLE,0);
+  for(const id of JOINED)yield* timed(id,seconds(id),0);
   yield* driven("pushback",0,pushEnd,.25,step);
   yield* timed("uncoupling",UNCOUPLE,pushEnd);
   yield* timed("askTaxi",ASK,pushEnd);
@@ -263,8 +264,9 @@ test("people walk, turn in place, and nobody comes near a moving tractor or an e
           if(between(noseWheelOf(pose),[tug.u,tug.v])<12)assert.ok(toLine(at,noseWheelOf(pose),[tug.u,tug.v])>.9,"between nose wheel and tractor "+where);
         }
       }
-      if(!BEFORE.includes(now.stage)&&now.stage!=="coupling")assert.equal(danger(pose,p),false,"engine "+where);
-      if(now.stage==="coupling"||now.stage==="uncoupling")for(const [id,box] of VEHICLE_BOXES)assert.ok(toShape(at,box)>.5,id+" "+where);
+      // The way to the main wheels leads behind the engines: none may start in "chocks", see startBlockedBy(), and with one that turns nobody goes, below.
+      if(!BEFORE.includes(now.stage)&&now.stage!=="coupling"&&!(now.stage==="chocks"&&who!=="headset"))assert.equal(danger(pose,p),false,"engine "+where);
+      if(["coupling","chocks","uncoupling"].includes(now.stage))for(const [id,box] of VEHICLE_BOXES)assert.ok(toShape(at,box)>.5,id+" "+where);
       assert.ok(d>.4,"touches the tractor "+where);before=p;tugBefore=tug;
     }
     assert.ok(fastest>.8&&fastest<=1.6,who+" walks "+fastest);assert.ok(toTug>=2,who+" "+toTug+" m from a moving tractor");
@@ -287,11 +289,11 @@ test("nothing and nobody jumps in a real departure, stage after stage, and nobod
     if(BEFORE.includes(stage))people.forEach((p,i)=>assert.deepEqual(p,first[i],"begins too early "+where));
     before=places;
   });
-  for(const id of ["clearing","askPushback","coupling","pushback","uncoupling","askTaxi","taxi"])assert.ok(seen.has(id),id);
+  for(const id of ["clearing","cabinReady","coupling",...JOINED,"pushback","uncoupling","askTaxi","taxi"])assert.ok(seen.has(id),id);
 });
 test("while a stopped push-back stands, nobody walks on the spot",()=>{
   const flight=readyToLeave(),{s}=flight,walking=()=>TUG_CREW.map(who=>placeTugCrew(who,s.departure.stage,s.departure.seconds,s.motion.way,s.motion.groundSpeed,newPersonPlace()).walking);
-  startDeparture(s);until(flight,atStage("pushback"),400);wait(flight,60);assert.deepEqual(walking(),[true,true,true]);
+  startDeparture(s);untilPush(flight);wait(flight,60);assert.deepEqual(walking(),[true,true,true]);
   haltTaxi(s);wait(flight,20);assert.equal(s.motion.groundSpeed,0);assert.deepEqual(walking(),[false,false,false]);
   resumeTaxi(s);wait(flight,5);assert.deepEqual(walking(),[true,true,true]);
 });
@@ -337,8 +339,8 @@ test("the ground on which the tractor and its people work belongs to our aircraf
 test("a saved flight and any speed of time show the same picture",()=>{
   const picture=s=>{const {stage,seconds:t}=s.departure,now={stage,t,way:s.motion.way};return [tugAt(now),...TUG_CREW.map(who=>{const {u,v,heading}=personAt(who,now);return {u,v,heading};})];};
   const slow=readyToLeave(),fast=readyToLeave();startDeparture(slow.s);startDeparture(fast.s);
-  const later={clearing:16,askPushback:8,coupling:48,uncoupling:48,pushback:48,askTaxi:5,taxi:48};
-  for(const id of ["clearing","askPushback","coupling","pushback","uncoupling","afterStart","askTaxi","taxi","holding"]){
+  const later={clearing:16,cabinReady:8,coupling:48,askPushback:8,confirmPush:4,chocks:16,brakesOff:2,uncoupling:48,pushback:48,askTaxi:5,taxi:48};
+  for(const id of ["clearing","cabinReady","coupling",...JOINED,"pushback","uncoupling","afterStart","askTaxi","taxi","holding"]){
     until(slow,atStage(id),1200);until(fast,atStage(id),1200);
     if(later[id])wait(slow,later[id]);
     for(let left=later[id]??0;left>0;left-=16)skip(fast.clock,Math.min(16,left),stepsOf(fast));

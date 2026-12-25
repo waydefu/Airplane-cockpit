@@ -19,7 +19,7 @@ function watch([strip,patch]){
 }
 const at=id=>`#departPanel [data-at="${id}"]`,panel=page=>page.locator("#departPanel").textContent();
 
-const parts=process.env.SMOKE_PARTS?.split(",")||["way","lead","switch","hand"];
+const parts=process.env.SMOKE_PARTS?.split(",")||["way","said","lead","switch","hand"];
 try{
   for(const layout of parts.includes("way")?wantedLayouts(["phone"]):[]){
     // As a user: only the buttons of the bar and what they lead to. The long ways between are jumped over.
@@ -42,8 +42,8 @@ try{
       }
       assert.fail(goal+" does not come: "+await said());
     };
-    await begin("stand");await comes(/地速 [1-9]/,90);await press("停下");await comes(/繼續後推/,10);await press("繼續後推");await comes(/停下/,5);
-    await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.deepEqual(led,["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch","TurnoffLtSwtch"]);
+    await begin("stand");await comes(/地速 [1-9]/,120);assert.deepEqual(led,["BeaconLtSwtch","ParkBrk"],"the beacon when the ground is clear, the brake when the chocks are away");led.length=0;await press("停下");await comes(/繼續後推/,10);await press("繼續後推");await comes(/停下/,5);
+    led.length=0;await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.deepEqual(led,["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch","TurnoffLtSwtch"]);
     // Every light has its moment: the strobes with the clearance onto the runway, the last ones with that for the take-off.
     led.length=0;await begin("hold");await comes(/^進入跑道/,60);assert.deepEqual(led,["StrobeLtSwtch"]);
     led.length=0;await begin("askTakeoff:0");assert.match(await said(),/等待起飛許可/);await comes(/秒後自動起飛/,60);assert.deepEqual(led,["LandingLtSwtch","LandingLtRSwtch","NoseLtSwtch"]);
@@ -67,6 +67,20 @@ try{
     assert.ok(box.height<=110&&key.height>=44&&key.x+key.width<=box.x+box.width,"the small bar "+JSON.stringify([box,key]));
     await small.waitForTimeout(450); // a tap as soon as the button changes does not count, see TAP_MS
     await lead.click();await small.locator(".is-next").waitFor({state:"visible",timeout:5000});await small.close();
+  }
+  for(const layout of parts.includes("said")?wantedLayouts(["phone"]):[]){
+    // What somebody says stays in the small bar of a phone, or nobody would know to leave the brake alone; the note about the demonstration has its place in the panel.
+    for(const size of [[393,851],[360,640],[915,412]]){
+      const page=await open({...LAYOUTS[layout],viewport:{width:size[0],height:size[1]}});
+      await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10})));
+      await page.goto(url+"?depart&alone&panel=0&at=chocks:1",{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
+      const said=page.locator("#departBar .depart-detail"),where=size.join("x")+": ";await said.waitFor({state:"visible",timeout:10000});assert.match(await said.textContent(),/耳機員：「現在拿走輪擋，先不要放煞車」/);
+      await page.locator(".deck.is-resting").waitFor({timeout:20000});assert.equal(await said.isVisible(),true,where+"still there when the tools are put away");assert.equal((await broken(page)).join("\n"),"",where+"the rules hold");
+      const {x,y,width,height}=await said.boundingBox();assert.ok(x>=0&&y>=0&&x+width<=size[0]&&y+height<=size[1]&&height<=44,where+"in one line or two "+JSON.stringify([x,y,width,height]));
+      if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/said-"+size.join("x")+".png"});
+      await page.locator("#toolsButton").click();await system(page,"guide");assert.match(await page.locator("#departNote").innerText(),/為示意/,where+"the note can be read");await page.close();
+    }
+    console.log(layout,"said");
   }
   for(const layout of parts.includes("lead")?wantedLayouts(["phone"]):[]){
     // What the bar leads to and what comes afterwards: the picture goes back, nothing old stays marked or said, and no switch lies under the bar.
@@ -96,7 +110,7 @@ try{
     }
     await taxi.close();
 
-    const stand=await start(LAYOUTS[layout],"stand");await system(stand,"exterior");await stand.locator('[data-control="BeaconLtSwtch"]').first().click();await stand.locator("#sheetClose").click();
+    const stand=await start(LAYOUTS[layout],"stand");await system(stand,"exterior");await stand.locator('[data-control="NavLogoLtSwtch"][data-position="0"]').click();await stand.locator("#sheetClose").click();
     await stand.waitForTimeout(450);await go(stand).click();await stand.locator(".is-next").waitFor({timeout:5000});await stand.waitForTimeout(300);await stand.locator(".is-next").click();await stand.waitForTimeout(200);
     assert.equal(await stand.locator(".is-next").count(),0,"the last thing is done, nothing is marked");await isBack(stand,"on the stand");await stand.close();
 

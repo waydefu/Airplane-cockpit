@@ -47,6 +47,11 @@ export function until(flight,done,most,each){
 }
 export const wait=(flight,seconds,each)=>skip(flight.clock,seconds,stepsOf(flight,each));
 export const atStage=id=>s=>s.departure.stage===id;
+/** Until the tractor pushes, with somebody who only does what is asked for: the beacon and the brake. Afterwards the user is who he was. */
+export function untilPush(flight,most=500,each){
+  const {user}=flight;flight.user=follower({starts:false});
+  try{return until(flight,atStage("pushback"),most,each);}finally{flight.user=user;}
+}
 
 /**
  * Somebody who follows what is asked for: the engines in the push-back, then every open point that names a control. One
@@ -57,7 +62,7 @@ export function follower({pause=4,starts=true}={}){
   const act=(s,id,position)=>{did.push(id);rest=pause;position===undefined?operate(s,id):selectPosition(s,id,position);};
   const user=(s,seconds)=>{
     const {stage}=s.departure;
-    if((rest-=seconds)>0||!["pushback","pushed","uncoupling","afterStart","askTaxi","holding","askLineUp","lineUp"].includes(stage))return;
+    if((rest-=seconds)>0||!["confirmPush","chocks","brakesOff","pushback","pushed","uncoupling","afterStart","askTaxi","holding","askLineUp","lineUp"].includes(stage))return;
     if(starts&&["pushback","pushed"].includes(stage)&&!(engineRunning(s,0)&&engineRunning(s,1))){
       if(s.engineMode!==1)return act(s,"eng_mode",2);
       const next=[1,0].find(i=>!engineRunning(s,i));

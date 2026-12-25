@@ -69,7 +69,7 @@ function lightRow(label, moment, now, rowsOf = () => lightsAt(moment)) {
     todo: s => early(s) ? howOff(early(s)) : undefined
   };
 }
-const signs = () => lightsAt("push").filter(({id}) => id !== "BeaconLtSwtch"); // that one is before the engine start
+const signs = () => lightsAt("push");
 
 /**
  * label; done(s): what is ticked; now(s): the state at present in words; go(s): the control or service to go to.
@@ -91,7 +91,7 @@ const PARTS = [
       go: s => ({id: s.apuAvailable ? "APUBleedBtn" : s.apuMaster ? "APUStartBtn" : "APUMasterBtn"})},
     {label: "艙門", done: s => doorsClosed(s) && accessClosed(s), now: s => !doorsClosed(s) ? "有艙門未關" : accessClosed(s) ? "全部關閉" : "有蓋子未關", go: () => ({service: true})},
     {label: "引擎周圍", done: s => s.ground.startClearance, now: s => s.ground.startClearance ? "已許可啟動" : "尚未許可", go: () => ({service: true})},
-    {label: "防撞燈", done: s => s.beacon, now: s => onOff(s.beacon), go: () => ({id: "BeaconLtSwtch"})}
+    {label: "防撞燈", done: s => s.beacon, now: s => onOff(s.beacon), wait: s => s.beacon || lightsDue(s, "clear") ? "" : "地面淨空", go: () => ({id: "BeaconLtSwtch"})}
   ]},
   {title: "啟動引擎之後", items: [
     {label: "引擎 1、2", done: both(engineRunning), now: s => running(s) + "／2 慢車",
@@ -114,7 +114,7 @@ const PARTS = [
   ]},
   {title: "燈光與標示", items: [
     lightRow("航行燈、標誌燈", "stand", s => onOff(s.exteriorLights.navLogo > 0)),
-    lightRow("三個標示", "push", s => signs(s).filter(row => !isMissing(row, s)).length + "／" + signs(s).length + " 已設定", signs),
+    lightRow("三個標示", "push", s => signs().filter(row => !isMissing(row, s)).length + "／" + signs().length + " 已設定"),
     lightRow("滑行燈", "taxi", s => "NOSE " + NOSE_POSITIONS[s.exteriorLights.nose] + "，TURN OFF " + (s.exteriorLights.turnoff ? "ON" : "OFF")),
     lightRow("頻閃燈", "runway", s => STROBE_POSITIONS[s.exteriorLights.strobe]),
     lightRow("落地燈、起飛燈", "takeoff", s => s.exteriorLights.landing.filter(position => position === 2).length + "／2，NOSE " + NOSE_POSITIONS[s.exteriorLights.nose])

@@ -399,7 +399,7 @@
 
 ### 逐步引導
 
-- 引導從上機走到可以後推，引擎在後推時由離場列帶著啟動。上機作業的規則在 `turnaround-logic.mjs`：`toCall()` 是還沒叫的，`atWork()` 是還在做的（最慢的在前）。請回過的不再問；引擎轉著時不叫人。油還沒加完（`fuelToCome()`）不問 APU，標示與防撞燈排在淨空之後，順序仍以 `lights-order-logic.mjs` 為準。
+- 引導從上機走到可以後推，引擎在後推時由離場列帶著啟動。上機作業的規則在 `turnaround-logic.mjs`：`toCall()` 是還沒叫的，`atWork()` 是還在做的（最慢的在前）。請回過的不再問；引擎轉著時不叫人。旅客最後叫：`boardingAfter()` 要等油加完、登機梯靠妥，`asksToBoard()` 才讓座艙長開口。同時加油與登機可以，由 `ground-services.mjs` 的 `note()` 加一句提醒。油還沒加完（`fuelToCome()`）不問 APU，標示排在淨空之後，防撞燈不在引導裡（`confirmPush` 才要求），順序仍以 `lights-order-logic.mjs` 為準。
 - 不跟引導也走得通：什麼都不叫也能後推，只有旅客正在上機時要等他們（`departure-logic.mjs` 的 `boarding`）。地勤在等一扇門打開時，那扇門不能關，否則會永遠等下去。
 - 數量只寫在 `load-logic.mjs` 的 `LOADS`（預設、上下限、每一個幾公斤）與 `TASKS`（每一個幾秒）。作業時間、起飛重量與起飛速度都從這裡算，不另外寫一份。餐車的重量不計，畫面上有標示。
 - `s.load.wanted` 是預定，`aboard` 是這次在停機位真的上來的，面板兩個都寫；`ended` 是這一項做完或被請走，引導不再問；`again` 是地勤還在離開時又多選了，等它走了再問一次。每次呼叫只送差額。
@@ -534,7 +534,7 @@
    - 失去電源等供應時的後果也寫在這裡，不要讓狀態停在半途。
 2. 在 `sim.mjs` 的 `initialState()` 加欄位並註明單位，在 `step()` 呼叫它，並在 `needsTick()` 說明何時還在變化。
 3. 每個常數都要註明公開來源；沒有來源就標「示意」。
-4. 測試正常流程，也測試中途斷電、順序錯誤和長時間間隔。把「不可能出現的狀態」加進 `tests/sequences.test.mjs`：它會隨機操作所有控制器、艙門與地勤，並確認逐步引導總能走到可以後推，之後兩具引擎也啟動得了。`SEQUENCES=300 node --test tests/sequences.test.mjs` 可跑更久。
+4. 測試正常流程，也測試中途斷電、順序錯誤和長時間間隔。把「不可能出現的狀態」加進 `tests/sequences.test.mjs`：它會隨機操作所有控制器、艙門與地勤，並確認逐步引導總能走到可以後推，之後兩具引擎也啟動得了。`SEQUENCES=300 node --test tests/sequences.test.mjs` 可跑更久。`tests/pressing.test.mjs` 接著走到起飛：停機位與途中亂按、重新載入，之後只照引導和離場列；`PRESSING=60` 跑 60 輪，`PRESSING=61-120` 跑那幾輪。
 
 ## 新增一段隨機對話或機組廣播
 
@@ -571,14 +571,14 @@
 4. 按下後推後，就不能再呼叫地勤車輛、接電源線或開門：先問 `standRefusal()`，有理由就停用並顯示理由。`onStand()` 不夠，因為等待許可與接航機拖車時它仍為真。規則本身也會把闖入的車輛請走，或讓飛機停下並由 `stopReason()` 說明原因；`openNeeds()` 列出目前在等什麼。
 5. 滑行用飛機自己的推力：引擎先加速，推力超過重量的 4 % 才會動，煞車由規則操作。慢車以上的 EGT 由 `engine-logic.mjs` 依 N1 計算（示意）。
 6. 路線表與航機拖車的計畫第一次使用時計算一次（約 60 毫秒），請在載入時先呼叫 `tugPlan(OUR_STAND)`，它也會建好 `ourRoute()`。航機拖車的種類只由 `airport-logic.mjs` 的 `tugKindOf()` 決定，別處不得寫機位號碼。目前只有拖桿車的規則；空橋機位的無拖桿車還沒有。88 號以外的機位還沒有後推路線，要求計畫會直接報錯。
-7. 停留煞車設定好，航機拖車才會來接。它開來的途中放開煞車，它會照常開到插銷前 0.5 公尺，停在那裡等（計畫的 `brakeUntil`，接桿第 44.5 秒），再設定才接上。過了這一秒就不再要求煞車，使用者可以先放開。所以耳機員那句「準備後推，請放開停留煞車」（`CREW.coupling`）只能在這一秒之後說，預定在接桿階段的最後。後推時啟動引擎：由航機拖車固定飛機，停留煞車必須放開；`start-checks-logic.mjs` 已依 `s.departure.tug` 判斷。後推完成後，使用者設定停留煞車、兩具引擎都在運轉，航機拖車才脫離。
+7. 後推的順序在 `STAGES`：`clearing`（車輛離開、艙門關好）→ `cabinReady` → `coupling` → `askPushback`（塔台）→ `confirmPush`（耳機員說地面淨空，之後才要求防撞燈）→ `chocks` → `brakesOff` → `pushback`。停留煞車設定好，航機拖車才會來接；輪擋還在時煞車放不開（`heldText()`）。只有存檔或舊狀態會在接桿途中沒有煞車：拖車停在插銷前 0.5 公尺等（計畫的 `brakeUntil`，接桿第 44.5 秒）。`chocks` 時地勤在主輪旁，`startBlockedBy()` 不讓引擎啟動；已經有引擎在轉時，翼尖人員留在原位，只有耳機員拿鼻輪的輪擋。放開煞車由使用者做，示範程式不代勞。地面與客艙的話在 `CREW`，依階段與秒數排列；離場列在沒有缺項時顯示最近的一句（`saidNow()`）。後推時啟動引擎：由航機拖車固定飛機，停留煞車必須放開；`start-checks-logic.mjs` 已依 `s.departure.tug` 判斷。後推完成後，使用者設定停留煞車、兩具引擎都在運轉，航機拖車才脫離。
 8. 起飛示範中，停留煞車、減速板與襟翼手柄由示範程式操作，FCU 速度旋鈕也鎖住，因為程式不照它飛（`HELD_CONTROLS`）。移動任何控制器前先問 `departure-logic.mjs` 的 `heldText()`，有文字就不移動並顯示它。規則每一步都會把前三項放回，所以畫面與動作不會不一致。ENG MASTER 不在其中：關掉它就是引擎失效。
    - 地面擾流板：動作只把 `s.groundSpoilers` 設為 1，`flight-controls-logic.mjs` 依液壓與供電移動面板；升力與阻力依面板的實際角度計算。
 9. 收起落架的秒數讀 `timing-logic.mjs` 的 `TIMES`；航機拖車接上與脫離的秒數依機位而不同，讀 `stageSeconds(s)`（88 號位的值也來自 `TIMES`）。其他真實時間接上時也一樣，不可留兩份。
 10. 三組慣導校準完成才能離開停機位，起飛前再查一次；校準中移動飛機會重新開始校準。`advanceInertial()` 讀 `state.motion.groundSpeed`，沒有 `motion` 時當成停著。
 11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
 12. 到達跑道、收到起飛許可（`askTakeoff`，10 秒）、最後的燈也開好後，10 秒自動起飛（`lineUp`）；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。
-    - 後推前要求的項目（自己的電力、慣導、航行燈、三個標示、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
+    - 後推前要求的項目（自己的電力、慣導、航行燈、三個標示、FCU 高度高於 3,000 呎；防撞燈從 `confirmPush` 的最後起）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
     - 燈的要求全部來自 `lights-order-logic.mjs` 的 `at`。滑行燈與頻閃燈要等塔台回答後才要求（同一階段的第 10 秒起），那時耳機員已經走開（`tug-crew-logic.mjs` 的 `headsetNear()`）。示範程式不再替使用者開燈。
     - 刺眼的燈在耳機員走開前打不開（`lightRefusal()`）；回到停機位，或舊存檔停在地勤還在機頭前的階段時，`crewLightsOff()` 把它們關掉，並回報關了哪些。停機位上看 `crewNear()`：電源線有人來去、淨空中或已許可啟動。燈亮著就不請人到機頭前（`noseRefusal()`），引導會先要求關燈。
     - 途中關掉的燈與標示由 `TO_FLY` 再要求一次；起飛前還要轉到更亮位置的（NOSE）只在那時要求。
@@ -711,7 +711,7 @@ node tests/browser-sound.mjs                                            # 音量
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
-SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,lead,switch,hand（手動滑行）
+SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,said,lead,switch,hand（手動滑行）
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

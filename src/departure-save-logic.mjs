@@ -22,7 +22,7 @@ function legOf(index) {
   const reached = STAGES.slice(0, index).findLast(stage => stage.goal)?.goal || "stand";
   return [routeGoal(reached), routeGoal(STAGES[index].goal || reached)];
 }
-const tugAt = id => ({coupling: "coming", pushback: "attached", pushed: "attached", uncoupling: "leaving"})[id] || "away";
+const tugAt = id => ({coupling: "coming", askPushback: "attached", confirmPush: "attached", chocks: "attached", brakesOff: "attached", pushback: "attached", pushed: "attached", uncoupling: "leaving"})[id] || "away";
 
 function restoreSteering(s, saved, motion, waits, dropped) {
   s.departure.byHand = saved.byHand === true;
@@ -37,7 +37,9 @@ function restoreSteering(s, saved, motion, waits, dropped) {
  * loss. Returns what the user should hear about it, or "". The page has to call setWeather() afterwards: the weather is not part of a flight.
  */
 export function restoreDeparture(s, raw, dropped = []) {
-  const saved = record(record(raw).departure), motion = record(record(raw).motion);
+  const saved = {...record(record(raw).departure)}, motion = record(record(raw).motion);
+  // Until 2026-12 the tower was asked before the tractor came: such a flight goes on with the tractor on its way.
+  if (saved.stage === "askPushback" && saved.tug === "away") Object.assign(saved, {stage: "coupling", seconds: 0});
   const index = STAGES.findIndex(stage => stage.id === saved.stage), known = index >= 0;
   if (!known && record(raw).departure !== undefined) dropped.push(".departure");
   s.groundSpoilers = 0;
@@ -54,7 +56,8 @@ export function restoreDeparture(s, raw, dropped = []) {
   s.motion = standingAt(goal ? within(motion.way, from, to) : to, to);
   s.motion.furthest = within(motion.furthest, s.motion.way, to); // the tractor goes by it
   s.departure.stage = id;
-  Object.assign(s.departure, {held: true, stoppedByUser: true, seconds: within(saved.seconds, 0, stageSeconds(s)), tug: tugAt(id), chocks: index < STAGES.findIndex(stage => stage.goal)});
+  Object.assign(s.departure, {held: true, stoppedByUser: true, seconds: within(saved.seconds, 0, stageSeconds(s)), tug: tugAt(id), chocks: index <= STAGES.findIndex(stage => stage.id === "chocks")});
+  if (id === "chocks") STAGES[index].during(s);
   const off = crewNear(s) ? crewLightsOff(s) : ""; // in a save from before the rule they may be on
   if (mayChoose(s)) restoreSteering(s, saved, motion, !goal, dropped);
   if (goal) haltAircraft(s, stopReason(s) !== "");

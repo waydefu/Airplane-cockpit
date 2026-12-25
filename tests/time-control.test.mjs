@@ -122,7 +122,7 @@ test("an aircraft that leaves has the same clock: pictures carry it, and the pag
   moving.frame(now);moving.frame(now+=1000);assert.equal(moving.seconds,0,"pictures carry nothing on the stand");
   const clock=p.control.carry({needsFrames,isMoving,motion:advanceMotion,pose:(state,out)=>{out.u=state.motion.u;},system:(state,seconds)=>{advance(state,seconds);return advanceDeparture(state,seconds);}});
   startDeparture(s);
-  for(let i=0;i<4*300&&!isMoving(s);i++){p.pass(.25);moving.frame(now);}
+  for(let i=0;i<4*300&&!isMoving(s);i++){if(s.departure.stage==="confirmPush"&&!s.beacon)operate(s,"BeaconLtSwtch");if(s.departure.stage==="brakesOff"&&s.parkingBrake)operate(s,"ParkBrk");p.pass(.25);moving.frame(now);}
   assert.ok(isMoving(s));assert.equal(s.departure.stage,"pushback");
   const update=p.control.update,way=s.motion.way,begun=moving.seconds;p.control.update=text=>{reports++;update(text);};
   for(let i=0;i<300;i++){now+=1000/60;moving.frame(now);if(i%15===0)p.control.tick(now);}

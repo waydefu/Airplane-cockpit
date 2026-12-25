@@ -14,8 +14,13 @@ export const NOTES = Object.freeze({
 export const STAGE_TEXT = Object.freeze({
   parked: "停在 88 號停機位",
   clearing: "地勤撤離車輛、關閉艙門、拔除電源線",
+  cabinReady: "艙門已關好，客艙報告中",
   askPushback: "等待塔台許可後推",
-  coupling: "航機拖車接上鼻輪，移開輪擋",
+  confirmPush: "請耳機員確認地面淨空",
+  chocks: "地勤拿走輪擋",
+  brakesOff: "輪擋已拿走：請放開停留煞車",
+  brakesReleased: "停留煞車已放開，準備後推",
+  coupling: "航機拖車接上鼻輪",
   pushback: "後推中，可以啟動引擎",
   pushbackRunning: "後推中，兩具引擎運轉中",
   pushed: "後推完成：請設定停留煞車",
@@ -36,7 +41,7 @@ export const STAGE_TEXT = Object.freeze({
 });
 /** The tower has answered, but something is still missing. */
 export const CLEARED_TEXT = Object.freeze({
-  askPushback: "已收到後推許可", askTaxi: "已收到滑行許可", askLineUp: "已收到進入跑道的許可", askTakeoff: "已收到起飛許可", lineUp: "已收到起飛許可"
+  askPushback: "已收到後推許可", confirmPush: "地面淨空", askTaxi: "已收到滑行許可", askLineUp: "已收到進入跑道的許可", askTakeoff: "已收到起飛許可", lineUp: "已收到起飛許可"
 });
 export const afterStartText = open => open ? "準備滑行：還有 " + open + " 項" : "準備滑行：完成";
 export const lineUpText = seconds => STAGE_TEXT.lineUp + "，" + seconds + " 秒後自動起飛";
@@ -57,13 +62,17 @@ export const BUTTONS = Object.freeze({
 });
 
 /**
- * What the person with the headset says to the flight deck, by stage; the first and the last at the end of their stage. The first
- * one asks for the release of the parking brake: never before brakeUntil of the plan of tug-logic.mjs, which needs the brake set.
+ * Who says what on the way from the stand, by stage: [from this second on, who, what]. Our own words after the usual order, 示意.
+ * What an answer reports is so by then: the stages wait for it, see departure-logic.mjs. See saidNow() in departure-view-logic.mjs.
  */
 export const CREW = Object.freeze({
-  coupling: "準備後推，請放開停留煞車",
-  pushed: "後推完成，請設定停留煞車",
-  uncoupling: "航機拖車已脫離，看左邊的手勢"
+  cabinReady: [[0, "座艙長", "艙門已預位，客艙準備好"], [5, "機長", "收到"]],
+  coupling: [[0, "耳機員", "請確認停留煞車已設定"], [4, "機長", "停留煞車已設定"]],
+  confirmPush: [[0, "機長", "塔台許可了，可以後推"], [3, "耳機員", "地面淨空"]],
+  chocks: [[0, "耳機員", "現在拿走輪擋，先不要放煞車"]],
+  brakesOff: [[0, "機長", "停留煞車已放開"]],
+  pushed: [[0, "耳機員", "後推完成，請設定停留煞車"]],
+  uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"]]
 });
 
 /** What is missing before it can go on. */
@@ -85,7 +94,7 @@ export const NEED_TEXT = Object.freeze({
   // By the moment and the control, see lights-order-logic.mjs.
   lights: Object.freeze({
     standNavLogoLtSwtch: "請把 NAV & LOGO 轉到 1，打開航行燈與標誌燈", pushSeatBeltSwtch: "請把 SEAT BELTS 轉到 ON",
-    pushNoSmokingSwtch: "請把 NO SMOKING 轉到 AUTO", pushEmerExtLtSwtch: "請把 EMER EXIT LT 轉到 ARM", pushBeaconLtSwtch: "防撞燈還沒打開",
+    pushNoSmokingSwtch: "請把 NO SMOKING 轉到 AUTO", pushEmerExtLtSwtch: "請把 EMER EXIT LT 轉到 ARM", clearBeaconLtSwtch: "地面淨空，請把 BEACON 轉到 ON，打開防撞燈",
     taxiNoseLtSwtch: "請把 NOSE 燈轉到 TAXI", taxiTurnoffLtSwtch: "請把 RWY TURN OFF 轉到 ON", runwayStrobeLtSwtch: "請把 STROBE 轉到 ON",
     takeoffLandingLtSwtch: "請把 LAND L 轉到 ON", takeoffLandingLtRSwtch: "請把 LAND R 轉到 ON", takeoffNoseLtSwtch: "請把 NOSE 燈轉到 T.O"
   }),
@@ -117,6 +126,8 @@ export const NEED_TEXT = Object.freeze({
     mode: () => "請把 ENG MODE 轉到 IGN/START"
   }),
   brake: "請設定停留煞車",
+  goOn: "要繼續，請放開停留煞車",
+  release: "耳機員：「輪擋已拿走，請確認放開停留煞車」",
   modeNorm: "請把 ENG MODE 轉回 NORM",
   bleed: "請關閉 APU BLEED",
   apu: "請關閉 APU MASTER",
@@ -127,7 +138,7 @@ export const NEED_TEXT = Object.freeze({
   speedBrake: "減速板手柄還沒有收好",
   spoilersMoving: "擾流板收回中",
   spoilersPump: "擾流板沒有液壓，收不回來：請打開液壓泵",
-  spoilersPressure: "擾流板沒有液壓，收不回來：等待壓力",
+  spoilersPressure: control => "擾流板沒有液壓，收不回來：" + (control ? "藍色液壓泵沒有電，請打開 " + (control === "Gen1Btn" ? "GEN 1" : "BUS TIE") : "等待壓力"),
   doors: "艙門還沒有全部關閉",
   covers: "蓋子還沒關上",
   cable: "外部電源線還沒有拔除",
@@ -160,6 +171,8 @@ export const ANSWERS = Object.freeze({
 /** Why the user cannot move a control now. */
 export const LOCKED = Object.freeze({
   leaving: "飛機正要離開或已經離開停機位，不能再呼叫地勤或開門",
+  chocks: "輪擋還沒拿走，先不要放開停留煞車",
+  walking: "地勤還沒走開，等耳機員回報再放開停留煞車",
   flying: "示範程式操作中，現在不能移動",
   autopilot: "示範程式模擬自動駕駛，不能解除",
   altitude: "離場高度在後推前設定，現在不能改（示意）",
@@ -174,6 +187,6 @@ export const LIMIT_TEXT = Object.freeze({
 
 /** Names of what goes on by itself, for the list of procedures. */
 export const PROCEDURE_TEXT = Object.freeze({
-  clearing: "地勤撤離中", coupling: "航機拖車接上中", pushback: "後推中", uncoupling: "航機拖車脫離中",
+  clearing: "地勤撤離中", cabinReady: "客艙報告中", chocks: "拿走輪擋中", coupling: "航機拖車接上中", pushback: "後推中", uncoupling: "航機拖車脫離中",
   taxi: "滑行往跑道 10", liningUp: "進入跑道 10", takeoff: "起飛與爬升中"
 });
