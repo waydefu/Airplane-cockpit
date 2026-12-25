@@ -11,6 +11,7 @@ import {clampFollowing,HULL} from "../src/outside-logic.mjs";
 import {poseMatrix,poseOf} from "../src/pose-logic.mjs";
 import {aircraftAt} from "../src/depart-script-logic.mjs";
 import {engineStarting} from "../src/engine-logic.mjs";
+import {answerCheck,checkNow} from "../src/checklist-read-logic.mjs";
 import {initialState,operate,readouts,selectPosition} from "../src/sim.mjs";
 import {atStage,readyWithApu,until,untilPush,wait} from "./motion-kit.mjs";
 
@@ -19,7 +20,7 @@ test("the bar: every stage has a title, at most two buttons with words, and lead
   until(flight,atStage("over"),1800,()=>{
     const v=departureView(s),id=s.departure.stage;shown.set(id,[...(shown.get(id)||[]),[v.main?.does,v.second?.does].join()]);if(v.more.length)folded.set(id,v.more.map(b=>b.does).join());
     assert.ok(v.title.length>1,id);
-    for(const b of [v.main,v.second,...v.more])if(b)assert.ok(b.label===BUTTONS[b.does]||b.does==="go"&&v.need,id+" "+b.does);
+    for(const b of [v.main,v.second,...v.more])if(b)assert.ok(b.label===BUTTONS[b.does]||b.does==="go"&&v.need||b.does==="answerCheck"&&v.detail.includes("檢查單"),id+" "+b.does);
     if(v.need)assert.ok(CONTROLS.some(c=>c.id===v.need.control),v.need.control);
   });
   const of=id=>[...new Set(shown.get(id))];
@@ -35,12 +36,12 @@ test("the bar: a cold aircraft is told what is missing first, and whoever stops 
   const taxi=aircraftAt("700");assert.match(movementText(taxi),/^地速 \d+ 節$/);haltTaxi(taxi);assert.equal(departureView(taxi).main.does,"resumeTaxi");
   const line=aircraftAt("lineUp");holdTakeoff(line);const held=departureView(line);assert.deepEqual([held.main.does,held.second,held.more.map(b=>b.does)],["lineUp",null,["stand"]]);
 });
-/** Somebody who knows nothing: presses only what the bar leads to, as often as it does. Notes each control and its position. */
+/** Somebody who knows nothing: presses only what the bar leads to, as often as it does, and answers what it asks. Notes each control and its position. */
 function onlyTheBar(did,pause=4){
   let rest=pause;
   return (s,seconds)=>{
     if((rest-=seconds)>0)return;
-    const {main,need}=departureView(s);if(main?.does!=="go")return;
+    const {main,need}=departureView(s);if(main?.does==="answerCheck"){rest=pause;assert.doesNotMatch(answerCheck(s),/不符/);return;}if(main?.does!=="go")return;
     rest=pause;const starting=[0,1].filter(i=>engineStarting(s,i));
     did.push(need.control);if(need.position===undefined)operate(s,need.control);else selectPosition(s,need.control,need.position);
     for(const i of starting)assert.ok(engineStarting(s,i),"the bar led to "+need.control+", which ended the start of engine "+(i+1));
@@ -59,6 +60,20 @@ test("the bar alone starts the engines after the push-back, in whatever state th
     const flight=readyWithApu(),{s}=flight,did=[];flight.user=null;startDeparture(s);
     untilPush(flight);until(flight,atStage("pushed"),400);selectPosition(s,"ParkBrk",1);upset(s,flight);
     flight.user=onlyTheBar(did);until(flight,atStage("taxi"),1500);assert.deepEqual(did,[...first,...usual,...after],name);
+  }
+});
+test("who does what the bar says finds every item of the three lists as it should be, at the first answer",()=>{
+  for(const [name,late] of [["at once",false],["only when the tractor has gone",true]]){
+    const flight=readyWithApu(),{s}=flight,told=[],asked=new Set();flight.user=null;startDeparture(s);let rest=4;
+    flight.user=(_,seconds)=>{
+      if((rest-=seconds)>0||late&&s.departure.stage==="uncoupling")return;
+      rest=4;const {main,second,need}=departureView(s),now=checkNow(s);
+      if(main?.does==="go"){if(need.position===undefined)operate(s,need.control);else selectPosition(s,need.control,need.position);}
+      else if([main?.does,second?.does].includes("answerCheck")){asked.add(now.list.id+" "+now.at+" "+s.departure.stage);told.push(answerCheck(s));}
+    };
+    until(flight,atStage("takeoff"),2400);
+    assert.deepEqual(told.filter(Boolean),["啟動前檢查單：完成","啟動後檢查單：完成","起飛前檢查單：完成"],name);assert.equal(told.length,13,name);
+    assert.deepEqual([...asked].filter(x=>x.startsWith("afterStart")).map(x=>x.split(" ")[2]),Array(4).fill(late?"afterStart":"uncoupling"),name);
   }
 });
 test("while an engine starts the bar waits, and leads nowhere",()=>{

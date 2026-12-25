@@ -13,7 +13,7 @@ export const CABIN_PIECES=[
     description:"登機時的一般廣播。",
     note:"正常廣播，用詞依台灣習慣，不取自任何航空公司。航點與航路許可情境一致。"},[
     line("purser",0,[
-      ["Good day and welcome on board. This flight is for Kinmen.","各位貴賓您好，歡迎登機。本班機前往金門。"],
+      ["Good day and welcome on board. This flight is for Taitung.","各位貴賓您好，歡迎登機。本班機前往台東。"],
       ["Please put large bags in the overhead bins and small ones under the seat in front.","大件行李請放在上方行李櫃，小件行李請放在前方座椅底下。"],
       ["Thank you.","謝謝您的配合。"]])
   ]),
@@ -21,7 +21,7 @@ export const CABIN_PIECES=[
     description:"登機時確認班機與目的地，語氣認真。",
     note:"確認目的地是常見做法，後半句是玩笑。"},[
     line("purser",0,[
-      ["We would like to confirm once more: this flight is for Kinmen.","跟您再次確認，本班機前往金門。"],
+      ["We would like to confirm once more: this flight is for Taitung.","跟您再次確認，本班機前往台東。"],
       ["If you were expecting Penghu, please tell us now.","如果您要去的是澎湖，請現在告訴我們。"],
       ["For the moment, we can all still laugh about it.","現在說，大家都還笑得出來。"]])
   ]),

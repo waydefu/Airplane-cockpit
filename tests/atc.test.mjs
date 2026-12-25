@@ -52,7 +52,7 @@ assert.equal(new Set(Object.values(VOICES).map(v=>v.model)).size,Object.keys(VOI
 test("the pilot reads back every element of the clearance",()=>{
 const get=id=>lines.find(l=>l.id===id).cues.map(c=>c.en).join(" ");
 const clearance=get("clearance-2"),readback=get("clearance-3");
-for(const part of ["to Kinmen","flight planned route","runway 10","5000 feet","squawk 2341"]){
+for(const part of ["to Taitung","flight planned route","runway 10","5000 feet","squawk 2341"]){
 assert.ok(clearance.includes(part));assert.ok(readback.includes(part));
 }
 assert.match(readback,/DEMOAIR 320\.$/);

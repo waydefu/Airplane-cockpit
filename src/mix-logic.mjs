@@ -38,8 +38,8 @@ export const DUCK=Object.freeze({level:.5,least:.147,down:.15,hold:.8,up:1.6}); 
 const RETURN=8; // straight pieces of the way back, which is even in dB: from far down it is no more sudden than from near
 /** Loudness of the speech files on both ears at full volume, LUFS; how far the background is kept below a voice, dB. */
 export const VOICE=-15.4,UNDER_SPEECH=-10.5;
-/** The factor for the background while somebody speaks: half where it is quiet, and less where it is louder. Both in LUFS. */
-export const speechLevel=(background,voice=VOICE)=>Math.min(DUCK.level,Math.max(DUCK.least,decibels(voice+UNDER_SPEECH-background)));
+/** The factor for the background while somebody speaks: half where it is quiet, and less where it is louder. Both in LUFS. least: how much of it stays in any case. */
+export const speechLevel=(background,voice=VOICE,least=DUCK.least)=>Math.min(DUCK.level,Math.max(least,decibels(voice+UNDER_SPEECH-background)));
 /** Level at time t of a list of [time, level] with straight lines between them; 1 without a list. */
 export function levelAt(plan,t){
   if(!plan.length)return 1;

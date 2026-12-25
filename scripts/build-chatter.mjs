@@ -10,12 +10,11 @@ import {tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {PIECES,ROLES,NOTICE_ZH,MANIFEST_FILE} from "../src/chatter-scripts.mjs";
-import {VOICES as ATC,REVISION,RATE,assemble,encode,ensureVoice,exec,ffmpeg,hash,radio,round,seconds} from "./build-atc.mjs";
+import {VOICES as ATC,MIKE,REVISION,RATE,assemble,encode,ensureVoice,exec,ffmpeg,hash,radio,round,seconds} from "./build-atc.mjs";
 import {spoken} from "./chatter-speech.mjs";
 import {writeNotice} from "./chatter-notice.mjs";
 
 const HERE=dirname(fileURLToPath(import.meta.url)),OUT=resolve(HERE,"../public/audio/chatter");
-const MIKE={model:"en_US-mike-medium",path:"en/en_US/mike/medium/",md5:"4d59d1813484bedfb99a44204ce6e991"};
 /**
  * mike: CC0, trained from the CC0 voice rdh. The others as in build-atc.mjs.
  * pitch: factor; the crew of the scenarios is lowered here so that nobody takes it for the crew of this aircraft.
