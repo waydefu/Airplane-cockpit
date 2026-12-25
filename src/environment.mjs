@@ -11,13 +11,14 @@ import {createAmbient,flashingLamps} from "./ambient-logic.mjs";
 import {VEHICLES,createTraffic} from "./traffic-logic.mjs";
 import {BAKED_GROUND} from "./pavement-logic.mjs";
 import {joinLamps} from "./pavement-place-logic.mjs";
-import {aimFloodlights,createApron,createOutsideLight,outsideGroundUniforms} from "./environment-outside.mjs";
+import {aimFloodlights,createApron,createOutsideLight,createShipLight,outsideGroundUniforms} from "./environment-outside.mjs";
 import {createLand} from "./land.mjs";
 import {createRuns,createSight} from "./draw-runs.mjs";
 import {ballInView} from "./draw-runs-logic.mjs";
 import {createSky} from "./sky.mjs";
 import {createRain} from "./rain.mjs";
 import {placeStand} from "./stand-logic.mjs";
+import {createWandLamps} from "./wand-lamps-logic.mjs";
 import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS} from "./environment-shaders.mjs";
 
 const {RAD,PANO,STAND,clamp,smooth}=L,lerp=(a,b,t)=>a+(b-a)*t;
@@ -34,20 +35,20 @@ const VEHICLE_REACH=16; // metres from the origin of a vehicle to its farthest c
  * stand, whose lines and stains only it has, and a third of the way each second, so that no edge jumps.
  */
 const PICTURE_ALL=1e6,PICTURE_FROM=700;
-const stayingShip=()=>({away:false,toScene:new THREE.Matrix4(),toShip:new THREE.Matrix4(),turn:new THREE.Matrix3(),view:new THREE.Matrix4(),eye:new THREE.Vector3()});
+const stayingShip=()=>({away:false,toScene:new THREE.Matrix4(),toShip:new THREE.Matrix4(),turn:new THREE.Matrix3(),view:new THREE.Matrix4(),eye:new THREE.Vector3(),beams:new THREE.Vector4()});
 
 /**
  * textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen; it may resolve when the shaders are ready.
- * ship: see viewer-pose.mjs; without it nobody ever leaves the stand.
+ * ship: see viewer-pose.mjs; without it nobody ever leaves the stand. getState: of the simulator, for the marshaller.
  */
-export function createEnvironment({renderer,tier="phone",textures:pictures,progress,ship=stayingShip(),onGroup=()=>{},realGround=REAL_GROUND}={}){
+export function createEnvironment({renderer,tier="phone",textures:pictures,progress,ship=stayingShip(),getState=null,onGroup=()=>{},realGround=REAL_GROUND}={}){
   const scene=new THREE.Scene();scene.matrixAutoUpdate=false;
   const skyData=new Float32Array(L.SKY_W*L.SKY_H*4),dayData=new Float32Array(skyData.length),skyHalf=new Uint16Array(skyData.length);
   const skyTex=new THREE.DataTexture(skyHalf,L.SKY_W,L.SKY_H,THREE.RGBAFormat,THREE.HalfFloatType);skyTex.minFilter=skyTex.magFilter=THREE.LinearFilter;
   const pixel=(r,g,b,a,srgb)=>{const t=new THREE.DataTexture(new Uint8Array([r,g,b,a]),1,1);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;};
   const stub={grey:pixel(120,120,120,90,true),lit:pixel(70,250,70,255),black:pixel(0,0,0,255),none:pixel(0,0,0,0)};
   const v3=()=>({value:new THREE.Vector3()}),v1=(x=0)=>({value:x});
-  const shared={uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex}};
+  const beams=createShipLight(ship),shared={...beams.uniforms,uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex}};
   const extra={uLevelSun:v1(1),uTime:v1(),uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1(),uOutside:v1(),uAway:v1(),uReach:v1(PICTURE_ALL),uToShip:{value:ship.toShip}};
   const make=(vs,fs,uniforms={},o={})=>new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:{...shared,...uniforms},...o});
   const owned=new Set(),keep=x=>{owned.add(x);return x;},textures=new Set([skyTex,...Object.values(stub)]);
@@ -115,7 +116,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const b=3/w.visibility;shared.uBeta.value.set(b*.86,b,b*1.22);
     const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(lamp*(own?lerp(.10,1,1-smooth(-12,-3,el)):1),low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
     shared.uWet.value=w.wet;extra.uRain.value=w.rain;
-    layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
+    beams.relight(shared);layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
     const covered=o>.1||behind[1]>.6&&L.weatherParams(weather).overcast>.1;
     if(points){points.visible=!(covered&&(weather==="fog"?Math.max(...behind):behind[1])>.9);wetPoints.visible=points.visible&&w.wet>0&&extra.uOn.value>.05;}
     rain.set(w,!!outsideUniforms);interior=L.interiorLight(hours,w);
@@ -171,8 +172,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const high=camera.position.y-GROUND,reach=extra.uReach;
     const gone=ship.away?Math.min(1,extra.uAway.value+dt/2):0;if(extra.uAway.value!==gone){extra.uAway.value=gone;pending=true;} // its shadow on the picture fades
     if(paved.level&&reach.value>BAKED_GROUND.radius){reach.value=Math.max(BAKED_GROUND.radius,reach.value*Math.exp(-dt));pending=true;}
-    pavement?.update(high,renderer.domElement.width,renderer.domElement.height,extra.uOn.value,!!land?.ready);
-    rain.climb(high);rain.follow(dt);
+    pavement?.update(high,renderer.domElement.width,renderer.domElement.height,!!land?.ready);
+    beams.follow();rain.climb(high);rain.follow(dt);
     // The shader keeps the pictures of the horizon around the eye; their place has to follow, or three.js looks for it at the stand and leaves them out.
     const at=ship.away?camera.position:null;
     for(const o of [...horizonPictures||[],...cityPicture||[]]){if(at)o.matrix.makeTranslation(at.x,high-EYE,at.z);else o.matrix.identity();o.matrixWorldNeedsUpdate=true;}
@@ -264,13 +265,13 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     for(const p of json.meshes.movers.parts){const i=VEHICLES.findIndex(v=>v.name===p.name);if(i<0)throw Error("沒有這種車輛："+p.name);for(let k=p.start;k<p.start+p.count;k++)which[mg.index.array[k]]=i;}
     attribute(mg,"mover",which,1);movers=add(mg,mm,0,"movers");movers.frustumCulled=false;mustAim=true;
     moveTraffic(0);ambient.setMovers(rides);ambient.setLamps(flashingLamps(view("lights.position"),view("lights.info")));
-    const lit=joinLamps({position:view("lights.position"),color:view("lights.color"),info:view("lights.info")});
-    const g=keep(new THREE.BufferGeometry());attribute(g,"position",lit.position,3);attribute(g,"color",lit.color,4,true);attribute(g,"info",lit.info,3);
-    const lamps=mirrored=>{const m=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uToShip:extra.uToShip,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
+    const lit=wands.join(joinLamps({position:view("lights.position"),color:view("lights.color"),info:view("lights.info")}));
+    const g=keep(new THREE.BufferGeometry());attribute(g,"position",lit.position,3);wands.attach(g.attributes.position);attribute(g,"color",lit.color,4,true);attribute(g,"info",lit.info,3);
+    const lamps=mirrored=>{const m=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uDark:beams.dark,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uToShip:extra.uToShip,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
     wetPoints=lamps(true);points=lamps(false);rain.panes=buffer(view("panes.position"),view("panes.uv"));
     for(const part of scene.children)if(!earlier.has(part))shapesOnGpu(part);
   }
-  const traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0],places=VEHICLES.map(()=>new THREE.Vector4()); // x, z, cosine and sine of the turn
+  const wands=createWandLamps(getState),traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0],places=VEHICLES.map(()=>new THREE.Vector4()); // x, z, cosine and sine of the turn
   const rides=VEHICLES.map(({front,back,half})=>({x:0,z:0,turn:0,radius:Math.max(front,-back)+half})); // the same for ambient-logic.mjs
   function moveTraffic(dt,on){
     if(!traffic.move(dt,on)&&dt)return false;
@@ -358,7 +359,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
      * different from the last picture, which drawn() tells about.
      */
     update(dt,camera,outlook=null){
-      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;const drove=moveTraffic(step,moving);
+      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;const drove=moveTraffic(step,moving);if(wands.update(step,!outsideUniforms&&beams.dark.value>.02,moving,outlook))stirred=true;
       if(sky.update(step,camera,GROUND))stirred=true;plainSky.visible=!sky.shown;uPictured.value=sky.shown?1:0;
       const now=sky.behind;if(now.some((x,i)=>x!==behind[i]&&(Math.abs(x-behind[i])>.04||x===0||x===1))){behind=now;relight();}
       if(land&&camera){
@@ -385,7 +386,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     get sky(){return sky.info;},
     getInteriorLight:()=>interior,
     /** Light for the outside views in the exposure of the scene; one reused object. Fields: createOutsideLight(). */
-    getOutsideLight:()=>light,
+    getOutsideLight:()=>light,shipLight:beams.uniforms,
     /** Uniforms for the GLSL of environment-mirror.mjs, shared with the scenery. */
     mirror:{...shared,...sky.uniforms,uMirror:groundU.uMirror,uPictured},
     /** {uniforms: createOutsideUniforms()} for outside views, null for the flight deck. */

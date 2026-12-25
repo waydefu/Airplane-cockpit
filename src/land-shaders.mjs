@@ -2,6 +2,7 @@
 // Shaders of the real ground and the sea around it: land.mjs makes the materials from them. Light, air and sky are those of
 // all other scenery (SCENERY_PARS in environment-shaders.mjs).
 import {SCENERY_PARS,FINISH} from "./environment-shaders.mjs";
+import {SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {FAR_DEPTH} from "./sky-shaders.mjs";
 import {SIGHT_RADIUS} from "./region-logic.mjs";
 import {MESH,STEP,LOWEST,SHADE,SKY_LEAST,SEA_COLOUR} from "./land-surface-logic.mjs";
@@ -82,7 +83,7 @@ void main(){
   vFog=airOver(vRel);
   gl_Position=seen(vRel);if(field>0.)${under(DEPTH.land+"*field")}
 }`;
-export const LAND_FS=/*glsl*/`${SCENERY_PARS}${WATER}
+export const LAND_FS=/*glsl*/`${SCENERY_PARS}${SHIP_LIGHT}${WATER}
 precision highp sampler2DArray;
 uniform sampler2DArray uColor,uSurface;uniform sampler2D uLamps;uniform vec2 uEast,uSouth,uFieldAxis;uniform vec4 uField;uniform vec3 uRunway;uniform float uGain,uFadeNow;
 varying vec2 vUv;varying vec3 vRel,vFog,vPattern;flat varying float vLayer,vFade;varying float vHeight;
@@ -132,7 +133,7 @@ void main(){
     float light=max(dot(n,uSunDir),0.);
     // Crowns and walls stand upright: under a low sun they are lit when the level ground no longer is.
     light=mix(light,max(0.,(dot(n,uSunDir)+.12)/1.12),trees*.7);light+=houses*.22*(1.-uSunDir.y)*step(0.,uSunDir.y);
-    c=a*(uSun*(light*(1.-.72*shadow))+uAmb*(sky*(1.-.55*shadow)));
+    c=a*(uSun*(light*(1.-.72*shadow))+uAmb*(sky*(1.-.55*shadow))+shipLight(vRel+cameraPosition,n));
     if(uLamp>0.){
       vec3 lamps=texture2D(uLamps,pattern,-.7).rgb;
       lamps*=vec3(1.,.74,.46)*max(vPattern.z,.25); // not every quarter is lit alike

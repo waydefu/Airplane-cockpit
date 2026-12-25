@@ -20,13 +20,23 @@ const HEADSET = TUG_PEOPLE.findIndex(({id}) => id === "headset"), WORKS = ["coup
 /** The lead is unplugged when the bar has been taken away, see tug-crew-logic.mjs. */
 const UNPLUGGED = UNCOUPLING.hooked + 5, SPEAKS = ["askPushback", "coupling", "pushback", "pushed", "uncoupling"];
 
+const BEACON = [1, TUG.height + .09]; // metres ahead of its middle and up
+
 /** module: tug.mjs. source, map: body and picture of the people, see ground.mjs. ship: the frame of the aircraft. */
-export function createGroundTug({module, source, map, uniforms, ship}) {
+export function createGroundTug({module, source, map, uniforms, ship, stars}) {
   const object = new THREE.Group(), seconds = createFlow(), now = {stage: "parked", seconds: 0, way: 0, speed: 0};
   const machine = module.createTug({uniforms, apron: APRON_Y, createMaterial: createOutsideMaterial, createShadowMaterial});
   // Before they take over, the crew of the stand is there: see TAKEN_OVER.
-  const people = createPeople({source, map, uniforms, crew: TUG_PEOPLE, placeOne: placeTugPerson, hidden: (i, {stage}) => stage === "parked" || stage === "clearing", anywhere: true});
+  const people = createPeople({source, map, uniforms, stars, crew: TUG_PEOPLE, placeOne: placeTugPerson, hidden: (i, {stage}) => stage === "parked" || stage === "clearing", anywhere: true});
   const shade = createShade(TUG_PEOPLE.length, uniforms, [[TUG.length, TUG.width]]);
+  // Its beacon, on the roof of the cab, see tug-model.mjs.
+  const flash = {at: [0, 0, 0], to: null, colour: [1, .5, .08], glow: .7, size: .45, rays: .1, lens: .06, level: 0, owner: machine.box}, dazzle = [flash];
+  stars?.add(dazzle);
+  function placeFlash() {
+    const {x, z, heading} = machine.place, h = heading * Math.PI / 180;
+    flash.at[0] = x + Math.cos(h) * BEACON[0]; flash.at[1] = APRON_Y + BEACON[1]; flash.at[2] = z + Math.sin(h) * BEACON[0];
+    flash.level = Math.min(1, machine.flash.x * .4);
+  }
   const pose = {}, frame = new Float64Array(16), lead = {man: null, toScene: ship.toScene.elements};
   let state = null, stage = "", fresh = true;
   object.name = "ground:push-back"; object.matrixAutoUpdate = false;
@@ -40,7 +50,7 @@ export function createGroundTug({module, source, map, uniforms, ship}) {
     return Math.max(0, Math.max(motion.way, motion.furthest || 0) - (late < 3 ? late : 0)); // it does not come back for an aircraft that turns round
   }
   return {
-    object, box: machine.box, lead,
+    object, box: machine.box, bodies: people.bodies, lead,
     get moving() {return WORKS.includes(now.stage) || people.walking;},
     setState(next) {
       const jumped = next !== state || next.departure.stage !== stage;
@@ -55,6 +65,7 @@ export function createGroundTug({module, source, map, uniforms, ship}) {
       Object.assign(now, {stage, seconds: seconds.value, way: wayShown(state), speed: state.motion.groundSpeed});
       const drove = machine.update(now, blink, night), walked = people.update(now, clock, night, outlook), first = fresh;
       fresh = false;
+      placeFlash();
       if (drove || walked || first) shade.update([machine.place], people.spots);
       lead.man = SPEAKS.includes(stage) && !(stage === "uncoupling" && now.seconds > UNPLUGGED) ? people.spots[HEADSET] : null;
       return drove || walked || first;
@@ -63,6 +74,6 @@ export function createGroundTug({module, source, map, uniforms, ship}) {
       machine.pick(ray, distanceTo, offer);
       people.spots.forEach((s, i) => {if (s.visible) offer(distanceTo(ray, s.x, s.z, s.heading, [.6, 1.85, .6]), TUG_PEOPLE[i]);});
     },
-    dispose() {for (const part of [machine, people, shade]) part.dispose();}
+    dispose() {stars?.remove(dazzle); for (const part of [machine, people, shade]) part.dispose();}
   };
 }
