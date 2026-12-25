@@ -172,6 +172,9 @@ try{
     await page.locator("#sheetClose").click();await page.locator("#placeButton").click();
     assert.equal(await text(page,"placeButton"),"看機外");
     await sheet(page,"systems");await page.locator('[data-control="ExtPwrBtn"]').click();assert.equal(await text(page,"powerReadout"),"AC POWER");
+    // Not at rest yet: 120.75 and 125.5 s after the catering truck was called its door begins to open and is open, and the DOOR
+    // page of the ECAM shows each; the ISIS is ready 90 s after the power came on. All three are over before the count begins.
+    await skip(page,100);
     const inside=await counts(page);console.log(" ",layout,"captain",inside.draws,"draws",inside.triangles,"triangles");
     await expectStill(page,"inside");
     await page.screenshot({path:"a320-outside-"+layout+".png"});await page.close();
