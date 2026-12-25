@@ -11,10 +11,10 @@ import {FOOT} from "./air-logic.mjs";
 import {apuTooFast} from "./apu-logic.mjs";
 import {accessClosed, accessFoundText, accessOpenText} from "./access-logic.mjs";
 import {DOORS, DOOR_IDS, doorsClosed} from "./doors-logic.mjs";
-import {ANSWERS, BUTTONS, CLEARED_TEXT, CREW, END_TEXT, HELD_TEXT, LOCKED, NEED_TEXT, STAGE_TEXT, STOP_TEXT, afterStartText, lineUpText,
+import {ANSWERS, BUTTONS, CLEARED_TEXT, END_TEXT, HELD_TEXT, LOCKED, NEED_TEXT, STAGE_TEXT, STOP_TEXT, afterStartText, lineUpText,
   stopText, stoppedByUserText, stoppedText} from "./departure-texts.mjs";
 import {OUR_STAND, RUNWAY} from "./airport-logic.mjs";
-import {generatorOnline, hasDc, ownPower} from "./electrical-logic.mjs";
+import {busSource, generatorOnline, hasDc, ownPower} from "./electrical-logic.mjs";
 import {startStep} from "./engine-help-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
@@ -31,11 +31,15 @@ import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
 import {PRESETS, ceiling} from "./sky-logic.mjs";
 import {END_HEIGHT, TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
+import {CHOCKS_OFF, CHOCK_SECONDS} from "./tug-crew-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
 import {countText, noStairs} from "./turnaround-logic.mjs";
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
 const COUNTDOWN = 10;                          // decided by the user: from "everything is ready" on the runway to the roll
+const CABIN_SECONDS = 10;                      // 示意: the purser reports; the three people of the push-back walk to the nose
+const CLEAR_SECONDS = 6;                       // 示意: the captain passes the permission on, the headset person looks round and answers
+const RELEASE_SECONDS = 3;                     // 示意: from the released parking brake to the push
 const SETTLE_SECONDS = 5;                      // after the push-back, before anybody asks for the parking brake, 示意
 const LEAST_FUEL = 1000;                       // kg, 示意: about three times what the way into the climb burns
 const FUEL_TO_LEAVE = 1500;                    // kg, 示意: the way to the runway burns about 140 of it, waiting 10 a minute
@@ -81,6 +85,8 @@ function powerStep(s) {
 const powerText = s => generatorOff(s) ? NEED_TEXT.power.generator(generatorOff(s)) : NEED_TEXT.power[powerStep(s)];
 const powerControl = s => generatorOff(s) ? "Gen" + generatorOff(s) + "Btn" : POWER_CONTROL[powerStep(s)];
 const PUMPS = {green: "GreenEngPump2", yellow: "YellowEngPump", blue: "BlueElecPump"};
+/** The blue pump is an electric one: without AC BUS 1 no waiting helps, only this control. */
+const busForBlue = (s, waiting) => waiting.includes("blue") && busSource(s, 0) === "" ? generatorOff(s) === 1 ? "Gen1Btn" : "BusTieBtn" : undefined;
 /** Something that is stuck without pressure: a pump that is off is the reason the user can do something about. */
 const pressureText = (s, waiting, moving, pump, pressure) => !waiting.length ? moving : pumpOff(s, waiting) ? pump : pressure;
 const startText = (s, i) => {
@@ -105,8 +111,7 @@ const NEEDS = {
   fuel: need(s => totalFuel(s) < LEAST_FUEL, NEED_TEXT.fuel),
   engines: [1, 0].map(i => need(s => !engineRunning(s, i), s => startText(s, i), s => startStep(s, i).control, s => startStep(s, i).position)),
   brake: need(s => !s.parkingBrake, NEED_TEXT.brake, "ParkBrk", 1),
-  // Once the tractor connects, the user may release it: the chocks are in place, and the push-back is next.
-  brakeToConnect: need(s => !s.parkingBrake && s.departure.seconds <= tugPlan(OUR_STAND).brakeUntil, NEED_TEXT.brake, "ParkBrk", 1),
+  release: need(s => s.parkingBrake, NEED_TEXT.release, "ParkBrk", 0),
   // The start needs these three: they come after it.
   modeNorm: need(s => bothRun(s) && s.engineMode !== 0, NEED_TEXT.modeNorm, "eng_mode", 1),
   bleed: need(s => bothRun(s) && s.apuBleed, NEED_TEXT.bleed, "APUBleedBtn"),
@@ -116,7 +121,8 @@ const NEEDS = {
     s => pressureText(s, flapsWaitFor(s), NEED_TEXT.flapsMoving, NEED_TEXT.flapsPump, NEED_TEXT.flapsPressure), s => PUMPS[pumpOff(s, flapsWaitFor(s))]),
   speedBrake: need(s => s.speedBrakeLever !== 0, NEED_TEXT.speedBrake, "SpdBrk", 0),
   spoilers: need(s => s.speedBrakeLever === 0 && s.spoilers.some(degrees => degrees > 0),
-    s => pressureText(s, spoilersWaitFor(s), NEED_TEXT.spoilersMoving, NEED_TEXT.spoilersPump, NEED_TEXT.spoilersPressure), s => PUMPS[pumpOff(s, spoilersWaitFor(s))]),
+    s => pressureText(s, spoilersWaitFor(s), NEED_TEXT.spoilersMoving, NEED_TEXT.spoilersPump, NEED_TEXT.spoilersPressure(busForBlue(s, spoilersWaitFor(s)))),
+    s => PUMPS[pumpOff(s, spoilersWaitFor(s))] ?? busForBlue(s, spoilersWaitFor(s))),
   doors: need(s => !doorsClosed(s), NEED_TEXT.doors),
   covers: need(s => !accessClosed(s), s => accessOpenText(s) || NEED_TEXT.covers),
   cable: need(s => cableAtNose(s), NEED_TEXT.cable),
@@ -128,14 +134,14 @@ const lightNeed = (row, after = 0) =>
   need(s => s.departure.seconds >= after && isMissing(row, s) && !waitsForFuel(row, s), NEED_TEXT.lights[row.at + row.id], row.id, row.want);
 const lights = (moment, after) => lightsAt(moment).map(row => lightNeed(row, after));
 /** The stage, and the second of it, in which the clearance for these lights has come. */
-const CLEARED = {runway: ["askLineUp", REPLY_SECONDS], takeoff: ["lineUp", 0]};
+const CLEARED = {clear: ["confirmPush", CLEAR_SECONDS], runway: ["askLineUp", REPLY_SECONDS], takeoff: ["lineUp", 0]};
 export function lightsDue(s, moment) {
   if (!CLEARED[moment]) return true;
   const [stage, second] = CLEARED[moment], ahead = indexOf(s.departure.stage) - indexOf(stage);
   return ahead > 0 || ahead === 0 && s.departure.seconds >= second;
 }
 /** What was switched on earlier and may have been switched off again. Whatever is turned further for the take-off is asked for only there. */
-const STILL_ON = LIGHTS.filter(({at, id}) => ["stand", "push", "taxi"].includes(at) && !lightsAt("takeoff").some(row => row.id === id)).map(row => lightNeed(row));
+const STILL_ON = LIGHTS.filter(({at, id}) => ["stand", "push", "clear", "taxi"].includes(at) && !lightsAt("takeoff").some(row => row.id === id)).map(row => lightNeed(row));
 /** What was tried on the stand and dazzles the crew that comes now. */
 const DARK = DAZZLING.map(row => need(s => isLit(row, s), NEED_TEXT.dark[row.id], row.id, row.dark));
 const SET_UP = [NEEDS.power, NEEDS.external, ...lights("stand"), ...NEEDS.irs, ...lights("push"), NEEDS.altitude];
@@ -143,8 +149,8 @@ const TO_LEAVE = [...SET_UP, NEEDS.boarding, NEEDS.fuelToLeave, ...DARK];
 // Until the tractor pushes, everything can still be put right on the stand. The fuel is asked for once: it burns meanwhile.
 const TO_PUSH = [...SET_UP, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.covers, NEEDS.clearance];
 // The parking brake is confirmed before the tractor is secured to the nose gear: Changi, ground operations safety manual, 6.4.3,
-// items 8 and 9. That the tractor does not even set out without it is our own choice, 示意.
-const TO_CALL_TUG = [NEEDS.brake, ...TO_PUSH], TO_CONNECT = [NEEDS.brakeToConnect, ...TO_PUSH];
+// items 8 and 9. That the tractor does not even set out without it is our own choice, 示意. It stays set until the chocks are away.
+const TO_CONNECT = [NEEDS.brake, ...TO_PUSH];
 // In the order of the usual flow after the engine start.
 const TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu, NEEDS.flaps];
 const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.covers, ...STILL_ON];
@@ -180,25 +186,37 @@ const releaseBrake = s => {s.parkingBrake = false;};
  */
 export const STAGES = Object.freeze([
   {id: "parked", button: BUTTONS.parked, needs: TO_LEAVE},
-  {id: "clearing", during: askForClearStand, needs: TO_CALL_TUG},
-  {id: "askPushback", radio: "pushback", seconds: REPLY_SECONDS, during: askForClearStand, needs: TO_CALL_TUG},
+  {id: "clearing", during: askForClearStand, needs: TO_CONNECT},
+  // The doors are shut and nobody is on the stairs any more: the cabin is ready, and only then the tractor comes.
+  {id: "cabinReady", seconds: CABIN_SECONDS, during: askForClearStand, needs: TO_CONNECT},
   {
     id: "coupling", seconds: () => tugPlan(OUR_STAND).seconds.coupling, during: askForClearStand, needs: TO_CONNECT,
-    holdAt: s => NEEDS.brakeToConnect.open(s) ? tugPlan(OUR_STAND).brakeUntil : Infinity,
-    crew: CREW.coupling, enter: s => {s.departure.tug = "coming";}
+    holdAt: s => {const {brakeUntil} = tugPlan(OUR_STAND); return !s.parkingBrake && s.departure.seconds <= brakeUntil ? brakeUntil : Infinity;},
+    enter: s => {s.departure.tug = "coming";}
   },
   {
-    id: "pushback", goal: "pushEnd",
-    enter: s => {
-      Object.assign(s.departure, {tug: "attached", chocks: false});
-      releaseBrake(s);
+    id: "askPushback", radio: "pushback", seconds: REPLY_SECONDS, during: askForClearStand, needs: TO_CONNECT,
+    enter: s => {s.departure.tug = "attached";}
+  },
+  // Only the answer "all clear" is the moment for the beacon.
+  {id: "confirmPush", seconds: CLEAR_SECONDS, during: askForClearStand, needs: [...TO_CONNECT, ...lights("clear", CLEAR_SECONDS)]},
+  {
+    id: "chocks", seconds: CHOCK_SECONDS, needs: [...TO_CONNECT, ...lights("clear")],
+    during: s => {
+      askForClearStand(s);
+      s.departure.chocks = s.departure.seconds < CHOCKS_OFF;
     }
   },
+  {
+    id: "brakesOff", seconds: RELEASE_SECONDS, during: askForClearStand, needs: [NEEDS.release, ...TO_PUSH, ...lights("clear")],
+    holdAt: s => s.parkingBrake ? 0 : Infinity, enter: s => {s.departure.chocks = false;}
+  },
+  {id: "pushback", goal: "pushEnd"},
   // The tractor holds the aircraft until its own brake does.
-  {id: "pushed", seconds: SETTLE_SECONDS, needs: [NEEDS.brake, ...NEEDS.engines], crew: CREW.pushed},
+  {id: "pushed", seconds: SETTLE_SECONDS, needs: [NEEDS.brake, ...NEEDS.engines]},
   {
     id: "uncoupling", seconds: () => tugPlan(OUR_STAND).seconds.uncoupling, needs: [NEEDS.brake],
-    crew: CREW.uncoupling, enter: s => {s.departure.tug = "leaving";}
+    enter: s => {s.departure.tug = "leaving";}
   },
   {id: "afterStart", needs: TO_TAXI, enter: s => {s.departure.tug = "away";}},
   // The lights come after the answer: by then the headset person has walked away.
@@ -255,6 +273,7 @@ export function stageText(s) {
   if (stage === "pushback" && both) return STAGE_TEXT.pushbackRunning;
   if (stage === "pushed" && s.parkingBrake)
     return both ? STAGE_TEXT.pushedReady : engineStarting(s, 0) || engineStarting(s, 1) ? STAGE_TEXT.pushedWaiting : STAGE_TEXT.pushedStart;
+  if (stage === "brakesOff" && !s.parkingBrake) return STAGE_TEXT.brakesReleased;
   if (stage === "afterStart") return afterStartText(openNeeds(s).length);
   if (stage === "lineUp") return openNeeds(s).length ? CLEARED_TEXT.lineUp : held ? HELD_TEXT : lineUpText(Math.ceil(COUNTDOWN - seconds));
   if (CLEARED_TEXT[stage] && seconds >= stageSeconds(s)) return CLEARED_TEXT[stage];
@@ -357,17 +376,22 @@ export function stopReason(s) {
     : lost !== undefined ? STOP_TEXT.engine(lost + 1) : s.parkingBrake ? STOP_TEXT.brake : "";
   return why ? stopText(why, byTractor) : s.departure.stoppedByUser ? stoppedByUserText(byTractor, s.motion.groundSpeed > 0) : "";
 }
+/** On its way nothing but the parking brake holds it: only the user can let it go on. */
+export const heldByBrake = s => s.parkingBrake && stopReason(s) === stopText(STOP_TEXT.brake, pushing(s));
 
 // ---- what the user may move ----
 const LIGHT_KNOBS = ["DomeLtSwtch", "AnnunciatorLtSwtch", "OHPMarkLtKnb", "integ_lt", "flood_lt_main", "flood_lt_ped"];
 /** Cockpit light and display pages: nothing outside or in the systems follows from them. */
 const alwaysFree = id => LIGHT_KNOBS.includes(id) || id.startsWith("ecam_");
 const LEAVING_FROM = indexOf("pushback"), modes = {};
+/** The tractor comes or is on the nose wheel, and the chocks are still in place: the parking brake that is set stays set. */
+const chocksHold = s => s.departure.chocks && s.parkingBrake && ["coming", "attached"].includes(s.departure.tug);
 /** "" or why the user cannot move this control now. The interface asks here before it lets anybody move one. */
 export function heldText(s, id) {
   const {phase} = s.motion;
   if (phase === "ended") return alwaysFree(id) ? "" : LOCKED.ended;
   if (inTakeoff(s) && phase !== "stopped" && HELD_CONTROLS.includes(id)) return LOCKED.flying;
+  if (id === "ParkBrk" && chocksHold(s)) return LOCKED.chocks;
   if (id === "ap1") return flightModes(s, modes).ap ? LOCKED.autopilot : "";
   return id === "alt-sel" && indexOf(s.departure.stage) >= LEAVING_FROM ? LOCKED.altitude : "";
 }

@@ -19,6 +19,7 @@
 //   door                 the door it works at: nobody can move that door by hand while the vehicle touches the aircraft
 //   covers               covers (access-logic.mjs) its crew opens and closes; not by hand either while it is there
 //   allowed(s)           "" or why it cannot come now
+//   note(s)              "" or what is added to the answer when it is called: it may come, but something is unusual
 //   mayLeave(s)          "" or why it cannot be sent away now
 //   onArrive, onActive, onLeave, onDone (s)   what it does to the aircraft at that moment
 //   work(s, amount)      so many have come in during one step of the active phase; true ends the phase early
@@ -86,6 +87,9 @@ const bags = id => ({
   work: TASKS[id].add
 });
 const stairsThere = s => s.ground.services.stairs?.phase === "active";
+/** Fuel while people are on board or come: possible, but not without more ado. */
+const WITH_PEOPLE = "。旅客在機上時加油，真實要另外申請，並有專人與消防車待命（示意）";
+const fuelFlows = s => Boolean(s.ground.services.fuelling) && !s.load.ended.fuelling;
 const comesAboard = s => s.ground.services.boarding?.phase === "active";
 
 export const SERVICES = Object.freeze([
@@ -140,28 +144,25 @@ export const SERVICES = Object.freeze([
     }
   },
   {
-    id: "boarding",
-    label: "旅客登機",
-    crew: "登機旅客",
-    zone: "walk",
-    help: "旅客從接駁車走上登機梯，每分鐘約 " + TIMES.boardingRate.value + " 人。要先有登機梯。",
-    seconds: Object.freeze({arriving: 10, active: usually("boarding", "passengers", 1, SETTING_OUT), leaving: TIMES.lastSeatingAndCount.value}),
-    drive: {leaving: 1}, // nobody walks while the last ones sit down and the crew counts
-    lead: SETTING_OUT,
+    id: "fuelling",
+    label: "加油",
+    crew: "加油車",
+    zone: "frontRight",
+    help: "從右翼加油，每分鐘約 " + Math.round(60 / TASKS.fuelling.each).toLocaleString("en-US") + " 公斤。",
+    seconds: times("fuel", usually("fuelling", "fuel")),
+    complete: "選的油量都加好了；要再加，請先增加預定加油",
+    drive: {arriving: 18, leaving: 17},
     blocks: [],
-    stops: "還在上機",
-    watched: true,
-    awaited: "等待旅客坐好",
-    complete: "旅客都上機了；要再登機，請先增加預定旅客",
-    allowed: s => engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能登機"
-      : !s.ground.services.stairs || s.ground.services.stairs.phase === "leaving" || s.ground.services.stairs.next === "leaving" ? "請先呼叫登機梯，旅客才能上機" : "",
-    ready: s => (stairsThere(s) ? "" : "等待登機梯靠妥"),
-    work: TASKS.boarding.add,
-    outAlready: seconds => Math.floor(seconds / PASSENGER_SECONDS) + 1,
-    onLeave: s => {
-      if (s.ground.services.stairs?.next === "leaving") s.doorTargets.L1 = 0;
+    stops: "加油尚未結束",
+    ...atCovers(["fuelPanel", "fuelPort"]),
+    allowed: s => (engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能加油" : tanksFull(s) ? "油箱已滿" : roomForFuel(s) < 1 ? "再加油就超過最大起飛重量" : ""),
+    note: s => s.ground.services.boarding || s.load.aboard.passengers > 0 ? WITH_PEOPLE : "",
+    work(s, kg) {
+      const added = addFuel(s, kg);
+      TASKS.fuelling.add(s, added);
+      return added < kg * 0.999; // full
     },
-    texts: {arriving: "旅客準備下接駁車", active: "旅客正在登機", leaving: "旅客入座，組員清點人數", done: "旅客都坐好了", last: "不再讓旅客下車；已經在路上的會先進機艙"}
+    texts: {arriving: "加油車靠近右翼，接上接地線與油管", active: "油管已接妥，加油中", leaving: "加油完成，收好油管後離開", done: "加油車已離開"}
   },
   {
     id: "loadForward",
@@ -198,26 +199,6 @@ export const SERVICES = Object.freeze([
     }
   },
   {
-    id: "fuelling",
-    label: "加油",
-    crew: "加油車",
-    zone: "frontRight",
-    help: "從右翼加油，每分鐘約 " + Math.round(60 / TASKS.fuelling.each).toLocaleString("en-US") + " 公斤。",
-    seconds: times("fuel", usually("fuelling", "fuel")),
-    complete: "選的油量都加好了；要再加，請先增加預定加油",
-    drive: {arriving: 18, leaving: 17},
-    blocks: [],
-    stops: "加油尚未結束",
-    ...atCovers(["fuelPanel", "fuelPort"]),
-    allowed: s => (engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能加油" : tanksFull(s) ? "油箱已滿" : roomForFuel(s) < 1 ? "再加油就超過最大起飛重量" : ""),
-    work(s, kg) {
-      const added = addFuel(s, kg);
-      TASKS.fuelling.add(s, added);
-      return added < kg * 0.999; // full
-    },
-    texts: {arriving: "加油車靠近右翼，接上接地線與油管", active: "油管已接妥，加油中", leaving: "加油完成，收好油管後離開", done: "加油車已離開"}
-  },
-  {
     id: "catering",
     label: "空廚車",
     crew: "空廚車",
@@ -230,6 +211,32 @@ export const SERVICES = Object.freeze([
     blocks: [],
     ...cabinDoor("R1"),
     texts: {arriving: "空廚車靠近右前門並升起車廂", active: "右前門已打開，開始補給", leaving: "補給完成，收好車廂後離開", done: "空廚車已離開"}
+  },
+  {
+    id: "boarding",
+    label: "旅客登機",
+    crew: "登機旅客",
+    zone: "walk",
+    help: "旅客從接駁車走上登機梯，每分鐘約 " + TIMES.boardingRate.value + " 人。登機梯靠妥後，座艙長會問可不可以登機。",
+    seconds: Object.freeze({arriving: 10, active: usually("boarding", "passengers", 1, SETTING_OUT), leaving: TIMES.lastSeatingAndCount.value}),
+    drive: {leaving: 1}, // nobody walks while the last ones sit down and the crew counts
+    lead: SETTING_OUT,
+    blocks: [],
+    stops: "還在上機",
+    watched: true,
+    awaited: "等待旅客坐好",
+    complete: "旅客都上機了；要再登機，請先增加預定旅客",
+    allowed: s => engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能登機"
+      : !s.ground.services.stairs || s.ground.services.stairs.phase === "leaving" || s.ground.services.stairs.next === "leaving" ? "請先呼叫登機梯，旅客才能上機"
+      : stairsThere(s) || s.ground.services.boarding ? "" : "登機梯還沒靠妥；靠妥後，座艙長會問可不可以登機",
+    note: s => fuelFlows(s) ? WITH_PEOPLE : "",
+    ready: s => (stairsThere(s) ? "" : "等待登機梯靠妥"),
+    work: TASKS.boarding.add,
+    outAlready: seconds => Math.floor(seconds / PASSENGER_SECONDS) + 1,
+    onLeave: s => {
+      if (s.ground.services.stairs?.next === "leaving") s.doorTargets.L1 = 0;
+    },
+    texts: {arriving: "回答座艙長：「可以登機」。旅客準備下接駁車", active: "旅客正在登機", leaving: "旅客入座，組員清點人數", done: "旅客都坐好了", last: "不再讓旅客下車；已經在路上的會先進機艙"}
   },
   {
     id: "clearance",

@@ -14,9 +14,10 @@ import {advanceMotion} from "./motion-logic.mjs";
 import {phaseSeconds} from "./ground-time-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
 import {adjustFcu, advance, initialState, operate, requestService, selectPosition} from "./sim.mjs";
+import {boardingAfter, toCall} from "./turnaround-logic.mjs";
 
 const PAUSE = 4;                      // s between two actions of the scripted user
-const ACTS_IN = ["pushback", "pushed", "uncoupling", "afterStart", "askTaxi", "holding", "askLineUp", "lineUp"];
+const ACTS_IN = ["confirmPush", "chocks", "brakesOff", "pushback", "pushed", "uncoupling", "afterStart", "askTaxi", "holding", "askLineUp", "lineUp"];
 const LONGEST = 1500;                 // s: the whole way takes less than 1000
 
 /** One step of the systems as the page will do it. Returns what the user is told. */
@@ -57,7 +58,7 @@ export function createFollower() {
   };
 }
 
-/** On the stand, everybody on board: power and air from the APU, inertial systems aligned, pumps and beacon on, altitude set. Nothing has moved. */
+/** On the stand, everybody on board: power and air from the APU, inertial systems aligned, pumps on, altitude set. Nothing has moved. */
 export function readyAircraft() {
   const s = boardAll(initialState()), press = (...ids) => ids.forEach(id => operate(s, id));
   const wait = (done, most = 400) => {
@@ -75,13 +76,19 @@ export function readyAircraft() {
   return s;
 }
 
-/** On the stand on ground power, everything called at once: the passengers have been coming for so many seconds. */
+/** On the stand on ground power, called in the usual order, first the fuel and then the passengers: they have been coming for so many seconds. */
 export function boardingAircraft(seconds) {
   const s = initialState(), service = serviceById("boarding");
   for (const id of ["BatteryBtn1", "BatteryBtn2", "ExtPwrBtn"]) operate(s, id);
-  for (const id of ["stairs", "boarding", "loadForward", "loadAft", "catering", "fuelling"]) requestService(s, id);
   const been = stay => stay?.phase === "active" ? stay.progress * phaseSeconds(service, stay) : stay ? 0 : Infinity;
-  for (let t = 0; t < LONGEST && been(s.ground.services.boarding) < seconds; t += SYSTEM_STEP) advance(s, SYSTEM_STEP);
+  // Nobody has come before he is called: an absent visit counts as over only then.
+  let called = false;
+  for (let t = 0; t < LONGEST && !(called && been(s.ground.services.boarding) >= seconds); t += SYSTEM_STEP) {
+    if (!called && !boardingAfter(s)) {
+      requestService(s, toCall(s)[0]);
+      called = !toCall(s).length;
+    } else advance(s, SYSTEM_STEP);
+  }
   return s;
 }
 

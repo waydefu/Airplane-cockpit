@@ -6,13 +6,14 @@ import {createFlow, createShown} from "../src/ground-shown-logic.mjs";
 import {initialState} from "../src/sim.mjs";
 import {OUR_STAND} from "../src/airport-logic.mjs";
 import {ourRoute} from "../src/tow-route-logic.mjs";
+import {CHOCK_SECONDS} from "../src/tug-crew-logic.mjs";
 import {roadHeld, tugPlan} from "../src/tug-logic.mjs";
 import {TAKEN_OVER, TUG_PEOPLE, placeTugPerson} from "../src/tug-people-logic.mjs";
 
 const {pushEnd} = ourRoute().route, {seconds} = tugPlan(OUR_STAND);
 /** Every moment of the push-back in steps of a tenth of a second. */
 function* moments() {
-  const rows = [["askPushback", 10, () => 0, 0], ["coupling", seconds.coupling, () => 0, 0], ["pushback", pushEnd / 1.2, t => t * 1.2, 1.2], ["uncoupling", seconds.uncoupling, () => pushEnd, 0], ["askTaxi", 10, () => pushEnd, 0]];
+  const rows = [["cabinReady", 10, () => 0, 0], ["coupling", seconds.coupling, () => 0, 0], ["askPushback", 10, () => 0, 0], ["confirmPush", 6, () => 0, 0], ["chocks", CHOCK_SECONDS, () => 0, 0], ["brakesOff", 3, () => 0, 0], ["pushback", pushEnd / 1.2, t => t * 1.2, 1.2], ["uncoupling", seconds.uncoupling, () => pushEnd, 0], ["askTaxi", 10, () => pushEnd, 0]];
   for (const [stage, length, way, speed] of rows) for (let t = 0; t <= length; t += .1) yield {stage, seconds: t, way: Math.min(pushEnd, way(t)), speed};
 }
 test("three of the crew take over without a jump, walk at a human pace and show only poses that exist", () => {
@@ -45,6 +46,15 @@ test("the arms of the headset person go up and down, they do not snap", () => {
     placeTugPerson(0, {stage, seconds: at, way: stage === "coupling" ? 0 : pushEnd, speed: 0}, 0, out);
     assert.ok(weights(out)[POSES.indexOf(name)] > .99, "all the way up: " + stage + " " + at);
   }
+});
+test("nobody walks behind an engine that turns: the watchers stay at the wing tips while the headset person takes his chock", () => {
+  const tips = {}, out = {};
+  TUG_PEOPLE.forEach(({id}, i) => {
+    let walked = 0;
+    placeTugPerson(i, {stage: "confirmPush", seconds: 0, way: 0, speed: 0}, 0, tips);
+    for (let t = 0; t <= CHOCK_SECONDS; t += .5) { placeTugPerson(i, {stage: "chocks", seconds: t, way: 0, speed: 0, turning: true}, 0, out); walked = Math.max(walked, Math.hypot(out.x - tips.x, out.z - tips.z)); }
+    assert.equal(walked > 1, id === "headset", id + " " + walked);
+  });
 });
 test("the headset person looks at the aircraft while it is pushed straight back", () => {
   const out = {};
@@ -105,6 +115,7 @@ test("cones, chocks and the crew of the stand go when the tractor comes", () => 
   assert.deepEqual(at("parked", true), [false, false, true]);
   assert.deepEqual(at("coupling", true), [true, false, true], "without the tractor's own part the usual crew stays");
   shown.state.ownTug = true;
-  assert.deepEqual(at("askPushback", true), [false, true, true]);
+  assert.deepEqual(at("cabinReady", true), [false, true, true]);
+  assert.deepEqual(at("chocks", true), [true, true, true]);
   assert.deepEqual(at("pushback", false), [true, true, false]);
 });

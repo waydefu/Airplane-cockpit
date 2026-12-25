@@ -44,7 +44,7 @@ export const P = Object.fromEntries(POSES.map((name, i) => [name, i]));
 /** place: x, z and heading, as in ground-path-logic.mjs, where he stands all the time; height: 1 is 1.74 m. index: his number in CREW. */
 export const MARSHALLER = Object.freeze({place: Object.freeze([-17.2, 3.2, -11]), height: 1.03, index: 1});
 /** With the push tractor three of the crew take over other work, see tug-people-logic.mjs. The marshaller is one of them. */
-export const crewTakenOver = departure => !!departure && (!BEFORE_TUG.includes(departure.stage) || departure.stage === "askPushback");
+export const crewTakenOver = departure => !!departure && (!BEFORE_TUG.includes(departure.stage) || departure.stage === "cabinReady");
 
 // Each of these writes out.a, out.b (pose numbers) and out.mix (0–1 from a to b).
 export function hold(out, pose) {

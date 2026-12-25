@@ -80,5 +80,5 @@ test("whenever the guide waits, the countdown is about just that, engines includ
     const [first]=going(runningProcedures(s),{wanted:step.waits});
     assert.equal(first?.id,step.waits,step.text);seen.add(step.waits);advance(s,1);
   }
-  assert.equal(step,null);assert.deepEqual([...seen].sort(),["boarding","clearance"]);
+  assert.equal(step,null);assert.deepEqual([...seen].sort(),["boarding","clearance","fuelling"]);
 });

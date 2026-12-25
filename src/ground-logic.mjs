@@ -26,6 +26,7 @@ export function initialGround() {
 /** "" or the zh-TW name of what stands in the danger area of this engine, or is open on it. */
 export function startBlockedBy(s, engineIndex) {
   if (accessOpenText(s, engineIndex)) return accessOpenText(s, engineIndex);
+  if (s.departure?.stage === "chocks") return "在主輪旁拿輪擋的地勤"; // see CHOCK_DUTIES in tug-crew-logic.mjs
   for (const service of SERVICES) {
     if (!s.ground.services[service.id]) continue;
     if (service.blocks.includes(engineIndex)) return service.crew;
@@ -126,7 +127,7 @@ export function requestService(s, id) {
   endClearance(s);
   if (service.clearsStand) clearStand(s);
   s.ground.services[id] = Object.assign(visit("waiting"), {next: "arriving", amount});
-  return service.clearsStand ? "請所有車輛離開，準備確認淨空" : service.texts.arriving;
+  return service.clearsStand ? "請所有車輛離開，準備確認淨空" : service.texts.arriving + (service.note?.(s) || "");
 }
 
 /** "" or the name of a crew whose vehicle is at the stand; the one at the nose may stay. */

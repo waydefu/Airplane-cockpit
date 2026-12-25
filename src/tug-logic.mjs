@@ -122,7 +122,9 @@ function leaving({toPark, route, road}, drives, way, out) {
 }
 
 /** The stages before the tractor sets out: the stand still looks as always. */
-export const BEFORE_TUG = Object.freeze(["parked", "clearing", "askPushback"]);
+export const BEFORE_TUG = Object.freeze(["parked", "clearing", "cabinReady"]);
+/** Connected, and nothing moves yet. */
+const ON_NOSE = ["askPushback", "confirmPush", "chocks", "brakesOff"];
 /** Whether the service road at the nose is kept free: from the time the crew clears the stand until the tractor has crossed it again. */
 export const roadHeld = (stage, way, {pushEnd}) => stage !== "parked" && way < pushEnd + LEAVES[1];
 /** The plan with a tow bar, see tugPlan(). */
@@ -137,6 +139,7 @@ function barPlan(stand) {
       out.needsRoad = false;
       if (waits) coupling(ways, drives, 0, out);
       else if (stage === "coupling") coupling(ways, drives, seconds, out);
+      else if (ON_NOSE.includes(stage)) pushing(ways, 0, out);
       else if (stage === "pushback" || stage === "pushed") pushing(ways, way, out);
       else if (stage === "uncoupling") uncoupling(ways, drives, seconds, out);
       else leaving(ways, drives, way, out);

@@ -21,7 +21,7 @@ import {AWAY,headsetNear} from "../src/tug-crew-logic.mjs";
 import {onGroundPower,press,run} from "./aircraft-kit.mjs";
 import {atStage,readyToLeave,readyWithApu,until,wait} from "./motion-kit.mjs";
 
-const NEAR=["clearing","askPushback","coupling","pushback","pushed","uncoupling","afterStart"];
+const NEAR=["clearing","cabinReady","coupling","askPushback","confirmPush","chocks","brakesOff","pushback","pushed","uncoupling","afterStart"];
 /** Every light that dazzles: [control, the positions in which it shines, the brightest one in which it does not]. */
 const DAZZLING=[["NoseLtSwtch",[1,2],0],["TurnoffLtSwtch",[1],0],["LandingLtSwtch",[2],1],["LandingLtRSwtch",[2],1],["StrobeLtSwtch",[2],1]];
 const HARMLESS=["NavLogoLtSwtch","BeaconLtSwtch","WingLtSwtch","SeatBeltSwtch","NoSmokingSwtch","EmerExtLtSwtch","DomeLtSwtch"];
@@ -67,11 +67,14 @@ test("on the stand everything can be tried, with a word about the crew, and is o
 });
 test("the departure asks for each light at its moment, and nothing comes on by itself",()=>{
   const cold=readyWithApu().s;for(const id of ["NavLogoLtSwtch","BeaconLtSwtch","SeatBeltSwtch","NoSmokingSwtch","EmerExtLtSwtch"])selectPosition(cold,id,0);
-  assert.deepEqual(asked(cold),["NavLogoLtSwtch","SeatBeltSwtch","NoSmokingSwtch","EmerExtLtSwtch","BeaconLtSwtch"]);
+  assert.deepEqual(asked(cold),["NavLogoLtSwtch","SeatBeltSwtch","NoSmokingSwtch","EmerExtLtSwtch"],"the beacon has its moment later");
   requestService(cold,"fuelling");assert.ok(!asked(cold).includes("SeatBeltSwtch"),"not while it is fuelled");assert.match(selectPosition(cold,"SeatBeltSwtch",1),/加油/);
 
   const flight=readyToLeave(),{s}=flight;flight.user=null;startDeparture(s);
   const goOn=()=>{for(const {control,position} of openNeeds(s))if(control)position===undefined?operate(s,control):selectPosition(s,control,position);};
+  selectPosition(s,"BeaconLtSwtch",0);until(flight,atStage("confirmPush"),400);assert.deepEqual(asked(s),[],"not before the headset person has said that the ground is clear");
+  wait(flight,30);assert.equal(s.departure.stage,"confirmPush","without the beacon nothing goes on");assert.deepEqual(asked(s),["BeaconLtSwtch"]);assert.match(stageText(s),/地面淨空/);goOn();
+  until(flight,atStage("brakesOff"),60);wait(flight,30);assert.deepEqual([s.departure.stage,s.departure.chocks],["brakesOff",false]);assert.deepEqual(asked(s),["ParkBrk"]);goOn();
   until(flight,atStage("pushed"),900);goOn();until(flight,atStage("afterStart"),100);
   goOn();until(flight,atStage("askTaxi"),10);assert.deepEqual(asked(s),[],"nobody asks for a light before the clearance");
   wait(flight,30);assert.equal(s.departure.stage,"askTaxi");assert.match(stageText(s),/收到滑行許可/);
@@ -85,7 +88,7 @@ test("the departure asks for each light at its moment, and nothing comes on by i
 });
 test("the table, the guide and the list on the tablet ask for the same",()=>{
   const steps=STEPS.map(({id})=>id);
-  assert.ok(steps.indexOf("ExtPwrBtn")<steps.indexOf("NavLogoLtSwtch")&&steps.indexOf("SeatBeltSwtch")<steps.indexOf("BeaconLtSwtch"));
+  assert.ok(steps.indexOf("ExtPwrBtn")<steps.indexOf("NavLogoLtSwtch")&&steps.includes("SeatBeltSwtch"));assert.ok(!steps.includes("BeaconLtSwtch"),"on the stand nobody asks for it");
   const part=CHECKLIST_PAGE.parts.indexOf("燈光與標示"),flight=readyToLeave(),{s}=flight,rows=()=>CHECKLIST_PAGE.rows(s,part);
   assert.deepEqual(rows().map(row=>row.done),[true,true,false,false,false]);assert.ok(rows().slice(2).every(row=>row.wait&&!row.go),"the crew is here");
   startDeparture(s);until(flight,atStage("takeoff"),1800);assert.ok(rows().every(row=>row.done));

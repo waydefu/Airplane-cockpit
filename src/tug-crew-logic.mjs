@@ -19,6 +19,9 @@ export const CLEAR_OF_TAXI = 25;
 // its right, 180 = to its tail.
 const TIP = OUTLINE.reduce((most, point) => point[1] > most[1] ? point : most);
 const TIP_AHEAD = TIP[0] - 1, OUTSIDE = TIP[1] + 1; // beside the middle of the sharklet, one metre outside
+/** Seconds of the stage "chocks", 示意, and the second at which the chocks are picked up. */
+export const CHOCK_SECONDS = 32, CHOCKS_OFF = 18;
+const AT_MAIN = [-.2, 5.6];               // outside a main wheel, behind the engine
 const AT_NOSE = [WHEELBASE, 4], AT_LEG = [13.6, 1.2], WAVES = [23.7, 15], SAFE = CLEAR_OF_TAXI + .3;
 const LEFT_TIP = [TIP_AHEAD, OUTSIDE], RIGHT_TIP = [TIP_AHEAD, -OUTSIDE];
 
@@ -66,9 +69,15 @@ const COUPLING_DUTIES = {
   leftWatcher: duty([26.7, 5.5], 180, [95, 131, 180, LEFT_TIP]),
   rightWatcher: duty([24, -9], 180, [95, 131, 180, RIGHT_TIP])
 };
-// The seconds of the stages before the coupling do not count: nobody begins before the stand is clear and the tower has answered.
+// The seconds of the stages before the coupling do not count: nobody begins before the stand is clear and the cabin is ready.
 const READY_DUTIES = everybody(COUPLING_DUTIES, waits);
 const PUSH_DUTIES = {headset: duty(AT_NOSE, 180), leftWatcher: duty(LEFT_TIP, 180), rightWatcher: duty(RIGHT_TIP, 180)};
+// Everybody fetches the chocks next to him and is back in his place before the headset person reports it.
+const CHOCK_DUTIES = {
+  headset: duty(AT_NOSE, 180, [10.8, 13.8, 90, AT_LEG], [18.4, 21.4, 180, AT_NOSE]),
+  leftWatcher: duty(LEFT_TIP, 180, [.8, 13.8, 90, AT_MAIN], [18.4, 31.1, 180, LEFT_TIP]),
+  rightWatcher: duty(RIGHT_TIP, 180, [.8, 13.8, -90, [AT_MAIN[0], -AT_MAIN[1]]], [18.4, 31.1, 180, RIGHT_TIP])
+};
 const UNCOUPLING_DUTIES = {
   headset: duty(AT_NOSE, 180,
     [.7, 3.7, 90, AT_LEG],               // chock before the nose wheel
@@ -94,7 +103,8 @@ const CLEARING_DUTIES = {...WAITING_DUTIES, headset: duty(WAVES, 120, [0, AWAY, 
 const TAXI_DUTIES = {...WAITING_DUTIES, headset: stays(CLEARING_DUTIES.headset)};
 /** Duties by stage beside a tractor with a tow bar; in every later stage those of "taxi". */
 export const BAR_CREW = Object.freeze({
-  parked: READY_DUTIES, clearing: READY_DUTIES, askPushback: READY_DUTIES, coupling: COUPLING_DUTIES,
+  parked: READY_DUTIES, clearing: READY_DUTIES, cabinReady: READY_DUTIES, coupling: COUPLING_DUTIES,
+  askPushback: PUSH_DUTIES, confirmPush: PUSH_DUTIES, chocks: CHOCK_DUTIES, brakesOff: PUSH_DUTIES,
   pushback: PUSH_DUTIES, pushed: PUSH_DUTIES, uncoupling: UNCOUPLING_DUTIES, afterStart: WAITING_DUTIES, askTaxi: CLEARING_DUTIES,
   taxi: TAXI_DUTIES
 });
