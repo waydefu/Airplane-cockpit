@@ -34,7 +34,7 @@ export const BEDS=Object.freeze({
   rumble:{seconds:11.3,lows:[[130,.2],[600,1.1],[4000,.02]],floor:45,swell:.05},             // an idling engine behind the cabin wall
   roar:{seconds:5.9,lows:[[80,1.3],[190,.7],[520,1],[1500,1.3],[3500,.8]],floor:38,swell:.26,press:1.05,grain:.36}, // the jets above idle: deep and uneven, with much above 300 Hz for the speaker of a phone (示意)
   // What is felt more than heard: the turning of the fan in the structure. Its multiples tell the ear the deepest one, which the speaker of a phone cannot play (示意).
-  body:{rate:12000,seconds:6.7,base:BUZZ_HZ,wander:.006,sway:.3,partials:[[1,.24],[2,.5],[3,.42],[4,.32],[5,.22],[6,.15],[8,.09]],blur:1.3,q:7},
+  body:{rate:12000,seconds:6.7,base:BUZZ_HZ,wander:.006,sway:.3,partials:[[.5,.2],[1,.56],[2,.55],[3,.34],[4,.25],[5,.2],[6,.15],[8,.09]],blur:1.3,q:7},
   buzz:{seconds:4.16,patterns:3}, // whole turns of the fan; the seam needs a length of 1920 samples times a whole number
   road:{seconds:12.1,lows:[[70,2.41],[250,.687],[900,.417],[2500,.036]],floor:35,swell:.12}, // the motorway beside Songshan, far away
   flapMotor:{seconds:4.7,base:560,wander:.0015,sway:.12,partials:[[1,.26],[2,.24],[3,.1],[4,.08],[6,.05],[8,.035]],blur:.5,q:16},

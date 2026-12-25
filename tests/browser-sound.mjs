@@ -238,7 +238,7 @@ try{
   },where)));
   console.log("take-off: "+takeoffs.map((t,i)=>heardFrom[i]+" LUFS at idle "+t.idle.toFixed(1)+", thrust set ("+t.marks.thrust+" s) "+t.thrust.toFixed(1)+", before lift-off ("+t.marks.off+" s) "+t.fastest.toFixed(1)+", climbing "+t.climb.toFixed(1)+", with thrust "+t.bass.toFixed(1)+" dB more below 120 Hz, "+t.chest.toFixed(1)+" from 60 to 250 and "+t.phone.toFixed(1)+" above 300 Hz, the limiter takes "+t.limiter.map(v=>v.toFixed(1)).join(", ")+" dB (all, loudest part); in half a second at most +"+t.rise.toFixed(1)+", "+t.fall.toFixed(1)+" dB").join("; "));
   for(const [i,t] of takeoffs.entries()){
-    assert.ok(t.thrust>t.idle+4&&t.fastest>t.idle+LOUDER&&t.climb>t.idle+4,heardFrom[i]+": thrust is not much louder than idle");assert.ok(t.bass>3,"thrust is not deep: "+t.bass);assert.ok(t.chest>5.5,heardFrom[i]+": nothing for the chest: "+t.chest);
+    assert.ok(t.thrust>t.idle+4&&t.fastest>t.idle+LOUDER&&t.climb>t.idle+4,heardFrom[i]+": thrust is not much louder than idle");assert.ok(t.bass>6,"thrust is not deep: "+t.bass);assert.ok(t.chest>5.5,heardFrom[i]+": nothing for the chest: "+t.chest);
     assert.ok(t.phone>LOUDER,heardFrom[i]+": not louder on the speaker of a phone: "+t.phone);assert.ok(t.limiter[0]>-1&&t.limiter[1]>-2,heardFrom[i]+": the limiter flattens the thrust: "+t.limiter);assert.ok(t.rise<4.5&&t.fall>-4.5,"a jump: "+t.rise+" "+t.fall);
     if(!i)assert.ok(t.fastest>t.thrust+.5,"on the flight deck wheels and wind come on top");
   }

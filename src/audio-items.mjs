@@ -100,8 +100,8 @@ export const ITEMS=Object.freeze({
   },
   // The aircraft under way. Engines and wheels are heard outside too; there the camera goes with the aircraft, so the wind does not.
   moving:{now:{loops:{
-    ...both("Thrust","roar",{sample:"roar",gain:.16,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.25,place:[0,1],from:"plume",fade:[1,.8]}),
-    ...both("Hum","hum",{sample:"body",gain:.165,place:[1,0],fade:[1,.8]}),...both("HumOutside","hum",{sample:"body",gain:.119,place:[0,1],from:"jet",fade:[1,.8]}),
+    ...both("Thrust","roar",{sample:"roar",gain:.16,place:[1,0],fade:[1,.8]}),...both("ThrustOutside","roar",{sample:"roar",gain:.263,place:[0,1],from:"plume",fade:[1,.8]}),
+    ...both("Hum","hum",{sample:"body",gain:.148,place:[1,0],fade:[1,.8]}),...both("HumOutside","hum",{sample:"body",gain:.119,place:[0,1],from:"jet",fade:[1,.8]}),
     ...both("Buzz","buzz",{sample:"buzz",gain:.17,place:[1.1,1],from:"buzz",fade:[1,.8]}),
     tyres:{sample:"road",gain:.34,place:[1,0],hear:tyreNoise},tyresOutside:{sample:"road",gain:.1,place:[0,1],from:"belly",hear:tyreNoise},
     airstream:{sample:"airflow",gain:.33,place:[1,0],hear:windNoise}}},before:{}},
