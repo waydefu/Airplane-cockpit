@@ -12,12 +12,12 @@ export const TIMING=Object.freeze({
 });
 
 /**
- * What matters about the aircraft. parked: it stands at the gate; without state.motion it cannot move at all.
+ * What matters about the aircraft. parked: it stands at the gate and does not leave yet; without state.motion it cannot move at all.
  * warning: anything that calls for the crew with a sound or a red or amber message belongs here too.
  */
 export const aircraftFacts=s=>({
   power:hasDc(s),
-  parked:!s.motion||s.motion.phase==="parked",
+  parked:(!s.motion||s.motion.phase==="parked")&&(!s.departure||s.departure.stage==="parked"), // from the push-back on the tower is heard
   starting:s.apuStarting||engineStarting(s,0)||engineStarting(s,1),
   warning:s.engines.some(e=>e.fault),
   engineOff:!s.engineMasters.some(Boolean)&&!engineTurning(s,0)&&!engineTurning(s,1),

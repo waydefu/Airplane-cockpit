@@ -251,6 +251,8 @@
 | `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
 | `sounds.mjs` | 啟動一切會發出聲音的東西：飛機音效、塔台示範、隨機對話；失敗時的重試與塔台清單 |
 | `atc.mjs` | 塔台示範的腳本 |
+| `radio.mjs` | 「塔台」那一批程式的入口：示範通話與流程中的塔台，共用一個播放器 |
+| `tower-calls.mjs`、`tower-logic.mjs`、`tower.mjs` | 流程中的塔台許可（示意）：自撰的標準用語；什麼時候該說哪一段；交給播放器 |
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
 | `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
 | `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；後推與滑行的路線、速度上限 |
@@ -512,7 +514,9 @@
 
 ## 新增一段隨機對話或機組廣播
 
-**真實新聞對話只用在搞笑的隨機對話（`chatter`）。** 流程裡的塔台許可用標準用語自己寫，標「示意」，不引用新聞對話（使用者 2026-12-25）。
+**真實新聞對話只用在搞笑的隨機對話（`chatter`）。** 流程裡的塔台許可用標準用語自己寫（`tower-calls.mjs`），標「示意」，不引用新聞對話（使用者 2026-12-25）。改了台詞要重錄：`node scripts/build-atc.mjs --set tower --only 句子代號`。
+
+塔台何時開口由 `tower-logic.mjs` 決定：許可真的下來才說；有人在說話就等，過期的不補；快轉與跳段時不說。開始後推後，隨機對話不播。
 
 1. 真實通話寫在 `chatter-radio.mjs`：只收報導引述的原句，每一句都要在 `quotedIn` 寫明是哪幾篇；刪節標「（略）」，私人姓名不寫。報導取材自別家時，在它的 `sources` 補第三欄（那篇的代號或通訊社名稱），互相轉載的只算一個出處。只有一個出處的句子，畫面會自動標「證據較弱」，這時 `weak` 必填。
 2. 機組廣播寫在 `chatter-cabin.mjs`，只播英文、附中文字幕。需要開著門或引擎停止才合理的，寫在 `needs`；座艙長的廣播是從開著的駕駛艙門傳進來，一律要 `engineOff`。

@@ -11,7 +11,7 @@ async function start(){
   const notes=[],player={playing:null,scenarios:[],player:{}};
   const parts={
     sound:{createAudio:()=>({failures:new Map(),unlock(){},setVolume(){},setPlace(){},setSpeed:speed=>notes.push(["speed",speed]),sync:()=>notes.push(["sync"])})},
-    radio:{createAtc:()=>player},chatter:{createChatter:()=>({tick:seconds=>notes.push(["chatter",seconds])})}
+    radio:{createAtc:()=>player,createTower:()=>({tick(){}})},chatter:{createChatter:()=>({tick:seconds=>notes.push(["chatter",seconds])})}
   };
   const sounds=createSounds({settings:{volume:{},weather:"clear",time:12},progress:{get(){},start(){},done(){},fail(name,error){throw error;}},subtitle:{},
     getState:()=>({}),getPlace:()=>"inside",getFacts:()=>({}),isFresh:()=>false,load:async name=>parts[name]});

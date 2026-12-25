@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-2.0-only
-// Renders public/audio/atc/*.mp3 and atc.json from SCENARIOS in src/atc.mjs. Offline tool, not used by the site.
+// Renders public/audio/atc/*.mp3 and atc.json from SCENARIOS in src/atc.mjs; with --set tower public/audio/tower/ from
+// src/tower-calls.mjs. Offline tool, not used by the site.
 //   python3 -m venv VENV && VENV/bin/pip install piper-tts==1.9.2
-//   node scripts/build-atc.mjs --python VENV/bin/python --voices DIR [--keep-dry DIR] [--only ID,ID]
+//   node scripts/build-atc.mjs --python VENV/bin/python --voices DIR [--set tower] [--keep-dry DIR] [--only ID,ID]
 // Needs ffmpeg with libmp3lame. Missing voices are downloaded into --voices at the pinned revision and MD5-checked.
 // Speech synthesis has a random part, so a rebuild sounds alike but is not byte-identical.
 import {spawnSync} from "node:child_process";
@@ -12,8 +13,13 @@ import {tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {SCENARIOS,ROLES,MANIFEST_FILE,DISCLAIMER_ZH} from "../src/atc.mjs";
+import {TOWER_FILE,TOWER_LINES,TOWER_NOTICE} from "../src/tower-calls.mjs";
 
-const OUT=resolve(dirname(fileURLToPath(import.meta.url)),"../public/audio/atc");
+const AUDIO=resolve(dirname(fileURLToPath(import.meta.url)),"../public/audio");
+const SETS={
+atc:{out:join(AUDIO,"atc"),file:MANIFEST_FILE,notice:DISCLAIMER_ZH,lines:SCENARIOS.flatMap(s=>s.lines),bitrate:"24k"},
+tower:{out:join(AUDIO,"tower"),file:TOWER_FILE,notice:TOWER_NOTICE,lines:TOWER_LINES,bitrate:"16k"}
+};
 export const REVISION="97f2183611472245675bc257b5849a85ad0e853e";
 const REPO="https://huggingface.co/rhasspy/piper-voices/resolve/"+REVISION+"/";
 // Only voices whose MODEL_CARD gives a public-domain or CC0 dataset, for the whole training chain: ljspeech, cori
@@ -45,7 +51,7 @@ return text
 .replace(/\b(\d)00 metres\b/g,(_,n)=>DIGITS[n]+" hundred metres")
 .replace(/\d+/g,n=>[...n].map(d=>DIGITS[d]).join(" "))
 .replace(/DEMOAIR/g,"Demo air").replace(/QNH/g,"Q N H").replace(/CAVOK/g,"Cav, oh, kay").replace(/Alfa/g,"Alpha")
-.replace(/Climb to/g,"[[ klˈaɪm tuː ]]").replace(/Songshan/g,"[[ sˈʌŋ ʃˈɑːn ]]").replace(/Kinmen/g,"[[ kˈɪnmˈɛn ]]").replace(/, dewpoint/g,"; dew point");
+.replace(/Climb to/g,"[[ klˈaɪm tuː ]]").replace(/Songshan/g,"[[ sˈʌŋ ʃˈɑːn ]]").replace(/Kinmen/g,"[[ kˈɪnmˈɛn ]]").replace(/Taitung/g,"[[ tˈaɪtˈʊŋ ]]").replace(/, dewpoint/g,"; dew point");
 }
 
 export function exec(command,args,options={}){
@@ -111,13 +117,14 @@ export const seconds=file=>ffmpeg("-i",file,"-ac","1","-ar","16000","-f","s16le"
 
 async function main(){
 const arg=name=>{const i=process.argv.indexOf("--"+name);return i<0?null:process.argv[i+1];};
+const {out:OUT,file:FILE,notice,lines:all,bitrate}=SETS[arg("set")||"atc"];
 const python=arg("python")||"python3",voices=resolve(arg("voices")||"piper-voices"),dry=arg("keep-dry");
 mkdirSync(voices,{recursive:true});mkdirSync(OUT,{recursive:true});if(dry)mkdirSync(dry,{recursive:true});
 for(const voice of Object.values(VOICES))await ensureVoice(voices,voice);
 const work=mkdtempSync(join(tmpdir(),"atc-"));
-const only=arg("only")?.split(","),all=SCENARIOS.flatMap(s=>s.lines),todo=only?all.filter(l=>only.includes(l.id)):all;
+const only=arg("only")?.split(","),todo=only?all.filter(l=>only.includes(l.id)):all;
 if(!todo.length)throw new Error("Unknown line id: "+only);
-const clips=only?JSON.parse(readFileSync(join(OUT,MANIFEST_FILE))).clips:{};
+const clips=only?JSON.parse(readFileSync(join(OUT,FILE))).clips:{};
 try{
 for(const line of todo){
 const {role,id,cues}=line;
@@ -127,7 +134,7 @@ const raw=join(work,"line.f32"),wav=join(work,"line.wav"),mp3=join(work,id+".mp3
 writeFileSync(raw,Buffer.from(samples.buffer));
 ffmpeg("-f","f32le","-ar",String(RATE),"-ac","1","-i",raw,wav);
 if(dry)copyFileSync(wav,join(dry,id+".wav"));
-radio(wav,mp3,RADIO[key],duration);
+radio(wav,mp3,RADIO[key],duration,bitrate);
 const data=readFileSync(mp3);
 clips[id]={duration:round(seconds(mp3)),cues:starts.map((v,i)=>i?round(v):0),bytes:data.length,sha256:hash("sha256",data),text:textHash(line)};
 console.log(id.padEnd(16),clips[id].duration.toFixed(2)+" s",data.length+" B");
@@ -137,7 +144,7 @@ if(!only)for(const name of readdirSync(OUT))if(name.endsWith(".mp3"))rmSync(join
 for(const {id} of todo)copyFileSync(join(work,id+".mp3"),join(OUT,id+".mp3"));
 }finally{rmSync(work,{recursive:true,force:true});}
 const models=Object.fromEntries(Object.entries(VOICES).map(([k,v])=>[k,v.model]));
-writeFileSync(join(OUT,MANIFEST_FILE),JSON.stringify({notice:DISCLAIMER_ZH,voicesRevision:REVISION,voices:models,clips},null,1)+"\n");
+writeFileSync(join(OUT,FILE),JSON.stringify({notice,voicesRevision:REVISION,voices:models,clips},null,1)+"\n");
 const rendered=Object.values(clips);
 console.log("total",round(rendered.reduce((n,c)=>n+c.duration,0))+" s",rendered.reduce((n,c)=>n+c.bytes,0)+" B");
 }
