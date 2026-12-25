@@ -7,6 +7,7 @@
 // floodlights add to that. `lampColor` is their light at our stand: the masts stand at the aprons, and on the runway next to nothing is left of it.
 import * as THREE from "three";
 import {FLOOD_LIGHT} from "./environment-outside.mjs";
+import {SHIP_LIGHT} from "./ship-light-logic.mjs";
 
 const v3=(x=0,y=0,z=0)=>({value:new THREE.Vector3(x,y,z)}),number=(x=0)=>({value:x});
 
@@ -16,6 +17,7 @@ export function createOutsideUniforms(){
     fogColor:v3(.5,.5,.5),haze:v3(), // colour of the horizon; extinction per metre
     // Floodlights: two directions towards the masts. The first one casts the shadow once the sun is gone.
     lampDirection:v3(.5,.17,-.85),lampDirection2:v3(-.4,.15,-.9),floodColor:v3(),
+    uBeamFrame:{value:new THREE.Matrix4()},uBeams:{value:new THREE.Vector4()},uBeacon:number(), // its own lamps, see ship-light-logic.mjs; environment.mjs keeps them
     night:number(),wet:number(),
     shadowMap:{value:null},shadowMatrix:{value:new THREE.Matrix4()},
     shadowTexel:number(.03), // size of one shadow map texel in metres, 0 without a map
@@ -87,7 +89,7 @@ varying vec3 vColor;varying float vOpen;
 uniform vec3 sunDirection,sunColor,skyColor,groundSky,groundLamp,fogColor,haze,lampDirection,lampDirection2,floodColor;
 varying float vFlood;vec3 groundColor,lampColor; // here, see main()
 uniform float night,wet,shadowTexel,shadowFromLamp,roughness,metalness;uniform vec3 tint;
-uniform highp sampler2DShadow shadowMap;
+uniform highp sampler2DShadow shadowMap;${SHIP_LIGHT}
 varying vec2 vUv;varying vec3 vWorld,vNormal;varying vec3 vShadow;
 #ifdef SURFACE
 varying vec3 vSurface;flat varying int vLamp;
@@ -161,7 +163,7 @@ void main(){
   float shade=lightReaches(),sunlit=mix(shade,1.,shadowFromLamp),lamplit=mix(1.,shade,shadowFromLamp);
   float nl=max(dot(n,sunDirection),0.);
   vec3 lamp=lampColor*((max(dot(n,lampDirection),0.)*lamplit*.6+max(dot(n,lampDirection2),0.)*.35)*mix(open,1.,.35)+.10*open);
-  vec3 lit=sunColor*(nl*sunlit)+mix(groundColor,skyColor,n.y*.5+.5)*open+lamp;
+  vec3 lit=sunColor*(nl*sunlit)+mix(groundColor,skyColor,n.y*.5+.5)*open+lamp+shipLight(vWorld,n)*mix(open,1.,.4);
   #ifdef SPOTS
   if(spotsOn)for(int i=0;i<SPOTS;i++){
     // Brightness falls with distance and towards the edge of the cone; spotColor is what arrives one metre away.

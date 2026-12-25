@@ -3,6 +3,7 @@
 // light of the scene as plain numbers for everything that src/outside-material.mjs draws.
 import * as THREE from "three";
 import * as L from "./environment-logic.mjs";
+import {darkFor} from "./ship-light-logic.mjs";
 
 const f=x=>x.toFixed(4),{x:PX,z:PZ,width:PW,depth:PD}=L.APRON_PATCH;
 // The baked ground light contains the shadow of our own aircraft, standing still at three sun positions. Around the
@@ -32,6 +33,12 @@ float meetsAircraft(vec3 p,vec3 r){
   float t=-p.z/(abs(r.z)<.002?.002:r.z);vec3 q=p+r*t;
   return max(h,t<0.?0.:smoothstep(-.3,.3,min(min(q.x-28.6-.88*(q.y-2.),35.2-q.x),min(q.y-1.5,7.9-q.y))));
 }`;
+
+/** The uniforms of SHIP_LIGHT in ship-light-logic.mjs, one set for all that is drawn. follow(): before every picture; shared: light of the scenery. */
+export function createShipLight(ship){
+  const uniforms={uBeamFrame:{value:ship.toShip},uBeams:{value:new THREE.Vector4()},uBeacon:{value:0}};
+  return {uniforms,follow({uAmb,uSun}){uniforms.uBeams.value.copy(ship.beams).multiplyScalar(darkFor(uAmb.value.y+uSun.value.y));}};
+}
 
 /** GLSL: the column of the picture of the surroundings that lies in the direction d, as panoU() in environment-logic. */
 export const MIRROR_COLUMN=/*glsl*/`

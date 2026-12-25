@@ -336,6 +336,9 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 | 引擎罩 | 風扇罩長 1.58 m，自進氣罩後緣（距機頭 11.81 m）起；同圖的滑油小門編號 438BR、448BR | 【單一，官方】A4 圖 2-12-0。左前扣件沒扣好時左罩彈出小旗、扣件有感測器並顯示 FAN COWL NOT CLSD：【單一，Airbus】[Preventing Fan Cowl Door Loss](https://safetyfirst.airbus.com/preventing-fan-cowl-door-loss/)，Safety first #28，2019-04。LEAP 的開啟角度、扣件與撐桿數量沒有公布，55° 等為示意 |
 | 機身頂上的圓罩 | 上游模型有兩個。只留前面那個，拿掉白色與藍綠色交界處的那個 | 取捨：使用者的決定（2026-12-24），不是說真機只有一個 |
 | 起落架、燈與派龍的外觀 | 胎面與胎側不同色、輪胎著地處略鼓、內筒鍍鉻、鼻輪的滑行燈（小，右）與起飛燈（大，左）、翼尖的透明燈罩、派龍前段金屬與後段隔熱板、機腹整流罩的深色封膠線 | 燈的位置與大小取自上游模型；其餘看照片自己畫，顏色、寬度與鼓起多少為示意 |
+| 停機位照明 | 平均至少 20 lux，水平面與 2 m 高的垂直面都是；其他停機坪至少一半 | 【單一】[airsight](https://www.airsight.de/projects/item/apron-floodlighting-planning-and-optimisation/) 引述 ICAO 附件 14 與 EASA，2026-12-25 讀過；沒有核對原規範 |
+| 落地燈、起飛燈、滑行燈的強度 | 程式用落地燈每盞 700 kcd、約 14°×9°，起飛燈 600 kcd，滑行燈 60 kcd、約 42° 寬，轉彎燈 40 kcd | 【未驗證】落地燈與寬度是轉述 [DVN](https://www.drivingvisionnews.com/news/2025/05/27/flying-vision-news-aircraft-lighting)，該頁要付費，讀不到內文；其餘為示意。瓦數（600／600／400 W）轉述自 [HAW 講義](https://www.fzt.haw-hamburg.de/pers/Scholz/materialFS/FS-Notes-ATA33.pdf)，當天打不開，程式沒有使用 |
+| 燈照在一個面上多亮 | 強度除以距離平方：一盞 700 kcd 的燈正對 30 m 處 780 lux、100 m 70 lux、187 m 20 lux；100 m 處的平地約 1 到 2 lux | 自行計算。畫面上的亮度另外壓縮過，為示意 |
 | 地勤服務蓋 | 加油面板、右翼加油接頭、空調、高壓氣源、清水、污水、三套液壓、氧氣的位置與接頭大小 | 【單一，官方】A4 5-4；蓋子大小、開的方向與角度、裡面的樣子為示意 |
 | 雷達罩與 RAT | 雷達罩往上開 65°；RAT 放下時葉片離地 0.64 m | 【單一，官方】A4 2-10、2-3；RAT 的門與手臂角度取自上游模型 |
 | 逃生門的外框 | 機外必須看得出 2 吋寬、顏色對比明顯的框 | 【單一，官方】[CS 25.811(f)](https://www.easa.europa.eu/en/document-library/certification-specifications/group/cs-25-large-aeroplanes) |

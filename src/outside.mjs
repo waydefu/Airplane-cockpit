@@ -25,7 +25,7 @@ const SHADOW_SECONDS=.5; // vehicles drive for 15 to 20 s: their shadow follows 
  */
 export function createOutside({renderer,tier="medium",environment,pictures,progress,craft}){
   const scene=new THREE.Scene();scene.name="outside";
-  const uniforms={...createOutsideUniforms(),lampFine:{value:tier==="low"?0:1}},raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),size=new THREE.Vector2();
+  const uniforms={...createOutsideUniforms(),...environment.shipLight,lampFine:{value:tier==="low"?0:1}},raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),size=new THREE.Vector2();
   const shadow=createShadow({renderer,uniforms,tier,ship:craft.ship}),place=new Float64Array(3);
   const haze=createHaze({renderer,tier,ship:craft.ship});scene.add(haze.object);
   const contacts=createContacts({uniforms});scene.add(contacts.object); // lampFine: how finely the ground reads the shadow of the floodlights
@@ -102,7 +102,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       if(on===active)return;
       active=on;clearTimeout(idle);haze.setActive(on);
       if(on){scene.add(environment.scene);light=NaN;opened=true;}
-      else{scene.remove(environment.scene);idle=setTimeout(()=>{if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
+      else{uniforms.uBeacon.value=0;scene.remove(environment.scene);idle=setTimeout(()=>{if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
       share();
     },
     /** The aircraft leaves its stand: module tug.mjs. */

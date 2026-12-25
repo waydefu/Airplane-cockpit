@@ -11,7 +11,7 @@ import {createAmbient,flashingLamps} from "./ambient-logic.mjs";
 import {VEHICLES,createTraffic} from "./traffic-logic.mjs";
 import {BAKED_GROUND} from "./pavement-logic.mjs";
 import {joinLamps} from "./pavement-place-logic.mjs";
-import {aimFloodlights,createApron,createOutsideLight,outsideGroundUniforms} from "./environment-outside.mjs";
+import {aimFloodlights,createApron,createOutsideLight,createShipLight,outsideGroundUniforms} from "./environment-outside.mjs";
 import {createLand} from "./land.mjs";
 import {createRuns,createSight} from "./draw-runs.mjs";
 import {ballInView} from "./draw-runs-logic.mjs";
@@ -35,7 +35,7 @@ const VEHICLE_REACH=16; // metres from the origin of a vehicle to its farthest c
  * stand, whose lines and stains only it has, and a third of the way each second, so that no edge jumps.
  */
 const PICTURE_ALL=1e6,PICTURE_FROM=700;
-const stayingShip=()=>({away:false,toScene:new THREE.Matrix4(),toShip:new THREE.Matrix4(),turn:new THREE.Matrix3(),view:new THREE.Matrix4(),eye:new THREE.Vector3()});
+const stayingShip=()=>({away:false,toScene:new THREE.Matrix4(),toShip:new THREE.Matrix4(),turn:new THREE.Matrix3(),view:new THREE.Matrix4(),eye:new THREE.Vector3(),beams:new THREE.Vector4()});
 
 /**
  * textures: see textures.mjs. progress: see progress-logic.mjs. onGroup() is called whenever something new can be seen; it may resolve when the shaders are ready.
@@ -48,7 +48,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const pixel=(r,g,b,a,srgb)=>{const t=new THREE.DataTexture(new Uint8Array([r,g,b,a]),1,1);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;};
   const stub={grey:pixel(120,120,120,90,true),lit:pixel(70,250,70,255),black:pixel(0,0,0,255),none:pixel(0,0,0,0)};
   const v3=()=>({value:new THREE.Vector3()}),v1=(x=0)=>({value:x});
-  const shared={uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex}};
+  const beams=createShipLight(ship),shared={...beams.uniforms,uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex}};
   const extra={uLevelSun:v1(1),uTime:v1(),uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1(),uOutside:v1(),uAway:v1(),uReach:v1(PICTURE_ALL),uToShip:{value:ship.toShip}};
   const make=(vs,fs,uniforms={},o={})=>new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:{...shared,...uniforms},...o});
   const owned=new Set(),keep=x=>{owned.add(x);return x;},textures=new Set([skyTex,...Object.values(stub)]);
@@ -172,8 +172,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const high=camera.position.y-GROUND,reach=extra.uReach;
     const gone=ship.away?Math.min(1,extra.uAway.value+dt/2):0;if(extra.uAway.value!==gone){extra.uAway.value=gone;pending=true;} // its shadow on the picture fades
     if(paved.level&&reach.value>BAKED_GROUND.radius){reach.value=Math.max(BAKED_GROUND.radius,reach.value*Math.exp(-dt));pending=true;}
-    pavement?.update(high,renderer.domElement.width,renderer.domElement.height,extra.uOn.value,!!land?.ready);
-    rain.climb(high);rain.follow(dt);
+    pavement?.update(high,renderer.domElement.width,renderer.domElement.height,!!land?.ready);
+    beams.follow(shared);rain.climb(high);rain.follow(dt);
     // The shader keeps the pictures of the horizon around the eye; their place has to follow, or three.js looks for it at the stand and leaves them out.
     const at=ship.away?camera.position:null;
     for(const o of [...horizonPictures||[],...cityPicture||[]]){if(at)o.matrix.makeTranslation(at.x,high-EYE,at.z);else o.matrix.identity();o.matrixWorldNeedsUpdate=true;}
@@ -386,7 +386,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     get sky(){return sky.info;},
     getInteriorLight:()=>interior,
     /** Light for the outside views in the exposure of the scene; one reused object. Fields: createOutsideLight(). */
-    getOutsideLight:()=>light,
+    getOutsideLight:()=>light,shipLight:beams.uniforms,
     /** Uniforms for the GLSL of environment-mirror.mjs, shared with the scenery. */
     mirror:{...shared,...sky.uniforms,uMirror:groundU.uMirror,uPictured},
     /** {uniforms: createOutsideUniforms()} for outside views, null for the flight deck. */

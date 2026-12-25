@@ -52,7 +52,6 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const object=new THREE.Group();object.name="aircraft";object.matrixAutoUpdate=false;
   const motion=createMotion({calm}),lights=createAircraftLights({uniforms,stars,calm}),deck=createCockpitGlass({mirror,toShip:ship?.toShip,lamp:LAMP.cockpit,tier}),shadow=createShadowMaterial();
-  object.add(lights.object);
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
   const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3(),eye=new THREE.Vector3(),spot=[0,0,0];
   let ready=false,disposed=false,bytes=0,scale=1,equipment=null,arrived=0; // arrived: updates left in which new parts count as moving, so that the shadow is drawn anew
