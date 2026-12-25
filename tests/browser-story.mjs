@@ -28,7 +28,10 @@ async function pressInCockpit(page,id){
   const ring=page.locator(".guide-mark"),{label}=controlById(id);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(400);
   const box=await ring.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,[x,y]),"world",label+" cannot be reached at "+Math.round(x)+", "+Math.round(y));
-  await page.touchscreen.tap(x,y);await page.waitForTimeout(300);assert.ok((await told(page)).startsWith(label+" → "),label+": "+await told(page));
+  // Every message since the tap: one from the ground crew may follow at once and take the place of the answer.
+  const before=await stateOf(page,id);await page.evaluate(()=>{globalThis.said=[];globalThis.hears?.disconnect();const e=document.querySelector("#targetInfo");(globalThis.hears=new MutationObserver(()=>said.push(e.textContent))).observe(e,{childList:true,characterData:true,subtree:true});});
+  await page.touchscreen.tap(x,y);await page.waitForFunction(start=>said.some(words=>words.startsWith(start)),label+" → ",{timeout:5000}).catch(async()=>assert.fail(label+" does not answer: "+JSON.stringify(await page.evaluate(()=>said))));
+  assert.notEqual(await stateOf(page,id),before,label+" has not moved");
   await sheet(page,"systems");
 }
 /**
