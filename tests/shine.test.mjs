@@ -17,8 +17,9 @@ test("the cheapest quality has neither the small picture of the sky nor the grai
 test("the medium quality, which most phones have, saves the readings that cost most",()=>{
   const grain=read("src/ground-grain.mjs"),shine=read("src/outside-shine.mjs"),paint=read("src/outside-material.mjs");
   assert.match(grain,/if\(uFine>1\.5\)\{a=texture2D\(uStones[^\n]*\n\s*else\{if\(level<[\d.]+\)a=mix\(textureLod\(/,"it chooses the smaller copy itself, and only near the eye");
-  assert.match(shine,/if\(paint&&uApronOn/);assert.match(paint,/shining\(vWorld,r,rough,spread,shine>1\.5\|\|metal>\.5\)/,"painted lines only in bare metal");
-  assert.match(shine,/if\(shine<1\.5\)lit=texture\(shadowMap,shadowAt\);/,"one reading of the shadow");
+  const simple=/if\(shine<1\.5\)\{([^]*?return[^;]*;)/.exec(shine)[1];
+  assert.equal(simple.split("texture(shadowMap").length-1,1,"one reading of the shadow");assert.doesNotMatch(simple,/uApron/,"and none of the apron");
+  assert.match(paint,/metal>\.5&&\(shine>1\.5\|\|rough<\.35\)/,"fan blades keep the plain gradient");
 });
 test("all of it together takes less than 2 MB on the GPU, and the sky is not drawn anew in every picture",()=>{
   const small=x=>x*4/3,bytes=small(SHINE_SIZE.high**2*8)+small(GRAIN.stones**2*4)+small(GRAIN.lines**2);

@@ -24,19 +24,18 @@ vec3 waves(vec3 s,float px){
   g+=vec3(.7,.5,-.6)*(cos(dot(s,vec3(3.1,2.3,-2.9))+sin(s.x*.9+1.))*.0048*broad);
   return g;
 }
-/** What the mirrored ray r from p meets below the horizon: the ground with its paint, in the shadow or not. far: colour at the horizon. paint: with the painted lines, or only the colour of concrete. */
-vec3 groundShine(vec3 p,vec3 r,float rough,float spread,vec3 far,bool paint){
+/** What the mirrored ray r from p meets below the horizon: the ground with its paint, in the shadow or not. far: colour at the horizon. */
+vec3 groundShine(vec3 p,vec3 r,float rough,float spread,vec3 far){
   float way=max(p.y-(${f(G)}),.05)/max(-r.y,.004);vec2 q=p.xz+r.xz*way;
   vec3 shadowAt=(shadowMatrix*vec4(q.x,${f(G+.03)},q.y,1.)).xyz;
-  if(shine<1.5&&!paint){ // paint at the medium quality: the shadow and one colour of ground, darker where the aircraft also hides the sky
+  if(shine<1.5){ // the medium quality: the shadow and one colour of ground, darker where the aircraft also hides the sky
     float bright=all(greaterThan(shadowAt,vec3(0.)))&&all(lessThan(shadowAt,vec3(1.)))&&shadowTexel>0.?texture(shadowMap,shadowAt):1.;
     return groundTone*(groundSky*mix(.32,1.,mix(bright,1.,shadowFromLamp))+groundLamp*(vFlood*mix(1.,bright,shadowFromLamp)));
   }
   float lit=1.,blur=way*(rough*rough+spread); // metres on the ground
   if(rough<.32&&shadowTexel>0.&&all(greaterThan(shadowAt,vec3(0.)))&&all(lessThan(shadowAt,vec3(1.)))){
     vec2 w=(blur/shadowTexel*.6+.7)/vec2(textureSize(shadowMap,0));
-    if(shine<1.5)lit=texture(shadowMap,shadowAt);
-    else lit=.25*(texture(shadowMap,shadowAt+vec3(w.x*.7,w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(-w.x*.7,-w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(w.x*.7,-w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(-w.x*.7,w.y*.7,0.)));
+    lit=.25*(texture(shadowMap,shadowAt+vec3(w.x*.7,w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(-w.x*.7,-w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(w.x*.7,-w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(-w.x*.7,w.y*.7,0.)));
   }
   lit=mix(lit,.75,smoothstep(.18,.32,rough));
   // Below the aircraft little of the sky is left.
@@ -44,17 +43,17 @@ vec3 groundShine(vec3 p,vec3 r,float rough,float spread,vec3 far,bool paint){
   float low=1.-smoothstep(1.,8.,${f(G)}-s.y),under=low*smoothstep(-1.,4.,s.x)*(1.-smoothstep(27.,36.,s.x))*(1.-smoothstep(1.,5.5,abs(s.z)));
   vec2 place=(q-vec2(${f(PX)},${f(PZ)}))/vec2(${f(PW)},${f(PD)}),rim=min(place,1.-place);
   vec3 albedo=groundAlbedo*groundTone;
-  if(paint&&uApronOn>.5&&min(rim.x,rim.y)>0.)albedo=mix(albedo,textureLod(uApron,place,log2(max(blur*float(textureSize(uApron,0).x)*${f(1/PW)},1.))).rgb*vec3(${CONCRETE_TINT.map(f)})*(1.-.5*wet),smoothstep(0.,.08,min(rim.x,rim.y)));
+  if(uApronOn>.5&&min(rim.x,rim.y)>0.)albedo=mix(albedo,textureLod(uApron,place,log2(max(blur*float(textureSize(uApron,0).x)*${f(1/PW)},1.))).rgb*vec3(${CONCRETE_TINT.map(f)})*(1.-.5*wet),smoothstep(0.,.08,min(rim.x,rim.y)));
   vec3 sun=max(groundSky/groundAlbedo-skyColor,vec3(0.)),lamp=groundLamp/groundAlbedo*vFlood;
   vec3 c=albedo*(sun*mix(lit,1.,shadowFromLamp)+skyColor*(1.-.72*under)+lamp*mix(1.,lit,shadowFromLamp));
-  return shine<1.5&&way<25.?c:mix(far,c,exp(-way*(haze+.0012)));
+  return mix(far,c,exp(-way*(haze+.0012)));
 }
 /** All of it in the direction r. */
-vec3 shining(vec3 p,vec3 r,float rough,float spread,bool paint){
+vec3 shining(vec3 p,vec3 r,float rough,float spread){
   float soft=.004+rough*rough+.5*spread;
-  if(r.y<-soft-.12)return groundShine(p,r,rough,spread,fogColor,paint); // so near that hardly any haze lies between
+  if(r.y<-soft-.12)return groundShine(p,r,rough,spread,fogColor); // so near that hardly any haze lies between
   vec3 sky=skyShine(r,rough,spread);if(r.y>soft)return sky;
-  return mix(groundShine(p,r,rough,spread,sky,paint),sky,smoothstep(-soft,soft,r.y));
+  return mix(groundShine(p,r,rough,spread,sky),sky,smoothstep(-soft,soft,r.y));
 }`;
 
 const VERTEX=/*glsl*/`varying vec2 vAt;void main(){vAt=position.xy/.9;gl_Position=vec4(position.xy,0.,1.);}`;

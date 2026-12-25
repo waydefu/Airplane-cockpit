@@ -203,7 +203,7 @@ void main(){
   vec3 c=base.rgb*(1.-metal)*lit,around_;
   #ifdef SHINE
   if(shiny){
-    around_=shining(vWorld,r,rough,spread,shine>1.5||metal>.5);c*=1.-fresnel*seen;
+    around_=shining(vWorld,r,rough,spread);c*=1.-fresnel*seen;
     if(lampColor.g>.001)c+=mirror*lampColor*(highlight(bent,v,lampDirection2,rough)*.35);
   }else
   #endif
