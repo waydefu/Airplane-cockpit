@@ -75,10 +75,10 @@ test("a chosen speed holds only while something runs, and the page says the spee
 });
 test("whenever the guide waits, the countdown is about just that, engines included",()=>{
   const s=initialState(),seen=new Set();let step;
-  for(let i=0;i<900&&(step=nextStep(s));i++){
+  for(let i=0;i<3000&&(step=nextStep(s));i++){
     if(!step.waiting){assert.equal(step.waits,"");follow(s,step);continue;}
     const [first]=going(runningProcedures(s),{wanted:step.waits});
     assert.equal(first?.id,step.waits,step.text);seen.add(step.waits);advance(s,1);
   }
-  assert.equal(step,null);assert.deepEqual([...seen].sort(),["apu","clearance","engine1","engine2"]);
+  assert.equal(step,null);assert.deepEqual([...seen].sort(),["boarding","clearance"]);
 });

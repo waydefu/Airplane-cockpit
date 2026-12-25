@@ -6,7 +6,8 @@ import {createHash} from "node:crypto";
 import {run as pass} from "./aircraft-kit.mjs";
 import {advance, initialState, operate, operateDoor, requestService} from "../src/sim.mjs";
 import {groundBusy, startBlockedBy} from "../src/ground-logic.mjs";
-import {SERVICES, serviceById, FUEL_PER_VISIT} from "../src/ground-services.mjs";
+import {SERVICES, serviceById} from "../src/ground-services.mjs";
+import {changeLoad, LOADS} from "../src/load-logic.mjs";
 import {AIRCRAFT_BOXES, APRON_Y, CONES, VEHICLES, VEHICLE_IDS, inDangerArea, placeVehicle, vehiclesOf} from "../src/ground-layout.mjs";
 import {movedShare, onItsWay} from "../src/ground-time-logic.mjs";
 import {TIMES} from "../src/timing-logic.mjs";
@@ -21,7 +22,8 @@ import {DOOR_IDS} from "../src/doors-logic.mjs";
 import {unpackGlb} from "../src/ktx2-logic.mjs";
 
 const RAD = Math.PI / 180, STEP = .25;
-const ready = () => { const s = initialState(); s.externalPower = true; advance(s, STEP); return s; };
+/** id: the service that will be called; the passengers need stairs first. */
+const ready = id => { const s = initialState(); s.externalPower = true; advance(s, STEP); if (id === "boarding") { requestService(s, "stairs"); run(s, phaseIs("stairs", "active")); } return s; };
 /** Runs until `until(s)` holds; fails after `limit` seconds. */
 function run(s, until, limit = 1200) {
   let t = 0;
@@ -34,7 +36,7 @@ const phaseIs = (id, phase) => s => s.ground.services[id]?.phase === phase, gone
 
 test("every service comes, works and leaves, and says so", () => {
   for (const service of SERVICES) {
-    const s = ready();
+    const s = ready(service.id);
     if (service.id === "power") { s.externalPower = false; requestService(s, "power"); run(s, gone("power")); assert.equal(s.externalConnected, false); requestService(s, "power"); run(s, phaseIs("power", "active")); assert.equal(s.externalConnected, true); continue; }
     assert.match(requestService(s, service.id), /[\u4e00-\u9fff]/);
     assert.ok(groundBusy(s));
@@ -66,9 +68,10 @@ test("cargo doors need AC power; the crew waits and says why", () => {
 });
 test("fuelling raises the real quantity and stops when the tanks are full", () => {
   const s = ready(), before = totalFuel(s); requestService(s, "fuelling"); run(s, gone("fuelling"));
-  assert.ok(Math.abs(totalFuel(s) - before - Math.min(FUEL_PER_VISIT, 19050.9 - before)) < 30, totalFuel(s) - before + " kg");
-  for (let i = 0; i < 6 && !/滿/.test(requestService(s, "fuelling")); i++) run(s, gone("fuelling"));
-  assert.match(requestService(s, "fuelling"), /滿/);
+  assert.ok(Math.abs(totalFuel(s) - before - Math.min(LOADS.fuel.usual, 19050.9 - before)) < 30, totalFuel(s) - before + " kg");
+  assert.match(requestService(s, "fuelling"), /請先增加預定加油/); s.fuel.kg = [6000, 5000, 6000];
+  for (let i = 0; i < 5; i++) changeLoad(s, "fuel", 1);
+  requestService(s, "fuelling"); run(s, gone("fuelling")); assert.match(requestService(s, "fuelling"), /滿/); assert.ok(totalFuel(s) > 19050 && s.load.aboard.fuel < 7100);
 });
 test("the power cable cannot be pulled while the aircraft uses it", () => {
   const s = ready(); assert.match(requestService(s, "power"), /EXT PWR/); assert.equal(s.ground.services.power.phase, "active");
@@ -83,6 +86,10 @@ test("a service in the danger area blocks that engine, and a turning engine keep
 test("sending a vehicle away on its arrival makes it turn round, not vanish", () => {
   const s = ready(); requestService(s, "catering"); run(s, x => x.ground.services.catering.progress > .05 && x.ground.services.catering.phase === "arriving");
   requestService(s, "catering"); run(s, phaseIs("catering", "leaving")); run(s, gone("catering")); assert.equal(s.doorTargets.R1, 0);
+});
+test("a door cannot be shut under a crew that waits for it: they would wait for ever", () => {
+  const s = ready(); requestService(s, "loadForward"); run(s, x => x.ground.services.loadForward.next === "active");
+  assert.match(operateDoor(s, "cargoFwd"), /正在等前貨艙門打開/); assert.equal(s.doorTargets.cargoFwd, 1); run(s, phaseIs("loadForward", "active"));
 });
 test("the clearance sends everyone away, closes the doors and ends with the next service", () => {
   const s = ready(); requestService(s, "stairs"); requestService(s, "loadAft"); run(s, phaseIs("loadAft", "active")); operateDoor(s, "R4");
@@ -100,15 +107,16 @@ test("the services that block an engine are exactly those that stand in its dang
 });
 
 test("the panel always says what happens and what a press would do", () => {
-  const s = ready();
   for (const {id, texts} of SERVICES) if (id !== "power") {
+    const s = ready(id);
     assert.equal(serviceStatus(s, id).action, "呼叫"); requestService(s, id);
     run(s, x => { const now = serviceStatus(x, id); assert.ok(now.text, id); return !x.ground.services[id] || x.ground.services[id].phase === "active"; });
     assert.ok(serviceStatus(s, id).text.startsWith(id === "clearance" && !s.ground.services[id] ? "已許可" : texts.active), id);
     if (id === "stairs") { assert.equal(serviceStatus(s, id).action, "請登機梯離開"); requestService(s, id); }
     run(s, gone(id));
+    if (id === "clearance") assert.equal(serviceStatus(s, id).text, "已許可啟動引擎");
   }
-  assert.equal(serviceStatus(s, "clearance").text, "已許可啟動引擎");
+  const s = ready();
   for (const id of DOOR_IDS) { assert.deepEqual(doorStatus(s, id), {text: "已關閉", action: "開啟", tone: ""}); operateDoor(s, id); assert.equal(doorStatus(s, id).text, "開啟中"); }
 });
 test("the picture follows the simulator evenly and never runs away from it", () => {
@@ -150,12 +158,13 @@ test("the rules do not depend on the picture or the page", () => {
 // ---- the time of a visit
 test("a visit takes as long as it really does, most of it beside the aircraft", () => {
   const T = name => TIMES[name].value, whole = {fuelling: T("fuelArrive") + T("fuelWork") + T("fuelLeave"), catering: T("cateringArrive") + 4 * T("cateringTrolley") + T("cateringLeave"),
-    loadForward: T("cargoArrive") + 3 * T("cargoContainer") + T("cargoLeave"), loadAft: T("cargoArrive") + 4 * T("cargoContainer") + T("cargoLeave")};
-  for (const [id, seconds] of Object.entries(whole)) { const s = ready(); requestService(s, id); const took = run(s, gone(id)); assert.ok(took >= seconds && took < seconds + 45, id + " took " + took); }
+    loadForward: T("cargoArrive") + 62 * 5.5 + T("cargoLeave"), loadAft: T("cargoArrive") + 82 * 5.5 + T("cargoLeave"), boarding: 144 * 5 + T("lastSeatingAndCount")};
+  for (const [id, seconds] of Object.entries(whole)) { const s = ready(id); requestService(s, id); const took = run(s, gone(id)); assert.ok(took >= seconds && took < seconds + (id === "boarding" ? 75 : 45), // the first one has to walk there
+    id + " took " + took); }
 });
 test("the countdown of a visit is known from the start, runs with the time and ends at zero", () => {
   for (const {id} of SERVICES) if (id !== "power") {
-    const s = ready(); requestService(s, id); advance(s, STEP); const row = () => runningProcedures(s).find(one => one.id === id);
+    const s = ready(id); requestService(s, id); advance(s, STEP); const row = () => runningProcedures(s).find(one => one.id === id);
     let last = row().left, share = 0, seconds = 0; const first = last;
     while (row()) {
       const {left, share: now} = row(); assert.ok(left <= last + STEP, `${id} ${last} → ${left}`); assert.ok(now >= share - .02 && now <= 1); last = left; share = now;
@@ -166,7 +175,7 @@ test("the countdown of a visit is known from the start, runs with the time and e
 });
 test("the vehicles drive and people walk through a whole visit at their usual pace, as the picture shows it", () => {
   const spot = {}, before = new Map();
-  for (const service of SERVICES) if (service.id !== "clearance") {
+  for (const service of SERVICES) if (service.id !== "clearance" && service.id !== "boarding") { // the passengers: passengers.test.mjs
     const s = ready(), shown = createShown(), ids = vehiclesOf(service.id), people = CREW.flatMap((m, i) => m.service === service.id && m.path || service.id === "power" && m.work === "plug" ? [i] : []); before.clear();
     if (service.id === "power") s.externalPower = false;
     requestService(s, service.id); let moving = 0, resting = 0;
@@ -318,7 +327,7 @@ test("every vehicle has its model in the asset, and the aft hold, with more in i
   const json = await modelJson();
   const {models} = json.nodes.find(n => n.name === "equipment").extras;
   for (const id of VEHICLE_IDS) assert.ok(models[VEHICLES[id].model]?.length, id + ": no model " + VEHICLES[id].model);
-  assert.deepEqual([serviceById("loadForward").seconds, serviceById("loadAft").seconds].map(t => [t.arriving, t.active, t.leaving]), [[120, 270, 90], [120, 360, 90]]);
+  assert.deepEqual([serviceById("loadForward").seconds, serviceById("loadAft").seconds].map(t => [t.arriving, Math.round(t.active), t.leaving]), [[120, 342, 90], [120, 456, 90]]);
 });
 test("the pose table in the asset belongs to POSES", async () => {
   const json = await modelJson(), extras = json.nodes.find(n => n.name === "person").extras;

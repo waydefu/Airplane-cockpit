@@ -102,6 +102,7 @@ export const TIMES = Object.freeze({
   cargoForwardContainers: t(3, "個", "高", "A4"),
   cargoAftContainers: t(4, "個", "高", "A4"),
   cargoLeave: t(90, "s", "高", "A4"),
+  bulkLoadRate: t(120, "kg/分", "高", "A4"),     // loose bags into the hold
   fuelArrive: t(150, "s", "高", "A4"),
   fuelRate: t(1250, "L/分", "高", "A4"),
   fuelWork: t(300, "s", "高", "A4"),             // 5,000 kg, about 6,250 l, at the highest rate

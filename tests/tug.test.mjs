@@ -9,6 +9,7 @@ import {skip} from "../src/clock-logic.mjs";
 import {haltTaxi,resumeTaxi,startDeparture,STAGES} from "../src/departure-logic.mjs";
 import {restoreDeparture} from "../src/departure-save-logic.mjs";
 import {CONES,ENGINE,VEHICLES,inDangerArea} from "../src/ground-layout.mjs";
+import {BUS} from "../src/passenger-logic.mjs";
 import {isReserved,newReservation,ownReservation} from "../src/reservation-logic.mjs";
 import {ourRoute,poseAt} from "../src/tow-route-logic.mjs";
 import {CLEAR_OF_TAXI,TUG_CREW,newPersonPlace} from "../src/tug-crew-logic.mjs";
@@ -57,7 +58,7 @@ const outfit=tug=>[tractorShape(tug),boxAt({u:(barLine(tug)[0][0]+barLine(tug)[1
 const enginesOf=pose=>[-1,1].map(side=>boxAt({...pose,u:pointOf(pose,4.07,side*ENGINE.z)[0],v:pointOf(pose,4.07,side*ENGINE.z)[1]},4.5,2.6));
 const WAY=[...moments()];
 /** The other vehicles of the stand where they wait. */
-const VEHICLE_BOXES=Object.entries(VEHICLES).filter(([id])=>id!=="tug").map(([id,{path,size}])=>[id,boxAt(onStand(...path[0]),size[0],size[1])]);
+const VEHICLE_BOXES=Object.entries(VEHICLES).filter(([id])=>id!=="tug").map(([id,{path,size}])=>[id,boxAt(onStand(...path[0]),size[0],size[1])]).concat([["bus",boxAt(onStand(BUS.x,BUS.z,BUS.heading),BUS.size[0],BUS.size[1])]]);
 
 test("a stand has one plan; a kind without rules or a stand without a route gets none",()=>{
   assert.equal(tugPlan(OUR_STAND),PLAN);assert.deepEqual([PLAN.kind,COUPLE,UNCOUPLE],["bar",134,83]);

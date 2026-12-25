@@ -59,7 +59,7 @@ const PARTS = [
     {label: "班號", value: FLIGHT.callsign + "（虛構）"},
     {label: "航線", value: place(FLIGHT.from) + " → " + place(FLIGHT.to)},
     {label: "機型", value: FLIGHT.type},
-    {label: "計畫人數", value: "旅客 " + PEOPLE.passengers + "，組員 " + PEOPLE.crew},
+    {label: "計畫人數", value: "旅客 " + s.load.wanted.passengers + "，組員 " + PEOPLE.crew},
     {label: "下一件事", ...nextThing(s)}
   ]},
   {title: "油量與時間", rows: s => [

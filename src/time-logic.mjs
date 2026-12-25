@@ -49,6 +49,7 @@ export function endWait(time) {
 const warmingUp = (s, i) => engineRunning(s, i) && s.engines[i].seconds < TIMES.engineWarmUp.value;
 /** Faster than this, vehicles seen from outside would race over the apron. 示意 */
 const WATCHED = 4;
+const peopleWalk = s => SERVICES.some(({id, watched}) => watched && s.ground.services[id]?.phase === "active");
 const vehiclesDrive = s => SERVICES.some(service => onItsWay(service, s.ground.services[service.id]));
 /**
  * The limits while the aircraft stands. voice: the radio or the crew speaks. running: the list of procedures. outside: the
@@ -57,6 +58,7 @@ const vehiclesDrive = s => SERVICES.some(service => onItsWay(service, s.ground.s
 export function parkedLimits(s, {voice = false, running = [], outside = false} = {}) {
   const limits = [];
   if (outside && vehiclesDrive(s)) limits.push({most: WATCHED, why: "vehicles"});
+  else if (outside && peopleWalk(s)) limits.push({most: WATCHED, why: "people"});
   if (voice) limits.push({most: 1, why: "radio"});
   if (engineStarting(s, 0) || engineStarting(s, 1)) limits.push({most: 1, why: "starting"});
   if (!running.length && !warmingUp(s, 0) && !warmingUp(s, 1)) limits.push({most: 1, why: ""});

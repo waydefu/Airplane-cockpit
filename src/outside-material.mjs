@@ -3,28 +3,32 @@
 // All meshes share one set of light uniforms, so a change of time or weather is a single update.
 //
 // Colours are radiances in the exposure of the scenery: `sunColor` is what a white matt surface facing the sun
-// sends out, `skyColor` the same for a surface that sees only sky, `groundColor` for one that sees only the apron.
+// sends out, `skyColor` the same for a surface that sees only sky, `groundColor` for one that sees only the apron; `groundLamp` is what the
+// floodlights add to that. `lampColor` is their light at our stand: the masts stand at the aprons, and on the runway next to nothing is left of it.
 import * as THREE from "three";
+import {FLOOD_LIGHT} from "./environment-outside.mjs";
+import {SHIP_LIGHT} from "./ship-light-logic.mjs";
 
 const v3=(x=0,y=0,z=0)=>({value:new THREE.Vector3(x,y,z)}),number=(x=0)=>({value:x});
 
 export function createOutsideUniforms(){
   return {
-    sunDirection:v3(0,1,0),sunColor:v3(),skyColor:v3(.5,.5,.5),groundColor:v3(.2,.2,.2),
+    sunDirection:v3(0,1,0),sunColor:v3(),skyColor:v3(.5,.5,.5),groundSky:v3(.2,.2,.2),groundLamp:v3(),
     fogColor:v3(.5,.5,.5),haze:v3(), // colour of the horizon; extinction per metre
     // Floodlights: two directions towards the masts. The first one casts the shadow once the sun is gone.
-    lampDirection:v3(.5,.17,-.85),lampDirection2:v3(-.4,.15,-.9),lampColor:v3(),
+    lampDirection:v3(.5,.17,-.85),lampDirection2:v3(-.4,.15,-.9),floodColor:v3(),
+    uBeamFrame:{value:new THREE.Matrix4()},uBeams:{value:new THREE.Vector4()},uBounce:{value:new THREE.Vector4()},uBeacon:number(), // its own lamps, see ship-light-logic.mjs; environment.mjs keeps them
     night:number(),wet:number(),
     shadowMap:{value:null},shadowMatrix:{value:new THREE.Matrix4()},
     shadowTexel:number(.03), // size of one shadow map texel in metres, 0 without a map
     shadowFromLamp:number()  // 0: the map belongs to the sun, 1: to the first floodlight
   };
 }
-const FIELDS=["sunDirection","sunColor","skyColor","groundColor","lampColor","haze","fogColor"];
+const FIELDS={sunDirection:"sunDirection",sunColor:"sunColor",skyColor:"skyColor",groundColor:"groundSky",groundLamp:"groundLamp",lampColor:"floodColor",haze:"haze",fogColor:"fogColor"};
 /** Copies what environment.getOutsideLight() returns: arrays of three numbers, plus the numbers night and wet. */
 export function applyOutsideLight(uniforms,light){
-  for(const name of FIELDS){const v=light[name];if(v)uniforms[name].value.set(v[0],v[1],v[2]);}
-  uniforms.lampColor.value.multiplyScalar(light.night);
+  for(const [name,uniform] of Object.entries(FIELDS)){const v=light[name];if(v)uniforms[uniform].value.set(v[0],v[1],v[2]);}
+  uniforms.floodColor.value.multiplyScalar(light.night);
   uniforms.night.value=light.night;uniforms.wet.value=light.wet;
 }
 
@@ -49,7 +53,7 @@ attribute vec4 color;varying vec3 vColor;varying float vOpen;
 #include <color_pars_vertex>
 #endif
 uniform mat4 shadowMatrix;uniform float shadowTexel;
-varying vec2 vUv;varying vec3 vWorld,vNormal;varying vec3 vShadow;
+varying vec2 vUv;varying vec3 vWorld,vNormal;varying vec3 vShadow;varying float vFlood;${FLOOD_LIGHT}
 #ifdef SURFACE
 attribute vec4 surface;varying vec3 vSurface;flat varying int vLamp;
 #endif
@@ -64,7 +68,7 @@ void main(){
   #else
   #include <color_vertex>
   #endif
-  vUv=uv;vWorld=world.xyz;vNormal=normalize(mat3(toWorld)*objectNormal);
+  vUv=uv;vWorld=world.xyz;vFlood=min(floodLight(world.xz).r*4.,1.);vNormal=normalize(mat3(toWorld)*objectNormal);
   #ifdef SURFACE
   vSurface=vec3(surface.xy,surface.w);vLamp=int(surface.z*255.+.5);
   #endif
@@ -82,9 +86,10 @@ varying vec3 vColor;varying float vOpen;
 #else
 #include <color_pars_fragment>
 #endif
-uniform vec3 sunDirection,sunColor,skyColor,groundColor,fogColor,haze,lampDirection,lampDirection2,lampColor;
+uniform vec3 sunDirection,sunColor,skyColor,groundSky,groundLamp,fogColor,haze,lampDirection,lampDirection2,floodColor;
+varying float vFlood;vec3 groundColor,lampColor; // here, see main()
 uniform float night,wet,shadowTexel,shadowFromLamp,roughness,metalness;uniform vec3 tint;
-uniform highp sampler2DShadow shadowMap;
+uniform highp sampler2DShadow shadowMap;${SHIP_LIGHT}
 varying vec2 vUv;varying vec3 vWorld,vNormal;varying vec3 vShadow;
 #ifdef SURFACE
 varying vec3 vSurface;flat varying int vLamp;
@@ -96,7 +101,7 @@ varying float vShut;
 uniform vec3 lamps[LAMPS];
 #endif
 #ifdef SPOTS
-uniform vec3 spotFrom[SPOTS],spotTo[SPOTS],spotColor[SPOTS];uniform bool spotsOn;
+uniform vec3 spotFrom[SPOTS],spotTo[SPOTS],spotColor[SPOTS],spotCone[SPOTS];uniform bool spotsOn;
 #endif
 #ifdef MAP
 uniform sampler2D map;
@@ -125,6 +130,7 @@ float highlight(vec3 n,vec3 v,vec3 l,float rough){
 }
 SPECIAL_PARS
 void main(){
+  lampColor=floodColor*vFlood;groundColor=groundSky+groundLamp*vFlood;
   vec4 base=vec4(tint,1.);
   #ifdef MAP
   base*=texture2D(map,vUv);
@@ -157,12 +163,12 @@ void main(){
   float shade=lightReaches(),sunlit=mix(shade,1.,shadowFromLamp),lamplit=mix(1.,shade,shadowFromLamp);
   float nl=max(dot(n,sunDirection),0.);
   vec3 lamp=lampColor*((max(dot(n,lampDirection),0.)*lamplit*.6+max(dot(n,lampDirection2),0.)*.35)*mix(open,1.,.35)+.10*open);
-  vec3 lit=sunColor*(nl*sunlit)+mix(groundColor,skyColor,n.y*.5+.5)*open+lamp;
+  vec3 lit=sunColor*(nl*sunlit)+mix(groundColor,skyColor,n.y*.5+.5)*open+lamp+shipLight(vWorld,n)*mix(open,1.,.4);
   #ifdef SPOTS
   if(spotsOn)for(int i=0;i<SPOTS;i++){
     // Brightness falls with distance and towards the edge of the cone; spotColor is what arrives one metre away.
     vec3 l=spotFrom[i]-vWorld;float d2=max(dot(l,l),.25);l*=inversesqrt(d2);
-    lit+=spotColor[i]*(max(dot(n,l),0.)/d2*smoothstep(.80,.97,-dot(l,normalize(spotTo[i]-spotFrom[i]))));
+    lit+=spotColor[i]*(max(dot(n,l),0.)/(d2+spotCone[i].z)*smoothstep(spotCone[i].x,spotCone[i].y,-dot(l,normalize(spotTo[i]-spotFrom[i]))));
   }
   #endif
   vec3 mirror=mix(vec3(.04),base.rgb,metal);
@@ -195,7 +201,7 @@ void main(){
  *   are shut, 0 to 1. Where the fourth byte of `surface` is not 255 it is the light on the outer skin of such a door when
  *   shut, and the third byte is the number of its gear instead of a lamp.
  * lamps: array of THREE.Vector3, shared with whoever switches them; needs `surface`.
- * spots: {from, to, color} arrays of THREE.Vector3 of one length and on:{value:boolean}: small floodlights on the aircraft.
+ * spots: {from, to, color, cone} arrays of THREE.Vector3 of one length, cone: cosines of its edge and of its full light, and how slowly it falls off, m², and on:{value:boolean}: small floodlights on the aircraft.
  * roughness, metalness, tint: used where there is no surface attribute or map.
  * glass: false, or the share of the background it hides (0 to 1); such a material is drawn last.
  * InstancedMesh and BatchedMesh are recognised by three.js, nothing has to be set for them.
@@ -214,7 +220,7 @@ export function createOutsideMaterial({map=null,occlusion=false,surface=false,ge
   if(surface)defines.SURFACE=1;
   if(gearShut){defines.GEAR_DOORS=1;own.gearShut={value:gearShut};}
   if(surface&&lamps?.length){defines.LAMPS=lamps.length;own.lamps={value:lamps};}
-  if(spots){defines.SPOTS=spots.from.length;own.spotFrom={value:spots.from};own.spotTo={value:spots.to};own.spotColor={value:spots.color};own.spotsOn=spots.on;}
+  if(spots){defines.SPOTS=spots.from.length;own.spotFrom={value:spots.from};own.spotTo={value:spots.to};own.spotColor={value:spots.color};own.spotCone={value:spots.cone};own.spotsOn=spots.on;}
   if(doubleSided)defines.DOUBLE_SIDED=1;
   if(glass!==false)defines.GLASS=Number(glass).toFixed(3);
   const material=new THREE.ShaderMaterial({

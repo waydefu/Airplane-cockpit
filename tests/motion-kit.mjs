@@ -9,6 +9,7 @@ import {timeStops} from "../src/departure-time-logic.mjs";
 import {engineRunning,engineStarting} from "../src/engine-logic.mjs";
 import {selectFlaps} from "../src/flight-controls-logic.mjs";
 import {irNavigates} from "../src/inertial-logic.mjs";
+import {boardAll} from "../src/load-logic.mjs";
 import {lightsAt} from "../src/lights-order-logic.mjs";
 import {advanceMotion,beginTakeoff,initialMotion,placeOnRunway} from "../src/motion-logic.mjs";
 import {MASS_WITHOUT_FUEL,aircraftMass,takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
@@ -18,6 +19,7 @@ export const alignedUnits=s=>[0,1,2].every(i=>irNavigates(s,i));
 
 /** `told` collects the ids of the calls and the sentences of new stages; `user` acts after each step of the systems. */
 export function moving(s=withBothEngines()){
+  boardAll(s);
   Object.assign(s,{motion:initialMotion(),departure:initialDeparture(),groundSpoilers:0});
   return {s,clock:newClock(),told:[],user:null};
 }

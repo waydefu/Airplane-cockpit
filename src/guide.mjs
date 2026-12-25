@@ -3,16 +3,20 @@
 import {apuBlockedBy} from "./access-logic.mjs";
 import {generatorOnline, hasAc, hasDc, ownPower} from "./electrical-logic.mjs";
 import {apuStartPercent, apuTooFast} from "./apu-logic.mjs";
-import {START_ORDER, engineRunning, engineStarting, faultText, starterRefusal} from "./engine-logic.mjs";
+import {FOOT} from "./air-logic.mjs";
+import {engineRunning} from "./engine-logic.mjs";
 import {serviceStatus} from "./ground-panel-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
 import {controlById} from "./controls.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {pumpsOff} from "./fuel-logic.mjs";
 import {IR_NAV, irSecondsLeft} from "./inertial-logic.mjs";
-import {START_CHECKS, openStartCheck} from "./start-checks-logic.mjs";
+import {START_CHECKS} from "./start-checks-logic.mjs";
 import {dazzlingNow, howOff, isMissing, lightsAt} from "./lights-order-logic.mjs";
+import {END_HEIGHT} from "./takeoff-speeds-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
+import {TASKS, isLoading} from "./load-logic.mjs";
+import {atWork, fuelToCome, toCall, workingText} from "./turnaround-logic.mjs";
 // Button texts come from the control registry.
 export {legend, stateText} from "./controls.mjs";
 
@@ -20,40 +24,25 @@ const bothRunning = s => engineRunning(s, 0) && engineRunning(s, 1);
 // Preparations count as done once both engines run, although the APU and ground power are then switched off again.
 const until = done => s => done(s) || bothRunning(s);
 
-/** What to do about ENG MASTER; explains why a start did not work. */
-function masterAdvice(s, i) {
-  const name = "ENG MASTER " + (i + 1), fault = s.engines[i].fault;
-  if (fault === "NO_AIR" || fault === "AIR_LOST") return faultText(fault) + "。確認 APU BLEED 與 X BLEED，再關閉 " + name;
-  if (fault) return faultText(fault) + "。請先關閉 " + name;
-  if (s.engineMasters[i]) return "先關閉 " + name + "，再重新打開";
-  return "打開 " + name + "，啟動 " + (i + 1) + " 號引擎，約需 1 分鐘";
-}
-/** On the way to idle. A dry crank turns too, but it never gets there. */
-const startUnderWay = (s, i) => s.engineMasters[i] && engineStarting(s, i) && (s.engines[i].fuelArmed || s.engines[i].phase === "lit");
-const startProgress = (s, i) => engineRunning(s, i) ? "" : (i + 1) + " 號引擎啟動中，N2 " + Math.floor(s.engines[i].n2) + "%，約 " + STABLE_N2 + "% 穩定";
-const STABLE_N2 = 70;
-const engineShare = (s, i) => engineStarting(s, i) ? s.engines[i].n2 / STABLE_N2 : null;
 /** How far a crew has got on its way or with its work; unknown while it waits for somebody else. */
 const crewShare = (s, id) => { const stay = s.ground.services[id]; return stay && stay.phase !== "waiting" ? stay.progress : null; };
-const [FIRST, SECOND] = START_ORDER;
-const engineWait = i => "engine" + (i + 1);
-const startEngine = (i, wait) => ({
-  short: "MASTER " + (i + 1) + " → ON", why: s => s.engines[i].fault ? "" : i === FIRST ? "慣例先啟動 " + (i + 1) + " 號；供油與點火會自動進行。" : "做法和 " + (FIRST + 1) + " 號相同。",
-  look: "看上方螢幕：" + (i + 1) + " 號的 N2 先升，EGT 再跟上", share: s => i === SECOND ? engineShare(s, FIRST) : null,
-  waits: s => engineWait(i === SECOND && startProgress(s, FIRST) ? FIRST : i),
-  id: ["Lcutoff", "Rcutoff"][i], position: s => s.engineMasters[i] ? 1 : 0, text: s => masterAdvice(s, i), // ON is in front
-  detour: s => s.engineMasters[i] ? null : s.crossBleed === 0 ? {id: "XbleedKnb", position: 1, text: "把 X BLEED 轉到 AUTO，讓空氣送到兩側", why: "關著時，APU 的空氣到不了 2 號引擎。"} : openStartCheck(s)?.fix,
-  done: until(s => startUnderWay(s, i) || engineRunning(s, i)),
-  wait: s => wait(s) || (s.engineMasters[i] ? "" : starterRefusal(s, i))
-});
 
 /** The same reason whether it is a step or something to put right on the way, see start-checks-logic.mjs. */
 const REASONS = Object.freeze({
   clearance: "運轉的引擎會吸入、也會吹倒附近的人和物。",
-  BeaconLtSwtch: "紅色閃光警告附近的人不要靠近。",
-  ParkBrk: "引擎運轉時，飛機才不會移動。"
+  BeaconLtSwtch: "紅色閃光警告附近的人不要靠近。"
 });
 
+const CALL_REASONS = Object.freeze({
+  stairs: "旅客從這裡上機；靠妥後左前門會打開。",
+  fuelling: "加油時安全帶標示要關著，旅客才能很快離開。",
+  loadForward: "行李分前後兩個貨艙，前面的先叫。",
+  loadAft: "行李分前後兩個貨艙，可以同時裝。",
+  catering: "餐車從右前門換進來。",
+  boarding: "登機梯靠妥後，旅客才會下車走過來。"
+});
+/** The number can still be changed; once the crew is called it cannot. */
+const choice = (s, id) => TASKS[id] && !isLoading(s, TASKS[id].load) ? "，呼叫前可以先選數量" : "";
 const signsLeft = s => lightsAt("push").filter(row => Object.hasOwn(SIGN_REASONS, row.id) && isMissing(row, s));
 const SIGN_REASONS = Object.freeze({
   SeatBeltSwtch: "加完油、要推出了，請客艙裡的人坐好。",
@@ -105,11 +94,16 @@ export const STEPS = Object.freeze([
     short: "IR 2 → NAV", look: "看副駕駛的螢幕：姿態先，航向後", why: "副駕駛的螢幕用這一組。", done: s => s.ir[1] === IR_NAV},
   {id: "IR3ModeKnb", position: IR_NAV, text: "把 3 號慣性系統轉到 NAV，校準時先做別的",
     short: "IR 3 → NAV", look: "三組都在校準，可以轉頭逛逛", why: "第三組是備援。", done: s => s.ir[2] === IR_NAV},
+  {service: "stairs", short: "呼叫地勤", many: true, needs: hasAc, done: s => !toCall(s).length, waits: "stairs",
+    wait: s => toCall(s)[0] === "stairs" && s.ground.services.stairs ? "登機梯正要離開，走了再叫一次" : "", look: "從機外看：車子一輛輛開過來",
+    text: "呼叫地勤", detour: s => {const open = toCall(s); return {service: open[0], text: "呼叫地勤：" + serviceById(open[0]).label + "（還有 " + open.length + " 項）" + choice(s, open[0]), why: CALL_REASONS[open[0]]};}},
+  {service: "boarding", short: "等旅客、行李、餐點與加油", look: "都上機了，車輛準備離開", why: "他們同時進行，等最慢的那一項。",
+    done: s => !atWork(s).length, wait: s => "等待旅客上機與裝載：" + workingText(s), waits: s => atWork(s)[0], share: s => crewShare(s, atWork(s)[0])},
   {id: "APUMasterBtn", text: "打開 APU 主開關",
-    short: "APU 主開關", look: "看下方螢幕：進氣門正在打開，約 20 秒", why: "APU 是機尾的小渦輪，能供電也能供氣。", needs: hasDc, done: until(s => s.apuMaster)},
+    short: "APU 主開關", look: "看下方螢幕：進氣門正在打開，約 20 秒", why: "加完油才開。它能供電，也能供氣。", needs: s => hasDc(s) && !fuelToCome(s), done: until(s => s.apuMaster)},
   {id: "APUStartBtn", text: "啟動 APU，約需 1 分鐘",
     short: "啟動 APU", look: "看下方螢幕：轉速和溫度會慢慢上升", why: "啟動引擎要用它的壓縮空氣。", waits: "apu", share: s => apuTooFast(s) ? 1 - s.apuN / 100 : null,
-    needs: s => hasDc(s) && s.apuMaster, done: until(s => s.apuStarting || s.apuAvailable),
+    needs: s => hasDc(s) && !fuelToCome(s) && s.apuMaster, done: until(s => s.apuStarting || s.apuAvailable),
     wait: s => apuTooFast(s) ? "APU 停轉中，轉慢之後才能再啟動" : apuBlockedBy(s) && s.ground.services.clearance ? "地勤淨空中，會一起關上 APU 艙門" : "",
     detour: s => apuBlockedBy(s) ? {service: "clearance", text: "請地勤淨空飛機周圍，並關上 APU 艙門", why: apuBlockedBy(s) + "，不能啟動 APU。"} : null},
   {id: "APUBleedBtn", text: "接通 APU 引氣，提供啟動引擎的壓縮空氣",
@@ -118,6 +112,8 @@ export const STEPS = Object.freeze([
   {id: PUMP_BUTTONS[0], text: "打開六個燃油泵",
     short: "六個燃油泵", look: "看六顆按鈕：OFF 都熄了", many: true, why: "燃油泵把油從油箱送往引擎。", needs: hasAc, done: until(s => !pumpsOff(s).length),
     detour: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0]], text: "打開六個燃油泵，還有 " + pumpsOff(s).length + " 個"})},
+  {id: "alt-sel", text: "把 FCU 高度設得比 3,000 呎高，例如 5,000",
+    short: "FCU 高度", look: "看遮光罩：ALT 視窗的數字變了", why: "起飛後先爬到這裡；後推後不能再改（示意）。", needs: hasAc, done: s => s.altitude * FOOT > END_HEIGHT},
   {id: "ExtPwrBtn", text: s => "關閉外部電源，改由" + (engineGives(s) ? "引擎發電機" : " APU ") + "供電",
     short: "關外部電源", look: "看螢幕：照常亮著，飛機自己供電了", why: "飛機有自己的電力後，地面電源就能撤走。", waits: "apu", share: s => s.apuStarting ? apuStartPercent(s) / 100 : null,
     done: s => !s.externalPower, wait: s => !ownPower(s) && s.apuStarting ? "APU 啟動中，" + apuStartPercent(s) + "%" : "",
@@ -129,20 +125,7 @@ export const STEPS = Object.freeze([
   {id: "SeatBeltSwtch", position: 1, text: "設定三個標示",
     short: "SIGNS 三個標示", look: "看上方螢幕：多了 SEAT BELTS 等字", many: true, done: s => !signsLeft(s).length,
     detour: s => {const [{id, want, label}] = signsLeft(s); return {id, position: want, text: "把 " + label + " 轉到 " + controlById(id).positions[want] + "（標示還有 " + signsLeft(s).length + " 個）", why: SIGN_REASONS[id]};}},
-  {...START_CHECKS[1].fix, short: "BEACON → ON", look: "從機外看：機背的紅燈開始閃", why: REASONS.BeaconLtSwtch, done: s => s.beacon},
-  {id: "eng_mode", position: 2, text: "把 ENG MODE 轉到 IGN/START",
-    short: "ENG MODE → IGN", look: "看下方螢幕：自動換到引擎那一頁", why: "告訴系統：接下來要啟動引擎。", done: until(s => s.engineMode === 1)},
-  startEngine(FIRST, () => ""),
-  startEngine(SECOND, s => startProgress(s, FIRST)),
-  {id: "eng_mode", position: 1, text: "兩具引擎都穩定了，把 ENG MODE 轉回 NORM", waits: s => engineWait(startProgress(s, 0) ? 0 : 1),
-    short: "ENG MODE → NORM", look: "看下方螢幕：引擎那一頁收起來了", why: "啟動完成，回到平常的位置。", share: s => engineShare(s, 0) ?? engineShare(s, 1),
-    done: s => bothRunning(s) && s.engineMode === 0, wait: s => startProgress(s, 0) || startProgress(s, 1)},
-  {id: "APUBleedBtn", text: "關閉 APU 引氣，改由引擎供氣",
-    short: "關 APU 引氣", look: "看按鈕：ON 熄了，改由引擎供氣", why: "引擎運轉後自己就能供氣。", done: s => !s.apuBleed},
-  {id: "APUMasterBtn", text: "關閉 APU",
-    short: "關 APU", look: "看上方狀態列：先冷卻，再慢慢停下來", why: "引擎已經供電也供氣，不再需要它。", done: s => !s.apuMaster},
-  {id: "FlapsLever", position: 1, text: "把襟翼手柄放到 1，再到機外看機翼",
-    short: "FLAPS → 1", look: "從機外看：縫翼和襟翼慢慢伸出來", why: "襟翼讓機翼在低速時有更多升力。", done: s => s.flapLever > 0}
+  {...START_CHECKS[1].fix, short: "BEACON → ON", look: "從機外看：機背的紅燈開始閃", why: REASONS.BeaconLtSwtch, done: s => s.beacon}
 ]);
 
 /**

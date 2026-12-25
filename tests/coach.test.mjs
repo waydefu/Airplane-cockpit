@@ -4,15 +4,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {END,LOOK_MS,achieved,answerOf,doneText,isHere,phrases,quietNow,tabOf,whereTexts} from "../src/coach-logic.mjs";
 import {CONTROLS,CONTROL_GROUPS,controlById} from "../src/controls.mjs";
+import {boardAll} from "../src/load-logic.mjs";
 import {STEPS,nextStep,stepList} from "../src/guide.mjs";
-import {advance,initialState,operate,requestService,selectPosition} from "../src/sim.mjs";
+import {adjustFcu,advance,initialState,operate,requestService,selectPosition} from "../src/sim.mjs";
 import {follow,run} from "./aircraft-kit.mjs";
 
 const CLOSED={page:null,tab:"elec"},words=(step,panel)=>{const {verb,goal,place}=whereTexts(step,panel);return [verb,step.label,goal,place].filter(Boolean).join(" ");};
 /** Every state the guide asks something in, or waits in, from the cold aircraft to the end. */
 function walk(visit){
   const s=initialState();let step;
-  for(let i=0;i<600&&(step=nextStep(s));i++){
+  for(let i=0;i<3000&&(step=nextStep(s));i++){
     visit(s,step);
     if(step.waiting)advance(s,1);else follow(s,step);
   }
@@ -81,8 +82,13 @@ test("the crew has been told, which is not the same as done",()=>{
   });
   assert.equal(seen,1);
 });
-test("switching ENG MASTER on is ticked as that, not as a running engine",()=>{
-  walk((s,step)=>{if(step.id==="Rcutoff"&&!step.waiting)assert.equal(doneText(step),"完成：MASTER 2 → ON");});
+test("calling the crew is one task with six calls: one tick, once all have been told",()=>{
+  let ticks=0;const called=[];
+  walk((s,step)=>{
+    if(step.waiting||!/^呼叫地勤/.test(step.text))return;
+    const after=structuredClone(s);follow(after,step);called.push(step.service);if(achieved(step,nextStep(after),step.service,after))ticks++;
+  });
+  assert.deepEqual([called,ticks],[["stairs","boarding","loadForward","loadAft","fuelling","catering"],1]);
 });
 test("the list has every step, its ticks and the present one",()=>{
   const s=initialState();assert.equal(stepList(s).filter(l=>l.done).length,0,"nothing is ticked before anything was done, although the APU is off");
@@ -109,7 +115,7 @@ test("a line breaks between phrases, and nothing is lost by it",()=>{
   walk((s,step)=>assert.equal(phrases(step.text).join(""),step.text));
 });
 test("after the last step the strip says so, with the count of the last step",()=>{
-  assert.equal(END.index+1,STEPS.length);assert.match(END.text,/完成/);assert.match(END.why,/機外/);
+  assert.equal(END.index+1,STEPS.length);assert.match(END.text,/可以後推/);assert.match(END.why,/開始後推/);
 });
 test("after each step the strip says where to look, short enough to read in the pause",()=>{
   assert.ok(LOOK_MS>=3500&&LOOK_MS<=5000);
@@ -133,9 +139,9 @@ test("while something is waited for the strip is away; ready calls once, and the
   assert.equal(quietNow("ready",step,{...step,index:9},on),"");assert.equal(quietNow("",step,step,on),"");assert.equal(quietNow("waiting",wait,null,on),"");
 });
 test("the guide may go on ahead of a step that waits, and come back: each is ticked for itself",()=>{
-  const s=initialState();for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn","NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","APUMasterBtn"])operate(s,id);
+  const s=boardAll(initialState());for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn","NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","APUMasterBtn"])operate(s,id);
   const start=nextStep(s);operate(s,"APUStartBtn");let step=nextStep(s);assert.equal(achieved(start,step,"APUStartBtn",s),true);
-  for(let i=0;i<5;i++){follow(s,step);step=nextStep(s);}
+  adjustFcu(s,"altitude",5000-s.altitude);for(let i=0;i<5;i++){follow(s,step);step=nextStep(s);}
   // The last pump leads back to the step that waits, or to that step once the APU is there.
   for(const ready of [false,true]){
     const now=structuredClone(s);if(ready)run(now,70);const last=nextStep(now,step.index);assert.equal(last.many,true);

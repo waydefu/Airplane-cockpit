@@ -6,8 +6,9 @@ import {CREW} from "./ground-crew-logic.mjs";
 import {createGroundCables} from "./ground-cables.mjs";
 import {createShade} from "./ground-lines.mjs";
 import {VEHICLE_IDS} from "./ground-layout.mjs";
-import {createPeople} from "./ground-people.mjs";
+import {createPeople, poseTable} from "./ground-people.mjs";
 import {pickGround} from "./ground-pick.mjs";
+import {createPassengers} from "./passengers.mjs";
 import {createShown} from "./ground-shown-logic.mjs";
 import {createGroundTug} from "./ground-tug.mjs";
 import {TAKEN_OVER} from "./tug-people-logic.mjs";
@@ -20,13 +21,15 @@ const BASE = new URL("../public/assets/ground/", import.meta.url);
 const ANISOTROPY = {low: 1, medium: 2, high: 8};
 
 /** pictures: see textures.mjs. ship: the frame of the aircraft, see viewer-pose.mjs. */
-export function createGround({renderer, tier = "medium", uniforms, pictures, ship}) {
+export function createGround({renderer, tier = "medium", uniforms, pictures, ship, stars}) {
   const object = new THREE.Group(),
     shown = createShown();
   object.name = "ground";
   object.matrixAutoUpdate = false;
   let vehicles = null,
     people = null,
+    passengers = null,
+    table = null, // the poses of the passengers
     cables = null,
     shade = null,
     map = null,
@@ -39,7 +42,8 @@ export function createGround({renderer, tier = "medium", uniforms, pictures, shi
     wasNight = -1,
     dirty = true,
     disposed = false,
-    connected = false;
+    connected = false,
+    standing = []; // everybody with a shade below the feet
 
   /** Takes a mesh out of the file: its geometry with the data the build script stored beside it. */
   function geometryOf(gltf, name) {
@@ -65,11 +69,14 @@ export function createGround({renderer, tier = "medium", uniforms, pictures, shi
       if (missing && !disposed) throw missing;
       return;
     }
-    vehicles = createVehicles({source: equipment, map, uniforms});
-    people = createPeople({source: body, map, uniforms, hidden: (i, now) => now.takenOver && TAKEN_OVER.includes(CREW[i].id)});
+    vehicles = createVehicles({source: equipment, map, uniforms, stars});
+    people = createPeople({source: body, map, uniforms, stars, hidden: (i, now) => now.takenOver && TAKEN_OVER.includes(CREW[i].id)});
     cables = createGroundCables({uniforms, vehicles, people});
-    shade = createShade(CREW.length, uniforms);
-    object.add(vehicles.object, people.object, cables.object, shade.object);
+    table = poseTable(body.userData);
+    passengers = createPassengers({table, uniforms});
+    shade = createShade(CREW.length + passengers.spots.length, uniforms);
+    standing = [...people.spots, ...passengers.spots];
+    object.add(vehicles.object, people.object, passengers.object, cables.object, shade.object);
     api.leave(machine);
     api.setTier(tier);
     pixelsOnGpu(map);
@@ -86,7 +93,11 @@ export function createGround({renderer, tier = "medium", uniforms, pictures, shi
     load,
     /** Vehicles a camera must stay out of, or undefined while loading; see clampOutside(). */
     get boxes() {
-      return tug ? [...vehicles.boxes, tug.box] : vehicles?.boxes;
+      return vehicles && [...vehicles.boxes, passengers.box, ...tug ? [tug.box] : []];
+    },
+    /** The people as boxes that may stand in front of a lamp. */
+    get bodies() {
+      return tug ? [...people.bodies, ...tug.bodies] : people?.bodies || [];
     },
     /** True while a vehicle drives or lifts or somebody walks: the shared shadow map is then out of date. */
     get moving() {
@@ -106,23 +117,23 @@ export function createGround({renderer, tier = "medium", uniforms, pictures, shi
       if (motion) clock = (clock + dt) % 100000;
       const night = uniforms.night.value,
         blink = motion ? Math.max(0, Math.sin(clock * 8) - 0.6) * 2.5 : 0.4;
-      const walked = people.update(shown.state, clock, night, outlook);
+      const walked = people.update(shown.state, clock, night, outlook), boarded = passengers.update(shown.state, outlook);
       const drove = vehicles.update(shown.state, blink, night, people.holdBag),
         pushed = !!tug?.update(dt, clock, blink, night, outlook);
       const changed = drove || pushed || dirty || night !== wasNight;
-      if (changed || walked) {
+      if (changed || walked || boarded) {
         cables.update(shown.state.ground.services, connected, shown.state.takenOver ? tug.lead : null);
-        shade.update(vehicles.places, people.spots, shown.state.ownTug ? i => VEHICLE_IDS[i] === "tug" : undefined);
+        shade.update(vehicles.places, standing, shown.state.ownTug ? i => VEHICLE_IDS[i] === "tug" : undefined);
       }
       dirty = false;
       wasNight = night;
-      return changed || (walked && people.seen);
+      return changed || (walked && people.seen) || (boarded && passengers.seen);
     },
     /** The aircraft leaves: module, tug.mjs, brings the tractor that can push. */
     leave(module) {
       machine = module;
       if (!machine || !vehicles || tug) return;
-      tug = createGroundTug({module: machine, source: body, map, uniforms, ship});
+      tug = createGroundTug({module: machine, source: body, map, uniforms, ship, stars});
       object.add(tug.object);
       dirty = true;
     },
@@ -137,12 +148,12 @@ export function createGround({renderer, tier = "medium", uniforms, pictures, shi
     },
     /** What the pointer is on: {distance, name, text} or null. */
     pick(raycaster) {
-      return vehicles && object.visible ? pickGround(raycaster.ray, vehicles, people, shown.state, tug) : null;
+      return vehicles && object.visible ? pickGround(raycaster.ray, vehicles, people, passengers, shown.state, tug) : null;
     },
     dispose() {
       disposed = true;
       pictures.levels.remove([map]);
-      for (const part of [vehicles, people, cables, shade, tug]) part?.dispose();
+      for (const part of [vehicles, people, passengers, table, cables, shade, tug]) part?.dispose();
       map?.dispose();
       object.clear();
       vehicles = tug = null;

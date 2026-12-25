@@ -12,7 +12,7 @@ const {OUR_STAND,RUNWAY,trueBearing}=await import("../src/airport-logic.mjs");
 const {KNOT}=await import("../src/air-logic.mjs");
 const {createOutlook}=await import("../src/outlook-logic.mjs");
 const {poseBetween,poseMatrix,poseOf}=await import("../src/pose-logic.mjs");
-const {sceneYaw,toScene}=await import("../src/scene-frame-logic.mjs");
+const {fromScene,sceneYaw,toScene}=await import("../src/scene-frame-logic.mjs");
 const {flightData}=await import("../src/flight-data-logic.mjs");
 const {magneticHeading,STAND}=await import("../src/environment-logic.mjs");
 const {initialState}=await import("../src/sim.mjs");
@@ -111,6 +111,11 @@ test("every place of the way is reached by leaving from the stand",()=>{
   assert.ok(m("rotate").pitch>.13&&m("rotate").height<30);near(m("ft500").height,152.4,.2,"m");near(m("ft2000").height,609.6,.2,"m");
   assert.equal(aircraftAt("nowhere",{ready:structuredClone(ready)}),null);near(aircraftAt("700",{ready:structuredClone(ready)}).motion.way,700,.2,"way");
 });
+test("boarding can be looked at from any second, with everything else at work around it",()=>{
+  const s=aircraftAt("boarding:90",{ready:structuredClone(ready)});
+  assert.equal(s.ground.services.boarding.phase,"active");assert.ok(s.load.aboard.passengers>4&&s.load.aboard.passengers<8,s.load.aboard.passengers);
+  for(const id of ["stairs","loadForward","loadAft"])assert.equal(s.ground.services[id].phase,"active",id);assert.equal(s.motion.phase,"parked");
+});
 test("while the aircraft moves, at most one picture of a display is made in each frame, and each gets its turn",()=>{
   const s=structuredClone(there.get("turn"));let now=0;
   const runner=createRunner({getState:()=>s,needsFrames:()=>true,isMoving:()=>true,steps:{system:()=>"",motion:()=>[],pose:(state,out)=>poseOf(state.motion,out)}});
@@ -195,7 +200,12 @@ test("the airport file has no taxiway lamps of its own, and ours lie in the taxi
   const view=(name,Type)=>{const {offset,length}=buffers[name],from=data.byteOffset+8+size+offset;return new Type(data.buffer.slice(from,from+length*Type.BYTES_PER_ELEMENT));};
   const baked={position:view("lights.position",Float32Array),color:view("lights.color",Uint8Array),info:view("lights.info",Float32Array)},{lamps}=placePavement(),all=joinLamps(baked,lamps);
   const blue=c=>{let n=0;for(let i=0;i<c.length;i+=4)if(c[i]===25&&c[i+2]===255)n++;return n;},ours=lamps.position.length/3;
-  assert.equal(blue(baked.color),0);assert.equal(blue(all.color),lamps.blue);assert.equal(all.info.length/3,baked.info.length/3+ours);
+  assert.equal(blue(baked.color),0);assert.equal(blue(all.color),lamps.blue);
+  const inZone=(u,v)=>u>0&&u<2605&&Math.abs(v)>8.5&&Math.abs(v)<13.5;
+  const zone=({position:p})=>{let n=0;for(let i=0;i<p.length;i+=3)if(inZone(...fromScene(p[i],p[i+2],[])))n++;return n;};
+  let own=0;for(let i=0;i<lamps.position.length;i+=3)if(inZone(lamps.position[i],lamps.position[i+2]))own++; // of a taxiway that ends in the runway
+  // The AIP of 1 October 2026 lists no touchdown-zone lights at Songshan: those of the file stay out, and nothing else does.
+  assert.equal(zone(baked),84);assert.equal(zone(all),own);assert.equal(all.info.length/3,baked.info.length/3-84+ours);
   assert.equal(all.position.length/3,all.color.length/4);assert.ok(ours>300);
   const layout=layoutPavement();
   for(let i=0;i<ours;i++){const room=roomAt(layout,lamps.position[3*i],lamps.position[3*i+2]);assert.ok(i<lamps.blue||room>0,"lamp "+i+": "+room);}

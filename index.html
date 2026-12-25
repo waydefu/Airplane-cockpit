@@ -108,8 +108,7 @@
         <button id="waitChip" class="wait-chip" type="button" aria-expanded="false" aria-controls="waitList"><i class="wait-dial" aria-hidden="true"></i><b id="waitName"></b><span id="waitTime"></span><i id="waitMore"></i><em id="waitSpeed"></em></button>
         <div id="waitList" class="wait-list" role="group" aria-label="正在進行" hidden>
           <div class="wait-head"><strong>正在進行</strong><button id="waitClose" type="button" aria-label="收起清單"><svg aria-hidden="true"><use href="#i-down"/></svg></button></div>
-          <ul id="waitRows"></ul>
-          <p id="timeHint"></p>
+          <div class="wait-rows"><ul id="waitRows"></ul><p id="timeHint"></p></div>
           <div id="timeSpeeds" class="choices" role="group" aria-label="時間快慢"><button type="button" data-factor="1">×1</button><button type="button" data-factor="2">×2</button><button type="button" data-factor="4">×4</button><button type="button" data-factor="8">×8</button><button type="button" data-factor="16">×16</button></div>
         </div>
         <p id="waitSaid" class="heard" role="status"></p>
@@ -169,7 +168,7 @@
         <!-- Rows are built by src/ground-panel.mjs from the service table and the door table. -->
         <div data-part="services" data-title="車輛人員"><div class="list" id="serviceList" role="group" aria-label="地勤服務"></div></div>
         <div data-part="doors" data-title="艙門"><div class="list" id="doorList" role="group" aria-label="艙門"></div></div>
-        <p class="hint">所需時間大幅縮短，車輛位置與人員動作為示意。飛機全程放著輪擋，不能推出或滑行。</p>
+        <p class="hint">作業時間依真實資料，數量越多越久。車輛位置與人員動作為示意。</p>
       </div>
 
       <div class="page" data-page="scene" hidden>

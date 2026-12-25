@@ -2,7 +2,8 @@
 // The simulator reports four times a second; the picture runs evenly between two reports. Pure, no three.js.
 import {FACTORS} from "./clock-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
-import {movedShare, workedShare} from "./ground-time-logic.mjs";
+import {movedShare, phaseSeconds, workedShare} from "./ground-time-logic.mjs";
+import {crewTakenOver} from "./marshaller-logic.mjs";
 import {BEFORE_TUG} from "./tug-logic.mjs";
 
 const LEAD = 0.3; // seconds the picture may run ahead of the last report
@@ -59,18 +60,19 @@ export function createShown() {
   // leaving: the tractor comes, so everything on the ground before the aircraft goes. ownTug: the one of tug.mjs is there.
   // takenOver: three of the crew are those of tug-people-logic.mjs now.
   const state = {ground: {services: {}, startClearance: false}, engines: [{phase: "off"}, {phase: "off"}], leaving: false, chocks: true, ownTug: false, takenOver: false};
-  const visits = SERVICES.map(service => ({service, stay: {phase: "", progress: 0, worked: 0, next: "", docked: false}, at: 0, reported: 0, gone: 0, pace: 1})); // gone: seconds since the last report
+  const visits = SERVICES.map(service => ({service, stay: {phase: "", progress: 0, worked: 0, next: "", docked: false, amount: 0}, at: 0, reported: 0, gone: 0, pace: 1})); // gone: seconds since the last report
   return {
     state,
     set(simulator) {
       state.engines = simulator.engines;
       state.ground.startClearance = !!simulator.ground.startClearance;
       state.leaving = !!simulator.departure && !BEFORE_TUG.includes(simulator.departure.stage);
-      state.takenOver = state.ownTug && (state.leaving || simulator.departure.stage === "askPushback");
+      state.takenOver = state.ownTug && crewTakenOver(simulator.departure);
       state.chocks = simulator.departure?.chocks !== false;
       for (const visit of visits) {
         const {
-            service: {id, seconds},
+            service,
+            service: {id},
             stay
           } = visit,
           real = simulator.ground.services[id];
@@ -81,7 +83,7 @@ export function createShown() {
         }
         // A new phase, or a jump that no running clock explains, is taken over at once.
         // In fast time every report brings more, and the picture goes on just as fast in between.
-        const length = seconds[real.phase] || 1,
+        const length = phaseSeconds(service, real) || 1,
           brought = (real.progress - visit.reported) * length;
         if (stay.phase !== real.phase) visit.pace = 1;
         else if (brought > 0 && visit.gone > 0) visit.pace = brought / visit.gone > FASTER && brought / visit.gone < SKIPS ? Math.min(brought / visit.gone, FACTORS.at(-1)) : 1;
@@ -89,6 +91,7 @@ export function createShown() {
         const jumped = Math.abs(real.progress - visit.at) * length > visit.pace;
         if (stay.phase !== real.phase || jumped) visit.at = real.progress;
         stay.phase = real.phase;
+        stay.amount = real.amount;
         stay.next = real.next || "active";
         stay.docked = real.docked ?? real.phase === "active";
         visit.reported = real.progress;
@@ -100,12 +103,13 @@ export function createShown() {
       for (let i = 0; i < visits.length; i++) {
         const visit = visits[i],
           {
-            service: {id, seconds},
+            service,
+            service: {id},
             stay,
             reported,
             pace
           } = visit,
-          length = state.ground.services[id] && seconds[stay.phase];
+          length = state.ground.services[id] && phaseSeconds(service, stay);
         visit.gone += dt;
         if (!length) continue;
         visit.at = Math.min(1, Math.max(visit.at, Math.min(visit.at + (dt * pace) / length, reported + (LEAD * pace) / length)));

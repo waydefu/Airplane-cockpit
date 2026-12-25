@@ -7,7 +7,7 @@
 // One place is not on a road: at u 1296 the road at the noses ends. The plan of 2016 draws open concrete there, a gap 25 m wide between
 // two islands, which leads to CC. No other road begins on this side of CC, so all vehicles turn round in the gap: 示意.
 // A push-back from a stand before the terminal crosses the outer road: then somebody has to hold the vehicles there too.
-import {makeRoute} from "./environment-logic.mjs";
+import {makeRoute, runwayPose} from "./environment-logic.mjs";
 
 // Corners [u, v, radius] of the lane on the right, 2 m beside the middle of the road.
 const CORNERS = [
@@ -53,6 +53,22 @@ export const VEHICLES = Object.freeze([
 /** Where vehicles wait while the road at the nose of our stand is needed: before this stretch, in metres of u. */
 export const HELD = Object.freeze({from: 1376, to: 1410});
 const GAP = 25;
+
+const TALL = 3.4, spot = [0, 0, 0], ends = [[0, 0, 0], [0, 0, 0]]; // metres, of the tallest vehicle
+/** Boxes in the scene like those of the ground crew, one for each of VEHICLES; follow() puts them where the vehicles are now. */
+export function createTrafficBoxes(traffic) {
+  const boxes = VEHICLES.map(({front, back, half}) => ({place: {x: 0, z: 0, heading: 0, raise: 0}, size: [front - back, 2 * half, TALL], raisedBy: 0}));
+  return {
+    boxes,
+    follow() {
+      VEHICLES.forEach(({front, back}, i) => {
+        const [u, v, heading] = traffic.place(i, spot), [a, b] = [back, front].map((on, k) => runwayPose([u + Math.cos(heading) * on, v + Math.sin(heading) * on, 0], ends[k]));
+        Object.assign(boxes[i].place, {x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, heading: Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI});
+      });
+      return boxes;
+    }
+  };
+}
 
 export function createTraffic(way = WAY) {
   const route = makeRoute(way), {total} = route, front = [0, 0, 0], rear = [0, 0, 0];

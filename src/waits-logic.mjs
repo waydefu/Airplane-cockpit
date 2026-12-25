@@ -11,7 +11,7 @@ import {countdown} from "./timing-logic.mjs";
 /** Short names: the chip is hardly wider than a thumb. Anything else keeps the words of its procedure. */
 const NAMES = Object.freeze({
   apu: "APU", inertial: "慣導", engine1: "1 號引擎", engine2: "2 號引擎", power: "電源線", stairs: "登機梯", loadForward: "前貨艙",
-  loadAft: "後貨艙", fuelling: "加油", catering: "空廚", clearance: "淨空檢查"
+  loadAft: "後貨艙", fuelling: "加油", catering: "空廚", boarding: "旅客登機", clearance: "淨空檢查"
 });
 const nameOf = ({id, text}) => NAMES[id] || text;
 const TOO_SHORT = Object.freeze(["doors", "flaps"]); // done before anybody has read about them
@@ -53,6 +53,7 @@ export function finishedText(s, id) {
   if (id === "clearance") return s.ground.startClearance ? "可以開車了" : "";
   const service = serviceById(id), stay = service && s.ground.services[id];
   if (!service) return "";
+  if (!stay && id === "boarding") return s.load.aboard.passengers > 0 ? service.texts.done : "旅客登機已取消";
   if (!stay) return service.crew + "已離開";
   return service.stays && stay.phase === "active" ? NAMES[id] + "好了" : "";
 }

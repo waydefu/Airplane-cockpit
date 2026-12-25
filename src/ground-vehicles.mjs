@@ -4,6 +4,8 @@
 import * as THREE from "three";
 import {createOutsideMaterial, createShadowMaterial} from "./outside-material.mjs";
 import {APRON_Y, CHOCKS, CONES, CONES_TAKEN_AWAY, VEHICLES, VEHICLE_IDS, placeVehicle} from "./ground-layout.mjs";
+import {createVehicleStars} from "./ground-stars.mjs";
+import {darkness} from "./lamp-stars-logic.mjs";
 import {BAG_SECONDS, CREW, loadingLasts, loadingSeconds} from "./ground-crew-logic.mjs";
 
 const RAD = Math.PI / 180;
@@ -138,8 +140,8 @@ function assemble(source, models) {
   return {geometry, parts};
 }
 
-/** source: geometry of "equipment" in ground.glb; map: its picture sheet; uniforms: light shared by the outside views. */
-export function createVehicles({source, map, uniforms}) {
+/** source: geometry of "equipment" in ground.glb; map: its picture sheet; uniforms: light shared by the outside views; stars: see lamp-stars.mjs. */
+export function createVehicles({source, map, uniforms, stars = null}) {
   const {geometry, parts} = assemble(source, source.userData.models),
     {scale, shapes} = source.userData;
   // Two vectors per part: x, y, z, heading; pitch, size, 0, 0.
@@ -177,7 +179,8 @@ export function createVehicles({source, map, uniforms}) {
   const goes = Object.entries(GOES).map(([name, gone]) => ({gone, size: parts.findIndex(p => p.model === "fixed" && p.name === name) * 8 + 5}));
   const oldTug = VEHICLE_IDS.indexOf("tug");
   let placed = false,
-    moving = false;
+    moving = false,
+    lit = -1;
 
   function movePart(i, v, turned) {
     const part = parts[i],
@@ -195,6 +198,10 @@ export function createVehicles({source, map, uniforms}) {
     P[o + 3] = v.heading * RAD;
     P[o + 4] = shift.pitch % (Math.PI * 2);
   }
+
+  const boxes = VEHICLE_IDS.map((id, i) => ({place: spots[i], size: VEHICLES[id].size, raisedBy: VEHICLES[id].raisedBy || 0}));
+  const dazzle = createVehicleStars({geometry, places: P, lamps, scale, ownerOf: part => boxes[VEHICLE_IDS.indexOf(parts[part].vehicle)] || null});
+  stars?.add(dazzle.stars);
 
   /** One vehicle with all its parts; true when it looks different from before. */
   function moveVehicle(i, shown, brightness) {
@@ -232,7 +239,7 @@ export function createVehicles({source, map, uniforms}) {
       const turn = Math.floor((t / BAG_SECONDS - k) / BAGS.length) * BAGS.length + k,
         age = t - turn * BAG_SECONDS,
         onBelt = (age - BAG_ON_BELT) * BELT_SPEED;
-      const visible = t > 0 && turn >= 0 && age >= BAG_LIFTED && onBelt < BELT_RUN && (turn + 1) * BAG_SECONDS <= loadingLasts(service);
+      const visible = t > 0 && turn >= 0 && age >= BAG_LIFTED && onBelt < BELT_RUN && (turn + 1) * BAG_SECONDS <= loadingLasts(service, shown.ground.services[service]);
       if (visible || P[o + 5] > 0) any = true;
       P[o + 5] = visible ? 1 : 0;
       if (!visible) continue;
@@ -258,7 +265,7 @@ export function createVehicles({source, map, uniforms}) {
     object: mesh,
     places: spots,
     /** What a camera must stay out of, see clampOutside(). */
-    boxes: VEHICLE_IDS.map((id, i) => ({place: spots[i], size: VEHICLES[id].size, raisedBy: VEHICLES[id].raisedBy || 0})),
+    boxes,
     /** Moves everything to the shown state; true when a picture has to be drawn. `lift` places the bag in a person's hands. */
     update(shown, blink, night, lift) {
       let changed = !placed;
@@ -274,10 +281,14 @@ export function createVehicles({source, map, uniforms}) {
       for (const {gone, size} of goes) resize(size, gone(shown) ? 0 : FIXED_SCALE);
       // The tractor that can push has a model of its own, see tug.mjs.
       for (let k = first[oldTug]; k <= last[oldTug]; k++) resize(k * 8 + 5, shown.ownTug ? 0 : 1);
+      boxes[oldTug].hidden = shown.ownTug; // nor does it stand before a lamp any more
       if (moveBags(shown, lift)) changed = true;
       lamps[0].setScalar(0.05 + 1.6 * night);
       lamps[1].set(0.1 + 0.9 * night, 0.02 + 0.06 * night, 0.02 + 0.04 * night);
       lamps[2].setScalar(0.05 + 0.9 * night);
+      const dark = darkness(uniforms);
+      if (changed || dark !== lit) dazzle.follow(dark);
+      lit = dark;
       return changed;
     },
     /** True while any vehicle drives, lifts or docks. */
@@ -285,6 +296,7 @@ export function createVehicles({source, map, uniforms}) {
       return moving;
     },
     dispose() {
+      stars?.remove(dazzle.stars);
       geometry.dispose();
       material.dispose();
       shadowMaterial.dispose();

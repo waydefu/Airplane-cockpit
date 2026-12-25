@@ -94,6 +94,9 @@ export const NEED_TEXT = Object.freeze({
     LandingLtSwtch: "請關掉 LAND L", LandingLtRSwtch: "請關掉 LAND R"
   }).map(([id, what]) => [id, what + "，會照到機頭前地勤的眼睛"]))),
   altitude: "FCU 高度要高於 3,000 呎，例如 5,000：後推之後不能再改（示意）",
+  boarding: count => count ? "旅客還在上機：" + count : "旅客還沒有坐好",
+  boardingSoon: "旅客還沒有上機，等登機梯靠妥",
+  boardingStuck: "旅客還沒有上機：請呼叫登機梯，或取消旅客登機",
   fuelToLeave: "燃油少於 1,500 公斤（示意），不夠滑行與離場：請在停機位加油",
   fuel: "燃油少於 1,000 公斤（示意），不夠離場：請在停機位加油",
   engine: (number, why) => number + " 號引擎還沒有運轉：" + why,
@@ -166,7 +169,7 @@ export const LOCKED = Object.freeze({
 /** Why time may not run faster now, for each `why` of a limit; "" has nothing to speed up. */
 export const LIMIT_TEXT = Object.freeze({
   "": "現在沒有可以加快的事", radio: "無線電通話中", starting: "引擎啟動中", turning: "轉彎中",
-  hand: "你在操作，時間照實", vehicles: "車輛行進中", taxiing: "滑行中", runway: "接近或在跑道上", climbing: "爬升中"
+  hand: "你在操作，時間照實", vehicles: "車輛行進中", people: "旅客登機中", taxiing: "滑行中", runway: "接近或在跑道上", climbing: "爬升中"
 });
 
 /** Names of what goes on by itself, for the list of procedures. */

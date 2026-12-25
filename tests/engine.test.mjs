@@ -88,7 +88,7 @@ test("dry crank turns the engine without fuel; manual start adds fuel with ENG M
   assert.equal(engineRunning(s,1),true);assert.deepEqual(s.manualStarts,[false,false],"the button comes out by itself");
 });
 test("nobody may stand near an engine that starts",()=>{
-  const s=withApuBleed();press(s,"eng_mode");requestService(s,"loadForward");run(s,1);
+  const s=withApuBleed();press(s,"eng_mode");s.load.aboard.bagsForward=0;requestService(s,"loadForward");run(s,1);
   assert.match(operate(s,"Rcutoff"),/未淨空/);assert.equal(s.engineMasters[1],false);
   assert.match(operate(s,"Eng2ManStartBtn"),/未淨空/);assert.equal(engineStarting(s,1),false);
   assert.match(operate(withApuBleed(),"Rcutoff"),/轉到 IGN/);

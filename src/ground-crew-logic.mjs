@@ -1,45 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The ground crew: who is there, where each person stands and what the body does. Pure rules, no three.js.
 // Everything follows from the aircraft state; only breathing-like idle movement uses the free-running clock.
-// Places are our own arrangement (示意). The start signal follows ICAO Annex 2, Appendix 1, in our own words:
-// the right hand circles beside the head, the raised left arm points to the engine that may be started.
-import {START_ORDER, engineRunning, engineStarting} from "./engine-logic.mjs";
-import {SERVICES} from "./ground-services.mjs";
+// Places are our own arrangement (示意). What the marshaller does is in marshaller-logic.mjs.
+import {serviceById} from "./ground-services.mjs";
+import {phaseSeconds} from "./ground-time-logic.mjs";
+import {BAG_SECONDS} from "./load-logic.mjs";
 import {VEHICLES, placeVehicle} from "./ground-layout.mjs";
 import {makePath, travelled, within} from "./ground-path-logic.mjs";
+import {MARSHALLER, P, POSES, between, engineOffered, hold, idle, signal} from "./marshaller-logic.mjs";
 
-/** Baked body poses, in the order of the rows of the pose table; scripts/ground/people.mjs draws them. */
-export const POSES = Object.freeze([
-  "stand",
-  "shift",
-  "talk",
-  "walk0",
-  "walk1",
-  "walk2",
-  "walk3",
-  "walk4",
-  "walk5",
-  "walk6",
-  "walk7",
-  "sit",
-  "grab",
-  "carry",
-  "place",
-  "operate",
-  "circle0",
-  "circle1",
-  "circle2",
-  "circle3",
-  "across0",
-  "across1",
-  "across2",
-  "across3",
-  "thumb",
-  "reach",
-  "look",
-  "hold"
-]);
-const P = Object.fromEntries(POSES.map((name, i) => [name, i]));
+export {POSES, engineOffered};
+
 const STRIDE = 1.44; // metres per walk cycle of eight poses
 const RAD = Math.PI / 180;
 
@@ -68,13 +39,11 @@ export const CREW = Object.freeze([
   }),
   // Beyond the road at the noses, where vehicles drive: x -7.7 to -15.7.
   person("marshaller", "地面指揮員", "站在機長看得到的位置，用手勢告訴機組可以啟動哪一具引擎。", {
-    path: [
-      [-17.2, 3.2, -11],
-      [-17.1, 3.2, -11]
-    ],
+    path: [MARSHALLER.place, [-17.1, 3.2, -11]],
     work: "signal",
+    wands: true,
     tint: 1,
-    height: 1.03
+    height: MARSHALLER.height
   }),
   person("gpuMan", "電源車人員", "接上或拔除機頭下方的外部電源線。", {
     path: [
@@ -164,40 +133,17 @@ export const CREW = Object.freeze([
   })
 ]);
 const PATHS = new Map(CREW.filter(m => m.path).map(m => [m.id, makePath(m.path)]));
-const SECONDS = new Map(SERVICES.map(service => [service.id, service.seconds]));
 
 // ---- bags on the belt: one every BAG_SECONDS, so that the handler's hands and the bag meet
-export const BAG_SECONDS = 5;
-const DOCKING_SECONDS = 3; // the loader drives up first
-/** How long bags are loaded into the hold of this service. */
-export const loadingLasts = service => SECONDS.get(service).active - DOCKING_SECONDS;
+export {BAG_SECONDS};
+const loadingTime = (service, stay) => phaseSeconds(serviceById(service), stay, "active");
+/** How long bags are loaded into the hold of this service; the loader drives up first. */
+export const loadingLasts = (service, stay) => loadingTime(service, stay) - serviceById(service).lead;
 /** Seconds the crew has been loading, from the state of the visit. */
 export const loadingSeconds = (service, stay) =>
-  stay?.phase === "active" && stay.docked ? Math.max(0, stay.progress * SECONDS.get(service).active - DOCKING_SECONDS) : 0;
+  stay?.phase === "active" && stay.docked ? Math.max(0, stay.progress * loadingTime(service, stay) - serviceById(service).lead) : 0;
 
 // ---- what the body does; each writes out.a, out.b (pose numbers) and out.mix (0–1 from a to b)
-function hold(out, pose) {
-  out.a = out.b = pose;
-  out.mix = 0;
-}
-function between(out, a, b, mix) {
-  out.a = a;
-  out.b = b;
-  out.mix = mix;
-}
-/**
- * Long pauses and short changes. People move in three groups, so that most of the time nobody does: every movement
- * costs new pictures, and with them battery.
- */
-const IDLE = {round: 24, groups: 3};
-function idle(out, clock, index, rest = P.stand, other = P.shift) {
-  const half = IDLE.round / 2,
-    t = (clock + ((index % IDLE.groups) * half) / IDLE.groups) % IDLE.round;
-  if (t < half - 1) hold(out, rest);
-  else if (t < half) between(out, rest, other, travelled(t - half + 1));
-  else if (t < IDLE.round - 1) hold(out, other);
-  else between(out, other, rest, travelled(t - IDLE.round + 1));
-}
 function sequence(out, t, steps) {
   // steps: [seconds, pose] in rising order; the last pose leads back into the first of the next round
   for (let i = steps.length - 1; i >= 0; i--)
@@ -248,17 +194,11 @@ function wayTo(member, stay) {
   if (stay.phase === "leaving") return 1 - travelled(within(stay.progress, [0.1, 0.9]));
   return stay.next === "arriving" ? 0 : 1;
 }
-/** Which engine the crew offers for the next start, in START_ORDER; -1 while one is starting and when both run. */
-export const engineOffered = s => {
-  if (engineStarting(s, 0) || engineStarting(s, 1)) return -1;
-  return START_ORDER.find(i => !engineRunning(s, i)) ?? -1;
-};
-
 const WORK = {
   load(out, stay, clock, index) {
     const {service, turns: [toCart, toBelt]} = CREW[index],
       t = loadingSeconds(service, stay);
-    if (!t || t > loadingLasts(service) - BAG_SECONDS) {
+    if (!t || t > loadingLasts(service, stay) - BAG_SECONDS) {
       idle(out, clock, index);
       return;
     }
@@ -347,16 +287,7 @@ function walk(out, member, distance, stay) {
 
 function rest(out, member, s, clock, index) {
   if (member.work === "signal") {
-    const clearance = s.ground.services.clearance,
-      engine = engineOffered(s);
-    if ((clearance?.phase === "active" && clearance.progress > 0.3) || (s.ground.startClearance && engine >= 0)) {
-      const beat = clock * 3.2,
-        step = Math.floor(beat);
-      // He faces the aircraft: engine 2 is on his left, engine 1 on his right.
-      const first = engine === 1 ? P.circle0 : P.across0;
-      between(out, first + (step % 4), first + ((step + 1) % 4), beat - step);
-    } else if (s.ground.startClearance) idle(out, clock, index, P.thumb, P.stand);
-    else idle(out, clock, index);
+    signal(out, s, clock, index);
   } else if (member.work === "inspect") {
     // Speaks to the cockpit while the crew prepares a start.
     if (s.ground.startClearance || s.ground.services.clearance) hold(out, P.talk);

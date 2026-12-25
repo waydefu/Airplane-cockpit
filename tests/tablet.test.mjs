@@ -9,6 +9,7 @@ import {DAY,NIGHT,NOTE,NOTE_ROOM,ROWS,tabPlaces} from "../src/tablet-kit-logic.m
 import {TABLETS_ON} from "../src/tablet-rules-logic.mjs";
 import {PAGES,TABLET,TABLETS,paintTabletView,tabletView,touchTabletView} from "../src/tablet-logic.mjs";
 import {paneNormal} from "../src/glass-logic.mjs";
+import {boardAll} from "../src/load-logic.mjs";
 import {plannedTakeoff} from "../src/departure-logic.mjs";
 import {press,run,onGroundPower,withBothEngines} from "./aircraft-kit.mjs";
 
@@ -109,7 +110,7 @@ test("the ground page tells what the crew is doing now",()=>{
   requestService(s,"stairs");run(s,130);assert.equal(value(1,"左前登機門"),"已開啟");assert.equal(value(0,"艙門"),"1 個未關");
 });
 test("the departure page shows the plan that is flown, says 示意, and does not invent one",()=>{
-  const s=awake(withBothEngines()),rows=()=>Object.fromEntries(show(s,"departure",0).rows.map(r=>[r.label,r.value]));
+  const s=awake(boardAll(withBothEngines())),rows=()=>Object.fromEntries(show(s,"departure",0).rows.map(r=>[r.label,r.value]));
   assert.match(tabletView(s).note,/檢查單/);assert.deepEqual([rows()["V1／VR／V2"],rows()["計畫"]],["XX",plannedTakeoff(s).refusal]);
   assert.match(tabletView(s).note,/後推到爬升為示範。計畫值示意，非性能計算/);assert.equal(tabletView(s).rows[0].go.id,"FlapsLever");
   selectPosition(s,"FlapsLever",1);const {plan}=plannedTakeoff(s);

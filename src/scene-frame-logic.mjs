@@ -18,5 +18,11 @@ export function toScene(u, v, out) {
   out[1] = SIN * a - COS * b;
   return out;
 }
+/** The other way round: x, z of the scene to [u, v]. */
+export function fromScene(x, z, out) {
+  out[0] = ORIGIN_U - COS * x + SIN * z;
+  out[1] = ORIGIN_V - SIN * x - COS * z;
+  return out;
+}
 /** The turn about +y that lays the ship along a heading of the runway frame, radians. */
 export const sceneYaw = heading => TURN - heading;
