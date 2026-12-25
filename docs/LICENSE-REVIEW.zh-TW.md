@@ -194,6 +194,16 @@
 
 重建方法：`node scripts/build-terrain.mjs --tools … --cache … --only atlas`，工具為 sharp 0.35.6、ktx2-encoder 0.6.0、meshoptimizer 1.3.0。遠處市區圖（`city-*`、`pano-*`）裡的飛機用的是同一張底圖，圖上找不到紅色標牌，字小到認不出來，這次沒有重做，下次重建時會一起更新。`tests/aircraft-marks.test.mjs` 用上游的圖檢查塗掉前後。
 
+## 2026-12-25 登機梯的踏階，待人工複核
+
+原本的模型在樓梯口橫著一塊黑黃保險桿和兩根大樑，旅客穿過它們走上去；最低一階離地 28 公分，人的腳也沒有踩在踏面上。
+
+| 檔案 | 改變的內容 |
+| --- | --- |
+| public/assets/ground/ground.glb、ground.json | 登機梯：兩段樓梯接成 19 階、每階同高，最低一階離地 18 公分；車架縮到樓梯下面，保險桿與尾燈分到兩側。仍是本專案自製，GPL-2.0-only |
+
+重建方法：`node scripts/build-ground.mjs`，工具為 meshoptimizer 1.3.0、sharp 0.35.6、KTX-Software 4.4.0。
+
 ## 風險與限制
 
 - 2026-11-18 資產匯入 Actions 成功。五項資產與最佳化模型的校驗已納入 CI 及正式部署；本地資產缺失禁止發布，不再回退到外部模型。原始來源包的重建驗證由既有驗收報告提供，並非本次重新執行。

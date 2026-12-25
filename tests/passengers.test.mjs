@@ -8,8 +8,9 @@ import {CREW, placePerson} from "../src/ground-crew-logic.mjs";
 import {SERVICES, serviceById} from "../src/ground-services.mjs";
 import {phaseSeconds} from "../src/ground-time-logic.mjs";
 import {PASSENGER_SECONDS} from "../src/load-logic.mjs";
-import {BUS, PALETTE, PASSENGERS_SHOWN, STAIRS_LENGTH, leftToGo, looksOf, placePassenger} from "../src/passenger-logic.mjs";
+import {BUS, PALETTE, PASSENGERS_SHOWN, STAIRS_LENGTH, STEPS, leftToGo, looksOf, placePassenger, stepHeight} from "../src/passenger-logic.mjs";
 import {B, REST} from "../scripts/ground/people.mjs";
+import {STAIRS_STEPS, stairs} from "../scripts/ground/vehicles-at-doors.mjs";
 import {BONE, JOINT, KIND, PART, busBody, passengerBody} from "../src/passenger-body.mjs";
 
 const RAD = Math.PI / 180, service = serviceById("boarding");
@@ -86,12 +87,35 @@ test("the bus is out of the way of every vehicle and of the aircraft", () => {
 test("the feet stay on the ground and on the stairs, and lead up to the door", () => {
   const {at} = state();
   for (let t = 60; t < 120; t += .1) for (const p of seenAt(at(t))) {
-    if (p.z > 9.43) assert.equal(p.y, 0); else assert.ok(p.y > 0 && p.y <= 3.42);
+    if (p.z > 10) assert.equal(p.y, 0); else if (p.z < 9.95) assert.ok(p.y > 0 && p.y <= 3.42);
     if (p.z < 3) assert.ok(APRON_Y + p.y > -1);
   }
   let before = 0;
   for (let t = 0; t < 70; t += .1) {const left = leftToGo(t); assert.ok(left >= before - 1e-9); before = left;}
   assert.ok(STAIRS_LENGTH > 9 && STAIRS_LENGTH < 13);
+});
+test("the feet are on the steps as they are modelled, never in them, and those who wait stand flat on one", () => {
+  assert.deepEqual({...STEPS}, {...STAIRS_STEPS});
+  const {top, floor, rise, run, count} = STAIRS_STEPS, z = ahead => VEHICLES.stairs.path.at(-1)[1] - ahead;
+  for (let i = 0; i < count; i++) for (let k = .02; k < 1; k += .02) {
+    const y = stepHeight(z(top - (i + k) * run)), step = floor - i * rise;
+    assert.ok(y >= step - 1e-6 && y <= step + rise + 1e-6, `step ${i} at ${k.toFixed(2)}: ${(y - step).toFixed(3)}`);
+  }
+  assert.ok(Math.abs(floor - (count - 1) * rise - rise) < 1e-9, "the lowest is one step above the apron");
+  const {at} = state(); let standing = 0;
+  for (let t = 60; t < 120; t += .5) for (const p of seenAt(at(t))) if (p.a === p.b && p.z > 4.42 && p.z < 9.8) {
+    standing++; assert.ok(Math.abs((floor - p.y) / rise - Math.round((floor - p.y) / rise)) < 1e-6, "between two steps at " + p.z.toFixed(2));
+  }
+  assert.ok(standing > 50);
+});
+test("nothing of the stairs stands in the way from the apron to the platform", () => {
+  const {top, floor, rise, run, count} = STAIRS_STEPS, foot = top - (count - 1) * run;
+  for (const part of stairs().parts) for (let i = 0; i < part.position.length; i += 3) {
+    const [x, y, z] = part.position.slice(i, i + 3).map((v, k) => v + part.origin[k]);
+    if (Math.abs(z) > .84 || x > top - .05) continue;
+    const step = x < foot - run ? 0 : floor - Math.max(0, Math.floor((top - x - .03) / run)) * rise;
+    assert.ok(y <= step + .03, `${part.name}: ${[x, y, z].map(v => v.toFixed(2))} is above the step at ${step.toFixed(2)}`);
+  }
 });
 test("people differ in height, clothes and baggage, and stay the same all the way", () => {
   const all = Array.from({length: 144}, (_, i) => ({...looksOf(i, {colours: []})})), distinct = new Set(all.map(p => p.colours.join()));

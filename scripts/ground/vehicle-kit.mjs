@@ -15,7 +15,7 @@ export const paint = (colour, more) => ({colour, rough: 0.38, ...more}),
 /** Lamp numbers: 1 headlights, 2 tail lights, 3 instrument panels and work lamps, 4 the warning beacon of this vehicle. */
 export const LAMP = Object.freeze({head: 1, tail: 2, panel: 3, beacon: 4});
 
-export function lights(m, front, back, y, half, tailY = y) {
+export function lights(m, front, back, y, half, tailY = y, tailHalf = half) {
   for (const s of [-1, 1]) {
     m.box([front - 0.03, front + 0.03], [y - 0.08, y + 0.08], [s * half - 0.1, s * half + 0.1], {
       faces: {all: "lampClear"},
@@ -23,7 +23,7 @@ export function lights(m, front, back, y, half, tailY = y) {
       lamp: LAMP.head,
       bevel: 0.015
     });
-    m.box([back - 0.025, back + 0.025], [tailY - 0.06, tailY + 0.06], [s * half - 0.1, s * half + 0.1], {
+    m.box([back - 0.025, back + 0.025], [tailY - 0.06, tailY + 0.06], [s * tailHalf - 0.1, s * tailHalf + 0.1], {
       faces: {all: "lampRed"},
       rough: 0.25,
       lamp: LAMP.tail,
