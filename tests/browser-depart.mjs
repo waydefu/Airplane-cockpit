@@ -217,7 +217,10 @@ try{
     await page.keyboard.down("ArrowUp");await says(/你在操作・地速 [1-9]/,60000);assert.equal(await isOn(),"false");await page.keyboard.up("ArrowUp");await brake.focus();await page.keyboard.press("Enter");await stands("with the keyboard");
     // Whoever cannot drag taps beside the middle of the pad: a little of what is written there, and then nothing any more.
     const knob=()=>page.locator(".taxi-knob").evaluate(k=>new DOMMatrix(k.style.transform).e),edge=await pad.boundingBox();
-    for(const [share,sign] of [[.12,-1],[.88,1]]){await page.mouse.click(edge.x+edge.width*share,edge.y+edge.height/2);assert.ok(await knob()*sign>10,"a tap steers: "+await knob());await page.waitForTimeout(900);assert.equal(await knob(),0,"for a moment only");}
+    for(const [share,sign] of [[.12,-1],[.88,1]]){
+      // Noted in the page: the moment may be over before a busy machine answers a question from here.
+      await page.locator(".taxi-knob").evaluate(k=>{globalThis.went=[0];new MutationObserver(()=>went.push(new DOMMatrix(k.style.transform).e)).observe(k,{attributeFilter:["style"]});});
+      await page.mouse.click(edge.x+edge.width*share,edge.y+edge.height/2);await page.waitForFunction(sign=>went.some(x=>x*sign>10),sign,{timeout:5000}).catch(async()=>assert.fail("a tap steers: "+await page.evaluate(()=>went)));await page.waitForTimeout(900);assert.equal(await knob(),0,"for a moment only");}
     // "Back" closes what is folded out, and nothing else.
     await press("更多");await page.locator("#departMore").waitFor({state:"visible",timeout:5000});await page.waitForTimeout(500);await page.goBack();await page.locator("#departMore").waitFor({state:"hidden",timeout:5000});await says(/你在操作/);await page.waitForTimeout(500);
     await unfold("交給自動");await says(/^(?![^]*你在操作)[^]*示範程式操作/);assert.equal(await pad.isVisible(),false);await says(/地速 [1-9]/,60000);const program=await most();
