@@ -12,12 +12,15 @@ import {DOOR_IDS} from "../src/doors-logic.mjs";
 import {exteriorLighting} from "../src/exterior-lights-logic.mjs";
 import {SPOILERS} from "../src/flight-controls-logic.mjs";
 import {initialState} from "../src/sim.mjs";
+import {OPENINGS} from "../scripts/aircraft/openings.mjs";
 import {unpackGlb} from "../src/ktx2-logic.mjs";
 
 const file=name=>fs.readFileSync(new URL("../public/assets/"+name,import.meta.url)),sha=b=>createHash("sha256").update(b).digest("hex");
 const meta=JSON.parse(file("aircraft/aircraft.json")),glb=file("aircraft/aircraft.glb");
-const plain=Buffer.from((await unpackGlb(new Uint8Array(glb))).buffer),gltf=JSON.parse(plain.subarray(20,20+plain.readUInt32LE(12)).toString("utf8"));
-const node=id=>gltf.nodes.find(n=>n.name===id);
+const equipment=file("aircraft/equipment.glb"); // what lies under covers, fetched when one opens
+const listOf=async glb=>{const plain=Buffer.from((await unpackGlb(new Uint8Array(glb))).buffer);return JSON.parse(plain.subarray(20,20+plain.readUInt32LE(12)).toString("utf8"));};
+const gltf=await listOf(glb),later=await listOf(equipment);
+const node=(id,from=gltf)=>from.nodes.find(n=>n.name===id);
 const state=change=>{const s=initialState();change?.(s);return s;};
 const part=id=>AIRCRAFT_PARTS.find(p=>p.id===id);
 const STILL={fan:[0,0],disc:[0,0],blur:[0,0],wiper:[0,0]};
@@ -26,13 +29,16 @@ const pose=(id,s,motion=STILL)=>writePartPose(part(id),s,motion,{});
 test("the model is the audited one and was built from the audited source",()=>{
   assert.equal(meta.sourceSha256,sha(file("a320/flightgear-source.tar.gz")),"run scripts/build-aircraft.mjs again");
   assert.equal(meta.sha256,sha(glb));assert.equal(meta.bytes,glb.length);
+  assert.equal(meta.equipment.sha256,sha(equipment));assert.equal(meta.equipment.bytes,equipment.length);
   assert.ok(!meta.stats.draft,"a draft must not be published");
   assert.equal(meta.inputs,modelInputs(),"the scripts or the table of parts changed: run scripts/build-aircraft.mjs again");
 });
 test("every movable part is in the model, with the hinge of the table",()=>{
-  assert.deepEqual(meta.parts,AIRCRAFT_PARTS.map(p=>p.id).sort(),"run scripts/build-aircraft.mjs again");
+  const ids=waits=>AIRCRAFT_PARTS.filter(p=>!!p.later===waits).map(p=>p.id).sort();
+  assert.deepEqual(meta.parts,ids(false),"run scripts/build-aircraft.mjs again");assert.deepEqual(meta.equipment.parts,ids(true),"run scripts/build-aircraft.mjs again");
+  assert.deepEqual(later.nodes.map(n=>n.name).sort(),ids(true));
   for(const p of AIRCRAFT_PARTS){
-    const n=node(p.id);assert.ok(n,p.id);
+    const n=node(p.id,p.later?later:gltf);assert.ok(n,p.id);
     n.translation.forEach((x,i)=>assert.ok(Math.abs(x-p.pivot[i])<1e-6,p.id+" has another hinge in the model: build again"));
     assert.ok(Math.abs(Math.hypot(...p.axis)-1)<1e-9,p.id);assert.ok(p.name&&p.text,p.id);
     assert.equal(partOfObject(p.id),p);
@@ -40,11 +46,19 @@ test("every movable part is in the model, with the hinge of the table",()=>{
   assert.equal(new Set(AIRCRAFT_PARTS.map(p=>p.id)).size,AIRCRAFT_PARTS.length);
 });
 test("the model stays within its budget",()=>{
-  const {triangles,textureBytes,geometryBytes}=meta.stats;
-  assert.ok(glb.length<=4e6,"download "+glb.length);
-  assert.ok(triangles<=2e5);assert.ok(textureBytes+geometryBytes<=28e6,"GPU "+(textureBytes+geometryBytes));
+  // With everything under the covers fetched as well, although that is on the GPU only once somebody has opened one.
+  const {textureBytes}=meta.stats,both=name=>meta.stats[name]+meta.equipment.stats[name];
+  assert.ok(glb.length<=4e6,"download "+glb.length);assert.ok(glb.length+equipment.length<=4e6);
+  assert.ok(both("triangles")<=2e5);assert.ok(textureBytes+both("geometryBytes")<=28e6,"GPU "+(textureBytes+both("geometryBytes")));
   // One draw per material, plus lamp glare and pools of light.
   assert.ok(gltf.materials.length+2<=55);
+  assert.ok(!later.images?.length&&later.materials.every(m=>gltf.materials.some(n=>n.name===m.name)),"the equipment uses the pictures of the aircraft");
+});
+test("the skin still meets the frame of every opening, and no seal lies on it",()=>{
+  // Measured by the build on the triangles, millimetres: a skin bent alone stands up to 13 mm off the frames.
+  assert.deepEqual(Object.keys(meta.joints.gaps),OPENINGS);
+  for(const [id,gap] of Object.entries(meta.joints.gaps))assert.ok(gap<=1,id+": "+gap+" mm");
+  assert.equal(meta.joints.seals,0,"a seal stands out by "+meta.joints.seals+" mm");
 });
 test("with the gear up its doors are as bright as the skin around them",()=>{
   // The picture shows them as they hang open on the ground, up to 1.8 times as bright; this is the second value they carry.
@@ -53,7 +67,7 @@ test("with the gear up its doors are as bright as the skin around them",()=>{
 });
 test("neither the model nor its files name an airline, a registration or a brand",()=>{
   const words=/N680AW|SE-ROJ|scandinavian|\bSAS\b|eva ?air|china ?airlines|starlux|tigerair|mandarin|uni ?air|lufthansa|easyjet|mobil|skydrol/i;
-  assert.doesNotMatch(JSON.stringify(gltf)+JSON.stringify(meta)+fs.readdirSync(new URL("../public/assets/aircraft/",import.meta.url)).join(),words);
+  assert.doesNotMatch(JSON.stringify([gltf,later,meta])+fs.readdirSync(new URL("../public/assets/aircraft/",import.meta.url)).join(),words);
   for(const p of AIRCRAFT_PARTS)assert.doesNotMatch(p.name+p.text,words);
 });
 test("each fixed object of the model has a name and an explanation",()=>{
@@ -136,7 +150,8 @@ test("lamps show what really shines: nothing without power, beacon and strobe fl
   assert.ok(Object.values(dark).every(x=>x===0));
   const lit=state(s=>{s.batteries=[true,true];s.externalConnected=s.externalPower=true;all(s);});
   assert.equal(levels(lit,.05).beaconTop,1);assert.equal(levels(lit,.3).beaconTop,0);assert.equal(levels(lit,.3,true).beaconTop,1);
-  assert.ok(levels(lit,.3).navRed&&levels(lit,.3).landingLeft&&levels(lit,.3).nose===1);
+  assert.ok(levels(lit,.3).navRed&&levels(lit,.3).landingLeft&&levels(lit,.3).taxi===1&&levels(lit,.3).takeoff===1);
+  const taxi=levels(state(s=>{s.batteries=[true,true];s.externalConnected=s.externalPower=true;all(s);s.exteriorLights.nose=1;}),.3);assert.ok(taxi.taxi===1&&taxi.takeoff===0,"TAXI lights one of the two");
   const flashes=Array.from({length:6000},(_,i)=>levels(lit,i/100).beaconTop).filter((x,i,a)=>x&&!a[i-1]).length;
   assert.ok(flashes>=40&&flashes<=100,"flashes a minute: "+flashes);
 });

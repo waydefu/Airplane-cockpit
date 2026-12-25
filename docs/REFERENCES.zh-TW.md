@@ -358,6 +358,8 @@ A1 的停留煞車說明是跨機型文章；A320 系列以黃色液壓系統的
 | 舵面行程 | 升降舵向上 30°、向下 17°；水平安定面抬頭 13.5°、低頭 4°；副翼與方向舵各 25°；擾流板最多 50° | 【單一】A320 舊款引擎的事故報告（[KNKT PK-AXC](https://www.aaiu.ie/sites/default/files/FRA/KNKT%20Indonesia%20Final%20Report%20PK-AXC%20Airbus%20A320-216%20Air%20Asia%20PT%20Indonesia%202015-12-01.pdf)、[NTSB DCA19LA134](https://data.ntsb.gov/Docket/Document/docBLOB?ID=10016489&FileExtension=pdf&FileName=DCA19LA134+-+Ops+HP+Group+Factual+-+FINAL-Rel.pdf)、[華沙 1993](https://rvs-bi.de/publications/Incidents/DOCS/ComAndRep/Warsaw/warsaw-report.html)）；方向舵只有[飛行員論壇](https://www.pprune.org/tech-log/379520-rudder-limit-based-airspeed.html)引用手冊。逐項列在 `src/aircraft-moves-logic.mjs` |
 | 反推滑套行程 | 0.50 m | 示意：上游模型 |
 | 引擎罩 | 風扇罩長 1.58 m，自進氣罩後緣（距機頭 11.81 m）起；同圖的滑油小門編號 438BR、448BR | 【單一，官方】A4 圖 2-12-0。左前扣件沒扣好時左罩彈出小旗、扣件有感測器並顯示 FAN COWL NOT CLSD：【單一，Airbus】[Preventing Fan Cowl Door Loss](https://safetyfirst.airbus.com/preventing-fan-cowl-door-loss/)，Safety first #28，2019-04。LEAP 的開啟角度、扣件與撐桿數量沒有公布，55° 等為示意 |
+| 機身頂上的圓罩 | 上游模型有兩個。只留前面那個，拿掉白色與藍綠色交界處的那個 | 取捨：使用者的決定（2026-12-24），不是說真機只有一個 |
+| 起落架、燈與派龍的外觀 | 胎面與胎側不同色、輪胎著地處略鼓、內筒鍍鉻、鼻輪的滑行燈（小，右）與起飛燈（大，左）、翼尖的透明燈罩、派龍前段金屬與後段隔熱板、機腹整流罩的深色封膠線 | 燈的位置與大小取自上游模型；其餘看照片自己畫，顏色、寬度與鼓起多少為示意 |
 | 地勤服務蓋 | 加油面板、右翼加油接頭、空調、高壓氣源、清水、污水、三套液壓、氧氣的位置與接頭大小 | 【單一，官方】A4 5-4；蓋子大小、開的方向與角度、裡面的樣子為示意 |
 | 雷達罩與 RAT | 雷達罩往上開 65°；RAT 放下時葉片離地 0.64 m | 【單一，官方】A4 2-10、2-3；RAT 的門與手臂角度取自上游模型 |
 | 逃生門的外框 | 機外必須看得出 2 吋寬、顏色對比明顯的框 | 【單一，官方】[CS 25.811(f)](https://www.easa.europa.eu/en/document-library/certification-specifications/group/cs-25-large-aeroplanes) |

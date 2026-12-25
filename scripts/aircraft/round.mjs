@@ -46,7 +46,7 @@ export function roundOff(triangles,axis,error=OUTLINE_ERROR){
     const u=b.p.map((x,i)=>x-a.p[i]),v=c.p.map((x,i)=>x-a.p[i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n)||1;
     for(const id of [edge(a,b),edge(b,c),edge(c,a)]){if(!faces.has(id))faces.set(id,[]);faces.get(id).push(n.map(x=>x/l));}
   }
-  /** The corners between a and b, in the order from a to b. inner: an edge made here, within a triangle of the model. */
+  /** For cutEdges(). */
   function between(a,b,inner){
     if(!before(a,b))return between(b,a,inner).reverse();
     const f=into(a),g=into(b);let turn=g.place[2]-f.place[2];turn-=Math.round(turn/(2*Math.PI))*2*Math.PI;
@@ -70,9 +70,17 @@ export function roundOff(triangles,axis,error=OUTLINE_ERROR){
         uv:a.uv.map((x,k)=>lerp(x,b.uv[k],t))};
     });
   }
+  return cutEdges(triangles,between);
+}
+/**
+ * Cuts the edges of triangles and fills them again. between(a, b, inner, triangle) returns the new corners from a to b; inner:
+ * an edge made here, within that triangle of the model. For the others its answer may depend on nothing but the two ends, or
+ * neighbours come apart.
+ */
+export function cutEdges(triangles,between){
   const done=[],todo=triangles.map(t=>({t,corners:t.corners,inner:[false,false,false],depth:0}));
   while(todo.length){
-    const {t,corners:c,inner,depth}=todo.pop(),cuts=[0,1,2].map(k=>depth<DEPTH?between(c[k],c[(k+1)%3],inner[k]):[]);
+    const {t,corners:c,inner,depth}=todo.pop(),cuts=[0,1,2].map(k=>depth<DEPTH?between(c[k],c[(k+1)%3],inner[k],t):[]);
     if(!cuts.some(x=>x.length)){done.push(c===t.corners?t:{...t,corners:c});continue;}
     // Two rails run from the corner opposite the least divided edge to that edge; the strips between them are filled.
     const base=[0,1,2].reduce((a,k)=>cuts[k].length<cuts[a].length?k:a,0),tip=(base+2)%3;
@@ -89,7 +97,7 @@ export function roundOff(triangles,axis,error=OUTLINE_ERROR){
     }
     if(cuts[base].length){
       const last=todo.pop(),line=[c[base],...cuts[base],c[(base+1)%3]],apex=last.corners.find(k=>k!==c[base]&&k!==c[(base+1)%3]);
-      if(!last.corners.includes(c[base])||!last.corners.includes(c[(base+1)%3]))throw new Error("roundOff lost an edge");
+      if(!last.corners.includes(c[base])||!last.corners.includes(c[(base+1)%3]))throw new Error("cutEdges lost an edge");
       for(let k=1;k<line.length;k++)add(apex,line[k-1],line[k]);
     }
   }
