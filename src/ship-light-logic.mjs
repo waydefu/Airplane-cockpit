@@ -28,6 +28,11 @@ const RESPONSE = {gain: 1.75, power: .37}, NEAREST = 1.5; // m²; closer to a la
  * lamp shines at. strength: light of the scenery 1 m from that middle, all lamps on, not compressed; share: what each of BEAMS adds to it. 示意.
  */
 export const BOUNCE = Object.freeze({at: Object.freeze([-9, -4.3, 0]), strength: 34, share: Object.freeze([.2, .25, .45, .1])});
+/**
+ * Coarse asphalt and paint with its glass beads send much of the light that comes in flat back to where it came from, and there the eye is. So much more
+ * of the aircraft's own lamps is seen on them than on smooth concrete, 示意.
+ */
+export const SENT_BACK = 2.3;
 /** Candela of the red beacon under the belly. */
 const BEACON = 400;
 

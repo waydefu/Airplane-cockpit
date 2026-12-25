@@ -9,7 +9,7 @@ import {FLOOD_LIGHT, LIVE_SHADOW, grain, outsideGroundUniforms} from "./environm
 import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
 import {DEPTH, under} from "./land-shaders.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
-import {SHIP_LIGHT} from "./ship-light-logic.mjs";
+import {SENT_BACK, SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {PAINT, SLOPE} from "./pavement-logic.mjs";
 import {placePavement} from "./pavement-place-logic.mjs";
 import {TURN} from "./scene-frame-logic.mjs";
@@ -17,8 +17,6 @@ import {TURN} from "./scene-frame-logic.mjs";
 export {BAKED_GROUND} from "./pavement-logic.mjs";
 
 const f = x => x.toFixed(6), GROUND = STAND.groundY;
-/** The paint holds small glass beads that send light back to where it comes from: so much brighter it gets in the lamps of the aircraft, 示意. */
-const GLASS_BEADS = .9;
 const AT = /*glsl*/`
 vec2 runwayFrame(vec2 p){return vec2(${f(STAND.runwayLength / 2 + STAND.along)},${f(STAND.right)})
   +vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}`;
@@ -28,6 +26,7 @@ uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;${FLOOD_LIG
 #ifdef OUTSIDE
 ${LIVE_SHADOW}
 #endif
+float sentBack=1.; // see SENT_BACK; 1 for what scatters evenly
 /** On level ground at p: sun and sky, and the lights of the aircraft itself. */
 vec3 levelLight(vec2 p){
   vec3 light=uSun*(dot(uKeyUp,uKey)*uLevelSun);
@@ -35,7 +34,7 @@ vec3 levelLight(vec2 p){
   light*=sunReaches(vec3(p.x,${f(GROUND)},p.y));
   #endif
   light+=uAmb;
-  return light+shipLight(vec3(p.x,${f(GROUND)},p.y),vec3(0.,1.,0.));
+  return light+sentBack*shipLight(vec3(p.x,${f(GROUND)},p.y),vec3(0.,1.,0.));
 }
 vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud){
   vec3 c=alb*(1.-.5*uWet)*light;
@@ -71,6 +70,7 @@ void main(){
   float slope=smoothstep(.02,.15,${f(GROUND)}-vPos.y);
   alb=mix(alb,mix(vec3(.052,.092,.02),vec3(.13,.128,.04),broad),slope);
   vec3 flood=floodLight(vPos.xz)*uLamp;
+  sentBack=vApron>.5?1.:mix(${f(SENT_BACK)},1.,slope);
   #ifdef OUTSIDE
   flood*=lampReaches(vPos); // as on the picture of the ground, so that the shadow crosses its edge
   #endif
@@ -97,7 +97,8 @@ void main(){
   vec3 d=vPos-cameraPosition;float dist=length(d),n=texture2D(uGrain,vAt*.31).r,broad=texture2D(uGrain,vAt*.021+.3).r,a=(.72+.4*n)/vPale;
   if(vLine.z>${f(PAINT.doubleYellow - .5)})a*=mix(.67,step(1./3.,abs(vSide)),clamp(vLine.y-1.,0.,1.));
   vec3 alb=vLine.z>${f(PAINT.yellow - .5)}?vec3(.62,.40,.045):vec3(.60,.60,.57);
-  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+shipLight(vPos,vec3(0.,1.,0.))*${f(GLASS_BEADS)}+floodLight(vPos.xz)*uLamp,d,dist,smoothstep(.45,.72,broad*.6+n*.4)),1.);${FINISH}
+  sentBack=${f(SENT_BACK)};
+  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+floodLight(vPos.xz)*uLamp,d,dist,smoothstep(.45,.72,broad*.6+n*.4)),1.);${FINISH}
   gl_FragColor.a=min(a,1.);
 }`;
 const FIELD_VS = /*glsl*/`${SCENERY_PARS}${AT}

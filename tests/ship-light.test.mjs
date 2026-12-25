@@ -13,7 +13,7 @@ import {noseLegDown} from "../src/exterior-lights-logic.mjs";
 import {starLook} from "../src/lamp-stars-logic.mjs";
 import {advanceMotion} from "../src/motion-logic.mjs";
 import {poseMatrix, poseOf} from "../src/pose-logic.mjs";
-import {BEAMS, LAMPS_AT, PER_LUX, SHIP_LIGHT, darkFor, luxAt, shown} from "../src/ship-light-logic.mjs";
+import {BEAMS, LAMPS_AT, PER_LUX, SENT_BACK, SHIP_LIGHT, darkFor, luxAt, shown} from "../src/ship-light-logic.mjs";
 
 const GROUND = STAND.groundY, RAD = Math.PI / 180, UP = [0, 1, 0], BACK = [1, 0, 0], ALL = [1, 1, 1, 1];
 const only = name => BEAMS.map(b => +(b.name === name));
@@ -45,6 +45,8 @@ test("the ground is lit as far as 200 to 300 metres, without a patch, an edge or
     was = now;
   }
   assert.ok(shown(onGround(m, ahead(m, 200), ALL)) > .2 && was > .1, "dark too soon"); assert.ok(shown(onGround(m, ahead(m, 15), ALL)) < 2, "burnt out on concrete");
+  // On asphalt, dark as it is, the beam has to show at least as well as the brightness set by eye before there were real numbers: 1 / (1 + r² / 22000).
+  for (const far of [40, 100, 180]) assert.ok(SENT_BACK * shown(onGround(m, ahead(m, far), only("landing"))) > 1 / (1 + (far + LAMPS_AT.wing[0]) ** 2 / 22000), "too dim on the runway at " + far);
   // To the side it fades softly as well.
   for (let left = 0, last = null; left < 60; left++) {const now = shown(onGround(m, ahead(m, 40, left), only("landing"))); if (last !== null) assert.ok(Math.abs(now - last) < .12 && now <= last + 1e-9); last = now;}
 });
