@@ -34,7 +34,12 @@ export function createDeparture({time, getState, importPart, change, notify, lea
       return stage || told;
     }
   });
-  const lead = createLead(page);
+  const lead = createLead(page), listen = (type, act) => document.addEventListener(type, act, {capture: true, passive: true});
+  // Before the page itself acts on it, so the press that does the last thing does not count.
+  listen("pointerdown", e => {if (e.isPrimary) lead.lifted(); lead.touched(); lead.down(e.pointerId);});
+  for (const type of ["pointerup", "pointercancel"]) listen(type, e => lead.up(e.pointerId));
+  for (const type of ["keydown", "wheel"]) listen(type, () => lead.touched());
+  listen("click", e => {if (!e.detail) lead.touched();}); // by a screen reader; that of a finger belongs to its pointerdown
   let part = null, view = null, asked = -Infinity, panel = null;
   async function fetchPart() {
     if (performance.now() - asked < AGAIN_MS) return;

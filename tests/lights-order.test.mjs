@@ -159,7 +159,9 @@ test("on the stand nothing dazzles somebody at the nose: with the power cable, f
   assert.match(selectPosition(s,"NoseLtSwtch",1),/→ TAXI/);selectPosition(s,"NoseLtSwtch",0);requestService(s,"power");assert.ok(refused(),"he brings it");
 });
 test("a refusal says what makes the headset person walk away",()=>{
-  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("afterStart"),900);flight.user=null;
+  const flight=readyToLeave(),{s}=flight;startDeparture(s);
+  for(const stage of ["pushback","uncoupling"]){until(flight,atStage(stage),900);assert.equal(openNeeds(s).length,0);assert.match(selectPosition(s,"NoseLtSwtch",1),/等後推與拆拖車做完，他就會走開/,stage);}
+  until(flight,atStage("afterStart"),900);flight.user=null;
   s.flapLever=0;assert.match(selectPosition(s,"NoseLtSwtch",1),/先完成離場列的項目/);
   s.flapLever=1;until(flight,atStage("askTaxi"),60);assert.match(selectPosition(s,"NoseLtSwtch",1),/正在走開/);
 });
@@ -206,4 +208,12 @@ test("the guide has the lights put out before it calls somebody to the nose",()=
   const s=onGroundPower();press(s,"ExtPwrBtn");requestService(s,"power");run(s,60);selectPosition(s,"StrobeLtSwtch",2);
   const step=nextStep(s);assert.deepEqual([step.id,step.position],["StrobeLtSwtch",1]);assert.match(step.text,/STROBE 轉回 AUTO/);
   selectPosition(s,step.id,step.position);assert.equal(nextStep(s).service,"power");
+});
+test("the list on the tablet leads to the strobes and the last lights only with their clearance",()=>{
+  const part=CHECKLIST_PAGE.parts.indexOf("燈光與標示"),flight=readyToLeave(),{s}=flight,row=i=>CHECKLIST_PAGE.rows(s,part)[i],is=(i,wait)=>{assert.equal(row(i).wait,wait);assert.equal(!row(i).go,wait!=="");};
+  startDeparture(s);until(flight,atStage("taxi"),1800);is(3,"進跑道許可");is(4,"起飛許可");assert.equal(row(2).done,true);
+  selectPosition(s,"StrobeLtSwtch",2);assert.equal(row(3).done,false,"too early");selectPosition(s,"StrobeLtSwtch",1);
+  until(flight,atStage("askLineUp"),900);is(3,"進跑道許可");flight.user=null;wait(flight,15);is(3,"");assert.equal(row(3).go.id,"StrobeLtSwtch");is(4,"起飛許可");
+  selectPosition(s,"StrobeLtSwtch",2);assert.equal(row(3).done,true);until(flight,atStage("askTakeoff"),300);is(4,"起飛許可");
+  until(flight,atStage("lineUp"),20);is(4,"");assert.equal(row(4).go.id,"LandingLtSwtch");
 });

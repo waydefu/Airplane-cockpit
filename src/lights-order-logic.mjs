@@ -63,7 +63,7 @@ export function lightRefusal(s, id, position) {
   const {stage} = s.departure;
   if (stage === "parked") return "先不要開：地勤在機頭前工作，燈會照到他們的眼睛";
   if (COMING.includes(stage)) return "先不要開：地勤正要到機頭前工作，燈會照到他們的眼睛";
-  return "先不要開：耳機員還在機頭前，燈會照到他的眼睛。" + (stage === "askTaxi" ? "他正在走開，等幾秒" : "先完成離場列的項目，他就會走開");
+  return "先不要開：耳機員還在機頭前，燈會照到他的眼睛。" + (stage === "askTaxi" ? "他正在走開，等幾秒" : stage === "afterStart" ? "先完成離場列的項目，他就會走開" : "等後推與拆拖車做完，他就會走開");
 }
 /** What is added to the answer on the stand, where everything may be tried while nobody is at the nose. */
 export const lightHint = (s, id, position) => s.departure.stage === "parked" && dazzles(id, position) ? "（可以先試；實際上要等地勤走開才開）" : "";
