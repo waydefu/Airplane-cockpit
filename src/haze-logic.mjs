@@ -31,26 +31,29 @@ const DRAUGHT=.05;
  * this many times the difference of the refractive index. 示意, from L/l with swirls a fifth as large as the jet.
  */
 const SWIRLS=5;
+/** With thrust the air is torn harder: at the full take-off thrust the jet of an engine bends this many times as much as at idle. 示意 */
+export const TORN=1.5;
 /**
  * A screen shows fewer and coarser points than the eye sees, and a wide picture shrinks everything: with the calculated angle
  * the haze of an idling engine moves nothing by even one point. Hence larger than life. 示意
  */
-export const MAGNIFIED=7;
+export const MAGNIFIED=22;
 /** The heat falls with one over the distance, the drawn shimmer with this power of it: far behind it would soon be less than a point. 示意 */
-export const FAINTER=.65;
+export const FAINTER=.5;
 const LEAST_K=6;                                 // less than this above the air around is not drawn
 const RAIN_KEEPS=.45;                            // share of the shimmer left in rain: drops cool the jet and veil it. 示意
 
-/** Lit windows and lamps before the dark show every wave: at night this share of the bend is left, and with it of the blur. 示意 */
-export const NIGHT_KEEPS=.5;
+/** Lit windows and lamps before the dark show every wave: at night this share of the bend is left, and with it of the blur and of the bright and dark lines. 示意 */
+export const NIGHT_KEEPS=.75;
 /** lamps: how far the lights of the airport are on, 0 to 1. */
 export const keptAt=lamps=>1-(1-NIGHT_KEEPS)*Math.min(1,Math.max(0,lamps));
 
+// share: of MAGNIFIED. The gas of the APU is hotter and is seen before the sky and other aircraft, which a full share would tear to pieces. 示意
 // Where the hot gas leaves, in the frame of the aircraft: metres, +x aft, +y up, +z to the left wing. Read off our model.
 export const SOURCES=Object.freeze([
-  {id:"apu",from:[35.1,1.2,0],along:[Math.cos(5.9*RAD),Math.sin(5.9*RAD),0],radius:.24,spread:.105,longest:13}, // rises by 5.9 degrees [A]
-  {id:"engineLeft",from:[13.5,-2.2,5.88],along:[1,0,0],radius:.46,spread:.075,longest:34},
-  {id:"engineRight",from:[13.5,-2.2,-5.88],along:[1,0,0],radius:.46,spread:.075,longest:34}
+  {id:"apu",from:[35.1,1.2,0],along:[Math.cos(5.9*RAD),Math.sin(5.9*RAD),0],radius:.24,spread:.105,longest:13,share:.55}, // rises by 5.9 degrees [A]
+  {id:"engineLeft",from:[13.5,-2.2,5.88],along:[1,0,0],radius:.5,spread:.09,longest:42,share:1},
+  {id:"engineRight",from:[13.5,-2.2,-5.88],along:[1,0,0],radius:.5,spread:.09,longest:42,share:1}
 ].map(Object.freeze));
 
 /** How much warmer than the air around, in kelvin, makes how large an angle in radians, before MAGNIFIED. [G] */
@@ -64,7 +67,7 @@ export function airPast({from,knots},trueHeading,forward=0){
 
 /** Follows the state and keeps one jet per source: what haze.mjs hands to the shader. */
 export function createJets(){
-  const jets=SOURCES.map(source=>({source,kelvin:0,flow:0,reach:0,push:0,length:0,half:1,bend:[0,0,0],angle:0}));
+  const jets=SOURCES.map(source=>({source,kelvin:0,flow:0,reach:0,push:0,torn:1,rush:1,length:0,half:1,bend:[0,0,0],angle:0}));
   let state=null,apuKelvin=0,raining=false;const engineKelvin=[0,0],air=[0,0];
 
   const burns=()=>state.apuAvailable||state.apuStarting&&state.apuN>=APU_LIGHTS_AT,full=()=>APU_EXIT_K+(state.apuBleed?APU_BLEED_K:0);
@@ -90,7 +93,7 @@ export function createJets(){
     jet.kelvin=engineKelvin[i];
     // Turning without fire an engine soon blows itself cool: what is left comes off the hot parts.
     jet.flow=Math.max(Math.min(1,share / IDLE_SHARE),DRAUGHT)*(burning?1:.5);
-    jet.reach=interpolate(ENGINE_REACH,share)*jet.flow;jet.push=ENGINE_PUSH*Math.sqrt(Math.max(share,IDLE_SHARE*DRAUGHT)/IDLE_SHARE);
+    jet.torn=1+(TORN-1)*Math.sqrt(Math.max(0,share-IDLE_SHARE)/(1-IDLE_SHARE));jet.reach=interpolate(ENGINE_REACH,share)*jet.flow;jet.push=ENGINE_PUSH*Math.sqrt(Math.max(share,IDLE_SHARE*DRAUGHT)/IDLE_SHARE);jet.rush=Math.sqrt(jet.push/ENGINE_PUSH);
   }
   /** Half the way to the length is enough to know the bend: sideways and upwards both grow with the square of the distance. */
   function shape(jet){
@@ -107,7 +110,7 @@ export function createJets(){
     const k=1/(jet.length*jet.length),most=jet.length*.8;
     jet.bend[0]=0;jet.bend[1]=Math.min(rise,most)*k;jet.bend[2]=Math.max(-most,Math.min(most,side))*k;
     jet.length=Math.max(.8,Math.min(source.longest,jet.length+Math.max(-jet.length*.4,along)));
-    jet.angle=bending(jet.kelvin)*MAGNIFIED*(raining?RAIN_KEEPS:1);
+    jet.angle=bending(jet.kelvin)*MAGNIFIED*source.share*jet.torn*(raining?RAIN_KEEPS:1);
   }
   return {
     jets,air,

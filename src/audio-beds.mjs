@@ -15,24 +15,29 @@ export const DEEP_IDLE_HZ=61; // the lowest of them at idle
 export const DING_HZ=494,GROWL_HZ=160,CRANK_HZ=LEAP.n2Hz*.25; // at rate 1; audio-items.mjs says how they move
 
 /**
- * seconds: loop length. shot: played once. partials: tones [multiple of base, level] that wander by a share of their pitch and
+ * seconds: loop length. shot: played once. turning: how much the blades of the fan swell with each turn of it; their partials are multiples of the
+ * passing of one blade. partials: tones [multiple of base, level] that wander by a share of their pitch and
  * swell by a share (sway) of their level, each with a narrow band of noise around it (blur, q). lows: noise as a sum of
  * rate: samples a second if it has no treble. grain: how much the noise is torn into gusts of a tenth of a second and less.
  * [lowpass Hz, level] above floor Hz, press: how hard its peaks are rounded off; fitted to the octaves of a spectrum.
  */
 export const BEDS=Object.freeze({
+  // The blades of the fan as one hears them go round (示意): the tone of the blades with its multiples and the air they cut, both of which
+  // swell with every turn, because no fan is quite even. At idle one can follow the turns; faster, they melt into a drone and a whine.
+  fan:{seconds:6.97,partials:[[1,.12],[2,.25],[3,.23],[4,.14],[5,.07]],turning:.5},
+  // The tail pipe from idle on (示意): thick air, most of it from 150 to 900 Hz, where the speaker of a phone still plays, torn into gusts.
+  wash:{rate:16000,seconds:5.7,lows:[[180,.6],[450,1],[1100,1.5],[2600,.6]],floor:90,swell:.2,press:1.1,grain:.3},
   // Measured in two cabin recordings that fit the LEAP-1A, see REFERENCES: the core shaft and the pump, about equally strong,
   // and next to nothing else there. The multiples of the pump are stronger here than there, for the speaker of a phone (示意).
   shaft:{seconds:9.3,base:SHAFT_IDLE_HZ,wander:.0028,sway:.38,partials:[[1,.3],[PUMP_TONE,.3],[2*PUMP_TONE,.06],[3*PUMP_TONE,.06]],blur:.8,q:20},
   // The deep tones below the shaft, which glide up together during a start. That they do is known from another simulator only,
   // and the two recordings do not have them: they are here because it sounds better (示意).
-  deep:{rate:12000,seconds:10.7,base:DEEP_IDLE_HZ,wander:.003,sway:.16,partials:[[1,.42],[1.57,.36],[2.5,.27],[3.9,.17]],blur:.3,q:10},
-  fan:{seconds:8.3,base:FAN_IDLE_HZ,wander:.006,partials:[[1,.26],[2,.15],[3,.08]],blur:2.2,q:16},
+  deep:{rate:12000,seconds:10.7,base:DEEP_IDLE_HZ,wander:.003,sway:.16,partials:[[1,.28],[1.57,.3],[2.5,.31],[3.9,.29],[5.5,.24],[7.9,.15]],blur:.45,q:10},
   // The low growl after light-off. Measured: the first two equally strong, the third 8 dB weaker; third and fourth raised for a phone (示意).
   growl:{seconds:8.9,base:GROWL_HZ,wander:.0035,sway:.14,partials:[[1,.25],[2,.25],[3,.18],[4,.11]],blur:1.2,q:12},
   crank:{seconds:6.1,base:CRANK_HZ,wander:.003,sway:.2,partials:[[1,.6],[2,.06]],blur:.5,q:12}, // the core shaft on the starter
   rumble:{seconds:11.3,lows:[[130,.2],[600,1.1],[4000,.02]],floor:45,swell:.05},             // an idling engine behind the cabin wall
-  roar:{seconds:5.9,lows:[[80,1.3],[190,.7],[520,1],[1500,1.3],[3500,.8]],floor:38,swell:.26,press:1.05,grain:.36}, // the jets above idle: deep and uneven, with much above 300 Hz for the speaker of a phone (示意)
+  roar:{seconds:5.9,lows:[[80,.8],[190,1.1],[520,1.1],[1500,1.6],[3500,.9]],floor:38,swell:.26,press:1.05,grain:.36}, // the jets above idle: deep and uneven, with much above 300 Hz for the speaker of a phone (示意)
   // What is felt more than heard: the turning of the fan in the structure. Its multiples tell the ear the deepest one, which the speaker of a phone cannot play (示意).
   body:{rate:12000,seconds:6.7,base:BUZZ_HZ,wander:.006,sway:.3,partials:[[.5,.2],[1,.56],[2,.55],[3,.34],[4,.25],[5,.2],[6,.15],[8,.09]],blur:1.3,q:7},
   buzz:{seconds:4.16,patterns:3}, // whole turns of the fan; the seam needs a length of 1920 samples times a whole number
@@ -69,7 +74,15 @@ export async function renderBed(name,Offline,rest=async()=>{}){
     if(ch)await rest();
     const out=ctx.createGain();if(merger)out.connect(merger,0,ch);else out.connect(ctx.destination);
     const seed=[...name].reduce((h,c)=>h*31+c.charCodeAt(0)|0,7)+ch*977,noise=()=>play(whiteNoise(ctx,length,seed,RATE));
-    if(spec.partials){
+    if(spec.turning){
+      const cycles=Math.round(LEAP.n1Hz*LEAP.idleN1/100*spec.seconds),blade=cycles*LEAP.blades/spec.seconds,white=noise(); // whole turns, so that there is no seam
+      const turn=(g,level,phase)=>{sway(g.gain,cycles,level*spec.turning);sway(g.gain,2*cycles+phase,level*spec.turning*.4);sway(g.gain,3+phase,level*.12);};
+      spec.partials.forEach(([multiple,level],i)=>{
+        const o=ctx.createOscillator(),f=blade*multiple;o.frequency.value=f;sway(o.frequency,5,f*.002);sway(o.frequency,17,f*.0015);o.start();
+        turn(chain(o,out,level),level,i);turn(chain(white,out,level*3.2/Math.sqrt(multiple),["bandpass",f,9]),level*3.2/Math.sqrt(multiple),i);
+      });
+      turn(chain(white,out,.5,["bandpass",blade*3.2,.7]),.5,0); // the air between the blades
+    }else if(spec.partials){
       // A machine tone is never quite still: all multiples of one shaft wander together, and turbulence blurs each into a narrow band.
       const white=noise(),swell=spec.sway??.2;
       spec.partials.forEach(([multiple,level],i)=>{

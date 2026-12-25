@@ -62,6 +62,11 @@ test("temperatures and reach agree with the published figures",()=>{
   near(kelvinAt(e,14),30,6,"idle");near(kelvinAt(t,27.5),30,6,"take-off");
   near(radiusAt(apu,14),1.4,.4,"half width of the 80 °C contour");near(radiusAt(e,14),1.5,.3,"half width at 40 °C");
 });
+test("thrust makes the air behind an engine bend more, reach further and go faster",()=>{
+  const at=n1=>{const s=withEngine2();Object.assign(s.engines[1],{n1,ff:300+n1*30});return settle(s).jets[2];},all=[20.1,35,60,84].map(at);
+  for(let i=1;i<all.length;i++)for(const key of ["angle","length","rush"])assert.ok(all[i][key]>all[i-1][key]||key==="length"&&all[i].length===all[i].source.longest,key+" "+i);
+  assert.ok(all[3].angle>all[0].angle*1.3);
+});
 test("the wind carries it, and so does taxiing",()=>{
   const [aft,left]=airPast({from:90,knots:10},150);assert.ok(aft>2&&left<-4,"from the front left: aft and to the right");
   near(airPast({from:150,knots:10},150)[0],5.14,.01,"headwind");near(airPast({from:150,knots:0},150,8)[0],8,1e-9,"own speed");
@@ -78,8 +83,8 @@ test("it follows the way of the aircraft: turned another way the same wind bends
   near(fast.air[0]-slow.air[0],52,1e-9,"own speed");near(going({phase:"pushback",groundSpeed:1}).air[0]+1,going({}).air[0],1e-9,"backwards");
   assert.ok(Math.abs(end(fast.jets[0])[2])<Math.abs(end(slow.jets[0])[2])+1e-9&&fast.jets.every(j=>Number.isFinite(j.length)));
 });
-test("before the lamps of the night about half of it is left",()=>{
-  assert.equal(keptAt(0),1);assert.equal(keptAt(1),NIGHT_KEEPS);assert.equal(keptAt(3),NIGHT_KEEPS);near(NIGHT_KEEPS,.5,.1,"about half");
+test("before the lamps of the night three quarters of it are left",()=>{
+  assert.equal(keptAt(0),1);assert.equal(keptAt(1),NIGHT_KEEPS);assert.equal(keptAt(3),NIGHT_KEEPS);near(NIGHT_KEEPS,.75,.05,"three quarters");
   assert.ok(keptAt(.5)<1&&keptAt(.5)>NIGHT_KEEPS);
 });
 test("rain leaves less than half of it",()=>{
@@ -119,7 +124,9 @@ test("the swirls repeat without a seam, push nowhere on the whole, and are the s
 });
 test("no haze is painted: the shader only shows what lies behind",()=>{
   const code=fs.readFileSync(new URL("../src/haze.mjs",import.meta.url),"utf8"),fragment=code.slice(code.indexOf("const FRAGMENT"),code.indexOf("/** A closed tube"));
-  assert.match(fragment,/gl_FragColor=vec4\(c\/max\(count,1\.\),/);assert.equal((fragment.match(/vec3 c=/g)||[]).length,1);
+  assert.match(fragment,/gl_FragColor=vec4\(c\/max\(count,1\.\)\*lines,/);
+  // Bent light also makes it a little brighter or darker, the same for all three colours: a single number around 1, never a colour of its own.
+  assert.match(fragment,/float lines=1\.\+clamp\(.*,-1\.,1\.\)\*\$\{LINES/);assert.ok(Number(code.match(/const LINES=([.\d]+)/)[1])<=.2);assert.equal((fragment.match(/vec3 c=/g)||[]).length,1);
   assert.match(code,/low:0/);
   assert.equal(initialState().apuAvailable,false);
 });

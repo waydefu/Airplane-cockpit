@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {ITEMS,engineLayers} from "../src/audio-items.mjs";
-import {buzzSaw,fanTipMach,thrustHum,thrustRoar,tyreNoise,windNoise} from "../src/audio-moving-logic.mjs";
+import {bladeNoise,buzzSaw,fanTipMach,tailPipe,thrustHum,thrustRoar,tyreNoise,windNoise} from "../src/audio-moving-logic.mjs";
 import {IDLE_N1,IDLE_N2} from "../src/engine-logic.mjs";
 import {TAKEOFF_N1} from "../src/engine-power-logic.mjs";
+import {wayTo} from "../src/mix-logic.mjs";
 import {initialState} from "../src/sim.mjs";
+import {writeOutsidePose} from "../src/views-outside.mjs";
 
 const loops=Object.entries(ITEMS.moving.now.loops),db=v=>20*Math.log10(v),moving=motion=>{const s=initialState();Object.assign(s.motion,motion);return s;};
 test("an aircraft on its stand sounds as before, with its engines at idle too",()=>{
@@ -61,4 +63,15 @@ test("thrust swells evenly in dB with the real N1, and gets more to it on the wa
   assert.ok(step(thrustRoar,50,65)>step(thrustRoar,20,35)&&step(thrustRoar,50,65)>step(thrustHum,50,65),"then the roar");
   assert.equal(buzzSaw(65).level,0);assert.ok(buzzSaw(70).level>.1&&buzzSaw(76).level>buzzSaw(70).level,"the saw last");
   assert.ok(Math.abs(thrustHum(80).rate/thrustHum(40).rate-2)<1e-9,"the hum turns with the fan");
+});
+test("the blades of the fan and the tail pipe are heard from the start on and grow with the real N1, without a jump",()=>{
+  assert.equal(bladeNoise(0).level,0);assert.ok(bladeNoise(6).level>.4,"early in a start");
+  for(const f of [bladeNoise,tailPipe]){let last=f(IDLE_N1);assert.ok(Math.abs(last.level-1)<1e-9&&Math.abs(last.rate-1)<1e-9,f.name);
+    for(let n1=IDLE_N1+1;n1<=TAKEOFF_N1;n1++){const now=f(n1);assert.ok(now.level>last.level&&now.level-last.level<.06&&now.rate>last.rate,f.name+" at "+n1);last=now;}}
+  const wash=(phase,n2=40)=>engineLayers({phase,n1:n2*.286,n2,starterTurning:phase!=="stopping"}).wash.level;
+  assert.equal(wash("motoring",25),0,"no hot air before light-off");assert.ok(wash("lit")>.3);assert.equal(wash("stopping"),0);
+});
+test("ahead of the nose the fan stands out, behind the tail the tail pipe",()=>{
+  const from=id=>{const ear=[];writeOutsidePose(ear,id,2);return n=>wayTo(n,ear.slice(0,6)).gain;},nose=from("outFront"),tail=from("outTail");
+  assert.ok(db(nose("inlet1")/tail("inlet1"))>8);assert.ok(db(tail("pipe1")/nose("pipe1"))>6);
 });
