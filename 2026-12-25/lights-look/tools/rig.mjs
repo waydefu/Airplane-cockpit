@@ -49,6 +49,8 @@ export const SHOTS={
  turnoffd:{time:21,at:"turn",off:true,dark:true,p:[16,5,8],t:[-60,-3,-2],fov:44},
  holdon:{time:21,at:"hold",all:true,p:[16,5,8],t:[-60,-3,-2],fov:44},
  holdoff:{time:21,at:"hold",off:true,dark:true,p:[16,5,8],t:[-60,-3,-2],fov:44},
+ eye:{time:21,at:'lineUp',all:true,bare:1,p:[1,.6,.5],t:[-60,-3.2,.5],fov:50},
+ eyedawn:{time:5.08,at:'lineUp',all:true,bare:1,p:[1,.6,.5],t:[-60,-3.2,.5],fov:50},
  day:{time:12,from:stand(allOn),p:[-26,-2.4,14],t:[4,-.8,0],fov:38},
  dayfront:{time:12,from:stand(allOn),p:[-31,-2.0,2.2],t:[6,-.6,0],fov:32}
 };
@@ -62,7 +64,7 @@ await p.evaluate(async({W,H,state,time})=>{
   const canvas=document.createElement("canvas"),r=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});r.autoClear=false;r.setPixelRatio(1);r.setSize(320,180);r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.2;r.info.autoReset=false;
   let s=state;const runner={jumps:0,seconds:0,share:1,before:{},frame(){},jumped(){runner.jumps++;}};poseOf(s.motion,runner.before);
   const cam=new THREE.PerspectiveCamera(35,W/H,.25,60000),craft=createViewerPose({far:cam,canvas,getState:()=>s,runner});
-  const progress=createProgress(),tex=createTextures({renderer:r,workers:2}),env=createEnvironment({renderer:r,tier:"high",textures:tex,progress,craft,ship:craft.ship});env.setTime(time);env.setWeather("scattered");await tex.ready();
+  const progress=createProgress(),tex=createTextures({renderer:r,workers:2}),env=createEnvironment({renderer:r,tier:"high",textures:tex,progress,craft,ship:craft.ship});env.setTime(time);env.setWeather("scattered");void env.pave(await load("pavement.mjs"));await tex.ready();
   const out=createOutside({renderer:r,tier:"high",environment:env,pictures:tex,progress,craft});out.leave(tug);
   cam.position.set(-16,1,-20);cam.lookAt(12,0,0);
   void env.load(new AbortController().signal);await out.load();out.setState(s);out.setActive(true);tex.levels?.go?.("outside");
@@ -70,7 +72,7 @@ await p.evaluate(async({W,H,state,time})=>{
   const draw=()=>{craft.look(false);r.info.reset();out.beforePicture(craft.camera);r.clear();r.render(out.scene,craft.camera);};
   const t0=performance.now();while(performance.now()-t0<40000){step(.1);draw();await new Promise(q=>setTimeout(q,30));if(performance.now()-t0>7000&&!progress.loading.filter(x=>x.id!=="outside").length)break;}
   if(progress.loading.length)console.log("F still loading "+progress.loading.map(x=>x.id));r.setSize(W,H);
-  globalThis.film={out,env,THREE,async shot({state,time,p,t,fov,flash,weather,lorry}){env.setWeather(weather||'scattered');
+  globalThis.film={out,env,THREE,async shot({state,time,p,t,fov,flash,weather,lorry,bare}){for(const n of ['aircraft','lamp-stars']){const o=out.scene.getObjectByName(n);if(o)o.traverse(x=>{x.layers.set(bare?5:0);});}env.setWeather(weather||'scattered');
     if(state){s=state;poseOf(s.motion,runner.before);runner.jumped();out.setState(s);}env.setTime(time);
     cam.position.set(...p);cam.fov=fov;cam.updateProjectionMatrix();cam.lookAt(...t);cam.updateMatrixWorld();
     r.setSize(160,90);for(let i=0;i<14;i++){step(i<10?.1:.05);if(i%5===0)draw();await new Promise(q=>setTimeout(q,40));}
