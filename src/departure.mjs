@@ -2,7 +2,8 @@
 // The departure on the page: hands the movement to the clock of the page, asks which controls are held, and fetches the bar,
 // the pavement and the tractor (part "departure" of code.mjs) once the aircraft could leave. The rules are in departure-logic.mjs.
 import {DEPART} from "./depart-switch-logic.mjs";
-import {advanceDeparture, haltTaxi, heldText, holdTakeoff, rejectTakeoff, resumeTaxi, returnToStand, standRefusal, startDeparture, startTakeoff,
+import {createLead} from "./departure-lead.mjs";
+import {advanceDeparture, haltTaxi, heldText, holdTakeoff, openNeeds, rejectTakeoff, resumeTaxi, returnToStand, standRefusal, startDeparture, startTakeoff,
   takeoffAgain} from "./departure-logic.mjs";
 import {isMoving, needsFrames, timeStops} from "./departure-time-logic.mjs";
 import {ownPower} from "./electrical-logic.mjs";
@@ -21,9 +22,9 @@ const JUMPS = ["again", "stand", "towBack"];
 
 /**
  * time: see time-control.mjs. importPart(name): see code.mjs. change(run): how the page lets the user change the aircraft.
- * showControl(id): leads to a control. getViewer(): or null. bar: {after, deck, onSize} for departure-bar.mjs. developer(): what depart.mjs needs besides.
+ * lead: see departure-lead.mjs. getViewer(): or null. bar: {after, deck, onSize} for departure-bar.mjs. developer(): what depart.mjs needs besides.
  */
-export function createDeparture({time, getState, importPart, change, notify, showControl, getViewer, bar, developer}) {
+export function createDeparture({time, getState, importPart, change, notify, lead: page, getViewer, bar, developer}) {
   const clock = time.carry({
     needsFrames, isMoving, motion: advanceMotion, pose: (s, out) => poseOf(s.motion, out),
     system(s, seconds) {
@@ -33,7 +34,8 @@ export function createDeparture({time, getState, importPart, change, notify, sho
       return stage || told;
     }
   });
-  let led = null, part = null, view = null, asked = -Infinity, panel = null;
+  const lead = createLead(page);
+  let part = null, view = null, asked = -Infinity, panel = null;
   async function fetchPart() {
     if (performance.now() - asked < AGAIN_MS) return;
     asked = Infinity;
@@ -48,7 +50,7 @@ export function createDeparture({time, getState, importPart, change, notify, sho
     }
   }
   function press(does, need) {
-    if (does === "go") {led = need.control; showControl(led); return;}
+    if (does === "go") {lead.to(need.control); return;}
     notify(change(() => {
       const text = PRESSES[does](getState());
       if (JUMPS.includes(does)) time.jumped();
@@ -71,13 +73,14 @@ export function createDeparture({time, getState, importPart, change, notify, sho
     if (!due) {view?.hide(); return;}
     if (!view) {void fetchPart(); return;}
     view.update(s);
+    lead.update({need: view.need?.control, isDone: () => !openNeeds(getState()).some(({control}) => control), isAway: () => getState().departure.stage !== "parked", top: view.box()?.top ?? 0});
   }
   return {
     update,
     /** The aircraft has begun to leave: the bar has the place of the guide. */
     get away() {return getState().departure.stage !== "parked";},
     /** The control that the bar has led to, as long as it is what is missing: {id, position}, or null. */
-    get wanted() {return led && view?.need?.control === led ? {id: led, position: view.need.position} : null;},
+    get wanted() {return lead.led && view?.need?.control === lead.led ? {id: lead.led, position: view.need.position} : null;},
     /** "" or why this control cannot be moved now. */
     held: id => heldText(getState(), id),
     /** "" or why nothing may come to the aircraft now. */

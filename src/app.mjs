@@ -49,7 +49,7 @@ let part=null,guideDone=false,endSeen=false; // the outside part on show; the gu
 let pressed=null,listFrom=null; // the control or service touched last, for the tick of the guide; where the list of steps was opened from
 // The control selected in the 3D cockpit; the page of the panel that is open; and whether the guide opened the one of the
 // ground crew for somebody who works in the 3D cockpit.
-let selected=null,opened=null,lent=false;
+let selected=null,opened=null,lent=false;const HELLO="點座艙裡的按鈕就能操作";let greeting=HELLO; // or what the user has to hear about a save
 const {entries:panelButtons,slides}=buildControlPanel(qs("systemTabs"),qs("systemPanels"));
 qs("systemTabs").append(qs("guideTab"));qs("systemPanels").append(qs("panelHint")); // after the systems
 const groundButtons=buildGroundPanel(qs("serviceList"),qs("doorList"));
@@ -67,7 +67,8 @@ const away=createLookAway({now:()=>place==="outside"?outsideView:seat,go(id){she
 const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onResized:step=>void showMarked(step)});
 const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&isSmall.matches});
 const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame,onNext:()=>coach.open(),onLook:away.look,onReady:()=>sounds.announce()});
-const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,showControl:id=>guideTo({id}),getViewer:()=>viewer,bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},
+const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,
+  lead:{show:id=>guideTo({id}),now:()=>({view:place==="outside"?outsideView:seat,panel:sheet.current}),go:id=>void setView(id),close:()=>sheet.close(),clear:id=>uncover(id)},getViewer:()=>viewer,bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},
   developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
 const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext(jump){refresh();if(jump)goToStep();else bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
 /** A panel has been opened or closed, shows another page, or has another height; the phone may have been turned. */
@@ -79,8 +80,8 @@ function sheetChanged(name){
 const tools=createToolsRest({onChange:frame,mayRest:()=>settings.toolsRest&&isSmall.matches&&started&&!!viewer&&!busy&&!sheet.current&&!timeControl.isOpen&&!qs("simulator").matches(".is-clean,.is-reading")});
 /** Centres the 3D view in what the interface leaves free, and keeps the control that the guide points to in it. */
 function frame(){viewer?.setInsets(mark.frame(sheet.insets()));}
-/** Turns the head until the selected control lies beside the bar, the strip of the guide and the panel. */
-function uncover(){if(selected)viewer?.keepClear([grip.box(),coach.box()||departure.box(),timeControl.box()],sheet.cover());}
+/** Turns the head until the selected control, or else the one that the departure asks for, lies beside the bar, the strip of the guide and the panel. */
+function uncover(id){if(selected||id&&place==="inside")viewer?.keepClear([grip.box(),coach.box()||departure.box(),timeControl.box()],sheet.cover(),selected||id);}
 const onGrip={turn:turnSelected,tag:grip.tag,closer:grip.offerBack,resized(){grip.resized();uncover();},
   select(id){selected=id;timeControl.close();if(id&&sheet.current&&isSmall.matches)sheet.close();grip.show(id,state);uncover();mark.settle();},
   // The picture has moved. By hand, the ring of the guide goes; otherwise it is put where its control is now.
@@ -94,10 +95,10 @@ function refresh(){
   setText(qs("powerReadout"),r.power);setText(qs("apuReadout"),r.apu);setText(qs("irsReadout"),r.ir.replace("（示意）",""));setText(qs("enginesReadout"),r.engines);
   setText(qs("speedReadout"),r.speed);setText(qs("headingReadout"),r.heading);setText(qs("altitudeReadout"),r.altitude);
   lamp("lampPower",hasAc(state));lamp("lampApu",state.apuAvailable,state.apuStarting);lamp("lampIrs",/NAV/.test(r.ir),/ATT|校準/.test(r.ir));const running=/慢車|N1/.test(r.engines);lamp("lampEngines",running,!running&&r.engines!=="OFF");
-  const next=step?!step.waiting&&step:departure.wanted;refreshControlPanel(panelButtons,state,next?.id||null,next?.position);showSteps();
+  if(started)departure.update(guideOn());const next=step?!step.waiting&&step:departure.wanted;refreshControlPanel(panelButtons,state,next?.id||null,next?.position);showSteps();
   refreshGroundPanel(groundButtons,state,step&&!step.waiting?step.service:null);
   refreshPart();grip.refresh(state);
-  timeControl.update(coach.wait);if(started)departure.update(guideOn());
+  timeControl.update(coach.wait);
   pressed=null;mark.follow(step);timeControl.giveWay(at=>place==="inside"&&!!due&&mark.isUnder(due,at));
   setText(qs("coachToggle"),guideOn()?"關閉逐步引導":"顯示逐步引導");
   setText(qs("panelHint"),hasAc(state)?"按鍵沒有亮燈代表正常或自動，這是 A320 的暗座艙設計。":"目前沒有交流電，螢幕與 FCU 無法使用。");
@@ -116,7 +117,7 @@ function showPart(next){part=next;refresh();}
 const flight=()=>({state,guideDone,endSeen,seat,outside:wish}),keeper=createKeeper({read:flight,...DEPART&&{storage:null}}),VIEW_NAMES={inside:Object.keys(views),outside:Object.keys(outsideViews)};
 /** Another aircraft, or the first one. */
 function newState(next){state=next;timeControl.jumped();setDepartureWeather(state.departure,settings.weather);}
-function goOnWith(saved){newState(saved.state);({guideDone,endSeen}=saved);seat=saved.seat||seat;wish=saved.outside;markChoice("view",seat);makeRoom();timeControl.hold(true);keeper.changed();}
+function goOnWith(saved){newState(saved.state);greeting=saved.said||HELLO;({guideDone,endSeen}=saved);seat=saved.seat||seat;wish=saved.outside;markChoice("view",seat);makeRoom();timeControl.hold(true);keeper.changed();}
 // What the user does goes through here, what happens by itself through timePassed(): so sound, 3D feedback and the panel never disagree.
 function change(run){
   timeControl.hold(false);timeControl.stopWaiting();
@@ -293,7 +294,7 @@ async function openCockpit(){
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
   if(!settings.marksSeen){settings.marksSeen=true;saveSettings(settings);}
-  refresh();toast("點座艙裡的按鈕就能操作");
+  refresh();toast(greeting);greeting=HELLO;
 }
 async function importPart(name){
   try{return await importCode(name,{fresh:freshCode});}

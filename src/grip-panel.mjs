@@ -2,12 +2,14 @@
 // The bar for the control selected in the 3D cockpit, the button that leads back from a close view, and the name tag
 // over a resting finger. The texts and positions come from the control registry, see `grip` in grip-logic.mjs.
 import {controlById, stateText} from "./controls.mjs";
-import {createWheel} from "./grip-logic.mjs";
+import {createWheel, refusedAt} from "./grip-logic.mjs";
+import {lightRefusal} from "./lights-order-logic.mjs";
 import {bindStepper} from "./ui.mjs";
 
 const STEPS = [-10, -1, 1, 10];
 const WHEEL = {x: 0, y: 0}; // rolling away from the user always means more here
 const TAG_ABOVE = 56, TAG_EDGE = 8, TAG_BESIDE = 40; // CSS pixels: above the finger, away from the edges, or beside it
+const USUAL = "在藍圈內滑動，或按這裡的鍵";
 const READY_MS = 350;       // the bar may appear under a finger that taps twice in haste: its keys wait this long
 const THUMB = 36;           // CSS pixels: how far the key that leads back stays from the finger
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -47,7 +49,7 @@ export function createGripPanel({slot, onTurn, onPosition, onClose, onBack}) {
   const bar = element("div", "grip-bar"), name = element("strong", ""), about = element("span", ""), close = element("button", "grip-close", "✕");
   const keys = element("div", "grip-keys"), value = element("output", ""), note = element("p", "");
   const back = element("button", "grip-back", "退回"), tag = element("div", "grip-tag"), wheel = createWheel();
-  let id = null, positions = [], waking = 0;
+  let id = null, positions = [], waking = 0, aircraft = null, refused = -1; // refused: the position that the note says cannot be chosen
 
   const steppers = STEPS.map(steps => {
     const key = element("button", "");
@@ -107,19 +109,24 @@ export function createGripPanel({slot, onTurn, onPosition, onClose, onBack}) {
       setText(name, control.label);
       bar.setAttribute("aria-label", "調整 " + control.label);
       buildKeys(control);
-      setText(note, "在藍圈內滑動，或按這裡的鍵");
+      this.say(USUAL);
       this.refresh(state);
     },
     refresh(state) {
+      aircraft = state;
       if (!id) return;
       const {grip} = controlById(id);
+      if (refused >= 0) this.say(lightRefusal(state, id, refused) || USUAL); // the reason may have gone, or be another one
       setText(about, grip.name || stateText(state, id));
       if (!grip.positions) { setText(value, grip.value(state)); return; }
       const now = grip.position(state);
       positions.forEach((key, i) => key.setAttribute("aria-pressed", String(i === now)));
     },
     /** What came of the last step. */
-    say(text) { setText(note, text); },
+    say(text) {
+      setText(note, text);
+      refused = id && aircraft ? refusedAt(id, controlById(id).grip, text, (which, i) => lightRefusal(aircraft, which, i)) : -1;
+    },
     /** Where the bar covers the page, or null. */
     box: () => bar.hidden ? null : bar.getBoundingClientRect(),
     /** Offers the way back while the picture is closer than usual. spot: where the finger was, or null: no longer. */

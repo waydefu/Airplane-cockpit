@@ -2,7 +2,7 @@
 // The developer switch ?depart: an aircraft that turns, taxies and climbs, seen from the flight deck. Controls are found where
 // they are, displays are painted one at a time, nothing is saved, and without the switch nothing of it is fetched.
 import assert from "node:assert/strict";
-import {LAYOUTS,browser,errors,expectReady,hurry,modelPoint,open,sheet,stateOf,system,text,url,view,wantedLayouts} from "./browser-kit.mjs";
+import {LAYOUTS,browser,errors,expectReady,gripPoint,hurry,modelPoint,open,sheet,stateOf,system,text,url,view,wantedLayouts} from "./browser-kit.mjs";
 import {PATCH_TRIANGLES} from "../src/land-mesh-logic.mjs";
 
 const LAND=3*PATCH_TRIANGLES; // indices of a patch of the real ground
@@ -18,7 +18,7 @@ function watch([strip,patch]){
 }
 const at=id=>`#departPanel [data-at="${id}"]`,panel=page=>page.locator("#departPanel").textContent();
 
-const parts=process.env.SMOKE_PARTS?.split(",")||["way","switch","hand"];
+const parts=process.env.SMOKE_PARTS?.split(",")||["way","lead","switch","hand"];
 try{
   for(const layout of parts.includes("way")?wantedLayouts(["phone"]):[]){
     // As a user: only the buttons of the bar and what they lead to. The long ways between are jumped over.
@@ -66,6 +66,40 @@ try{
     assert.ok(box.height<=110&&key.height>=44&&key.x+key.width<=box.x+box.width,"the small bar "+JSON.stringify([box,key]));
     await small.waitForTimeout(450); // a tap as soon as the button changes does not count, see TAP_MS
     await lead.click();await small.locator(".is-next").waitFor({state:"visible",timeout:5000});await small.close();
+  }
+  for(const layout of parts.includes("lead")?wantedLayouts(["phone"]):[]){
+    // What the bar leads to and what comes afterwards: the picture goes back, nothing old stays marked or said, and no switch lies under the bar.
+    const start=async(options,place)=>{
+      const page=await open(options);await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10,toolsRest:false})));
+      await page.goto(url+"?depart&alone&at="+place,{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
+      await page.evaluate(()=>{const p=document.querySelector("#departPanel");p.querySelector("button").click();p.style.display="none";});return page;
+    };
+    const viewOf=page=>page.evaluate(()=>document.querySelector('[data-view][aria-pressed="true"]')?.dataset.view),go=page=>page.locator("#departBar").getByRole("button",{name:"帶我去",exact:true});
+    const follow=async page=>{await go(page).waitFor({timeout:40000});await page.waitForTimeout(450);await go(page).click();const next=page.locator(".is-next");await next.waitFor({timeout:5000});assert.notEqual(await viewOf(page),"captain");await page.waitForTimeout(300);await next.click();};
+    const isBack=async(page,what)=>{await page.waitForFunction(()=>document.querySelector("#sidePanel").inert||!document.querySelector('.dock [aria-expanded="true"]'),null,{timeout:5000}).catch(()=>assert.fail(what+": the panel stays open"));assert.equal(await viewOf(page),"captain",what);};
+    const taxi=await start(LAYOUTS[layout],"hold");await follow(taxi);await isBack(taxi,"after the strobes");await taxi.close();
+
+    const stand=await start(LAYOUTS[layout],"stand");await system(stand,"exterior");await stand.locator('[data-control="BeaconLtSwtch"]').first().click();await stand.locator("#sheetClose").click();
+    await go(stand).click();await stand.locator(".is-next").waitFor({timeout:5000});await stand.waitForTimeout(300);await stand.locator(".is-next").click();await stand.waitForTimeout(200);
+    assert.equal(await stand.locator(".is-next").count(),0,"the last thing is done, nothing is marked");await isBack(stand,"on the stand");await stand.close();
+
+    // A refusal at the switch goes when its reason has gone.
+    const early=await start(LAYOUTS[layout],"askTaxi:0");await view(early,"overhead");await early.waitForTimeout(900);const nose=await modelPoint(early,"overhead","NoseLtSwtch");
+    await early.touchscreen.tap(nose.x,nose.y);const note=early.locator(".grip-bar p");
+    await early.waitForTimeout(800);if(!await note.isVisible())await early.touchscreen.tap(nose.x,nose.y); // the first tap has come closer
+    await note.waitFor({timeout:5000});await early.waitForTimeout(450);await early.locator(".grip-keys").getByRole("button",{name:"TAXI"}).click();
+    assert.match(await note.textContent(),/先不要開/);await early.waitForFunction(()=>!/先不要開/.test(document.querySelector(".grip-bar p").textContent),null,{timeout:40000});await early.close();
+
+    // On its side the bar lies over the lower part of the overhead panel: what it asks for comes out from under it.
+    for(const where of ["overhead","apu"]){
+      const page=await start(LAYOUTS.landscape,"askTakeoff:0");await view(page,where);await go(page).waitFor({timeout:40000});await page.waitForTimeout(1200);
+      const wanted="LandingLtSwtch",{x,y,hit}=await gripPoint(page,where,wanted,await page.evaluate(async()=>{const {initialState}=await import(new URL("./src/sim.mjs",document.baseURI).href);const s=initialState();s.exteriorLights.landing=[1,1];return s;}));
+      if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/lead-"+where+".png"});
+      assert.equal(hit,"world",where+": the bar lies over what it asks for");await page.touchscreen.tap(x,y);await page.waitForTimeout(900);
+      if(!await page.locator(".grip-bar").isVisible()){const back=page.locator(".grip-back");assert.ok(await back.isVisible(),where+": the finger found nothing at "+Math.round(x)+", "+Math.round(y));await page.touchscreen.tap(x,y);await page.waitForTimeout(500);}
+      assert.match(await page.locator(".grip-bar strong").textContent(),/^LAND L$/,where);await page.close();
+    }
+    console.log(layout,"lead");
   }
   for(const layout of parts.includes("switch")?wantedLayouts(["phone"]):[]){
     const page=await open(LAYOUTS[layout]);
