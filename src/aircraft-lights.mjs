@@ -25,10 +25,11 @@ export const seenFromOutside=dark=>.10+.90*dark;
 /**
  * Colour of a glowing lens. For the cabin it is the light of a white surface near its ceiling, for the cockpit that of one a metre below the
  * dome light.
- * The beacons are little brighter than their red glass can be: more would turn yellow or white on the screen. Their dazzle is drawn apart.
+ * The beacons and the red and green lamps of the wing tips are little brighter than coloured glass can be: more would turn yellow or white on
+ * the screen. Their dazzle is drawn apart.
  */
 const LENS={
-  navRed:[RED,9],navGreen:[GREEN,7],navWhite:[WHITE,8],strobe:[WHITE,22],beaconTop:[RED,2.4],beaconBottom:[RED,2.4],
+  navRed:[RED,1.1],navGreen:[GREEN,.8],navWhite:[WHITE,8],strobe:[WHITE,22],beaconTop:[RED,2.4],beaconBottom:[RED,2.4],
   landingLeft:[WHITE,14],landingRight:[WHITE,14],taxi:[WHITE,14],takeoff:[WHITE,14],turnoff:[WHITE,10],wingScan:[WHITE,8],
   cabin:[TUNGSTEN,3.2],cockpit:[WARM,7.5]
 };

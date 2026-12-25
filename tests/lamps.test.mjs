@@ -183,3 +183,12 @@ test("the floodlights of the aprons do not go along to the runway", () => {
   assert.equal(shader.match(/\bfloodColor\b/g).length, 2, "the uniform and the one place that weakens it");
   assert.match(shader, /lampColor=floodColor\*vFlood;groundColor=groundSky\+groundLamp\*vFlood;/);
 });
+test("the lamps of the wing tips stay red on the left and green on the right", () => {
+  const red = starAt("navRed"), green = starAt("navGreen");
+  assert.ok(red.at[2] > 0 && green.at[2] < 0, "red is on the left");
+  assert.ok(red.colour[0] > 5 * Math.max(red.colour[1], red.colour[2]) && green.colour[1] > 2.5 * Math.max(green.colour[0], green.colour[2]));
+  for (const star of [red, green]) for (const distance of [3, 30, 300]) assert.equal(look(star, {distance}).rays, 0, "with rays the core turns white");
+  // The lens itself: more light than this comes out white on the screen.
+  const text = fs.readFileSync(new URL("../src/aircraft-lights.mjs", import.meta.url), "utf8");
+  for (const name of ["navRed:\\[RED", "navGreen:\\[GREEN"]) assert.ok(Number(text.match(new RegExp(name + ",([\\d.]+)\\]"))[1]) <= 1.3, name);
+});

@@ -16,6 +16,7 @@ const ahead=name=>{const a=BEAMS.find(b=>b.name===name).down*Math.PI/180;return 
 /**
  * at: metres in the frame of the aircraft. to: the direction it shines in, null all round. glow: how bright core and halo are, 1 is
  * dazzling; size: of both, 1 as on a landing light; rays: brightness of the fine rays and of the streak across, 0 none; lens: radius in metres;
+ * rays 0 also keeps the core in the colour of the lamp instead of white, see lamp-stars.mjs: red and green must be told apart, near and far.
  * blinds: how much more of all that there is for whom it shines straight at, see starLook().
  */
 const star=(lamp,at,colour,to,glow,size,rays,lens,blinds=0)=>Object.freeze({lamp,at:Object.freeze(at),colour,to:to&&Object.freeze(to),glow,size,rays,lens,blinds});
@@ -23,8 +24,8 @@ const star=(lamp,at,colour,to,glow,size,rays,lens,blinds=0)=>Object.freeze({lamp
 const pair=(make,...more)=>[1,-1].map(side=>make(side,...more));
 
 export const AIRCRAFT_STARS=Object.freeze([
-  star("navRed",lampAt(1.50,-16.42,.33,"Wings"),RED,[-.7,0,.7],.55,.34,.05,.05),
-  star("navGreen",lampAt(1.50,16.42,.33,"Wings"),GREEN,[-.7,0,-.7],.5,.34,.05,.05),
+  star("navRed",lampAt(1.50,-16.42,.33,"Wings"),RED,[-.7,0,.7],1,.8,0,.05),
+  star("navGreen",lampAt(1.50,16.42,.33,"Wings"),GREEN,[-.7,0,-.7],.9,.8,0,.05),
   star("navWhite",lampAt(18.86,.05,.67),WHITE,[1,0,0],.5,.3,.04,.05),
   star("strobe",lampAt(2.25,-17.2,.72,"SharkletL"),WHITE,null,1,.75,.6,.05),star("strobe",lampAt(2.25,17.2,.72,"SharkletR"),WHITE,null,1,.75,.6,.05),
   star("strobe",lampAt(18.86,-.05,.67),WHITE,[1,0,0],1,.7,.55,.05),
