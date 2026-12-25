@@ -19,7 +19,7 @@ test("the bar: every stage has a title, at most two buttons with words, and lead
   until(flight,atStage("over"),1800,()=>{
     const v=departureView(s),id=s.departure.stage;shown.set(id,[...(shown.get(id)||[]),[v.main?.does,v.second?.does].join()]);if(v.more.length)folded.set(id,v.more.map(b=>b.does).join());
     assert.ok(v.title.length>1,id);
-    for(const b of [v.main,v.second,...v.more])if(b)assert.ok(b.label===BUTTONS[b.does]||b.does==="go"&&v.need,id+" "+b.does);
+    for(const b of [v.main,v.second,...v.more])if(b)assert.ok(b.label===BUTTONS[b.does]||b.does==="go"&&v.need||b.does==="answerCheck"&&v.detail.includes("檢查單"),id+" "+b.does);
     if(v.need)assert.ok(CONTROLS.some(c=>c.id===v.need.control),v.need.control);
   });
   const of=id=>[...new Set(shown.get(id))];

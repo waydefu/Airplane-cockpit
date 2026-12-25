@@ -38,7 +38,7 @@ import {countText, noStairs} from "./turnaround-logic.mjs";
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
 const COUNTDOWN = 10;                          // decided by the user: from "everything is ready" on the runway to the roll
 const CABIN_SECONDS = 10;                      // 示意: the purser reports; the three people of the push-back walk to the nose
-const CLEAR_SECONDS = 6;                       // 示意: the captain passes the permission on, the headset person looks round and answers
+const CLEAR_SECONDS = 16;                      // 示意: the captain passes the permission on, the headset person looks round and answers
 const RELEASE_SECONDS = 3;                     // 示意: from the released parking brake to the push
 const SETTLE_SECONDS = 5;                      // after the push-back, before anybody asks for the parking brake, 示意
 const LEAST_FUEL = 1000;                       // kg, 示意: about three times what the way into the climb burns
@@ -49,6 +49,7 @@ export const initialDeparture = () => ({
   chocks: true, tug: "away",                   // away, coming, attached, leaving
   stoppedByUser: false,                        // on the way: waits until the user lets it go on
   byHand: false,                               // the user wants to steer on the way to the runway, see taxi-control-logic.mjs
+  check: null,                                 // what has been read, see checklist-read-logic.mjs
   held: false,                                 // no take-off by itself, the runway is only reached
   conditions: {...WEATHER.clear}               // for the plan of the take-off, see setWeather()
 });

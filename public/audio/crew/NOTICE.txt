@@ -1,0 +1,24 @@
+機組、座艙長與耳機員的對話（示意）：來源與授權 / Crew voices: sources and licences
+
+這些音檔是合成語音，示意。台詞依一般次序自行撰寫，不是真實錄音，也沒有抄自任何手冊。
+不可用於航行；不是任何航空公司或製造商的檢查單或用語。
+These clips are synthetic and illustrative. The words were written for this project after the usual order of events;
+they are no recording of real people, and no checklist or wording of any airline or manufacturer. Not for navigation.
+
+Script text and audio: GPL-2.0-only, as the rest of this project. The full source is in this repository:
+the script is src/crew-calls.mjs and the renderer is scripts/build-atc.mjs --set crew.
+
+Speech was synthesised with Piper (piper-tts 1.9.2, GPL-3.0-or-later, https://pypi.org/project/piper-tts/).
+Piper was only used as a tool; none of its code or voice models is distributed here.
+The band and pitch of the voices were changed with ffmpeg. No third-party recording is included.
+
+Voices, from https://huggingface.co/rhasspy/piper-voices (revision 97f2183611472245675bc257b5849a85ad0e853e).
+Dataset licences as stated in each MODEL_CARD, read on 2026-12-22:
+
+  role            voice               dataset                                    licence        training
+  purser          cori (high)         https://librivox.org                       public domain  from scratch
+  headset person  john (medium)       https://librivox.org                       public domain  fine-tuned from kristin
+  first officer   joe (medium)        https://github.com/OHF-Voice/voice-datasets  CC0          fine-tuned from rdh (CC0)
+  captain         mike (medium)       https://github.com/OHF-Voice/voice-datasets  CC0          fine-tuned from rdh (CC0)
+
+Checksums and measured durations are in crew.json.

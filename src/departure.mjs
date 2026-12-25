@@ -2,6 +2,7 @@
 // The departure on the page: hands the movement to the clock of the page, asks which controls are held, and fetches the bar,
 // the pavement and the tractor (part "departure" of code.mjs) once the aircraft could leave. The rules are in departure-logic.mjs.
 import {DEPART} from "./depart-switch-logic.mjs";
+import {answerCheck, leaveCheck} from "./checklist-read-logic.mjs";
 import {createLead} from "./departure-lead.mjs";
 import {advanceDeparture, haltTaxi, heldText, holdTakeoff, rejectTakeoff, resumeTaxi, returnToStand, standRefusal, startDeparture, startTakeoff,
   takeoffAgain} from "./departure-logic.mjs";
@@ -17,7 +18,7 @@ import {roadHeld} from "./tug-logic.mjs";
 const ENDED = "ended", AGAIN_MS = 10000; // after a failed download
 /** What each button does. After a jump nothing is mixed with the place before. */
 const PRESSES = {parked: startDeparture, lineUp: startTakeoff, hold: holdTakeoff, halt: haltTaxi, resumePush: resumeTaxi, resumeTaxi, reject: rejectTakeoff, again: takeoffAgain,
-  stand: returnToStand, byHand: chooseHand, byProgram: chooseProgram, towBack};
+  stand: returnToStand, answerCheck, leaveCheck, byHand: chooseHand, byProgram: chooseProgram, towBack};
 const JUMPS = ["again", "stand", "towBack"];
 
 /**

@@ -65,12 +65,12 @@ line("radio-check-3","pilot",["Readability 5 also, DEMOAIR 320.","你的清晰�
 {id:"clearance",title:"航路許可",channel:"許可頒發",weather:null,
 description:"請求航路許可並完整複誦。航路、高度與應答機碼皆為虛構，不會寫入飛機系統。",
 lines:[
-line("clearance-1","pilot",["Songshan Delivery, DEMOAIR 320, on stand, information Alfa, request clearance to Kinmen.","松山許可頒發，DEMOAIR 320，在停機位，已收到資訊 Alfa，請求前往金門的許可。"]),
+line("clearance-1","pilot",["Songshan Delivery, DEMOAIR 320, on stand, information Alfa, request clearance to Taitung.","松山許可頒發，DEMOAIR 320，在停機位，已收到資訊 Alfa，請求前往台東的許可。"]),
 line("clearance-2","delivery",
-["DEMOAIR 320, cleared to Kinmen, flight planned route, runway 10.","DEMOAIR 320，許可前往金門，依飛航計畫航路，跑道 10。"],
+["DEMOAIR 320, cleared to Taitung, flight planned route, runway 10.","DEMOAIR 320，許可前往台東，依飛航計畫航路，跑道 10。"],
 ["Climb to 5000 feet, squawk 2341.","爬升至 5000 呎，應答機 2341。"]),
 line("clearance-3","pilot",
-["Cleared to Kinmen, flight planned route, runway 10.","許可前往金門，依飛航計畫航路，跑道 10。"],
+["Cleared to Taitung, flight planned route, runway 10.","許可前往台東，依飛航計畫航路，跑道 10。"],
 ["Climb to 5000 feet, squawk 2341, DEMOAIR 320.","爬升至 5000 呎，應答機 2341，DEMOAIR 320。"]),
 line("clearance-4","delivery",["DEMOAIR 320, readback correct. Contact Songshan Ground for start up.","DEMOAIR 320，複誦正確。開車請聯絡松山地面。"]),
 line("clearance-5","pilot",["Contact Songshan Ground for start up, DEMOAIR 320.","開車聯絡松山地面，DEMOAIR 320。"])

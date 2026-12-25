@@ -3,6 +3,7 @@
 // follows the guide and the bar of the departure must still get into the air. PRESSING=60 takes that many rounds, PRESSING=61-120 those rounds.
 import test from "node:test";
 import assert from "node:assert/strict";
+import {answerCheck,leaveCheck} from "../src/checklist-read-logic.mjs";
 import {CONTROLS} from "../src/controls.mjs";
 import {initialDeparture,haltTaxi,heldText,resumeTaxi,setWeather,standRefusal,startDeparture,startTakeoff} from "../src/departure-logic.mjs";
 import {departureView} from "../src/departure-view-logic.mjs";
@@ -35,7 +36,7 @@ function pressAny(flight,pick){
   if(kind===9)return standRefusal(s)||operateDoor(s,DOOR_IDS[pick(DOOR_IDS.length)]);
   if(kind===10&&!heldText(s,"alt-sel"))return adjustFcu(s,"altitude",[-1000,1000][pick(2)]);
   if(kind===11&&pick(6)===0)return reload(flight);
-  return pick(2)?haltTaxi(s):startDeparture(s);
+  return [haltTaxi,startDeparture,answerCheck,leaveCheck][pick(4)](s);
 }
 /** The page is loaded again: what the save keeps, standing. */
 function reload(flight){
@@ -48,9 +49,10 @@ function onlyWhatIsAsked(){
   return (s,seconds)=>{
     if((rest-=seconds)>0)return;
     rest=4;
-    const {main,need}=departureView(s),{stage}=s.departure,step=stage==="parked"?nextStep(s,keep):null;
+    const {main,second,need}=departureView(s),{stage}=s.departure,step=stage==="parked"?nextStep(s,keep):null;
     if(step){keep=step.index;if(!step.waiting)follow(s,step);return;}
     if(main?.does==="go")return need.position===undefined?need.control==="alt-sel"?adjustFcu(s,"altitude",5000-s.altitude):operate(s,need.control):selectPosition(s,need.control,need.position);
+    if([main?.does,second?.does].includes("answerCheck"))return answerCheck(s);
     if(main?.does==="parked")return startDeparture(s);
     if(["resumePush","resumeTaxi"].includes(main?.does))return resumeTaxi(s);
     if(main?.does==="lineUp")return startTakeoff(s);

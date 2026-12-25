@@ -18,12 +18,12 @@ export function timing(clip,cues,actual){
 /**
  * onSubtitle({label,zh,en,id,role,heading,weak}), onWaiting(text) during a silence, onEnd({id,reason}) with reason
  * "completed", "stopped" or "error". audio: what audio.mjs returns, or anything less; without sound the subtitles go on.
- * audio.speech(seconds, bus) is told of every line, so that the background steps back.
+ * audio.speech(seconds, bus, least) is told of every line, so that the background steps back.
  */
 export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.random,
   fetch:load=(...a)=>globalThis.fetch(...a),setTimer=(f,ms)=>setTimeout(f,ms),clearTimer=t=>clearTimeout(t)}={}){
   let run=null,disposed=false;
-  const manifests=new Map();
+  const manifests=new Map(),kept=new Map(); // kept: address of a clip that is wanted at once, and its data as a promise
   const call=(f,value)=>{try{f?.(value);}catch(error){console.error("Subtitle callback failed",error);}};
   const notice=(en,zh)=>call(onSubtitle,{speaker:NOTICE_LABEL,label:NOTICE_LABEL,en,zh,id:"notice",role:"system"});
   function show({set},line,cue){
@@ -53,7 +53,7 @@ export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.rando
     if(!ctx)return null;
     try{const bus=audio.bus(r.set.bus);return bus?{ctx,bus}:null;}catch{return null;}
   }
-  const loadClip=(r,out,id)=>limit(r,getFile(r,id+".mp3","arrayBuffer").then(data=>out.ctx.decodeAudioData(data)),LOAD_LIMIT_S);
+  const loadClip=(r,out,id)=>limit(r,(kept.get(r.set.baseUrl+id)?.then(data=>data.slice(0))||getFile(r,id+".mp3","arrayBuffer")).then(data=>out.ctx.decodeAudioData(data)),LOAD_LIMIT_S);
 
   function speak(r,{ctx,bus},buffer,line,clip){
     return new Promise(resolve=>{
@@ -63,7 +63,7 @@ export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.rando
       r.release=()=>{source.disconnect();way?.release();r.source=r.release=null;};
       source.onended=()=>{r.release?.();if(!r.dead)resolve();};
       const begin=ctx.currentTime+LEAD_S;
-      source.start(begin);audio.speech?.(LEAD_S+buffer.duration,r.set.bus);
+      source.start(begin);audio.speech?.(LEAD_S+buffer.duration,r.set.bus,r.set.least);
       // Follow the audio clock, not wall time: a suspended context also holds the subtitles.
       const next=k=>{
         show(r,line,line.cues[k]);
@@ -163,6 +163,13 @@ export function createPlayer({audio,onSubtitle,onWaiting,onEnd,random=Math.rando
         finish(r,"error");
       });
       return true;
+    },
+    /** Fetches the clips of these lines of a set before they are due, for what cannot wait for the network. Call it as often as you like. */
+    prepare(lines,{baseUrl}){
+      for(const {id} of lines)if(!kept.has(baseUrl+id)){
+        const data=getFile({set:{baseUrl},abort:new AbortController()},id+".mp3","arrayBuffer");
+        kept.set(baseUrl+id,data);data.catch(()=>kept.delete(baseUrl+id)); // asked for again
+      }
     },
     notice,stop,
     dispose(){stop();disposed=true;}

@@ -26,7 +26,7 @@ export const PARTS=Object.freeze({
     ground-pick passengers passenger-body passenger-logic ground-shown-logic ground-stars ground-tug ground-vehicles tug-people-logic haze haze-logic
     outside-contact outside-contact-logic lamp-stars lamp-stars-logic lamp-sight-logic lamp-sight-data`),
   sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic loudness-logic audio-moving-logic"),
-  radio:modules("radio atc tower tower-calls tower-logic weather-logic flight-plan-logic speech-player speech-logic"),
+  radio:modules("radio atc crew-calls crew-talk-logic tower tower-calls tower-logic weather-logic flight-plan-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),
   departure:modules("departure-bar departure-view-logic taxi-view-logic taxi-panel taxi-map pavement tug tug-model"),
   depart:modules("depart depart-script-logic")

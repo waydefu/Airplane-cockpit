@@ -45,9 +45,9 @@ test("the whole way: push-back, engines, taxi, line-up, take-off by itself, agai
   });
   assert.deepEqual(seen,["clearing","cabinReady","coupling","askPushback","confirmPush","chocks","brakesOff","pushback","pushed","uncoupling","afterStart","askTaxi","taxi","holding","askLineUp","liningUp","askTakeoff","lineUp","takeoff"]);
   assert.deepEqual(braked,[1,false,0],"held by the brakes before the marking");
-  for(const [id,low,high] of [["clearing",50,51],["cabinReady",10,10.3],["coupling",134,134.3],["askPushback",10,10.3],["confirmPush",6,10.5],["chocks",32,32.3],["brakesOff",3,7.5],["pushback",123,127],["pushed",5,5.3],["uncoupling",83,83.3],
+  for(const [id,low,high] of [["clearing",50,51],["cabinReady",10,10.3],["coupling",134,134.3],["askPushback",10,10.3],["confirmPush",16,20.5],["chocks",32,32.3],["brakesOff",3,7.5],["pushback",123,127],["pushed",5,5.3],["uncoupling",83,83.3],
     ["taxi",285,296],["liningUp",118,126],["askTakeoff",10,10.3],["lineUp",18,26],["takeoff",131,134]])between(times[id],low-1e-6,high,id);
-  between(total,1020,1110,"whole way");
+  between(total,1030,1120,"whole way");
   assert.deepEqual(flight.user.did,["BeaconLtSwtch","ParkBrk","eng_mode","Rcutoff","Lcutoff","ParkBrk","eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever",
     "NoseLtSwtch","TurnoffLtSwtch","StrobeLtSwtch","LandingLtSwtch","LandingLtRSwtch","NoseLtSwtch"]);
   assert.deepEqual([s.exteriorLights.strobe,s.exteriorLights.landing,s.exteriorLights.nose],[2,[2,2],2]);
@@ -206,19 +206,19 @@ test("the parking brake cannot be released before the chocks are away, and nothi
 });
 test("what the crew says fits what is so: by stage, in order, and nothing is reported that is not done",()=>{
   for(const [id,lines] of Object.entries(WORDS.CREW)){
-    assert.ok(STAGES.some(stage=>stage.id===id),id);assert.equal(lines[0][0],0,id);
+    assert.ok(STAGES.some(stage=>stage.id===id),id);assert.ok(lines[0][0]<=9,id);
     lines.forEach(([from,who,text],i)=>{assert.ok(!i||from>lines[i-1][0]);assert.match(who+text,/^[\u4e00-\u9fff，]+$/);});
   }
   const flight=readyWithApu(),{s}=flight,heard=[];startDeparture(s);
   until(flight,atStage("pushed"),900,()=>{
-    const {detail}=departureView(s);if(!detail.includes("：「")||heard.at(-1)===detail)return;
+    const {detail:said}=departureView(s),detail=said.replace(/^.*檢查單[^副]*/,"");if(!detail.includes("：「")||heard.at(-1)===detail)return;
     heard.push(detail);
     if(/機長.*已設定/.test(detail))assert.equal(s.parkingBrake,true);
     if(/輪擋已拿走/.test(detail))assert.equal(s.departure.chocks,false);
     if(/機長.*已放開/.test(detail))assert.equal(s.parkingBrake,false);
     if(/已預位/.test(detail))assert.ok(Object.values(s.doors).every(d=>d===0));
   });
-  assert.deepEqual(heard.map(text=>text.split("：")[0]),["座艙長","機長","耳機員","機長","機長","耳機員","耳機員","機長"]);
+  assert.deepEqual(heard.map(text=>text.split("：")[0]),["座艙長","機長","耳機員","機長","副機長","機長","耳機員","耳機員","機長"]);
 });
 test("a door, the stairs or the cable that comes back only delays the departure, and it says what it waits for",()=>{
   const disturb={
