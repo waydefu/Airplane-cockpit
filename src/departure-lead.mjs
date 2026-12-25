@@ -11,31 +11,45 @@ const SEAT = "captain";   // for somebody who sat before the overhead panel alre
  * opens its panel; go(view); close(): puts the panel away; clear(id): turns the head if the control lies under the interface.
  */
 export function createLead({now, show, go, close, clear}, later = setTimeout) {
-  let from = null, to = null, led = null, waiting = false, cleared = "";
-  /** Only from where it has led to. Who has gone somewhere else meanwhile stays there. */
+  const fingers = new Set(); // that are down now
+  let from = null, to = null, opened = null, led = null, waiting = false, cleared = "";
+  /** Only from where it has led to, and it closes only the panel that it has opened. Who has gone somewhere else meanwhile stays there. */
   function back(away) {
     const start = from, at = now();
     from = null;
-    if (!start || at.view !== to) return;
+    if (!start || at.view !== to || at.panel && at.panel !== opened) return;
     if (!start.panel && at.panel) close();
     const view = away && start.view === to ? SEAT : start.view;
     if (view !== at.view) go(view);
   }
+  function backSoon({isDone, isAway}) {
+    waiting = true;
+    later(() => {
+      waiting = false;
+      if (!from || !isDone()) return;
+      if (fingers.size) backSoon({isDone, isAway}); // still on the last switch
+      else back(isAway());
+    }, BACK_MS);
+  }
   return {
+    /** The user does something. After the last switch that ends the way back: nothing is taken away from under their hands. */
+    touched() {if (waiting) from = null;},
+    /** A finger goes down, or up again. */
+    down(id) {fingers.add(id);},
+    up(id) {fingers.delete(id);},
+    /** None is down any more, although nobody has said so. */
+    lifted() {fingers.clear();},
     /** The control it has led to last, or null. */
     get led() {return led;},
     to(id) {
       if (!from || now().view !== to) from = now();
       led = id;
       show(id);
-      to = now().view;
+      ({view: to, panel: opened} = now());
     },
     /** need: the control that is missing, or undefined. isDone(): nothing is missing that the user could press. isAway(): the aircraft has begun to leave. top: of the bar on the page. */
     update({need, isDone, isAway, top}) {
-      if (from && !waiting && isDone()) {
-        waiting = true;
-        later(() => {waiting = false; if (isDone()) back(isAway());}, BACK_MS);
-      }
+      if (from && !waiting && isDone()) backSoon({isDone, isAway});
       const {view, panel} = now(), place = [need, view, panel, Math.round(top)].join();
       if (place === cleared) return; // once: afterwards the user may look wherever they like
       cleared = place;

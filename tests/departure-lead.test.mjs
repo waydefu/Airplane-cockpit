@@ -38,3 +38,16 @@ test("the bar of a control knows which position was refused, and that the reason
   const text=grip.select(s,1);assert.match(text,/先不要開/);const at=refusedAt("NoseLtSwtch",grip,text,refusal);assert.equal(at,1);
   s.departure.seconds=20;assert.equal(refusal("NoseLtSwtch",at),"");assert.equal(refusedAt("NoseLtSwtch",grip,"NOSE → TAXI",refusal),-1);assert.equal(refusedAt("NoseLtSwtch",grip,"",refusal),-1);
 });
+test("whatever the user does after the last switch ends the way back",()=>{
+  const after=act=>{const p=setUp();p.lead.to("StrobeLtSwtch");p.wants(undefined);act(p);const was={...p.at};p.pass();p.update();p.pass();assert.deepEqual(p.at,was);return p;};
+  after(p=>{p.lead.touched();p.at.panel="ground";});                       // another panel
+  after(p=>{p.at.panel="ground";});                                        // even if nobody has said so
+  after(p=>{p.lead.touched();});                                           // another switch of the same panel, or the picture turned by hand
+  after(p=>{p.lead.down(1);p.lead.touched();});                            // a finger is dragging
+  const next=after(p=>p.lead.touched());next.at.view="captain";next.at.panel=null;next.wants("NoseLtSwtch");next.lead.to("NoseLtSwtch");next.wants(undefined);next.pass();
+  assert.deepEqual(next.at,{view:"captain",panel:null},"the next time it goes back again");
+});
+test("touching what is asked for does not end it, and a finger that is still down is waited for",()=>{
+  const p=setUp();p.lead.to("StrobeLtSwtch");p.lead.touched();p.lead.down(1);p.wants(undefined);p.pass();assert.equal(p.at.view,"apu","the finger is still on the switch");
+  p.lead.up(1);p.pass();assert.deepEqual(p.at,{view:"captain",panel:null});
+});

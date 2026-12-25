@@ -122,6 +122,13 @@ const NEEDS = {
 const lightNeed = (row, after = 0) =>
   need(s => s.departure.seconds >= after && isMissing(row, s) && !waitsForFuel(row, s), NEED_TEXT.lights[row.at + row.id], row.id, row.want);
 const lights = (moment, after) => lightsAt(moment).map(row => lightNeed(row, after));
+/** The stage, and the second of it, in which the clearance for these lights has come. */
+const CLEARED = {runway: ["askLineUp", REPLY_SECONDS], takeoff: ["lineUp", 0]};
+export function lightsDue(s, moment) {
+  if (!CLEARED[moment]) return true;
+  const [stage, second] = CLEARED[moment], ahead = indexOf(s.departure.stage) - indexOf(stage);
+  return ahead > 0 || ahead === 0 && s.departure.seconds >= second;
+}
 /** What was switched on earlier and may have been switched off again. Whatever is turned further for the take-off is asked for only there. */
 const STILL_ON = LIGHTS.filter(({at, id}) => ["stand", "push", "taxi"].includes(at) && !lightsAt("takeoff").some(row => row.id === id)).map(row => lightNeed(row));
 /** What was tried on the stand and dazzles the crew that comes now. */

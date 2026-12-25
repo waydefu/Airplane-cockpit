@@ -12,6 +12,7 @@ import {pumpsOff} from "./fuel-logic.mjs";
 import {yellowPumpRunning} from "./hydraulic-logic.mjs";
 import {IR_NAV, irNavigates, irSecondsLeft} from "./inertial-logic.mjs";
 import {NOSE_POSITIONS, STROBE_POSITIONS} from "./exterior-lights-logic.mjs";
+import {lightsDue} from "./departure-logic.mjs";
 import {crewNear, howOff, isLit, isMissing, lightsAt, waitsForFuel} from "./lights-order-logic.mjs";
 import {isisReady, isisSecondsLeft, isisStarting} from "./standby-logic.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
@@ -51,19 +52,20 @@ function flapsIn(s) {
 }
 const flapsNow = s => flapsInPlace(s) && slatsInPlace(s) ? "已到位" : s.flapLever !== 0 || !flapsWaitFor(s).length ? "尚未到位" : "沒有液壓";
 
+const CLEARANCE = {runway: "進跑道許可", takeoff: "起飛許可"};
 const tooEarly = s => s.departure.stage === "parked" || crewNear(s);
 /**
  * A row for the lights of one moment, as the departure asks for them. What dazzles the crew waits until they have walked away;
- * when it is on before, it has to go out first.
+ * when it is on before, it has to go out first. The last ones wait for their clearance.
  */
 function lightRow(label, moment, now, rowsOf = () => lightsAt(moment)) {
   const early = s => tooEarly(s) ? rowsOf(s).find(row => !row.beside && isLit(row, s)) : undefined;
   const missing = s => rowsOf(s).filter(row => isMissing(row, s)), next = s => missing(s).find(row => !waitsForFuel(row, s));
-  const waitsForCrew = s => tooEarly(s) && !rowsOf(s)[0].beside;
+  const waitsFor = s => tooEarly(s) && !rowsOf(s)[0].beside ? "地勤走開" : lightsDue(s, moment) ? "" : CLEARANCE[moment];
   return {
     label, now: s => now(s) + (early(s) ? "，先" + howOff(early(s), true) : ""),
-    done: s => !missing(s).length && !waitsForCrew(s), go: s => ({id: (early(s) || next(s) || rowsOf(s)[0]).id}),
-    wait: s => early(s) ? "" : waitsForCrew(s) ? "地勤走開" : missing(s).length && !next(s) ? "加油完成" : "",
+    done: s => !missing(s).length && !waitsFor(s), go: s => ({id: (early(s) || next(s) || rowsOf(s)[0]).id}),
+    wait: s => early(s) ? "" : waitsFor(s) || (missing(s).length && !next(s) ? "加油完成" : ""),
     todo: s => early(s) ? howOff(early(s)) : undefined
   };
 }

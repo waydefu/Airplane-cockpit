@@ -68,8 +68,8 @@ const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=
 const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&isSmall.matches});
 const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame,onNext:()=>coach.open(),onLook:away.look,onReady:()=>sounds.announce()});
 const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,
-  lead:{show:id=>guideTo({id}),now:()=>({view:place==="outside"?outsideView:seat,panel:sheet.current}),go:id=>void setView(id),close:()=>sheet.close(),clear:id=>uncover(id)},getViewer:()=>viewer,bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},
-  developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
+  lead:{show:id=>guideTo({id}),now:()=>({view:place==="outside"?outsideView:seat,panel:sheet.current&&sheet.current+"/"+sheet.at.tab}),go:id=>void setView(id),close:()=>sheet.close(),clear:uncover},getViewer:()=>viewer,
+  bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
 const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext(jump){refresh();if(jump)goToStep();else bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
 /** A panel has been opened or closed, shows another page, or has another height; the phone may have been turned. */
 function sheetChanged(name){

@@ -84,7 +84,16 @@ try{
     const viewOf=page=>page.evaluate(()=>document.querySelector('[data-view][aria-pressed="true"]')?.dataset.view),go=page=>page.locator("#departBar").getByRole("button",{name:"帶我去",exact:true});
     const follow=async page=>{await go(page).waitFor({timeout:40000});await page.waitForTimeout(450);await go(page).click();const next=page.locator(".is-next");await next.waitFor({timeout:5000});assert.notEqual(await viewOf(page),"captain");await page.waitForTimeout(300);await next.click();};
     const isBack=async(page,what)=>{await page.waitForFunction(()=>document.querySelector("#sidePanel").inert||!document.querySelector('.dock [aria-expanded="true"]'),null,{timeout:5000}).catch(()=>assert.fail(what+": the panel stays open"));assert.equal(await viewOf(page),"captain",what);};
-    const taxi=await start(LAYOUTS[layout],"hold");await follow(taxi);await isBack(taxi,"after the strobes");await taxi.close();
+    const taxi=await start(LAYOUTS[layout],"hold");await follow(taxi);await isBack(taxi,"after the strobes");
+    // Whoever goes on doing something is left alone: at once another panel, another switch, or a finger that turns the picture.
+    for(const [what,act,stays] of [
+      ["another panel",page=>sheet(page,"ground"),page=>page.evaluate(()=>document.querySelector('.dock [data-sheet="ground"]').getAttribute("aria-expanded")==="true")],
+      ["another switch",page=>page.locator('[data-control="WingLtSwtch"]').first().click(),page=>page.locator('[data-control="WingLtSwtch"]').first().isVisible()],
+      ["turned by hand",async page=>{await page.locator("#sheetClose").click();await page.mouse.move(200,300);await page.mouse.down();for(let i=1;i<9;i++){await page.mouse.move(200+6*i,300);await page.waitForTimeout(200);}await page.mouse.up();},()=>true]]){
+      const page=taxi;await page.evaluate(q=>document.querySelector(q).click(),at("hold"));await view(page,"captain");await runs(page);await follow(page);const seen=await viewOf(page);await act(page);await page.waitForTimeout(2500);
+      assert.equal(await viewOf(page),seen,what);assert.ok(await stays(page),what);if(await page.locator("#sheetClose").isVisible())await page.locator("#sheetClose").click();
+    }
+    await taxi.close();
 
     const stand=await start(LAYOUTS[layout],"stand");await system(stand,"exterior");await stand.locator('[data-control="BeaconLtSwtch"]').first().click();await stand.locator("#sheetClose").click();
     await stand.waitForTimeout(450);await go(stand).click();await stand.locator(".is-next").waitFor({timeout:5000});await stand.waitForTimeout(300);await stand.locator(".is-next").click();await stand.waitForTimeout(200);
@@ -96,13 +105,15 @@ try{
     assert.match(await note.textContent(),/先不要開/);await runs(early);await early.waitForFunction(()=>!/先不要開/.test(document.querySelector(".grip-bar p").textContent),null,{timeout:40000});await early.close();
 
     // On its side the bar lies over the lower part of the overhead panel: what it asks for comes out from under it.
+    const page=await start(LAYOUTS.landscape,"askTakeoff:0");
     for(const where of ["overhead","apu"]){
-      const page=await start(LAYOUTS.landscape,"askTakeoff:0");await view(page,where);await go(page).waitFor({timeout:40000});await page.waitForTimeout(1200);
+      await view(page,where);await go(page).waitFor({timeout:40000});await page.waitForTimeout(1200);
       const wanted="LandingLtSwtch",{x,y,hit}=await gripPoint(page,where,wanted,await page.evaluate(async()=>{const {initialState}=await import(new URL("./src/sim.mjs",document.baseURI).href);const s=initialState();s.exteriorLights.landing=[1,1];return s;}));
       if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/lead-"+where+".png"});
       assert.equal(hit,"world",where+": the bar lies over what it asks for");await grab(page,{x,y},where);
-      assert.match(await page.locator(".grip-bar strong").textContent(),/^LAND L$/,where);await page.close();
+      assert.match(await page.locator(".grip-bar strong").textContent(),/^LAND L$/,where);await page.locator(".grip-close").click();
     }
+    await page.close();
     console.log(layout,"lead");
   }
   for(const layout of parts.includes("switch")?wantedLayouts(["phone"]):[]){
