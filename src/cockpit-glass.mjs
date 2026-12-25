@@ -74,7 +74,9 @@ vec3 flightDeck(vec3 p,vec3 d,vec3 dome){
   // The dome light hangs from the ceiling between the seats, the floodlights shine on the panels from under the glareshield.
   vec3 l=vec3(.45,1.15,0.)-at;float far=dot(l,l);lit+=dome*(.25+.75*max(dot(n,l)*inversesqrt(far),0.))/(.45+far);
   l=vec3(${f(panel+.05)},.25,0.)-at;l.z-=clamp(l.z,-.6,.6);far=dot(l,l);
-  lit+=(deckFlood+deckScreens*vec3(.35,.55,.75))*(max(dot(n,l)*inversesqrt(far),0.)*.10/(.12+far));
+  float near=max(dot(n,l)*inversesqrt(far),0.)*.10/(.12+far);
+  // With nothing but the displays on there is a faint glimmer: cold green from the panel, amber from the overhead panel. That tells it from a dark aircraft.
+  lit+=deckFlood*near+deckScreens*mix(vec3(.24,1.,.66),vec3(.86,.62,.22),smoothstep(.3,1.15,at.y+at.x*.2))*(near*1.4+.07);
   vec3 c=colour*lit+glow;
   // The windows of the other side: daylight shines through both.
   if(walls&&side){vec3 q=at;q.z=abs(q.z);c=mix(c*.35,around(d)*${v3(THROUGH)},smoothstep(0.,.02,inGlass(q,pane)));}
@@ -136,7 +138,7 @@ export function createCockpitGlass({mirror,toShip=new THREE.Matrix4(),lamp,tier}
     setTier(id){uniforms.deckRays.value=RAYS[id]||1;},
     setState(state){deckLights(state,lights);if(lights.flood!==shown.flood||lights.screens!==shown.screens){Object.assign(shown,lights);stale=true;}},
     /** strength: how bright lamps are beside daylight. */
-    relight(strength){uniforms.deckFlood.value.set(1,.86,.68).multiplyScalar(shown.flood*strength);uniforms.deckScreens.value.setScalar(.24*shown.screens*strength);stale=false;},
+    relight(strength){uniforms.deckFlood.value.set(1,.86,.68).multiplyScalar(7*shown.flood*strength);uniforms.deckScreens.value.setScalar(1.8*shown.screens*strength);stale=false;},
     get stale(){return stale;}
   };
 }

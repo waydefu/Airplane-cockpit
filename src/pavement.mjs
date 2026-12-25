@@ -5,11 +5,11 @@
 // Around it lies the real ground (land.mjs), half a metre lower. Only when that cannot be had, a plain field goes with the eye.
 import * as THREE from "three";
 import {KEY_HOURS, STAND, sunPosition} from "./environment-logic.mjs";
-import {FLOOD_LIGHT, LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
+import {CAR_LIGHT, FLOOD_LIGHT, LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
 import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
 import {DEPTH, under} from "./land-shaders.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
-import {LAMPS_AT} from "./ground-light-logic.mjs";
+import {SENT_BACK, SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {PAINT, SLOPE} from "./pavement-logic.mjs";
 import {placePavement} from "./pavement-place-logic.mjs";
 import {TURN} from "./scene-frame-logic.mjs";
@@ -22,18 +22,11 @@ vec2 runwayFrame(vec2 p){return vec2(${f(STAND.runwayLength / 2 + STAND.along)},
   +vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}`;
 /** Light on level ground without shadows, wet or dry, and the haze. pud: how much water stands there, 0 to 1. */
 const LIT = /*glsl*/`
-uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform vec2 uShipAt;uniform vec3 uBeams;uniform mat3 uNoseRays,uWingRays;${FLOOD_LIGHT}
+uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;${FLOOD_LIGHT}${SHIP_LIGHT}${CAR_LIGHT}
 #ifdef OUTSIDE
 ${LIVE_SHADOW}
 #endif
-/**
- * The light of lamps, which are so far aft in the aircraft, at d from it, see carryLight(): how far from the aircraft its ray meets the ground
- * when the aircraft stands, the cosine to straight ahead there, and how much of it is left. Beyond 150 m that is never more than all: a level ray has no end.
- */
-vec3 rayOf(mat3 rays,float aft,vec2 d){
-  vec3 q=rays*vec3(d,1.);float w=max(q.z,min(1.,length(d)/150.));vec2 at=q.xy/w-vec2(aft,0.);float r=length(at)+.01;
-  return vec3(r,at.x/r,smoothstep(3.,14.,r)/(w*w*w));
-}
+float sentBack=1.; // see SENT_BACK; 1 for what scatters evenly
 /** On level ground at p: sun and sky, and the lights of the aircraft itself. */
 vec3 levelLight(vec2 p){
   vec3 light=uSun*(dot(uKeyUp,uKey)*uLevelSun);
@@ -41,10 +34,14 @@ vec3 levelLight(vec2 p){
   light*=sunReaches(vec3(p.x,${f(GROUND)},p.y));
   #endif
   light+=uAmb;
-  if(uBeams.x+uBeams.y+uBeams.z>0.){
-    vec2 d=p-uShipAt;vec3 n=rayOf(uNoseRays,${f(LAMPS_AT.nose[0])},d),w=rayOf(uWingRays,${f(LAMPS_AT.wing[0])},d);
-    light+=vec3(1.,.95,.86)*(n.z*(uBeams.x*smoothstep(.90,.985,n.y)/(1.+n.x*n.x/2500.)+uBeams.z*smoothstep(.3,.75,n.y)*(1.-smoothstep(.93,1.,n.y))/(1.+n.x*n.x/500.))
-      +w.z*uBeams.y*smoothstep(.965,.997,w.y)/(1.+w.x*w.x/22000.));
+  return light+sentBack*shipLight(vec3(p.x,${f(GROUND)},p.y),vec3(0.,1.,0.));
+}
+/** What the lamps of cars and those of the runway add on level ground: p in the scene, at along and across the runway, dist from the eye. Those of the runway light what is at their feet, 示意; far away that is less than a pixel. */
+vec3 lampsAround(vec3 p,vec2 at,float dist){
+  vec3 light=carLight(p,vec3(0.,1.,0.));
+  if(uLamp>0.&&at.x>0.&&at.x<${f(RUNWAY.length)}){
+    vec2 edge=vec2(mod(at.x,60.)-30.,abs(at.y)-31.5),mid=vec2(mod(at.x,30.)-15.,at.y-.4);
+    light+=vec3(1.,.93,.78)*(uLamp*(1.-smoothstep(150.,500.,dist))*(.4/(1.+dot(edge,edge)/5.)+.35/(1.+dot(mid,mid)*2.)));
   }
   return light;
 }
@@ -82,10 +79,12 @@ void main(){
   float slope=smoothstep(.02,.15,${f(GROUND)}-vPos.y);
   alb=mix(alb,mix(vec3(.052,.092,.02),vec3(.13,.128,.04),broad),slope);
   vec3 flood=floodLight(vPos.xz)*uLamp;
+  sentBack=vApron>.5?1.:mix(${f(SENT_BACK)},1.,slope);
   #ifdef OUTSIDE
   flood*=lampReaches(vPos); // as on the picture of the ground, so that the shadow crosses its edge
   #endif
   vec3 light=levelLight(vPos.xz)+flood;
+  light+=lampsAround(vPos,vAt,dist);
   gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4)),1.);${FINISH}
 }`;
 // A line thinner than a pixel would flicker: it gets the width of a pixel and is as much paler instead.
@@ -108,7 +107,8 @@ void main(){
   vec3 d=vPos-cameraPosition;float dist=length(d),n=texture2D(uGrain,vAt*.31).r,broad=texture2D(uGrain,vAt*.021+.3).r,a=(.72+.4*n)/vPale;
   if(vLine.z>${f(PAINT.doubleYellow - .5)})a*=mix(.67,step(1./3.,abs(vSide)),clamp(vLine.y-1.,0.,1.));
   vec3 alb=vLine.z>${f(PAINT.yellow - .5)}?vec3(.62,.40,.045):vec3(.60,.60,.57);
-  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+floodLight(vPos.xz)*uLamp,d,dist,smoothstep(.45,.72,broad*.6+n*.4)),1.);${FINISH}
+  sentBack=${f(SENT_BACK)};
+  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+floodLight(vPos.xz)*uLamp+lampsAround(vPos,vAt,dist),d,dist,smoothstep(.45,.72,broad*.6+n*.4)),1.);${FINISH}
   gl_FragColor.a=min(a,1.);
 }`;
 const FIELD_VS = /*glsl*/`${SCENERY_PARS}${AT}
@@ -154,7 +154,6 @@ const geometryOf = (attributes, index) => {
 export function createPavement({make, add, pattern, random, levelSun, ship}) {
   const size = 256, {surface, paint, lamps} = placePavement(), {position, index} = disc(24, 48);
   const uniforms = {uGrain: {value: pattern(grain(size, random(23)), size, size, THREE.RedFormat)}, uLevelSun: levelSun,
-    uShipAt: {value: ship.at}, uNoseRays: {value: ship.noseRays}, uWingRays: {value: ship.wingRays}, uBeams: {value: new THREE.Vector3()},
     uKeyUp: {value: new THREE.Vector3(...KEY_HOURS.map(hour => Math.max(0, sunPosition(hour).direction[1])))}};
   uniforms.uGrain.value.anisotropy = 4;
   const picture = {value: new THREE.Vector2(1, 1)}, reach = {value: 700};
@@ -185,10 +184,9 @@ export function createPavement({make, add, pattern, random, levelSun, ship}) {
       meshes.forEach((mesh, i) => {mesh.material = shared ? outside.list[i] : inside[i];});
     },
     dispose() {outside?.list.forEach(m => m.dispose());},
-    /** Before every picture. eye: height above the ground in metres. width, height: of the picture in pixels. dark: 0 to 1. land: the real ground is there. */
-    update(eye, width, height, dark, land) {
+    /** Before every picture. eye: height above the ground in metres. width, height: of the picture in pixels. land: the real ground is there. */
+    update(eye, width, height, land) {
       meshes.forEach((mesh, i) => {mesh.visible = open && (i > 0 || !land);});
-      uniforms.uBeams.value.copy(ship.beams).multiplyScalar(dark);
       picture.value.set(width / 2, height / 2);
       // As low as the panorama begins, whatever the height: 0.38 degrees below the horizon, as from the stand.
       reach.value = Math.min(45000, Math.max(500, eye * 150));

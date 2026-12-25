@@ -3,10 +3,16 @@
 // taxiways: the airport file holds all other lamps. Pure rules; pavement.mjs draws the pavement, environment.mjs the lamps.
 import {STAND} from "./environment-logic.mjs";
 import {LONGEST, layoutPavement, pavementMesh} from "./pavement-logic.mjs";
-import {toScene} from "./scene-frame-logic.mjs";
+import {fromScene, toScene} from "./scene-frame-logic.mjs";
 
 export const BLUE = Object.freeze([25, 76, 255, 255]), GREEN = Object.freeze([20, 255, 107, 255]);
-const SIZE = {blue: 1.05, green: .7}, FIXED = 0, spot = [0, 0];
+const SIZE = {blue: .8, green: .75}, FIXED = 0, spot = [0, 0];
+/** The file still holds lamps of a touchdown zone, three abreast 9 to 13 m beside the centre line. The AIP of 1 October 2026 says that Songshan has none (AD 2.14, TDZ LGT: NIL). */
+const TOUCHDOWN = Object.freeze({from: 8.5, to: 13.5, end: 2605});
+function inTouchdownZone(x, z) {
+  const [u, v] = fromScene(x, z, spot), side = Math.abs(v);
+  return u > 0 && u < TOUCHDOWN.end && side > TOUCHDOWN.from && side < TOUCHDOWN.to;
+}
 
 /** Halves the longest side until none is longer than LONGEST; neighbours halve a side they share at the same point. */
 function smallFaces(position, apron, index) {
@@ -60,9 +66,14 @@ export function placePavement(layout = layoutPavement()) {
   };
 }
 
-/** The baked lamps, then those of the taxiways: {position, color, info} as in the airport file. */
+/** The baked lamps, but for those of the touchdown zone, then those of the taxiways: {position, color, info} as in the airport file. */
 export function joinLamps(baked, {position, blue} = pavementMesh(layoutPavement()).lamps) {
-  const out = {position: [...baked.position], color: [...baked.color], info: [...baked.info]};
+  const out = {position: [], color: [], info: []};
+  for (let i = 0; i < baked.info.length / 3; i++) if (!inTouchdownZone(baked.position[3 * i], baked.position[3 * i + 2])) {
+    out.position.push(...baked.position.slice(3 * i, 3 * i + 3));
+    out.color.push(...baked.color.slice(4 * i, 4 * i + 4));
+    out.info.push(...baked.info.slice(3 * i, 3 * i + 3));
+  }
   for (let i = 0; i < position.length / 3; i++) {
     toScene(position[3 * i], position[3 * i + 2], spot);
     out.position.push(spot[0], STAND.groundY + position[3 * i + 1], spot[1]);

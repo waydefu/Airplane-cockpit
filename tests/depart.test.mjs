@@ -12,7 +12,7 @@ const {OUR_STAND,RUNWAY,trueBearing}=await import("../src/airport-logic.mjs");
 const {KNOT}=await import("../src/air-logic.mjs");
 const {createOutlook}=await import("../src/outlook-logic.mjs");
 const {poseBetween,poseMatrix,poseOf}=await import("../src/pose-logic.mjs");
-const {sceneYaw,toScene}=await import("../src/scene-frame-logic.mjs");
+const {fromScene,sceneYaw,toScene}=await import("../src/scene-frame-logic.mjs");
 const {flightData}=await import("../src/flight-data-logic.mjs");
 const {magneticHeading,STAND}=await import("../src/environment-logic.mjs");
 const {initialState}=await import("../src/sim.mjs");
@@ -200,7 +200,12 @@ test("the airport file has no taxiway lamps of its own, and ours lie in the taxi
   const view=(name,Type)=>{const {offset,length}=buffers[name],from=data.byteOffset+8+size+offset;return new Type(data.buffer.slice(from,from+length*Type.BYTES_PER_ELEMENT));};
   const baked={position:view("lights.position",Float32Array),color:view("lights.color",Uint8Array),info:view("lights.info",Float32Array)},{lamps}=placePavement(),all=joinLamps(baked,lamps);
   const blue=c=>{let n=0;for(let i=0;i<c.length;i+=4)if(c[i]===25&&c[i+2]===255)n++;return n;},ours=lamps.position.length/3;
-  assert.equal(blue(baked.color),0);assert.equal(blue(all.color),lamps.blue);assert.equal(all.info.length/3,baked.info.length/3+ours);
+  assert.equal(blue(baked.color),0);assert.equal(blue(all.color),lamps.blue);
+  const inZone=(u,v)=>u>0&&u<2605&&Math.abs(v)>8.5&&Math.abs(v)<13.5;
+  const zone=({position:p})=>{let n=0;for(let i=0;i<p.length;i+=3)if(inZone(...fromScene(p[i],p[i+2],[])))n++;return n;};
+  let own=0;for(let i=0;i<lamps.position.length;i+=3)if(inZone(lamps.position[i],lamps.position[i+2]))own++; // of a taxiway that ends in the runway
+  // The AIP of 1 October 2026 lists no touchdown-zone lights at Songshan: those of the file stay out, and nothing else does.
+  assert.equal(zone(baked),84);assert.equal(zone(all),own);assert.equal(all.info.length/3,baked.info.length/3-84+ours);
   assert.equal(all.position.length/3,all.color.length/4);assert.ok(ours>300);
   const layout=layoutPavement();
   for(let i=0;i<ours;i++){const room=roomAt(layout,lamps.position[3*i],lamps.position[3*i+2]);assert.ok(i<lamps.blue||room>0,"lamp "+i+": "+room);}

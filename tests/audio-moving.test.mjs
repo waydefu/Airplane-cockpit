@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {ITEMS,engineLayers} from "../src/audio-items.mjs";
-import {thrustRoar,tyreNoise,windNoise} from "../src/audio-moving-logic.mjs";
+import {buzzSaw,fanTipMach,thrustHum,thrustRoar,tyreNoise,windNoise} from "../src/audio-moving-logic.mjs";
 import {IDLE_N1,IDLE_N2} from "../src/engine-logic.mjs";
 import {TAKEOFF_N1} from "../src/engine-power-logic.mjs";
 import {initialState} from "../src/sim.mjs";
@@ -38,4 +38,27 @@ test("wind is heard by airspeed and not by what is selected",()=>{
   const at=airspeed=>windNoise(moving({airspeed})).level;
   assert.equal(at(0),0);assert.equal(at(5),0,"a breeze on the stand belongs to the weather");assert.ok(at(75)>at(50)&&at(50)>at(30));assert.ok(Math.abs(db(at(75)/at(37.5))-50*Math.log10(2))<.1);
   const s=initialState();if(s.fcu)s.fcu.speed=300;assert.equal(windNoise(s).level,0);
+});
+test("the buzz-saw comes with the speed of sound at the blade tips, follows N1 and goes with the thrust",()=>{
+  assert.ok(fanTipMach(76)>1&&fanTipMach(TAKEOFF_N1)>1.1&&fanTipMach(TAKEOFF_N1)<1.25);
+  for(let n1=0;n1<=65;n1+=5)assert.equal(buzzSaw(n1).level,0,"N1 "+n1);
+  assert.ok(buzzSaw(76).level>.5,"heard at the usual reduced thrust");
+  let last=0;for(let n1=65;n1<=TAKEOFF_N1;n1+=.5){const {level}=buzzSaw(n1);assert.ok(level>=last&&level-last<.12,"a jump at "+n1);last=level;}
+  assert.ok(Math.abs(buzzSaw(80).rate/buzzSaw(75).rate-80/75)<1e-9);
+  const s=initialState(),[one,two]=["engine1Buzz","engine2Buzz"].map(n=>ITEMS.moving.now.loops[n]);
+  for(const e of s.engines)Object.assign(e,{phase:"idle",n1:76,n2:102.2});
+  const beat=two.hear(s).rate/one.hear(s).rate;assert.ok(beat>1.002&&beat<1.02,"the two beat against each other");
+  s.engines[0].phase="stopping";assert.equal(one.hear(s).level,0);
+});
+test("thrust swells evenly in dB with the real N1, and gets more to it on the way: first the hum, then the roar, then the saw",()=>{
+  // At the full take-off thrust hum and roar have the same share of what is added.
+  const loud=n1=>10*Math.log10(1+(10**.6-1)*(thrustRoar(n1).level**2+thrustHum(n1).level**2)/2);
+  for(let n1=IDLE_N1+4;n1<TAKEOFF_N1;n1+=4)assert.ok(Math.abs(loud(n1+2)-loud(n1)-6*2/(TAKEOFF_N1-IDLE_N1))<.02,"N1 "+n1);
+  assert.ok(thrustHum(35).level>3*thrustRoar(35).level,"the deep end grows first");
+  const steps=[IDLE_N1,35,50,65,76,TAKEOFF_N1],made=f=>steps.map(n1=>f(n1).level);
+  for(const f of [thrustHum,thrustRoar])made(f).forEach((v,i,all)=>assert.ok(!i||v>all[i-1],f.name+" does not grow up to N1 "+steps[i]));
+  const step=(f,from,to)=>f(to).level-f(from).level;
+  assert.ok(step(thrustRoar,50,65)>step(thrustRoar,20,35)&&step(thrustRoar,50,65)>step(thrustHum,50,65),"then the roar");
+  assert.equal(buzzSaw(65).level,0);assert.ok(buzzSaw(70).level>.1&&buzzSaw(76).level>buzzSaw(70).level,"the saw last");
+  assert.ok(Math.abs(thrustHum(80).rate/thrustHum(40).rate-2)<1e-9,"the hum turns with the fan");
 });

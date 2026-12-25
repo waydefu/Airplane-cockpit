@@ -321,7 +321,7 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
   }
   function startEnvironment(){
     try{
-      environment=createEnvironment({renderer,tier,textures,progress,ship:craft.ship,onGroup:showEnvironment});motionChanged();if(pavement)void environment.pave(pavement);
+      environment=createEnvironment({renderer,tier,textures,progress,ship:craft.ship,getState,onGroup:showEnvironment});motionChanged();if(pavement)void environment.pave(pavement);
       if(time!==undefined)call(environment,"setTime",time);
       if(weather!==undefined)call(environment,"setWeather",weather);
       applyInteriorLight();

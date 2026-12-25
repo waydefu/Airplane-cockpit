@@ -117,7 +117,7 @@ const lit=(pattern,t)=>{const x=t%pattern.period;return pattern.flashes.some(([a
 
 /**
  * Which lamps are bright at time t (seconds): brightness from 0 to 1 for every name in LAMPS, written into out.
- * light is what exteriorLighting() returns, cabin is true when lit, cockpit the brightness of the dome light. calm: no flashing. noseGear: it is down;
+ * light is what exteriorLighting() returns, cabin and cockpit are the brightness of the cabin and of the dome light. calm: no flashing. noseGear: it is down;
  * its lamps go out when it is retracted.
  */
 export function lampLevels(light,{cabin,cockpit,calm=false,noseGear=true},t,out){

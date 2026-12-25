@@ -21,7 +21,7 @@ const BASE = new URL("../public/assets/ground/", import.meta.url);
 const ANISOTROPY = {low: 1, medium: 2, high: 8};
 
 /** pictures: see textures.mjs. ship: the frame of the aircraft, see viewer-pose.mjs. */
-export function createGround({renderer, tier = "medium", uniforms, pictures, ship}) {
+export function createGround({renderer, tier = "medium", uniforms, pictures, ship, stars}) {
   const object = new THREE.Group(),
     shown = createShown();
   object.name = "ground";
@@ -69,8 +69,8 @@ export function createGround({renderer, tier = "medium", uniforms, pictures, shi
       if (missing && !disposed) throw missing;
       return;
     }
-    vehicles = createVehicles({source: equipment, map, uniforms});
-    people = createPeople({source: body, map, uniforms, hidden: (i, now) => now.takenOver && TAKEN_OVER.includes(CREW[i].id)});
+    vehicles = createVehicles({source: equipment, map, uniforms, stars});
+    people = createPeople({source: body, map, uniforms, stars, hidden: (i, now) => now.takenOver && TAKEN_OVER.includes(CREW[i].id)});
     cables = createGroundCables({uniforms, vehicles, people});
     table = poseTable(body.userData);
     passengers = createPassengers({table, uniforms});
@@ -94,6 +94,10 @@ export function createGround({renderer, tier = "medium", uniforms, pictures, shi
     /** Vehicles a camera must stay out of, or undefined while loading; see clampOutside(). */
     get boxes() {
       return vehicles && [...vehicles.boxes, passengers.box, ...tug ? [tug.box] : []];
+    },
+    /** The people as boxes that may stand in front of a lamp. */
+    get bodies() {
+      return tug ? [...people.bodies, ...tug.bodies] : people?.bodies || [];
     },
     /** True while a vehicle drives or lifts or somebody walks: the shared shadow map is then out of date. */
     get moving() {
@@ -129,7 +133,7 @@ export function createGround({renderer, tier = "medium", uniforms, pictures, shi
     leave(module) {
       machine = module;
       if (!machine || !vehicles || tug) return;
-      tug = createGroundTug({module: machine, source: body, map, uniforms, ship});
+      tug = createGroundTug({module: machine, source: body, map, uniforms, ship, stars});
       object.add(tug.object);
       dirty = true;
     },

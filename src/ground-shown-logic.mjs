@@ -3,6 +3,7 @@
 import {FACTORS} from "./clock-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
 import {movedShare, phaseSeconds, workedShare} from "./ground-time-logic.mjs";
+import {crewTakenOver} from "./marshaller-logic.mjs";
 import {BEFORE_TUG} from "./tug-logic.mjs";
 
 const LEAD = 0.3; // seconds the picture may run ahead of the last report
@@ -66,7 +67,7 @@ export function createShown() {
       state.engines = simulator.engines;
       state.ground.startClearance = !!simulator.ground.startClearance;
       state.leaving = !!simulator.departure && !BEFORE_TUG.includes(simulator.departure.stage);
-      state.takenOver = state.ownTug && (state.leaving || simulator.departure.stage === "askPushback");
+      state.takenOver = state.ownTug && crewTakenOver(simulator.departure);
       state.chocks = simulator.departure?.chocks !== false;
       for (const visit of visits) {
         const {
