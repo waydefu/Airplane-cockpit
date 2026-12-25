@@ -105,6 +105,15 @@ test("one press for each item, and after a correction the same press is right", 
   assert.match(answerCheck(s), /完成/); hear(); assert.deepEqual(heard.at(-1).item.lines.map(({id}) => id), ["say-pumps", "check-complete"]); assert.equal(checkView(s), null);
   for (const {id, items} of CHECKLISTS) {assert.equal(CHECK_CALLS[id].items.length, items.length); for (const item of items) assert.ok(item.now(s) && (item.go(s).service || controlById(item.go(s).id)), item.id);}
 });
+test("the list after the start waits for what it is about, and Latin letters stand apart", () => {
+  const flight = readyWithApu(), {s} = flight, user = flight.user; startDeparture(s); until(flight, atStage("uncoupling"), 900); flight.user = null; wait(flight, 20);
+  assert.equal(checkNow(s), null); let view = departureView(s); assert.deepEqual([view.main.does, view.need.control], ["go", "eng_mode"]); assert.match(view.detail, /ENG MODE/);
+  for (const id of ["APUBleedBtn", "APUMasterBtn"]) operate(s, id); assert.equal(checkNow(s), null); selectPosition(s, "eng_mode", 1); assert.equal(checkNow(s).list.id, "afterStart");
+  answerCheck(s); operate(s, "Gen1Btn"); assert.match(answerCheck(s), /不符：現在/); operate(s, "Gen1Btn");
+  until(flight, atStage("afterStart"), 200); view = departureView(s); assert.equal(view.need.control, "FlapsLever", "after a wrong answer the bar goes on");
+  answerCheck(s); assert.equal(departureView(s).main.does, "answerCheck"); leaveCheck(s); assert.equal(departureView(s).need.control, "FlapsLever"); flight.user = user;
+  const before = readyWithApu().s; before.departure.stage = "holding"; before.speedBrakeLever = 0; before.flapLever = 0; assert.match(answerCheck(before), /^襟翼不符：現在手柄/);
+});
 test("each list comes on the way and matches an aircraft that is flown as asked", () => {
   const flight = readyWithApu(), {s} = flight, done = new Set(); startDeparture(s);
   until(flight, atStage("takeoff"), 1800, () => {

@@ -37,7 +37,7 @@ try{
     // As a user: only the buttons of the bar and what they lead to. The long ways between are jumped over.
     const page=await open(LAYOUTS[layout]);
     await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10,toolsRest:false})));
-    const bar=page.locator("#departBar"),said=()=>bar.innerText(),led=[];
+    const bar=page.locator("#departBar"),said=()=>bar.innerText(),led=[],answers=[];
     const begin=async place=>{
       await page.goto(url+"?depart&alone&at="+place,{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
       await page.evaluate(()=>{const p=document.querySelector("#departPanel");p.querySelector("button").click();p.style.display="none";});
@@ -50,12 +50,13 @@ try{
           await press("帶我去");const next=page.locator(".is-next");await next.waitFor({state:"visible",timeout:5000}).catch(async()=>assert.fail("nothing is highlighted for: "+await said()));
           led.push(await next.getAttribute("data-control"));await next.click();await page.waitForTimeout(300);continue;
         }
+        if(/啟動後檢查單/.test(now)){const answer=await bar.getByRole("button",{name:/^(NORM|供電中|已關閉)$/}).textContent();answers.push(answer);await press(answer);continue;}
         const chip=page.locator("#waitChip");if(!/起飛中/.test(now)&&await chip.isVisible()&&!await text(page,"waitSpeed"))await hurry(page).catch(()=>{});
       }
       assert.fail(goal+" does not come: "+await said());
     };
     await begin("stand");await comes(/地速 [1-9]/,120);assert.deepEqual(led,["BeaconLtSwtch","ParkBrk"],"the beacon when the ground is clear, the brake when the chocks are away");led.length=0;await press("停下");await comes(/繼續後推/,10);await press("繼續後推");await comes(/停下/,5);
-    led.length=0;await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.deepEqual(led,["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch","TurnoffLtSwtch"]);
+    led.length=0;await begin("uncoupling:80");await comes(/滑行[^]*地速 [1-9]/,90);assert.deepEqual(led,["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch","TurnoffLtSwtch"]);assert.deepEqual(answers,["NORM","供電中","已關閉","已關閉"],"each once: it is so at the first answer");
     // Every light has its moment: the strobes with the clearance onto the runway, the last ones with that for the take-off.
     led.length=0;await begin("hold");await comes(/^進入跑道/,60);assert.deepEqual(led,["StrobeLtSwtch"]);
     led.length=0;await begin("askTakeoff:0");assert.match(await said(),/等待起飛許可/);await comes(/秒後自動起飛/,60);assert.deepEqual(led,["LandingLtSwtch","LandingLtRSwtch","NoseLtSwtch"]);
@@ -74,7 +75,7 @@ try{
     await small.goto(url+"?depart&alone&at=uncoupling:80",{waitUntil:"domcontentloaded",timeout:30000});await small.locator("#enterButton").click();await expectReady(small);
     await small.evaluate(()=>{const p=document.querySelector("#departPanel");p.querySelector("button").click();p.style.display="none";});
     await small.locator(".deck.is-resting").waitFor({timeout:20000});const strip=small.locator("#departBar"),lead=strip.getByRole("button",{name:"帶我去"});
-    await lead.waitFor({state:"visible",timeout:30000});assert.match(await strip.innerText(),/還有 \d+ 項[^]*請[^]*示範程式操作/);
+    await small.waitForFunction(()=>/還有 \d+ 項/.test(document.querySelector("#departBar").innerText),null,{timeout:30000});await lead.waitFor({state:"visible",timeout:5000});assert.match(await strip.innerText(),/還有 \d+ 項[^]*請[^]*示範程式操作/);
     const box=await strip.boundingBox(),key=await lead.boundingBox();
     assert.ok(box.height<=110&&key.height>=44&&key.x+key.width<=box.x+box.width,"the small bar "+JSON.stringify([box,key]));
     await small.waitForTimeout(450); // a tap as soon as the button changes does not count, see TAP_MS
