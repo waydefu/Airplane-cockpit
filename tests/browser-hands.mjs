@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import {CONTROLS,controlById} from "../src/controls.mjs";
 import {initialState,operate,readouts,turnControl} from "../src/sim.mjs";
-import {arrived,browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,text,stateOf,view,modelPoint,gripPoint,gripNote,drag,slide,pinch,reachable,tapTwice} from "./browser-kit.mjs";
+import {arrived,browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,sheet,text,stateOf,view,modelPoint,gripPoint,gripNote,drag,slide,pinch,reachable,tapTwice,pressTool} from "./browser-kit.mjs";
 import {views} from "../src/views.mjs";
 
 const [shard,shards]=(process.env.SMOKE_SHARD||"1/1").split("/").map(Number);
@@ -209,7 +209,7 @@ const parts={
     await page.screenshot({path:"a320-hands-bar-"+layout+".png"});
     for(const key of await page.locator(".grip-bar button:visible").all()){const b=await key.boundingBox();assert.ok(b.width>=44&&b.height>=44,await key.textContent()+" is too small");}
     // Without the interface the bar and its messages stay; the guide does not.
-    await page.locator("#hideButton").click();
+    await pressTool(page,"hideButton");
     assert.equal(await bar(page).isVisible(),true);assert.equal(await page.locator("#coach").isVisible(),false);
     await page.locator(".grip-keys button:visible").nth(1).click();assert.match(await gripNote(page),/^FLAPS → 1/);
     await page.locator("#showButton").click();
@@ -244,7 +244,7 @@ const parts={
     await view(page,"fcu");await expectPlace("before");
     // Where the open panel leaves no room for the button that hides the interface, the panel goes a moment before.
     await sheet(page,"systems");if(!await page.locator("#hideButton").isVisible())await page.locator("#sheetClose").click();
-    await page.locator("#hideButton").click();assert.equal(await page.locator(".dock").isVisible(),false);
+    await pressTool(page,"hideButton");assert.equal(await page.locator(".dock").isVisible(),false);
     await expectPlace("hidden after a panel was open");
     await page.setViewportSize({width:height,height:width});await expectPlace("turned");
     await page.setViewportSize({width,height});await expectPlace("turned back");

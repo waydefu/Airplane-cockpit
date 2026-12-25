@@ -12,38 +12,25 @@
 .taxi-pad{position:relative;height:116px;min-width:0;border-radius:var(--r-box);background:rgb(5 8 11/.6);box-shadow:var(--sunk);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .taxi-pad.is-on{cursor:grabbing;box-shadow:var(--sunk),0 0 0 2px var(--act)}
 .taxi-pad span{position:absolute;font-size:var(--t-mark);line-height:1;color:var(--soft);pointer-events:none}
-.taxi-up{top:8px;left:0;right:0;text-align:center}.taxi-down{bottom:8px;left:0;right:0;text-align:center}
-.taxi-left{left:10px;top:52px}.taxi-right{right:10px;top:52px}
-.taxi-up:before{content:"▲ "}.taxi-down:before{content:"▼ "}.taxi-left:before{content:"◀ "}.taxi-right:after{content:" ▶"}
+.taxi-up{top:10px;left:0;right:0;text-align:center}
+.taxi-left{left:10px;top:calc(50% - 7px)}.taxi-right{right:10px;top:calc(50% - 7px)}
+.taxi-up:before{content:"▲ "}.taxi-left:before{content:"◀ "}.taxi-right:after{content:" ▶"}
 .taxi-knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:linear-gradient(var(--plate-hi),var(--plate));box-shadow:var(--raised);pointer-events:none}
 .is-on>.taxi-knob{background:linear-gradient(var(--act),var(--act-deep))}
-.taxi-side{display:grid;grid-template-columns:72px 116px;gap:8px}
-.depart .taxi-brake{min-height:116px;padding:0;font-size:var(--t-lead);font-weight:700;border-radius:var(--r-box);background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.depart .taxi-brake{min-height:73px;padding:0;font-size:var(--t-lead);font-weight:700;border-radius:var(--r-box);background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .depart .taxi-brake.is-on{background:linear-gradient(#ffc56b,var(--amber));color:var(--ink)}
-.taxi-map{width:116px;height:116px;border-radius:var(--r-box);opacity:.985}
-/* The words and their buttons above, below them over the whole width the brake for the left hand and the pad for the right thumb. */
-.deck .coach.depart.is-by-hand:not(.is-folded){width:min(100%,460px);max-width:none;grid-template:auto 116px/196px minmax(0,1fr);padding:6px 8px 8px 12px}
-.is-by-hand .depart-words{grid-area:1/1/2/3;min-height:50px;margin-right:146px}
-.is-by-hand .taxi-side{grid-area:2/1}.is-by-hand .taxi-pad{grid-area:2/2}
-/* Two places beside the words that stay as they are: what is folded away, and the one button that counts now, under the thumb that is about to press it. */
-.depart.is-by-hand .depart-keys{grid-area:1/1/2/3;grid-template:auto/44px 88px;align-self:end;justify-self:end;gap:8px;min-width:0}
-.is-by-hand .depart-keys>button{grid-area:1/2;min-height:44px;padding:0 6px;font-size:var(--t-text);white-space:nowrap}
-/* Little width: the map gives way before the pad does. */
-@media(max-width:350px){.deck .coach.depart.is-by-hand:not(.is-folded){grid-template-columns:72px minmax(0,1fr)}.taxi-side{grid-template-columns:72px}.taxi-map{display:none}}
-/* On its side: brake and map stay in the bar at the left, the pad lies under the right thumb, the picture is between them. */
-@media(min-aspect-ratio:1/1) and (max-height:520px){
-  .deck:not(.sheet-open) .coach.depart.is-by-hand:not(.is-folded){width:min(100%,400px);grid-template:auto/116px minmax(0,1fr)}
-  .deck:not(.sheet-open) .is-by-hand{
-    .taxi-side{grid-area:1/1/3/2;grid-template-columns:116px}
-    .taxi-brake{min-height:0;height:64px;order:2}
-    .taxi-map{height:96px;object-fit:cover}
-    .depart-words{grid-area:1/2;margin-right:0}
-    &.depart .depart-keys{grid-area:2/2;grid-template:auto/44px minmax(0,1fr);justify-self:stretch}
-    .taxi-pad{position:absolute;right:0;bottom:0;width:min(200px,30vw);height:150px;background:rgb(13 18 23/.72);box-shadow:var(--slab)}
-    .taxi-left,.taxi-right{top:69px}
-  }
-  /* The bar of a selected control has the right side then. */
-  .deck:not(.sheet-open) .notes:has(.grip-bar:not([hidden])) .is-by-hand .taxi-pad{bottom:auto;top:-160px;right:auto;left:0}
-}
+.taxi-map{border-radius:var(--r-box);opacity:.985}
+/* The brake stops the aircraft: a second button that does the same is not shown. Drawing the pad down brakes as well, and then the brake lights up. */
+.is-by-hand.is-halting .depart-keys>.solid{display:none}
+/* The words above; below them the brake for the left hand, under it what is folded away, and the pad for the right thumb. Only a button that comes and goes stands between, so that nothing else moves. */
+.deck .coach.depart.is-by-hand:not(.is-folded){position:relative;width:min(100%,460px);max-width:none;grid-template:auto auto auto 57px/minmax(96px,1fr) minmax(0,2fr);gap:0 8px;padding:8px}
+.is-by-hand .depart-words{grid-area:1/1/2/3;padding:0 4px 8px}
+.is-by-hand .depart-keys,.is-by-hand .taxi-side{display:contents}
+.depart.is-by-hand .depart-keys>button:not(.depart-dots){grid-area:2/1/3/3;margin-bottom:8px}
+.is-by-hand .taxi-brake{grid-area:3/1;margin-bottom:8px}.is-by-hand .taxi-pad{grid-area:3/2/5/3;height:138px}
+/* The map stands by itself in the corner that is free, not among what is pressed. */
+.is-by-hand .taxi-map{position:fixed;left:calc(10px + var(--safe-l));top:calc(10px + var(--safe-t));width:104px;height:104px;box-shadow:var(--slab)}
+.is-by-hand .depart-more{bottom:calc(100% + 8px);right:auto;left:0}
 /* After every rule about the places of the keys: this one is always the first. */
 .depart .depart-keys>.depart-dots.depart-dots{grid-area:1/1;min-width:44px;min-height:44px;padding:0;font-size:22px;line-height:1;letter-spacing:0}
+.depart.is-by-hand .depart-keys>.depart-dots.depart-dots{grid-area:4/1}

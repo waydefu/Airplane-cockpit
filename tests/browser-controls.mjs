@@ -112,6 +112,7 @@ const panelFaults=page=>page.evaluate(async()=>{
   for(const tab of document.querySelectorAll("[data-tab]")){
     tab.click();const plate=document.querySelector(`[data-panel="${tab.dataset.tab}"]`);
     for(const el of plate.querySelectorAll("button")){
+      if(el.matches("[data-press]")&&!el.offsetParent)continue; // the copy of a button is there only where that button is not, see ui.mjs; no control of the aircraft is one
       const r=box(el),what=[tab.dataset.tab,el.dataset.control||el.dataset.turn||el.dataset.adjust,el.textContent].join(" ");
       if(r.width<43.99||r.height<43.99)bad.push(what+": smaller than 44 px, "+r.width+" x "+r.height); // rounding, while the panel rises
       if(el.matches(".korry")&&r.bottom-box(el.lastElementChild).bottom>2)bad.push(what+": "+round(r.bottom-box(el.lastElementChild).bottom)+" px of empty plate press it");

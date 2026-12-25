@@ -13,7 +13,7 @@ import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
 import {createGripPanel} from "./grip-panel.mjs";
 import {doorStatus} from "./ground-panel-logic.mjs";
 import {nextStep,stepList,closingText,clockText,isDark,hourOf} from "./guide.mjs";
-import {qs,toast,createSheet,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
+import {qs,toast,createSheet,bindCopies,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
 import {views} from "./views.mjs";
 import {outsideViews} from "./views-outside.mjs";
 import {positionsOf,roomOf,withinRoom} from "./grip-logic.mjs";
@@ -66,18 +66,19 @@ const grip=createGripPanel({slot:qs("gripSlot"),onTurn:turnSelected,onPosition:(
 const away=createLookAway({now:()=>place==="outside"?outsideView:seat,go(id){sheet.close();return setView(id,{isLook:true});},say:toast,offer:on=>grip.offerBack(on?{x:0,y:0}:null)});
 const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onResized:step=>void showMarked(step)});
 const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&isSmall.matches});
-const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,onSize:frame,onNext:()=>coach.open(),onLook:away.look,onReady:()=>sounds.announce()});
+const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,
+  onSize(){if(timeControl.isOpen&&isSmall.matches){if(sheet.current)sheet.close();tools.check();}frame();},onNext:()=>coach.open(),onLook:away.look,onReady:()=>sounds.announce()});
 const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,onReady:()=>refresh(),
   lead:{show:id=>guideTo({id}),now:()=>({view:place==="outside"?outsideView:seat,panel:sheet.current&&sheet.current+"/"+sheet.at.tab}),go:id=>void setView(id),close:()=>sheet.close(),clear:uncover},getViewer:()=>viewer,
   bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
-const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onNext(jump){refresh();if(jump)goToStep();else bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
+const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onOpen:()=>tools.wake(),onNext(jump){refresh();if(jump)goToStep();else bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
 /** A panel has been opened or closed, shows another page, or has another height; the phone may have been turned. */
 function sheetChanged(name){
-  if(name&&name!==opened)viewer?.select(null);
+  if(name&&name!==opened){if(name!=="more")viewer?.select(null);if(isSmall.matches)timeControl.close();} // one layer at a time; what is behind 更多 may be about the selected control
   opened=name;if(!isListOpen())listFrom=null;if(name!=="ground")lent=false;
   tools.check();refresh();frame();loading.render();
 }
-const tools=createToolsRest({onChange:frame,mayRest:()=>settings.toolsRest&&isSmall.matches&&started&&!!viewer&&!busy&&!sheet.current&&!timeControl.isOpen&&!qs("simulator").matches(".is-clean,.is-reading")});
+const tools=createToolsRest({onChange(){refresh();frame();},mayRest:()=>settings.toolsRest&&isSmall.matches&&started&&!!viewer&&!busy&&!sheet.current&&!timeControl.isOpen&&!qs("simulator").matches(".is-clean,.is-reading")});
 /** Centres the 3D view in what the interface leaves free, and keeps the control that the guide points to in it. */
 function frame(){viewer?.setInsets(mark.frame(sheet.insets()));}
 /** Turns the head until the selected control, or else the one that the departure asks for, lies beside the bar, the strip of the guide and the panel. */
@@ -328,7 +329,7 @@ qs("systemsButton").addEventListener("click",()=>sheet.open("systems"));
 qs("resetButton").addEventListener("click",()=>{restartGuide();change(()=>newState(initialState()));toast("已重設為冷艙");});
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!guideOn();restartGuide();saveSettings(settings);refresh();frame();});
 for(const {kind,id,step,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>departure.standRefusal()||({service:requestService,door:operateDoor,load:changeLoad})[kind](state,id,step));});
-qs("partAction").addEventListener("click",()=>inform(()=>departure.standRefusal()||operateDoor(state,part.door)));
+qs("partClose").addEventListener("click",()=>showPart(null));qs("partAction").addEventListener("click",()=>inform(()=>departure.standRefusal()||operateDoor(state,part.door)));
 qs("placeButton").addEventListener("click",()=>void setView(place==="outside"?seat:outsideView));
 document.querySelectorAll("[data-place]").forEach(b=>b.addEventListener("click",()=>showViewsOf(b.dataset.place)));
 for(const {id,index,step,button} of panelButtons)button.addEventListener("click",()=>step?turn(id,step):index===undefined?act(id):choose(id,index));
@@ -352,12 +353,11 @@ qs("fpsReadout").hidden=!settings.fps;bindToggle("fpsToggle","fps",on=>{qs("fpsR
 bindToggle("lookGrabToggle","lookGrab",on=>viewer?.setLookGrab?.(on));bindToggle("hapticToggle","haptic",on=>viewer?.setHaptics?.(on));
 qs("resetButton").addEventListener("click",()=>keeper.clear()); // after the listener that resets
 const awake=createAwake({isOn:()=>settings.awake,inCockpit:()=>started,isBusy:()=>runningProcedures(state).length>0});
-qs("awakeRow").hidden=!awake.supported;bindToggle("awakeToggle","awake");bindToggle("toolsRestToggle","toolsRest");
+qs("awakeRow").hidden=!awake.supported;bindToggle("awakeToggle","awake");bindToggle("toolsRestToggle","toolsRest");bindToggle("placeStaysToggle","placeStays");
 bindBenchmark(()=>viewer);
 const clean=on=>{qs("simulator").classList.toggle("is-clean",on);qs("showButton").hidden=!on;if(on){sheet.close();timeControl.close();}tools.check();};
-qs("hideButton").addEventListener("click",()=>clean(true));
-qs("showButton").addEventListener("click",()=>clean(false));
-if(!document.documentElement.requestFullscreen)qs("fullscreenButton").hidden=true;
+for(const [id,on] of [["hideButton",true],["showButton",false]])qs(id).addEventListener("click",()=>clean(on));
+if(!document.documentElement.requestFullscreen)qs("fullscreenButton").hidden=true;bindCopies();
 qs("fullscreenButton").addEventListener("click",()=>{
   const done=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen({navigationUI:"hide"});
   done.catch(()=>toast("瀏覽器不允許全螢幕"));
@@ -371,7 +371,7 @@ document.addEventListener("keydown",e=>{
 // "Back" on a phone closes the topmost of these; only then does it leave the page.
 const layers=createLayers({inCockpit:()=>started,onHint(){keeper.write();toast("再返回一次就會離開網頁"+(keeper.kept?"，進度已存在這個瀏覽器":""));},layers:[
   elementLayer(qs("aboutModal"),qs("closeAbout")),elementLayer(qs("manualModal"),qs("enterButton"),()=>started),
-  {isOpen:()=>timeControl.isOpen,close:timeControl.close}, // the choice of speeds
+  {isOpen:()=>timeControl.isOpen,close:timeControl.close},{isOpen:()=>qs("departMore")?.hidden===false,close:()=>document.querySelector(".depart-dots").click()}, // the choice of speeds; what the bar of the departure has folded away
   elementLayer(document.querySelector(".grip-bar"),document.querySelector(".grip-close")), // the selected control
   {isOpen:()=>isListOpen()&&!!listFrom?.page,close:toggleSteps}, // the list of steps, opened over a page of the panel
   elementLayer(qs("sidePanel"),qs("sheetClose")),

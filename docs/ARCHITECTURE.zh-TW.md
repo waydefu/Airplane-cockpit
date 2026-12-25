@@ -158,6 +158,7 @@
 | `control-panel.mjs`、`panel-shapes-logic.mjs`、`panel-pages-logic.mjs` | 依登記表產生手機的「系統」面板；每種控制器的外形、位置名稱的擺放；一個分頁要分成幾張底板 |
 | `panel-slide-logic.mjs`、`panel-slide.mjs` | 手指按住面板上的控制器時怎麼動；接到按鍵、手柄、旋鈕與橫向滑桿 |
 | `ui.mjs`、`guide.mjs` | 介面元件；燈號文字與逐步引導的步驟表 |
+| `public/phone.css` | 手機怎麼排，規則在檔案開頭 |
 | `tools-rest.mjs` | 手機上沒在用的工具先收起來，留一個鈕叫回來 |
 | `look-hints-logic.mjs`、`look-away.mjs` | 清單裡的「去看」：每件進行中的事從哪個視角看、看什麼；過去，再用「退回」回來 |
 | `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾、何時讓開；顯示引導列 |
@@ -281,8 +282,8 @@
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
 | `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕、哪些收在「⋯」裡。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
 | `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段 |
-| `taxi-ground-logic.mjs`、`taxi-line-logic.mjs` | 自己滑行時哪裡是鋪面、什麼不能碰、有沒有越過等待線；離黃線多遠、下一個轉彎在哪裡 |
-| `taxi-hand-logic.mjs`、`taxi-join-logic.mjs` | 自己滑行時飛機怎麼動、什麼會讓它停下；示範程式怎麼開回黃線，接不回去的原因。兩者都由移動的模組呼叫 |
+| `taxi-ground-logic.mjs`、`taxi-line-logic.mjs` | 手動滑行時哪裡是鋪面、什麼不能碰、有沒有越過等待線；離黃線多遠、下一個轉彎在哪裡 |
+| `taxi-hand-logic.mjs`、`taxi-join-logic.mjs` | 手動滑行時飛機怎麼動、什麼會讓它停下；示範程式怎麼開回黃線，接不回去的原因。兩者都由移動的模組呼叫 |
 | `taxi-control-logic.mjs`、`taxi-view-logic.mjs`、`taxi-texts.mjs` | 使用者與示範程式怎麼互換；離場列寫什麼；文字 |
 | `taxi-panel.mjs`、`taxi-map.mjs` | 操縱板、煞車鍵與鍵盤；小地圖（自己的 2D 畫布，每秒最多 10 次）。樣式在 `public/taxi.css`。需要時才下載 |
 | `clock-logic.mjs`、`time-logic.mjs`、`alerts-logic.mjs`、`runner.mjs` | 固定步長的時鐘；使用者選的倍率、限制與「等到完成」；需要立刻注意的狀況；唯一讓時間前進的模組 |
@@ -376,6 +377,17 @@
 - 動畫只動 `transform` 與 `opacity`，而且只回應操作；引導的框對每一步只靠近一次（0.5 秒，`approach`），之後靜止。系統要求減少動態效果時全部關閉。3D 畫面上方不得使用 `backdrop-filter`。
 - 貼在或浮在 3D 畫面上方的元件（`position` 為 `sticky`、`absolute` 或 `fixed`），底色只能用略透明的 `--sheet-bg` 或 `--dock-bg`，不能用整片不透明的顏色。否則 Chromium 會省掉被蓋住的那塊畫布，而且上下算反，畫面上別處會出現一條黑帶。`tests/style.test.mjs` 檢查樣式，`browser-touch.mjs` 的 `low` 檢查整頁截圖；只截一小塊看不到這個錯。
 
+### 手機的版面
+
+手機（直向，或高度 520 px 以下）怎麼排，全部在 `public/phone.css`，放在 `styles.css` 與 `taxi.css` 之後。規則寫在檔案開頭，`tests/phone-rules.mjs` 在真的網頁上量，`browser-touch.mjs` 的 `rules` 與 `browser-depart.mjs` 的 `hand` 會用它：
+
+- 同一時間只有一個主要按鈕；同一件事不放兩個按鈕；同時只開一層（面板、倒數清單、「⋯」、選取的控制器、部位說明卡）。
+- 中間留給飛機。橫向時字與按鈕在左、右手拿的在右；直向時從中間往下。沒開面板時，中間最多蓋住一成。
+- 主功能列固定五個：看機外、視角、系統、地勤、更多。其他在「更多」；`data-press` 的按鈕替原本那一個按（`ui.mjs` 的 `bindCopies()`）。
+- 常按的至少 57 px（約 9 公厘），和別的東西相隔 8 px；面板裡至少 44 px。例外與理由列在 `phone-rules.mjs` 的 `SMALLER`。
+- 字至少 14 px，只有刻在硬體上的名稱是 12 px；對比至少 4.5，而且後面一定有底。
+- 工具收起時，還在的按鈕不移動。
+
 ### 手指按在哪裡，就由誰動
 
 - 從控制器開始的手指只動那個控制器，頁面不捲動（`styles.css` 對 `.control button` 設 `touch-action: none`）；從旁邊開始才捲動。告示燈按鍵不能滑，所以從它開始也可以捲動。
@@ -394,7 +406,7 @@
 - 數量只寫在 `load-logic.mjs` 的 `LOADS`（預設、上下限、每一個幾公斤）與 `TASKS`（每一個幾秒）。作業時間、起飛重量與起飛速度都從這裡算，不另外寫一份。餐車的重量不計，畫面上有標示。
 - `s.load.wanted` 是預定，`aboard` 是這次在停機位真的上來的，面板兩個都寫；`ended` 是這一項做完或被請走，引導不再問；`again` 是地勤還在離開時又多選了，等它走了再問一次。每次呼叫只送差額。
 - 步驟表在 `guide.mjs`。`text` 說要做什麼，`why` 是一句給初學者的理由，`short` 用在步驟清單；`wait` 是正在等什麼，`share` 是等待的進度（0 到 1），狀態裡沒有這個數字就回傳 `null`，不要估計。
-- 手機上（直向，或高度 520 px 以下）工具用完 5 秒、或手指回到 3D 畫面 1.5 秒後收起（`tools-rest.mjs`，`.is-resting`）：狀態列、圓鈕、「看機外」和主功能列都不見，引導列縮成兩行小字，字幕變窄、半透明。右上角留一個鈕叫回來。開著面板、選時間倍率、看平板或用鍵盤操作時不收。工具收放時畫面不移動：沒開面板時，畫面的中央就是整個螢幕的中央（`createSheet` 的 `isWhole`）。「設定」的「操作」可以關掉。瀏覽器測試預設關掉，由 `browser-touch.mjs` 的 `rest` 檢查。
+- 手機上（直向，或高度 520 px 以下）工具用完 5 秒、或手指回到 3D 畫面 1.5 秒後收起（`tools-rest.mjs`，`.is-resting`）：主功能列不見，字幕變窄、半透明。引導列縮成「3/19 引導」的小標籤，不留「帶我去」：使用者 12/25 說一直擺著像在催人按。做完一步時短暫寫看哪裡，再縮回去。有倒數時兩者是同一張卡：小標籤寫「登機梯 1:51｜引導 7/19」（`#waitStep`），點一下，清單、倍率與這一步一起展開。留兩個按鈕，都在主功能列原本的位置：「看機外／回座艙」（「設定」的「操作」可以不留）與叫回工具的鈕。開著面板、選時間倍率、看平板或用鍵盤操作時不收。工具收放時畫面不移動：沒開面板時，畫面的中央就是整個螢幕的中央（`createSheet` 的 `isWhole`）。「設定」的「操作」可以關掉。瀏覽器測試預設關掉，由 `browser-touch.mjs` 的 `rest` 檢查。
 - `needs` 是這一步真正需要的前提。前面的步驟在等時，`nextStep()` 挑第一個前提已滿足、自己不用等的步驟；沒有寫 `needs` 的步驟要等前面全部做完。現在等旅客與裝載時，先請使用者開燃油泵、設 FCU 高度，油加完再開 APU。
 - 已經在問的那一步不會中途換掉：網頁把它的編號交給 `nextStep(s, keep)`，做得到就留著，即使前面的步驟剛好可以做了。
 - 啟動引擎之前，飛機先改用自己的電力、關掉 EXT PWR，再請地勤拔掉電源線；不必等線拔完。引擎啟動中，平板檢查單和引導一樣不指向 ENG MASTER（`engine-help-logic.mjs` 的 `startStep()`），因為再按一次會關掉啟動。
@@ -585,7 +597,7 @@
 13. 天氣改變時呼叫 `setWeather(s.departure, id)`，頁面開啟與恢復飛行後也要呼叫一次。起飛開始後，計畫不再改變。
 14. `motion.driver` 是誰真的在操作：`route` 照路線表走，`hand` 是使用者，`join` 是示範程式從使用者手上接回去之後。使用者的選擇是 `departure.byHand`。只有 `route` 的位置等於路線表；其他時候 `motion.way` 是離飛機最近的路線位置，`furthest` 是到過的最遠處（拖車依它離開）。設計見 [HAND-TAXI](HAND-TAXI.zh-TW.md)。
 15. 其他車輛與飛機要避開 `ownReservation()` 占用的地面；`motion-logic.mjs` 不會避讓它們。
-16. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，以及自己滑行時站得住的位置，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等航機拖車或等許可時保存的也一樣。
+16. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，以及手動滑行時站得住的位置，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等航機拖車或等許可時保存的也一樣。
 
 ### 燈看起來的樣子
 
@@ -696,7 +708,7 @@ bash scripts/verify-assets.sh
 # 以下需要 Playwright，並在 127.0.0.1:8000 提供網站
 node tests/browser-smoke.mjs
 SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每一個控制器
-node tests/browser-touch.mjs                                            # 真正的觸控：滑動、捲動、兩指、引導列、各頁是否放得下
+node tests/browser-touch.mjs                                            # 真正的觸控：滑動、捲動、兩指、引導列、各頁是否放得下、手機版面的規則
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
 node tests/browser-time.mjs                                             # 小倒數：放得下、按得到、倍率與限制
@@ -708,7 +720,7 @@ node tests/browser-sound.mjs                                            # 音量
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
-SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,lead,switch,hand（自己滑行）
+SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,said,crew,lead,switch,hand（手動滑行）
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

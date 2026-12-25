@@ -38,7 +38,8 @@ async function expectClear(page,id,corners){
       if(box.left<0||box.top<0||box.right>(side?dock.left:innerWidth)||box.bottom>(side?innerHeight:dock.top))found.push(name+" leaves its place: "+what);
       for(const {x,y,hit} of points)if(hit!=="world"||x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom)found.push(`${name} covers ${Math.round(x)},${Math.round(y)}: ${what}`);
     }};
-    for(const sentence of [before.coachText,...sentences]){$("coachText").textContent=sentence;check([coach,...document.querySelectorAll(".topline > *, #placeButton")],sentence);}
+    for(const sentence of [before.coachText,...sentences]){$("coachText").textContent=sentence;check([coach,...document.querySelectorAll(".topline > *")],sentence);}
+    for(const {x,y} of points)if(x>=dock.left&&x<=dock.right&&y>=dock.top&&y<=dock.bottom)found.push("the dock covers "+Math.round(x)+","+Math.round(y));
     const box=$("subtitle"),stop=$("subtitleStop");box.hidden=false;
     for(const words of spoken)for(const wait of ["","等待回覆…"]){
       [...words,wait].forEach((text,i)=>put(["subtitleTag","subtitleWho","subtitleWeak","subtitleZh","subtitleEn","subtitleWait"][i],text));

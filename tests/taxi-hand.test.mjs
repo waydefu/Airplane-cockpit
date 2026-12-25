@@ -18,7 +18,7 @@ import {byHand,driver,first,off,place,route} from "./taxi-kit.mjs";
 
 test("who does not choose sees the demonstration exactly as before",()=>{
   const {s}=first;assert.equal(s.motion.driver,"route");assert.equal(initialDeparture().byHand,false);
-  const view=departureView(s);assert.match(view.who,/^示範程式操作$/);assert.deepEqual([view.main.does,view.third.label],["halt","自己滑"]);
+  const view=departureView(s);assert.match(view.who,/^示範程式操作$/);assert.deepEqual([view.main.does,view.third.label],["halt","手動滑行"]);
   assert.equal(askByHand(s,{power:1}),false,"the controls do nothing before that");
 });
 test("who steers keeps one button on the way: stop, and it does stop; the choice that was made is folded away",()=>{

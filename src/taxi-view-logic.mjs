@@ -9,7 +9,7 @@ import {mayChoose, steersByHand} from "./taxi-control-logic.mjs";
 import {misaligned} from "./taxi-hand-logic.mjs";
 import {onRunway as overRunway} from "./taxi-ground-logic.mjs";
 import {between, directionAt, nearestOnLine, nextTurn} from "./taxi-line-logic.mjs";
-import {GUIDE_TEXT, NOTE_HAND, NOTE_PASSED, NOTE_REVERSED, OVERRAN, TAXI_BUTTONS, WHO, canTurnAway, nextText, offText, troubleText} from "./taxi-texts.mjs";
+import {GUIDE_TEXT, NOTE_PASSED, NOTE_REVERSED, OVERRAN, TAXI_BUTTONS, WHO, canTurnAway, nextText, offText, troubleText} from "./taxi-texts.mjs";
 import {ourRoute, speedLimitAt} from "./tow-route-logic.mjs";
 
 const SOON = 150;                        // metres before a turn or a stop where it is announced, 示意
@@ -58,7 +58,7 @@ export function handView(s) {
   const m = s.motion, still = m.groundSpeed === 0, stopped = stopReason(s), waits = m.way === m.goal;
   const next = wayAhead(s), key = guide(s, next), back = !waits && isReversed(m, next.way);
   const goesOn = s.departure.stoppedByUser && steersByHand(s) && (m.trouble ? canTurnAway(m.trouble) : key === "reversed"); // it can turn once it may roll again
-  const note = key === "passed" ? NOTE_PASSED : key === "reversed" && !goesOn ? NOTE_REVERSED : m.overran && waits ? OVERRAN : NOTE_HAND;
+  const note = key === "passed" ? NOTE_PASSED : key === "reversed" && !goesOn ? NOTE_REVERSED : m.overran && waits ? OVERRAN : "";
   const [title, help] = m.trouble && !waits ? troubleText(m.trouble, {by: m.driver, onRunway: overRunway(m), stopped: goesOn}) : [stopped || GUIDE_TEXT[key], note];
   const words = [...(still ? [] : ["地速 " + Math.round(m.groundSpeed / KNOT) + " 節"]), ...(waits || back ? [] : [nextText(NEXT[next.what], tens(next.metres))]),
     ...(!waits && Math.abs(next.off) >= 1 ? [offText(Math.round(Math.abs(next.off)), next.off > 0 !== back)] : [])]; // to the right as the pilot sees it

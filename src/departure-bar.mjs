@@ -124,14 +124,15 @@ export function createDepartureBar({after, deck, onPress, onAsk, onSize}) {
     update(s) {
       const had = isIn();
       view = departureView(s);
-      put(title, view.title); put(detail, view.detail); put(moving, view.who + (view.moving && "・" + view.moving));
+      put(title, view.title); put(detail, view.detail || view.note); put(moving, view.who + (view.moving && "・" + view.moving));
       for (const {name, key} of keys) {
         key.hidden = !shows(name);
         if (name !== "more" && view[name]) put(key, view[name].label);
       }
       putList();
       taxi.update(s);
-      box.classList.toggle("is-missing", !!view.need || !!s.motion.trouble); // these words stay when the tools of a phone are put away
+      box.classList.toggle("is-halting", view.main?.does === "halt"); // by hand the brake does that, see public/taxi.css
+      box.classList.toggle("is-note", !view.detail); put(document.getElementById("departNote"), view.note); // a phone has no room for it in the bar
       box.hidden = false;
       noteChanges();
       if (had) keepFocus();

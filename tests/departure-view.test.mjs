@@ -32,7 +32,9 @@ test("the bar: every stage has a title, at most two buttons with words, and lead
   assert.deepEqual([departureView(s).main.does,departureView(s).second.does],["again","stand"]);
 });
 test("the bar: a cold aircraft is told what is missing first, and whoever stops can go on",()=>{
-  const cold=departureView(initialState());assert.equal(cold.main.does,"go");assert.ok(cold.need.control&&cold.detail);
+  // What somebody says or what is missing is one thing, the note about the demonstration another: a phone shows only the first in the bar.
+  const cold=departureView(initialState());assert.match(cold.note,/為示意/);assert.doesNotMatch(cold.detail,/示意/);
+assert.equal(cold.main.does,"go");assert.ok(cold.need.control&&cold.detail);
   const taxi=aircraftAt("700");assert.match(movementText(taxi),/^地速 \d+ 節$/);haltTaxi(taxi);assert.equal(departureView(taxi).main.does,"resumeTaxi");
   const line=aircraftAt("lineUp");holdTakeoff(line);const held=departureView(line);assert.deepEqual([held.main.does,held.second,held.more.map(b=>b.does)],["lineUp",null,["stand"]]);
 });

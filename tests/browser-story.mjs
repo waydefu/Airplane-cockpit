@@ -28,7 +28,10 @@ async function pressInCockpit(page,id){
   const ring=page.locator(".guide-mark"),{label}=controlById(id);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(400);
   const box=await ring.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,[x,y]),"world",label+" cannot be reached at "+Math.round(x)+", "+Math.round(y));
-  await page.touchscreen.tap(x,y);await page.waitForTimeout(300);assert.ok((await told(page)).startsWith(label+" → "),label+": "+await told(page));
+  // Every message since the tap: one from the ground crew may follow at once and take the place of the answer.
+  const before=await stateOf(page,id);await page.evaluate(()=>{globalThis.said=[];globalThis.hears?.disconnect();const e=document.querySelector("#targetInfo");(globalThis.hears=new MutationObserver(()=>said.push(e.textContent))).observe(e,{childList:true,characterData:true,subtree:true});});
+  await page.touchscreen.tap(x,y);await page.waitForFunction(start=>said.some(words=>words.startsWith(start)),label+" → ",{timeout:5000}).catch(async()=>assert.fail(label+" does not answer: "+JSON.stringify(await page.evaluate(()=>said))));
+  assert.notEqual(await stateOf(page,id),before,label+" has not moved");
   await sheet(page,"systems");
 }
 /**
@@ -48,7 +51,9 @@ async function followGuide(page,{byHand=false,waited=[],fast=false}={}){
         const begun=Date.now();await hurry(page);await page.waitForFunction(()=>document.querySelector("#timeBox.leads-on")||!document.querySelector("#waitSpeed").textContent,null,{timeout:120000}); // passengers for a quarter of an hour
         console.log("  waited in fast time:",what,((Date.now()-begun)/1000).toFixed(1)+" s");
       }else await skip(page,40);
-      assert.equal(await chip.isVisible(),true,"the countdown is gone after "+what);continue;
+      assert.equal(await chip.isVisible(),true,"the countdown is gone after "+what);
+      if(!await page.locator("#sidePanel").isVisible())await sheet(page,"systems"); // on a phone the list takes the place of the panel; without one the guide leads into the cockpit
+      continue;
     }
     if(!await page.locator("#coach").isVisible())return taken;
     const words=await text(page,"coachText");

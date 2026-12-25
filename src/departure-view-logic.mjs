@@ -9,7 +9,7 @@ import {BUTTONS, CREW, NEED_TEXT, NOTES} from "./departure-texts.mjs";
 import {PURSER_CLOSES, asksToClose} from "./turnaround-logic.mjs";
 import {canReject, inTakeoff} from "./motion-logic.mjs";
 import {steersByHand} from "./taxi-control-logic.mjs";
-import {OVERRAN} from "./taxi-texts.mjs";
+import {NOTE_HAND, OVERRAN} from "./taxi-texts.mjs";
 import {handView, switchKey, whoSteers} from "./taxi-view-logic.mjs";
 
 const HERE = "帶我去", JUST = 6; // seconds for which what somebody has said stays before the checklist goes on
@@ -36,8 +36,8 @@ export function saidNow({departure: {stage, seconds}}, longest = Infinity) {
   return said ? said[1] + "：「" + said[2] + "」" : "";
 }
 /**
- * {title, detail, moving, who, main, second, third, more, need}. title: what goes on. detail: what is missing, what the crew says, or the note about what the demonstration
- * does. moving: numbers that change all the time, not to be read aloud. who: steers now. main, second: {does, label} or null; third: the offer to steer, gone once it is taken.
+ * {title, detail, note, moving, who, main, second, third, more, need}. title: what goes on. detail: what is missing, what went wrong or what somebody says now, or "": always to be seen. note: what the demonstration
+ * does and what is only 示意; a phone shows it elsewhere. moving: numbers that change all the time, not to be read aloud. who: steers now. main, second: {does, label} or null; third: the offer to steer, gone once it is taken.
  * more: what is not pressed on the way and must not be pressed by mistake, behind a button of its own: the change back to the demonstration and the jump to the stand. need: {control, position} for "go".
  */
 export function departureView(s) {
@@ -53,7 +53,7 @@ const listFirst = (s, {asked}) => s.departure.stage === "afterStart" && !asked &
 function stageView(s) {
   const {stage, held, stoppedByUser} = s.departure, open = openNeeds(s), moves = underWay(s);
   const missing = open.find(({control}) => control) || null, first = open[0];
-  const view = {title: stageText(s), detail: first?.text || saidNow(s) || NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
+  const view = {title: stageText(s), detail: first?.text || saidNow(s), note: steersByHand(s) ? NOTE_HAND : NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
   const stand = button("stand"), choice = switchKey(s), chosen = s.departure.byHand;
   if (choice && !chosen) view.third = choice;
   /** Everything that is folded away now. standing: the aircraft may be taken back. The list grows upwards: what may come and go is on top. */

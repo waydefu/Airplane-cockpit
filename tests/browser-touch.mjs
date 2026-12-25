@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Real fingers on a phone: what they start on decides whether a control moves or the page scrolls; two fingers never
 // enlarge the page; and the guide can be read and followed whatever is open.
-//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,clear,end,cockpit,side,rest,low,crew,waiting,look,jump,hand,handSide (default: all)
+//   SMOKE_PARTS=slide,scroll,range,zoom,fit,stack,strip,clear,stand,slow,end,cockpit,side,rest,low,crew,waiting,look,jump,hand,handSide,card,rules (default: all)
 import assert from "node:assert/strict";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {STEPS} from "../src/guide.mjs";
-import {arrived,browser,risen,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn} from "./browser-kit.mjs";
+import {arrived,browser,risen,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn,foldGuide} from "./browser-kit.mjs";
+import {broken} from "./phone-rules.mjs";
 
 // The last three are phones on which the browser keeps its address bar.
 const SIZES={small:[360,740],phone:[393,851],large:[412,915],smallSide:[740,360],side:[851,393],largeSide:[915,412],barred:[360,640],barredSide:[851,330],barredSmallSide:[780,304]};
@@ -120,6 +121,7 @@ const parts={
     await touch.drag(from,[from[0]+4,from[1]-90]);await touch.drag(from,[from[0]-3,from[1]+60]);await page.waitForTimeout(200);
     assert.equal(await value(),was,"scrolling changed the time of day");assert.deepEqual(await page.evaluate(()=>globalThis.told),[]);
     assert.equal(await text(page,"timeReadout"),"17:30");
+    from[1]=(await middle(input))[1]; // the page has scrolled a little
     await touch.drag(from,[from[0]+box.width*.3,from[1]+3]);
     const slid=Number(await value());assert.ok(slid>8&&slid<18&&slid!==Number(was),"slid to "+slid);
     assert.equal(await text(page,"timeReadout"),String(Math.floor(slid)).padStart(2,"0")+":"+String(slid%1*60).padStart(2,"0"));
@@ -132,6 +134,7 @@ const parts={
     const page=await flat(SIZES.phone,{coach:true}),touch=await fingers(page),scale=()=>page.evaluate(()=>visualViewport.scale);
     await sheet(page,"settings");
     for(const selector of [".dock","#sidePanel","#coach",".status"]){
+      if(selector===".status")await sheet(page,"systems"); // the readouts are there with the systems
       const [x,y]=await middle(page.locator(selector).first()),{width}=await page.locator(selector).first().boundingBox();
       await touch.pinch([x,y],30,Math.min(WIDE,Math.max(150,width-20)));assert.equal(await scale(),1,"the page was enlarged from "+selector);
     }
@@ -194,7 +197,7 @@ const parts={
         await page.evaluate(on=>globalThis.showNote(on),name!==null);
         if(name)await sheet(page,name);else if(await visible(page,"#sidePanel"))await page.locator("#sheetClose").tap();
         await page.evaluate(()=>document.querySelector("[data-control=Gen1Btn]").click());await page.waitForTimeout(250);
-        const boxes=await page.evaluate(()=>Object.fromEntries([".status","#placeButton","#hideButton","#netStatus","#netButton","#subtitle","#subtitleZh","#targetInfo","#coach","#sidePanel",".dock"].map(s=>[s,document.querySelector(s)])
+        const boxes=await page.evaluate(()=>Object.fromEntries([".status","#netStatus","#netButton","#subtitle","#subtitleZh","#targetInfo","#coach","#sidePanel",".dock"].map(s=>[s,document.querySelector(s)])
           .filter(([,e])=>e.offsetHeight&&getComputedStyle(e).clipPath==="none").map(([s,e])=>{const {x,y,width,height}=e.getBoundingClientRect();return [s,{x,y,width,height}];}))),names=Object.keys(boxes),where=(name||"closed")+" at "+size.join("x")+": ";
         for(const [i,a] of names.entries())for(const b of names.slice(i+1))if(!(a==="#netStatus"&&b==="#netButton"||a==="#subtitle"&&b==="#subtitleZh")&&overlap(boxes[a],boxes[b]))found.push(where+a+" and "+b);
         const waits=name===null||name&&size===SIZES.barred; // there the note waits until nobody speaks
@@ -208,7 +211,8 @@ const parts={
       for(const name of ["ground","systems","settings"]){
         await sheet(page,name);await page.waitForTimeout(60);
         const [status,...others]=await Promise.all([".status","#subtitle","#coach","#sidePanel"].map(s=>page.locator(s).boundingBox()));
-        others.forEach((other,i)=>{if(overlap(status,other))found.push("tablet and "+name+" at "+size.join("x")+": the readouts and "+["the subtitle","the guide","the panel"][i]);});
+        assert.equal(!!status,name==="systems","the readouts belong to the systems");
+        others.forEach((other,i)=>{if(status&&overlap(status,other))found.push("tablet and "+name+" at "+size.join("x")+": the readouts and "+["the subtitle","the guide","the panel"][i]);});
       }
       await page.locator("#sheetClose").tap();await sheet(page,"views");await page.locator('[data-view="captain"]').tap();
     }
@@ -246,11 +250,13 @@ const parts={
     await page.locator("#coachCount").tap();await page.waitForTimeout(400);await page.goBack();await page.waitForTimeout(400);assert.equal(await text(page,"sheetTitle"),"場景");
     await page.goBack();await page.waitForTimeout(400);assert.equal(await visible(page,"#sidePanel"),false);
     // Folded to a chip, it still ticks and counts.
-    await page.locator("#coachFold").tap();assert.equal(await visible(page,"#coachText"),false);assert.ok((await page.locator("#coachCount").boundingBox()).width<130);
-    const chip=await page.locator("#coach").boundingBox(),key=await page.locator("#coachGo").boundingBox();assert.ok(chip.width<220&&chip.height<=60&&key.width>=44&&key.height>=44,"the way on is all that stays beside it: "+JSON.stringify([chip,key]));
+    await foldGuide(page);assert.equal(await visible(page,"#coachText"),false);assert.ok((await page.locator("#coachCount").boundingBox()).width<130);
+    const chip=await page.locator("#coach").boundingBox();assert.ok(chip.width<160&&chip.width>=57&&chip.height<=60&&chip.height>=57,"a label that can be pressed: "+JSON.stringify(chip));assert.equal(await visible(page,"#coachGo"),false,"nobody is urged");
     await system(page,"irs");for(const id of ["IR1ModeKnb","IR3ModeKnb","IR2ModeKnb"])await page.locator(controlIn(id,1)).tap();
     await page.waitForFunction(total=>document.querySelector("#coachCount").textContent==="8/"+total,STEPS.length);
-    await page.locator("#coachCount").tap();assert.equal(await visible(page,"#coachText"),true);
+    // Something runs now: the label is part of the countdown, which opens to both.
+    assert.equal(await visible(page,"#coach"),false);assert.equal(await text(page,"waitStep"),"引導 8/"+STEPS.length);
+    await page.locator("#waitChip").tap();await page.waitForTimeout(400);await page.locator("#coachCount").tap();assert.equal(await visible(page,"#coachText"),true);await page.locator("#waitClose").tap();
     // The ground crew comes next: five calls, one after the other; the passengers wait until the fuel is in and the purser asks. The calls come from the row the guide highlights. A control on another leaf
     // follows; then only the countdown is there, and it leads on.
     await nextWords(page,/^呼叫地勤：.*還有 6 項/);
@@ -355,9 +361,10 @@ const parts={
     await button.tap();await led("ExtPwrBtn","in the pause");
     await system(page,"elec");await page.locator(controlIn("ExtPwrBtn")).tap();await system(page,"exterior");await page.locator(controlIn("NavLogoLtSwtch",1)).tap();await sheet(page,"scene");await offers();await button.tap();
     assert.equal(await page.locator('[data-tab][aria-selected="true"]').getAttribute("data-tab"),"irs","from another panel to the tab");await led("IR1ModeKnb","from another panel");
-    // Folded the chip still leads there with one press.
-    await page.locator("#sheetClose").tap();await page.locator("#coachFold").tap();await page.locator("#viewMap [data-view=\"captain\"]").evaluate(e=>e.click());await page.waitForTimeout(700);
-    await offers(/^帶我去$/);await button.tap();await led("IR1ModeKnb","folded");
+    // Folded it is a label without a button. One tap opens it, the next one leads there.
+    await page.locator("#sheetClose").tap();await foldGuide(page);await page.locator("#viewMap [data-view=\"captain\"]").evaluate(e=>e.click());await page.waitForTimeout(700);
+    assert.equal(await visible(page,"#coachGo"),false);const label=await page.locator("#coach").boundingBox();await page.locator("#coachCount").tap();
+    await offers(/^帶我去$/);await button.tap();await led("IR1ModeKnb","folded");await foldGuide(page);await page.waitForTimeout(700);assert.ok((await page.locator("#coach").boundingBox()).width<=label.width+1);
     const [at,strip]=[await placed(ring),await page.locator("#coach").boundingBox()];assert.ok(!overlap(at,strip),"the chip covers the control");await page.screenshot({path:"a320-jump-folded.png"});
     // The crew is asked for: the panel opens. Then there is only a wait, and nowhere to go to.
     await startAt(page,14);await expectReady(page);await allThere(page);await system(page,"elec");await page.locator(controlIn("ExtPwrBtn")).tap();await page.locator("#sheetClose").tap();
@@ -410,18 +417,30 @@ const parts={
   // A new visitor: what nobody uses is put away, one button brings it back, and the guide shows a control in the very middle.
   async rest(){
     for(const name of ["phone","side"]){
-      const [width,height]=SIZES[name],page=await enter(options(SIZES[name]),{coach:true,rest:true}),tools=[".dock",".status","#placeButton","#hideButton"];await expectReady(page);
+      const [width,height]=SIZES[name],page=await enter(options(SIZES[name]),{coach:true,rest:true}),tools=[".dock","#moreButton"];await expectReady(page);
       const button=page.locator("#toolsButton"),away=()=>button.waitFor({state:"visible",timeout:20000}),each=async on=>{for(const id of tools)assert.equal(await visible(page,id),on,name+": "+id);};
       await away();await each(false);
       await page.waitForFunction(()=>!document.querySelector("#targetInfo").classList.contains("is-on"),null,{timeout:10000}); // while something is said, the strip says it in place of the label
-      const strip=await page.locator("#coach").boundingBox();assert.ok(strip.height<=60&&strip.width<width*.9,name+": the strip is small, "+JSON.stringify(strip));
-      for(const id of ["#coachText","#coachLabel","#coachGo","#coachCount","#toolsButton"])assert.equal(await free(page,id),true,name+": "+id);
+      // Nobody is urged to press on: of the guide only a small label is left, without its button, and a tap brings all of it back.
+      const strip=await page.locator("#coach").boundingBox();assert.ok(strip.height<=60&&strip.width<width*.4,name+": the guide is a small label, "+JSON.stringify(strip));
+      for(const id of ["#coachText","#coachGo"])assert.equal(await visible(page,id),false,name+": "+id+" is put away");
+      // The way out of the cockpit and back stays, where it is in the dock, unless the user does not want that.
+      for(const id of ["#coachCount","#toolsButton","#placeButton"])assert.equal(await free(page,id),true,name+": "+id);
+      const near=async()=>{const b=await page.locator("#placeButton").boundingBox();return [b.x+b.width/2,b.y+b.height/2];},away1=await near();assert.equal((await broken(page)).join("\n"),"",name+": put away");
+      await page.locator("#coachCount").tap();await each(true);for(const id of ["#coachText","#coachLabel","#coachGo"])assert.equal(await free(page,id),true,name+": "+id);
+      assert.equal(await visible(page,"#sidePanel"),false,"the label opens the strip, not the list");
+      const there=await page.locator("#placeButton").boundingBox();assert.ok(away1[0]>there.x&&away1[0]<there.x+there.width&&away1[1]>there.y&&away1[1]<there.y+there.height,name+": it has not moved from under the thumb");
+      const keep=on=>page.evaluate(on=>{const t=document.querySelector("#placeStaysToggle");if(t.checked!==on)t.click();},on);
+      await keep(false);await away();assert.equal(await visible(page,"#placeButton"),false,name+": switched off");await keep(true);assert.equal(await visible(page,"#placeButton"),true);
       await button.tap();await each(true);assert.equal(await button.isVisible(),false);
       await sheet(page,"scene");await page.waitForTimeout(6500);assert.equal(await visible(page,".dock"),true,name+": a panel is open, the dock stays");await page.locator("#sheetClose").tap();await away();
-      await go(page);const ring=page.locator(".guide-mark");await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);
+      await page.locator("#coachCount").tap();await go(page);const ring=page.locator(".guide-mark");await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);
       const at=await ring.boundingBox(),x=at.x+at.width/2,y=at.y+at.height/2;
       assert.ok(Math.hypot(x-width/2,y-height/2)<3,name+": the control is in the middle, not at "+[x,y]);await page.screenshot({path:"a320-rest-"+name+".png"});
-      await page.touchscreen.tap(x,y);assert.match(await text(page,"coachText"),/完成：BAT 1/);await page.close();
+      await page.touchscreen.tap(x,y);assert.match(await text(page,"coachText"),/完成：BAT 1/);
+      // Put away, it says for a moment where to look, without a button to hurry on, and is a label again.
+      await away();if(await page.locator("#coach.is-done").count()){assert.equal(await visible(page,"#coachWhy"),true);assert.equal(await visible(page,"#coachGo"),false);}
+      await page.locator("#coach.is-folded").waitFor({timeout:10000});assert.equal(await visible(page,"#coachGo"),false);await page.close();
     }
   },
   // On the lowest phone, with the panel open: no hole in the 3D picture, whichever tab is open, and a ring in sight.
@@ -518,7 +537,7 @@ const parts={
     // A knob is selected first. Its bar stands beside the strip of the guide, and stays when the step is done.
     await go(page);await tap(await at());await bar.waitFor({state:"visible"});await page.waitForTimeout(600);
     const apart=async what=>{
-      const boxes=await Promise.all([bar,page.locator("#coach"),page.locator(".dock"),page.locator("#placeButton"),page.locator(".status")].map(l=>l.boundingBox())),[own]=boxes;
+      const boxes=await Promise.all([bar,page.locator("#coach"),page.locator(".dock")].map(l=>l.boundingBox())),[own]=boxes;
       assert.ok(own.x>=0&&own.y>=0&&own.x+own.width<=width&&own.y+own.height<=height,what+": the bar leaves the picture");
       boxes.forEach((a,i)=>boxes.forEach((b,j)=>assert.ok(j<=i||!overlap(a,b),what+": "+i+" lies over "+j+" "+JSON.stringify([a,b]))));
     };
@@ -536,7 +555,49 @@ const parts={
     for(const layer of layers){await page.waitForTimeout(400);assert.equal(await layer.isVisible(),true);await page.goBack();await page.waitForTimeout(800);assert.equal(await layer.isVisible(),false);}
     await page.close();
   },
-  handSide:()=>parts.hand("side")
+  handSide:()=>parts.hand("side"),
+  // The countdown and the guide are one card: small one label with both, pressed the list with the speeds and the step.
+  async card(){
+    const page=await enter(options(SIZES.phone),{coach:true,rest:true}),chip=page.locator("#waitChip");await expectReady(page);
+    await page.evaluate(()=>{for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])document.querySelector(`[data-control="${id}"]`).click();document.querySelector("[data-service=stairs]").click();});
+    for(const name of ["phone","barred","largeSide","barredSmallSide"]){
+      await turn(page,SIZES[name]);await page.locator(".is-resting").waitFor({timeout:20000});await page.locator("#coach.is-done").waitFor({state:"detached",timeout:9000});await page.waitForTimeout(400);
+      assert.equal(await visible(page,"#coach"),false,name+": one label, not two");assert.match(await text(page,"waitStep"),/^引導 \d+\/\d+$/);assert.match(await chip.getAttribute("aria-label"),/引導 \d+/);
+      assert.equal((await broken(page)).join("\n"),"",name+": small");
+      await chip.tap();await page.waitForTimeout(600);
+      for(const id of ["#coachText","#coachGo",'#timeSpeeds [data-factor="16"]',"#waitClose"])assert.equal(await free(page,id),true,name+": "+id);
+      const [list,strip]=await Promise.all(["#waitList","#coach"].map(s=>page.locator(s).boundingBox()));
+      assert.ok(Math.abs(list.y+list.height-strip.y)<2&&Math.abs(list.x-strip.x)<2&&Math.abs(list.width-strip.width)<2,name+": one card "+JSON.stringify([list,strip]));
+      assert.equal((await broken(page,{middle:1})).join("\n"),"",name+": open");if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/card-"+name+".png"});
+      await page.locator("#waitClose").tap();
+    }
+    await page.close();
+  },
+  // The rules at the top of public/phone.css, at every moment that needs no 3D picture. By hand: browser-depart.mjs.
+  async rules(){
+    const page=await flat(SIZES.small,{coach:true}),found=[],pages=["views","systems","ground","scene","radio","settings","more"];
+    // The message of the 3D picture that cannot be loaded here is no part of what is measured.
+    await page.addStyleTag({content:"#loadStatus{display:none!important}"});
+    const check=async(what,options)=>{await page.waitForTimeout(250);for(const wrong of await broken(page,options))found.push(what+": "+wrong);};
+    const more=()=>page.locator("#moreButton").tap();
+    for(const [name,size] of Object.entries(SIZES)){
+      await turn(page,size);await check("cold, "+name);
+      for(const which of pages){if(which==="more")await more();else await sheet(page,which);await check(which+", "+name,{middle:1});}
+      await page.locator("#sheetClose").tap();
+    }
+    // While the crew works: the countdown, and its list. A panel and the list are never open at the same time.
+    await turn(page,SIZES.phone);await sheet(page,"ground");await page.locator("[data-service=stairs]").tap();await page.locator("#waitChip").tap();await page.waitForTimeout(400);
+    assert.equal(await visible(page,"#sidePanel"),false,"the list closes the panel");
+    for(const [name,size] of Object.entries(SIZES)){
+      await turn(page,size);if(!await visible(page,"#waitList"))await page.locator("#waitChip").tap();await page.waitForTimeout(400);await check("list, "+name,{middle:1});
+      await sheet(page,"ground");assert.equal(await visible(page,"#waitList"),false,"the panel closes the list");await page.locator("#sheetClose").tap();await check("waiting, "+name);
+    }
+    // What was put away comes back with one tap, and "back" closes the page behind 更多 as every other.
+    await more();await page.waitForTimeout(500);await page.goBack();await page.waitForTimeout(500);assert.equal(await visible(page,"#sidePanel"),false);
+    await more();await page.locator('[data-press="hideButton"]').tap();assert.equal(await visible(page,".dock"),false);await page.locator("#showButton").tap();
+    for(const id of [".dock","#coachText","#moreButton"])assert.equal(await visible(page,id),true,id);
+    assert.equal(found.join("\n"),"");await page.close();
+  }
 };
 const wanted=process.env.SMOKE_PARTS?.split(",")||Object.keys(parts),failed=[];
 try{

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import {TABLET, TABLETS} from "../src/tablet-logic.mjs";
 import {initialRest} from "../src/tablet-phase-logic.mjs";
-import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, expectReady, modelPoint, open, press, sheet, skip, stateOf, system, text, url, view, tabOf} from "./browser-kit.mjs";
+import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, expectReady, modelPoint, open, press, pressTool, sheet, skip, stateOf, system, text, url, view, tabOf} from "./browser-kit.mjs";
 
 const layout = LAYOUTS[process.env.SMOKE_LAYOUT || "phone"], pictures = process.env.SMOKE_PICTURES;
 const visible = (page, id) => page.locator("#" + id).isVisible(), eventually = (page, run, arg) => page.waitForFunction(run, arg, {timeout: 8000, polling: 50});
@@ -172,7 +172,7 @@ const parts = {
     // Two minutes for the stairs and five seconds for the door. In two jumps: one tick makes up 120 seconds at most (runner.mjs).
     await skip(page, 100); await skip(page, 30); await sheet(page, "ground"); await eventually(page, () => /請登機梯離開/.test(document.querySelector('[data-service="stairs"]').textContent));
     // Back brings the hidden interface.
-    await press(page, "#sheetClose"); await press(page, "#hideButton"); await page.waitForTimeout(400); await page.goBack();
+    await press(page, "#sheetClose"); await pressTool(page, "hideButton"); await page.waitForTimeout(400); await page.goBack();
     await eventually(page, () => document.getElementById("showButton").hidden); assert.ok(await page.locator(".dock").isVisible());
     await page.close();
   },
@@ -199,7 +199,7 @@ const parts = {
     await last(); assert.equal(await shown(), nearer); if (touch) { await last(); assert.equal(await shown(), ""); }
     await last(); assert.match(await text(page, "targetInfo"), /再返回一次/);
     // The bar outlives the hidden interface, and lies on top of it.
-    await select(); await press(page, "#hideButton"); await page.waitForTimeout(SETTLE); assert.equal(await shown(), both);
+    await select(); await pressTool(page, "hideButton"); await page.waitForTimeout(SETTLE); assert.equal(await shown(), both);
     await last(); if (touch) await last(); assert.equal(await shown(), ""); assert.ok(await visible(page, "showButton")); await last(); assert.ok(!await visible(page, "showButton"));
     // Inertial selector, dimmer, annunciator, tablet: other than in the cold aircraft, also after a reload in front of the tablet.
     await set(page, "irs", "IR1ModeKnb", 2); await set(page, "light", "AnnunciatorLtSwtch", 0); await page.locator('[data-turn="integ_lt"]').last().click(); await close(page);

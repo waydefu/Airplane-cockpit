@@ -3,7 +3,7 @@
 // taxi-view-logic.mjs. Metres come in as numbers.
 
 export const WHO = Object.freeze({hand: "你在操作", program: "示範程式操作", waiting: "示範程式操作，碰操縱板就換你", joining: "示範程式操作，開回黃線"});
-export const TAXI_BUTTONS = Object.freeze({byHand: "自己滑", byProgram: "交給自動", towBack: "拖回黃線"});
+export const TAXI_BUTTONS = Object.freeze({byHand: "手動滑行", byProgram: "交給自動", towBack: "拖回黃線"});
 
 /** What to do next, by hand. */
 export const GUIDE_TEXT = Object.freeze({
@@ -35,7 +35,7 @@ export const TROUBLE_TEXT = Object.freeze({
 /** Names of what is solid: `what` of taxi-ground-logic.mjs. */
 const NEAR_TEXT = Object.freeze({aircraft: "停著的飛機", fence: "圍籬", building: "建築", thing: "燈柱或地勤裝備", stand: "機位旁的地勤車輛", people: "推機人員", vehicles: "車輛道路", tug: "航機拖車"});
 const GO_ON = "按「繼續滑行」，往另一邊轉再慢慢前進。";
-const TURN_AWAY = "往另一邊轉再慢慢前進。轉不出去就", TAKE_IT = "示範程式停在這裡。可以按「自己滑」轉開，或";
+const TURN_AWAY = "往另一邊轉再慢慢前進。轉不出去就", TAKE_IT = "示範程式停在這裡。可以按「手動滑行」轉開，或";
 const ON_RUNWAY = {W: "沒有許可就進了跑道，已煞停", CC: "沒有許可就從 CC 進了跑道，已煞停"};
 /** Something solid can be steered clear of; from the other troubles only the tow leads on. */
 export const canTurnAway = trouble => Boolean(trouble) && !TROUBLE_TEXT[trouble];
@@ -51,7 +51,7 @@ export const JOINS = Object.freeze({
 export const joinText = why => "自動接不回黃線：" + JOINS[why] + (why === "fast" ? "。" : "。可以自己開回去，或按「拖回黃線」。");
 export const TAXI_ANSWERS = Object.freeze({
   taken: "換你操作", soon: "碰到操縱板就換你操作，現在還是示範程式在開", given: "交給示範程式操作", givenJoin: "交給示範程式：它會開回黃線再往前",
-  towed: "已放回黃線上（省略拖行過程）", notNow: "後推完成、等滑行許可時才能選自己滑"
+  towed: "已放回黃線上（省略拖行過程）", notNow: "後推完成、等滑行許可時才能選手動滑行"
 });
 export const offText = (metres, right) => "偏" + (right ? "右 " : "左 ") + metres + " 公尺";
 export const nextText = (what, metres) => what + "還有 " + metres + " 公尺";

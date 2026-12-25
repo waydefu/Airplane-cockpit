@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Keeps the checks that protect main honest: pinned actions, no write access, and one gate that waits for every browser job.
+// Keeps the checks that protect main honest: pinned actions, no write access, one gate that waits for every browser job, and no part of a browser test left out.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -27,4 +27,21 @@ test("the rules of main ask only for checks that run on every pull request",()=>
   const rules=JSON.parse(read("governance/ruleset-main.json")).rules,asked=rules.find(r=>r.type==="required_status_checks").parameters.required_status_checks.map(c=>c.context);
   const all=[...flows.values()].filter(t=>/^ {2}pull_request:\n(?! {4})/m.test(t)).flatMap(jobsOf);
   for(const name of asked)assert.ok(all.includes(name),name);
+});
+/** The parts that a browser test has: its default list, or the methods of `const parts={`. */
+function partsOf(name) {
+  const text = read("tests/" + name + ".mjs"), list = text.match(/const parts=process\.env\.SMOKE_PARTS\?\.split\(","\)\|\|(\[[^\]]+\])/);
+  if (list) return JSON.parse(list[1]);
+  const body = text.match(/^const parts ?= ?\{\n([^]*?)^\};/m)[1];
+  return [...body.matchAll(/^  (?:async )?(\w+)(?:\(|:)/gm)].map(([, part]) => part);
+}
+
+test("a browser test in pieces leaves no part out", () => {
+  const rows = [...flows.get("browser-smoke.yml").matchAll(/^ +- \{layout: (\w+), test: ([\w-]+), parts: "?(\w+(?:,\w+)*)/gm)], runs = new Map();
+  for (const [, layout, name, parts] of rows) {
+    const key = layout + " " + name;
+    runs.set(key, new Set([...(runs.get(key) || []), ...parts.split(",")]));
+  }
+  assert.ok(runs.size >= 7, "the rows of the workflow are read: " + [...runs.keys()]);
+  for (const [key, parts] of runs) assert.deepEqual([...parts].sort(), partsOf(key.split(" ")[1]).sort(), key);
 });

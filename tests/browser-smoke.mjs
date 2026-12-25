@@ -69,8 +69,12 @@ async function expectRoomAbove(page,sizes){
     const fps=document.querySelector("#fpsReadout");fps.hidden=false;fps.textContent="60 FPS";});
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height});await page.waitForTimeout(300);
-    const boxes=await page.evaluate(()=>[".status","#fpsReadout","#fullscreenButton","#hideButton","#placeButton"].map(s=>{const {left,right,top,bottom}=document.querySelector(s).getBoundingClientRect();return {s,left,right,top,bottom};}));
+    if(!await page.locator(".status").isVisible())await sheet(page,"systems"); // where a phone shows the readouts
+    const boxes=await page.evaluate(()=>[".status","#fpsReadout","#fullscreenButton","#hideButton"].filter(s=>document.querySelector(s).offsetHeight).map(s=>{const {left,right,top,bottom}=document.querySelector(s).getBoundingClientRect();return {s,left,right,top,bottom};}));
     const dock=await page.locator(".dock").boundingBox(),edge=dock.x>0?dock.x:width,label=" at "+width+"x"+height;
+    assert.deepEqual(boxes.slice(0,2).map(b=>b.s),[".status","#fpsReadout"],"the readouts are shown"+label);
+    const place=await page.locator("#placeButton").boundingBox();
+    assert.ok(place.x>=dock.x&&place.y>=dock.y&&place.x+place.width<=dock.x+dock.width&&place.y+place.height<=dock.y+dock.height,"看機外 is cut off"+label);
     for(const b of boxes)assert.ok(b.left>=0&&b.right<=edge,b.s+" is cut off"+label+": "+Math.round(b.left)+" to "+Math.round(b.right));
     for(const a of boxes)for(const b of boxes)assert.ok(a.s>=b.s||a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,a.s+" covers "+b.s+label);
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll(".lamp")].every(l=>l.scrollWidth<=l.clientWidth+1)),"a readout runs out of its lamp"+label);
@@ -210,12 +214,12 @@ const parts={
     await expectReady(page);
     assert.equal(await page.evaluate(()=>document.elementFromPoint(innerWidth/2,innerHeight/2)?.id),"world","canvas centre blocked");
     for(const name of ["views","systems","scene","radio","settings"]){
-      await page.locator(`[data-sheet="${name}"]`).tap();await risen(page,name);
+      await sheet(page,name);
       const panel=await page.locator("#sidePanel").boundingBox();
       assert.ok(panel.y>780*.42,name+" sheet hides more than the lower half of the cockpit");
       await expectReachable(page);
     }
-    await page.locator('[data-sheet="systems"]').tap();await risen(page,"systems");
+    await sheet(page,"systems");
     await page.locator('[data-control="ExtPwrBtn"]').tap();
     await page.locator('[data-tab="fcu"]').tap();
     await page.locator('[data-adjust="heading"][data-delta="1"]').tap();
@@ -237,7 +241,7 @@ const parts={
     assert.ok(enter.y+enter.height<=360,"the enter button must be visible without scrolling");
     await page.locator("#enterButton").tap();
     await expectReady(page);
-    for(const name of ["views","systems","settings"]){await page.locator(`[data-sheet="${name}"]`).tap();await risen(page,name);await expectReachable(page);}
+    for(const name of ["views","systems","settings"]){await sheet(page,name);await expectReachable(page);}
     const panel=await page.locator("#sidePanel").boundingBox();
     assert.ok(panel.x>=830*.45,"side panel must leave the left half to the cockpit");
     await expectNoHoles(page);
