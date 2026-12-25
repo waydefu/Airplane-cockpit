@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The lamps of cars on the motorway and on the vehicles of the airport.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {gunzipSync} from "node:zlib";
+import {CORNER_EVERY, LANES, motorwayWay, roadLamps} from "../src/road-lamps-logic.mjs";
+import {VEHICLES} from "../src/traffic-logic.mjs";
+
+const raw = gunzipSync(fs.readFileSync(new URL("../public/assets/rcss/airport.bin.gz", import.meta.url))), size = raw.readUInt32LE(4), {buffers} = JSON.parse(raw.subarray(8, 8 + size));
+const view = (name, Type) => { const {offset, length} = buffers[name], from = raw.byteOffset + 8 + size + offset; return new Type(raw.buffer.slice(from, from + length * Type.BYTES_PER_ELEMENT)); };
+const way = motorwayWay({position: view("lights.position", Float32Array), color: view("lights.color", Uint8Array), info: view("lights.info", Float32Array)});
+
+test("the way of the cars is the motorway: one line without a jump, few enough corners for a shader", () => {
+  const corners = way.length / 3;
+  assert.equal(corners, Math.ceil(159 / CORNER_EVERY)); assert.ok(corners < 80);
+  for (let i = 3; i < way.length; i += 3) {
+    const step = Math.hypot(way[i] - way[i - 3], way[i + 2] - way[i - 1]);
+    assert.ok(step > 100 && step < 200, `corner ${i / 3}: ${step} m`);
+  }
+});
+test("cars keep to their lanes on the road, east and west on their own side", () => {
+  const {car, look} = roadLamps(8700, () => .5);
+  assert.equal(car.length / 3, look.length / 2); assert.ok(car.length / 3 < 700, "one small draw");
+  for (let i = 0; i < car.length; i += 3) if (Math.abs(car[i + 2]) > 5.5) {
+    assert.ok(Math.abs(car[i + 1]) < 14, "on the road, 28 m wide"); assert.equal(Math.sign(car[i + 1]), Math.sign(car[i + 2]), "drives on the right");
+  }
+  assert.ok(LANES.every(([, speed]) => speed > 5.5 && speed <= 25), "faster than the numbers that mean a vehicle, not faster than allowed");
+});
+test("every vehicle of the airport has two lamps ahead and two astern, outside its body", () => {
+  const {car, look} = roadLamps(1000, () => .5);
+  VEHICLES.forEach(({front, back, half}, i) => {
+    const own = []; for (let k = 0; k < car.length / 3; k++) if (car[3 * k + 2] === -1 - i) own.push([car[3 * k], car[3 * k + 1], look[2 * k + 1]]);
+    assert.equal(own.length, 4);
+    for (const [along, side, way] of own) { assert.ok(way > 0 ? along > front : along < back); assert.ok(Math.abs(side) < half); }
+  });
+});

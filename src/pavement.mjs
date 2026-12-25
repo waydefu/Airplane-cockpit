@@ -43,8 +43,8 @@ vec3 levelLight(vec2 p){
   light+=uAmb;
   if(uBeams.x+uBeams.y+uBeams.z>0.){
     vec2 d=p-uShipAt;vec3 n=rayOf(uNoseRays,${f(LAMPS_AT.nose[0])},d),w=rayOf(uWingRays,${f(LAMPS_AT.wing[0])},d);
-    light+=vec3(1.,.95,.86)*(n.z*(uBeams.x*smoothstep(.90,.985,n.y)/(1.+n.x*n.x/2500.)+uBeams.z*smoothstep(.3,.75,n.y)*(1.-smoothstep(.93,1.,n.y))/(1.+n.x*n.x/500.))
-      +w.z*uBeams.y*smoothstep(.965,.997,w.y)/(1.+w.x*w.x/22000.));
+    light+=vec3(1.,.95,.86)*(n.z*(uBeams.x*1.8*smoothstep(.86,.985,n.y)/(1.+n.x*n.x/4500.)+uBeams.z*smoothstep(.3,.75,n.y)*(1.-smoothstep(.93,1.,n.y))/(1.+n.x*n.x/500.))
+      +w.z*uBeams.y*(1.35*smoothstep(.955,.997,w.y)+.22*smoothstep(.80,.97,w.y))/(1.+w.x*w.x/26000.));
   }
   return light;
 }
@@ -86,6 +86,10 @@ void main(){
   flood*=lampReaches(vPos); // as on the picture of the ground, so that the shadow crosses its edge
   #endif
   vec3 light=levelLight(vPos.xz)+flood;
+  if(uLamp>0.&&vAt.x>0.&&vAt.x<${f(RUNWAY.length)}){ // the runway lamps light the ground at their feet, 示意; far away that is less than a pixel
+    vec2 edge=vec2(mod(vAt.x,60.)-30.,side-31.5),mid=vec2(mod(vAt.x,30.)-15.,vAt.y-.4);
+    light+=vec3(1.,.93,.78)*(uLamp*(1.-smoothstep(150.,500.,dist))*(.4/(1.+dot(edge,edge)/5.)+.35/(1.+dot(mid,mid)*2.)));
+  }
   gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4)),1.);${FINISH}
 }`;
 // A line thinner than a pixel would flicker: it gets the width of a pixel and is as much paler instead.

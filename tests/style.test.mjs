@@ -8,7 +8,7 @@ const root=new URL("../",import.meta.url),read=f=>fs.readFileSync(new URL(f,root
 const filesIn=(folder,ending)=>fs.readdirSync(new URL(folder,root)).filter(f=>ending.test(f)).map(f=>folder+f);
 const MAX_LINE=260;
 // Files with denser lines from before this rule, and drawing tables of the asset scripts. They may shrink; add no more.
-const DENSE=new Set(["scripts/bake-surface.mjs","scripts/build-terrain.mjs","src/environment-shaders.mjs","src/environment.mjs"]);
+const DENSE=new Set(["scripts/bake-surface.mjs","scripts/build-terrain.mjs","src/environment.mjs"]);
 
 test("new files have lines that fit on a screen",()=>{
   for(const f of ["src/","scripts/","scripts/aircraft/","scripts/ground/","scripts/land/"].flatMap(folder=>filesIn(folder,/\.mjs$/))){
