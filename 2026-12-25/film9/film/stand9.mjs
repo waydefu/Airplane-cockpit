@@ -15,6 +15,8 @@ async function take(name,s,at,{time,adv=0,events=[],pace=1}={}){
 }
 await take("sleep",7.2,u=>({p:mix([-15.5,2.5,-26],[-11.2,1.7,-15.2],u*.75+soft(u)*.25),t:mix([9,.4,0],[1.5,1.15,0],u*.75+soft(u)*.25),fov:n(34,31,u)}),{pace:2});
 for(const e of ["BatteryBtn1","BatteryBtn2"])await r.push(e);await r.skip(1);await r.push("ExtPwrBtn");await r.push("WingLtSwtch");await r.skip(4);for(const e of ["IR1ModeKnb","IR2ModeKnb","IR3ModeKnb"])await r.push(e,1);
+// dark, then both wing tips at once: red on its left, green on its right, and the fin
+for(const [n,z]  of [["navR",1],["navG",-1]])if(!only.length||only.includes(n)){await take(n,2.6,u=>({p:mix([15.75,.30,18.75*z],[15.95,.34,18.5*z],u),t:[18.35,.72,16.2*z],fov:33}),{time:4.44,events:[[.6,"NavLogoLtSwtch",1]]});await r.push("NavLogoLtSwtch",0);await r.skip(1);}
 await take("nav",2.2,u=>({p:mix([13.6,-.35,21.5],[14.4,-.15,20.7],u),t:mix([24.5,1.2,8.2],[24.7,1.4,7.8],u),fov:38}),{time:4.48,events:[[.2,"NavLogoLtSwtch",1]]});
 await r.push("WingLtSwtch");await r.push("APUMasterBtn");await r.skip(3);await r.push("APUStartBtn");
 await take("apuA",3.7,u=>({p:mix([44.5,-.6,10.5],[42.6,-.2,8.2],soft(u)),t:mix([33.6,1.5,0],[34.4,1.6,0],u),fov:33}),{time:4.56,adv:2,pace:2});

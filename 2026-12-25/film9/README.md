@@ -67,7 +67,9 @@
 | 慣導 | `align`：機長的螢幕從全紅的 SPD、ATT、ALT 到都正常，幾十秒的校準縮成 5 秒 |
 | 跑道開燈 | `line` 拍 11 秒：暗半秒、安靜 → `HIT` 低音與燈 → 停 4.5 秒。拿掉 `behind`、`caplit` |
 | 引擎聲 | `mix9.py` 的 `LV` 提高約 3 到 4 dB |
-| 拿掉的 | `stairs`、`screens`、`pfd` |
+| 先暗再亮（使用者看過試看片後要的） | `power` 先暗 .75 秒；`pfdark`：螢幕全黑 → 紅字跳出；`navR`、`navG`：翼尖先暗 → 紅燈、綠燈亮 |
+| 紅綠燈的顏色 | 網站近看時燈是過曝的白色，紅與綠的光暈是 `picture9.py` 的 `tip()` 後製加上的 |
+| 拿掉的 | `stairs`、`screens`、`pfd`、`cabin`、`nav` |
 
 機身反光、地面、熱浪在網站上另開 PR（分支 `claude/shiny-skin`、`claude/strong-engines`），好了以後所有機外的鏡頭要重拍。
 

@@ -9,11 +9,13 @@ SHOTS=[(0,"logo:dead",0,1,0),      # black; at TITLE a breaker falls and the lam
  # the first call over the sleeping aircraft; the camera goes to its dark windows and is inside; the second call; battery 1 on the first stroke
  (3.4,"sleep",1.0,1,1.0),(7.6-.5,"wake",-.5+0,1,1.1),
  # ground power: the cabin lights up behind its windows, then the displays
- (S(0,3),"extpress",0,1,0),(POWER-.15,"power",.05,1,0),(S(1,3),"cabin",.27,1,0),(S(1,4.5),"irs",0,1,0),
+ (S(0,3),"extpress",0,1,0),(POWER-.75,"power",.05,1,0),(S(1,3),"pfdark",.15,1,0),(S(1,4.5),"irs",0,1,0),
  # the captain's display from all red to all there
- (S(2,1.5),"align",0,1,0),(S(3),"navsw",0,1,0),(S(3,1.5),"nav",.25,1,0),
+ (S(2,1.5),"align",0,1,0),(S(3),"navsw",0,1,0),
+ # dark, then the red one; dark, then the green one
+ (S(3,1.125),"navR",.0,1,0),(S(3,2.625),"navG",.225,1,0),
  # the stand: stairs, meals, bags, fuel; then it empties
- (S(3,3),"arrive",0,1,0),(S(4),"cater",0,1,0),(S(4,1.5),"bags",0,1,0),(S(4,3),"belt",0,1,0),(S(4,4.5),"fuel",0,1,0),
+ (S(3,4.125),"arrive",0,1,0),(S(4),"cater",0,1,0),(S(4,1.5),"bags",0,1,0),(S(4,3),"belt",0,1,0),(S(4,4.5),"fuel",0,1,0),
  (S(5),"board",.2,1,0),(S(5,2.25),"boardtop",.3,1,0),(S(5,3.75),"door",.9,1,0),(S(5,4.875),"away",0,1,0),
  (S(6,.75),"apusw",0,1,0),(S(6,3.75),"apuA",0,1,0),(S(7),"apuB",0,1,0),(S(7,3),"pumps",0,1,0),
  # in the order of the site since #101: the tractor is on the aircraft, then the clearance; all clear, then the beacon; the chocks, then the brake, then the push
@@ -47,7 +49,7 @@ VOICE=[(2.9,"call1",0),(S(0,1.72),"call2",0),(S(1,1.5),"awake",8),(S(9,1.6),"req
 EN=os.environ.get("FILM")=="en"             # the English film: FILM=en
 STAMP=[(4.3,7.4,"Taipei Songshan, stand 88. All power off." if EN else "台北松山 88 號停機位．全機斷電","04:27"),(S(19,.1),S(19,2.9),"Taipei Songshan, runway 10" if EN else "台北松山．跑道 10","")]
 B=lambda t:t-.02
-CLICKS=[("button",B(S0),1.3),("button",B(S(0,1.5)),1.1),("button",B(S(0,5.7)),1.2)]+[("rotary",B(S(1,5.25+.75*i)),1.) for i in range(3)]+[("switch",B(S(3,.75)),1.1),
+CLICKS=[("button",B(S0),1.3),("button",B(S(0,1.5)),1.1),("button",B(S(0,5.7)),1.2),("master",S(1,3.45),1.2)]+[("rotary",B(S(1,5.25+.75*i)),1.) for i in range(3)]+[("switch",B(S(3,.75)),1.1),
  ("button",B(S(6,1.5)),1.1),("button",B(S(6,3)),1.1)]+[("button",B(S(7,3+.375*i)),.85) for i in range(1,7)]+[("button",B(S(8,.75)),1.1),("switch",B(S(8,3.375)),1.),("switch",B(S(8,3.75)),1.),("switch",B(S(8,4.125)),1.),("switch",B(S(10,3.75)),1.1),("rotary",B(S(11,3.75)),1.1),
  ("rotary",B(S(12,3.75)),1.),("master",B(S(12,5.25)),1.2),("master",B(S(14,5.25)),1.2),("switch",B(S(16,3.75)),1.2),("switch",B(S(17,2.625)),1.),("switch",B(S(17,3)),1.),
  ("switch",B(S(18,5.25)),1.),("switch",B(S(19,4.875)),1.),("switch",B(S(19,5.25)),1.),("switch",B(S(19,5.625)),1.1),("switch",LOGO-.07,1.2),("button",B(LOGO+3),1.1),("button",B(LOGO+3.375),1.1),("button",B(LOGO+3.75),1.)]

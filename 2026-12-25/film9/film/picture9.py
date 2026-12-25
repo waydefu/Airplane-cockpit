@@ -23,6 +23,17 @@ def red(im):
     glow=.95*np.exp(-(r/.0055)**2)+.34*np.exp(-r/.014);core=np.exp(-(r/.0016)**2)
     z=255-(255-z)*(1-glow[...,None]*np.array([1,.10,.07]));keep=1-np.array([0,.80,.84])*(np.exp(-(r/.0045)**2)*(1-core))[...,None]
     return Image.fromarray(np.clip(z*keep,0,255).astype("uint8"))
+LAMP={"navR":((270,168),(266,172),(1,.05,.03)),"navG":((294,170),(293,173),(.04,1,.34))} # where the lens is, first and last picture, of 640; its colour
+def tip(im,n,k,last=78,on=18):
+    """The lamp of a wing tip: the camera sees only its white heart, the eye sees red and green. Dark before picture `on`."""
+    if k<on:return im
+    import numpy as np
+    (a,b),(c,d),col=LAMP[n];u=min(1,k/last);q=im.width/640;x0,y0=(a+(c-a)*u)*q,(b+(d-b)*u)*q;z=np.asarray(im).astype(float)
+    y,x=np.mgrid[0:im.height,0:im.width];r=np.hypot(x-x0,y-y0)/q;s=(k-on)/FPS;up=1+.9*np.exp(-s/.10);col=np.array(col)
+    g=np.clip(up*(.80*np.exp(-(r/7)**2)+.42*np.exp(-r/17)+.13*np.exp(-r/70)),0,1)[...,None]
+    near=np.exp(-(r/9)**2)[...,None];core=np.exp(-(r/2.6)**2)[...,None]
+    z=z*(1-near*(1-col)*.95);z=255-(255-z)*(1-g*col);z=z+(255-z)*core*.8
+    return Image.fromarray(np.clip(z,0,255).astype("uint8"))
 def picture(i,t):
     """Shot i at second t of the film, as the wide picture; None for black."""
     t0,s,a,v,d=SHOTS[i];x=t-t0;f=Image.new("RGB",(W,TH))
@@ -33,6 +44,7 @@ def picture(i,t):
     k=max(1,min(c-1,int(round((start(a)+x*v)*FPS))));im=load(f"{HD}{n}/{k:04d}.jpg")
     if im.size!=(W,H):im=im.resize((W,H),Image.LANCZOS)
     if n=="nav":im=red(im)
+    if n in LAMP:im=tip(im,n,k)
     for hit,k in ((HIT,.9),(POWER,.8)): # the eye is not ready for so much light
         if 0<=t-hit<.2 and n in ("line","power"):im=im.point(lambda q,e=1+k*(1-(t-hit)/.2):min(255,int(q*e)))
     f.paste(im,(0,TOP));return f
