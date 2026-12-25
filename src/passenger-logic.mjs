@@ -18,17 +18,29 @@ export const BUS = Object.freeze({x: .4, z: 30, heading: 0, raise: 0, size: Obje
 export const BUS_THING = Object.freeze({name: "接駁車", text: "載旅客從航廈到停機位。旅客在登機梯靠妥、機門打開之後才下車。"});
 export const PASSENGER = Object.freeze({name: "旅客", text: "從接駁車走上登機梯。每分鐘約十二人走進機門。"});
 
-/** The way over the stairs from the inside of the cabin outwards: [z, height above the apron]; the shape is in vehicles-at-doors.mjs. */
-const STAIRS = [[.6, 3.42], [STAIRS_Z - 2.2, 3.42], [STAIRS_Z + 1, 1.4], [STAIRS_Z + 3.1, 0]];
+/** The steps as they are modelled, STAIRS_STEPS in scripts/ground/vehicles-at-doors.mjs: metres, `top` ahead of the middle of the vehicle. */
+export const STEPS = Object.freeze({top: 2.2, floor: 3.42, rise: .18, run: .3, count: 19});
+// The first of them is as high as the platform.
+const TOP_Z = STAIRS_Z - STEPS.top + STEPS.run, SLOPE = Math.hypot(STEPS.rise, STEPS.run); // metres of way for each step
+/** The way over the stairs from the inside of the cabin outwards: [z, height above the apron] of the line that the steps follow. */
+const STAIRS = [[.78, STEPS.floor], [TOP_Z, STEPS.floor], [TOP_Z + STEPS.run * (STEPS.count - 1), STEPS.rise]];
 const LENGTHS = STAIRS.slice(1).map(([z, y], i) => Math.hypot(z - STAIRS[i][0], y - STAIRS[i][1]));
+const LIFTS = .45;                           // share of a step on which the feet stay before they come up to the next one
+/** Height of the feet above the apron: on a step, never in it. `z` as in the frame of the stand. */
+export function stepHeight(z) {
+  const down = (z - TOP_Z) / STEPS.run;     // steps from the platform down to here
+  if (down <= 0) return STEPS.floor;
+  const step = Math.ceil(down - 1e-9), up = Math.max(0, step - down - LIFTS) / (1 - LIFTS), {rise, floor, count} = STEPS;
+  return step > count ? 0 : (step === count ? 0 : floor - step * rise) + rise * up * up * (3 - 2 * up);
+}
 /** Metres from the inside of the cabin to the foot of the stairs. */
 export const STAIRS_LENGTH = LENGTHS.reduce((sum, length) => sum + length, 0);
 const FOOT_Z = STAIRS.at(-1)[0], BUS_SIDE = BUS.z - BUS.size[1] / 2;
 /** Over the apron, from the foot of the stairs outwards to each door of the bus; it begins inside the bus. */
 const WAYS = BUS.doors.map(ahead => makePath([[AT_DOOR_X, FOOT_Z, 90], [AT_DOOR_X, FOOT_Z + 7.5, 90], [BUS.x + ahead, BUS_SIDE + .7, 90]]));
 
-const PLACES = 8, GAP = 1.6;                 // the queue, metres between two people
-const STEP_SECONDS = 2.2, WAVE = .16;        // moving up by one place; each starts a little after the one before
+const PLACES = 8, GAP = 5 * SLOPE;           // the queue, metres between two people: five steps, so that everybody stands on one
+const STEP_SECONDS = 2.5, WAVE = .16;        // moving up by one place; each starts a little after the one before
 const PACE = 1.25;                           // m/s
 const QUEUE = PLACES * GAP, QUEUE_SECONDS = PLACES * PASSENGER_SECONDS;
 /** As many as can be on the way at the same time: this many are drawn. */
@@ -94,15 +106,16 @@ export function placePassenger(index, s, out) {
   if (left < STAIRS_LENGTH) {
     let rest = left, i = 0;
     while (i < LENGTHS.length - 1 && rest > LENGTHS[i]) rest -= LENGTHS[i++];
-    const share = rest / LENGTHS[i], [z0, y0] = STAIRS[i], [z1, y1] = STAIRS[i + 1];
+    const share = rest / LENGTHS[i], [z0] = STAIRS[i], [z1] = STAIRS[i + 1];
     out.x = AT_DOOR_X;
     out.z = z0 + (z1 - z0) * share;
-    out.y = y0 + (y1 - y0) * share;
+    out.y = stepHeight(out.z);
     out.heading = 270;
   } else {
     way.at(left - STAIRS_LENGTH, spot);
     out.x = spot[0];
     out.z = spot[1];
+    out.y = stepHeight(out.z); // the last metres to the lowest step
     out.heading = spot[2] + 180;
   }
   const side = (out.heading + 90) * Math.PI / 180;

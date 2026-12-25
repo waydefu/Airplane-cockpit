@@ -22,8 +22,8 @@ check ../aircraft/aircraft.glb c119e53ab7399dd415120265c529e4ae51d32a18
 check ../aircraft/equipment.glb 5fe0ee6d81eff0a6c4e63ca6563d5b877bb9aa05
 check ../aircraft/aircraft.json a9c13b665bcdd8fb1836f020716fe1c75a94f2d9
 check ../aircraft/NOTICE.txt df7b77d81f03c50ae23d2dec70c60d6de32e6bb9
-check ../ground/ground.glb 3f1656fdf487120f51b3cb11998cb7c30f59f456
-check ../ground/ground.json f2bace1151624607d58fa3760beb8ce090a607a6
+check ../ground/ground.glb 37d6e2eb20edf9a55aed39de7c9a0c6785dda6f5
+check ../ground/ground.json f87d6c03410a33d72988a91319507db31daf94a9
 check ../ground/NOTICE.txt 1a99b84de93d48da2a16563834b35632028ad0f1
 check ../rcss/apron.ktx2 c93336613da2cc1d8587e69256e4ef9353f80fa2
 # The ground around Songshan, from public data by scripts/build-land.mjs; index.json holds the checksum of every other file.

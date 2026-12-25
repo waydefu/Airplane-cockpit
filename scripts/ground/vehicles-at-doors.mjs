@@ -23,7 +23,8 @@ import {
 
 const RISE = 0.18,
   RUN = 0.3,
-  STEP_Z = 0.88;
+  STEP_Z = 0.88,
+  CLEAR = 0.06; // the side pieces end this far above the apron
 function flight(m, x, y, count, sideHeight) {
   // (x, y) is the edge of the highest step; steps go down towards -x.
   for (let i = 0; i < count; i++)
@@ -41,8 +42,8 @@ function flight(m, x, y, count, sideHeight) {
     const zz = s > 0 ? [STEP_Z, STEP_Z + 0.06] : [-STEP_Z - 0.06, -STEP_Z];
     m.prism(
       [
-        [ex - 0.1, ey - 0.16],
-        [ex + 0.1, ey - 0.2],
+        [ex - 0.1, Math.max(CLEAR, ey - 0.16)],
+        [ex + 0.1, Math.max(CLEAR, ey - 0.2)],
         [x + 0.05, y - 0.24],
         [x + 0.05, y + 0.1],
         [ex - 0.1, ey + 0.14]
@@ -57,20 +58,29 @@ function flight(m, x, y, count, sideHeight) {
     rail(m, line, sideHeight, {colour: STEEL, rough: 0.3, metal: 0.8});
   }
 }
-/** The upper flight slides by this much along the slope when it is raised. */
-export const STAIRS_SLIDE = Object.freeze([1.5, 0.9]),
+/** The upper flight slides by this much along the slope when it is raised; lowered it lies just above the lower one. */
+export const STAIRS_SLIDE = Object.freeze([1.5, 0.87]),
   STAIRS_FLOOR = 3.42;
+const UPPER = 11,
+  LOWER = 8;
+/**
+ * The steps that people walk on, for src/passenger-logic.mjs; tests/passengers.test.mjs compares them. top: the edge of the platform,
+ * metres ahead of the middle. Both flights are one row of equal steps down to one step above the apron, and nothing stands at the foot.
+ */
+export const STAIRS_STEPS = Object.freeze({top: 2.2, floor: STAIRS_FLOOR, rise: RISE, run: RUN, count: UPPER + LOWER});
 export function stairs() {
   const m = createMesh(),
-    [sx, sy] = STAIRS_SLIDE;
-  chassis(m, -3.5, 3.55, 0.52, 1.05);
+    [sx, sy] = STAIRS_SLIDE,
+    BACK = -2.5; // the frame ends under the lower steps
+  chassis(m, BACK, 3.55, 0.52, 0.86);
   cab(m, [1.95, 3.68], [0.42, 2.2], 1.02, WHITE);
   m.box([0.1, 1.86], [0.5, 0.72], [-1.0, 1.0], {...dark, faces: {top: "tread"}}).box([0.55, 1.8], [0.72, 1.32], [-0.8, 0.8], {
     ...paint(WHITE),
     faces: {left: "cabinet", right: "cabinet"}
   });
-  m.box([-3.5, -3.1], [0.3, 0.5], [-1.0, 1.0], {...dark, faces: {top: "tread", back: "hazard"}});
-  flight(m, -0.9, 1.36, 7, 0.9);
+  flight(m, 2.2 - UPPER * RUN, STAIRS_FLOOR - UPPER * RISE, LOWER, 0.9);
+  // A bumper on each side of the steps, never across them.
+  for (const s of [-1, 1]) m.box([BACK - 0.05, BACK + 0.05], [0.34, 0.6], s > 0 ? [0.95, 1.17] : [-1.17, -0.95], {...dark, faces: {back: "hazard"}});
   for (const s of [-1, 1])
     m.tube(
       [
@@ -87,12 +97,12 @@ export function stairs() {
       0.04,
       dark
     );
-  lights(m, 3.7, -3.55, 0.78, 0.78, 0.58); // the tail lights stand on the step
+  lights(m, 3.7, BACK - 0.07, 0.78, 0.78, 0.5, 1.06);
   for (const [x, z] of [
     [3.1, 1.15],
     [3.1, -1.15],
-    [-2.6, 1.15],
-    [-2.6, -1.15]
+    [-2.25, 1.15],
+    [-2.25, -1.15]
   ])
     m.tube(
       [
@@ -105,7 +115,7 @@ export function stairs() {
   m.axle("axle1", 2.75, 0.4, 0.26, 2.02).axle("axle2", -1.65, 0.4, 0.26, 2.02);
   // Upper flight with the platform, modelled raised.
   m.part("upper");
-  flight(m, 2.2, STAIRS_FLOOR, 11, 0.95);
+  flight(m, 2.2, STAIRS_FLOOR, UPPER, 0.95);
   m.box([2.18, 4.28], [STAIRS_FLOOR - 0.14, STAIRS_FLOOR], [-1.05, 1.05], {
     ...paint(WHITE),
     faces: {top: "tread", left: "hazard", right: "hazard"}

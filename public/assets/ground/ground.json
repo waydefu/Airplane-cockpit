@@ -1,6 +1,6 @@
 {
  "generator": "scripts/build-ground.mjs",
- "sourceSha256": "f93fc97865ddd2245b49e0ebf5ae5daf44933fa32d735cf341900416a66f5b8f",
+ "sourceSha256": "fe8253e84d0c0226eeb051660a20c6ce845aeda2646a4dbf0936e8f797fc1883",
  "sources": [
   "scripts/build-ground.mjs",
   "scripts/glb.mjs",
@@ -16,12 +16,12 @@
  ],
  "asset": {
   "file": "ground.glb",
-  "bytes": 580524,
-  "sha256": "dc938246f8589975e7e3b2bfdfbe072bcbed1baa9210835c1bd0438a82d59f8b"
+  "bytes": 580888,
+  "sha256": "50ead462464395f75527e19ef24c7ea966b8d4610c7f2516cca23851c0031c6b"
  },
  "equipment": {
-  "triangles": 17138,
-  "vertices": 14034
+  "triangles": 17238,
+  "vertices": 14106
  },
  "person": {
   "triangles": 1500,
