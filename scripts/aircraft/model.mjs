@@ -20,6 +20,7 @@ import {windowFrames,wipers} from "./nose.mjs";
 import {roundOff} from "./round.mjs";
 import {roundTyres,splitSlats} from "./parts.mjs";
 import {moveAlong} from "./fittings.mjs";
+import {gapsAt} from "./openings.mjs";
 import {smoothOut} from "./smooth.mjs";
 import {strips,wicks} from "./pieces.mjs";
 import {lamps} from "./lamps.mjs";
@@ -81,7 +82,7 @@ function sameWheels(triangles){
   if(left.length!==triangles.filter(t=>t.object==="MLGWheelsR").length)throw new Error("The main wheels differ");
   return [...triangles.filter(t=>t.object!=="MLGWheelsR"),...left.map(t=>({...t,object:"MLGWheelsR",corners:t.corners.map(c=>({...c,p:move(c.p)}))}))];
 }
-/** Everything of the source that is used: {triangles, placards, covers, strips}. `folder` holds the two AC3D files. */
+/** Everything of the source that is used: {triangles, placards, covers, strips, gaps}; gaps as in openings.mjs. `folder` holds the two AC3D files. */
 export function loadModel(folder,Earcut){
   const all=loadObjects(folder),given=triangulate(all.filter(o=>!LEFT_OUT.test(o.name)&&!COVERS.test(o.name)&&!/^WindshildWiper/.test(o.name)),Earcut);
   const thin=wicks(given),lit=lamps(thin.triangles),bare=strips(lit.triangles,RADOME.x),plain=sameWheels(moveAlong(bare.triangles,curved(bare.triangles),"Fuselage"));
@@ -90,7 +91,7 @@ export function loadModel(folder,Earcut){
   return {
     triangles:[...cutHatches(cut),...cowlSeals(cut),...cowlShapes(radii),...accessories(radii),...wellFittings(),...thin.made,...lit.made,...bulges(plain),...guideVanes(),...frames,...wipers([...glass,...front,...frames])],
     placards:triangulate(all.filter(o=>PLACARDS.test(o.name)&&!LEFT_OUT.test(o.name.replace(".Placards",""))),Earcut).map(clearOfCut),
-    covers:smoothOut(triangulate(all.filter(o=>COVERS.test(o.name)),Earcut),()=>true,.0004),strips:bare.lines
+    covers:smoothOut(triangulate(all.filter(o=>COVERS.test(o.name)),Earcut),()=>true,.0004),strips:bare.lines,gaps:gapsAt(bare.triangles,plain)
   };
 }
 

@@ -66,7 +66,7 @@ export function statusText(progress,{trouble=null,seconds=null}={}){
   const {failed,offered,loading}=progress,names=list=>list.map(p=>p.label).join("、");
   let text="",action=null,rest=null;
   if(failed.length){text="沒有載入成功："+names(failed);action=failed.some(p=>p.retry)?"retry":null;}
-  else if(offered.length){text=names(offered)+offered[0].why+"，重新載入 3D 畫面即可套用";action="apply";}
+  else if(offered.length){text=[...new Set(offered.map(p=>p.why))].map(why=>names(offered.filter(p=>p.why===why))+why).join("，")+"，重新載入 3D 畫面即可套用";action="apply";}
   if(loading.length){
     const sizes=progress.awaited(),is=ids=>loading.some(p=>ids.includes(p.id)),asked=loading.filter(p=>ASKED.includes(p.id)),outside=is(["outside"]);
     const arrived=outside&&(!sizes||sizes.received>=sizes.total); // or not begun: its program comes first

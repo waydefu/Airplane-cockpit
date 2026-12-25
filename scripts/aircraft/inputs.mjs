@@ -16,5 +16,5 @@ export function modelInputs(){
 }
 // What gives the upstream model its published dimensions, and the shapes of our own.
 const SHAPES=["aircraft/dimensions","aircraft/nose","aircraft/parts","aircraft/round","aircraft/shapes","aircraft/cowls","aircraft/accessories","aircraft/hatches","aircraft/mend","aircraft/seals","aircraft/seams","aircraft/wear","aircraft/wells",
-  "aircraft/fairing","aircraft/finish","aircraft/fittings","aircraft/lamps","aircraft/nodes","aircraft/pieces","aircraft/rolling","aircraft/smooth","aircraft/tyres",
+  "aircraft/fairing","aircraft/finish","aircraft/fittings","aircraft/lamps","aircraft/nodes","aircraft/openings","aircraft/pieces","aircraft/rolling","aircraft/smooth","aircraft/tyres",
   "../src/access-parts","../src/service-parts","../src/aircraft-fit","../src/aircraft-linkage-logic"];

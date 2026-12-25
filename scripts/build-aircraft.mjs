@@ -29,6 +29,7 @@ import {modelInputs} from "./aircraft/inputs.mjs";
 import {dropHidden,inPieces,kindOfChart,loadModel,makeRound,partOfObject,texelSize} from "./aircraft/model.mjs";
 import {checkDimensions,measure} from "./aircraft/dimensions.mjs";
 import {evenOut} from "./aircraft/rolling.mjs";
+import {proudSeals} from "./aircraft/seals.mjs";
 import {bakeOcclusion} from "./bake-aircraft.mjs";
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url))),SOURCE=path.join(ROOT,"public/assets/a320/flightgear-source.tar.gz");
@@ -56,9 +57,11 @@ if(!fs.existsSync(unpacked)){
 const folder=path.join(unpacked,"vendor/flightgear-a320/Models/Fuselage/res");
 
 // ---- triangles and their places on the sheets
-const {triangles:all,placards,covers,strips}=loadModel(folder,Earcut);
-const visible=dress(cutFinishes(makeRound(dropHidden(all))));say(all.length,"triangles,",visible.length,"after dropping the hidden ones and rounding");
+const {triangles:all,placards,covers,strips,gaps}=loadModel(folder,Earcut);
+const drawn=makeRound(dropHidden(all)),visible=dress(cutFinishes(drawn));say(all.length,"triangles,",visible.length,"after dropping the hidden ones and rounding");
 const objects=new Map();for(const t of visible){if(!objects.has(t.object))objects.set(t.object,{name:t.object,faces:[]});objects.get(t.object).faces.push(t.corners.map(c=>c.p));}
+const joints={gaps,seals:+((proudSeals(drawn)[0]?.out??0)*1000).toFixed(1)};say("joints, millimetres:",JSON.stringify(joints));
+if(Object.values(gaps).some(x=>x>1)||joints.seals>0)throw new Error("An opening no longer meets its frame, or a seal stands out of the skin");
 const dimensions=measure([...objects.values()]);checkDimensions(dimensions);
 const windscreen=visible.filter(t=>t.object==="Windsheild");
 const skin=inPieces(visible.filter(t=>t.object!=="Windsheild"));
@@ -143,7 +146,7 @@ const meta={
   sourceSha256,inputs:modelInputs(),...about("aircraft"),parts:idsOf(near),ranges,
   stats:{...weigh(main),textureBytes,...(DRAFT||!BAKE?{draft:true}:{})},
   equipment:{...about("equipment"),parts:idsOf(later),stats:weigh(equipment)},
-  ...(occlusion&&{shutDoors:occlusion.beside}),
+  ...(occlusion&&{shutDoors:occlusion.beside}),joints,
   dimensions:Object.fromEntries(Object.entries(dimensions).map(([k,v])=>[k,+v.toFixed(3)]))
 };
 fs.mkdirSync(OUT,{recursive:true});

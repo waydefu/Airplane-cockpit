@@ -52,10 +52,13 @@ export function cutCowls(triangles){
 }
 /** The seals around the cowls and oil doors of the cut skin. The two cowls meet at the bottom, where the left one carries it. */
 export function cowlSeals(triangles){
-  const of=id=>triangles.filter(t=>t.object===id),out=[];
+  // 7 mm below the skin: that bends behind the rear edge, and flatter rubber came through as a black wedge.
+  // Beside the pylon the upstream skin folds back into the cowl. Along that fold the seal would stand on edge.
+  const outside=(i,t)=>{const c=middle(t);return t.corners.reduce((s,{n})=>s+n[1]*(c[1]-COWL.centres[i][1])+n[2]*(c[2]-COWL.centres[i][2]),0)>.9;};
+  const of=(id,i)=>triangles.filter(t=>t.object===id&&outside(i,t)),out=[];
   for(const i of [0,1])for(const side of ["L","R"]){
     const id="FanCowl"+(i+1)+side,low=e=>e.every(p=>Math.abs(angleOf(i,p))>179.5);
-    out.push(...seals(of(id),e=>low(e)?side==="L"&&id:"EngineLEAP"+"LR"[i]));if(side==="R")out.push(...seals(of("OilDoor"+(i+1)),()=>id));
+    out.push(...seals(of(id,i),e=>low(e)?side==="L"&&id:"EngineLEAP"+"LR"[i],.007));if(side==="R")out.push(...seals(of("OilDoor"+(i+1),i),()=>id));
   }
   return out;
 }

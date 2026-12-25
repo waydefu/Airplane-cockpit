@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Made by scripts/bake-lamp-sight.mjs from aircraft.glb (GPL-2.0): do not edit. What of the aircraft is in the way of each of its lamps,
 // in the order of AIRCRAFT_STARS; see lamp-sight-logic.mjs. MODEL and PLACES say what it belongs to.
-export const MODEL="dbb8c0b00ba98145157a8d90a3be164640d44ee59925b19f3cc89b696626e3c7";
+export const MODEL="ab3e78b7c263b34dccf32f04b97f226a58485c55898301e6405acaefced5450d";
 export const PLACES="3e1baf3b4ea9b48f2550ff1e146ddb8adec2076459f44e4e6938bc3b22567119";
 export const SIGHT=Object.freeze([
   "8BKQAAAXYADwJVAAABiAAPAj4AAACwoBAAywAPAigAAACQoBawEKAAALEADQAPAhgAAACAoAGgCrAPABuwAQAAALMADgAPAggAAABwoAKwDLAPADuwAgAAALYADwIIAAAAUKATsA6wDwBesAMAAAC4AA8B9AAAAECwE7AOsA8AfrADAAAAtgAPAdmgAwAAACAQALAVsA6wDwCesAUAAAC2AA8BuKAAoBAAEDAAsBawDwDWAA"+
