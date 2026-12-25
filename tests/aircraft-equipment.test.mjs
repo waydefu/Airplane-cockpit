@@ -20,6 +20,14 @@ function kit({read=async()=>{},lists=[META]}={}){
   return {equipment,requests,progress,shown};
 }
 
+/** The site is newer than the aircraft: trying again would fail for ever, so the button builds the 3D view anew. */
+function expectOffer({equipment,progress}){
+  assert.deepEqual([statusText(progress).text,statusText(progress).action],["蓋子裡的設備有新版本，重新載入 3D 畫面即可套用","apply"]);
+  progress.offer("sharp");assert.match(statusText(progress).text,/清晰的座艙圖片已下載/);assert.match(statusText(progress).text,/蓋子裡的設備有新版本/,"each with its own reason");progress.done("sharp");
+  assert.equal(progress.failed.length,0);assert.equal(progress.get("covers").retry,undefined);
+  equipment.update(false,FAR);equipment.update(true,FAR);assert.equal(progress.get("covers").state,"waiting","opening the next cover changes nothing");
+}
+
 test("while all covers are shut and nobody is near, nothing under them is fetched or drawn",()=>{
   const {equipment,requests,progress}=kit(),parked=initialState();
   assert.ok(LATER.length>40);
@@ -57,7 +65,7 @@ test("after an update of the site only equipment that fits the aircraft on the s
   const good=kit({lists:[same]});good.equipment.update(true,FAR);good.requests[0].reject(damaged());await wait();
   assert.equal(good.requests[1].sha256,"c");good.requests[1].resolve({});await wait();assert.equal(good.equipment.state,"ready");
   const other=kit({lists:[{...same,sha256:"another"}]});other.equipment.update(true,FAR);other.requests[0].reject(damaged());await wait();await wait();
-  assert.equal(other.requests.length,1);assert.match(partText(other.progress.get("covers")),/重新整理/);
+  assert.equal(other.requests.length,1);expectOffer(other);
 });
 test("leaving stops the download and says nothing more about it",async()=>{
   const {equipment,requests,progress}=kit();equipment.update(true,FAR);equipment.dispose();await wait();
@@ -76,7 +84,7 @@ test("under an open cover the closed one opposite has its inner side as well",()
 });
 test("with a list from before this file existed it says so, and the other downloads go on",async t=>{
   t.mock.method(console,"warn",()=>{});
-  const progress=createProgress(),equipment=createEquipment({url:"equipment.glb",list:"aircraft.json",meta:{sha256:"old"},read(){},progress,fetchFile:()=>assert.fail("nothing to fetch")});
+  let distrusted=0;const progress=createProgress(),equipment=createEquipment({url:"equipment.glb",list:"aircraft.json",meta:{sha256:"old"},read(){},progress,distrustLists:()=>distrusted++,fetchFile:()=>assert.fail("nothing to fetch")});
   equipment.update(true,FAR);assert.doesNotThrow(()=>statusText(progress));await wait();
-  assert.equal(equipment.state,"failed");assert.match(partText(progress.get("covers")),/重新整理/);
+  expectOffer({equipment,progress});assert.equal(distrusted,1,"the new aircraft must not come from the same old list");
 });
