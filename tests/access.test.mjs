@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {follow, onGroundPower, press, run, withApuBleed, withEngine2, clearToStart} from "./aircraft-kit.mjs";
+import {boardAll} from "../src/load-logic.mjs";
 import {ACCESS, ACCESS_IDS, accessClosed, accessOpenText} from "../src/access-logic.mjs";
 import {COWL, around} from "../src/access-parts.mjs";
 import {createMotion} from "../src/aircraft-logic.mjs";
@@ -83,7 +84,7 @@ test("an open cover blocks what would be dangerous: its engine, the APU, the dep
   assert.match(operate(quick, "Rcutoff"), /不能啟動。到機外點它關上/, "the refusal says what helps");
 });
 test("the guide leads out when a door of the APU is open", () => {
-  const s = opened("apuL"), services = [];
+  const s = boardAll(opened("apuL")), services = [];
   for (let t = 0; t < 120 && !s.apuStarting; t++) {
     const step = nextStep(s); if (step.service === "clearance") services.push(step.text);
     if (!step.waiting) follow(s, step);

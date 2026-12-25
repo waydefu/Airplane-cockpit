@@ -86,6 +86,10 @@ test("sending a vehicle away on its arrival makes it turn round, not vanish", ()
   const s = ready(); requestService(s, "catering"); run(s, x => x.ground.services.catering.progress > .05 && x.ground.services.catering.phase === "arriving");
   requestService(s, "catering"); run(s, phaseIs("catering", "leaving")); run(s, gone("catering")); assert.equal(s.doorTargets.R1, 0);
 });
+test("a door cannot be shut under a crew that waits for it: they would wait for ever", () => {
+  const s = ready(); requestService(s, "loadForward"); run(s, x => x.ground.services.loadForward.next === "active");
+  assert.match(operateDoor(s, "cargoFwd"), /正在等前貨艙門打開/); assert.equal(s.doorTargets.cargoFwd, 1); run(s, phaseIs("loadForward", "active"));
+});
 test("the clearance sends everyone away, closes the doors and ends with the next service", () => {
   const s = ready(); requestService(s, "stairs"); requestService(s, "loadAft"); run(s, phaseIs("loadAft", "active")); operateDoor(s, "R4");
   requestService(s, "clearance"); run(s, x => x.ground.startClearance);

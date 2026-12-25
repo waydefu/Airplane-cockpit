@@ -93,6 +93,7 @@ export const NEED_TEXT = Object.freeze({
     NoseLtSwtch: "NOSE 燈", TurnoffLtSwtch: "RWY TURN OFF", StrobeLtSwtch: "STROBE", LandingLtSwtch: "LAND L", LandingLtRSwtch: "LAND R"
   }).map(([id, name]) => [id, "請關掉 " + name + "，會照到機頭前地勤的眼睛"]))),
   altitude: "FCU 高度要高於 3,000 呎，例如 5,000：後推之後不能再改（示意）",
+  boarding: count => count ? "旅客還在上機：" + count : "旅客還沒有坐好",
   fuelToLeave: "燃油少於 1,500 公斤（示意），不夠滑行與離場：請在停機位加油",
   fuel: "燃油少於 1,000 公斤（示意），不夠離場：請在停機位加油",
   engine: (number, why) => number + " 號引擎還沒有運轉：" + why,

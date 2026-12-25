@@ -93,6 +93,8 @@ export function requestDoor(s, id) {
   if (isAccess(id)) return requestCover(s, id);
   const service = serviceAtDoor(s, id),
     stay = service && s.ground.services[service.id];
+  // A door that is shut under the hands of a crew that has asked for it would leave them waiting for ever.
+  if (stay?.next === "active" && s.doorTargets[id]) return service.crew + "正在等" + DOORS[id].name + "打開，不需要時請先請它離開";
   if (!stay?.docked) return operateDoor(s, id);
   const goes = stay.phase === "leaving" || stay.next === "leaving";
   return service.crew + (goes ? "正要離開，請等它離開" + DOORS[id].name : "還靠著" + DOORS[id].name + "，請先請它離開");

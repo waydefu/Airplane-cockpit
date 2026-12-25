@@ -16,7 +16,7 @@ function putPhrases(id,text,parts=phrases(text)){
 
 /**
  * onGo(): shows where the present step is done. onList(): the list of all steps. onFold(folded): to be remembered.
- * onNext(jump): the next step may be shown: update() is to be called; jump: the user has asked for it, so the picture goes there. onEnd(look): put away after the last step; look: the user wants to see the wing.
+ * onNext(jump): the next step may be shown: update() is to be called; jump: the user has asked for it, so the picture goes there. onEnd(look): put away after the last step; look: the user goes on to the departure.
  */
 export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
   const box=qs("coach"),deck=qs("simulator");
@@ -39,7 +39,7 @@ export function createCoach({folded=false,onGo,onList,onFold,onNext,onEnd}){
     put("coachWhy",done?done.look:waits?"接著："+step.label+(step.goal&&" 到 "+step.goal):ended?beside+shown.why:shown.why);
     qs("coachBar").hidden=!waits||step.share===null;
     qs("coachBar").firstElementChild.style.transform="scaleX("+Math.min(1,Math.max(0,step?.share||0)).toFixed(3)+")";
-    putPhrases("coachGo",ended?"看機翼":!done?"帶我去":leads()?JUMP.join(""):"繼續",done&&leads()?JUMP:undefined);qs("coachGo").disabled=!asks&&!ended&&!done;
+    putPhrases("coachGo",ended?"準備離場":!done?"帶我去":leads()?JUMP.join(""):"繼續",done&&leads()?JUMP:undefined);qs("coachGo").disabled=!asks&&!ended&&!done;
   }
   /** Is there a place to go to for the next step? Not while there is only something to wait for, nor after the last one. */
   const leads=()=>!!step&&!step.waiting;

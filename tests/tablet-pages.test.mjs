@@ -26,7 +26,7 @@ import {PHASES,PHASE_OF_STAGE,phaseOf} from "../src/tablet-phase-logic.mjs";
 import {shortly} from "../src/tablet-flight-logic.mjs";
 import {MASS_WITHOUT_FUEL} from "../src/takeoff-speeds-logic.mjs";
 import {KINDS,reportedVisibility,runwayWind,weatherReport} from "../src/weather-logic.mjs";
-import {align,clearToStart,follow,onGroundPower,press,run,withApuBleed,withBothEngines,withEngine2} from "./aircraft-kit.mjs";
+import {align,clearToStart,follow,onGroundPower,press,run,startEngines,withApuBleed,withBothEngines,withEngine2} from "./aircraft-kit.mjs";
 
 const scene={timeText:"06:30",localText:"14:30"},IDS=Object.keys(PRESETS);
 const awake=s=>{s.scene=scene;operateTablet(s,{wake:true});return s;};
@@ -143,10 +143,9 @@ test("the next thing is that of the guide, all the way, short enough and without
     if(step.waiting){assert.match(row.value,/^等待：/);assert.equal(row.go,undefined);run(s,1);}
     else{assert.deepEqual(row.go,step.service?{service:true}:{id:step.id});assert.equal(row.tone,"act");follow(s,step);steps++;}
   }
-  assert.ok(steps>=20);for(const want of ["接通 1 號電池","等待：APU 啟動中","把 ENG MODE 轉回 NORM"])assert.ok(texts.includes(want),want+" in "+texts);
+  assert.ok(steps>=20);for(const want of ["接通 1 號電池","等待：旅客上機與裝載","請地勤確認引擎周圍淨空"])assert.ok(texts.includes(want),want+" in "+texts);
   assert.ok(texts.length<40,"painted "+texts.length+" times");
-  run(s,400);assert.match(values(s,"flight",0)["下一件事"],/^FCU 高度/,"what the bar of the departure asks for");
-  adjustFcu(s,"altitude",5000-s.altitude);assert.equal(values(s,"flight",0)["下一件事"],"可以開始後推示範");
+  assert.equal(values(s,"flight",0)["下一件事"],"可以開始後推示範");
 });
 test("after the engines were shut down the next thing comes from the checklist for that",()=>{
   const s=awake(withBothEngines());press(s,"BeaconLtSwtch","Lcutoff","Rcutoff");const next=()=>show(s,"flight",0).at(-1);
@@ -174,13 +173,13 @@ function putAway(s){
   assert.ok(s.tablet.rest.done,"never finished: "+said);return said;
 }
 test("from the real end of the guide the flaps come in, and the tablet says what they lack",()=>{
-  const s=awake(guided(initialState()));assert.equal(s.flapLever,1);run(s,200);press(s,"Lcutoff","Rcutoff");
+  const s=awake(startEngines(guided(initialState())));assert.equal(s.flapLever,1);run(s,200);press(s,"Lcutoff","Rcutoff");
   const said=putAway(s);
   assert.deepEqual(said,["等待：引擎停轉","停妥之後：防撞燈","停妥之後：燃油泵","停妥之後：襟翼","停妥之後：襟翼沒液壓，請地勤接電源","等待：接上外部電源線","停妥之後：襟翼沒液壓，打開 EXT PWR","停妥之後：襟翼沒液壓，打開 ELEC 黃","等待：液壓建立中","等待：襟翼收回中"]);
   assert.equal(s.slats+s.flaps+s.flapLever,0);assert.equal(show(s,"flight",0).at(-1).value,"「停妥之後」已完成");assert.equal(s.tablet.phase,"shutdown");
 });
 test("the way to pressure when a line, a tie or the PTU is missing",()=>{
-  const s=awake(guided(initialState()));run(s,200);press(s,"Lcutoff","Rcutoff");run(s,90);selectPosition(s,"FlapsLever",0);
+  const s=awake(startEngines(guided(initialState())));run(s,200);press(s,"Lcutoff","Rcutoff");run(s,90);selectPosition(s,"FlapsLever",0);
   const flaps=()=>{const {value,go}=show(s,"checklist",3).at(-1);return [value,go];};
   assert.equal(s.externalConnected,false);assert.deepEqual(flaps(),["手柄 0，沒有液壓",{service:true}],"the cable is away");
   requestService(s,"power");assert.deepEqual([s.externalConnected,flaps()[1]],[false,undefined],"on its way");run(s,60);assert.equal(s.externalConnected,true);assert.deepEqual(flaps()[1],{id:"ExtPwrBtn"});
@@ -190,7 +189,7 @@ test("the way to pressure when a line, a tie or the PTU is missing",()=>{
 });
 test("a second start after a complete shutdown: phase and next thing agree with the guide all the way",()=>{
   for(const variant of ["power stays on","power off in between","saved in between"]){
-    let s=awake(guided(initialState()));run(s,200);press(s,"Lcutoff","Rcutoff");putAway(s);
+    let s=awake(startEngines(guided(initialState())));run(s,200);press(s,"Lcutoff","Rcutoff");putAway(s);
     if(variant==="power off in between"){press(s,"YellowElecPump","ExtPwrBtn");run(s,60);assert.equal(s.tablet.phase,"shutdown","no power alone ends nothing");press(s,"BatteryBtn1","BatteryBtn2");run(s,60);assert.equal(s.tablet.phase,"shutdown");}
     if(variant==="saved in between"){s=restoreState(JSON.parse(JSON.stringify(packSave({state:s},1).state))).state;s.scene=scene;assert.equal(s.tablet.phase,"shutdown");assert.ok(s.tablet.rest.done);}
     const phases=[];let first=true;
@@ -201,6 +200,7 @@ test("a second start after a complete shutdown: phase and next thing agree with 
       if(!step)return;
       if(step.waiting)assert.match(value,/^等待：/);else assert.deepEqual([value,go],[shortly(step.text),step.service?{service:true}:{id:step.id}],variant);
     });
+    startEngines(s,()=>{show(s,"flight",0);if(phases.at(-1)!==s.tablet.phase)phases.push(s.tablet.phase);});
     assert.equal(phases[0],"shutdown");assert.deepEqual(phases.slice(-2),["start","running"],variant+": "+phases);
     assert.equal(s.tablet.rest.done,false,"the next flight starts anew");
   }

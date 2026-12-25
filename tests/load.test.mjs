@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {advance, initialState, requestService} from "../src/sim.mjs";
 import {totalFuel} from "../src/fuel-logic.mjs";
+import {amountStatus} from "../src/ground-panel-logic.mjs";
 import {serviceById} from "../src/ground-services.mjs";
 import {phaseSeconds, secondsLeft} from "../src/ground-time-logic.mjs";
 import {
@@ -59,6 +60,12 @@ test("more takes longer, by what one of them takes, and the countdown knows it",
   };
   for (const [id, load] of [["boarding", "passengers"], ["catering", "trolleys"], ["fuelling", "fuel"]])
     assert.ok(Math.abs(seconds(id, load, 2) - seconds(id, load, 0) - 2 * LOADS[load].step * TASKS[id].each) < 1.5, id);
+});
+test("the panel shows the number, what it means, and which of − and ＋ changes something", () => {
+  const s = ready(); assert.deepEqual(amountStatus(s, "passengers"), {text: "每位以 84 公斤計，含手提行李", value: "144 人", less: true, more: true});
+  assert.equal(amountStatus(s, "fuel").value, "5,000 公斤"); assert.match(amountStatus(s, "fuel").text, /現有 6,000 公斤/); assert.match(amountStatus(s, "trolleys").text, /重量不計（示意）/);
+  for (let i = 0; i < 20; i++) changeLoad(s, "trolleys", 1); assert.deepEqual([amountStatus(s, "trolleys").less, amountStatus(s, "trolleys").more], [true, false]);
+  requestService(s, "catering"); const {text, less, more} = amountStatus(s, "trolleys"); assert.match(text, /正在/); assert.deepEqual([less, more], [false, false]);
 });
 test("a number that is being worked on stays as it is; more can be asked for afterwards", () => {
   const s = ready(); requestService(s, "catering"); assert.match(changeLoad(s, "trolleys", 1), /做完才能改/); assert.equal(s.load.wanted.trolleys, 4);

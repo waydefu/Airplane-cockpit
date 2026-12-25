@@ -33,7 +33,7 @@ export const answerOf = (name, message) => message.startsWith(name) ? message : 
 export const phrases = text => text.split(/(?<=[，、。：])/);
 
 /** The last words, once there is no step left. */
-export const END = Object.freeze({index: STEPS.length - 1, total: STEPS.length, text: "逐步引導完成", why: "可以到機外看襟翼。想再走一次，到「系統」的「引導」分頁重設為冷艙。"});
+export const END = Object.freeze({index: STEPS.length - 1, total: STEPS.length, text: "飛機準備好了，可以後推", why: "接著按「開始後推」。啟動引擎、滑行到起飛，下方會一項一項說。"});
 
 /** How long the user is left to look at what a step has done, before the next one is asked for: 示意, our own choice. */
 export const LOOK_MS = 4000;

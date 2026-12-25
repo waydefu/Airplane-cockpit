@@ -32,6 +32,7 @@ import {PRESETS, ceiling} from "./sky-logic.mjs";
 import {END_HEIGHT, TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
+import {countText} from "./turnaround-logic.mjs";
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
 const COUNTDOWN = 10;                          // decided by the user: from "everything is ready" on the runway to the roll
@@ -97,6 +98,8 @@ const NEEDS = {
   beacon: need(s => !s.beacon, NEED_TEXT.lights.pushBeaconLtSwtch, "BeaconLtSwtch", 1),
   // Above the end of the climb, and before the push-back: from then on the target is held.
   altitude: need(s => s.altitude * FOOT <= END_HEIGHT, NEED_TEXT.altitude, "alt-sel"),
+  // Everything else leaves when it is asked to; people who are on the stairs are waited for.
+  boarding: need(s => Boolean(s.ground.services.boarding), s => NEED_TEXT.boarding(countText(s, "boarding"))),
   fuelToLeave: need(s => totalFuel(s) < FUEL_TO_LEAVE, NEED_TEXT.fuelToLeave),
   fuel: need(s => totalFuel(s) < LEAST_FUEL, NEED_TEXT.fuel),
   engines: [1, 0].map(i => need(s => !engineRunning(s, i), s => startText(s, i), s => startStep(s, i).control, s => startStep(s, i).position)),
@@ -126,7 +129,7 @@ const lights = (moment, after = 0) => lightsAt(moment).map(row =>
 /** What was tried on the stand and dazzles the crew that comes now. */
 const DARK = DAZZLING.map(row => need(s => isLit(row, s), NEED_TEXT.dark[row.id], row.id, row.dark));
 const SET_UP = [NEEDS.power, NEEDS.external, ...lights("stand"), ...NEEDS.irs, ...lights("push"), NEEDS.altitude];
-const TO_LEAVE = [...SET_UP, NEEDS.fuelToLeave, ...DARK];
+const TO_LEAVE = [...SET_UP, NEEDS.boarding, NEEDS.fuelToLeave, ...DARK];
 // Until the tractor pushes, everything can still be put right on the stand. The fuel is asked for once: it burns meanwhile.
 const TO_PUSH = [...SET_UP, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.covers, NEEDS.clearance];
 // The parking brake is confirmed before the tractor is secured to the nose gear: Changi, ground operations safety manual, 6.4.3,

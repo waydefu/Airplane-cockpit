@@ -12,6 +12,7 @@ import {createGuideMark} from "./guide-mark.mjs";
 import {buildGroundPanel,refreshGroundPanel} from "./ground-panel.mjs";
 import {createGripPanel} from "./grip-panel.mjs";
 import {doorStatus} from "./ground-panel-logic.mjs";
+import {changeLoad} from "./load-logic.mjs";
 import {nextStep,stepList,closingText,clockText,isDark,hourOf} from "./guide.mjs";
 import {qs,toast,createSheet,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
 import {views} from "./views.mjs";
@@ -202,8 +203,8 @@ function bringNext(step=due){const target=step&&isHere(step,sheet.at)&&document.
 const guideOn=()=>settings.coach&&!(guideDone&&endSeen);
 /** Begins again, from what the aircraft needs now. */
 function restartGuide(){guideDone=endSeen=false;coach.clear();mark.hide();}
-/** After the last step: to the wing, whose flaps have just moved, or only away with the strip. */
-function endGuide(look){endSeen=true;keeper.changed();if(look){sheet.close();void setView("outWing");}refresh();frame();}
+/** After the last step the bar of the departure has the place of the strip; on: the user goes on with it at once. */
+function endGuide(on){endSeen=true;keeper.changed();if(on)sheet.close();refresh();frame();}
 const isListOpen=()=>sheet.current==="systems"&&sheet.at.tab==="guide";
 /** The list of all steps, and back to where the user was. */
 function toggleSteps(){
@@ -326,7 +327,7 @@ qs("retryButton").addEventListener("click",retry);
 qs("systemsButton").addEventListener("click",()=>sheet.open("systems"));
 qs("resetButton").addEventListener("click",()=>{restartGuide();change(()=>newState(initialState()));toast("已重設為冷艙");});
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!guideOn();restartGuide();saveSettings(settings);refresh();frame();});
-for(const {kind,id,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>departure.standRefusal()||(kind==="service"?requestService(state,id):operateDoor(state,id)));});
+for(const {kind,id,step,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>departure.standRefusal()||({service:requestService,door:operateDoor,load:changeLoad})[kind](state,id,step));});
 qs("partAction").addEventListener("click",()=>inform(()=>departure.standRefusal()||operateDoor(state,part.door)));
 qs("placeButton").addEventListener("click",()=>void setView(place==="outside"?seat:outsideView));
 document.querySelectorAll("[data-place]").forEach(b=>b.addEventListener("click",()=>showViewsOf(b.dataset.place)));

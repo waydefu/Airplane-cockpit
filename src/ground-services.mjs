@@ -28,8 +28,8 @@
 //   ready(s), clear(s)   "" or what it is waiting for: before the active phase, before it leaves
 import {doorRefusal} from "./doors-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
-import {addFuel, totalFuel, TANK_CAPACITY_KG} from "./fuel-logic.mjs";
-import {LOADS, PASSENGER_SECONDS, TASKS} from "./load-logic.mjs";
+import {addFuel} from "./fuel-logic.mjs";
+import {LOADS, PASSENGER_SECONDS, TASKS, tanksFull} from "./load-logic.mjs";
 import {START_ORDER, engineTurning} from "./engine-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
 
@@ -87,7 +87,6 @@ const bags = id => ({
 });
 const stairsThere = s => s.ground.services.stairs?.phase === "active";
 const comesAboard = s => s.ground.services.boarding?.phase === "active";
-const FULL_KG = TANK_CAPACITY_KG.reduce((sum, limit) => sum + limit, 0);
 
 export const SERVICES = Object.freeze([
   {
@@ -210,7 +209,7 @@ export const SERVICES = Object.freeze([
     blocks: [],
     stops: "加油尚未結束",
     ...atCovers(["fuelPanel", "fuelPort"]),
-    allowed: s => (engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能加油" : totalFuel(s) > FULL_KG - 1 ? "油箱已滿" : ""),
+    allowed: s => (engineTurning(s, 0) || engineTurning(s, 1) ? "引擎運轉中不能加油" : tanksFull(s) ? "油箱已滿" : ""),
     work: (s, kg) => addFuel(s, kg) < kg * 0.999, // full
     texts: {arriving: "加油車靠近右翼，接上接地線與油管", active: "油管已接妥，加油中", leaving: "加油完成，收好油管後離開", done: "加油車已離開"}
   },

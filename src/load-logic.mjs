@@ -5,7 +5,7 @@
 // s.load = {wanted: {passengers, bags, trolleys, fuel}, aboard: {passengers, bagsForward, bagsAft}, ended: {service: true}}
 // wanted is a choice, aboard is what has really come in; only aboard counts for the weight. The fuel on board is in s.fuel.
 // ended: this service has done its work, or the user has sent it away; the guide does not ask for it again.
-import {totalFuel} from "./fuel-logic.mjs";
+import {TANK_CAPACITY_KG, totalFuel} from "./fuel-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
 
 // Standard masses, 示意: an adult with hand baggage and a checked bag on a domestic flight, see REFERENCES 16.
@@ -44,6 +44,10 @@ export const payloadKg = s => payload(s.load.aboard.passengers, bagsAboard(s));
 /** kg the aircraft will weigh once all that is chosen has come in, without the fuel that is still to come. */
 const comesTo = s => EMPTY_KG + payload(Math.max(s.load.wanted.passengers, s.load.aboard.passengers), Math.max(s.load.wanted.bags, bagsAboard(s))) + totalFuel(s);
 const fuelToCome = s => s.load.ended.fuelling ? 0 : s.load.wanted.fuel;
+const FULL_KG = TANK_CAPACITY_KG.reduce((sum, limit) => sum + limit, 0);
+/** The tanks are full to the last kg or two. */
+export const tanksFull = s => totalFuel(s) > FULL_KG - 1;
+const roomInTanks = s => tanksFull(s) ? 0 : FULL_KG - totalFuel(s);
 /** kg of fuel that may still come without getting too heavy. */
 const roomForFuel = s => Math.max(0, GREATEST_KG - comesTo(s));
 
@@ -55,10 +59,12 @@ export function mostOf(s, id) {
   const allowed = s.load.wanted[id] + Math.floor(room / kg / step) * step;
   return Math.max(least, Math.min(most, allowed));
 }
-/** One press on + or -: {value, text}. */
+/** The crew is at work with this number, so it stays as it is. */
+export const isLoading = (s, id) => Object.keys(TASKS).some(one => TASKS[one].load === id && s.ground.services[one] && !s.load.ended[one]);
+/** One press on + or -. Returns the sentence shown to the user. */
 export function changeLoad(s, id, direction) {
-  const {label, unit, least, step} = LOADS[id], now = s.load.wanted[id], most = mostOf(s, id), busy = Object.keys(TASKS).find(one => TASKS[one].load === id && s.ground.services[one]);
-  if (busy) return label + "：地勤已經照 " + amountText(id, now) + "在做，做完才能改";
+  const {label, unit, least, step} = LOADS[id], now = s.load.wanted[id], most = mostOf(s, id);
+  if (isLoading(s, id)) return label + "：地勤已經照 " + amountText(id, now) + "在做，做完才能改";
   const next = Math.min(Math.max(now + direction * step, least), Math.max(most, least));
   if (direction > 0 && next <= now) return label + (now >= LOADS[id].most ? "：最多 " : "：再多就超過最大起飛重量，最多 ") + now.toLocaleString("en-US") + " " + unit;
   if (direction < 0 && next >= now) return label + "：最少 " + now + " " + unit;
@@ -90,5 +96,5 @@ export const TASKS = Object.freeze({
   loadForward: hold("bagsForward", forward),
   loadAft: hold("bagsAft", bags => bags - forward(bags)),
   catering: {load: "trolleys", each: TIMES.cateringTrolley.value, open: s => s.load.wanted.trolleys},
-  fuelling: {load: "fuel", each: 1 / KG_PER_SECOND, open: s => Math.min(s.load.wanted.fuel, roomForFuel(s))}
+  fuelling: {load: "fuel", each: 1 / KG_PER_SECOND, open: s => Math.min(s.load.wanted.fuel, roomForFuel(s), roomInTanks(s))}
 });

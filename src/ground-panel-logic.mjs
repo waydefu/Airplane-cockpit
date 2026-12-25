@@ -3,6 +3,9 @@
 import {ACCESS, isAccess} from "./access-logic.mjs";
 import {DOORS} from "./doors-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
+import {PASSENGER_KG, BAG_KG, LOADS, amountText, isLoading, mostOf} from "./load-logic.mjs";
+import {totalFuel} from "./fuel-logic.mjs";
+import {countText} from "./turnaround-logic.mjs";
 
 /** {text, action, tone} of one service. `action` is "" while a press can change nothing. */
 export function serviceStatus(s, id) {
@@ -10,12 +13,22 @@ export function serviceStatus(s, id) {
     stay = s.ground.services[id];
   if (id === "clearance" && s.ground.startClearance && !stay) return {text: "已許可啟動引擎", action: "", tone: "green"};
   if (!stay) return {text: service.help, action: service.stays && id === "power" ? "接上" : "呼叫", tone: ""};
-  if (stay.phase === "waiting") return {text: stay.wait || "等待中", action: stay.next === "leaving" ? "" : "取消", tone: "amber"};
+  if (stay.phase === "waiting") return {text: stay.wait || "準備中", action: stay.next === "leaving" ? "" : "取消", tone: "amber"};
   if (stay.phase === "arriving") return {text: service.texts.arriving, action: "取消", tone: "amber"};
   if (stay.phase === "leaving") return {text: service.texts.leaving, action: "", tone: "amber"};
   if (id === "power" && s.externalPower) return {text: "外部電源供電中", action: service.sendAway, tone: "green"};
-  const share = service.stays ? "" : "（" + Math.floor(stay.progress * 100) + "%）";
+  const share = service.stays ? "" : "（" + (countText(s, id) || Math.floor(stay.progress * 100) + "%") + "）";
   return {text: service.texts.active + share, action: service.sendAway || "提早結束", tone: "green"};
+}
+
+const AMOUNT_NOTE = {
+  passengers: () => "每位以 " + PASSENGER_KG + " 公斤計，含手提行李", bags: () => "每件以 " + BAG_KG + " 公斤計，分前後兩艙",
+  trolleys: () => "換下舊餐車，重量不計（示意）", fuel: s => "油箱裡現有 " + amountText("fuel", totalFuel(s))
+};
+/** {text, value, less, more} of one amount that the user chooses. less, more: whether a press on − or ＋ changes something. */
+export function amountStatus(s, id) {
+  const now = s.load.wanted[id], busy = isLoading(s, id);
+  return {text: busy ? "正在照這個數量做" : AMOUNT_NOTE[id](s), value: amountText(id, now), less: !busy && now > LOADS[id].least, more: !busy && now < mostOf(s, id)};
 }
 
 /** The same for a door or a cover (access-logic.mjs). null for a cover away from the stand: nobody can open it, and the gear moves its own doors. */
