@@ -21,6 +21,12 @@ const scrolled=page=>page.locator("#sidePanel").evaluate(s=>s.scrollTop+[...s.qu
 const visible=(page,selector)=>page.locator(selector).isVisible();
 /** What a finger would touch in the middle of an element: nothing may lie over it. */
 const free=(page,selector)=>page.locator(selector).first().evaluate(e=>{const b=e.getBoundingClientRect(),at=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return e===at||e.contains(at);});
+/** For the message when free() says no: what lies there instead, how the card stands, and where the last touches and clicks went (from noteTouches). */
+const noteTouches=page=>page.evaluate(()=>{globalThis.touches=[];for(const type of ["touchstart","touchend","touchcancel","click"])document.addEventListener(type,e=>touches.push(Math.round(performance.now())+" "+type+" "+(e.target.id||e.target.className||e.target.tagName)),true);});
+const whatLies=(page,selector)=>page.evaluate(selector=>{
+  const q=s=>document.querySelector(s),box=e=>{const b=e.getBoundingClientRect();return [b.left,b.top,b.width,b.height].map(Math.round);},b=box(q(selector)),at=document.elementFromPoint(b[0]+b[2]/2,b[1]+b[3]/2);
+  return JSON.stringify({now:Math.round(performance.now()),box:b,hit:at&&(at.id||at.className||at.tagName),deck:q("#simulator").className,list:!q("#waitList").hidden,time:q("#timeBox").className+" "+q("#timeBox").innerText.slice(0,60),chip:box(q("#waitChip")),coach:(q("#coach").hidden?"hidden ":"")+q("#coach").className+" "+q("#coachText").textContent,subtitle:!q("#subtitle").hidden,net:!q("#netStatus").hidden,touches:touches.slice(-8)});
+},selector);
 const overlap=(a,b)=>Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)>1;
 /** Where the next step is done; the pause after the last one is skipped. */
 const go=async page=>{await goOn(page);await page.locator("#coachGo").tap();};
@@ -560,12 +566,13 @@ const parts={
   async card(){
     const page=await enter(options(SIZES.phone),{coach:true,rest:true}),chip=page.locator("#waitChip");await expectReady(page);
     await page.evaluate(()=>{for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])document.querySelector(`[data-control="${id}"]`).click();document.querySelector("[data-service=stairs]").click();});
+    await noteTouches(page);
     for(const name of ["phone","barred","largeSide","barredSmallSide"]){
       await turn(page,SIZES[name]);await page.locator(".is-resting").waitFor({timeout:20000});await page.locator("#coach.is-done").waitFor({state:"detached",timeout:9000});await page.waitForTimeout(400);
       assert.equal(await visible(page,"#coach"),false,name+": one label, not two");assert.match(await text(page,"waitStep"),/^引導 \d+\/\d+$/);assert.match(await chip.getAttribute("aria-label"),/引導 \d+/);
       assert.equal((await broken(page)).join("\n"),"",name+": small");
       await chip.tap();await page.waitForTimeout(600);
-      for(const id of ["#coachText","#coachGo",'#timeSpeeds [data-factor="16"]',"#waitClose"])assert.equal(await free(page,id),true,name+": "+id);
+      for(const id of ["#coachText","#coachGo",'#timeSpeeds [data-factor="16"]',"#waitClose"]){const isFree=await free(page,id);assert.equal(isFree,true,name+": "+id+(isFree?"":" "+await whatLies(page,id)));}
       const [list,strip]=await Promise.all(["#waitList","#coach"].map(s=>page.locator(s).boundingBox()));
       assert.ok(Math.abs(list.y+list.height-strip.y)<2&&Math.abs(list.x-strip.x)<2&&Math.abs(list.width-strip.width)<2,name+": one card "+JSON.stringify([list,strip]));
       assert.equal((await broken(page,{middle:1})).join("\n"),"",name+": open");if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/card-"+name+".png"});
