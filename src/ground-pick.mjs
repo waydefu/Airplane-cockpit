@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import {APRON_Y, CHOCKS, CONES, CONES_TAKEN_AWAY, VEHICLES, VEHICLE_IDS} from "./ground-layout.mjs";
 import {CREW} from "./ground-crew-logic.mjs";
+import {BUS, BUS_THING, PASSENGER} from "./passenger-logic.mjs";
 
 const CONE = {name: "三角錐", text: "圍出翼尖、引擎和機尾的安全範圍，車輛不可越過。"};
 const CHOCK = {name: "輪擋", text: "擋在輪胎前後，飛機停好後才不會滑動。"};
@@ -25,8 +26,8 @@ export function distanceTo(ray, x, z, heading, size, raised = 0) {
   return local.intersectBox(box, hit) ? hit.distanceTo(local.origin) : Infinity;
 }
 
-/** vehicles and people: from ground-vehicles and ground-people; shown: see ground-shown-logic.mjs; tug: see ground-tug.mjs. Returns {distance, name, text} or null. */
-export function pickGround(ray, vehicles, people, shown, tug = null) {
+/** vehicles, people and passengers: from ground-vehicles, ground-people and passengers; shown: see ground-shown-logic.mjs; tug: see ground-tug.mjs. Returns {distance, name, text} or null. */
+export function pickGround(ray, vehicles, people, passengers, shown, tug = null) {
   let distance = Infinity,
     found = null;
   const offer = (d, thing) => {
@@ -45,6 +46,8 @@ export function pickGround(ray, vehicles, people, shown, tug = null) {
     const s = people.spots[i];
     if (s.visible) offer(distanceTo(ray, s.x, s.z, s.heading, [0.6, member.seat ? 1.4 : 1.85, 0.6], s.y), member);
   });
+  for (const s of passengers.spots) if (s.visible) offer(distanceTo(ray, s.x, s.z, s.heading, [0.6, 1.8 * s.looks.height, 0.6], s.y), PASSENGER);
+  offer(distanceTo(ray, BUS.x, BUS.z, BUS.heading, [BUS.size[0], BUS.size[2], BUS.size[1]]), BUS_THING);
   const cones = shown.leaving ? [] : shown.ground.startClearance ? CONES.filter(cone => !CONES_TAKEN_AWAY.includes(cone)) : CONES;
   for (const cone of cones) offer(distanceTo(ray, ...cone, 0, [0.36, 0.75, 0.36]), CONE);
   tug?.pick(ray, distanceTo, offer);

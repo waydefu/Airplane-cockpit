@@ -237,6 +237,7 @@
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
 | `ground-time-logic.mjs` | 一次地勤的時間：開車與作業分開、動畫走到幾成、是否佔路、還要多久；作業時間依數量計算 |
 | `load-logic.mjs` | 要上機的數量（旅客、行李、餐車、加油）：上下限、已上機多少、每一件的秒數，以及機身與載重的公斤數 |
+| `passenger-logic.mjs`、`passenger-body.mjs`、`passengers.mjs` | 登機的旅客與接駁車：每位在哪裡、什麼姿勢、穿什麼（純規則）；低多邊形外形（純數字）；一次繪製畫出全部旅客 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |

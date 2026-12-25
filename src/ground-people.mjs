@@ -11,7 +11,7 @@ const SUIT_WIDTH = 0.25; // the four suits lie side by side on the picture sheet
 // Where the hands hold a bag, metres forward and up, for the poses that carry one.
 const HANDS = {grab: [0.56, 0.5], carry: [0.42, 0.86], place: [0.62, 0.84], stand: [0.62, 0.84]};
 
-function poseTable({bones, poses, step, matrices}) {
+export function poseTable({bones, poses, step, matrices}) {
   if (poses !== POSES.length) throw new Error("ground.glb belongs to another version: run scripts/build-ground.mjs");
   const bytes = Uint8Array.from(atob(matrices), c => c.charCodeAt(0)),
     numbers = new Int16Array(bytes.buffer),

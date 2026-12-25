@@ -9,6 +9,7 @@ import {routeGoal, standingAt} from "../src/motion-logic.mjs";
 import {HULL} from "../src/outside-logic.mjs";
 import {poseMatrix, poseOf} from "../src/pose-logic.mjs";
 import {runwayPose, STAND} from "../src/environment-logic.mjs";
+import {BUS} from "../src/passenger-logic.mjs";
 import {VEHICLES, WAY} from "../src/traffic-logic.mjs";
 
 const packed = gunzipSync(fs.readFileSync(new URL("../public/assets/rcss/airport.bin.gz", import.meta.url)));
@@ -37,6 +38,7 @@ WAY.forEach(([u, v], i) => {
   const [a, b] = WAY[(i + 1) % WAY.length], steps = Math.ceil(Math.hypot(a - u, b - v) / 2);
   for (let k = 0; k < steps; k++) {const [x, z] = runwayPose([u + (a - u) * k / steps, v + (b - v) * k / steps, 0], []); keep(x, STAND.groundY + 1.5, z, "traffic");}
 });
+for (let i = 0; i <= 12; i++) for (const side of [-.5, .5]) for (const up of [.5, 1.5, BUS.size[2]]) keep(BUS.x + (i / 12 - .5) * BUS.size[0], STAND.groundY + up, BUS.z + side * BUS.size[1], "bus"); // heading 0
 
 /** Metres between a point in the frame of the aircraft and its hull. */
 const fromHull = p => Math.min(...HULL.map(([a, b, radius]) => {
@@ -45,7 +47,7 @@ const fromHull = p => Math.min(...HULL.map(([a, b, radius]) => {
 }));
 
 test("nothing that is drawn stands in the way from the stand to the runway",() => {
-  const end = routeGoal("lineUp"), least = {airport: Infinity, plane: Infinity, traffic: Infinity}, at = [0, 0, 0];
+  const end = routeGoal("lineUp"), least = {airport: Infinity, plane: Infinity, traffic: Infinity, bus: Infinity}, at = [0, 0, 0];
   for (let way = 0; way <= end; way += 4) {
     const motion = standingAt(way, end), m = poseMatrix(poseOf(motion), new Float64Array(16)), [x, z] = runwayPose([motion.u, motion.v, 0], []);
     const near = new Set([-CELL, 0, CELL].flatMap(a => [-CELL, 0, CELL].map(b => cell(x + a, z + b))));
@@ -56,6 +58,7 @@ test("nothing that is drawn stands in the way from the stand to the runway",() =
     }
   }
   assert.ok(least.airport > 25, "buildings and masts: " + least.airport);
+  assert.ok(least.bus > 7, "the bus of the passengers: " + least.bus);
   assert.ok(least.plane > 20, "parked aircraft: " + least.plane);
   assert.ok(least.traffic > Math.max(...VEHICLES.map(v => v.half)) + 3, "vehicles on the roads: " + least.traffic);
 });
