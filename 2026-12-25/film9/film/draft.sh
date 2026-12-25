@@ -8,6 +8,6 @@ for i in range(3):print(c[i]/30,c[i+1]/30,f"seq/{sys.argv[2]}{i}.mp4")
 P
 while read a b o; do python3 film/picture9.py $a $b $o 640 & done < seq/parts-$FILM; wait
 for i in 0 1 2; do echo "file $FILM$i.mp4"; done > seq/list-$FILM; ffmpeg -loglevel error -y -f concat -safe 0 -i seq/list-$FILM -c copy seq/draft-$FILM.mp4
-O="-c:v libx264 -preset slow -b:v 185k -maxrate 700k -bufsize 1400k -pix_fmt yuv420p"
+O="-c:v libx264 -preset slow -b:v 170k -maxrate 700k -bufsize 1400k -pix_fmt yuv420p"
 ffmpeg -loglevel error -y -i seq/draft-$FILM.mp4 $O -pass 1 -passlogfile seq/pd-$FILM -an -f null /dev/null; ffmpeg -loglevel error -y -i seq/draft-$FILM.mp4 -i plan/mix.wav -map 0:v -map 1:a $O -pass 2 -passlogfile seq/pd-$FILM -c:a aac -aac_pns 0 -aac_is 0 -aac_tns 0 -af alimiter=limit=0.75:level=false:attack=3:release=60,aresample=48000 -b:a 96k -movflags +faststart -shortest "$1"
 ls -la "$1"; echo done

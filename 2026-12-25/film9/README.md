@@ -39,7 +39,8 @@
     export REEL_URL=http://127.0.0.1:8172/ SITE=site
     node film/logo9/bake.mjs                                           # 標誌要用的飛機外形
     bash film/reshoot.sh 640 clips; bash film/inside.sh 640 clips; W=640 OUT=clips node film/inside9b.mjs; W=640 OUT=clips node film/stand9.mjs
-    node film/inside9.mjs                                              # 再跑一次：inside9b 會蓋掉其中三個開關的鏡頭
+    W=640 OUT=clips node film/stand9.mjs face                          # 結尾的正臉，要自己一個人拍
+    W=640 OUT=clips node film/inside9.mjs                                              # 再跑一次：inside9b 會蓋掉其中三個開關的鏡頭
     bash film/logo9/both.sh 640 8                                      # 標誌，中英各一組：brand640-zh/、brand640-en/
     HD=clips/ LOGOS=brand640-zh/ bash film/draft.sh out/draft-zh.mp4
     SOUND=0 FILM=en CARDS=cards-en/ HD=clips/ LOGOS=brand640-en/ bash film/draft.sh out/draft-en.mp4
@@ -50,7 +51,7 @@
 
 ## 其他說明
 
-第九版小檔是用六個 PR 合在一起的本機版拍的。12/25 都上線了（完整流程是 #97），用 main 拍。公開發布要使用者另外說可以。72 ＝ 75 個控制器扣掉 3 個還沒實作的（`ap1` 與兩支推力手柄），要 #94 上線才成立。
+第九版小檔是用六個 PR 合在一起的本機版拍的。12/25 都上線了（完整流程是 #97），用 main 拍。公開發布要使用者另外說可以。72 ＝ 75 個控制器扣掉 3 個還沒實作的（`ap1` 與兩支推力手柄）。
 
 | 檔案 | 做什麼 |
 | --- | --- |

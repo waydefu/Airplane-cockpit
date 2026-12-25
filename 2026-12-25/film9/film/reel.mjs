@@ -18,7 +18,7 @@ export async function reel({width=960,height=402,at="stand",time=5.2,weather="sc
     t=swap(t,"  function dispose(){","  globalThis.film={cameras,camera,craft,stage,canvas,getState,renderer,again(){dirty=true;}};\n  function dispose(){");t=swap(t,"governor.sample(gap)","null");await route.fulfill({response:r,body:t});});
   await p.route("**/src/viewer-pose.mjs",async route=>{const r=await route.fetch();let t=await r.text();
     t=swap(t,"    look(inside) {","    look(inside) {\n      if (!inside && globalThis.filmPose) globalThis.filmPose(THREE, far, ship, follow, now);");await route.fulfill({response:r,body:t});});
-  if(still)await p.route("**/src/ground-crew-logic.mjs",async route=>{const r=await route.fetch();let t=await r.text();t=swap(t,"t = (clock + ((index % IDLE.groups) * half) / IDLE.groups) % IDLE.round;","t = 15;");await route.fulfill({response:r,body:t});});
+  if(still)await p.route("**/src/marshaller-logic.mjs",async route=>{const r=await route.fetch();let t=await r.text();t=swap(t,"t = (clock + ((index % IDLE.groups) * half) / IDLE.groups) % IDLE.round;","t = 15;");await route.fulfill({response:r,body:t});});
   await p.goto(URL_+(cold?'':`?depart&panel=0&at=${at}`));await p.locator("#enterButton").click();
   await p.waitForFunction(()=>["ready","error"].includes(document.querySelector("#loadStatus")?.dataset.phase),null,{timeout:120000});
   await p.evaluate(()=>{
