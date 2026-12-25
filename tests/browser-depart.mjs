@@ -69,10 +69,11 @@ try{
   }
   for(const layout of parts.includes("lead")?wantedLayouts(["phone"]):[]){
     // What the bar leads to and what comes afterwards: the picture goes back, nothing old stays marked or said, and no switch lies under the bar.
-    const start=async(options,place)=>{
+    const runs=page=>page.evaluate(()=>document.querySelector("#departPanel button").click());
+    const start=async(options,place,held=false)=>{
       const page=await open(options);await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10,toolsRest:false})));
       await page.goto(url+"?depart&alone&at="+place,{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
-      await page.evaluate(()=>{const p=document.querySelector("#departPanel");p.querySelector("button").click();p.style.display="none";});return page;
+      await page.evaluate(()=>{document.querySelector("#departPanel").style.display="none";});if(!held)await runs(page);return page;
     };
     const viewOf=page=>page.evaluate(()=>document.querySelector('[data-view][aria-pressed="true"]')?.dataset.view),go=page=>page.locator("#departBar").getByRole("button",{name:"帶我去",exact:true});
     const follow=async page=>{await go(page).waitFor({timeout:40000});await page.waitForTimeout(450);await go(page).click();const next=page.locator(".is-next");await next.waitFor({timeout:5000});assert.notEqual(await viewOf(page),"captain");await page.waitForTimeout(300);await next.click();};
@@ -80,15 +81,15 @@ try{
     const taxi=await start(LAYOUTS[layout],"hold");await follow(taxi);await isBack(taxi,"after the strobes");await taxi.close();
 
     const stand=await start(LAYOUTS[layout],"stand");await system(stand,"exterior");await stand.locator('[data-control="BeaconLtSwtch"]').first().click();await stand.locator("#sheetClose").click();
-    await go(stand).click();await stand.locator(".is-next").waitFor({timeout:5000});await stand.waitForTimeout(300);await stand.locator(".is-next").click();await stand.waitForTimeout(200);
+    await stand.waitForTimeout(450);await go(stand).click();await stand.locator(".is-next").waitFor({timeout:5000});await stand.waitForTimeout(300);await stand.locator(".is-next").click();await stand.waitForTimeout(200);
     assert.equal(await stand.locator(".is-next").count(),0,"the last thing is done, nothing is marked");await isBack(stand,"on the stand");await stand.close();
 
-    // A refusal at the switch goes when its reason has gone.
-    const early=await start(LAYOUTS[layout],"askTaxi:0");await view(early,"overhead");await early.waitForTimeout(900);const nose=await modelPoint(early,"overhead","NoseLtSwtch");
+    // A refusal at the switch goes when its reason has gone. Time stands still until then: the headset person walks away within seconds.
+    const early=await start(LAYOUTS[layout],"askTaxi:0",true);await view(early,"overhead");await early.waitForTimeout(900);const nose=await modelPoint(early,"overhead","NoseLtSwtch");
     await early.touchscreen.tap(nose.x,nose.y);const note=early.locator(".grip-bar p");
     await early.waitForTimeout(800);if(!await note.isVisible())await early.touchscreen.tap(nose.x,nose.y); // the first tap has come closer
     await note.waitFor({timeout:5000});await early.waitForTimeout(450);await early.locator(".grip-keys").getByRole("button",{name:"TAXI"}).click();
-    assert.match(await note.textContent(),/先不要開/);await early.waitForFunction(()=>!/先不要開/.test(document.querySelector(".grip-bar p").textContent),null,{timeout:40000});await early.close();
+    assert.match(await note.textContent(),/先不要開/);await runs(early);await early.waitForFunction(()=>!/先不要開/.test(document.querySelector(".grip-bar p").textContent),null,{timeout:40000});await early.close();
 
     // On its side the bar lies over the lower part of the overhead panel: what it asks for comes out from under it.
     for(const where of ["overhead","apu"]){
