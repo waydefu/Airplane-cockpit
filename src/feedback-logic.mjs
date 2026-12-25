@@ -11,7 +11,7 @@ export const CONTROL_MOTION=mapControls(c=>c.motion);
 export const NUDGE_DEG=6,DETENT_DEG=11.25;
 
 /** 部件所屬控制器；規則見 controls.mjs。 */
-export {controlOfPart as ownerOf} from "./controls.mjs";
+export {controlOfPart as ownerOf, standsStill} from "./controls.mjs";
 const unit=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l);};
 /** 轉軸：優先使用資產的真實軸；缺少時退回包圍盒中心與面板法線。 */
 export function axisFor(id,meta){

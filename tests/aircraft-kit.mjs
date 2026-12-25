@@ -14,6 +14,8 @@ export function run(s,seconds){
 }
 export const press=(s,...ids)=>ids.map(id=>operate(s,id));
 
+/** The signs the guide asks for, each one press from a cold aircraft. */
+export const SIGNS=["SeatBeltSwtch","NoSmokingSwtch","EmerExtLtSwtch"];
 export const IR_KNOBS=["IR1ModeKnb","IR2ModeKnb","IR3ModeKnb"];
 /** Seconds of a full alignment at Songshan. */
 export const ALIGNED=331;

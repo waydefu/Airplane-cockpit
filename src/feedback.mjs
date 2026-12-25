@@ -6,7 +6,7 @@ import * as THREE from "three";
 import {controlById} from "./controls.mjs";
 import {COLORS} from "./displays-pen-logic.mjs";
 import {CONTROL_MOTION,NUDGE_DEG,PRESS_HOLD,FCU_PARTS,KNOWN_LAMPS,GLYPHS,SEGMENTS,FCU_GLASS,DIGIT_WINDOWS,
-  ownerOf,axisFor,rotationInto,approach,encoderTurn,lampOn,lampTest,fcuDigits,digitPositions,writeDigitUvs,
+  ownerOf,standsStill,axisFor,rotationInto,approach,encoderTurn,lampOn,lampTest,fcuDigits,digitPositions,writeDigitUvs,
   isLampUv,isUnlitLabelUv,splitLampTriangles,hapticFor,lampLevels,HAPTIC_SELECT,HAPTIC_GAP} from "./feedback-logic.mjs";
 
 const DISPLAY=/\.screen\d?$|_screen$|^dcduScreen/;
@@ -215,7 +215,7 @@ export function createFeedback({model,meta,getState}){
     if(Array.isArray(material)||material.transparent||DISPLAY.test(name)||material.isMeshBasicMaterial||/^hitbox:/.test(o.name))continue;
     const owner=ownerOf(name),fcu=FCU_PARTS.includes(name),lamp=fcu||KNOWN_LAMPS.includes(name)||(!isBlack(material)&&allLampUv(o));
     if(!owner&&!lamp&&!optimized)continue;
-    const motion=motions.get(owner)||null;
+    const motion=!standsStill(name)&&motions.get(owner)||null;
     poolFor(material,lamp).add(name,o,motion);
   }
   for(const pool of pools.values()){

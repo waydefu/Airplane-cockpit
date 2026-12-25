@@ -88,7 +88,9 @@ const UNCOUPLING_DUTIES = {
 };
 const WAITING_DUTIES = everybody(UNCOUPLING_DUTIES, stays);
 // The crew in the cockpit has seen the pin and asks for the taxi clearance: now the last one goes too.
-const CLEARING_DUTIES = {...WAITING_DUTIES, headset: duty(WAVES, 120, [0, 9.2, 90, [WAVES[0], SAFE]])};
+/** Seconds of "askTaxi" until the last one is out of the way. */
+export const AWAY = 9.2;
+const CLEARING_DUTIES = {...WAITING_DUTIES, headset: duty(WAVES, 120, [0, AWAY, 90, [WAVES[0], SAFE]])};
 const TAXI_DUTIES = {...WAITING_DUTIES, headset: stays(CLEARING_DUTIES.headset)};
 /** Duties by stage beside a tractor with a tow bar; in every later stage those of "taxi". */
 export const BAR_CREW = Object.freeze({
@@ -96,6 +98,8 @@ export const BAR_CREW = Object.freeze({
   pushback: PUSH_DUTIES, pushed: PUSH_DUTIES, uncoupling: UNCOUPLING_DUTIES, afterStart: WAITING_DUTIES, askTaxi: CLEARING_DUTIES,
   taxi: TAXI_DUTIES
 });
+/** Whether the headset person works at the nose, or will at once: from the button of the departure until he has walked away. */
+export const headsetNear = (stage, seconds) => stage === "askTaxi" ? seconds < AWAY : !["parked", "taxi"].includes(stage) && Object.hasOwn(BAR_CREW, stage);
 /** The people that placeCrew() of a plan knows. */
 export const TUG_CREW = Object.freeze(Object.keys(COUPLING_DUTIES));
 /**

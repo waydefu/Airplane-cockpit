@@ -21,6 +21,23 @@ export function effectiveLighting(s) {
   };
 }
 
+/** After dark, when the panel is drawn darker with its names lit. The same hours as isNight() of environment-logic.mjs. */
+export const isDark = hours => hours < 5.25 || hours >= 19;
+/** The same for a clock text such as "19:30"; an unknown time is day. */
+export const darkAt = time => Boolean(time) && isDark(Number(time.slice(0, 2)) + Number(time.slice(3)) / 60);
+
+const DIMMED = .3;                              // 示意
+const DIM_IN = ["holding", "askLineUp", "liningUp", "askTakeoff", "lineUp"], DIM_PHASES = ["roll", "rotate", "climb"];
+/**
+ * How bright the cabin is lit, 0 to 1. The cabin crew dims it (示意): in the dark, from the holding position until the climb
+ * thrust is set, so that eyes get used to the night. dark: only the drawn state knows the time; whoever has another one says it.
+ */
+export function cabinLight(s, dark = darkAt(s.scene?.localText)) {
+  if (!hasAc(s)) return 0;
+  const {stage} = s.departure;
+  return dark && (DIM_IN.includes(stage) || stage === "takeoff" && DIM_PHASES.includes(s.motion.phase)) ? DIMMED : 1;
+}
+
 const unlit = supplied => supplied ? "" : "（無電源，不會點亮）";
 
 export function selectDome(s, position) {

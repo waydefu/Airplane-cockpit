@@ -26,6 +26,7 @@ import {SERVICES} from "./ground-services.mjs";
 import {NORMAL_PSI} from "./hydraulic-logic.mjs";
 import {IR_POSITIONS, restoreInertial} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
+import {EMERGENCY_POSITIONS, NO_SMOKING_POSITIONS} from "./signs-logic.mjs";
 import {ISIS_INIT_SECONDS} from "./standby-logic.mjs";
 import {PHASES as FLIGHT_PHASES, initialRest} from "./tablet-phase-logic.mjs";
 import {dryCranking, runningProcedures} from "./procedures-logic.mjs";
@@ -68,7 +69,7 @@ const RULES = {
   doors: each(DOOR_IDS, share), doorTargets: each(DOOR_IDS, oneOf([0, 1])),
   access: {at: each(ACCESS_IDS, share), targets: each(ACCESS_IDS, oneOf([0, 1]))},
   ir: [0, 1, 2].map(() => positionOf(IR_POSITIONS)),
-  beacon: bool, seatbelts: bool, parkingBrake: bool, fd: twice(bool),
+  beacon: bool, seatbelts: bool, noSmoking: positionOf(NO_SMOKING_POSITIONS), emergencyLights: positionOf(EMERGENCY_POSITIONS), parkingBrake: bool, fd: twice(bool),
   exteriorLights: {
     navLogo: positionOf(NAV_LOGO_POSITIONS), strobe: positionOf(STROBE_POSITIONS), wing: bool,
     landing: twice(positionOf(LANDING_POSITIONS)), nose: positionOf(NOSE_POSITIONS), turnoff: bool

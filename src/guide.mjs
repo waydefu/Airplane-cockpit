@@ -11,6 +11,7 @@ import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {pumpsOff} from "./fuel-logic.mjs";
 import {IR_NAV, irSecondsLeft} from "./inertial-logic.mjs";
 import {START_CHECKS, openStartCheck} from "./start-checks-logic.mjs";
+import {isMissing, lightsAt} from "./lights-order-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
 // Button texts come from the control registry.
 export {legend, stateText} from "./controls.mjs";
@@ -53,6 +54,13 @@ const REASONS = Object.freeze({
   ParkBrk: "引擎運轉時，飛機才不會移動。"
 });
 
+const signsLeft = s => lightsAt("push").filter(row => Object.hasOwn(SIGN_REASONS, row.id) && isMissing(row, s));
+const SIGN_REASONS = Object.freeze({
+  SeatBeltSwtch: "加完油、要推出了，請客艙裡的人坐好。",
+  NoSmokingSwtch: "AUTO 會跟著起落架：放下時亮，收起時熄。",
+  EmerExtLtSwtch: "平常不亮；萬一斷電，出口的燈會自己亮。"
+});
+
 const engineGives = s => generatorOnline(s, 0) || generatorOnline(s, 1);
 /** The switch that is missing between a source of the aircraft and the screens. */
 const powerSwitch = s => !s.apuAvailable ? {id: "Gen1Btn", text: "打開 GEN 1，讓引擎發電機供電"}
@@ -82,6 +90,8 @@ export const STEPS = Object.freeze([
     detour: s => !s.busTie ? {id: "BusTieBtn", text: "把 BUS TIE 恢復 AUTO，外部電源才送得進來", why: "它把各組電路接在一起。"}
       : !s.externalConnected && !s.ground.services.power ? {service: "power", text: "請地勤接上外部電源線", why: "電源線已經拔除，EXT PWR 沒有電可用。"} : null,
     wait: s => s.externalConnected || !s.ground.services.power ? "" : serviceStatus(s, "power").text},
+  {id: "NavLogoLtSwtch", position: 1, text: "打開航行燈與標誌燈，把 NAV & LOGO 轉到 1",
+    short: "NAV & LOGO → 1", look: "從機外看：左翼尖紅、右翼尖綠，尾翼也亮", why: "有電就開，讓別人看得到飛機；地勤在旁邊也可以亮。", needs: hasAc, done: s => s.exteriorLights.navLogo > 0},
   {id: "IR1ModeKnb", position: IR_NAV, text: "把 1 號慣性系統轉到 NAV，開始約 5 分半的校準",
     short: "IR 1 → NAV", look: "看機長的螢幕：約 30 秒後姿態先回來", why: "機長的螢幕靠它顯示姿態與航向。", done: s => s.ir[0] === IR_NAV},
   {id: "IR2ModeKnb", position: IR_NAV, text: "把 2 號慣性系統轉到 NAV",
@@ -109,6 +119,9 @@ export const STEPS = Object.freeze([
     short: "拔外部電源線", look: "從機外看：人員在機頭下方拔線", why: "線還接著，飛機就不能後推。", done: cableGoes},
   {...START_CHECKS[0].fix, short: "淨空並許可開車", look: "從機外看：耳機員正在檢查引擎周圍", why: REASONS.clearance, waits: "clearance", share: s => crewShare(s, "clearance"), done: until(s => s.ground.startClearance),
     wait: s => s.ground.services.clearance ? serviceStatus(s, "clearance").text : ""},
+  {id: "SeatBeltSwtch", position: 1, text: "設定三個標示",
+    short: "SIGNS 三個標示", look: "看上方螢幕：多了 SEAT BELTS 等字", many: true, done: s => !signsLeft(s).length,
+    detour: s => {const [{id, want, label}] = signsLeft(s); return {id, position: want, text: "把 " + label + " 轉到 " + controlById(id).positions[want] + "（標示還有 " + signsLeft(s).length + " 個）", why: SIGN_REASONS[id]};}},
   {...START_CHECKS[1].fix, short: "BEACON → ON", look: "從機外看：機背的紅燈開始閃", why: REASONS.BeaconLtSwtch, done: s => s.beacon},
   {id: "eng_mode", position: 2, text: "把 ENG MODE 轉到 IGN/START",
     short: "ENG MODE → IGN", look: "看下方螢幕：自動換到引擎那一頁", why: "告訴系統：接下來要啟動引擎。", done: until(s => s.engineMode === 1)},
@@ -167,8 +180,7 @@ export function closingText(s) {
   const left = irSecondsLeft(s);
   return left ? "慣性系統還要校準 " + countdown(left) + "。" : "";
 }
-/** After dark, when the panel is drawn darker with its names lit. The same hours as isNight() of environment-logic.mjs. */
-export const isDark=hours=>hours<5.25||hours>=19;
+export {isDark} from "./lighting-logic.mjs";
 export function clockText(hours){
   const minutes=((Math.round(hours*60)%1440)+1440)%1440;
   return String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");
