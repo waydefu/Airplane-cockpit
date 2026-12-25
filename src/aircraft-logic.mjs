@@ -5,7 +5,7 @@
 // smooth and never shows more than has really happened. Turning fans, sweeping wipers and flashing lamps are pictures
 // of something that is on or off in the state; they run on their own clock.
 import {ACCESS_IDS,initialAccess} from "./access-logic.mjs";
-import {AIRCRAFT_PARTS,writePartPose} from "./aircraft-parts.mjs";
+import {AIRCRAFT_PARTS,uncovered,writePartPose} from "./aircraft-parts.mjs";
 import {ROLLING_RADIUS,doorsShut} from "./aircraft-gear.mjs";
 import {airframeOf,parkedAirframe} from "./aircraft-moves-logic.mjs";
 import {wiperSpeed} from "./exterior-lights-logic.mjs";
@@ -106,7 +106,7 @@ export function createMotion({calm=false}={}){
       return busy;
     },
     /** What lies under a closed cover costs nothing. Blades until the disc has covered them, the disc once it has begun to. */
-    visible(part){return part.under?part.under.some(id=>shown.access.at[id]>0):part.fan===undefined||(part.disc?n1(part.fan)>BLUR[0]:n1(part.fan)<BLUR[1]);}
+    visible(part){return part.fan===undefined?uncovered(part,shown):(part.disc?n1(part.fan)>BLUR[0]:n1(part.fan)<BLUR[1]);}
   };
 }
 
@@ -124,7 +124,7 @@ export function lampLevels(light,{cabin,cockpit,calm=false,noseGear=true},t,out)
   const beacon=light.beacon&&(calm||lit(BEACON,t)),strobe=light.strobe&&(calm||lit(STROBE,t));
   const level={
     navRed:light.nav,navGreen:light.nav,navWhite:light.nav,strobe,beaconTop:beacon,beaconBottom:beacon,
-    landingLeft:light.landingLeft,landingRight:light.landingRight,nose:noseGear?[0,.45,1][light.nose]:0,turnoff:noseGear&&light.turnoff,
+    landingLeft:light.landingLeft,landingRight:light.landingRight,taxi:noseGear&&light.nose>0,takeoff:noseGear&&light.nose>1,turnoff:noseGear&&light.turnoff,
     wingScan:light.wing,cabin,cockpit
   };
   for(let i=0;i<LAMPS.length;i++)out[i]=+level[LAMPS[i]];

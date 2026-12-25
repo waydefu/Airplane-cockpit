@@ -66,15 +66,15 @@ export function glbJsonEnd(bytes){
  * Where geometry and pictures lie in the file: {json, bin, geometryEnd, images:[{index,name,from,length,until}], packed}.
  * packed: {from, length} of the geometry in the files of scripts/glb.mjs, which model-pack-logic.mjs unpacks.
  * until: where the next picture begins; the few bytes of padding before it are not worth a request of their own.
- * null when the pictures are not KTX2 files at the end; then the model can only be used as a whole.
+ * null when the pictures are not KTX2 files at the end, or there are none and nothing is packed; then the model can only be used as a whole.
  */
 export function glbLayout(bytes){
   const end=glbJsonEnd(bytes),json=JSON.parse(new TextDecoder().decode(bytes.subarray(20,end))),bin=end+8;
   const views=json.bufferViews||[],pictures=new Set((json.images||[]).map(i=>i.bufferView));
-  if(!pictures.size||json.images.some(i=>i.mimeType!=="image/ktx2"||views[i.bufferView]?.buffer!==0))return null;
+  if(!pictures.size&&!json.extensions?.[PACKED]||(json.images||[]).some(i=>i.mimeType!=="image/ktx2"||views[i.bufferView]?.buffer!==0))return null;
   let geometryEnd=0;
   views.forEach((v,i)=>{const s=v.extensions?.EXT_meshopt_compression||v;if(!pictures.has(i)&&s.buffer===0)geometryEnd=Math.max(geometryEnd,(s.byteOffset||0)+s.byteLength);});
-  const images=json.images.map((image,index)=>({index,name:image.name||"",from:bin+(views[image.bufferView].byteOffset||0),length:views[image.bufferView].byteLength}));
+  const images=(json.images||[]).map((image,index)=>({index,name:image.name||"",from:bin+(views[image.bufferView].byteOffset||0),length:views[image.bufferView].byteLength}));
   const starts=[...images.map(i=>i.from),view(bytes).getUint32(8,true)];
   for(const i of images)i.until=Math.min(...starts.filter(s=>s>i.from));
   const packed=views[json.extensions?.[PACKED]?.bufferView];

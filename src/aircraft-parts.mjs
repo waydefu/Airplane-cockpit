@@ -16,6 +16,8 @@
 //   moves     ids in MOVES (aircraft-moves-logic.mjs) that move it by itself; their notes are added to `text`, so that a
 //             card says what is only 示意 or known from one source
 //   under     covers (access-logic.mjs): drawn only while one of them is open
+//   shows     the same as a function of the state, for what no cover of the mechanic hides
+//   later     in equipment.glb instead of aircraft.glb: fetched when it is about to be seen, see aircraft-equipment.mjs
 //   like      id of a part of the same shape: the file holds it once
 //   fitted    pivot and axis already are where aircraft-fit.mjs puts them
 //
@@ -192,6 +194,9 @@ const byObject=new Map();
 for(const part of AIRCRAFT_PARTS)for(const object of [part.id,...part.with||[]])byObject.set(object,part);
 /** The movable part an upstream object belongs to, or undefined for the fixed airframe. */
 export const partOfObject=object=>byObject.get(object);
+
+/** False for what a closed cover or door hides in this state. Blades and discs of the fans: see aircraft-logic.mjs. */
+export const uncovered=(part,state)=>part.shows?part.shows(state):!part.under||part.under.some(id=>state.access.at[id]>0);
 
 /** Writes the pose of one part, before the motion of the part that carries it. `out` is {angle,x,y,z,ax,ay,az}. */
 export function writePartPose(part,state,motion,out){

@@ -26,21 +26,28 @@ export const around=(i,x,degrees,radius)=>{const [,y,z]=COWL.centres[i];return [
 /** Struts of each cowl: x, then degrees and radius of the pin on the fan case and of the one on the closed cowl. */
 export const STRUT=Object.freeze({x:[9.66,10.86],base:[80,1.09],pin:[116,1.2]});
 
+/** The inner side of a cover: a part of its own on it, so that it costs nothing while the covers through which it is seen are closed. */
+export const insideOf=({id,pivot,axis,name,text,door},under)=>({id:id+"Inside",with:[id+".Inner"],on:id,under,fitted:true,name,text,door,pivot,axis,pose(){}});
+export const withInside=(part,under=[part.door])=>[part,insideOf(part,under)];
+
+/** What gives a view under the cowls of an engine. */
+const covers=i=>["cowl"+(i+1)+"L","cowl"+(i+1)+"R","oil"+(i+1)];
 const cowl=(i,side,sign)=>{
   const key="cowl"+(i+1)+side,id="FanCowl"+(i+1)+side,pivot=around(i,COWL.front,sign*COWL.hinge,COWL.radius),name=ACCESS[key].name;
   const angle=s=>-sign*COWL.open*s.access.at[key];
   const struts=STRUT.x.flatMap((x,n)=>{
     const base=around(i,x,sign*STRUT.base[0],STRUT.base[1]),end=around(i,x,sign*STRUT.pin[0],STRUT.pin[1]),push=actuator({base,end,normal:AFT});
-    const solved=remember(turn=>push(base,turnedAbout(end,pivot,AFT,turn))),about={fitted:true,under:[key],name:"風扇罩撐桿",text:"罩子打開後把它撐住，拉長到底會自己鎖住。數量與粗細為示意。",door:key,pivot:base,axis:AFT};
+    const solved=remember(turn=>push(base,turnedAbout(end,pivot,AFT,turn))),about={fitted:true,later:true,under:[key],name:"風扇罩撐桿",text:"罩子打開後把它撐住，拉長到底會自己鎖住。數量與粗細為示意。",door:key,pivot:base,axis:AFT};
     return [{id:"CowlStrut"+(i+1)+side+n,...about,pose:(s,out)=>take(out,solved(angle(s)).body)},{id:"CowlStrutRod"+(i+1)+side+n,...about,to:[id,end],pose:(s,out)=>take(out,solved(angle(s)).rod)}];
   });
-  return [{
-    id,with:[id+".Inner"],fitted:true,name,door:key,pivot,axis:AFT,pose:(s,out)=>{out.angle=angle(s);},
+  const skin={
+    id,fitted:true,name,door:key,pivot,axis:AFT,pose:(s,out)=>{out.angle=angle(s);},
     text:"機務檢查引擎時，鬆開最下緣的扣件，再往外往上掀開。前後位置為公布值，打開 55 度為示意。扣件上有感測器：沒關好時，上方螢幕顯示 ENG "+(i+1)+" FAN COWL NOT CLSD。"
-  },...struts];
+  };
+  return [skin,insideOf(skin,covers(i)),...struts]; // under an open one the closed one opposite is seen from inside
 };
 const oilDoor=i=>({
-  id:"OilDoor"+(i+1),with:["OilDoor"+(i+1)+".Inner"],on:"FanCowl"+(i+1)+"R",fitted:true,name:ACCESS["oil"+(i+1)].name,door:"oil"+(i+1),
+  id:"OilDoor"+(i+1),on:"FanCowl"+(i+1)+"R",fitted:true,name:ACCESS["oil"+(i+1)].name,door:"oil"+(i+1),
   text:"機務由這裡看滑油油位、補充滑油，不必打開整片風扇罩。編號 4"+(3+i)+"8BR 與大約位置為公布值，大小與打開的角度為示意。",
   pivot:around(i,OIL_DOOR.front,OIL_DOOR.top,OIL_DOOR.radius),axis:AFT,pose:(s,out)=>{out.angle=OIL_DOOR.open*s.access.at["oil"+(i+1)];}
 });
@@ -67,9 +74,8 @@ const UNDER=[
   ["EngineHarness","線束","把感測器和各部件接到引擎控制電腦。走法為示意。"],
   ["CowlFrame","風扇罩後方的隔框","風扇罩關上時靠在這圈框上。外形為示意。",true]
 ];
-const covers=i=>["cowl"+(i+1)+"L","cowl"+(i+1)+"R","oil"+(i+1)];
 const units=i=>UNDER.map(([id,name,text,own])=>({
-  id:id+(i+1),fitted:true,under:covers(i),name:(i+1)+" 號引擎"+name,text,pivot:COWL.centres[i],axis:AFT,...(i&&!own&&{like:id+"1"}),pose(){}
+  id:id+(i+1),fitted:true,later:true,under:covers(i),name:(i+1)+" 號引擎"+name,text,pivot:COWL.centres[i],axis:AFT,...(i&&!own&&{like:id+"1"}),pose(){}
 }));
 
 // ---- ram air turbine: both doors open first, then the arm swings down
@@ -77,10 +83,10 @@ const TURBINE="失去全部主要電力時自動放出，由氣流吹動，驅�
 const share=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
 const line=(object,x1,y1,z1,x2,y2,z2)=>{const p=at(x1,y1,z1),q=at(x2,y2,z2),d=q.map((v,k)=>v-p[k]),l=Math.hypot(...d);return fitHinge(object,p,d.map(v=>v/l));};
 const turbineDoor=(side,degrees,axis)=>({
-  id:"RatDoor"+side,with:["RatDoor"+side+".Inner"],fitted:true,name:"衝壓空氣渦輪艙門",text:TURBINE,door:"rat",...line("RatDoor"+side,...axis),pose:(s,out)=>{out.angle=degrees*share(0,.45,s.access.at.rat);}
+  id:"RatDoor"+side,fitted:true,name:"衝壓空氣渦輪艙門",text:TURBINE,door:"rat",...line("RatDoor"+side,...axis),pose:(s,out)=>{out.angle=degrees*share(0,.45,s.access.at.rat);}
 });
 const turbine={
-  id:"Rat",with:["RatSpinner"],fitted:true,name:"衝壓空氣渦輪",text:TURBINE,door:"rat",...line("Rat",-2.58751,-1.68915,-2.20464,-2.58751,-1.59255,-2.23052),
+  id:"Rat",with:["RatSpinner"],fitted:true,later:true,under:["rat"],name:"衝壓空氣渦輪",text:TURBINE,door:"rat",...line("Rat",-2.58751,-1.68915,-2.20464,-2.58751,-1.59255,-2.23052),
   pose:(s,out)=>{out.angle=90*(1-share(.4,1,s.access.at.rat));}
 };
 
@@ -93,8 +99,8 @@ const vane=(id,x,y,z)=>({
 });
 
 export const ACCESS_PARTS=[
-  ...[0,1].flatMap(i=>[...cowl(i,"L",1),...cowl(i,"R",-1),oilDoor(i),flag(i),...units(i)]),
-  turbineDoor("L",-105,[-3.55938,-1.75372,-2.21517,-2.56435,-1.75542,-2.20495]),turbineDoor("R",135,[-3.55938,-1.53239,-2.3598,-2.56435,-1.53327,-2.35378]),turbine,
+  ...[0,1].flatMap(i=>[...cowl(i,"L",1),...cowl(i,"R",-1),...withInside(oilDoor(i),covers(i)),flag(i),...units(i)]),
+  ...withInside(turbineDoor("L",-105,[-3.55938,-1.75372,-2.21517,-2.56435,-1.75542,-2.20495])),...withInside(turbineDoor("R",135,[-3.55938,-1.53239,-2.3598,-2.56435,-1.53327,-2.35378])),turbine,
   flap(1,-75,[9.86024,1.53631,-.93133,9.86015,1.34027,-1.19836]),flap(2,75,[10.197,1.27348,-1.19836,10.1971,1.49002,-.931125]),
   vane("AOASensorL1",-11.0935,-1.97097,-.27039),vane("AOASensorR",-11.0935,1.96202,-.27039),vane("AOASensorL2",-12.0842,-1.81232,-.98641)
 ];
