@@ -3,13 +3,14 @@
 // flaps, and what the pilots say. Pure rules. The page may call it a simulated autopilot (示範程式模擬自動駕駛), never a certified
 // automatic flight system: it works on the forces of our own model, not on the laws of the real one.
 import {FOOT, GRAVITY, KNOT, indicated} from "./air-logic.mjs";
-import {balance, flightPath, highestIncidence} from "./flight-logic.mjs";
+import {balance, flightPath, highestIncidence, incidenceFor} from "./flight-logic.mjs";
 import {thrustShare} from "./engine-power-logic.mjs";
 
 const RAD = Math.PI / 180;
 const FIRST_N1 = 50;                           // percent: both engines level out here before the full thrust; usual practice
-const ROTATION = 3 * RAD;                      // rad/s, Airbus Safety first
-const AIRBORNE_RATE = 1.2 * RAD;               // rad/s, 示意: gentle, so that nobody weighs more than about 1.2 times
+const ROTATION = 3 * RAD;                      // rad/s, Airbus Safety first: one movement to about 15 degrees, on the wheels and off them
+const LATER_RATE = 1.2 * RAD;                  // rad/s, 示意: gentle, once the thrust is reduced
+const MOST_LOAD = 1.24;                        // 示意: nobody weighs more than about 1.25 times while the nose comes up
 const GROUND_LIMIT = 10.5 * RAD;               // the tail touches at 11.7 degrees with the struts compressed (ATSB AO-2016-046)
 const HIGHEST_PITCH = 18 * RAD;                // usual limit of the take-off guidance
 const ABOVE_V2 = 10;                           // kt, usual climb speed with both engines
@@ -19,7 +20,7 @@ const KEEP = .8 * RAD;                         // of the climb angle, 示意: a 
 const ONE_ENGINE = {hold: .9, speedUp: .5};    // share of the spare thrust that goes into height with one engine, 示意
 const POSITIVE_CLIMB = 35 * FOOT;
 const LONGEST = 600;                           // s from the start of the roll, 示意: nobody has to wait longer for the end
-const PATIENCE = .35, QUICKNESS = .9;          // per second, 示意: how fast speed and pitch are corrected
+const PATIENCE = .35, QUICKNESS = 3, LATER = .9; // per second, 示意: how fast speed and pitch are corrected, and pitch with less thrust
 
 const correction = knots => knots * KNOT * PATIENCE / GRAVITY; // of the climb angle, to win or lose this much speed
 /** With one engine there is little to spare: V2 or a little more is held, and every part of the way still climbs. */
@@ -33,7 +34,7 @@ function wantedPitch(m, body, plan, speed) {
   const path = body.enginesRunning < 2 ? pathOnOneEngine(m, plan, speed, climb)
     : m.phase === "climb" ? climb - KEEP + correction(Math.min(0, speed - plan.v2 - ABOVE_V2))
       : Math.max(LEAST_CLIMB, climb * CLIMB_SHARE);
-  return Math.max(0, Math.min(HIGHEST_PITCH, path + incidence, flightPath(m) + highestIncidence(body)));
+  return Math.max(0, Math.min(HIGHEST_PITCH, path + incidence, flightPath(m) + Math.min(highestIncidence(body), incidenceFor(MOST_LOAD, m, body))));
 }
 const limit = (value, most) => Math.max(-most, Math.min(most, value));
 
@@ -57,7 +58,8 @@ export function fly(m, body, n1) {
     : m.phase === "roll" && !m.thrustSet && n1 < FIRST_N1 - 1 ? thrustShare(FIRST_N1) : plan.thrust;
   if (m.phase === "rotate") controls.pitchRate = Math.min(ROTATION, Math.max(0, (GROUND_LIMIT - m.pitch) * 3));
   if (m.phase === "climb" || m.phase === "accelerate") {
-    controls.pitchRate = limit((wantedPitch(m, body, plan, speed) - m.pitch) * QUICKNESS, AIRBORNE_RATE);
+    const more = wantedPitch(m, body, plan, speed) - m.pitch;
+    controls.pitchRate = m.phase === "climb" ? limit(more * QUICKNESS, ROTATION) : limit(more * LATER, LATER_RATE);
     controls.gearDown = m.gear === 1 && m.height < POSITIVE_CLIMB;
   }
   if (m.phase === "accelerate") {
