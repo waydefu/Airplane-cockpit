@@ -11,6 +11,7 @@ import {createAmbient,flashingLamps} from "./ambient-logic.mjs";
 import {VEHICLES,createTraffic} from "./traffic-logic.mjs";
 import {BAKED_GROUND} from "./pavement-logic.mjs";
 import {joinLamps} from "./pavement-place-logic.mjs";
+import {createAirportLamps} from "./airport-lamps.mjs";
 import {aimFloodlights,createApron,createOutsideLight,createShipLight,outsideGroundUniforms} from "./environment-outside.mjs";
 import {createLand} from "./land.mjs";
 import {createRuns,createSight} from "./draw-runs.mjs";
@@ -19,7 +20,7 @@ import {createSky} from "./sky.mjs";
 import {createRain} from "./rain.mjs";
 import {placeStand} from "./stand-logic.mjs";
 import {createWandLamps} from "./wand-lamps-logic.mjs";
-import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS,POINT_VS,POINT_FS} from "./environment-shaders.mjs";
+import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS} from "./environment-shaders.mjs";
 
 const {RAD,PANO,STAND,clamp,smooth}=L,lerp=(a,b,t)=>a+(b-a)*t;
 /** The one switch: real ground and sea (land.mjs), or the three pictures of the horizon that take over when it cannot be had. */
@@ -47,9 +48,9 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const skyTex=new THREE.DataTexture(skyHalf,L.SKY_W,L.SKY_H,THREE.RGBAFormat,THREE.HalfFloatType);skyTex.minFilter=skyTex.magFilter=THREE.LinearFilter;
   const pixel=(r,g,b,a,srgb)=>{const t=new THREE.DataTexture(new Uint8Array([r,g,b,a]),1,1);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;};
   const stub={grey:pixel(120,120,120,90,true),lit:pixel(70,250,70,255),black:pixel(0,0,0,255),none:pixel(0,0,0,0)};
-  const v3=()=>({value:new THREE.Vector3()}),v1=(x=0)=>({value:x});
-  const beams=createShipLight(ship),shared={...beams.uniforms,uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex}};
-  const extra={uLevelSun:v1(1),uTime:v1(),uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1(),uOutside:v1(),uAway:v1(),uReach:v1(PICTURE_ALL),uToShip:{value:ship.toShip}};
+  const v3=()=>({value:new THREE.Vector3()}),v1=(x=0)=>({value:x}),places=VEHICLES.map(()=>new THREE.Vector4()); // places: x, z, cosine and sine of the turn
+  const beams=createShipLight(ship),shared={...beams.uniforms,uKey:v3(),uSun:v3(),uAmb:v3(),uSunDir:v3(),uBeta:v3(),uOverCol:v3(),uSunAz:{value:new THREE.Vector2(1,0)},uOver:v1(),uLamp:v1(),uWet:v1(),uSky:{value:skyTex},uMovers:{value:places},uCars:v1(+(tier!=="low"))};
+  const extra={uLevelSun:v1(1),uTime:v1(),uDark:beams.dark,uPix:v1(1),uOn:v1(),uHaze:v1(),uRain:v1(),uOutside:v1(),uAway:v1(),uReach:v1(PICTURE_ALL),uToShip:{value:ship.toShip}};
   const make=(vs,fs,uniforms={},o={})=>new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:{...shared,...uniforms},...o});
   const owned=new Set(),keep=x=>{owned.add(x);return x;},textures=new Set([skyTex,...Object.values(stub)]);
   const put=(o,order,name)=>{o.name="env:"+name;o.renderOrder=order;o.matrixAutoUpdate=false;scene.add(o);return o;};
@@ -90,7 +91,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
 
   const outsideLight=createOutsideLight();let outsideUniforms=null,light=null;
   let hours=10,weather="clear",time=0,idle=0,disposed=false,pending=true,stirred=false,interior=null,moving=true;
-  let points=null,wetPoints=null,movers=null,files=null,signal,eager=false;
+  let lamps=null,movers=null,files=null,signal,eager=false;
   const base=new URL("../public/assets/rcss/",import.meta.url);
   let day=null,behind=[0,0]; // what computeSky() found for the hour; how far fog and clouds are left behind in the climb
   const colour=(t,c,k)=>t.value.set(c[0]*k,c[1]*k,c[2]*k);
@@ -101,7 +102,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const w=L.weatherAt(weather,behind),{sun:{elevation:el,direction:dir},sunColor:sun}=day,e=L.exposureFor(hours,w),lamp=L.lampFactor(hours),night=1-smooth(-9,-1,el),o=w.overcast;
     shared.uKey.value.set(...L.keyWeights(hours));shared.uSunDir.value.set(...dir);const h=Math.hypot(dir[0],dir[2])||1;shared.uSunAz.value.set(dir[0]/h,dir[2]/h);
     extra.uLevelSun.value=L.groundSunScale(hours);
-    const tint=[.95,1,1.06],moon=[.0085,.0115,.0185],rise=Math.sin(Math.max(el,0)*RAD);
+    const tint=[.95,1,1.06],glow=[.042,.043,.047],rise=Math.sin(Math.max(el,0)*RAD);
     let amb=day.ambient.map((x,c)=>(x*1.45*w.ambient+sun[c]*w.sun*(.05+.10*rise)*[1,.97,.90][c])*e/Math.PI); // sky plus light bounced off the ground
     const grey=L.luma(amb)*1.15+L.luma(sun)*Math.max(.12,rise)*e/Math.PI*.42;
     for(let c=0;c<3;c++)amb[c]=amb[c]*(1-o)+grey*tint[c]*o;
@@ -109,16 +110,16 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const own=sky.light(),share=lerp(.75,.4,smooth(4,20,day.sun.elevation)),direct=own&&L.luma(own.sun)>.004?L.hueOf(own.sun,sun,share):sun;if(own)amb=L.hueOf(own.ambient,amb,share);
     // A low sun: the picture of the sky is developed brighter than the calculation, so the ground gets as much light as that sky gives.
     const more=own?clamp(L.luma(own.ambient)/Math.max(L.luma(amb),1e-5),.7,6)**(1-smooth(5,24,el)):1;amb=amb.map(x=>x*more);
-    for(let c=0;c<3;c++)amb[c]+=moon[c]*night;
+    for(let c=0;c<3;c++)amb[c]+=glow[c]*night; // what a city sends back from its sky, 示意
     colour(shared.uSun,direct,e*w.sun/Math.PI);shared.uAmb.value.set(...amb);shared.uOver.value=o;colour(shared.uOverCol,tint,grey*(weather==="rain"?.62:1)*Math.min(more,3)+.0030*night);
     if(own)own.air(L.SKY_W,skyData);else plainAir(e,o,night);
     for(let i=0;i<skyData.length;i++)skyHalf[i]=THREE.DataUtils.toHalfFloat(skyData[i]);skyTex.needsUpdate=true;
     const b=3/w.visibility;shared.uBeta.value.set(b*.86,b,b*1.22);
-    const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(lamp*(own?lerp(.10,1,1-smooth(-12,-3,el)):1),low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
+    const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(L.lampsOnGround(hours,own?L.luma(amb):null),low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
     shared.uWet.value=w.wet;extra.uRain.value=w.rain;
     beams.relight(shared);layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
     const covered=o>.1||behind[1]>.6&&L.weatherParams(weather).overcast>.1;
-    if(points){points.visible=!(covered&&(weather==="fog"?Math.max(...behind):behind[1])>.9);wetPoints.visible=points.visible&&w.wet>0&&extra.uOn.value>.05;}
+    lamps?.show(!(covered&&(weather==="fog"?Math.max(...behind):behind[1])>.9),w.wet>0,extra.uOn.value,shared.uCars.value>0);
     rain.set(w,!!outsideUniforms);interior=L.interiorLight(hours,w);
     if(own){interior.ambientColor=L.hueOf(own.ambient,interior.ambientColor,lerp(.8,.5,smooth(0,12,el)));interior.ambientIntensity*=Math.min(more,2.6)**.8;if(!interior.isNight&&L.luma(own.sun)>.004)interior.sunColor=L.hueOf(own.sun,interior.sunColor,.5);}
     pending=true;
@@ -261,17 +262,16 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     runs(geometry("plane"),mat(maps.aircraft),0,"plane",{...all("plane",()=>true),most:2,low:true});
     // Slow traffic on the service roads, clear of the parked aircraft and of the way of our own.
     // All in one draw: every corner knows which vehicle it belongs to, and the shader puts it there.
-    const mg=geometry("movers"),which=new Uint8Array(mg.attributes.position.count),mm=make(NEAR_VS,NEAR_FS,{...am.uniforms,uMovers:{value:places}},{defines:{MOVERS:VEHICLES.length}});
+    const mg=geometry("movers"),which=new Uint8Array(mg.attributes.position.count),mm=make(NEAR_VS,NEAR_FS,am.uniforms,{defines:{MOVERS:VEHICLES.length}});
     for(const p of json.meshes.movers.parts){const i=VEHICLES.findIndex(v=>v.name===p.name);if(i<0)throw Error("沒有這種車輛："+p.name);for(let k=p.start;k<p.start+p.count;k++)which[mg.index.array[k]]=i;}
     attribute(mg,"mover",which,1);movers=add(mg,mm,0,"movers");movers.frustumCulled=false;mustAim=true;
     moveTraffic(0);ambient.setMovers(rides);ambient.setLamps(flashingLamps(view("lights.position"),view("lights.info")));
     const lit=wands.join(joinLamps({position:view("lights.position"),color:view("lights.color"),info:view("lights.info")}));
-    const g=keep(new THREE.BufferGeometry());attribute(g,"position",lit.position,3);wands.attach(g.attributes.position);attribute(g,"color",lit.color,4,true);attribute(g,"info",lit.info,3);
-    const lamps=mirrored=>{const m=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uDark:beams.dark,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uToShip:extra.uToShip,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
-    wetPoints=lamps(true);points=lamps(false);rain.panes=buffer(view("panes.position"),view("panes.uv"));
+    lamps=createAirportLamps(lit,places,extra,{put,keep});wands.attach(lamps.positions);
+    rain.panes=buffer(view("panes.position"),view("panes.uv"));
     for(const part of scene.children)if(!earlier.has(part))shapesOnGpu(part);
   }
-  const wands=createWandLamps(getState),traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0],places=VEHICLES.map(()=>new THREE.Vector4()); // x, z, cosine and sine of the turn
+  const wands=createWandLamps(getState),traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0];
   const rides=VEHICLES.map(({front,back,half})=>({x:0,z:0,turn:0,radius:Math.max(front,-back)+half})); // the same for ambient-logic.mjs
   function moveTraffic(dt,on){
     if(!traffic.move(dt,on)&&dt)return false;
@@ -349,7 +349,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     scene,load,
     setTime(value){const h=L.wrapHours(Number(value));if(h===hours)return;hours=h;tellSky();},
     setWeather(id){const w=L.WEATHERS[id]?id:"clear";if(w===weather)return;weather=w;tellSky();},
-    setTier(id){tier=id;land?.setTier(id);sky.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture)setAnisotropy(renderer,t,a);pending=true;},
+    setTier(id){tier=id;land?.setTier(id);sky.setTier(id);const a=anisotropy();for(const t of textures)if(t.isCompressedTexture)setAnisotropy(renderer,t,a);shared.uCars.value=+(id!=="low");relight();},
     /** Stops traffic, drifting clouds and other ambient motion; rain keeps falling, and vehicles still leave a held road. */
     setAmbientMotion(on){moving=!!on;sky.setMotion(moving);pending=true;},
     /** The road at the nose of our stand: hold(true) keeps vehicles off it, clear tells when the last one has left. */
@@ -379,7 +379,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       if(need){pending=stirred=false;idle=0;}
       return need;
     },
-    drawn(){ambient.drawn(present);},
+    drawn(){ambient.drawn(present);lamps?.drawn(time,moving);},
     /** What the real ground is doing, for tests and measurements; null without it. */
     get ground(){return land&&{state:landState,settled:land.settled,bytes:land.bytes,...land.status};},
     /** What the sky shows, for tests and measurements. */

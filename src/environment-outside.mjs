@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import * as L from "./environment-logic.mjs";
 import {bounceFrom,darkFor} from "./ship-light-logic.mjs";
+import {VEHICLES} from "./traffic-logic.mjs";
 
 const f=x=>x.toFixed(4),{x:PX,z:PZ,width:PW,depth:PD}=L.APRON_PATCH;
 // The baked ground light contains the shadow of our own aircraft, standing still at three sun positions. Around the
@@ -65,6 +66,22 @@ vec3 floodLight(vec2 p){
   return vec3(.25,.225,.19)*min(.35*near+exp(-front/110.)*(1.-smoothstep(200.,400.,front)),1.5);
 }
 float toPavement(vec2 p,float reach){return smoothstep(.7*reach,.97*reach,length(p))*(1.-smoothstep(400.,500.,reach));}`;
+/**
+ * GLSL: the headlights of the vehicles on the service roads at p with the normal n, on the ground and on whatever stands in their way. Reach and strength:
+ * 示意, and the lamps shine from higher up than they are, else the ground gets nothing beside a wall.
+ */
+export const CAR_LIGHT=/*glsl*/`
+uniform float uCars;uniform vec4 uMovers[${VEHICLES.length}]; // uCars: whether they have lamps; x, z, cosine and sine of the turn of each vehicle
+vec3 carLight(vec3 p,vec3 n){
+  float sum=0.;if(uLamp*uCars<.05)return vec3(0.);
+  const float front[${VEHICLES.length}]=float[](${VEHICLES.map(v=>f(v.front)).join(",")});
+  for(int i=0;i<${VEHICLES.length};i++){
+    vec2 ahead=vec2(-uMovers[i].z,uMovers[i].w);vec3 l=vec3(uMovers[i].x+ahead.x*front[i],${f(L.STAND.groundY+1.6)},uMovers[i].y+ahead.y*front[i])-p;
+    float d2=dot(l,l);if(d2>2500.)continue;
+    l*=inversesqrt(d2);sum+=smoothstep(.80,.97,-dot(l.xz,ahead))*max(dot(n,l),0.)*(1.-d2/2500.)*110./(d2+25.);
+  }
+  return vec3(1.,.93,.80)*(min(sum,1.6)*uLamp);
+}`;
 /** GLSL: the live shadow map of the outside views on level ground, for the sun and for the floodlights, and whether a mirrored ray meets the aircraft, wherever it is. */
 export const LIVE_SHADOW=/*glsl*/`
 uniform float shadowTexel,shadowFromLamp,lampFine;uniform mat4 shadowMatrix,uToShip;uniform highp sampler2DShadow shadowMap;
