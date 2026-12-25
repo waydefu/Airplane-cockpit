@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// What the bar of the departure shows (departure-bar.mjs): the stage, what is still missing, and at most two buttons. Pure rules.
+// What the bar of the departure shows (departure-bar.mjs): the stage, what is still missing, at most two buttons, and what is folded away. Pure rules.
 // The stages are those of departure-logic.mjs, the words those of departure-texts.mjs. Speed and height are what the
 // aircraft really has, never a target.
 import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
@@ -29,29 +29,35 @@ export function movementText(s) {
 }
 
 /**
- * {title, detail, moving, who, main, second, third, need}. title: what goes on. detail: what is missing, or the note about what the demonstration
- * does. moving: numbers that change all the time, not to be read aloud. who: steers now. main, second: {does, label} or null; third: the change between user and demonstration. need: {control, position} for "go".
+ * {title, detail, moving, who, main, second, third, more, need}. title: what goes on. detail: what is missing, or the note about what the demonstration
+ * does. moving: numbers that change all the time, not to be read aloud. who: steers now. main, second: {does, label} or null; third: the offer to steer, gone once it is taken.
+ * more: what is not pressed on the way and must not be pressed by mistake, behind a button of its own: the change back to the demonstration and the jump to the stand. need: {control, position} for "go".
  */
 export function departureView(s) {
   const {stage, held, stoppedByUser} = s.departure, open = openNeeds(s), moves = underWay(s);
   const missing = open.find(({control}) => control) || null, first = open[0];
-  const view = {title: stageText(s), detail: first?.text || NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: switchKey(s), need: null};
-  const stand = button("stand");
+  const view = {title: stageText(s), detail: first?.text || NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
+  const stand = button("stand"), choice = switchKey(s), chosen = s.departure.byHand;
+  if (choice && !chosen) view.third = choice;
+  /** Everything that is folded away now. standing: the aircraft may be taken back. The list grows upwards: what may come and go is on top. */
+  const fold = standing => {view.more = [...(standing ? [stand] : []), ...(choice && chosen ? [choice] : [])]; return view;};
   if (stage === "over") return {...view, main: button("again"), second: stand};
   if (stage === "takeoff") return {...view, main: canReject(s) ? button("reject") : null};
   if (moves) {
     const pushes = stage === "pushback";
     view.main = stoppedByUser ? button(pushes ? "resumePush" : "resumeTaxi") : button("halt");
-    if (s.motion.halted) view.second = stand;
-    if (steersByHand(s)) return {...view, ...handView(s, stand), ...(stoppedByUser && {main: view.main})};
-    if (s.motion.trouble) Object.assign(view, handView(s, stand));
-    return view;
+    const {groundSpeed, halted, trouble} = s.motion, still = groundSpeed === 0;
+    if (steersByHand(s)) {
+      const hand = handView(s);          // where only a tow helps, going on does not
+      return Object.assign(fold(still), hand, {main: hand.main || (stoppedByUser || !still ? view.main : null)});
+    }
+    if (trouble) Object.assign(view, handView(s));
+    return fold(halted || trouble && still);
   }
   if (missing) Object.assign(view, {need: {control: missing.control, position: missing.position}, main: button("go", HERE), detail: missing.text});
   else if (stage === "parked" && !open.length) view.main = button("parked");
   else if (stage === "lineUp" && !open.length) view.main = held ? button("lineUp") : button("hold");
   else if (s.motion.overran && steersByHand(s)) view.detail = OVERRAN;
   if (stage === "lineUp" && !held && !open.length) view.second = button("lineUp");
-  else if (stage !== "parked") view.second = stand;
-  return view;
+  return fold(stage !== "parked" && !view.second);
 }
