@@ -45,9 +45,9 @@ async function followGuide(page,{byHand=false,waited=[],fast=false}={}){
       if(await page.locator("#timeBox.is-ready:not(.leads-on)").isVisible()){await page.waitForTimeout(500);continue;} // something else is done: said for a moment
       const what=await text(page,"waitName")+" "+await text(page,"waitTime");waits++;waited.push(what+" / "+await text(page,"irsReadout"));
       if(fast&&!/引擎/.test(what)){
-        const begun=Date.now();await hurry(page);await page.waitForFunction(()=>document.querySelector("#timeBox.leads-on"),null,{timeout:60000});
+        const begun=Date.now();await hurry(page);await page.waitForFunction(()=>document.querySelector("#timeBox.leads-on")||!document.querySelector("#waitSpeed").textContent,null,{timeout:120000}); // passengers for a quarter of an hour
         console.log("  waited in fast time:",what,((Date.now()-begun)/1000).toFixed(1)+" s");
-      }else await skip(page,15);
+      }else await skip(page,40);
       assert.equal(await chip.isVisible(),true,"the countdown is gone after "+what);continue;
     }
     if(!await page.locator("#coach").isVisible())return taken;
@@ -55,7 +55,7 @@ async function followGuide(page,{byHand=false,waited=[],fast=false}={}){
     if(/^飛機準備好了/.test(words)){
       if(byHand)assert.equal(pressed.size,BY_HAND.length,"pressed in the cockpit");
       await page.locator("#coachFold").click();assert.equal(await page.locator("#coach").isVisible(),false);return taken;}
-    if(!await page.locator("#coachGo").isVisible()){waits++;await skip(page,15);continue;}
+    if(!await page.locator("#coachGo").isVisible()){waits++;await skip(page,40);continue;}
     await page.locator("#coachGo").click();
     const next=page.locator(".is-next");
     assert.equal(await next.count(),1,words+": exactly one highlighted button");
