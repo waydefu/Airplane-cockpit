@@ -34,11 +34,14 @@ export const TROUBLE_TEXT = Object.freeze({
 });
 /** Names of what is solid: `what` of taxi-ground-logic.mjs. */
 const NEAR_TEXT = Object.freeze({aircraft: "停著的飛機", fence: "圍籬", building: "建築", thing: "燈柱或地勤裝備", stand: "機位旁的地勤車輛", people: "推機人員", vehicles: "車輛道路", tug: "航機拖車"});
+const GO_ON = "按「繼續滑行」，往另一邊轉再慢慢前進。";
 const TURN_AWAY = "往另一邊轉再慢慢前進。轉不出去就", TAKE_IT = "示範程式停在這裡。可以按「自己滑」轉開，或";
 const ON_RUNWAY = {W: "沒有許可就進了跑道，已煞停", CC: "沒有許可就從 CC 進了跑道，已煞停"};
-/** by: "join" when the demonstration steers; onRunway: a part of the aircraft is over the runway. */
-export const troubleText = (trouble, {by = "hand", onRunway = false} = {}) =>
-  onRunway && ON_RUNWAY[trouble] ? [ON_RUNWAY[trouble], TROUBLE_TEXT[trouble][1]] : TROUBLE_TEXT[trouble] || ["太靠近" + NEAR_TEXT[trouble] + "，自動煞停", (by === "join" ? TAKE_IT : TURN_AWAY) + TOW];
+/** Something solid can be steered clear of; from the other troubles only the tow leads on. */
+export const canTurnAway = trouble => Boolean(trouble) && !TROUBLE_TEXT[trouble];
+/** by: "join" when the demonstration steers; stopped: the user has pressed stop as well; onRunway: a part of the aircraft is over the runway. */
+export const troubleText = (trouble, {by = "hand", onRunway = false, stopped = false} = {}) =>
+  onRunway && ON_RUNWAY[trouble] ? [ON_RUNWAY[trouble], TROUBLE_TEXT[trouble][1]] : TROUBLE_TEXT[trouble] || ["太靠近" + NEAR_TEXT[trouble] + "，自動煞停", stopped ? GO_ON : (by === "join" ? TAKE_IT : TURN_AWAY) + TOW];
 
 /** Why the demonstration cannot take over: whyNotJoin() of taxi-join-logic.mjs. */
 export const JOINS = Object.freeze({
