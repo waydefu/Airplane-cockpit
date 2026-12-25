@@ -34,7 +34,7 @@ export const TONE=Object.freeze([["lowshelf",130,0,5],["peaking",190,.8,2]]);
 
 // ---- the background while somebody speaks ----
 // Switches, chimes and warnings go past this: they are never lowered. Only what is heard from the apron through an open door is.
-export const DUCK=Object.freeze({level:.5,least:.17,down:.15,hold:.8,up:1.6}); // -6 dB, and -15.4 at most, beside a running engine; the rest in seconds
+export const DUCK=Object.freeze({level:.5,least:.147,down:.15,hold:.8,up:1.6}); // -6 dB, and -16.7 at most, beside an engine with take-off thrust; the rest in seconds
 const RETURN=8; // straight pieces of the way back, which is even in dB: from far down it is no more sudden than from near
 /** Loudness of the speech files on both ears at full volume, LUFS; how far the background is kept below a voice, dB. */
 export const VOICE=-15.4,UNDER_SPEECH=-10.5;
@@ -122,13 +122,15 @@ export const hull=opening=>({
  */
 // The levels and rolloffs of engines, APU and power unit are fitted to the real dB(A) of tests/real-levels.mjs, whose differences are made
 // smaller for a phone; browser-sound.mjs compares every place.
-const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.4,rolloff:.25,faces:-1,back:[-8,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.85,rolloff:.25,faces:1,back:[0,5000],hull:true,shaded:true});
-const plume=z=>({...jet(z),at:[23,-2.3,z],back:[-3,4000]});
+const engine=z=>({at:[8.81,-2.3,z],ref:28,level:1.4,rolloff:.18,faces:-1,back:[-8,3500],shaded:true}),jet=z=>({at:[13.28,-2.3,z],ref:30,level:1.85,rolloff:.03,faces:1,back:[-1,5000],hull:true,shaded:true});
+const buzz=z=>({...engine(z),back:[-14,2500],inside:[0,1800]}); // the shocks run forward out of the inlet: next to nothing of them behind
+const plume=z=>({...jet(z),rolloff:.13,at:[23,-2.3,z],back:[-3,5000]});
 const door=z=>({at:[2.9,-.3,z],ref:6,level:.5,clear:2500});
 export const SOURCES=Object.freeze({
   engine1:engine(5.75),engine2:engine(-5.75), // what comes out of the inlet: fan, shaft, starter
   jet1:jet(5.75),jet2:jet(-5.75),
   plume1:plume(5.75),plume2:plume(-5.75), // with thrust the roar comes from where the jet tears the air, some metres behind the nozzle
+  buzz1:buzz(5.75),buzz2:buzz(-5.75),
   apu:{at:[34.9,1.9,0],ref:22,level:4,rolloff:.42,faces:1,back:[-.8,6000],inside:[-2.4,2800]}, // at the wing and the tail it is louder than the flight deck with both engines at idle
   gpu:{at:[-5.6,-3,-4.7],ref:14,level:2.4,rolloff:.6,hull:true},
   belly:{at:[17.5,-1.9,0],ref:20,level:2.1,inside:[6.5,CLEAR]}, // hydraulic pumps, flap motor: where exactly is not known

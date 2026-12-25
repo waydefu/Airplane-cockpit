@@ -22,12 +22,12 @@ const HANDS = {
 /** Seconds in which the arms go up or down. */
 const RAISING = .5;
 const wears = id => CREW.find(member => member.id === id);
-const person = (id, name, text, was) => Object.freeze({id, name, text, was, tint: wears(was).tint, height: wears(was).height});
+const person = (id, name, text, was, wands = false) => Object.freeze({id, name, text, was, wands, tint: wears(was).tint, height: wears(was).height});
 /** As CREW. was: whom of CREW this person was until then. */
 export const TUG_PEOPLE = Object.freeze([
   person("headset", "耳機員", "接上拖桿、收放插銷，並用有線耳機告訴機組何時放開或設定停留煞車。", "headset"),
-  person("leftWatcher", "翼尖觀測員", "走在左翼尖外側，確認推出時翼尖和機尾不會碰到東西。", "marshaller"),
-  person("rightWatcher", "翼尖觀測員", "走在右翼尖外側，確認推出時翼尖和機尾不會碰到東西。", "gpuMan")
+  person("leftWatcher", "翼尖觀測員", "走在左翼尖外側，確認推出時翼尖和機尾不會碰到東西；手上是會亮的指揮棒。", "marshaller", true),
+  person("rightWatcher", "翼尖觀測員", "走在右翼尖外側，確認推出時翼尖和機尾不會碰到東西；手上是會亮的指揮棒。", "gpuMan", true)
 ]);
 /** Those of CREW who do something else from this stage on. */
 export const TAKEN_OVER = Object.freeze(TUG_PEOPLE.map(({was}) => was));

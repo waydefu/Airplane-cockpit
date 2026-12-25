@@ -3,6 +3,7 @@
 // light of the scene as plain numbers for everything that src/outside-material.mjs draws.
 import * as THREE from "three";
 import * as L from "./environment-logic.mjs";
+import {bounceFrom,darkFor} from "./ship-light-logic.mjs";
 import {VEHICLES} from "./traffic-logic.mjs";
 
 const f=x=>x.toFixed(4),{x:PX,z:PZ,width:PW,depth:PD}=L.APRON_PATCH;
@@ -33,6 +34,17 @@ float meetsAircraft(vec3 p,vec3 r){
   float t=-p.z/(abs(r.z)<.002?.002:r.z);vec3 q=p+r*t;
   return max(h,t<0.?0.:smoothstep(-.3,.3,min(min(q.x-28.6-.88*(q.y-2.),35.2-q.x),min(q.y-1.5,7.9-q.y))));
 }`;
+
+/** The uniforms of SHIP_LIGHT in ship-light-logic.mjs, one set for all that is drawn. dark: 0 to 1, for every lamp that is off by
+ * day. relight(): after the light of the scenery, shared, has changed; follow(): before every picture. */
+export function createShipLight(ship){
+  const uniforms={uBeamFrame:{value:ship.toShip},uBeams:{value:new THREE.Vector4()},uBounce:{value:new THREE.Vector4()},uBeacon:{value:0}},dark={value:0},bounce=[0,0,0,0];
+  return {
+    uniforms,dark,
+    relight({uAmb,uSun}){dark.value=darkFor(uAmb.value.y+uSun.value.y);},
+    follow(){const on=uniforms.uBeams.value.copy(ship.beams).multiplyScalar(dark.value);uniforms.uBounce.value.fromArray(bounceFrom(ship.toScene.elements,on,bounce));}
+  };
+}
 
 /** GLSL: the column of the picture of the surroundings that lies in the direction d, as panoU() in environment-logic. */
 export const MIRROR_COLUMN=/*glsl*/`
@@ -155,7 +167,7 @@ const LAMP_DIRECTIONS=[[-.96,.22,-.17],[-.88,.21,.42]];
 const FLOOD=[1.1,.99,.81],FLOOD_ON_APRON=.233,APRON_COLOUR=[.217,.203,.176];
 /** Fills one reused object: arrays of three numbers and plain numbers. `sky` is the table that skyAt() reads. */
 export function createOutsideLight(){
-  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
+  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],groundLamp:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
   const row=Math.round(Math.sqrt(.035/(Math.PI/2))*(L.SKY_H-1));
   return (shared,sky,levelSun,weather)=>{
     const {uSun,uAmb,uSunDir,uBeta,uLamp,uWet}=shared;
@@ -165,7 +177,8 @@ export function createOutsideLight(){
     for(let c=0;c<3;c++){
       let horizon=0;for(let i=0;i<L.SKY_W;i++)horizon+=sky[(row*L.SKY_W+i)*4+c]/L.SKY_W;
       light.fogColor[c]=horizon;
-      light.groundColor[c]=APRON_COLOUR[c]*(1-.5*light.wet)*(light.sunColor[c]*level+light.skyColor[c]+FLOOD[c]*FLOOD_ON_APRON*light.night);
+      const apron=APRON_COLOUR[c]*(1-.5*light.wet);
+      light.groundColor[c]=apron*(light.sunColor[c]*level+light.skyColor[c]);light.groundLamp[c]=apron*FLOOD[c]*FLOOD_ON_APRON*light.night;
     }
     return light;
   };

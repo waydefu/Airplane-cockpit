@@ -261,7 +261,7 @@ test("planned speeds are those of the plan and say that they are no performance 
 test("E/WD: memo before the take-off, inhibit during it, rating with the N1 the program sets",()=>{
   const s=withBothEngines();Object.assign(s,{scene});
   let p=paint("EWD",s);for(const [t,c] of [["T.O",COLORS.green],["SIGNS",COLORS.green],[".....ON",COLORS.cyan],[".....T.O",COLORS.cyan],["其他項目未模擬",COLORS.dim]])assert.ok(p.has(t,c),t);
-  s.seatbelts=true;selectFlaps(s,1);p=paint("EWD",s);assert.ok(p.has("SIGNS ON",COLORS.green)&&p.has("FLAPS T.O",COLORS.green)&&!p.has("SEAT BELTS"));
+  s.seatbelts=true;s.noSmoking=1;selectFlaps(s,1);p=paint("EWD",s);assert.ok(p.has("SIGNS ON",COLORS.green)&&p.has("FLAPS T.O",COLORS.green)&&!p.has("SEAT BELTS"));
   const flight=airborne();let checked=0;
   until(flight,s=>s.motion.phase==="ended",400,s=>{
     if(++checked%50)return;

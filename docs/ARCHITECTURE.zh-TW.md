@@ -166,6 +166,8 @@
 | `waits-logic.mjs`、`wait-chip.mjs` | 正在等什麼、排在第幾、好了怎麼說；角落的小倒數與它展開的清單，變綠時響一次提示音 |
 | `bench-panel.mjs` | 「設定」頁的 20 秒幀率測試；下方放長時間測試，兩個不會同時跑 |
 | `long-bench-logic.mjs`、`long-bench.mjs` | 長時間幀率測試：每段的結果、有沒有降速的跡象、可以複製的文字；開始、停止、讓螢幕亮著、複製 |
+| `lights-order-logic.mjs` | 唯一的開燈清單：哪個燈、什麼時候、誰開、地勤在旁邊時能不能亮；離場的要求、開關的拒絕、平板與說明書都用它 |
+| `signs-logic.mjs` | SEAT BELTS、NO SMOKING、EMER EXIT LT 的位置、什麼時候亮、OFF 燈與說明文字 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
 | `engine-help-logic.mjs` | 還沒運轉的引擎下一步要按哪個開關，或只要等；離場列的「帶我去」用它。會中斷啟動的開關不會被指到 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
@@ -229,21 +231,28 @@
 | `access-logic.mjs`、`access-parts.mjs`、`service-parts.mjs` | 在地面用手打開的蓋子：誰能開、現在開到哪裡；引擎罩、滑油小門、RAT、排氣活門與攻角葉片；雷達罩、APU 艙門與地勤服務蓋 |
 | `aircraft-moves-logic.mjs`、`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs` | 每個動作的行程、來源與輸入 `state.airframe`；起落架與艙門；撐桿、連桿與致動器的幾何 |
 | `haze-logic.mjs`、`haze.mjs` | APU 與引擎後方的熱空氣：溫度、長度、被風吹的方向、彎折多少；繪製熱浪 |
-| `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的光暈與照明 |
+| `aircraft-logic.mjs`、`aircraft.mjs`、`aircraft-lights.mjs` | 活動部件的動作計算；繪製飛機；燈具的亮度、標誌燈與機翼燈的照明 |
+| `aircraft-stars-logic.mjs` | 飛機每一盞燈的位置、照向哪裡、星芒多強；星芒與照明都讀這一份 |
+| `lamp-stars-logic.mjs`、`lamp-stars.mjs` | 星芒的大小與亮度：方向、距離、天色、霧；全部燈的星芒合成一次繪製 |
+| `lamp-sight-logic.mjs`、`lamp-sight-data.mjs` | 從眼睛看不看得到某盞燈（0–1）；由模型算出的遮擋表，產生檔，不手改 |
+| `cabin-windows-logic.mjs`、`cabin-windows.mjs` | 哪些窗拉下遮陽板、客艙剖面的尺寸；從窗外看到的客艙，畫在玻璃上的著色器 |
 | `aircraft-equipment.mjs` | 蓋子裡的設備：打開蓋子或走近時才下載 `equipment.glb`，失敗可以重試；網站在途中更新時改為請人按「套用」 |
 | `cockpit-glass-logic.mjs`、`cockpit-glass.mjs` | 從機外看的駕駛艙玻璃：六片的輪廓、後面簡化座艙的尺寸、艙內哪些燈亮著；畫在玻璃上的著色器 |
 | `environment-mirror.mjs` | 光亮的東西映出的四周：這個時刻的天空、雲、天際線與燈火，讀場景已有的圖片 |
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
 | `ground-time-logic.mjs` | 一次地勤的時間：開車與作業分開、動畫走到幾成、是否佔路、還要多久 |
+| `marshaller-logic.mjs` | 地面指揮員的位置與手勢、人員共用的姿勢表與小動作；座艙也用到，所以自成一個模組 |
+| `wand-lamps-logic.mjs` | 從座位上看到的指揮棒：只有光，和機場的點燈一起畫 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
 | `ground.mjs`、`ground-vehicles.mjs`、`ground-people.mjs`、`ground-lines.mjs`、`ground-cables.mjs`、`ground-pick.mjs` | 繪製地勤；車輛；人員；管線與地面陰影；管線走向；點選 |
+| `ground-stars.mjs` | 指揮棒（沿棒身一排，連成一條光）、車頂警示燈與車頭燈的位置，交給星芒 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
 | `audio.mjs`、`audio-samples.mjs`、`audio-items.mjs` | 播放音效；哪個控制器、哪個狀態用哪種聲音；每一種聲音現在與之前的做法，全在一張表 |
-| `audio-moving-logic.mjs` | 飛機動起來之後多出來的聲音：推力、輪胎、風各有多大聲、多高，只看實際的 N1、地速與空速 |
+| `audio-moving-logic.mjs` | 飛機動起來之後多出來的聲音：推力的低頻嗡鳴與吼聲、風扇葉尖的鋸齒聲、輪胎、風各有多大聲、多高，只看實際的 N1、地速與空速 |
 | `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、背景的低音、講話時讓開多少、換地方與換視角的交替、機身悶音與遮擋、距離與方向；依規則接出 Web Audio 節點 |
 | `loudness-logic.mjs` | 算出背景有多大聲（LUFS，連同加厚的低音）：每種聲音準備好時量一次，之後只做加法 |
 | `audio-prepare.mjs`、`audio-texture.mjs` | 逐一、分段準備聲音並記下耗時；把短錄音重新排列成長迴圈 |
-| `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、氣流、電源車、雨、APU、襟翼馬達、鐘聲、國道；風 |
+| `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、起飛的嗡鳴、吼聲與鋸齒聲、氣流、電源車、雨、APU、襟翼馬達、鐘聲、國道；風 |
 | `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
 | `sounds.mjs` | 啟動一切會發出聲音的東西：飛機音效、塔台示範、隨機對話；失敗時的重試與塔台清單 |
 | `atc.mjs` | 塔台示範的腳本 |
@@ -255,12 +264,13 @@
 | `pavement-place-logic.mjs`、`pavement.mjs` | 把鋪面和滑行道的藍色邊燈、綠色中線燈放進場景；畫鋪面與標線（飛機可以離開時才下載，燈則一直都用） |
 | `airport-lamps.mjs` | 把機場的燈畫成光點，以及濕地面上的倒影 |
 | `road-lamps-logic.mjs`、`road-lamps.mjs` | 國道上的車燈與場內車輛的頭尾燈：車在哪裡、朝哪邊、多亮；一次畫完，迎面是白、背面是紅。車流為示意。它們照在地面與物體上的光是 `CAR_LIGHT`，和高桿燈的光放在一起 |
-| `ground-light-logic.mjs` | 飛機抬頭、傾斜或離地後，自己的燈照在地面的哪裡、剩下多少 |
+| `ship-light-logic.mjs` | 飛機自己的燈照到的所有東西：每盞燈的位置、方向、光束寬度與強度，一段所有著色器共用的 GLSL（`shipLight()`），以及同樣算法的 JS 版 |
 | `depart-switch-logic.mjs`、`viewer-pose.mjs`、`sun-turn-logic.mjs` | 開發用開關 `?depart`；由飛機姿態決定畫窗外的鏡頭、窗外看得到什麼、陽光從哪裡照進座艙；轉彎時座艙裡的光怎麼從一張陰影圖換到下一張 |
 | `depart.mjs`、`depart-script-logic.mjs` | 開發用面板：把飛機放到路線上任何一處，或跑完整個離場；照著要求操作的模擬使用者（只有加 `?depart` 時才下載） |
 | `motion-logic.mjs`、`departure-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；這些階段給使用者看的文字 |
 | `ground-tug.mjs`、`tug-people-logic.mjs` | 機外畫面裡的後推：拖車、三個人、影子與耳機線怎麼平順地跟著離場狀態；這三個人是誰、怎麼走過來、身體做什麼 |
 | `tug.mjs`、`tug-model.mjs` | 畫航機拖車與拖桿；它們的外形，全部在網頁裡用程式做出來，沒有下載檔。需要時才下載 |
+| `departure-lead.mjs` | 離場列的「帶我去」：帶到缺的開關、按完後回到原本的視角（使用者接著做別的事就不回），開關被離場列蓋住時把畫面移開 |
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
 | `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕、哪些收在「⋯」裡。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
 | `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段 |
@@ -453,7 +463,7 @@
 
 **聲音跟著網頁走**：網頁隱藏時 `audio.mjs` 會停住整個聲音環境，回來時依當下的狀態重新套用；塔台示範則直接停止。接著上次時，`sounds.mjs` 用讀回的狀態開始播放。繪圖環境遺失只重建 3D 畫面，聲音環境不重建：位置先回到座艙內；使用者原本在機外時，`app.mjs` 的 `goOn()` 會重新打開機外視角，聲音跟著回到機外。`browser-sound.mjs` 的最後一段檢查這三種情形。
 
-**講話時退讓多少**：每種聲音準備好時，`loudness-logic.mjs` 量一次它有多大聲；`audio.mjs` 的 `backgroundNow()` 把正在播的加起來，就知道當下的背景。`speechLevel()` 讓背景至少退 6 dB，並比語音低約 10 LU，最多退 15.4 dB（引擎旁）；講完之後以每秒相同的 dB 回來。講話途中背景變大（換到引擎旁）會再退；下一句只需要退得較少時，背景以每半秒最多 4 dB 回升。不用邊播邊聽，換視角之前就算得出來。
+**講話時退讓多少**：每種聲音準備好時，`loudness-logic.mjs` 量一次它有多大聲；`audio.mjs` 的 `backgroundNow()` 把正在播的加起來，就知道當下的背景。`speechLevel()` 讓背景至少退 6 dB，並比語音低約 10 LU，最多退 16.7 dB（引擎旁、起飛推力時）；講完之後以每秒相同的 dB 回來。講話途中背景變大（換到引擎旁）會再退；下一句只需要退得較少時，背景以每半秒最多 4 dB 回升。不用邊播邊聽，換視角之前就算得出來。
 
 **換地方**：
 
@@ -542,13 +552,26 @@
 9. 收起落架的秒數讀 `timing-logic.mjs` 的 `TIMES`；航機拖車接上與脫離的秒數依機位而不同，讀 `stageSeconds(s)`（88 號位的值也來自 `TIMES`）。其他真實時間接上時也一樣，不可留兩份。
 10. 三組慣導校準完成才能離開停機位，起飛前再查一次；校準中移動飛機會重新開始校準。`advanceInertial()` 讀 `state.motion.groundSpeed`，沒有 `motion` 時當成停著。
 11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
-12. 到達跑道並且一切就緒後，10 秒自動起飛；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。
-    - 後推前要求的項目（自己的電力、慣導、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
+12. 到達跑道、收到起飛許可（`askTakeoff`，10 秒）、最後的燈也開好後，10 秒自動起飛（`lineUp`）；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。
+    - 後推前要求的項目（自己的電力、慣導、航行燈、三個標示、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
+    - 燈的要求全部來自 `lights-order-logic.mjs` 的 `at`。滑行燈與頻閃燈要等塔台回答後才要求（同一階段的第 10 秒起），那時耳機員已經走開（`tug-crew-logic.mjs` 的 `headsetNear()`）。示範程式不再替使用者開燈。
+    - 刺眼的燈在耳機員走開前打不開（`lightRefusal()`）；回到停機位，或舊存檔停在地勤還在機頭前的階段時，`crewLightsOff()` 把它們關掉，並回報關了哪些。停機位上看 `crewNear()`：電源線有人來去、淨空中或已許可啟動。燈亮著就不請人到機頭前（`noseRefusal()`），引導會先要求關燈。
+    - 途中關掉的燈與標示由 `TO_FLY` 再要求一次；起飛前還要轉到更亮位置的（NOSE）只在那時要求。
+    - `exitSigns()`（`signs-logic.mjs`）給出客艙 EXIT 標示亮不亮；目前還沒有畫面使用。
+    - `cabinLight(state, dark)`（`lighting-logic.mjs`）給出客艙亮度 0 到 1；目前還沒有畫面使用。機外畫面拿不到 `state.scene`，要自己傳 `dark`。
     - `openNeeds()` 的 `control` 永遠是下一個有用的動作，沒有就是只能等待。`stageText()` 在飛機停在路上時就是 `stopReason()`。
 13. 天氣改變時呼叫 `setWeather(s.departure, id)`，頁面開啟與恢復飛行後也要呼叫一次。起飛開始後，計畫不再改變。
 14. `motion.driver` 是誰真的在操作：`route` 照路線表走，`hand` 是使用者，`join` 是示範程式從使用者手上接回去之後。使用者的選擇是 `departure.byHand`。只有 `route` 的位置等於路線表；其他時候 `motion.way` 是離飛機最近的路線位置，`furthest` 是到過的最遠處（拖車依它離開）。設計見 [HAND-TAXI](HAND-TAXI.zh-TW.md)。
 15. 其他車輛與飛機要避開 `ownReservation()` 占用的地面；`motion-logic.mjs` 不會避讓它們。
 16. 保存：`departure-save-logic.mjs` 的 `restoreDeparture()` 只相信階段、路線上的距離與階段內的秒數，以及自己滑行時站得住的位置，其餘重新計算；恢復後飛機一定停著，使用者按「繼續」（`resumeTaxi()`）之前不會動，等航機拖車或等許可時保存的也一樣。
+
+### 燈看起來的樣子
+
+- 星芒是鏡頭裡的東西，不是場景裡的：畫在所有東西上面，亮度由「看不看得到這盞燈」乘上去，所以被擋住時整個一起淡掉，不會切一半。全部的燈合成一次繪製（`lamp-stars.mjs`），用四邊形而不用點，因為手機的點有大小上限。大小與亮度為示意。
+- 飛機擋住自己的燈，查 `lamp-sight-data.mjs`；車輛、人員與航廈是方塊；飛機擋住車燈與指揮棒，用幾根圓柱近似。襟翼、起落架與艙門的位置以停機時計算。
+- 要多一盞燈：在 `aircraft-stars-logic.mjs` 加一筆，重跑 `bake-lamp-sight.mjs`，在 `aircraft-lights.mjs` 給亮度。會動的東西（車、人）用 `stars.add(清單)`，自己更新位置與 `level`。
+- 客艙窗不是貼圖：`cabin-windows.mjs` 由窗戶往裡面追一條光，看打到牆、行李櫃、天花板還是椅背。遮陽板拉下多少寫在玻璃頂點的第四個數字。
+- 停放飛機的燈是窗外場景的小點，只有幾個像素，沒有星芒。
 
 ### 移動時的畫面與開發用開關 `?depart`
 
@@ -556,7 +579,7 @@
 
 - 參數：`&at=` 是 `depart-script-logic.mjs` 的地點（`stand`、`push60`、`push95`、`turn`、`taxi`、`hold`、`lineUp`、`roll100`、`rotate`、`ft500`、`ft2000`；下雨與起霧時示範在雲底結束，沒有 `ft2000`）、沿路線的公尺數，或某階段的第幾秒（`coupling:40`）；`&run` 立刻開始；`&speed=4`；`&panel=0` 隱藏面板；`&alone` 之後缺的開關由畫面前的人按，程式不代按。飛機不是直接擺過去，而是不畫圖地從停機位跑到那裡，所以速度、引擎與燈都對得上。
 - 加了開關就不保存飛行。
-- 機外鏡頭跟著飛機，但保持水平、轉得慢一點（`followFrame()`）；`clampFollowing()` 讓它不進入機身、地面與車輛。拖車與三個地勤人員只在機外畫面裡畫，從座艙看不到。
+- 機外鏡頭跟著飛機，但保持水平、轉得慢一點（`followFrame()`）；`clampFollowing()` 讓它不進入機身、地面與車輛。拖車與地勤人員只在機外畫面裡畫，從座艙看不到；夜裡看得到地面指揮員手上的棒子（只有光）。
 - 飛機離開機位時，`viewer.leave()` 把鋪面與拖車交給窗外、請行駛的車輛等在路口（`roadHeld()`）。
 - 三個座標：場景固定；座艙、手指、標記與兩個既有鏡頭都在飛機座標；`viewer-pose.mjs` 的第三個鏡頭等於「飛機姿態 × 遠鏡頭」，只用來畫窗外。只設定它的位置與方向，不直接寫矩陣。
 - 每張畫面的次序：`runner.frame()` → 機外活動部件 → 兩步之間的姿態 → 鏡頭 → 窗外看得到什麼 → 顯示器（移動時每張畫面最多重畫一個）→ 陽光 → 繪製。飛機換了位置（`runner.jumps` 變大）時，不與之前的位置混合。
@@ -564,8 +587,9 @@
 - 一塊地只有一個主人：烘焙的地面圖只在它依 88 號停機位製作時才畫，而且只畫 `BAKED_GROUND` 圓內；其餘是 `pavement.mjs` 的鋪面。鋪面外是真實地面（`land.mjs`）；機場範圍內它放平並低 0.5 公尺。
 - 真實地面只列出看得到的塊。鏡頭轉動**或前進**都要重列：起飛滑跑時方向不變，只看轉動會在跑道旁留下一個洞。
 - 標線、瀝青、混凝土與烘焙的地面在同一平面上，深度依次往後推一小段（眼睛高度的千分之幾），否則會互相穿透。面的邊長不超過 160 公尺，太長的面在近處深度不準，標線會時有時無。
-- 天黑時，飛機的鼻輪燈、落地燈與轉彎燈會照亮鋪面與鋪面邊緣（強度與形狀為示意）；還沒有照亮外面的草地、建築與其他飛機。
-- 地上的燈光只有一份形狀，寫在 `pavement.mjs` 的 `levelLight()`：飛機停在地上時的樣子。光線固定在飛機上，抬頭、傾斜或離地後，每一條照到更遠、更斜的地方，`ground-light-logic.mjs` 的 `carryLight()` 算出地上某一點接到的是哪一條、剩下多少；機外的近處光斑（`aircraft-lights.mjs` 的 `POOLS`）用同一個算法。不要另外寫離地的開關或高度淡出。燈的位置取自模型；真機的燈朝下幾度沒有來源，沒有寫進去。
+- 天黑時，飛機自己的燈照亮範圍內的一切：機坪圖、鋪面、標線、草地、建築、行駛的車輛、停放的飛機、人員、地勤車輛、飛機自己與雨絲。全部呼叫同一個 `shipLight(p, n)`（`ship-light-logic.mjs`），`p` 是場景座標、`n` 是表面方向。新的材質要接就把 `SHIP_LIGHT` 放進著色器一次；用 `environment.mjs` 的 `make()` 建的已經有它的 uniform。
+- 光束固定在飛機座標，著色器先把那一點換進飛機座標，所以抬頭、傾斜、離地不必另外寫。強度照真燈的 cd 與距離平方，立著的東西比平地亮得多；眼睛能同時看清很亮與很暗的東西，畫面不能，所以加上去之前先壓縮（`RESPONSE`，示意）。地面反光照到機鼻下方是 `BOUNCE`，也是示意：它留在地面裡、不跟著機頭抬起，不照水平的地面，離地約 12 公尺就沒有了。JS 版是 `lightAt()`，和著色器算同一件事，測試用它；改一邊就要改另一邊。天色多暗只有一個數（`createShipLight()` 的 `dark`），飛機的燈與座艙看到的指揮棒共用。柏油與標線會把低角度的光送回燈的方向，眼睛就在那裡，所以比混凝土多亮 `SENT_BACK` 倍（示意）。沒有做：別的東西擋住這些光（車後沒有影子）、雲與霧裡的光柱、遠處全景圖上的建築。燈的位置取自模型；真機的燈朝下幾度沒有來源，1.2° 到 4° 是示意。
+- 機坪高桿燈的光隨距離減弱（`FLOOD_LIGHT`），地面與機外模型用同一份，所以飛機到了跑道上就是暗的。
 - 轉彎快於每秒 0.3 度時，座艙的陰影圖最多每 250 毫秒重畫一次，也不和顯示器在同一張畫面上傳。最近兩張並排放在同一張貼圖，光逐點從前一張換到這一張，亮度不變；每一點仍只讀一次。第二張的位置在第一次轉彎時才配置（多 2 MB 繪圖記憶體）。
 - 推力手柄沒有做，畫面上一直在慢車位置；實際推力看狀態列與 E/WD 的 N1（`runningText()`）。
 
@@ -622,6 +646,7 @@
 | `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做；控制器多了位置或改變轉角時也要，因為陰影是依各個位置算的（測試不會提醒） |
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`access-parts.mjs`、`service-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
+| `src/lamp-sight-data.mjs` | `node scripts/bake-lamp-sight.mjs`（約半分鐘，只需要 meshoptimizer） | 重做 `aircraft.glb` 之後，或改變 `aircraft-stars-logic.mjs` 的燈位；測試會提醒 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
 | `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做 |
 | `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |
@@ -661,7 +686,7 @@ node tests/browser-sound.mjs                                            # 音量
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
-SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch,hand（自己滑行）
+SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,lead,switch,hand（自己滑行）
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

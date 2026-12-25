@@ -6,13 +6,13 @@ import {POINT_VS, POINT_FS} from "./environment-shaders.mjs";
 
 /** lamps: {position, color, info} of all of them, see joinLamps() in pavement-place-logic.mjs. places: where the vehicles are. uniforms: `extra` of environment.mjs. put, keep: how it adds something to its scene and remembers what to dispose of. */
 export function createAirportLamps({position, color, info}, places, uniforms, {put, keep}) {
-  const {uPix, uOn, uTime, uHaze, uOutside, uToShip} = uniforms, geometry = keep(new THREE.BufferGeometry());
+  const {uPix, uOn, uDark, uTime, uHaze, uOutside, uToShip} = uniforms, geometry = keep(new THREE.BufferGeometry());
   geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(color, 4, true));
   geometry.setAttribute("info", new THREE.BufferAttribute(info, 3));
   const draw = (mirrored, name) => {
     const material = keep(new THREE.ShaderMaterial({vertexShader: POINT_VS, fragmentShader: POINT_FS,
-      uniforms: {uPix, uOn, uTime, uHaze, uOutside, uToShip, uMirrored: {value: mirrored}},
+      uniforms: {uPix, uOn, uDark, uTime, uHaze, uOutside, uToShip, uMirrored: {value: mirrored}},
       blending: THREE.AdditiveBlending, transparent: true, depthWrite: false}));
     const points = put(new THREE.Points(geometry, material), 4, name);
     points.frustumCulled = false; points.visible = false;

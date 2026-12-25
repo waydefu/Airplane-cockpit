@@ -14,7 +14,7 @@ const HERE = "帶我去";
 /** Each button by what it does: see PRESSES in departure.mjs. "go" leads to the control that is missing. */
 const button = (does, label = BUTTONS[does]) => ({does, label});
 const NOTE = {parked: "push", clearing: "push", askPushback: "push", coupling: "push", pushback: "push", afterStart: "taxi", askTaxi: "taxi", taxi: "taxi",
-  askLineUp: "taxi", liningUp: "taxi", lineUp: "takeoff", takeoff: "takeoff", over: "path"};
+  askLineUp: "taxi", liningUp: "taxi", askTakeoff: "takeoff", lineUp: "takeoff", takeoff: "takeoff", over: "path"};
 
 /** The speed over the ground on the way, the indicated airspeed and the height in the take-off; "" while it stands. */
 export function movementText(s) {

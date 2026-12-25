@@ -54,7 +54,9 @@ export const multiPosition = ({id, positions, position, select, kind, stops, sel
     let step = direction < 0 ? -sweep : sweep;
     if (now + step < 0 || now + step > last) step = -step;
     if (direction >= 0) s.sweep[id] = step;
-    return select(s, now + step);
+    const told = select(s, now + step);
+    if (direction >= 0 && position(s) === now) s.sweep[id] = -step; // refused: the next tap goes the other way
+    return told;
   },
   stateText: s => positions[position(s)]
 });

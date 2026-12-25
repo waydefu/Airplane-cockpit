@@ -10,13 +10,13 @@ check NOTICE.txt d2597b2d8f60b5661fb8f7cd9b165e44758ed230
 # Five more recordings of the same upstream commit, for public/audio/a320; reviewed together with sources.json there.
 check flightgear-audio-source.tar.gz 3554784ecd1a0a06efc45a4b6e639953c60d44f4
 # Built from the files above by scripts/optimize-assets.mjs; rebuild and review before changing these.
-check cockpit.opt.glb d6eab32f8bf839b2d932ef15e4e55e58bcff2156
-check cockpit.opt.json 0b8290cfd36ec77376cedc0bc043a13d110d10e5
+check cockpit.opt.glb 1c10ee18813168f0447bdc2ac083963009ebadb1
+check cockpit.opt.json d2d7868e75dd0e313d0a66addc51d966dafd0da5
 # Baked from the optimized model by scripts/bake-surface.mjs and scripts/build-surface-detail.mjs.
-check cockpit.surface.bin.gz 920aadef62d4edf2804b65c1edbd87e81e95d747
-check cockpit.surface.json cb271f57168c9de2ec90c733ab7137eb5c3162f2
-check surface-detail.bin.gz 55712d8bcc61ed19df07b27342818da3d0c08fa0
-check surface-detail.json 026426d5fdf2abb25ef65093747b68a68d2a2289
+check cockpit.surface.bin.gz c617bb6f458a4734ca2d5c5e6499f7ff39549b9e
+check cockpit.surface.json 5f62fd834d047de9e02ffc68bb5ee4a0d5c7106b
+check surface-detail.bin.gz f04fec00c0ce8ac77cabf34847290b24096503b7
+check surface-detail.json 54d901aa174533870b0532204922ea154dc2b01b
 # The aircraft from outside, made from the archive above by scripts/build-aircraft.mjs; ground equipment is our own work.
 check ../aircraft/aircraft.glb c119e53ab7399dd415120265c529e4ae51d32a18
 check ../aircraft/equipment.glb 5fe0ee6d81eff0a6c4e63ca6563d5b877bb9aa05

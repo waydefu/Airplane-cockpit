@@ -4,6 +4,8 @@ import * as THREE from "three";
 import {createOutsideMaterial, createShadowMaterial} from "./outside-material.mjs";
 import {APRON_Y} from "./ground-layout.mjs";
 import {CREW, POSES, placePerson} from "./ground-crew-logic.mjs";
+import {createWandStars} from "./ground-stars.mjs";
+import {darkness} from "./lamp-stars-logic.mjs";
 
 const RAD = Math.PI / 180;
 const SEEN_RADIUS = 1.5; // metres around the middle of a person, with raised arms and wands
@@ -26,8 +28,8 @@ function poseTable({bones, poses, step, matrices}) {
   return texture;
 }
 
-/** crew: who is drawn, as CREW; placeOne: where and how, as placePerson(). hidden(i, shown): not there now. anywhere: they leave the stand. */
-export function createPeople({source, map, uniforms, crew = CREW, placeOne = placePerson, hidden = null, anywhere = false}) {
+/** crew: who is drawn, as CREW; placeOne: where and how, as placePerson(). hidden(i, shown): not there now. anywhere: they leave the stand. stars: see lamp-stars.mjs. */
+export function createPeople({source, map, uniforms, crew = CREW, placeOne = placePerson, hidden = null, anywhere = false, stars = null}) {
   const data = source.userData,
     count = crew.length,
     table = poseTable(data);
@@ -78,16 +80,22 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
   mesh.userData.shadowMaterial = shadowMaterial;
 
   const spots = crew.map(() => ({x: 0, y: 0, z: 0, heading: 0, visible: false, a: 0, b: 0, mix: 0}));
-  crew.forEach((member, i) => look.array.set([member.tint, member.height, member.work === "signal" ? 1 : 0, 0], i * 4));
+  crew.forEach((member, i) => look.array.set([member.tint, member.height, member.wands ? 1 : 0, 0], i * 4));
+  const bodies = crew.map((member, i) => ({place: spots[i], size: [0.24, 0.36, 1.74 * member.height], get hidden() {return !spots[i].visible;}})),
+    wands = createWandStars({source, poses: table.image.data, bones: data.bones, scale: data.scale, crew});
+  stars?.add(wands.stars);
   const held = [0, 0];
   let walking = false,
     seen = false,
-    placed = false;
+    placed = false,
+    lit = -1;
   const handsAt = number => HANDS[POSES[number]] || HANDS.carry;
 
   return {
     object: mesh,
     spots,
+    /** Everybody as a box that may stand in front of a lamp, see lamp-sight-logic.mjs. */
+    bodies,
     /** True when somebody moved; `seen` tells afterwards whether that was in view of `outlook` (all of it if undefined). */
     update(shown, clock, night, outlook) {
       let changed = false;
@@ -131,8 +139,11 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
       }
       placed = true;
       if (changed) place.needsUpdate = pose.needsUpdate = look.needsUpdate = true;
-      const glow = 0.9 + 2.2 * night;
-      lamps[3].set(2.6 * glow, 0.75 * glow, 0.08 * glow);
+      const dark = darkness(uniforms),
+        glow = 0.12 + 1.5 * dark; // by day the wands are switched off
+      lamps[3].set(2.6 * glow, 0.62 * glow, 0.06 * glow);
+      if (changed || dark !== lit) wands.follow(spots, dark);
+      lit = dark;
       return changed;
     },
     /** True while somebody is on the way. */
@@ -157,6 +168,7 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
       P[o + 4] = 0;
     },
     dispose() {
+      stars?.remove(wands.stars);
       geometry.dispose();
       material.dispose();
       shadowMaterial.dispose();

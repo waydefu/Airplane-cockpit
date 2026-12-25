@@ -7,8 +7,11 @@ import {createMotion} from "./aircraft-logic.mjs";
 import {createEquipment,LATER} from "./aircraft-equipment.mjs";
 import {createPlaces} from "./aircraft-parts.mjs";
 import {createAircraftLights,seenFromOutside,GLASS_TINT} from "./aircraft-lights.mjs";
+import {darkness} from "./lamp-stars-logic.mjs";
 import {LAMP} from "./aircraft-lamps.mjs";
 import {createCockpitGlass} from "./cockpit-glass.mjs";
+import {withCabinWindows} from "./cabin-windows.mjs";
+import {writeBlinds} from "./cabin-windows-logic.mjs";
 import {nameOfFixed} from "./aircraft-names.mjs";
 import {createOutsideMaterial,createShadowMaterial} from "./outside-material.mjs";
 import {download,readList,PRIORITY} from "./download.mjs";
@@ -38,12 +41,17 @@ function cornersOf(mesh,{start,count}){
   return Array.from({length:count*3},(_,i)=>p.fromBufferAttribute(position,index.getX(start*3+i)).applyMatrix4(mesh.matrixWorld).toArray());
 }
 
+/** Says at each cabin window how far its blind is down, see cabin-windows.mjs. */
+function drawBlinds(mesh){
+  const {position,_surface:surface}=mesh.geometry.attributes,p=new THREE.Vector3();
+  writeBlinds(position.count,i=>p.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld).toArray(),
+    i=>Math.round(surface.getZ(i)*255)===LAMP.cabin,(i,byte)=>surface.setW(i,byte/255));
+}
 /** pictures: see textures.mjs. mirror: of the environment, what the windows of the flight deck show of it. ship: where the aircraft is, see viewer-pose.mjs. progress: see progress-logic.mjs. */
-export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,ship,progress}){
+export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,ship,progress,stars}){
   const calm=!!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const object=new THREE.Group();object.name="aircraft";object.matrixAutoUpdate=false;
-  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,calm}),deck=createCockpitGlass({mirror,toShip:ship?.toShip,lamp:LAMP.cockpit,tier}),shadow=createShadowMaterial();
-  object.add(lights.object);
+  const motion=createMotion({calm}),lights=createAircraftLights({uniforms,stars,calm}),deck=createCockpitGlass({mirror,toShip:ship?.toShip,lamp:LAMP.cockpit,tier}),shadow=createShadowMaterial();
   const batches=[],instances=new Map(),textures=[]; // instances: part id -> [{mesh, id}]
   const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3(),eye=new THREE.Vector3(),spot=[0,0,0];
   let ready=false,disposed=false,bytes=0,scale=1,equipment=null,arrived=0; // arrived: updates left in which new parts count as moving, so that the shadow is drawn anew
@@ -51,7 +59,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
   /** An empty batch for everything of the main file that shares a picture. */
   function createBatch(key,map){
     const glass=key==="glass",clear=key==="clear",material=createOutsideMaterial({
-      map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass||clear?null:lights.spots,special:glass?deck.special:null,
+      map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass||clear?null:lights.spots,special:glass?withCabinWindows(deck.special,LAMP.cabin):null,
       tint:new THREE.Color().setScalar(glass?GLASS_TINT:1),glass:clear&&CLEAR
     },uniforms);
     if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
@@ -71,7 +79,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
     });
     for(const [key,{map,list}] of [...byMaterial].sort((a,b)=>a[0]<b[0]?-1:1)){
       const batch=meta?createBatch(key,map):batches.find(b=>b.name==="aircraft:"+key);if(!batch)throw new Error("沒有圖片 "+key);
-      if(key==="glass")deck.setPanes(cornersOf(list[0].mesh,meta.ranges.glass.find(r=>r.object==="Windsheild")));
+      if(key==="glass"){deck.setPanes(cornersOf(list[0].mesh,meta.ranges.glass.find(r=>r.object==="Windsheild")));drawBlinds(list[0].mesh);}
       // Two parts may have one shape, as what hangs on both engines: it is on the GPU once.
       const shapes=new Map();for(const {mesh} of list)if(!shapes.has(mesh.geometry))shapes.set(mesh.geometry,{plain:plainGeometry(mesh.geometry),id:-1});
       const count=f=>[...shapes.values()].reduce((s,{plain})=>s+f(plain),0);
@@ -130,15 +138,15 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
       pictures.levels.add("outside",file,picturesOf(gltf,textures));
     },
     setState(state){motion.setState(state);lights.setState(state);deck.setState(state);},
-    /** dt in seconds, height of the picture in pixels, outlook: see outlook-logic.mjs. True if a new picture is needed. */
-    update(dt,height,outlook){
+    /** dt in seconds, outlook: see outlook-logic.mjs. True if a new picture is needed. */
+    update(dt,_height,outlook){
       const moved=motion.update(dt)||arrived>0;if(moved&&ready)place();
       if(arrived)arrived--;
       equipment?.update(LATER.some(p=>motion.visible(p)),outlook?.eye&&eye.fromArray(outlook.eye).applyMatrix4(matrix.copy(object.matrix).invert()).toArray(spot));
-      const relit=deck.stale;if(relit)deck.relight(seenFromOutside(uniforms.night.value));
-      return lights.update(dt,height)||moved||relit;
+      const relit=deck.stale;if(relit)deck.relight(seenFromOutside(darkness(uniforms)));
+      return lights.update(dt)||moved||relit;
     },
-    relight(){lights.relight();deck.relight(seenFromOutside(uniforms.night.value));},
+    relight(){lights.relight();deck.relight(seenFromOutside(darkness(uniforms)));},
     /** toScene: matrix from the frame of the aircraft, in which it was built, to the scene. */
     place(toScene){object.matrix.copy(toScene);object.matrixWorldNeedsUpdate=true;lights.place(toScene);},
     setTier(id){tier=id;deck.setTier(id);for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));},

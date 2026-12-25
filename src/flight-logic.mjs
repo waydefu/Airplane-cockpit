@@ -21,7 +21,7 @@ const BRAKED_SHARE = .94;                                 // of the weight stand
 const DRY_GRIP = .5, ANTI_SKID = .8;                      // 示意, well below the .8 of [A]; fully modulating [C]
 const SPOILER_DRAG = .06, SPOILERS_LEAVE = .1;            // 示意: drag of the ground spoilers at 50 degrees, lift that they leave
 const STALL_MARGIN = 1.05;                                // times the stall speed, 示意
-const PITCH_ACCELERATION = 3 * RAD;                       // rad/s², 示意
+const PITCH_ACCELERATION = 6 * RAD;                       // rad/s², 示意: half a second until the nose moves at 3 degrees a second
 
 /** Grip of tyres at 200 psi on a wet runway at this ground speed [C]. */
 function wetGrip(speed) {
@@ -45,9 +45,14 @@ function airForces(m, body, incidence, spoilers) {
 
 /** For steady flight at this speed: the angle of attack it needs, and the climb angle at which the speed would stay the same. */
 export function balance(m, body) {
-  const weight = body.mass * GRAVITY, pressure = .5 * body.air.density * m.airspeed ** 2 * WING_AREA;
-  const incidence = (weight / pressure - liftLevel(body)) / LIFT_PER_RADIAN;
+  const weight = body.mass * GRAVITY;
+  const incidence = incidenceFor(1, m, body);
   return {incidence, climb: Math.asin((body.thrust - airForces(m, body, incidence, 0).drag) / weight)};
+}
+/** The angle of attack at which people weigh `load` times as much as standing still. */
+export function incidenceFor(load, m, body) {
+  const pressure = .5 * body.air.density * m.airspeed ** 2 * WING_AREA;
+  return (load * body.mass * GRAVITY / pressure - liftLevel(body)) / LIFT_PER_RADIAN;
 }
 export const flightPath = m => m.airspeed > 0 ? Math.asin(m.verticalSpeed / m.airspeed) : 0;
 

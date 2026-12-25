@@ -9,6 +9,9 @@ import {createOutsideUniforms,applyOutsideLight} from "./outside-material.mjs";
 import {clampFollowing,clampOutside,hullOf} from "./outside-logic.mjs";
 import {createShadow} from "./outside-shadow.mjs";
 import {createContacts} from "./outside-contact.mjs";
+import {createStars} from "./lamp-stars.mjs";
+import {BUILDING_BOXES,PARKED_AIRCRAFT} from "./outside-solids-logic.mjs";
+import {createTrafficBoxes} from "./traffic-logic.mjs";
 
 const KEEP_MS=60000; // so long after the last outside view the shadow map goes, on small phones everything; pictures: picture-levels.mjs
 const CREW_WAIT_MS=3000; // the view opens without its crew after this time; they walk in when they have arrived
@@ -22,10 +25,11 @@ const SHADOW_SECONDS=.5; // vehicles drive for 15 to 20 s: their shadow follows 
  */
 export function createOutside({renderer,tier="medium",environment,pictures,progress,craft}){
   const scene=new THREE.Scene();scene.name="outside";
-  const uniforms={...createOutsideUniforms(),lampFine:{value:tier==="low"?0:1}},raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),size=new THREE.Vector2();
+  const uniforms={...createOutsideUniforms(),...environment.shipLight,lampFine:{value:tier==="low"?0:1}},raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),size=new THREE.Vector2();
   const shadow=createShadow({renderer,uniforms,tier,ship:craft.ship}),place=new Float64Array(3);
   const haze=createHaze({renderer,tier,ship:craft.ship});scene.add(haze.object);
   const contacts=createContacts({uniforms});scene.add(contacts.object); // lampFine: how finely the ground reads the shadow of the floodlights
+  const stars=createStars({renderer,uniforms,ship:craft.ship,others:PARKED_AIRCRAFT}),passing=createTrafficBoxes(environment.traffic),between=[];scene.add(stars.object);
   let aircraft=null,ground=null,abort=null,state=null,active=false,disposed=false,idle=0;
   const running=new Map(); // name of a part to its load: whoever asks meanwhile shares it
   const underway=new Set(); // parts that were moving at the last update
@@ -48,7 +52,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
    * describes means that the site has been updated: the list is then read afresh (see download.mjs), so one more try helps.
    */
   async function fetchPart(id,create,signal,again=true){
-    const made=create({renderer,tier,uniforms,pictures,mirror:environment.mirror,ship:craft.ship,progress});
+    const made=create({renderer,tier,uniforms,pictures,mirror:environment.mirror,ship:craft.ship,progress,stars});
     let received=0;progress.start(id,{total:()=>made.bytes,received:()=>received});
     try{await made.load({signal,onProgress:n=>{received=n;}});signal.throwIfAborted();}
     catch(error){
@@ -98,7 +102,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       if(on===active)return;
       active=on;clearTimeout(idle);haze.setActive(on);
       if(on){scene.add(environment.scene);light=NaN;opened=true;}
-      else{scene.remove(environment.scene);idle=setTimeout(()=>{if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
+      else{uniforms.uBeacon.value=0;scene.remove(environment.scene);idle=setTimeout(()=>{if(tier==="low")release();else{shadow.clear();shadowStale=true;}},KEEP_MS);}
       share();
     },
     /** The aircraft leaves its stand: module tug.mjs. */
@@ -130,7 +134,10 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       return changed;
     },
     /** Right before a picture of `scene` is drawn. */
-    beforePicture(camera){haze.prepare(scene,camera);},
+    beforePicture(camera){
+      between.length=0;between.push(...passing.follow());if(ground)between.push(...ground.boxes||[],...ground.bodies);if(craft.ship.away)between.push(...BUILDING_BOXES);
+      stars.prepare(camera,between);haze.prepare(scene,camera);
+    },
     /** For tests and measurements, see haze.mjs. */
     get haze(){return haze.status;},
     setTier(id){tier=id;uniforms.lampFine.value=id==="low"?0:1;haze.setTier(id);shadow.setTier(id);shadowStale=true;for(const p of parts())p.setTier(id);},
@@ -141,7 +148,7 @@ export function createOutside({renderer,tier="medium",environment,pictures,progr
       raycaster.setFromCamera(pointer.set(x,y),camera);
       return parts().map(p=>p.pick(raycaster)).filter(Boolean).sort((a,b)=>a.distance-b.distance)[0]||null;
     },
-    dispose(){disposed=true;api.setActive(false);clearTimeout(idle);release();shadow.dispose();haze.dispose();contacts.dispose();}
+    dispose(){disposed=true;api.setActive(false);clearTimeout(idle);release();shadow.dispose();haze.dispose();contacts.dispose();stars.dispose();}
   };
   return api;
 }

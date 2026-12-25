@@ -8,13 +8,14 @@
 //
 // Where the user has steered, the place beside the line and the choice are kept too, if the aircraft could stand there.
 import {STAGES, initialDeparture, stageSeconds, stopReason, waitOnRunway} from "./departure-logic.mjs";
+import {crewLightsOff, crewNear} from "./lights-order-logic.mjs";
 import {haltAircraft, initialMotion, placeBesideLine, routeGoal, standingAt, steerByHand} from "./motion-logic.mjs";
 import {mayChoose} from "./taxi-control-logic.mjs";
 import {TAKEOFF_FLAPS} from "./takeoff-speeds-logic.mjs";
 
 const record = value => value !== null && typeof value === "object" ? value : {};
 const within = (value, low, high) => Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : low;
-const FLOWN = ["lineUp", "takeoff", "over"];
+const FLOWN = ["askTakeoff", "lineUp", "takeoff", "over"];
 
 /** Where the aircraft is at the beginning of each stage and how far it may go in it: [from, to] as metres along the route. */
 function legOf(index) {
@@ -33,7 +34,7 @@ function restoreSteering(s, saved, motion, waits, dropped) {
 /**
  * Writes s.motion, s.departure and s.groundSpoilers, and after a take-off the flaps, from `raw`, the saved state. `s` is the
  * restored rest of the state. `dropped` gets the path of what could not be believed; an older save without these parts is no
- * loss. The page has to call setWeather() afterwards: the weather is not part of a flight.
+ * loss. Returns what the user should hear about it, or "". The page has to call setWeather() afterwards: the weather is not part of a flight.
  */
 export function restoreDeparture(s, raw, dropped = []) {
   const saved = record(record(raw).departure), motion = record(record(raw).motion);
@@ -42,18 +43,20 @@ export function restoreDeparture(s, raw, dropped = []) {
   s.groundSpoilers = 0;
   s.motion = initialMotion();
   s.departure = initialDeparture();
-  if (index <= 0) return;
+  if (index <= 0) return crewNear(s) ? crewLightsOff(s) : "";
   const {id, goal} = STAGES[index], [from, to] = legOf(index);
   if (FLOWN.includes(id)) {
-    const flown = record(motion.plan).flaps, flaps = id !== "lineUp" && TAKEOFF_FLAPS.includes(flown) ? flown : s.flapLever;
+    const flown = record(motion.plan).flaps, flaps = ["takeoff", "over"].includes(id) && TAKEOFF_FLAPS.includes(flown) ? flown : s.flapLever;
     waitOnRunway(s, flaps);
-    return;
+    return "";
   }
   if (goal && !Number.isFinite(motion.way)) dropped.push(".motion.way");
   s.motion = standingAt(goal ? within(motion.way, from, to) : to, to);
   s.motion.furthest = within(motion.furthest, s.motion.way, to); // the tractor goes by it
   s.departure.stage = id;
   Object.assign(s.departure, {held: true, stoppedByUser: true, seconds: within(saved.seconds, 0, stageSeconds(s)), tug: tugAt(id), chocks: index < STAGES.findIndex(stage => stage.goal)});
+  const off = crewNear(s) ? crewLightsOff(s) : ""; // in a save from before the rule they may be on
   if (mayChoose(s)) restoreSteering(s, saved, motion, !goal, dropped);
   if (goal) haltAircraft(s, stopReason(s) !== "");
+  return off;
 }
