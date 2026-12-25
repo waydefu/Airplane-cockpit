@@ -19,16 +19,25 @@ import {fit} from "../../src/aircraft-fit.mjs";
 import {windowFrames,wipers} from "./nose.mjs";
 import {roundOff} from "./round.mjs";
 import {roundTyres,splitSlats} from "./parts.mjs";
+import {moveAlong} from "./fittings.mjs";
+import {gapsAt} from "./openings.mjs";
+import {smoothOut} from "./smooth.mjs";
+import {strips,wicks} from "./pieces.mjs";
+import {lamps} from "./lamps.mjs";
+import {bulges} from "./tyres.mjs";
+import {RADOME} from "../../src/service-parts.mjs";
 import {accessories} from "./accessories.mjs";
 import {wellFittings} from "./wells.mjs";
 import {mend} from "./mend.mjs";
 import {cutHatches} from "./hatches.mjs";
 import {cowlSeals,cowlShapes,cutCowls,nacelleRadius} from "./cowls.mjs";
 
-// Other engine and wing tip options, the clear covers in front of the wing tip lamps, a sample container, small stickers
-// (painted into the skin instead, see livery.mjs) and loose helper objects.
-const LEFT_OUT=/^(WingtipFence|navglass(?:\.sharklet)?|ULD45|FlapMechanismL|FlapL2\.001|NurbsPath\.004|EngineLEAPR\.003)$|Placards$/;
+// Other engine and wing tip options, a sample container, small stickers (painted into the skin instead, see livery.mjs), loose
+// helper objects, and the second of the two domes on the roof: this aircraft has one, a choice of ours, see docs/REFERENCES.zh-TW.md.
+const LEFT_OUT=/^(WingtipFence|navglass|Antenna2|ULD45|FlapMechanismL|FlapL2\.001|NurbsPath\.004|EngineLEAPR\.003)$|Placards$/;
 export const PLACARDS=/Placards$/;
+/** The clear covers in front of the wing tip lamps. */
+const COVERS=/^navglass\.sharklet$/;
 
 // ---------------------------------------------------------------- landing gear
 
@@ -61,14 +70,28 @@ function clearOfCut(t){
   const x=t.corners.map(c=>c.p[0]),low=Math.min(...x);if(!t.object.startsWith("EngineLEAP")||low>=COWL.front||Math.max(...x)<=COWL.front)return t;
   return {...t,corners:t.corners.map(c=>({...c,p:add(c.p,[COWL.front+.025-low,0,0])}))};
 }
-/** Everything of the source that is used: {triangles, placards}. `folder` holds the two AC3D files. */
+/** The skin of the body with the doors in it: they share edges, so they are curved together. */
+const SKIN=/^(Fuselage|MLGGearDoor[LR]|NLGForewardDoor[LR]|RatDoor[LR]|ApuFlap|GPUServiceDoor|AvionicsVentDoor|OutflowValveDoor\d|Door[LR][14]|Cargo\d)$/;
+/** Metres that an edge may be off the curve: little where people stand close and the outline is seen, more on the straight tube. */
+const skinError=([x,y])=>x>34.9&&y<1.5?.0008:x<.6?.0022:x>8&&x<20&&y<-.5?.0034:x>31&&y<2?.0028:.0065;
+const curved=triangles=>[[SKIN,skinError,p=>p[0]>34.75&&p[1]<1.5],[/^Sharklet/,.0022],[/^(Hstabs|Elevator[LR]|Rudder)$/,.003],[/^Wings$/,.003],[/^Pylon/,.003]]
+  .reduce((list,[name,error,rims])=>smoothOut(list,t=>name.test(t.object)&&!/^glass/.test(t.colour.material),error,rims),triangles);
+/** The right main wheels are the left ones moved, as upstream but for the order of the faces: so the file can hold them once. */
+function sameWheels(triangles){
+  const left=triangles.filter(t=>t.object==="MLGWheelsL"),[from,to]=["L","R"].map(s=>partOfObject("MLGWheels"+s).pivot),move=p=>p.map((x,k)=>x+to[k]-from[k]);
+  if(left.length!==triangles.filter(t=>t.object==="MLGWheelsR").length)throw new Error("The main wheels differ");
+  return [...triangles.filter(t=>t.object!=="MLGWheelsR"),...left.map(t=>({...t,object:"MLGWheelsR",corners:t.corners.map(c=>({...c,p:move(c.p)}))}))];
+}
+/** Everything of the source that is used: {triangles, placards, covers, strips, gaps}; gaps as in openings.mjs. `folder` holds the two AC3D files. */
 export function loadModel(folder,Earcut){
-  const all=loadObjects(folder),plain=triangulate(all.filter(o=>!LEFT_OUT.test(o.name)&&!/^WindshildWiper/.test(o.name)),Earcut);
+  const all=loadObjects(folder),given=triangulate(all.filter(o=>!LEFT_OUT.test(o.name)&&!COVERS.test(o.name)&&!/^WindshildWiper/.test(o.name)),Earcut);
+  const thin=wicks(given),lit=lamps(thin.triangles),bare=strips(lit.triangles,RADOME.x),plain=sameWheels(moveAlong(bare.triangles,curved(bare.triangles),"Fuselage"));
   const glass=plain.filter(t=>t.object==="Windsheild"),front=plain.filter(t=>t.object==="Fuselage"&&t.corners.some(c=>c.p[0]<2)),frames=windowFrames(glass,front);
   const radii=[0,1].map(i=>nacelleRadius(plain,i)),cut=cutCowls(plain);
   return {
-    triangles:[...cutHatches(cut),...cowlSeals(cut),...cowlShapes(radii),...accessories(radii),...wellFittings(),...guideVanes(),...frames,...wipers([...glass,...front,...frames])],
-    placards:triangulate(all.filter(o=>PLACARDS.test(o.name)&&!LEFT_OUT.test(o.name.replace(".Placards",""))),Earcut).map(clearOfCut)
+    triangles:[...cutHatches(cut),...cowlSeals(cut),...cowlShapes(radii),...accessories(radii),...wellFittings(),...thin.made,...lit.made,...bulges(plain),...guideVanes(),...frames,...wipers([...glass,...front,...frames])],
+    placards:triangulate(all.filter(o=>PLACARDS.test(o.name)&&!LEFT_OUT.test(o.name.replace(".Placards",""))),Earcut).map(clearOfCut),
+    covers:smoothOut(triangulate(all.filter(o=>COVERS.test(o.name)),Earcut),()=>true,.0004),strips:bare.lines,gaps:gapsAt(bare.triangles,plain)
   };
 }
 
@@ -159,17 +182,18 @@ export function aroundNormal(n,u,v,out){
 }
 const SPOTS=[[1/3,1/3,1/3],[.8,.1,.1],[.1,.8,.1],[.1,.1,.8]],RAYS=48,BEYOND=60,SLIT=4;
 /**
- * Drops triangles from which no ray gets away in any pose. Those that show on the way only are marked `rare`; what shows
- * there through a slit alone is left out.
+ * Looks from every triangle for which mine(i) is true: {seen, rare}, 1 where a ray gets away in some pose, and where one
+ * does on the way only; what shows there through a slit alone does not count.
  * What lies deep in an engine stays: a few directions between the blades lead there, and random rays miss them. So do
  * the ends of the slats, which face each other over a gap of a centimetre, and the small shapes at the windows.
  */
-export function dropHidden(triangles){
-  const seen=Uint8Array.from(triangles,t=>deepInEngine(t.object)||t.object==="WindowFrames"||/^(Slat.[2-5]|WindshildWiper)/.test(t.object)?1:0),hit={},d=[0,0,0];
+export function lookOut(triangles,mine=()=>true){
+  const always=t=>deepInEngine(t.object)||t.object==="WindowFrames"||/^(Slat.[2-5]|WindshildWiper)/.test(t.object);
+  const seen=Uint8Array.from(triangles,t=>always(t)?1:0),rare=new Uint8Array(seen.length),hit={},d=[0,0,0];
   for(const state of [CLOSED,OPEN,MOVED,...UNDERWAY]){
     const bvh=posedBvh(triangles,state),moves=new Map(),parked=state===CLOSED||state===OPEN,enough=parked?1:SLIT;
     triangles.forEach((t,i)=>{
-      if(seen[i])return;
+      if(seen[i]||!mine(i))return;
       if(!moves.has(t.object))moves.set(t.object,placement(t.object,state));
       const move=moves.get(t.object),q=t.corners.map(c=>move?move(c.p,1):c.p);
       const e=[0,1,2].map(k=>q[1][k]-q[0][k]),f=[0,1,2].map(k=>q[2][k]-q[0][k]);
@@ -179,12 +203,16 @@ export function dropHidden(triangles){
         const o=[0,1,2].map(k=>q[0][k]*w[0]+q[1][k]*w[1]+q[2][k]*w[2]+n[k]*.001);
         for(let r=0;r<RAYS;r++){
           aroundNormal(n,(r+.5)/RAYS,(radical(r,2)+spot*.23)%1,d);
-          if(!trace(bvh,o[0],o[1],o[2],d[0],d[1],d[2],BEYOND,hit)&&++away>=enough){seen[i]=1;if(!parked)t.rare=true;return;}
+          if(!trace(bvh,o[0],o[1],o[2],d[0],d[1],d[2],BEYOND,hit)&&++away>=enough){seen[i]=1;if(!parked)rare[i]=1;return;}
         }
       }
     });
   }
-  keepTwins(triangles,seen);
+  return {seen,rare};
+}
+/** Drops the triangles that nobody ever sees; those that show on the way only are marked `rare`. */
+export function dropHidden(triangles,{seen,rare}=lookOut(triangles)){
+  triangles.forEach((t,i)=>{if(rare[i])t.rare=true;});keepTwins(triangles,seen);
   return triangles.filter((_,i)=>seen[i]);
 }
 /**
@@ -205,18 +233,14 @@ export function keepTwins(triangles,seen){
 
 // ---------------------------------------------------------------- surfaces
 
-/** Lens of a lamp on the nose gear: the forward faces around the places the upstream lights have. */
-const NOSE_LENSES=[["nose",[2.962,-2.212,.185],.13],["nose",[3.013,-2.193,-.204],.13],["turnoff",[2.971,-2.744,.21],.1],["turnoff",[2.971,-2.744,-.21],.1]]
-  .map(([name,at,reach])=>[name,fit("NLGFitting",at),reach]);
 function lampOf(t){
-  const material=t.colour.material,[p]=[0,1,2].map(k=>t.corners[k].p),n=t.corners[0].n;
+  const material=t.colour.material,{p}=t.corners[0];
+  if(t.colour.lamp)return LAMP[t.colour.lamp];
   if(t.object==="CabinWindows")return LAMP.cabin;
   if(t.object==="Windsheild")return LAMP.cockpit;
   if(material==="glass.red")return t.object==="Fuselage"?(p[1]>0?LAMP.beaconTop:LAMP.beaconBottom):LAMP.navRed;
   if(material==="glass.green")return LAMP.navGreen;
   if(material==="glass.white")return LAMP.strobe;
-  if(/^LightWing/.test(t.object))return placement(t.object,POSES.open)(n,0)[0]<-.8?t.object.endsWith("L")?LAMP.landingLeft:LAMP.landingRight:0;
-  if(t.object==="NLGFitting"&&n[0]<-.8)for(const [name,at,reach] of NOSE_LENSES)if(Math.hypot(...p.map((x,k)=>x-at[k]))<reach)return LAMP[name];
   return 0;
 }
 /** Roughness, metalness, lamp number and occlusion of a triangle, four bytes. Occlusion comes from the picture. */
@@ -224,6 +248,8 @@ export function surfaceOf(t){
   const name=t.object,make=(rough,metal)=>[Math.round(rough*255),Math.round(metal*255),lampOf(t),255];
   if(name==="CabinWindows"||name==="Windsheild")return make(.05,0);
   if(/^glass/.test(t.colour.material))return make(.15,0);
+  if(COVERS.test(name))return make(.04,0);
+  if(t.look?.finish)return make(...t.look.finish);
   if(t.colour.finish)return make(...t.colour.finish);
   const [,cy,cz]=COWL.centres[t.corners[0].p[2]<0?1:0],q=t.corners[0];
   if(/^EngineLEAP[LR]$/.test(name)&&q.p[0]<FAN[0]+.1&&q.n[1]*(q.p[1]-cy)+q.n[2]*(q.p[2]-cz)<0)return make(.62,0); // sound-absorbing lining of the inlet

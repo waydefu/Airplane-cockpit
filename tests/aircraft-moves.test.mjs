@@ -164,7 +164,7 @@ test("motion follows state.airframe and comes to rest",()=>{
 });
 test("lamps on the nose leg are dark when it is not down",()=>{
   const light={nav:true,landingLeft:true,landingRight:true,nose:2,turnoff:true},levels=noseGear=>lampLevels(light,{cabin:false,cockpit:false,noseGear},0,[]);
-  for(const name of ["nose","turnoff"]){assert.equal(levels(true)[LAMPS.indexOf(name)],1);assert.equal(levels(false)[LAMPS.indexOf(name)],0);}
+  for(const name of ["taxi","takeoff","turnoff"]){assert.equal(levels(true)[LAMPS.indexOf(name)],1);assert.equal(levels(false)[LAMPS.indexOf(name)],0);}
   assert.equal(levels(false)[LAMPS.indexOf("landingLeft")],1);
 });
 test("two links reach between their ends without changing length, an actuator says how much longer it is",()=>{

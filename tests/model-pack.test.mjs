@@ -39,7 +39,7 @@ test("normals survive with less than a degree of error",()=>{
   assert.ok(worst<1.1,worst+" degrees");
 });
 test("the committed models unpack to what their lists say",async()=>{
-  for(const name of ["a320/cockpit.opt.glb","aircraft/aircraft.glb"]){
+  for(const name of ["a320/cockpit.opt.glb","aircraft/aircraft.glb","aircraft/equipment.glb"]){
     const glb=await unpackGlb(new Uint8Array(fs.readFileSync(new URL("../public/assets/"+name,import.meta.url)))),n=new DataView(glb.buffer).getUint32(12,true);
     const gltf=JSON.parse(new TextDecoder().decode(glb.subarray(20,20+n)));
     for(const {attributes} of gltf.meshes.flatMap(m=>m.primitives)){

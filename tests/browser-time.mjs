@@ -2,6 +2,7 @@
 // The small countdown: that it comes by itself, can be reached and read on every phone, and that time runs as it says.
 //   SMOKE_PARTS=chip,voices,wait,limits,leave (default: all). Without the 3D library: tests/browser-story.mjs plays with it.
 import assert from "node:assert/strict";
+import {STEPS} from "../src/guide.mjs";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {browser,errors,enter,sheet,system,part,text,controlIn,skip,goOn,hurry,setSpeed} from "./browser-kit.mjs";
 
@@ -12,10 +13,11 @@ const overlap=(a,b)=>Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>1&&Math
 /** Seconds of the alignment that are left, from the status line at the top. */
 const left=async page=>{const [,m,s]=(await text(page,"irsReadout")).match(/^校準 (\d):(\d\d)$/)||[];return m===undefined?0:m*60+ +s;};
 const says=(page,id,pattern,timeout=8000)=>page.waitForFunction(([id,p])=>new RegExp(p).test(document.querySelector("#"+id).textContent),[id,pattern.source],{timeout});
+const LAST_UNIT=STEPS.findIndex(({id})=>id==="IR3ModeKnb");
 /** The first steps of the guide, up to the three units, by the buttons that the guide highlights. */
 async function align(page){
   await sheet(page,"systems");
-  for(let i=0;i<7;i++){
+  for(let i=0;i<=LAST_UNIT;i++){
     await goOn(page);
     await page.locator("#coachGo").tap();await page.locator(".is-next").tap();
   }
@@ -140,19 +142,19 @@ const parts={
     await page.locator("#waitChip").tap();assert.match(await text(page,"timeHint"),/聲音照常/);const stop=page.locator("#waitRows button",{hasText:"停止快轉"});await page.waitForTimeout(400);await stop.tap();
     await says(page,"waitSpeed",/^$/);from=await left(page);await page.waitForTimeout(2000);assert.ok(from-await left(page)<=4);
     // The countdown turns green with a chime, which nothing else on the page has: its second tone is one of 659 Hz.
-    await page.evaluate(()=>{window.chimes=0;const {start}=AudioBufferSourceNode.prototype;AudioBufferSourceNode.prototype.start=function(...at){if(Math.abs(this.playbackRate.value*494-659)<1&&!this.loop)window.chimes++;return start.apply(this,at);};});
+    await page.evaluate(()=>{window.chimes=[];const {start}=AudioBufferSourceNode.prototype;AudioBufferSourceNode.prototype.start=function(...at){if(Math.abs(this.playbackRate.value*494-659)<1&&!this.loop)window.chimes.push(document.querySelector("#waitName").textContent);return start.apply(this,at);};});
     await hurry(page,"慣導");await says(page,"irsReadout",/^3\/3 NAV$/,40000);await says(page,"waitName",/^慣導好了$/);assert.match(await text(page,"targetInfo"),/時間回到 ×1/);
     await page.locator("#timeBox").waitFor({state:"hidden",timeout:9000}); // nothing is left to wait for
-    assert.equal(await page.evaluate(()=>window.chimes),1,"one chime for one thing that is done");
+    assert.deepEqual(await page.evaluate(()=>window.chimes),["慣導好了"],"one chime for one thing that is done");
     console.log("  real time",real.toFixed(2),"fast time",fast.toFixed(1));
     // Somebody who starts the APU at once and sends the crew away: the guide waits for the APU. The strip makes way, and once it is ready only a press brings the next step.
     for(const id of ["APUMasterBtn","APUStartBtn"]){await system(page,"apu");await page.locator(controlIn(id)).tap();}
     await system(page,"fuel");for(const id of PUMP_BUTTONS)await page.locator(controlIn(id)).tap(); // what can be done meanwhile
     await part(page,"ground","services");await page.locator(`[data-service="stairs"]`).tap();for(const id of ["fuelling","loadForward","loadAft","catering","boarding"])for(let i=0;i<2;i++)await page.locator(`[data-service="${id}"]`).tap();
     await altitude(page);
-    await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:8000});await says(page,"waitName",/^APU$/,30000);await page.evaluate(()=>{window.chimes=1;}); // those who were sent away are named one after the other and have chimed as well
+    await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:8000});await says(page,"waitName",/^APU$/,30000);
     await hurry(page);await says(page,"apuReadout",/AVAIL/,30000);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});
-    assert.equal(await text(page,"waitName")+await text(page,"waitTime"),"APU 好了跳到下一個");assert.equal(await page.evaluate(()=>window.chimes),2,"and one for the next");await page.waitForTimeout(1500);assert.equal(await visible(page,"#coach"),false,"nothing comes by itself");
+    assert.equal(await text(page,"waitName")+await text(page,"waitTime"),"APU 好了跳到下一個");assert.equal(await page.evaluate(()=>window.chimes.filter(name=>name==="APU 好了").length),1,"and one for the next; vehicles that leave have their own");await page.waitForTimeout(1500);assert.equal(await visible(page,"#coach"),false,"nothing comes by itself");
     await page.locator("#waitChip").tap();await says(page,"coachText",/接通 APU 引氣/);assert.equal(await visible(page,"#coach"),true);
     // Who has asked the system for less motion gets the colour and the words, but nothing that blinks.
     const moves=()=>page.evaluate(()=>{document.querySelector("#timeBox").classList.add("is-calling");return getComputedStyle(document.querySelector("#waitChip")).animationName;});

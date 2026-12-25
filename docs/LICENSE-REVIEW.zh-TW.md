@@ -171,6 +171,18 @@
 
 重建方法：`node scripts/rebuild-models.mjs outside hashes`，工具與版本不變。`scripts/aircraft/` 新增的 shapes.mjs、cowls.mjs、accessories.mjs、hatches.mjs、wells.mjs、mend.mjs、seals.mjs、seams.mjs、wear.mjs 為本專案自行撰寫，GPL-2.0-only。
 
+## 2026-12-24 機外模型第二次外觀改正，待人工複核
+
+來源檔沒有改動，也沒有加入新的來源、套件或授權。照片只用來比較外觀，沒有放進儲存庫，也沒有任何一部分成為素材。
+
+| 檔案 | 改變的內容 |
+| --- | --- |
+| aircraft.glb／.json | 由同一份 FlightGear 原始檔重建：機鼻、機腹整流罩、尾錐與翼尖的平面彎成曲面；機腹整流罩加上封膠線；輪胎、輪框、起落架內筒、派龍、皮托管、放電刷與防撞燈罩重新上色；圓形的滑行燈、起飛燈、轉彎燈與落地燈為本專案自製，取代上游的多角形燈；翼尖加回上游的透明燈罩；拿掉機身頂上的第二個圓罩。仍是 GPL-2.0，用同一種壓縮格式。 |
+| equipment.glb | 新檔案。蓋子裡的設備從 aircraft.glb 移出來，內容仍是本專案自製的形狀與上游的 RAT，GPL-2.0。它沒有自己的圖片。 |
+| public/assets/aircraft/NOTICE.txt | 修改聲明補上以上各項。 |
+
+重建方法：`node scripts/rebuild-models.mjs outside hashes`，工具與版本不變。`scripts/aircraft/` 新增的 smooth.mjs、pieces.mjs、lamps.mjs、tyres.mjs、rolling.mjs、fittings.mjs、fairing.mjs、finish.mjs、nodes.mjs、openings.mjs 為本專案自行撰寫，GPL-2.0-only。
+
 ## 2026-12-25 停放飛機的更正，待人工複核
 
 這份文件與 `public/assets/rcss/NOTICE.txt` 寫著停放飛機的航空公司名稱與標誌已移除，實際上有兩處漏掉，從第一版場景就在公開網站上：小翼內側的「SAS」字樣，以及引擎外罩上的「LEAP」標牌。原因是建置時只改了藍色與垂直尾翼上的字，小翼上白色的字沒有處理；引擎的底圖整張照用。
