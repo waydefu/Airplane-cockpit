@@ -178,6 +178,7 @@ export const ANSWERS = Object.freeze({
 export const LOCKED = Object.freeze({
   leaving: "飛機正要離開或已經離開停機位，不能再呼叫地勤或開門",
   chocks: "輪擋還沒拿走，先不要放開停留煞車",
+  walking: "地勤還沒走開，等耳機員回報再放開停留煞車",
   flying: "示範程式操作中，現在不能移動",
   autopilot: "示範程式模擬自動駕駛，不能解除",
   altitude: "離場高度在後推前設定，現在不能改（示意）",

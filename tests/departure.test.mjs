@@ -199,6 +199,7 @@ test("the parking brake cannot be released before the chocks are away, and nothi
   assert.match(heldText(s,"ParkBrk"),/輪擋還沒拿走/);assert.equal(startBlockedBy(s,0)!==""&&startBlockedBy(s,1)!=="",true,"somebody is beside the main wheels");
   s.parkingBrake=false;assert.equal(heldText(s,"ParkBrk"),"","setting it is always possible");s.parkingBrake=true;
   until(flight,()=>!s.departure.chocks,30);assert.equal(s.departure.stage,"chocks","they walk away with them");
+  for(const t of [20,31]){until(flight,()=>s.departure.seconds>=t,20);assert.equal(s.departure.stage,"chocks");assert.match(heldText(s,"ParkBrk"),/等耳機員回報/,"at "+t);assert.deepEqual(openNeeds(s),[]);}
   until(flight,atStage("brakesOff"),30);assert.equal(heldText(s,"ParkBrk"),"");assert.equal(startBlockedBy(s,0),"");
   wait(flight,60);assert.deepEqual([s.departure.stage,s.motion.way],["brakesOff",0]);assert.deepEqual(openNeeds(s).map(({control,position})=>[control,position]),[["ParkBrk",0]]);
   assert.match(openNeeds(s)[0].text,/輪擋已拿走/);operate(s,"ParkBrk");between(until(flight,atStage("pushback"),10),2.5,3.6,"said, then pushed");
