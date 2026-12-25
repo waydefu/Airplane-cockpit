@@ -78,6 +78,8 @@ test("in the twilight the lamps rule until the sky has become as bright, and go 
   near(L.skyLux(-6),3.4,1e-9);near(L.skyLux(0),400,1e-9);assert.ok(L.skyLux(-3)>25&&L.skyLux(-3)<50);
   const sky=.07,ground=h=>L.lampsOnGround(h,sky)*L.STAND_LIGHT.level;
   for(const h of [0,3,4.3,4.6,21])assert.equal(L.lampsOnGround(h,.043),1,"night, "+h);
+  // Before the picture of the sky has come, or when it never does, nothing says how bright the sky is shown: the lamps are as bright as they are switched on.
+  for(let h=0;h<24;h+=.05)assert.equal(L.lampsOnGround(h,null),L.lampFactor(h),"no picture of the sky, "+h);
   assert.ok(ground(4.95)>1.8*sky,"5 degrees below the horizon the lamps rule");assert.ok(ground(5.05)>1.3*sky);assert.ok(ground(5.2)<ground(5.05));
   for(let h=6.5;h<=17.5;h+=.25)assert.equal(L.lampsOnGround(h,.2),0,"day, "+h);
   let last=1;for(let h=4.3;h<6;h+=1/60){const now=L.lampsOnGround(h,sky);assert.ok(now<=last+1e-9&&last-now<.1,"no jump at "+h);last=now;}

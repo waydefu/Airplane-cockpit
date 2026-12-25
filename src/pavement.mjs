@@ -48,6 +48,15 @@ vec3 levelLight(vec2 p){
   }
   return light;
 }
+/** What the lamps of cars and those of the runway add on level ground: p in the scene, at along and across the runway, dist from the eye. Those of the runway light what is at their feet, 示意; far away that is less than a pixel. */
+vec3 lampsAround(vec3 p,vec2 at,float dist){
+  vec3 light=carLight(p,vec3(0.,1.,0.));
+  if(uLamp>0.&&at.x>0.&&at.x<${f(RUNWAY.length)}){
+    vec2 edge=vec2(mod(at.x,60.)-30.,abs(at.y)-31.5),mid=vec2(mod(at.x,30.)-15.,at.y-.4);
+    light+=vec3(1.,.93,.78)*(uLamp*(1.-smoothstep(150.,500.,dist))*(.4/(1.+dot(edge,edge)/5.)+.35/(1.+dot(mid,mid)*2.)));
+  }
+  return light;
+}
 vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud){
   vec3 c=alb*(1.-.5*uWet)*light;
   if(uWet>0.){
@@ -86,11 +95,7 @@ void main(){
   flood*=lampReaches(vPos); // as on the picture of the ground, so that the shadow crosses its edge
   #endif
   vec3 light=levelLight(vPos.xz)+flood;
-  light+=carLight(vPos,vec3(0.,1.,0.));
-  if(uLamp>0.&&vAt.x>0.&&vAt.x<${f(RUNWAY.length)}){ // the runway lamps light the ground at their feet, 示意; far away that is less than a pixel
-    vec2 edge=vec2(mod(vAt.x,60.)-30.,side-31.5),mid=vec2(mod(vAt.x,30.)-15.,vAt.y-.4);
-    light+=vec3(1.,.93,.78)*(uLamp*(1.-smoothstep(150.,500.,dist))*(.4/(1.+dot(edge,edge)/5.)+.35/(1.+dot(mid,mid)*2.)));
-  }
+  light+=lampsAround(vPos,vAt,dist);
   gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4)),1.);${FINISH}
 }`;
 // A line thinner than a pixel would flicker: it gets the width of a pixel and is as much paler instead.
@@ -113,7 +118,7 @@ void main(){
   vec3 d=vPos-cameraPosition;float dist=length(d),n=texture2D(uGrain,vAt*.31).r,broad=texture2D(uGrain,vAt*.021+.3).r,a=(.72+.4*n)/vPale;
   if(vLine.z>${f(PAINT.doubleYellow - .5)})a*=mix(.67,step(1./3.,abs(vSide)),clamp(vLine.y-1.,0.,1.));
   vec3 alb=vLine.z>${f(PAINT.yellow - .5)}?vec3(.62,.40,.045):vec3(.60,.60,.57);
-  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+floodLight(vPos.xz)*uLamp,d,dist,smoothstep(.45,.72,broad*.6+n*.4)),1.);${FINISH}
+  gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+floodLight(vPos.xz)*uLamp+lampsAround(vPos,vAt,dist),d,dist,smoothstep(.45,.72,broad*.6+n*.4)),1.);${FINISH}
   gl_FragColor.a=min(a,1.);
 }`;
 const FIELD_VS = /*glsl*/`${SCENERY_PARS}${AT}

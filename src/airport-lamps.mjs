@@ -23,7 +23,7 @@ export function createAirportLamps({position, color, info}, places, uniforms, {p
   return {
     /** Where the lamps are, for whoever moves some of them. */
     positions: geometry.attributes.position,
-    /** Call after each picture, with the time of the scene. */
+    /** Call after each picture, with the time of the scene and whether things may move by themselves. */
     drawn: road.drawn,
     /** seen: whether clouds or fog hide nothing of them. wet: whether the ground mirrors. on: how far the lamps are switched on. cars: whether cars have lamps, not at the cheapest quality. */
     show(seen, wet, on, cars) {

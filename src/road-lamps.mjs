@@ -27,7 +27,7 @@ void main(){
 
 /**
  * baked: the lamps in the file of the airport. places: where the vehicles are, uMovers in environment-shaders.mjs. uniforms, put, keep: see airport-lamps.mjs.
- * Returns {points, drawn(time)}: call drawn() after each picture. The cars never ask for a picture of their own, that would cost a phone its battery.
+ * Returns {points, drawn(time, moving)}: call drawn() after each picture; moving: whether things may move by themselves. The cars never ask for a picture of their own, that would cost a phone its battery.
  */
 export function createRoadLamps(baked, places, {uPix, uOn, uHaze}, {put, keep}, random = Math.random) {
   const way = motorwayWay(baked), corners = way.length / 3;
@@ -44,5 +44,8 @@ export function createRoadLamps(baked, places, {uPix, uOn, uHaze}, {put, keep}, 
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false}))), 4, "road-lamps");
   points.frustumCulled = false; points.visible = false;
   let last = 0;
-  return {points, drawn(time) {uTime.value = roadTime(uTime.value, last, time); last = time;}};
+  return {points, drawn(time, moving) {
+    if (moving) uTime.value = roadTime(uTime.value, last, time);
+    last = time;
+  }};
 }

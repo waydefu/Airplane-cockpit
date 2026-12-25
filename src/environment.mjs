@@ -114,7 +114,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     if(own)own.air(L.SKY_W,skyData);else plainAir(e,o,night);
     for(let i=0;i<skyData.length;i++)skyHalf[i]=THREE.DataUtils.toHalfFloat(skyData[i]);skyTex.needsUpdate=true;
     const b=3/w.visibility;shared.uBeta.value.set(b*.86,b,b*1.22);
-    const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(L.lampsOnGround(hours,L.luma(amb)),low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
+    const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(L.lampsOnGround(hours,own?L.luma(amb):null),low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
     shared.uWet.value=w.wet;extra.uRain.value=w.rain;
     layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
     const covered=o>.1||behind[1]>.6&&L.weatherParams(weather).overcast>.1;
@@ -378,7 +378,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       if(need){pending=stirred=false;idle=0;}
       return need;
     },
-    drawn(){ambient.drawn(present);lamps?.drawn(time);},
+    drawn(){ambient.drawn(present);lamps?.drawn(time,moving);},
     /** What the real ground is doing, for tests and measurements; null without it. */
     get ground(){return land&&{state:landState,settled:land.settled,bytes:land.bytes,...land.status};},
     /** What the sky shows, for tests and measurements. */

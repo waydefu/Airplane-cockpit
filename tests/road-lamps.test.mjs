@@ -52,3 +52,32 @@ test("cars go on only with a picture that is drawn anyway, without a jump, and n
   assert.match(read("environment.mjs"), /uCars:v1\(\+\(tier!=="low"\)\)/); assert.match(read("environment.mjs"), /uCars\.value=\+\(id!=="low"\);relight\(\)/);
   assert.match(read("airport-lamps.mjs"), /road\.points\.visible = cars && /); assert.match(read("environment-outside.mjs"), /uLamp\*uCars<\.05/);
 });
+/** Light of one lamp as POINT_VS and POINT_FS draw it, summed over its pixels. The numbers are read out of the shader, so that it cannot change unseen. */
+test("the flashing lamps at the threshold are never weaker than the small dots they were, near and far", () => {
+  const text = fs.readFileSync(new URL("../src/environment-shaders.mjs", import.meta.url), "utf8"), number = "([\\d.]+)";
+  const [, wide, far, off] = text.match(new RegExp(`:${number}\\+${number}/\\(d\\+${number}\\)\\)\\*\\(1\\.\\+uHaze\\*mix`)).map(Number);
+  assert.match(text, /if\(k<1\.5\|\|k>3\.5&&k<5\.5\)\{/, "kind 4 has a glow");
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const light = (size, on, shape) => {
+    let sum = 0;
+    for (let y = -40; y <= 40; y += .25) for (let x = -40; x <= 40; x += .25) { const r = (x * x + y * y) * 4 / size ** 2; if (r <= 1) sum += Math.min(1, on * shape(r, 1 - r)) / 16; }
+    return sum;
+  };
+  for (const d of [60, 300, 1000, 2540]) {
+    const base = 2.6 * (1.05 + 150 / (d + 60));
+    const before = light(base * 1.9, 2.5 * 1.6 * clamp(1250 / (d + 260), .22, 1.7), (r, q) => q ** 3 * .55 + (1 - smooth(0, .16, r)) * 1.25);
+    const glow = 2.6 * (wide + far / (d + off)), core = Math.min(.25, (Math.max(1.5, base * .55) / glow) ** 2 * .25);
+    const now = light(glow, 2.5 * clamp(1500 / (d + 400), .5, 1.7), (r, q) => q * q * core / (core + r) * 3.6);
+    assert.ok(now >= before, `${d} m: ${now.toFixed(1)}, before ${before.toFixed(1)}`);
+  }
+});
+test("whoever wants less movement sees the cars stand, and no jump when they go on", () => {
+  const read = name => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8");
+  assert.match(read("environment.mjs"), /lamps\?\.drawn\(time,moving\)/);
+  assert.match(read("road-lamps.mjs"), /drawn\(time, moving\) \{\s*if \(moving\) uTime\.value = roadTime\(uTime\.value, last, time\);\s*last = time;/);
+});
+test("the runway lamps and those of cars light the painted lines as they light the pavement around them", () => {
+  const text = fs.readFileSync(new URL("../src/pavement.mjs", import.meta.url), "utf8"), of = name => text.split(`const ${name} =`)[1].split("}`;")[0];
+  for (const name of ["SURFACE_FS", "PAINT_FS"]) assert.match(of(name), /lampsAround\(vPos,vAt,dist\)/, name);
+  assert.match(of("LIT"), /vec3 lampsAround\(vec3 p,vec2 at,float dist\)/);
+});

@@ -146,10 +146,10 @@ void main(){
   float halo=k>4.5&&k<5.5?1.:0.;vSoft=halo;
   float px=info.x*uPix*(1.05+150./(d+60.))*(1.+uHaze*(1.2+halo)),fade=clamp(1250./(d+260.),.22,1.7);vCore=mix(.16,.02,halo);
   // A lamp is a dazzling point with a glow: the point stays as small as it is, the glow grows with how strong the lamp is and hardly shrinks with the distance.
-  if(k<1.5||halo>.5){
+  if(k<1.5||k>3.5&&k<5.5){
     float glow=info.x*uPix*(halo>.5?5.+900./(d+90.):8.+300./(d+45.))*(1.+uHaze*mix(1.1,.45,halo)),point=max(1.5,px*.55);
     fade=clamp(1500./(d+400.),.5,1.7);vCore=min(.25,point*point/(glow*glow)*mix(.25,.14,halo));px=glow;vSoft=1.;
-  }
+  }else if(position.y<${f(GROUND+1.5)}){float among=smoothstep(60.,200.,length(cameraPosition.xz));px*=1.+.9*among;on*=1.+.6*among;} // from among them more than specks
   vColor=color*(on*exp(-d*uHaze*.0011)*fade);gl_PointSize=clamp(px,1.6,64.)*(uMirrored>.5?1.5:1.);if(on<.01||hidden>.5)gl_Position=vec4(2.,2.,2.,1.);
 }`;
 export const POINT_FS=/*glsl*/`precision mediump float;varying vec3 vColor;varying float vSoft,vCore;uniform highp float uMirrored;
