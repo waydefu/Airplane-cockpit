@@ -12,6 +12,7 @@ import {DOOR_IDS} from "../src/doors-logic.mjs";
 import {exteriorLighting} from "../src/exterior-lights-logic.mjs";
 import {SPOILERS} from "../src/flight-controls-logic.mjs";
 import {initialState} from "../src/sim.mjs";
+import {OPENINGS} from "../scripts/aircraft/openings.mjs";
 import {unpackGlb} from "../src/ktx2-logic.mjs";
 
 const file=name=>fs.readFileSync(new URL("../public/assets/"+name,import.meta.url)),sha=b=>createHash("sha256").update(b).digest("hex");
@@ -47,11 +48,17 @@ test("every movable part is in the model, with the hinge of the table",()=>{
 test("the model stays within its budget",()=>{
   // With everything under the covers fetched as well, although that is on the GPU only once somebody has opened one.
   const {textureBytes}=meta.stats,both=name=>meta.stats[name]+meta.equipment.stats[name];
-  assert.ok(glb.length<=4e6,"download "+glb.length);assert.ok(glb.length+equipment.length<=4.1e6);
+  assert.ok(glb.length<=4e6,"download "+glb.length);assert.ok(glb.length+equipment.length<=4e6);
   assert.ok(both("triangles")<=2e5);assert.ok(textureBytes+both("geometryBytes")<=28e6,"GPU "+(textureBytes+both("geometryBytes")));
   // One draw per material, plus lamp glare and pools of light.
   assert.ok(gltf.materials.length+2<=55);
   assert.ok(!later.images?.length&&later.materials.every(m=>gltf.materials.some(n=>n.name===m.name)),"the equipment uses the pictures of the aircraft");
+});
+test("the skin still meets the frame of every opening, and no seal lies on it",()=>{
+  // Measured by the build on the triangles, millimetres: a skin bent alone stands up to 13 mm off the frames.
+  assert.deepEqual(Object.keys(meta.joints.gaps),OPENINGS);
+  for(const [id,gap] of Object.entries(meta.joints.gaps))assert.ok(gap<=1,id+": "+gap+" mm");
+  assert.equal(meta.joints.seals,0,"a seal stands out by "+meta.joints.seals+" mm");
 });
 test("with the gear up its doors are as bright as the skin around them",()=>{
   // The picture shows them as they hang open on the ground, up to 1.8 times as bright; this is the second value they carry.

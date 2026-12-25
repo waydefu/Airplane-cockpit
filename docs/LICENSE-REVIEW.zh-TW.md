@@ -180,7 +180,7 @@
 | equipment.glb | 新檔案。蓋子裡的設備從 aircraft.glb 移出來，內容仍是本專案自製的形狀與上游的 RAT，GPL-2.0。它沒有自己的圖片。 |
 | public/assets/aircraft/NOTICE.txt | 修改聲明補上以上各項。 |
 
-重建方法：`node scripts/rebuild-models.mjs outside hashes`，工具與版本不變。`scripts/aircraft/` 新增的 smooth.mjs、pieces.mjs、lamps.mjs、tyres.mjs、rolling.mjs、fittings.mjs、fairing.mjs、finish.mjs、nodes.mjs 為本專案自行撰寫，GPL-2.0-only。
+重建方法：`node scripts/rebuild-models.mjs outside hashes`，工具與版本不變。`scripts/aircraft/` 新增的 smooth.mjs、pieces.mjs、lamps.mjs、tyres.mjs、rolling.mjs、fittings.mjs、fairing.mjs、finish.mjs、nodes.mjs、openings.mjs 為本專案自行撰寫，GPL-2.0-only。
 
 ## 2026-12-25 停放飛機的更正，待人工複核
 
