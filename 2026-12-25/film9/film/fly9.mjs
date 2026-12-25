@@ -4,9 +4,10 @@ const args=process.argv.slice(2),test=args[0]==="test",names=test?args.slice(1):
 const n=(a,b,u)=>a+(b-a)*u,mix=(a,b,u)=>a.map((v,i)=>n(v,b[i],u)),ease=u=>u*u*(3-2*u);
 const move=(p0,p1,t0,t1,f0,f1=f0,more={})=>u=>({p:mix(p0,p1,u),t:mix(t0,t1,u),fov:n(f0,f1,u),...more}),PFD=[[-.06,.40,.62],[-.07,.40,.62],[-.55,.236,.592],[-.55,.236,.592]];
 const A=(ty,tz,f0,f1=f0)=>move([.21,.63,.52],[.19,.63,.52],[-2,ty,tz],[-2,ty,tz],f0,f1,{inside:true}),B=(ty,x0=.30,x1=.22,f=36)=>move([x0,.66,0],[x1,.66,0],[-2,ty,0],[-2,ty,0],f,f,{inside:true}); // out of the window: what is not made yet stays below the picture
+const LIT=[["NavLogoLtSwtch",1],["DomeLtSwtch",2]]; // as in the clips of ground9.mjs before and after
 export const clips={
- board:{at:"boarding:150",time:4.51,s:3.4,skip:.3,cam:move([-5.6,-2.55,14.6],[-4.7,-2.35,13.6],[2.6,-1.35,6.6],[2.6,-1.1,6.0],42)},
- boardtop:{at:"boarding:240",time:4.52,s:3.4,skip:.3,cam:move([-3.6,1.5,7.4],[-3.1,1.35,6.8],[2.7,.55,2.8],[2.7,.55,2.6],36)},
+ board:{at:"boarding:150",time:4.51,s:3.4,skip:.3,before:LIT,cam:move([-5.6,-2.55,14.6],[-4.7,-2.35,13.6],[2.6,-1.35,6.6],[2.6,-1.1,6.0],42)},
+ boardtop:{at:"boarding:240",time:4.52,s:3.4,skip:.3,before:LIT,cam:move([-3.6,1.5,7.4],[-3.1,1.35,6.8],[2.7,.55,2.8],[2.7,.55,2.6],36)},
  boardbus:{at:"boarding:200",time:4.51,s:3.4,skip:.3,cam:move([-10,-1.2,24],[-9,-1.1,23],[3,-1.6,10],[3,-1.4,9],44)},
  bar:{at:"coupling:19",time:4.62,s:3,skip:.5,cam:move([-9.6,-2.9,5.2],[-9.0,-2.8,5.0],[-3.6,-2.6,.3],[-3.0,-2.6,.3],36)},
  tractor:{at:"coupling:38",time:4.63,s:3,skip:.5,cam:move([-8.0,-3.25,-5.2],[-7.2,-3.2,-5.0],[-6.4,-2.7,0],[-5.0,-2.7,0],44)},
@@ -17,7 +18,7 @@ export const clips={
  thumb:{at:"uncoupling:75",time:4.8,s:3.4,skip:.3,cam:move([-14.6,-1.9,19.4],[-14.0,-1.95,18.8],[-3,-.9,6],[-3,-.8,6],38)},
  thumbin:{at:"uncoupling:75",time:4.8,s:3.4,skip:.3,view:"captain",cam:move([.26,.64,.50],[.24,.64,.50],[-.88,.36,2.06],[-.86,.36,2.06],36,33,{inside:true})},
  walkoff:{at:"askTaxi:2",time:4.81,s:6,skip:.2,cam:move([-20,-2.6,24.5],[-19.2,-2.55,23.4],[-4.5,-1.2,9.5],[-3.5,-1.1,8],40)},
- beacon:{at:"coupling:4",time:4.61,s:2.6,skip:2,before:["BeaconLtSwtch"],events:[[1,"BeaconLtSwtch"]],cam:move([-3.6,-3.38,-2.5],[-2.6,-3.34,-2.1],[14,-1.95,0],[14,-1.95,0],27)},
+ beacon:{at:"coupling:12",time:4.61,s:2.6,skip:1,before:["BeaconLtSwtch"],events:[[1,"BeaconLtSwtch"]],cam:move([-3.6,-3.38,-2.5],[-2.6,-3.34,-2.1],[14,-1.95,0],[14,-1.95,0],27)},
  couple:{at:"coupling:36",time:4.93,s:4,skip:2,cam:move([-12.6,-2.75,8.6],[-11.8,-2.6,8.0],[-1.6,-1.9,0],[-1.2,-1.8,0],37)},
  towbar:{at:"coupling:88",time:4.93,s:2.6,cam:move([-9.4,-3.3,-4.6],[-8.6,-3.25,-4.2],[-1.5,-3.0,0],[-1.2,-2.9,0],34)},
  pushB:{at:"pushback:6",time:4.66,s:4,cam:move([-21,.9,-15],[-19,1.3,-16.5],[3,-1.1,0],[4,-1.0,0],36)},
@@ -36,8 +37,8 @@ export const clips={
  along:{at:"hold",time:5.12,s:3.6,cam:move([-14,2.4,-30],[-10,2.8,-31],[10,0,0],[12,0,0],34)},
  flaps:{at:"afterStart:11",time:4.79,s:3.6,skip:.6,adv:4.5,cam:move([22.4,-2.55,7.3],[22.0,-2.5,7.0],[18.2,-1.25,6.4],[18.2,-1.25,6.4],38)},
  hold:{at:"hold",time:4.95,s:3.6,cam:move([44,6.5,10],[40,5.8,12],[-12,0,0],[-14,0,0],38)},
- capline:{at:"lineUp",time:5.08,s:3.6,off:true,still:true,view:"captain",cam:B(.87)},
- line:{at:"lineUp",time:5.08,s:9,off:true,still:true,lampsAt:6,cam:u=>{const e=u*.6+ease(u)*.4;return {p:mix([-41,-3.0,-1.3],[-30.5,-2.95,-.35],e),t:[6,-.4,0],fov:27};}},
+ capline:{at:"lineUp",time:5.08,s:3.6,off:"taxi",still:true,view:"captain",cam:B(.87)},
+ line:{at:"lineUp",time:5.08,s:9,off:"taxi",still:true,lampsAt:6,cam:u=>{const e=u*.6+ease(u)*.4;return {p:mix([-41,-3.0,-1.3],[-30.5,-2.95,-.35],e),t:[6,-.4,0],fov:27};}},
  behind:{at:"lineUp",time:5.09,s:2.2,still:true,cam:move([47,-1.6,1.4],[45,-1.2,.9],[0,.6,0],[0,.6,0],40)},
  above:{at:"lineUp",time:5.09,s:2.2,still:true,cam:move([4,46,.1],[4,42,.1],[-8,0,0],[-8,0,0],46)},
  caplit:{at:"lineUp",time:5.09,s:2.6,still:true,view:"captain",cam:B(.87,.22,.18)},
@@ -63,10 +64,10 @@ export const clips={
  dawn:{at:"ft2000",time:5.40,s:7,cam:u=>({p:mix([40,-1,20],[60,8,3],ease(u)),t:mix([4,0,0],[-5,1.7,0],ease(u)),fov:n(38,42,u)})}};
 let r=null;
 for(const name of names){const c=clips[name],dir=test?"plan/test":`${process.env.OUT||"clips"}/${name}`;if(!test)fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir,{recursive:true});
-  if(!r)r=await reel({width:W,height:H,at:c.at,time:c.time});else{await r.set({time:c.time});await r.go(c.at);}
-  await r.see(c.view||"outFront");await r.p.waitForTimeout(3000);await r.hold();if(!c.still)await r.run();if(c.off)await r.lamps(false);for(const e of c.before||[])await r.push(...[e].flat());const wait=[...(c.events||[])];
-  const N=Math.round(c.s*FPS)+1,t0=Date.now();for(let k=0;k<(c.skip||0)*20;k++)await r.frame(c.cam(0),null,50);for(let k=0;k<(c.skip?0:14);k++){if(c.off)await r.lamps(false);await r.frame(c.cam(0),null,20);}
-  for(let i=0;i<N;i++){if(c.off)await r.lamps(!!c.lampsAt&&i/FPS>=c.lampsAt);while(wait.length&&i/FPS>=wait[0][0]-1e-6){const [,...e]=wait.shift();await r.push(...e);}if(c.adv&&i)await r.adv(c.adv/FPS);const keep=!test||i===0||i===N>>1||i===N-1;if(test&&!keep&&i%5)continue;
+  if(!r)r=await reel({width:W,height:H,at:c.at,time:c.time,gpu:c.at.startsWith("boarding")});else{await r.set({time:c.time});await r.go(c.at);}
+  await r.see(c.view||"outFront");await r.p.waitForTimeout(3000);await r.hold();if(!c.still)await r.run();if(c.off)await r.lamps(c.off==="taxi"&&"taxi");for(const e of c.before||[])await r.push(...[e].flat());const wait=[...(c.events||[])];
+  const N=Math.round(c.s*FPS)+1,t0=Date.now();for(let k=0;k<(c.skip||0)*20;k++)await r.frame(c.cam(0),null,50);for(let k=0;k<(c.skip?0:14);k++){if(c.off)await r.lamps(c.off==="taxi"&&"taxi");await r.frame(c.cam(0),null,20);}
+  for(let i=0;i<N;i++){if(c.off)await r.lamps(c.lampsAt&&i/FPS>=c.lampsAt?true:c.off==="taxi"&&"taxi");while(wait.length&&i/FPS>=wait[0][0]-1e-6){const [,...e]=wait.shift();await r.push(...e);}if(c.adv&&i)await r.adv(c.adv/FPS);const keep=!test||i===0||i===N>>1||i===N-1;if(test&&!keep&&i%5)continue;
     await r.frame(c.cam(i/(N-1)),keep?(test?`${dir}/${name}-${i===0?0:i===N-1?2:1}.jpg`:`${dir}/${String(i).padStart(4,"0")}.jpg`):null,1000/FPS*(test?5:1));}
   console.log(name,N,((Date.now()-t0)/N/1000).toFixed(2),JSON.stringify(await r.where()));await r.free();}
 await r.close();

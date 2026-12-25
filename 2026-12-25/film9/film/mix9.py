@@ -8,7 +8,8 @@ raw=lambda f:(np.frombuffer(open(f,"rb").read(),"<i2").reshape(-1,2)[:NN]/32768/
 pts=lambda *p:np.interp(TA,*zip(*p));dB=lambda *p:10**(pts(*p)/20)
 # the piece, whole and in time with the film from its first second to its last
 t=dec(["-i","music/titan-long.wav","-ac","2"]).reshape(-1,2).astype(float);mu=np.zeros((NN,2));mu[:min(NN,len(t))]=t[:NN]
-mu*=dB((0,9),(12,9),(13.2,6),(S(1),6),(S(2,4.5),6),(S(6,1),5),(S(6,3.6),4),(S(6,4.6),-1),(S(7,2.8),-1),(S(7,4),5),(S(12),5),(S(13,2),4),(S(13,3.5),-3),(S(14,4),-4),(S(14,5),3),(S(16),3),(S(18),2),(S(19),1.5),(S(19,4.4),1),(HIT-.03,0),(HIT,1.5),(S(20,3.6),1.5),(S(21,1.2),0),(S(21,3),-2.5),(S(25,2.6),-3),(S(26),0),(S(27),-1.5),(S(27,3),-3),(LOGO-.1,-3),(LOGO,1.5),(LOGO+4,3),(END,3))[:,None]
+# the user, 25 December: the music does not step back; engines and APU play beside it at their full level
+mu*=dB((0,9),(12,9),(13.2,6),(S(1),6),(S(6,1),5),(S(18),4),(S(19,4.4),3),(HIT-.03,3),(HIT,3),(S(26),3),(LOGO,3),(END,3))[:,None]
 # before all the lamps it goes under water; everything comes back with the stroke
 a,b=int(S(19,3.9)*SR),int((HIT-.012)*SR);dark=sosfiltfilt(butter(2,170,fs=SR,output="sos"),mu[a-SR:b+SR],axis=0)[SR:-SR];u=np.clip(np.arange(b-a)/SR/1.0,0,1)[:,None];mu[a:b]=mu[a:b]*np.cos(u*np.pi/2)**2+dark*np.sin(u*np.pi/2)**2*.85
 def bass():
@@ -48,7 +49,7 @@ machine+=.7*bottom+sosfilt(butter(2,[110,500],"band",fs=SR,output="sos"),rise,ax
 machine+=.9*sosfilt(butter(2,[250,5500],"band",fs=SR,output="sos"),machine,axis=0)
 LV=[(0,S0,-33),(S0,S(0,3),-35),(S(0,3),S(1),-34),(S(1),S(1,1.5),-28),(S(1,1.5),S(2,4.5),-33),(S(2,4.5),S(3),-27),(S(3),S(6,.75),-24),(S(6,.75),S(6,3.75),-31),
  (S(6,3.75),S(7),-14.5),(S(7),S(7,3),-11.5),(S(7,3),S(8,1.5),-29),(S(8,1.5),S(9),-24),(S(9),S(9,3),-30),(S(9,3),S(11),-24),(S(11),S(12,3),-23),(S(12,3),S(13),-30),(S(13),S(13,2.25),-27),
- (S(13,2.25),S(14),-13),(S(14),S(14,2.25),-11.5),(S(14,2.25),S(14,4.5),-10),(S(14,4.5),S(15,1.5),-26),(S(15,1.5),S(16),-19.5),(S(16),S(16,1.5),-27),(S(16,1.5),S(16,3),-18.5),(S(16,3),S(17,2.25),-20),(S(17,2.25),S(17,3.75),-28),(S(17,3.75),S(18,4.5),-20),(S(18,4.5),S(19,4.5),-30),(S(19,4.5),HIT,-33),
+ (S(13,2.25),S(14),-13),(S(14),S(14,2.25),-11.5),(S(14,2.25),S(14,4.5),-10),(S(14,4.5),S(15,1.5),-26),(S(15,1.5),S(16),-19.5),(S(16),S(16,3),-20),(S(16,3),S(16,4.5),-27),(S(16,4.5),S(17),-18.5),(S(17),S(17,2.25),-20),(S(17,2.25),S(17,3.75),-28),(S(17,3.75),S(18,4.5),-20),(S(18,4.5),S(19,3),-30),(S(19,3),S(19,4.5),-28),(S(19,4.5),HIT,-33),
  # the take-off: from idle up to the loudest there is, beside the engine and behind it more than in front of the windows
  (HIT,S(20,2.6),-20),(S(20,2.6),S(20,3.75),-17.5),(S(20,3.75),S(20,5),-14.5),(S(20,5),GO,-12.5),(GO,S(21,.75),-10.5),(S(21,.75),S(21,1.5),-8.5),(S(21,1.5),S(21,3),-7.5),(S(21,3),S(21,4.5),-10.5),(S(21,4.5),S(22,4.5),-8.5),(S(22,4.5),S(23),-10.5),(S(23),S(23,3),-8.5),(S(23,3),S(23,4.5),-10.5),(S(23,4.5),S(24),-8.5),
  (S(24),S(24,3),-8),(S(24,3),S(25),-10),(S(25),S(25,3),-7),(S(25,3),S(26),-11.5),(S(26),S(26,3),-17),(S(26,3),S(27,3),-25),(S(27,3),LOGO-.45,-29),(LOGO-.45,LOGO,-23),(LOGO,LOGO+1.5,-17),(LOGO+1.5,LOGO+2.6,-20),(LOGO+2.6,CARD,-60),(CARD,END,-34)]
@@ -61,16 +62,16 @@ vo=np.zeros((NN,2));duck=np.zeros(NN)
 def speak(at,id_,d,lp=None):
     v=dec(["-i",f"plan/voice/{id_}.wav","-ac","1"]).astype(float)
     if lp:v=sosfilt(butter(2,lp,"band",fs=SR,output="sos"),v)
-    r=np.sqrt((v[np.abs(v)>np.abs(v).max()*.05]**2).mean());v*=.135*10**(d/20)/r;v=np.tanh(v*1.4)/1.4;i=int(at*SR);vo[i:i+len(v)]+=v[:NN-i,None];duck[max(0,i-int(.08*SR)):i+len(v)]=1
+    r=np.sqrt((v[np.abs(v)>np.abs(v).max()*.05]**2).mean());v*=.19*10**(d/20)/r;v=np.tanh(v*1.4)/1.4;i=int(at*SR);vo[i:i+len(v)]+=v[:NN-i,None];duck[max(0,i-int(.08*SR)):i+len(v)]=1
 for at,id_,d in VOICE:speak(at,id_,d)
-# the open receiver from the first call to the answer: the same radio outside and in the dark flight deck
+# the open receiver: the first call is heard over the sleeping aircraft; in the flight deck the radio lives only from battery 1 on
 r=np.random.default_rng(9);hiss=sosfilt(butter(2,[500,2900],"band",fs=SR,output="sos"),r.standard_normal(NN));hiss/=hiss.std();c0,c1=VOICE[0][0],VOICE[2][0]
-open_=np.interp(TA,[c0-.25,c0-.05,c0+4.2,c0+4.6,VOICE[1][0]-.3,VOICE[1][0]-.1,VOICE[1][0]+1.5,VOICE[1][0]+2.2,S0-.02,S0,S0+.05,S0+.5,c1-.5,c1,c1+5.2,c1+5.6],[0,.012,.012,.006,.006,.011,.011,.006,.007,.030,.030,.009,.009,.012,.010,0]);vo+=(hiss*open_)[:,None]
+open_=np.interp(TA,[c0-.25,c0-.05,c0+4.0,c0+4.4,S0-.02,S0,S0+.05,S0+.5,c1-.5,c1,c1+5.2,c1+5.6],[0,.012,.012,0,0,.030,.030,.009,.009,.012,.010,0]);vo+=(hiss*open_)[:,None]
 m=int(1.6*SR);r=np.random.default_rng(5);air=r.standard_normal((m,2))*np.exp(-np.arange(m)/SR/.35)[:,None];air=sosfilt(butter(2,[300,2600],"band",fs=SR,output="sos"),air,axis=0);air/=np.sqrt((air**2).sum(0));vo+=.22*np.stack([fftconvolve(vo[:,c],air[:,c])[:NN] for c in range(2)],1)
 press=np.zeros(NN)
 for k,at,_ in CLICKS:i=int(at*SR);press[max(0,i-int(.03*SR)):i+int(.11*SR)]=1 # a hand's breadth of room for every key that is pressed
-step=10**((-8.5*avg(duck,int(.22*SR))-3.5*avg(press,int(.05*SR)))/20)[:,None];mu*=step;machine*=step
-room_=1-.55*np.interp(TA,[HIT-.02,HIT,HIT+.22,HIT+.9],[0,1,1,0]);mu*=room_[:,None];machine*=room_[:,None];low*=room_[:,None] # the music leaves the stroke its place
+step=lambda d,k:10**((-d*avg(duck,int(.22*SR))-k*avg(press,int(.05*SR)))/20)[:,None];mu*=step(3,0);machine*=step(6,2) # only words still move the music, and only a little
+room_=1-.55*np.interp(TA,[HIT-.02,HIT,HIT+.22,HIT+.9],[0,1,1,0]);machine*=room_[:,None];low*=room_[:,None] # the engines leave the stroke its place, the music does not move
 clicks=raw("plan/clicks.raw")[:NN]*3.6
 # every key that is pressed is heard over what else there is: at least -3 dB in its tenth of a second
 rest=mu*.62+machine+vo+low*.9+iron;level=lambda z,a:20*np.log10(np.sqrt((z[int(a*SR):int((a+.12)*SR)]**2).mean())+1e-9)

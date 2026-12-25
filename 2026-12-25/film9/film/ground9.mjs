@@ -34,8 +34,11 @@ await until("stairs","active",.5);
 await take("stairs",3,move([-7,-2.8,16],[-6,-2.3,15],[4,.0,3.5],[4,.3,3.0],38),{adv:2});
 await until("catering","leaving",.05);await call("fuelling");await until("fuelling","active",.1);
 await take("fuel",2.6,move([19.5,-3.0,-8.2],[18.9,-2.9,-8.0],[14.2,-1.9,-10.6],[14.2,-1.8,-10.6],42),{time:4.52,adv:2});
-await until("fuelling","leaving",.3);await call("stairs");await until("stairs","leaving",.25);
-await take("away",3,move([-13,1.2,15],[-12,1.4,14],[5,-1.6,5],[5,-1.6,6],42),{time:4.54,adv:4});
+await until("fuelling","leaving",.3);await r.set({time:4.54});await r.p.waitForTimeout(test?900:2500);await call("stairs");
+// the door is shut while the stairs still stand there; only then do they drive away
+await take("door",2.6,move([-6.4,2.0,8.6],[-6.0,1.9,8.2],[2.0,.35,2.0],[2.1,.35,2.0],27),{adv:Number(process.env.DOOR||1.4)});
+await until("stairs","leaving",.86);
+await take("away",3,move([-13,1.2,15],[-12,1.4,14],[5,-1.6,5],[5,-1.6,6],42),{adv:4});
 await call("clearance").catch(()=>{});await until("clearance","arriving",.12);
 await take("walk",3,move([-5.2,-2.5,9.6],[-4.2,-2.45,9.8],[2.4,-2.2,6.2],[2.8,-2.1,6.2],36),{time:4.60,adv:3.4});
 await r.close();

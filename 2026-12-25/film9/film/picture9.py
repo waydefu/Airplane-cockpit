@@ -14,6 +14,15 @@ def load(p):
         if len(cache)>5:cache.pop(next(iter(cache)))
         cache[p]=Image.open(p).convert("RGB")
     return cache[p]
+def red(im):
+    """The left navigation lamp of clip nav is red, but the camera sees only its white heart: give it its glow, where the picture has that heart."""
+    import numpy as np
+    z=np.asarray(im).astype(float);x0,x1,y0,y1=int(W*.43),int(W*.49),int(H*.42),int(H*.52);g=z[y0:y1,x0:x1].min(2)
+    if g.max()<235:return im
+    ys,xs=np.where(g>=g.max()-12);cx,cy=x0+xs.mean(),y0+ys.mean();yy,xx=np.mgrid[0:H,0:W];r=np.hypot(xx-cx,yy-cy)/W
+    glow=.95*np.exp(-(r/.0055)**2)+.34*np.exp(-r/.014);core=np.exp(-(r/.0016)**2)
+    z=255-(255-z)*(1-glow[...,None]*np.array([1,.10,.07]));keep=1-np.array([0,.80,.84])*(np.exp(-(r/.0045)**2)*(1-core))[...,None]
+    return Image.fromarray(np.clip(z*keep,0,255).astype("uint8"))
 def picture(i,t):
     """Shot i at second t of the film, as the wide picture; None for black."""
     t0,s,a,v,d=SHOTS[i];x=t-t0;f=Image.new("RGB",(W,TH))
@@ -21,8 +30,9 @@ def picture(i,t):
         p=LOGOS+s[5:];k=max(0,min(NAMES.setdefault(p,len(os.listdir(p)))-1,int((a+x)*FPS+.01)));return load(f"{p}/{k:04d}.png").resize((W,TH),Image.LANCZOS)
     n=src(s);c=COUNT.get(n,0)
     if not c:return f
-    k=max(0,min(c-1,int(round((start(a)+x*v)*FPS))));im=load(f"{HD}{n}/{k:04d}.jpg")
+    k=max(1,min(c-1,int(round((start(a)+x*v)*FPS))));im=load(f"{HD}{n}/{k:04d}.jpg")
     if im.size!=(W,H):im=im.resize((W,H),Image.LANCZOS)
+    if n=="nav":im=red(im)
     if t0==HIT and x<.17:im=im.point(lambda q,e=1+.9*(1-x/.17):min(255,int(q*e)))
     f.paste(im,(0,TOP));return f
 def frame(t):

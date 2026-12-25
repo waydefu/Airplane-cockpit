@@ -22,9 +22,7 @@ await r.adv(8);
 await take("apuB",4.4,u=>({p:mix([38.6,1.15,4.4],[38.0,1.1,3.6],soft(u)),t:mix([35.6,1.5,0],[35.5,1.5,0],u),fov:n(24,22,u)}),{adv:10,pace:2});
 await r.skip(60);
 await take("apuC",2.9,u=>({p:mix([50,2.2,-8],[47.5,2.7,-6.2],u),t:mix([14,.8,0],[14,1.0,0],u),fov:34}),{time:4.57,pace:2});
-await r.push("APUBleedBtn");for(const e of ["LFuelTank1Btn","LFuelTank2Btn","CFuelTank1Btn","CFuelTank2Btn","RFuelTank1Btn","RFuelTank2Btn"])await r.push(e);
-await r.change({doors:{L1:1,cargoFwd:.4},doorTargets:{L1:0,cargoFwd:0}});
-await take("door",3.6,u=>({p:mix([-9.6,-2.7,10.4],[-8.6,-2.5,9.4],soft(u)),t:mix([.4,-.2,1.9],[.9,-.2,1.9],u),fov:36}),{time:4.54,adv:.4,pace:2});
+await r.push("DomeLtSwtch",2);await r.push("APUBleedBtn");for(const e of ["LFuelTank1Btn","LFuelTank2Btn","CFuelTank1Btn","CFuelTank2Btn","RFuelTank1Btn","RFuelTank2Btn"])await r.push(e);
 await r.push("ExtPwrBtn");await r.p.evaluate(()=>document.querySelector('[data-service="power"]').click());
 if(only.includes("cableprobe"))for(let k=0;k<14;k++){await r.hold();for(let i=0;i<6;i++)await r.frame({frame:"scene",p:[-9.5,-2.9,6.5],t:[-1.2,-2.0,-1.2],fov:34},null,20);await r.frame({frame:"scene",p:[-9.5,-2.9,6.5],t:[-1.2,-2.0,-1.2],fov:34},`plan/test/cableprobe-${String(k*4).padStart(2,"0")}.jpg`,33);await r.free();await r.skip(3.2);}
 await r.skip(Number(process.env.CABLE||0));

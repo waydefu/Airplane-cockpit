@@ -26,6 +26,8 @@ await r.push("APUMasterBtn");await r.skip(3);await r.push("APUStartBtn");await r
 for(const e of ["SeatBeltSwtch","NoSmokingSwtch","EmerExtLtSwtch"])await r.push(e,0);
 await take("signs",2.1,signs(20.5,19.3),[[.375,"SeatBeltSwtch",1],[.75,"NoSmokingSwtch",1],[1.125,"EmerExtLtSwtch",1]]);
 await take("beaconsw",2.1,group(20,19,.016),[[.75,"BeaconLtSwtch",1]]);
+// after the start of the engines: bleed off, APU off; here the ground power keeps the panel lit, no engine runs in this script
+await r.push("APUBleedBtn");await r.skip(3);await r.push("APUMasterBtn");await r.skip(140);
 await take("taxisw",2.1,group(20.5,19.5),[[.375,"TurnoffLtSwtch",1],[.75,"NoseLtSwtch",1]]);
 await take("strobesw",2.1,group(20,19,.012),[[.75,"StrobeLtSwtch",2]]);
 await take("lampsw",2.1,group(19.5,18.5),[[.375,"LandingLtSwtch",2],[.75,"LandingLtRSwtch",2],[1.125,"NoseLtSwtch",2]]);

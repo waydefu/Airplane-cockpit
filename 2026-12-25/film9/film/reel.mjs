@@ -4,7 +4,7 @@ const {chromium}=createRequire("/opt/node-tools/")("playwright");
 const URL_=process.env.REEL_URL||"http://127.0.0.1:8155/";
 const swap=(t,a,b)=>{if(!t.includes(a))throw new Error("not found: "+a);return t.replace(a,b);};
 // v8: also the switches of the flight deck, and a jump of the clock
-export async function reel({width=960,height=402,at="stand",time=5.2,weather="scattered",view="outFront",tier="high",settle=60,cold=false,still=false}={}){
+export async function reel({width=960,height=402,at="stand",time=5.2,weather="scattered",view="outFront",tier="high",settle=60,cold=false,still=false,gpu=true}={}){
   const b=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--enable-webgl"]});
   const p=await b.newPage({viewport:{width,height},deviceScaleFactor:1,reducedMotion:"no-preference"});
   p.on("pageerror",e=>console.log("ERR",e.message));p.on("console",m=>{if(m.type()==="error"||/^F /.test(m.text()))console.log(m.text().slice(0,300));});
@@ -19,6 +19,8 @@ export async function reel({width=960,height=402,at="stand",time=5.2,weather="sc
   await p.route("**/src/viewer-pose.mjs",async route=>{const r=await route.fetch();let t=await r.text();
     t=swap(t,"    look(inside) {","    look(inside) {\n      if (!inside && globalThis.filmPose) globalThis.filmPose(THREE, far, ship, follow, now);");await route.fulfill({response:r,body:t});});
   if(still)await p.route("**/src/marshaller-logic.mjs",async route=>{const r=await route.fetch();let t=await r.text();t=swap(t,"t = (clock + ((index % IDLE.groups) * half) / IDLE.groups) % IDLE.round;","t = 15;");await route.fulfill({response:r,body:t});});
+  // once its cable is out, the power unit has no business beside the tractor: the page leaves it there
+  if(gpu===false)await p.route("**/src/ground-layout.mjs",async route=>{const r=await route.fetch();let t=await r.text();t=swap(swap(t,"[-5.6, -4.7, 200]","[-5.6, -44.7, 200]"),"[-5.7, -4.72, 200]","[-5.7, -44.72, 200]");await route.fulfill({response:r,body:t});});
   await p.goto(URL_+(cold?'':`?depart&panel=0&at=${at}`));await p.locator("#enterButton").click();
   await p.waitForFunction(()=>["ready","error"].includes(document.querySelector("#loadStatus")?.dataset.phase),null,{timeout:120000});
   await p.evaluate(()=>{
@@ -38,7 +40,8 @@ export async function reel({width=960,height=402,at="stand",time=5.2,weather="sc
   return {p,go,see,close:()=>b.close(),
     run:()=>p.evaluate(()=>{const b=document.querySelector("#departPanel button");if(b.textContent!=="暫停")b.click();}),
     set:o=>p.evaluate(o=>{if(o.time!==undefined){const r=document.querySelector("#timeRange");r.value=String(o.time);r.dispatchEvent(new Event("input"));r.dispatchEvent(new Event("change"));}if(o.weather)document.querySelector(`[data-weather="${o.weather}"]`).click();},o),
-    lamps:on=>p.evaluate(async on=>{const sim=await import(new URL('./src/sim.mjs',document.baseURI).href),s=film.getState();for(const [id,v] of [['LandingLtSwtch',2],['LandingLtRSwtch',2],['NoseLtSwtch',2],['StrobeLtSwtch',2]])sim.selectPosition(s,id,on?v:0);if(!!s.exteriorLights.turnoff!==on)sim.operate(s,'TurnoffLtSwtch');sim.selectPosition(s,'NavLogoLtSwtch',1);if(!s.beacon)sim.operate(s,'BeaconLtSwtch');film.stage.setState();},on),
+    // on: every lamp in front; "taxi": those that are on when it turns onto the runway; false: none
+    lamps:on=>p.evaluate(async on=>{const taxi=on==="taxi";const sim=await import(new URL('./src/sim.mjs',document.baseURI).href),s=film.getState();for(const [id,v,t] of [['LandingLtSwtch',2,0],['LandingLtRSwtch',2,0],['NoseLtSwtch',2,1],['StrobeLtSwtch',2,2]])sim.selectPosition(s,id,taxi?t:on?v:0);if(!!s.exteriorLights.turnoff!==!!on)sim.operate(s,'TurnoffLtSwtch');sim.selectPosition(s,'NavLogoLtSwtch',1);if(!s.beacon)sim.operate(s,'BeaconLtSwtch');film.stage.setState();},on),
     push:(id,pos)=>p.evaluate(q=>{const e=document.querySelector(q);if(!e)throw new Error('no '+q);e.click();},`[data-control="${id}"]`+(pos===undefined?':not([data-position])':`[data-position="${pos}"]`)),
     skip:async s=>{for(;s>0;s-=20){await p.evaluate(s=>{ahead(s);return new Promise(d=>setTimeout(d,600));},Math.min(20,s));}},
     // more time for the systems than for the picture: the clouds keep their pace
