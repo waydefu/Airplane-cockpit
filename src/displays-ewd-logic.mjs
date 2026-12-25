@@ -7,6 +7,7 @@ import {n1For} from "./engine-power-logic.mjs";
 import {FLAP_POSITIONS, FLAP_DEGREES, SLAT_DEGREES, flapsInPlace, slatsInPlace} from "./flight-controls-logic.mjs";
 import {flightModes} from "./flight-data-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
+import {noSmokingSign, signsSet} from "./signs-logic.mjs";
 import {TAKEOFF_PHASES} from "./takeoff-program-logic.mjs";
 import {TAKEOFF_FLAPS} from "./takeoff-speeds-logic.mjs";
 import {COLORS as C, LINES, gauge, perEngine, readFields} from "./displays-pen-logic.mjs";
@@ -55,7 +56,7 @@ export const EWD_FIELDS = Object.freeze([
   ["fuel", s => step(totalFuel(s), 20)],
   ["slats", s => step(s.slats, .5)], ["flaps", s => step(s.flaps, .5)],
   ["flapLever", s => s.flapLever], ["flapsInPlace", s => slatsInPlace(s) && flapsInPlace(s)],
-  ["seatbelts", s => !!s.seatbelts], ["ignition", s => s.engineMode === 1],
+  ["seatbelts", s => !!s.seatbelts], ["noSmoking", noSmokingSign], ["signs", signsSet], ["ignition", s => s.engineMode === 1],
   ["parkingBrake", s => !!s.parkingBrake], ["ptu", s => s.hydraulics.ptuRunning], ["speedBrake", s => s.speedBrakeLever > 0],
   ["crossfeed", s => s.fuel.crossfeed], ["landingLight", s => s.exteriorLights.landing[0] === 2 || s.exteriorLights.landing[1] === 2],
   ["apuAvailable", s => !!s.apuAvailable], ["apuBleed", s => !!s.apuBleed],
@@ -64,8 +65,8 @@ export const EWD_FIELDS = Object.freeze([
 
 export function ewdModel(s) {
   const m = readFields(EWD_FIELDS, s);
-  m.takeoffMemo = m.beforeTakeoff ? [{text: "SIGNS", want: "ON", done: m.seatbelts}, {text: "FLAPS", want: "T.O", done: TAKEOFF_FLAPS.includes(m.flapLever)}] : [];
-  m.memoLeft = [m.seatbelts && !m.beforeTakeoff && "SEAT BELTS", m.ignition && "IGNITION"].filter(Boolean);
+  m.takeoffMemo = m.beforeTakeoff ? [{text: "SIGNS", want: "ON", done: m.signs}, {text: "FLAPS", want: "T.O", done: TAKEOFF_FLAPS.includes(m.flapLever)}] : [];
+  m.memoLeft = [m.seatbelts && !m.beforeTakeoff && "SEAT BELTS", m.noSmoking && !m.beforeTakeoff && "NO SMOKING", m.ignition && "IGNITION"].filter(Boolean);
   m.memo = [m.inhibit && "T.O INHIBIT", m.parkingBrake && "PARK BRK", m.ptu && "HYD PTU", m.speedBrake && "SPEED BRK", m.crossfeed && "FUEL X FEED",
     m.landingLight && "LDG LT", m.apuAvailable && (m.apuBleed ? "APU BLEED" : "APU AVAIL")].filter(Boolean);
   return m;

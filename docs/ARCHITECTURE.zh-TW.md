@@ -166,6 +166,8 @@
 | `waits-logic.mjs`、`wait-chip.mjs` | 正在等什麼、排在第幾、好了怎麼說；角落的小倒數與它展開的清單，變綠時響一次提示音 |
 | `bench-panel.mjs` | 「設定」頁的 20 秒幀率測試；下方放長時間測試，兩個不會同時跑 |
 | `long-bench-logic.mjs`、`long-bench.mjs` | 長時間幀率測試：每段的結果、有沒有降速的跡象、可以複製的文字；開始、停止、讓螢幕亮著、複製 |
+| `lights-order-logic.mjs` | 唯一的開燈清單：哪個燈、什麼時候、誰開、地勤在旁邊時能不能亮；離場的要求、開關的拒絕、平板與說明書都用它 |
+| `signs-logic.mjs` | SEAT BELTS、NO SMOKING、EMER EXIT LT 的位置、什麼時候亮、OFF 燈與說明文字 |
 | `start-checks-logic.mjs` | 啟動引擎的條件表；操作訊息與逐步引導共用同一份 |
 | `engine-help-logic.mjs` | 還沒運轉的引擎下一步要按哪個開關，或只要等；離場列的「帶我去」用它。會中斷啟動的開關不會被指到 |
 | `views.mjs`、`views-outside.mjs` | 機內視角表與鏡頭移動；機外視角表 |
@@ -246,11 +248,11 @@
 | `ground-stars.mjs` | 指揮棒（沿棒身一排，連成一條光）、車頂警示燈與車頭燈的位置，交給星芒 |
 | `ground-panel-logic.mjs`、`ground-panel.mjs` | 地勤面板的文字；面板按鈕 |
 | `audio.mjs`、`audio-samples.mjs`、`audio-items.mjs` | 播放音效；哪個控制器、哪個狀態用哪種聲音；每一種聲音現在與之前的做法，全在一張表 |
-| `audio-moving-logic.mjs` | 飛機動起來之後多出來的聲音：推力、輪胎、風各有多大聲、多高，只看實際的 N1、地速與空速 |
+| `audio-moving-logic.mjs` | 飛機動起來之後多出來的聲音：推力的低頻嗡鳴與吼聲、風扇葉尖的鋸齒聲、輪胎、風各有多大聲、多高，只看實際的 N1、地速與空速 |
 | `mix-logic.mjs`、`audio-mixer.mjs` | 混音的規則與數字：限幅、背景的低音、講話時讓開多少、換地方與換視角的交替、機身悶音與遮擋、距離與方向；依規則接出 Web Audio 節點 |
 | `loudness-logic.mjs` | 算出背景有多大聲（LUFS，連同加厚的低音）：每種聲音準備好時量一次，之後只做加法 |
 | `audio-prepare.mjs`、`audio-texture.mjs` | 逐一、分段準備聲音並記下耗時；把短錄音重新排列成長迴圈 |
-| `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、氣流、電源車、雨、APU、襟翼馬達、鐘聲、國道；風 |
+| `audio-beds.mjs`、`audio-synth.mjs` | 合成音：引擎、起飛的嗡鳴、吼聲與鋸齒聲、氣流、電源車、雨、APU、襟翼馬達、鐘聲、國道；風 |
 | `speech-logic.mjs`、`speech-player.mjs`、`subtitle.mjs` | 回覆前要等多久；依序播放語音、字幕與等待，全頁只有一個；字幕框 |
 | `sounds.mjs` | 啟動一切會發出聲音的東西：飛機音效、塔台示範、隨機對話；失敗時的重試與塔台清單 |
 | `atc.mjs` | 塔台示範的腳本 |
@@ -266,8 +268,9 @@
 | `motion-logic.mjs`、`departure-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；這些階段給使用者看的文字 |
 | `ground-tug.mjs`、`tug-people-logic.mjs` | 機外畫面裡的後推：拖車、三個人、影子與耳機線怎麼平順地跟著離場狀態；這三個人是誰、怎麼走過來、身體做什麼 |
 | `tug.mjs`、`tug-model.mjs` | 畫航機拖車與拖桿；它們的外形，全部在網頁裡用程式做出來，沒有下載檔。需要時才下載 |
+| `departure-lead.mjs` | 離場列的「帶我去」：帶到缺的開關、按完後回到原本的視角（使用者接著做別的事就不回），開關被離場列蓋住時把畫面移開 |
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
-| `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
+| `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕、哪些收在「⋯」裡。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
 | `departure-time-logic.mjs`、`reservation-logic.mjs`、`departure-save-logic.mjs` | 倍率限制與進行中的程序；飛機預先占用的地面；由保存的飛行恢復位置與階段 |
 | `taxi-ground-logic.mjs`、`taxi-line-logic.mjs` | 自己滑行時哪裡是鋪面、什麼不能碰、有沒有越過等待線；離黃線多遠、下一個轉彎在哪裡 |
 | `taxi-hand-logic.mjs`、`taxi-join-logic.mjs` | 自己滑行時飛機怎麼動、什麼會讓它停下；示範程式怎麼開回黃線，接不回去的原因。兩者都由移動的模組呼叫 |
@@ -458,7 +461,7 @@
 
 **聲音跟著網頁走**：網頁隱藏時 `audio.mjs` 會停住整個聲音環境，回來時依當下的狀態重新套用；塔台示範則直接停止。接著上次時，`sounds.mjs` 用讀回的狀態開始播放。繪圖環境遺失只重建 3D 畫面，聲音環境不重建：位置先回到座艙內；使用者原本在機外時，`app.mjs` 的 `goOn()` 會重新打開機外視角，聲音跟著回到機外。`browser-sound.mjs` 的最後一段檢查這三種情形。
 
-**講話時退讓多少**：每種聲音準備好時，`loudness-logic.mjs` 量一次它有多大聲；`audio.mjs` 的 `backgroundNow()` 把正在播的加起來，就知道當下的背景。`speechLevel()` 讓背景至少退 6 dB，並比語音低約 10 LU，最多退 15.4 dB（引擎旁）；講完之後以每秒相同的 dB 回來。講話途中背景變大（換到引擎旁）會再退；下一句只需要退得較少時，背景以每半秒最多 4 dB 回升。不用邊播邊聽，換視角之前就算得出來。
+**講話時退讓多少**：每種聲音準備好時，`loudness-logic.mjs` 量一次它有多大聲；`audio.mjs` 的 `backgroundNow()` 把正在播的加起來，就知道當下的背景。`speechLevel()` 讓背景至少退 6 dB，並比語音低約 10 LU，最多退 16.7 dB（引擎旁、起飛推力時）；講完之後以每秒相同的 dB 回來。講話途中背景變大（換到引擎旁）會再退；下一句只需要退得較少時，背景以每半秒最多 4 dB 回升。不用邊播邊聽，換視角之前就算得出來。
 
 **換地方**：
 
@@ -547,8 +550,13 @@
 9. 收起落架的秒數讀 `timing-logic.mjs` 的 `TIMES`；航機拖車接上與脫離的秒數依機位而不同，讀 `stageSeconds(s)`（88 號位的值也來自 `TIMES`）。其他真實時間接上時也一樣，不可留兩份。
 10. 三組慣導校準完成才能離開停機位，起飛前再查一次；校準中移動飛機會重新開始校準。`advanceInertial()` 讀 `state.motion.groundSpeed`，沒有 `motion` 時當成停著。
 11. 隨機對話已經會讀 `state.motion.phase`，離開停機位就不播。
-12. 到達跑道並且一切就緒後，10 秒自動起飛；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。
-    - 後推前要求的項目（自己的電力、慣導、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
+12. 到達跑道、收到起飛許可（`askTakeoff`，10 秒）、最後的燈也開好後，10 秒自動起飛（`lineUp`）；`holdTakeoff()` 會讓它等使用者，在跑道上設定停留煞車也一樣，之後放開煞車也不會自動開始。離開停機位後保存的飛行，恢復後一律等使用者按「開始起飛」；「再起飛一次」也是。
+    - 後推前要求的項目（自己的電力、慣導、航行燈、三個標示、防撞燈、FCU 高度高於 3,000 呎）在航機拖車開始推之前一直檢查；燃油只在按「開始後推」時問一次（1,500 公斤），起飛前再問 1,000 公斤。
+    - 燈的要求全部來自 `lights-order-logic.mjs` 的 `at`。滑行燈與頻閃燈要等塔台回答後才要求（同一階段的第 10 秒起），那時耳機員已經走開（`tug-crew-logic.mjs` 的 `headsetNear()`）。示範程式不再替使用者開燈。
+    - 刺眼的燈在耳機員走開前打不開（`lightRefusal()`）；回到停機位，或舊存檔停在地勤還在機頭前的階段時，`crewLightsOff()` 把它們關掉，並回報關了哪些。停機位上看 `crewNear()`：電源線有人來去、淨空中或已許可啟動。燈亮著就不請人到機頭前（`noseRefusal()`），引導會先要求關燈。
+    - 途中關掉的燈與標示由 `TO_FLY` 再要求一次；起飛前還要轉到更亮位置的（NOSE）只在那時要求。
+    - `exitSigns()`（`signs-logic.mjs`）給出客艙 EXIT 標示亮不亮；目前還沒有畫面使用。
+    - `cabinLight(state, dark)`（`lighting-logic.mjs`）給出客艙亮度 0 到 1；目前還沒有畫面使用。機外畫面拿不到 `state.scene`，要自己傳 `dark`。
     - `openNeeds()` 的 `control` 永遠是下一個有用的動作，沒有就是只能等待。`stageText()` 在飛機停在路上時就是 `stopReason()`。
 13. 天氣改變時呼叫 `setWeather(s.departure, id)`，頁面開啟與恢復飛行後也要呼叫一次。起飛開始後，計畫不再改變。
 14. `motion.driver` 是誰真的在操作：`route` 照路線表走，`hand` 是使用者，`join` 是示範程式從使用者手上接回去之後。使用者的選擇是 `departure.byHand`。只有 `route` 的位置等於路線表；其他時候 `motion.way` 是離飛機最近的路線位置，`furthest` 是到過的最遠處（拖車依它離開）。設計見 [HAND-TAXI](HAND-TAXI.zh-TW.md)。
@@ -676,7 +684,7 @@ node tests/browser-sound.mjs                                            # 音量
 SMOKE_LAYOUT=phone node tests/browser-lean.mjs                          # 不需要時不繪製、放掉與補回大圖、顯示卡重設
 node tests/browser-haze.mjs                                             # 熱浪：APU 啟動後出現，減少動態與座艙內沒有，GPU 中斷後恢復
 node tests/browser-land.mjs                                             # 真實地面：檔案、起飛到 3,000 ft 沒有洞、失敗時的退路
-SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,switch,hand（自己滑行）
+SMOKE_LAYOUT=phone node tests/browser-depart.mjs                        # 離場列帶使用者走完各段；移動中的座艙。SMOKE_PARTS=way,lead,switch,hand（自己滑行）
 ```
 
 - `SMOKE_LAYOUT` 是 `desktop`、`phone` 或 `landscape`（手機橫向）；`SMOKE_SHARD=1/4` 只做四分之一，讓每次執行約一到兩分鐘；`SMOKE_PARTS` 可只跑其中一段。

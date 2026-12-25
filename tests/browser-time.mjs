@@ -2,6 +2,7 @@
 // The small countdown: that it comes by itself, can be reached and read on every phone, and that time runs as it says.
 //   SMOKE_PARTS=chip,voices,wait,limits,leave (default: all). Without the 3D library: tests/browser-story.mjs plays with it.
 import assert from "node:assert/strict";
+import {STEPS} from "../src/guide.mjs";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {browser,errors,enter,sheet,system,part,text,controlIn,skip,goOn,hurry,setSpeed} from "./browser-kit.mjs";
 
@@ -12,10 +13,11 @@ const overlap=(a,b)=>Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>1&&Math
 /** Seconds of the alignment that are left, from the status line at the top. */
 const left=async page=>{const [,m,s]=(await text(page,"irsReadout")).match(/^校準 (\d):(\d\d)$/)||[];return m===undefined?0:m*60+ +s;};
 const says=(page,id,pattern,timeout=8000)=>page.waitForFunction(([id,p])=>new RegExp(p).test(document.querySelector("#"+id).textContent),[id,pattern.source],{timeout});
+const LAST_UNIT=STEPS.findIndex(({id})=>id==="IR3ModeKnb");
 /** The first steps of the guide, up to the three units, by the buttons that the guide highlights. */
 async function align(page){
   await sheet(page,"systems");
-  for(let i=0;i<6;i++){
+  for(let i=0;i<=LAST_UNIT;i++){
     await goOn(page);
     await page.locator("#coachGo").tap();await page.locator(".is-next").tap();
   }

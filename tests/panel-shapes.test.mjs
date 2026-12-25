@@ -32,12 +32,13 @@ test("what each control is on the aircraft",()=>{
     if(/Btn\d?$/.test(c.id))assert.equal(c.motion.kind,"button",c.id);
   }
 });
-test("every kind has a shape and a haptic, and only push buttons have a lamp",()=>{
+test("every kind has a shape and a haptic, and only push buttons and EMER EXIT LT have a lamp",()=>{
   assert.deepEqual(Object.keys(SHAPES).sort(),Object.keys(KINDS).sort());
   for(const kind of Object.keys(KINDS))assert.ok(HAPTICS[kind],kind);
   for(const c of CONTROLS){
     assert.ok(shapeOf(c),c.id);
-    if(c.motion.kind!=="button")assert.ok(!c.legend&&!c.lamps,c.id+" is never lit");
+    // The OFF light of EMER EXIT LT is a square of its own beside the switch.
+    if(c.motion.kind!=="button"&&c.id!=="EmerExtLtSwtch")assert.ok(!c.legend&&!c.lamps,c.id+" is never lit");
     if(!c.group||["button","encoder"].includes(c.motion.kind))continue;
     assert.equal(c.positions.length,c.motion.stops.length,c.id);
     const s=initialState();operate(s,"ExtPwrBtn");

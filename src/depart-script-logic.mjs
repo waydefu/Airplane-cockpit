@@ -8,11 +8,12 @@ import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {advanceDeparture, openNeeds, startDeparture} from "./departure-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {IR_NAV, irNavigates} from "./inertial-logic.mjs";
+import {lightsAt} from "./lights-order-logic.mjs";
 import {advanceMotion} from "./motion-logic.mjs";
 import {adjustFcu, advance, initialState, operate, selectPosition} from "./sim.mjs";
 
 const PAUSE = 4;                      // s between two actions of the scripted user
-const ACTS_IN = ["pushback", "pushed", "uncoupling", "afterStart", "askTaxi", "holding"];
+const ACTS_IN = ["pushback", "pushed", "uncoupling", "afterStart", "askTaxi", "holding", "askLineUp", "lineUp"];
 const LONGEST = 1500;                 // s: the whole way takes less than 1000
 
 /** One step of the systems as the page will do it. Returns what the user is told. */
@@ -63,7 +64,8 @@ export function readyAircraft() {
   press("BatteryBtn1", "BatteryBtn2", "ExtPwrBtn", "APUMasterBtn", "APUStartBtn");
   for (const id of ["IR1ModeKnb", "IR2ModeKnb", "IR3ModeKnb"]) selectPosition(s, id, IR_NAV);
   wait(() => s.apuAvailable);
-  press("APUBleedBtn", ...PUMP_BUTTONS, "fd1", "fd2", "BeaconLtSwtch");
+  press("APUBleedBtn", ...PUMP_BUTTONS, "fd1", "fd2");
+  for (const {id, want} of [...lightsAt("stand"), ...lightsAt("push")]) selectPosition(s, id, want);
   wait(() => [0, 1, 2].every(i => irNavigates(s, i)));
   press("ExtPwrBtn");
   adjustFcu(s, "altitude", 5000 - s.altitude);
@@ -81,7 +83,7 @@ export const PLACES = Object.freeze([
   {id: "turn", label: "滑行轉彎", reached: way(345)},
   {id: "taxi", label: "滑行道 W", reached: way(800)},
   {id: "hold", label: "等待點", reached: stage("askLineUp")},
-  {id: "lineUp", label: "進入跑道", reached: stage("lineUp")},
+  {id: "lineUp", label: "進入跑道", reached: s => stage("lineUp")(s) && !openNeeds(s).length},
   {id: "roll100", label: "100 節", reached: s => s.motion.phase === "roll" && indicated(s.motion.airspeed, airAt(REPORTED, s.motion.height)) >= 100 * KNOT},
   {id: "rotate", label: "抬輪", reached: s => s.motion.pitch > .14},
   {id: "ft500", label: "500 呎", reached: height(500)},

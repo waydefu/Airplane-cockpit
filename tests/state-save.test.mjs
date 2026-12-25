@@ -55,7 +55,7 @@ test("every position of every control comes back, however it was reached", () =>
     }
     if (!control.grip) continue;
     for (const way of [-1, 1]) { // the finger and the bar go step by step, to both ends
-      const s = fly(8); let left = 60;
+      const s = fly(9); let left = 60;
       while (left-- && roomOf(control.grip, s)[way < 0 ? 0 : 1] > 0) { turnControl(s, control.id, way); same(s, control.id + " step " + left); steps++; }
     }
   }
@@ -63,7 +63,7 @@ test("every position of every control comes back, however it was reached", () =>
 });
 test("the inertial selectors come back in all three positions", () => {
   const ids = CONTROLS.filter(c => c.group === "irs" && c.grip?.positions?.length === 3).map(c => c.id); assert.equal(ids.length, 3);
-  const s = fly(8); ids.forEach((id, i) => selectPosition(s, id, [2, 1, 0][i])); assert.deepEqual(s.ir, [2, 1, 0]);
+  const s = fly(9); ids.forEach((id, i) => selectPosition(s, id, [2, 1, 0][i])); assert.deepEqual(s.ir, [2, 1, 0]);
   assert.deepEqual(same(s).ir, [2, 1, 0]);
   const old = save(s); old.state.ir = [true, true, false]; // from before the third position
   assert.deepEqual(openSave(old, VIEWS).dropped, [".ir.0", ".ir.1", ".ir.2", ".inertial.0", ".inertial.1"]);
@@ -154,10 +154,10 @@ test("ENG MASTER switched on during a dry crank is a mistake, not a damaged save
 });
 test("broken, old and foreign data never comes through and never throws", () => {
   for (const raw of [null, undefined, 1, "x", [], {}, {v: VERSION}, {v: VERSION, at: AT}, {v: VERSION, at: AT, state: null}, {v: VERSION, at: AT, state: []},
-    {v: VERSION, at: "x", state: {}}, {...save(fly(5)), v: VERSION - 1}, {...save(fly(5)), v: VERSION + 1}, {...save(fly(5)), at: -1}])
+    {v: VERSION, at: "x", state: {}}, {...save(fly(6)), v: VERSION - 1}, {...save(fly(6)), v: VERSION + 1}, {...save(fly(6)), at: -1}])
     assert.equal(openSave(raw, VIEWS), null, JSON.stringify(raw));
   // Any single value replaced by nonsense: the rest stays, and the result is a state the simulator can run.
-  const good = save(fly(17)), junk = [null, "x", -1, 1e99, {}, [], true, "__proto__"];
+  const good = save(fly(19)), junk = [null, "x", -1, 1e99, {}, [], true, "__proto__"];
   let cases = 0;
   const visit = (holder, path) => {
     for (const key of Object.keys(holder)) {
@@ -180,7 +180,7 @@ test("broken, old and foreign data never comes through and never throws", () => 
   assert.ok(cases > 1000);
 });
 test("a part that is out of range is dropped alone", () => {
-  const raw = save(fly(17));
+  const raw = save(fly(19));
   raw.state.flapLever = 9; raw.state.fuel.kg[0] = -5; raw.state.lights.panel = "bright"; raw.state.sdPage = "constructor"; raw.state.ground.services.toString = {};
   delete raw.state.wipers; // not there yet in an older save: no loss
   const {state, dropped} = openSave(raw, VIEWS);
@@ -195,15 +195,15 @@ test("a save without anything believable is a cold aircraft", () => {
   }
 });
 test("parts that contradict each other are dropped together", () => {
-  const engine = save(fly(17)); engine.state.engineMasters[1] = false; // burning with ENG MASTER off
+  const engine = save(fly(19)); engine.state.engineMasters[1] = false; // burning with ENG MASTER off
   const one = openSave(engine, VIEWS);
   assert.deepEqual(one.dropped, [".engines.1"]); assert.equal(one.state.engines[1].phase, "off"); assert.equal(one.state.engines[1].n2, 0);
-  const apu = save(fly(11)); apu.state.apu.master = false;
+  const apu = save(fly(12)); apu.state.apu.master = false;
   assert.deepEqual(openSave(apu, VIEWS).dropped, [".apu"]); assert.equal(openSave(apu, VIEWS).state.apuAvailable, false);
   // Without the crew's cable the button cannot stay ON, and the APU cannot run without any power.
-  const cable = save(fly(5)); delete cable.state.ground.services.power;
+  const cable = save(fly(6)); delete cable.state.ground.services.power;
   assert.equal(openSave(cable, VIEWS).state.externalPower, false);
-  const dark = save(fly(11)); dark.state.batteries = [false, false]; dark.state.apuGenerator = false; dark.state.externalPower = false;
+  const dark = save(fly(12)); dark.state.batteries = [false, false]; dark.state.apuGenerator = false; dark.state.externalPower = false;
   assert.equal(openSave(dark, VIEWS).state.apuAvailable, false);
 });
 test("what was running goes on from where it was", () => {
@@ -221,7 +221,7 @@ test("what was running goes on from where it was", () => {
     assert.ok(ended(state), name);
     assert.deepEqual(parts(state), parts(s), name + ": the same end as without the break");
   }
-  const s = fly(5); requestService(s, "fuelling"); pass(s, 200);
+  const s = fly(6); requestService(s, "fuelling"); pass(s, 200);
   const kg = s.fuel.kg[0], {state} = reopen(s);
   assert.ok(kg > 3000 && state.fuel.kg[0] === kg); pass(state, 420); assert.ok(state.fuel.kg[0] > kg && !state.ground.services.fuelling);
 });
@@ -266,12 +266,12 @@ test("the start screen says when and what", () => {
   assert.ok(isRecent(now - 3600e3, now) && !isRecent(now - 25 * 3600e3, now) && !isRecent(now + 1e6, now));
   assert.equal(whatText(initialState(), null), "沒有供電");
   const s = fly(30, s => s.engines[1].phase === "lit");
-  assert.equal(whatText(s, nextStep(s)), "APU 供電、2 號引擎啟動中、慣性系統校準中、另有 1 項進行中、引導第 17／21 步");
+  assert.equal(whatText(s, nextStep(s)), "APU 供電、2 號引擎啟動中、慣性系統校準中、另有 1 項進行中、引導第 19／23 步");
   assert.match(whatText(fly(30), null), /^引擎發電機供電、2 具引擎慢車/);
 });
 test("each visit of a service is one procedure from the call to the end, without a gap", () => {
   for (const id of ["fuelling", "clearance", "catering", "stairs", "loadForward"].filter(id => SERVICES.some(service => service.id === id))) {
-    const s = fly(5), seen = []; pass(s, 340); requestService(s, id);
+    const s = fly(6), seen = []; pass(s, 340); requestService(s, id);
     for (let t = 0; t < 800; t += .25) { advance(s, .25); seen.push(runningProcedures(s).some(entry => entry.id === id)); }
     const first = seen.indexOf(true), last = seen.lastIndexOf(true);
     assert.ok(first >= 0 && last > first && last < seen.length - 1, id);
@@ -287,9 +287,9 @@ test("a departure is saved without loss at every moment and stands after the vis
     assert.deepEqual(dropped, [], s.departure.stage);
     assert.equal(state.motion.groundSpeed, 0); assert.equal(state.departure.held, s.departure.stage !== "parked");
     assert.deepEqual(state.inertial, s.inertial); assert.deepEqual(state.apu, s.apu);
-    if (["lineUp", "takeoff", "over"].includes(s.departure.stage)) assert.ok(state.engines.every(({phase}) => phase === "idle"), "back at the beginning of the runway");
+    if (["askTakeoff", "lineUp", "takeoff", "over"].includes(s.departure.stage)) assert.ok(state.engines.every(({phase}) => phase === "idle"), "back at the beginning of the runway");
     else assert.deepEqual(state.engines, s.engines);
-    assert.equal(state.departure.stage, ["takeoff", "over"].includes(s.departure.stage) ? "lineUp" : s.departure.stage);
+    assert.equal(state.departure.stage, ["askTakeoff", "takeoff", "over"].includes(s.departure.stage) ? "lineUp" : s.departure.stage);
     const again = moving(state); wait(again, 60); assert.notEqual(again.s.departure.stage, "takeoff", "never by itself");
   }
   assert.equal(s.departure.stage, "over"); assert.ok(stages.size >= 10, [...stages].join()); assert.ok(most > 100);

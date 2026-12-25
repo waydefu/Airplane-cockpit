@@ -19,7 +19,7 @@ const fcuKnob = (id, label, target, step, name, help) => ({
 const flightDirector = index => {
   const id = "fd" + (index + 1), label = "FD " + (index + 1);
   return {
-    id, label, group: "misc", place: [2, 1 + index], views: ["fcu", index ? "firstOfficer" : "captain"],
+    id, label, group: "misc", place: [3, 1 + index], views: ["fcu", index ? "firstOfficer" : "captain"],
     help: "在" + (index ? "副駕駛" : "機長") + "的主飛行顯示器顯示飛行指引；目前沒有接上飛行物理。",
     operate: s => toggleFlightDirector(s, index),
     sound: "fcu", motion: glareshieldButton(), active: s => s.fd[index],
@@ -38,7 +38,7 @@ function toggleParkingBrake(s) {
 export const FLIGHT_CONTROLS = [
   {
     ...twoPosition({id: "ParkBrk", isOn: s => s.parkingBrake, toggle: toggleParkingBrake, kind: "handle", stops: [0, -90]}),
-    label: "PARK BRK", group: "misc", place: [1, 2], views: ["aftPedestal"],
+    label: "PARK BRK", group: "misc", place: [2, 2], views: ["aftPedestal"],
     help: "設定或放開停留煞車。",
     sound: "lever",
     stateText: s => s.parkingBrake ? "已設定" : "已放開"

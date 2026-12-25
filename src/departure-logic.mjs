@@ -11,14 +11,13 @@ import {FOOT} from "./air-logic.mjs";
 import {apuTooFast} from "./apu-logic.mjs";
 import {accessClosed, accessFoundText, accessOpenText} from "./access-logic.mjs";
 import {DOORS, DOOR_IDS, doorsClosed} from "./doors-logic.mjs";
-import {ANSWERS, BUTTONS, CREW, END_TEXT, HELD_TEXT, LOCKED, NEED_TEXT, STAGE_TEXT, STOP_TEXT, afterStartText, lineUpText,
+import {ANSWERS, BUTTONS, CLEARED_TEXT, CREW, END_TEXT, HELD_TEXT, LOCKED, NEED_TEXT, STAGE_TEXT, STOP_TEXT, afterStartText, lineUpText,
   stopText, stoppedByUserText, stoppedText} from "./departure-texts.mjs";
 import {OUR_STAND, RUNWAY} from "./airport-logic.mjs";
 import {generatorOnline, hasDc, ownPower} from "./electrical-logic.mjs";
 import {startStep} from "./engine-help-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
-import {LANDING_POSITIONS, NOSE_POSITIONS, STROBE_POSITIONS, selectLanding, selectNose, selectStrobe} from "./exterior-lights-logic.mjs";
 import {flapsInPlace, flapsWaitFor, settleSurfaces, slatsInPlace, spoilersWaitFor} from "./flight-controls-logic.mjs";
 import {flightModes} from "./flight-data-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
@@ -26,6 +25,7 @@ import {crewAtStand, requestService} from "./ground-logic.mjs";
 import {pumpOff} from "./hydraulic-logic.mjs";
 import {inertialLeft} from "./inertial-cycle-logic.mjs";
 import {IR_NAV, irAligning, irNavigates} from "./inertial-logic.mjs";
+import {DAZZLING, LIGHTS, crewLightsOff, isLit, isMissing, lightsAt, waitsForFuel} from "./lights-order-logic.mjs";
 import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion, placeOnRunway, steerByHand, stopTakeoff} from "./motion-logic.mjs";
 import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
 import {PRESETS, ceiling} from "./sky-logic.mjs";
@@ -34,6 +34,7 @@ import {countdown} from "./timing-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
+const COUNTDOWN = 10;                          // decided by the user: from "everything is ready" on the runway to the roll
 const SETTLE_SECONDS = 5;                      // after the push-back, before anybody asks for the parking brake, 示意
 const LEAST_FUEL = 1000;                       // kg, 示意: about three times what the way into the climb burns
 const FUEL_TO_LEAVE = 1500;                    // kg, 示意: the way to the runway burns about 140 of it, waiting 10 a minute
@@ -93,7 +94,6 @@ const NEEDS = {
     need(s => s.ir[n - 1] === IR_NAV && !irNavigates(s, n - 1),
       s => irAligning(s, n - 1) ? NEED_TEXT.irsAligning(n, countdown(inertialLeft(s.inertial[n - 1]))) : NEED_TEXT.irsNoPower(n))
   ]),
-  beacon: need(s => !s.beacon, NEED_TEXT.beacon, "BeaconLtSwtch", 1),
   // Above the end of the climb, and before the push-back: from then on the target is held.
   altitude: need(s => s.altitude * FOOT <= END_HEIGHT, NEED_TEXT.altitude, "alt-sel"),
   fuelToLeave: need(s => totalFuel(s) < FUEL_TO_LEAVE, NEED_TEXT.fuelToLeave),
@@ -109,7 +109,6 @@ const NEEDS = {
   flaps: need(s => !TAKEOFF_FLAPS.includes(s.flapLever), NEED_TEXT.flaps, "FlapsLever", 1),
   flapsMoving: need(s => !flapsInPlace(s) || !slatsInPlace(s),
     s => pressureText(s, flapsWaitFor(s), NEED_TEXT.flapsMoving, NEED_TEXT.flapsPump, NEED_TEXT.flapsPressure), s => PUMPS[pumpOff(s, flapsWaitFor(s))]),
-  noseLight: need(s => s.exteriorLights.nose === 0, NEED_TEXT.noseLight, "NoseLtSwtch", NOSE_POSITIONS.indexOf("TAXI")),
   speedBrake: need(s => s.speedBrakeLever !== 0, NEED_TEXT.speedBrake, "SpdBrk", 0),
   spoilers: need(s => s.speedBrakeLever === 0 && s.spoilers.some(degrees => degrees > 0),
     s => pressureText(s, spoilersWaitFor(s), NEED_TEXT.spoilersMoving, NEED_TEXT.spoilersPump, NEED_TEXT.spoilersPressure), s => PUMPS[pumpOff(s, spoilersWaitFor(s))]),
@@ -119,16 +118,31 @@ const NEEDS = {
   crew: need(s => crewAtStand(s) !== "", NEED_TEXT.crew),
   clearance: need(s => !s.ground.startClearance, NEED_TEXT.clearance)
 };
-const SET_UP = [NEEDS.power, NEEDS.external, ...NEEDS.irs, NEEDS.beacon, NEEDS.altitude];
-const TO_LEAVE = [...SET_UP, NEEDS.fuelToLeave];
+/** The lights of one moment, see lights-order-logic.mjs. after: seconds of the stage until the tower has answered. */
+const lightNeed = (row, after = 0) =>
+  need(s => s.departure.seconds >= after && isMissing(row, s) && !waitsForFuel(row, s), NEED_TEXT.lights[row.at + row.id], row.id, row.want);
+const lights = (moment, after) => lightsAt(moment).map(row => lightNeed(row, after));
+/** The stage, and the second of it, in which the clearance for these lights has come. */
+const CLEARED = {runway: ["askLineUp", REPLY_SECONDS], takeoff: ["lineUp", 0]};
+export function lightsDue(s, moment) {
+  if (!CLEARED[moment]) return true;
+  const [stage, second] = CLEARED[moment], ahead = indexOf(s.departure.stage) - indexOf(stage);
+  return ahead > 0 || ahead === 0 && s.departure.seconds >= second;
+}
+/** What was switched on earlier and may have been switched off again. Whatever is turned further for the take-off is asked for only there. */
+const STILL_ON = LIGHTS.filter(({at, id}) => ["stand", "push", "taxi"].includes(at) && !lightsAt("takeoff").some(row => row.id === id)).map(row => lightNeed(row));
+/** What was tried on the stand and dazzles the crew that comes now. */
+const DARK = DAZZLING.map(row => need(s => isLit(row, s), NEED_TEXT.dark[row.id], row.id, row.dark));
+const SET_UP = [NEEDS.power, NEEDS.external, ...lights("stand"), ...NEEDS.irs, ...lights("push"), NEEDS.altitude];
+const TO_LEAVE = [...SET_UP, NEEDS.fuelToLeave, ...DARK];
 // Until the tractor pushes, everything can still be put right on the stand. The fuel is asked for once: it burns meanwhile.
 const TO_PUSH = [...SET_UP, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.covers, NEEDS.clearance];
 // The parking brake is confirmed before the tractor is secured to the nose gear: Changi, ground operations safety manual, 6.4.3,
 // items 8 and 9. That the tractor does not even set out without it is our own choice, 示意.
 const TO_CALL_TUG = [NEEDS.brake, ...TO_PUSH], TO_CONNECT = [NEEDS.brakeToConnect, ...TO_PUSH];
 // In the order of the usual flow after the engine start.
-const TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu, NEEDS.flaps, NEEDS.noseLight];
-const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.covers, NEEDS.beacon];
+const TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu, NEEDS.flaps];
+const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.covers, ...STILL_ON];
 const now = (s, value) => typeof value === "function" ? value(s) : value;
 const missing = (s, list) => list.filter(item => item.open(s))
   .map(({text, control, position}) => ({text: now(s, text), control: now(s, control), position: now(s, position)}));
@@ -182,25 +196,20 @@ export const STAGES = Object.freeze([
     crew: CREW.uncoupling, enter: s => {s.departure.tug = "leaving";}
   },
   {id: "afterStart", needs: TO_TAXI, enter: s => {s.departure.tug = "away";}},
-  {id: "askTaxi", radio: "taxi", seconds: REPLY_SECONDS, needs: TO_TAXI},
+  // The lights come after the answer: by then the headset person has walked away.
+  {id: "askTaxi", radio: "taxi", seconds: REPLY_SECONDS, needs: [...TO_TAXI, ...lights("taxi", REPLY_SECONDS)]},
   {id: "taxi", goal: "hold", enter: releaseBrake},
   {id: "holding", needs: TO_FLY},
-  {id: "askLineUp", radio: "lineUp", seconds: REPLY_SECONDS, needs: TO_FLY},
+  {id: "askLineUp", radio: "lineUp", seconds: REPLY_SECONDS, needs: [...TO_FLY, ...lights("runway", REPLY_SECONDS)]},
+  {id: "liningUp", goal: "lineUp"},
   {
-    id: "liningUp", goal: "lineUp",
-    enter: s => {
-      selectStrobe(s, STROBE_POSITIONS.indexOf("ON"));
-      return ANSWERS.lineUpLights;
-    }
+    id: "askTakeoff", radio: "takeoff", seconds: REPLY_SECONDS, needs: TO_FLY,
+    enter: s => {s.departure.byHand = false;}  // from here on the demonstration flies
   },
+  // Cleared for the take-off: only now the last lights, and then the seconds in which the user may still say no.
   {
-    id: "lineUp", button: BUTTONS.lineUp, radio: "takeoff", seconds: REPLY_SECONDS, auto: true, needs: TO_FLY,
-    enter: s => {
-      s.departure.byHand = false;              // from here on the demonstration flies
-      for (const side of [0, 1]) selectLanding(s, side, LANDING_POSITIONS.indexOf("ON"));
-      selectNose(s, NOSE_POSITIONS.indexOf("T.O"));
-      return ANSWERS.takeoffLights;
-    }
+    id: "lineUp", button: BUTTONS.lineUp, seconds: COUNTDOWN, auto: true, needs: [...TO_FLY, ...lights("runway"), ...lights("takeoff")],
+    enter: s => {s.departure.byHand = false;}
   },
   {
     id: "takeoff",
@@ -242,13 +251,15 @@ export function stageText(s) {
   if (stage === "pushed" && s.parkingBrake)
     return both ? STAGE_TEXT.pushedReady : engineStarting(s, 0) || engineStarting(s, 1) ? STAGE_TEXT.pushedWaiting : STAGE_TEXT.pushedStart;
   if (stage === "afterStart") return afterStartText(openNeeds(s).length);
-  if (stage === "lineUp") return held ? HELD_TEXT : openNeeds(s).length ? STAGE_TEXT.lineUp : lineUpText(Math.ceil(REPLY_SECONDS - seconds));
+  if (stage === "lineUp") return openNeeds(s).length ? CLEARED_TEXT.lineUp : held ? HELD_TEXT : lineUpText(Math.ceil(COUNTDOWN - seconds));
+  if (CLEARED_TEXT[stage] && seconds >= stageSeconds(s)) return CLEARED_TEXT[stage];
   return stage === "over" && endText(s) || STAGE_TEXT[stage];
 }
 
 function enter(s, id) {
   const stage = STAGES[indexOf(id)];
   Object.assign(s.departure, {stage: id, seconds: 0});
+  if (stage.auto && s.departure.stoppedByUser) Object.assign(s.departure, {held: true, stoppedByUser: false}); // who has pressed stop wants no take-off by itself
   if (s.departure.byHand && s.motion.groundSpeed === 0) steerByHand(s); // nothing sets out by itself then
   const added = stage.enter?.(s) || "";
   if (stage.goal) driveTo(s, stage.goal);
@@ -266,11 +277,11 @@ export function advanceDeparture(s, seconds) {
   haltAircraft(s, stopReason(s) !== "");
   // Whoever sets the parking brake on the runway does not want to go yet: only a press leads on from there.
   if (stage.auto && s.parkingBrake && !d.held) return holdTakeoff(s);
-  const open = (stage.needs || []).some(item => item.open(s));
+  const waits = () => (stage.needs || []).some(item => item.open(s));
   // Nobody is surprised by a take-off: the seconds before it count only while everything is ready.
-  if (stage.auto && (open || d.held)) d.seconds = 0;
+  if (stage.auto && (d.held || waits())) d.seconds = 0;
   else d.seconds = Math.min(d.seconds + seconds, stage.holdAt?.(s) ?? Infinity);
-  if (open || d.held && stage.auto || d.seconds < stageSeconds(s)) return "";
+  if (waits() || d.held && stage.auto || d.seconds < stageSeconds(s)) return "";
   if (stage.goal && !arrivedAt(s, stage.goal) || stage.ready && !stage.ready(s)) return "";
   return enter(s, following(stage));
 }
@@ -311,12 +322,13 @@ function settleAircraft(s) {
   settleSurfaces(s);
   s.parkingBrake = true;
 }
-/** Back to the stand at once, from anywhere. The switches in the cockpit stay as they are, except the parking brake. */
+/** Back to the stand at once, from anywhere. The switches in the cockpit stay as they are, except the parking brake and the lights that dazzle the crew: the answer names them. */
 export function returnToStand(s) {
   settleAircraft(s);
+  const off = crewLightsOff(s);
   s.motion = initialMotion();
   s.departure = {...initialDeparture(), conditions: s.departure.conditions};
-  return ANSWERS.toStand;
+  return ANSWERS.toStand + (off && "。" + off);
 }
 /** Stands on the runway, ready for a take-off that waits for the user. */
 export function waitOnRunway(s, flaps) {
@@ -337,7 +349,7 @@ export function stopReason(s) {
   const lost = byTractor ? undefined : [0, 1].find(i => !engineRunning(s, i));
   const why = door ? STOP_TEXT.door(DOORS[door].name) : cover ? cover : cableAtNose(s) ? STOP_TEXT.cable : crew ? STOP_TEXT.crew(crew)
     : lost !== undefined ? STOP_TEXT.engine(lost + 1) : s.parkingBrake ? STOP_TEXT.brake : "";
-  return why ? stopText(why, byTractor) : s.departure.stoppedByUser ? stoppedByUserText(byTractor) : "";
+  return why ? stopText(why, byTractor) : s.departure.stoppedByUser ? stoppedByUserText(byTractor, s.motion.groundSpeed > 0) : "";
 }
 
 // ---- what the user may move ----

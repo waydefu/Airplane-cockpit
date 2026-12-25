@@ -271,7 +271,7 @@ async function main(){
   const require=createRequire(path.join(path.resolve(process.env.A320_TOOLS),"index.js"));
   const {MeshoptDecoder}=await import(pathToFileURL(require.resolve("meshoptimizer")).href),sharp=require("sharp");
   await MeshoptDecoder.ready;
-  const {CONTROL_MOTION,ownerOf,axisFor,isLampUv,KNOWN_LAMPS}=await import("../src/feedback-logic.mjs");
+  const {CONTROL_MOTION,ownerOf,standsStill,axisFor,isLampUv,KNOWN_LAMPS}=await import("../src/feedback-logic.mjs");
   const OUTDIR=path.resolve(option("out",ASSETS)),RAYS=Number(option("rays",128)),THREADS=Math.max(1,Number(option("threads",2))),SECONDS=Number(option("seconds",0));
   const started=Date.now(),say=(...x)=>console.log(((Date.now()-started)/1000).toFixed(1)+"s",...x);
 
@@ -298,7 +298,7 @@ async function main(){
   // ---- occluders: opaque surfaces only. Lamp legends are hidden while a lamp is off, decals are mostly air.
   const fixed=[];
   for(const p of prims){
-    p.mover=p.fixed?-1:moverOf.get(ownerOf(p.part))??-1;
+    p.mover=p.fixed||standsStill(p.part)?-1:moverOf.get(ownerOf(p.part))??-1;
     if(p.mode==="MASK"||p.group==="annunciators"||KNOWN_LAMPS.includes(p.part)||/_lit(\.|$)/.test(p.part))continue;
     const into=p.mover<0?fixed:movers[p.mover].corners,buttons=p.texture==="fd_buttons.png";
     for(let i=0;i<p.index.length;i+=3){

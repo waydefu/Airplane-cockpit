@@ -36,9 +36,9 @@ test("every place that can be touched leads where it says",()=>{
     assert.equal(tabletView(s).tabs[i].current,true);
   }
   operateTablet(s,at(tabletView(s),...tab(view,"checklist")));
-  for(let part=1;part<4;part++){operateTablet(s,at(tabletView(s),980,160));assert.equal(tabletView(s).part,part);}
-  assert.equal(at(tabletView(s),980,160),null,"no fifth part");
-  operateTablet(s,at(tabletView(s),50,160));assert.equal(tabletView(s).part,2);
+  for(let part=1;part<5;part++){operateTablet(s,at(tabletView(s),980,160));assert.equal(tabletView(s).part,part);}
+  assert.equal(at(tabletView(s),980,160),null,"no sixth part");
+  operateTablet(s,at(tabletView(s),50,160));assert.equal(tabletView(s).part,3);
   operateTablet(s,at(tabletView(s),980,50));assert.equal(tabletView(s).on,false);
 });
 test("the row of tabs has room for every page, a finger and the time",()=>{
