@@ -116,7 +116,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const b=3/w.visibility;shared.uBeta.value.set(b*.86,b,b*1.22);
     const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(lamp*(own?lerp(.10,1,1-smooth(-12,-3,el)):1),low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
     shared.uWet.value=w.wet;extra.uRain.value=w.rain;
-    layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
+    beams.relight(shared);layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
     const covered=o>.1||behind[1]>.6&&L.weatherParams(weather).overcast>.1;
     if(points){points.visible=!(covered&&(weather==="fog"?Math.max(...behind):behind[1])>.9);wetPoints.visible=points.visible&&w.wet>0&&extra.uOn.value>.05;}
     rain.set(w,!!outsideUniforms);interior=L.interiorLight(hours,w);
@@ -173,7 +173,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const gone=ship.away?Math.min(1,extra.uAway.value+dt/2):0;if(extra.uAway.value!==gone){extra.uAway.value=gone;pending=true;} // its shadow on the picture fades
     if(paved.level&&reach.value>BAKED_GROUND.radius){reach.value=Math.max(BAKED_GROUND.radius,reach.value*Math.exp(-dt));pending=true;}
     pavement?.update(high,renderer.domElement.width,renderer.domElement.height,!!land?.ready);
-    beams.follow(shared);rain.climb(high);rain.follow(dt);
+    beams.follow();rain.climb(high);rain.follow(dt);
     // The shader keeps the pictures of the horizon around the eye; their place has to follow, or three.js looks for it at the stand and leaves them out.
     const at=ship.away?camera.position:null;
     for(const o of [...horizonPictures||[],...cityPicture||[]]){if(at)o.matrix.makeTranslation(at.x,high-EYE,at.z);else o.matrix.identity();o.matrixWorldNeedsUpdate=true;}
@@ -267,7 +267,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     moveTraffic(0);ambient.setMovers(rides);ambient.setLamps(flashingLamps(view("lights.position"),view("lights.info")));
     const lit=wands.join(joinLamps({position:view("lights.position"),color:view("lights.color"),info:view("lights.info")}));
     const g=keep(new THREE.BufferGeometry());attribute(g,"position",lit.position,3);wands.attach(g.attributes.position);attribute(g,"color",lit.color,4,true);attribute(g,"info",lit.info,3);
-    const lamps=mirrored=>{const m=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uToShip:extra.uToShip,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
+    const lamps=mirrored=>{const m=put(new THREE.Points(g,keep(new THREE.ShaderMaterial({vertexShader:POINT_VS,fragmentShader:POINT_FS,uniforms:{uPix:extra.uPix,uOn:extra.uOn,uDark:beams.dark,uTime:extra.uTime,uHaze:extra.uHaze,uOutside:extra.uOutside,uToShip:extra.uToShip,uMirrored:v1(mirrored?1:0)},blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}))),4,mirrored?"lamps-wet":"lamps");m.frustumCulled=false;m.visible=false;return m;};
     wetPoints=lamps(true);points=lamps(false);rain.panes=buffer(view("panes.position"),view("panes.uv"));
     for(const part of scene.children)if(!earlier.has(part))shapesOnGpu(part);
   }
@@ -359,7 +359,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
      * different from the last picture, which drawn() tells about.
      */
     update(dt,camera,outlook=null){
-      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;const drove=moveTraffic(step,moving);if(wands.update(step,!outsideUniforms&&extra.uOn.value>.02,moving,outlook))stirred=true;
+      const step=clamp(dt||0,0,.1);time+=step;idle+=step;extra.uTime.value=time%4096;const drove=moveTraffic(step,moving);if(wands.update(step,!outsideUniforms&&beams.dark.value>.02,moving,outlook))stirred=true;
       if(sky.update(step,camera,GROUND))stirred=true;plainSky.visible=!sky.shown;uPictured.value=sky.shown?1:0;
       const now=sky.behind;if(now.some((x,i)=>x!==behind[i]&&(Math.abs(x-behind[i])>.04||x===0||x===1))){behind=now;relight();}
       if(land&&camera){

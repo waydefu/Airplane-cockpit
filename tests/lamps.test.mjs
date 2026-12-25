@@ -148,6 +148,19 @@ test("wands cost a picture only while they are lit, in view and moving", () => {
   assert.equal(pictures(1, true, true, seen), 1, "he goes with the tractor"); assert.ok(lit.position.slice(6).every(v => v < -900)); assert.equal(pictures(1, true, true, seen), 0);
   assert.equal(createWandLamps(null).update(1, true, true, null), false);
 });
+test("the wands are lit for the pilots exactly when they are lit from outside, and fog does not blow them up", () => {
+  const read = name => fs.readFileSync(new URL("../src/" + name + ".mjs", import.meta.url), "utf8"), scenery = read("environment"), points = /export const POINT_VS=[^]*?`;/.exec(read("environment-shaders"))[0];
+  // One number for both: how dark it is by the light of the sky and the sun, and not whether the lamps of the airport are on, which they are in any rain.
+  assert.match(scenery, /wands\.update\(step,!outsideUniforms&&beams\.dark\.value>\.02,/); assert.match(scenery, /uDark:beams\.dark/);
+  const wands = createWandLamps(() => initialState()), lit = wands.join({position: new Float32Array(3), color: new Uint8Array(4), info: new Float32Array(3)}), kind = lit.info[4];
+  assert.equal(kind, 7); assert.match(points, /if\(k>6\.5\)on=uDark;/); assert.match(points, /uHaze\*\(1\.-wand\)/);
+});
+test("a vehicle that is gone hides no lamp", () => {
+  const box = {place: {x: -20, z: 0, heading: 0}, size: [7.4, 2.8, 2.2], raisedBy: 0}, from = [-14, -2.5, 0], eye = [-28, -2.5, 0];
+  assert.equal(freeOfBoxes(from, eye, [box]), 0); assert.equal(freeOfBoxes(from, eye, [{...box, hidden: true}]), 1);
+  const vehicles = fs.readFileSync(new URL("../src/ground-vehicles.mjs", import.meta.url), "utf8");
+  assert.match(vehicles, /boxes\[oldTug\]\.hidden = shown\.ownTug;/);
+});
 test("a light wand shines all along its tube, from close by and from afar", () => {
   const mesh = {position: [], normal: [], uv: [], color: [], surface: [], joint: [], index: []}; buildWand(mesh, "L"); buildWand(mesh, "R");
   const attribute = (array, itemSize) => ({array, itemSize, count: array.length / itemSize}), count = mesh.position.length / 3, wide = name => mesh[name].length / count;

@@ -22,7 +22,7 @@ export const WAND_ENDS = Object.freeze({
 const ENDS = POSES.map(name => WAND_ENDS[name]);
 const PLACES = [0, 0.33, 0.67, 1], // along each wand
   COUNT = 2 * PLACES.length;
-const COLOUR = [255, 58, 10, 255], SIZE = 4.2, SOFT = 5; // size and kind as the lamps of the airport have them, see POINT_VS
+const COLOUR = [255, 58, 10, 255], SIZE = 4.2, KIND = 7; // as the lamps of the airport have them, see POINT_VS; kind 7 is for wands alone
 const REWRITTEN = 35048; // DynamicDrawUsage: gpu-only.mjs keeps the numbers of such an attribute
 const HIDDEN = -1000; // metres, far below the ground
 const LEAST = 0.5; // pixels that are worth a new picture
@@ -60,7 +60,7 @@ export function createWandLamps(getState) {
       };
       const each = values => Array.from({length: COUNT}, () => values).flat();
       first = position.length;
-      return {position: more(position, next), color: more(color, each(COLOUR)), info: more(info, each([SIZE, SOFT, 0]))};
+      return {position: more(position, next), color: more(color, each(COLOUR)), info: more(info, each([SIZE, KIND, 0]))};
     },
     /** position: the attribute made of what join() gave. */
     attach(position) {

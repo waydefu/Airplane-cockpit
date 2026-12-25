@@ -13,7 +13,7 @@ import {noseLegDown} from "../src/exterior-lights-logic.mjs";
 import {starLook} from "../src/lamp-stars-logic.mjs";
 import {advanceMotion} from "../src/motion-logic.mjs";
 import {poseMatrix, poseOf} from "../src/pose-logic.mjs";
-import {BEAMS, LAMPS_AT, PER_LUX, SENT_BACK, SHIP_LIGHT, darkFor, luxAt, shown} from "../src/ship-light-logic.mjs";
+import {BEAMS, LAMPS_AT, PER_LUX, SENT_BACK, SHIP_LIGHT, darkFor, lightAt, luxAt, shown} from "../src/ship-light-logic.mjs";
 
 const GROUND = STAND.groundY, RAD = Math.PI / 180, UP = [0, 1, 0], BACK = [1, 0, 0], ALL = [1, 1, 1, 1];
 const only = name => BEAMS.map(b => +(b.name === name));
@@ -66,17 +66,29 @@ test("wherever the aircraft stands and points, the light around it is the same",
   }
 });
 test("in the take-off the light goes up with the nose, without a jump when the wheels leave the ground", () => {
-  const s = aircraftAt("roll100"), m = [], step = 1 / 50, rolling = {}, before = {}; let most = 0;
+  // All that the shaders add up: the beams, what the lit ground throws back, and the beacon. Close by as well, under the nose and under the belly.
+  const s = aircraftAt("roll100"), m = [], step = 1 / 50, rolling = {}, before = {}; let most = 0, brightest = 0;
   while (s.motion.height < 60) {
     advanceMotion(s, step); poseMatrix(poseOf(s.motion), m);
-    for (const far of [20, 100, 300]) {
-      const now = shown(onGround(m, ahead(m, far), ALL));
+    for (const far of [-12.5, 0, 4, 9, 14, 20, 100, 300]) {
+      const [x, z] = ahead(m, far), now = lightAt(m, [x, GROUND, z], UP, ALL, 1); if (far > 0) brightest = Math.max(brightest, now);
       if (s.motion.pitch === 0) rolling[far] = now;
       if (far in before) most = Math.max(most, Math.abs(now - before[far]));
       before[far] = now;
     }
   }
-  assert.ok(most < .12, "a jump of " + most); assert.ok(before[20] < .3 * rolling[20], "the nose is up: little is left close by");
+  assert.ok(most < .12, "a jump of " + most); assert.ok(brightest < 2, "burnt out: " + brightest); assert.ok(before[20] < .3 * rolling[20], "the nose is up: little is left close by");
+});
+test("the lit ground lights the belly from below while it is near, never the ground itself, and nothing once the aircraft has climbed", () => {
+  const scene = (m, [x, y, z]) => [0, 1, 2].map(i => m[i] * x + m[i + 4] * y + m[i + 8] * z + m[i + 12]), chin = [1.5, -2, 0], DOWN = [-.7, -.7, 0];
+  const bounced = m => {const n = [0, 1, 2].map(i => m[i] * DOWN[0] + m[i + 4] * DOWN[1]); return lightAt(m, scene(m, chin), n, ALL) - shown(luxAt(chin, DOWN, ALL));};
+  const at = more => poseMatrix(pose(more), []);
+  assert.ok(bounced(at()) > .1, "nothing comes back on the runway");
+  let was = Infinity; for (const height of [0, 2, 4, 6, 8, 10, 12, 15]) {const now = bounced(at({height})); assert.ok(now <= was, "more at " + height); was = now;}
+  for (const height of [15, 40, 610]) for (const pitch of [0, 8, 14]) assert.equal(bounced(at({height, pitch: pitch * RAD})), 0, "ground light at " + height + " m");
+  // Level ground, also half a metre lower beside the runway, gets the beams alone in any attitude.
+  for (const pitch of [0, .7, 3.4, 8]) for (const low of [0, .5]) for (const far of [2, 9, 15]) {const m = at({pitch: pitch * RAD}), [x, z] = ahead(m, far), p = [x, GROUND - low, z];
+    near(lightAt(m, p, UP, ALL), shown(luxAt(turnedBack(m, p.map((v, i) => v - m[12 + i])), turnedBack(m, UP), ALL)), 1e-9, "the ground lights itself at " + pitch);}
 });
 test("behind the aircraft it is dark, at any distance and in any attitude", () => {
   for (const height of [0, 5, 60]) for (const pitch of [0, 8, 14]) for (const roll of [-20, 0, 20]) {

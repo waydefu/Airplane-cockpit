@@ -132,7 +132,7 @@ void main(){
 
 // info: size, kind (see build script), phase.
 export const POINT_VS=/*glsl*/`
-attribute vec3 color,info;varying vec3 vColor;varying float vSoft;uniform float uPix,uOn,uTime,uHaze,uMirrored,uOutside;uniform mat4 uToShip;${AIRCRAFT_MIRROR}
+attribute vec3 color,info;varying vec3 vColor;varying float vSoft;uniform float uPix,uOn,uDark,uTime,uHaze,uMirrored,uOutside;uniform mat4 uToShip;${AIRCRAFT_MIRROR}
 void main(){
   vec3 p=position;float g=${f(GROUND)},hidden=0.;
   if(uMirrored>.5){ // where the wet apron shows the lamp to this camera
@@ -140,12 +140,14 @@ void main(){
     if(uOutside>.5)hidden=meetsAircraft((uToShip*vec4(p,1.)).xyz,mat3(uToShip)*normalize(position-p));
   }
   vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;float d=length(v.xyz),k=info.y,on=uOn,t=fract(uTime*.72+info.z);
-  if(k>.5&&k<1.5)on=max(uOn,.75);
+  float wand=step(6.5,k); // light wands go by the light of the day, as seen from outside, and fog does not blow them up
+  if(k>6.5)on=uDark;
+  else if(k>.5&&k<1.5)on=max(uOn,.75);
   else if(k>1.5&&k<2.5)on=max(uOn,.55)*smoothstep(.80,.88,t)*(1.-smoothstep(.93,1.,t))*2.2;
   else if(k>3.5&&k<4.5)on=uOn*step(.94,fract(uTime*2.-info.z*.5))*2.5;
   else if(k>5.5)on=uOn*smoothstep(.10,.0,abs(fract(uTime*.125+info.z)-.5))*2.6;
-  float halo=k>4.5&&k<5.5?1.:0.;vSoft=halo;
-  float px=info.x*uPix*(1.05+150./(d+60.))*(1.+uHaze*(1.2+halo));
+  float halo=k>4.5&&k<5.5?1.:wand;vSoft=halo;
+  float px=info.x*uPix*(1.05+150./(d+60.))*(1.+uHaze*(1.-wand)*(1.2+halo));
   // Along runway and taxiways they show the way: from among them they are more than specks.
   if(position.y<${f(GROUND+1.5)}){float among=smoothstep(60.,200.,length(cameraPosition.xz));px*=1.+.9*among;on*=1.+.6*among;}
   vColor=color*(on*exp(-d*uHaze*.0011)*clamp(1250./(d+260.),.22,1.7));gl_PointSize=clamp(px,1.6,64.)*(uMirrored>.5?1.5:1.);if(on<.01||hidden>.5)gl_Position=vec4(2.,2.,2.,1.);

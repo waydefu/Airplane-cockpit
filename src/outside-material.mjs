@@ -17,7 +17,7 @@ export function createOutsideUniforms(){
     fogColor:v3(.5,.5,.5),haze:v3(), // colour of the horizon; extinction per metre
     // Floodlights: two directions towards the masts. The first one casts the shadow once the sun is gone.
     lampDirection:v3(.5,.17,-.85),lampDirection2:v3(-.4,.15,-.9),floodColor:v3(),
-    uBeamFrame:{value:new THREE.Matrix4()},uBeams:{value:new THREE.Vector4()},uBeacon:number(), // its own lamps, see ship-light-logic.mjs; environment.mjs keeps them
+    uBeamFrame:{value:new THREE.Matrix4()},uBeams:{value:new THREE.Vector4()},uBounce:{value:new THREE.Vector4()},uBeacon:number(), // its own lamps, see ship-light-logic.mjs; environment.mjs keeps them
     night:number(),wet:number(),
     shadowMap:{value:null},shadowMatrix:{value:new THREE.Matrix4()},
     shadowTexel:number(.03), // size of one shadow map texel in metres, 0 without a map

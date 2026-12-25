@@ -281,6 +281,7 @@ export function createVehicles({source, map, uniforms, stars = null}) {
       for (const {gone, size} of goes) resize(size, gone(shown) ? 0 : FIXED_SCALE);
       // The tractor that can push has a model of its own, see tug.mjs.
       for (let k = first[oldTug]; k <= last[oldTug]; k++) resize(k * 8 + 5, shown.ownTug ? 0 : 1);
+      boxes[oldTug].hidden = shown.ownTug; // nor does it stand before a lamp any more
       if (moveBags(shown, lift)) changed = true;
       lamps[0].setScalar(0.05 + 1.6 * night);
       lamps[1].set(0.1 + 0.9 * night, 0.02 + 0.06 * night, 0.02 + 0.04 * night);
