@@ -1,0 +1,3 @@
+# shoot.sh OUT PORT MODEL jobs(hour:name[:open])...
+S=SCRATCH; o=$1 p=$2 m=$3; shift 3
+for j in "$@"; do IFS=: read h n c <<< "$j"; [ -f $S/$o/$n-$h.png ] || timeout 600 node $S/work/app.mjs $S/$o $p $m $h $n $c 2>&1 | grep -v "GPU stall\|parallel\|min/max"; done
