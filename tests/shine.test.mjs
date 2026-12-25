@@ -9,10 +9,16 @@ const mean=(d,from,step)=>{let s=0,n=0;for(let i=from;i<d.length;i+=step,n++)s+=
 
 test("the cheapest quality has neither the small picture of the sky nor the grain of the ground",()=>{
   assert.equal(SHINE_SIZE.low,0);
-  assert.match(read("src/ground-grain.mjs"),/uFine\.value=\+\(id!=="low"\);if\(id==="low"/);
+  assert.match(read("src/ground-grain.mjs"),/uFine\.value=id==="low"\?0:id==="high"\?2:1;if\(id==="low"/);
   assert.match(read("src/aircraft.mjs"),/if\(tier!=="low"\)[^\n]*polish\(/);
   for(const [file,count] of [["src/pavement.mjs",2],["src/environment-shaders.mjs",1]])assert.ok(read(file).split("uFine>.5").length-1>=count,file+" asks before it adds grain");
   assert.match(read("src/environment-outside.mjs"),/if\(uFine>\.5/);
+});
+test("the medium quality, which most phones have, saves the readings that cost most",()=>{
+  const grain=read("src/ground-grain.mjs"),shine=read("src/outside-shine.mjs"),paint=read("src/outside-material.mjs");
+  assert.match(grain,/if\(uFine>1\.5\)\{a=texture2D\(uStones[^\n]*\n\s*else\{if\(level<[\d.]+\)a=mix\(textureLod\(/,"it chooses the smaller copy itself, and only near the eye");
+  assert.match(shine,/if\(paint&&uApronOn/);assert.match(paint,/shining\(vWorld,r,rough,spread,shine>1\.5\|\|metal>\.5\)/,"painted lines only in bare metal");
+  assert.match(shine,/if\(shine<1\.5\)lit=texture\(shadowMap,shadowAt\);/,"one reading of the shadow");
 });
 test("all of it together takes less than 2 MB on the GPU, and the sky is not drawn anew in every picture",()=>{
   const small=x=>x*4/3,bytes=small(SHINE_SIZE.high**2*8)+small(GRAIN.stones**2*4)+small(GRAIN.lines**2);

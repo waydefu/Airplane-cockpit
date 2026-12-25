@@ -200,13 +200,14 @@ void main(){
   vec3 c=base.rgb*(1.-metal)*lit,around_;
   #ifdef SHINE
   if(shiny){
-    around_=shining(vWorld,r,rough,spread);c*=1.-fresnel*seen;
+    around_=shining(vWorld,r,rough,spread,shine>1.5||metal>.5);c*=1.-fresnel*seen;
     if(lampColor.g>.001)c+=mirror*lampColor*(highlight(bent,v,lampDirection2,rough)*.35);
   }else
   #endif
   around_=surroundings(r,rough);
   c+=around_*fresnel*seen;
-  c+=mirror*(sunColor*(highlight(bent,v,sunDirection,max(rough,.09))*sunlit)+lampColor*(highlight(bent,v,lampDirection,shiny?rough:max(rough,.16))*lamplit*.5));
+  if(sunColor.g>.0)c+=mirror*sunColor*(highlight(bent,v,sunDirection,max(rough,.09))*sunlit);
+  if(lampColor.g>.0)c+=mirror*lampColor*(highlight(bent,v,lampDirection,shiny?rough:max(rough,.16))*lamplit*.5);
   #ifdef LAMPS
   if(vLamp>0)c+=lamps[vLamp-1]*base.rgb;
   #endif

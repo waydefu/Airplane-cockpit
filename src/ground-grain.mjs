@@ -8,22 +8,27 @@ import {LAMP_WAY} from "./environment-outside.mjs";
 
 const f=x=>x.toFixed(4);
 /**
- * GLSL. Paving paving(vec2 p, vec2 at, float asphalt): p in the scene, `at` along and across the runway, asphalt 0 or 1. Needs uGrain, uSun, uAmb, uSunDir, uLamp and uWet.
+ * GLSL. Paving paving(vec2 p, vec2 at, float asphalt, vec3 blots): p in the scene, `at` along and across the runway, asphalt 0 or 1,
+ * blots: uGrain as the caller has read it anyway, over 5, 25 and 100 m or more. Needs uFine, uSun, uAmb, uSunDir, uLamp and uWet.
  * tone: brightness next to the average; tar: how much of it is tar; lean: which way the stones face, in the scene; pits: 0 to 1.
  */
 export const PAVING=/*glsl*/`
-uniform float uFine;uniform sampler2D uStones,uCracks;
+uniform sampler2D uStones,uCracks;
 struct Paving{float tone,tar,pits;vec2 lean;};
 float chance(vec2 cell){vec3 p=fract(vec3(cell.xyx)*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
-Paving paving(vec2 p,vec2 at,float asphalt){
-  Paving o;
-  // Twice the same pattern, turned and of another size: the eye finds no repetition.
-  vec4 a=texture2D(uStones,p*${f(1/GRAIN.tile)}),b=texture2D(uStones,vec2(p.x*.8+p.y*.6,p.y*.8-p.x*.6)*${f(1/(GRAIN.tile*4.7))}+.31);
+Paving paving(vec2 p,vec2 at,float asphalt,vec3 blots){
+  Paving o;vec2 px=dFdx(p),py=dFdy(p),w=fwidth(at)+.004;
+  // Twice the same pattern, turned and of another size: the eye finds no repetition. The medium quality chooses the smaller copy itself, which
+  // is several times cheaper, and reads nothing where a pixel covers so much that only the average is left.
+  vec2 on=p*${f(1/GRAIN.tile)},wide_=mat2(.8,-.6,.6,.8)*p*${f(1/(GRAIN.tile*4.7))}+.31;vec4 a=vec4(.5),b=a;
+  float level=.5*log2(max(max(dot(px,px),dot(py,py))*${f((GRAIN.stones/GRAIN.tile)**2)},1.))-.3;
+  if(uFine>1.5){a=texture2D(uStones,on);b=texture2D(uStones,wide_);}
+  else{if(level<3.6)a=mix(textureLod(uStones,on,level),a,smoothstep(2.4,3.6,level));if(level<5.8)b=mix(textureLod(uStones,wide_,level-2.23),b,smoothstep(4.6,5.8,level));}
   o.lean=(a.rg-.5)*.9+(b.rg-.5)*.6;o.pits=a.a;
-  float broad=texture2D(uGrain,at*.017+.13).r,wide=texture2D(uGrain,at*.0061+.77).r;
+  float broad=blots.y,wide=blots.z;
   o.tone=1.+(a.b-.5)*mix(.42,1.05,asphalt)+(b.b-.5)*mix(.36,.6,asphalt)+(broad-.5)*.45+(wide-.5)*.35;
   // Every slab, and on asphalt every strip the paver laid, has its own age.
-  vec2 size=mix(vec2(5.),vec2(130.,3.75),asphalt),cell=floor(at/size),in_=fract(at/size)*size,w=fwidth(at)+.004;
+  vec2 size=mix(vec2(5.),vec2(130.,3.75),asphalt),cell=floor(at/size),in_=fract(at/size)*size;
   float own=chance(cell+17.*asphalt);o.tone*=1.+(own-.5)*mix(.17,.13,asphalt);
   vec2 edge=min(in_,size-in_);float seam=(1.-smoothstep(.012,.03+w.y,edge.y))*.03/(.03+w.y);
   o.tar=asphalt*seam*.55;
@@ -32,14 +37,14 @@ Paving paving(vec2 p,vec2 at,float asphalt){
   if(luck>mix(.93,.84,asphalt)){
     vec2 big=mix(unit*vec2(.45+.55*step(.5,chance(k+3.)),.45+.55*step(.4,chance(k+7.))),vec2(6.+20.*chance(k+3.),unit.y*(1.+step(.6,chance(k+7.)))),asphalt);
     vec2 from=mix(vec2(0.),vec2(4.,0.),asphalt),away=min(q-from,from+big-q);
-    float near=min(away.x,away.y),wide_=max(w.x,w.y),inside=smoothstep(-wide_,wide_,near);
-    o.tone*=1.+inside*(chance(k+29.)>.4?-.17:.12);o.tar=max(o.tar,(1.-smoothstep(.008,.02+wide_,abs(near)))*.02/(.02+wide_)*.6);
+    float near=min(away.x,away.y),thick=max(w.x,w.y),inside=smoothstep(-thick,thick,near);
+    o.tone*=1.+inside*(chance(k+29.)>.4?-.17:.12);o.tar=max(o.tar,(1.-smoothstep(.008,.02+thick,abs(near)))*.02/(.02+thick)*.6);
   }
   // Cracks only where the ground is old, sealed with tar.
   float old=smoothstep(.54,.68,wide*.6+broad*.4);
-  o.tar=max(o.tar,texture2D(uCracks,at*${f(1/GRAIN.cracks)}).r*old*mix(.55,.85,asphalt));
+  if(old>0.&&level<7.5)o.tar=max(o.tar,textureLod(uCracks,at*${f(1/GRAIN.cracks)},level-2.78).r*old*mix(.55,.85,asphalt));
   // Oil and dirt, softly edged.
-  float spot=texture2D(uGrain,p*.11+.2).r*.85+b.b*.15;
+  float spot=blots.x*.85+b.b*.15;
   o.tone*=1.-.30*smoothstep(.63,.80,spot)*(1.-.6*asphalt);
   o.tone=max(o.tone,.35);return o;
 }
@@ -48,7 +53,7 @@ float facing(Paving o,vec3 l,float share){return max(1.-share*dot(o.lean,l.xz)/m
 /** Sheen of the rough ground at a flat angle towards the light l. v: to the eye. rough: .3 worn and wet to .6. */
 float sheen(Paving o,vec3 v,vec3 l,float rough){
   vec3 n=normalize(vec3(-o.lean.x*.5,1.,-o.lean.y*.5)),h=normalize(l+v);
-  float a=rough*rough,a2=a*a,nh=max(dot(n,h),0.),t=nh*nh*(a2-1.)+1.,lh=max(dot(l,h),.05),fr=.04+.96*pow(1.-lh,5.);
+  float a=rough*rough,a2=a*a,nh=max(dot(n,h),0.),t=nh*nh*(a2-1.)+1.,lh=max(dot(l,h),.05),k=1.-lh,fr=.04+.96*k*k*k*k*k;
   return a2/(t*t)*.25/(lh*lh*(rough+.5))*max(l.y,.05)*fr*(1.-.7*o.tar);
 }
 /** Colour of the ground: alb without all this, c what else it sends back, to which the sheen is added. sunny: how much of the sun reaches it, flood: light of the masts. */
@@ -66,7 +71,7 @@ void pave(inout vec3 alb,inout vec3 shine_,Paving o,vec3 v,float sunny,vec3 floo
 export function createGrain({pattern,random,tier}){
   const uniforms={uFine:{value:0},uStones:{value:null},uCracks:{value:null}};
   function setTier(id){
-    uniforms.uFine.value=+(id!=="low");if(id==="low"||uniforms.uStones.value)return;
+    uniforms.uFine.value=id==="low"?0:id==="high"?2:1;if(id==="low"||uniforms.uStones.value)return;
     const make=(data,side,format)=>{const t=pattern(data,side,side,format);t.anisotropy=4;return t;};
     uniforms.uStones.value=make(stonePattern(GRAIN.stones,random(5)),GRAIN.stones,THREE.RGBAFormat);
     uniforms.uCracks.value=make(crackPattern(GRAIN.lines,random(77)),GRAIN.lines,THREE.RedFormat);

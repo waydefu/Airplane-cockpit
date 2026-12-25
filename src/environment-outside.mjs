@@ -114,13 +114,16 @@ float mirrorsAircraft(vec3 p,vec3 r){return meetsAircraft((uToShip*vec4(p,1.)).x
 /** GLSL for the ground shader when OUTSIDE is defined: parameters, surface and light, wet reflection. */
 export const OUTSIDE_PARS=/*glsl*/`
 #ifdef OUTSIDE
-uniform sampler2D uApron,uGrain;uniform float uApronOn;${LIVE_SHADOW}
+uniform sampler2D uApron,uGrain;uniform float uApronOn,uFine;${LIVE_SHADOW}
 /** Brightness of the concrete next to its average: grain in three sizes and the joints between the slabs. */
 vec2 apronFrame(vec2 xz){return -vec2(${f(Math.cos(TURN))}*xz.x-(${f(Math.sin(TURN))})*xz.y,${f(Math.sin(TURN))}*xz.x+${f(Math.cos(TURN))}*xz.y);}
+vec3 blots=vec3(.5); // what concrete() has read last; the third, over 160 m, is read only for the grain
 float concrete(vec2 xz){
   vec2 p=apronFrame(xz);
   float on=smoothstep(${f(CONCRETE[0])},${f(CONCRETE[0]+1)},p.y)*(1.-smoothstep(${f(CONCRETE[1]-2)},${f(CONCRETE[1]-1)},p.y));
-  float grain=texture2D(uGrain,p*.9).r*.45+texture2D(uGrain,p*.21+.37).r*.75+texture2D(uGrain,p*.043+.11).r*.8; // average 1
+  blots=vec3(texture2D(uGrain,p*.21+.37).r,texture2D(uGrain,p*.043+.11).r,.5);
+  float grain=.225;if(uFine<.5||uFine>1.5)grain=texture2D(uGrain,p*.9).r*.45; // at the medium quality the stones stand for it
+  grain+=blots.x*.75+blots.y*.8; // average 1
   vec2 cell=fract(p/${f(SLAB)})*${f(SLAB)},width=fwidth(p);cell=min(cell,${f(SLAB)}-cell);
   // A joint thinner than a pixel becomes a paler line of one pixel, and fades once whole slabs shrink to pixels.
   vec2 joint=(1.-smoothstep(vec2(.02),vec2(.05)+width,cell))*.07/(.07+width);
@@ -135,9 +138,10 @@ export const OUTSIDE_SURFACE=/*glsl*/`
   a.rgb=mix(a.rgb*concrete(vPos.xz),near.rgb,inside);
   n=mix(n,dot(n,vec3(.2126,.7152,.0722))*vec3(${NIGHT_TINT.map(f)}),open);
   l=mix(l,vec4(uOpenSun,1.),open);l.a*=mix(1.,near.a,inside);l.rgb*=sunReaches(vPos);n*=lampReaches(vPos);
+  if(uFine>.5)blots.z=texture2D(uGrain,apronFrame(vPos.xz)*.0061+.77).r;
   if(uFine>.5&&l.a>0.&&a.a>.08){ // what is no pavement holds no water
     float sunny=clamp(dot(l.rgb,uKey)*uLevelSun/max(uSunDir.y,.02),0.,1.);
-    Paving o=paving(vPos.xz,apronFrame(vPos.xz),0.);lean=o.lean;pave(a.rgb,sheen_,o,normalize(cameraPosition-vPos),sunny,n*(1.6*uLamp),0.);
+    Paving o=paving(vPos.xz,apronFrame(vPos.xz),0.,blots);lean=o.lean;pave(a.rgb,sheen_,o,normalize(cameraPosition-vPos),sunny,n*(1.6*uLamp),0.);
   }
   #else
   l=mix(l,vec4(uOpenSun,1.),open*uAway); // the aircraft has gone and taken its shadow along

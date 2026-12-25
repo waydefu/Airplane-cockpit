@@ -24,7 +24,7 @@ vec2 runwayFrame(vec2 p){return vec2(${f(STAND.runwayLength / 2 + STAND.along)},
   +vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}`;
 /** Light on level ground without shadows, wet or dry, and the haze. pud: how much water stands there, 0 to 1. */
 const LIT = /*glsl*/`
-uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;${PAVING}${FLOOD_LIGHT}${SHIP_LIGHT}${CAR_LIGHT}
+uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform float uFine;${PAVING}${FLOOD_LIGHT}${SHIP_LIGHT}${CAR_LIGHT}
 #ifdef OUTSIDE
 ${LIVE_SHADOW}
 ${WET_SHINE}
@@ -95,7 +95,7 @@ void main(){
   vec3 light=levelLight(vPos.xz)+flood;
   light+=lampsAround(vPos,vAt,dist);
   vec3 sheen_=vec3(0.);if(uFine>.5&&slope<1.){
-    vec3 rough=alb/n;Paving o=paving(vPos.xz,vAt,1.-step(.5,vApron));lean=o.lean;pave(rough,sheen_,o,-d/dist,sunny,flood,1.-step(.5,vApron));
+    vec3 rough=alb/n;Paving o=paving(vPos.xz,vAt,1.-step(.5,vApron),vec3(fine,broad,wide));lean=o.lean;pave(rough,sheen_,o,-d/dist,sunny,flood,1.-step(.5,vApron));
     alb=mix(rough,alb,slope);sheen_*=1.-slope;
   }
   gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4),sheen_),1.);${FINISH}

@@ -17,21 +17,22 @@ uniform mat4 shadowMatrix;uniform vec3 groundAlbedo;uniform float groundTone,uAp
 vec3 waves(vec3 s,float px){
   if(px>.6)return vec3(0.);
   float fine=1.-smoothstep(.05,.17,px),broad=1.-smoothstep(.2,.7,px);
-  float own=.6+.4*sin(s.x*1.31+s.y*2.1)*sin(s.x*.47-s.z*1.7);
+  float own=shine<1.5?.75:.6+.4*sin(s.x*1.31+s.y*2.1)*sin(s.x*.47-s.z*1.7);
   vec3 g=vec3(cos(s.x*${f(2*Math.PI/.533)})*.0042,0.,0.)*(fine*own);
+  if(shine<1.5)return g+vec3(.7,.5,-.6)*(cos(dot(s,vec3(3.1,2.3,-2.9)))*.0050*broad);
   g+=vec3(.35,.8,.5)*(cos(dot(s,vec3(5.2,12.1,8.3))+2.*sin(s.x*2.3))*.0030*fine*own);
   g+=vec3(.7,.5,-.6)*(cos(dot(s,vec3(3.1,2.3,-2.9))+sin(s.x*.9+1.))*.0048*broad);
   return g;
 }
-/** What the mirrored ray r from p meets below the horizon: the ground with its paint, in the shadow or not. far: colour at the horizon. */
-vec3 groundShine(vec3 p,vec3 r,float rough,float spread,vec3 far){
+/** What the mirrored ray r from p meets below the horizon: the ground with its paint, in the shadow or not. far: colour at the horizon. paint: with the painted lines, or only the colour of concrete. */
+vec3 groundShine(vec3 p,vec3 r,float rough,float spread,vec3 far,bool paint){
   float way=max(p.y-(${f(G)}),.05)/max(-r.y,.004);vec2 q=p.xz+r.xz*way;
   vec3 shadowAt=(shadowMatrix*vec4(q.x,${f(G+.03)},q.y,1.)).xyz;
   float lit=1.,blur=way*(rough*rough+spread); // metres on the ground
   if(rough<.32&&shadowTexel>0.&&all(greaterThan(shadowAt,vec3(0.)))&&all(lessThan(shadowAt,vec3(1.)))){
     vec2 w=(blur/shadowTexel*.6+.7)/vec2(textureSize(shadowMap,0));
-    lit=.5*(texture(shadowMap,shadowAt+vec3(w.x*.7,w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(-w.x*.7,-w.y*.7,0.)));
-    if(shine>1.5)lit=.5*(lit+.5*(texture(shadowMap,shadowAt+vec3(w.x*.7,-w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(-w.x*.7,w.y*.7,0.))));
+    if(shine<1.5)lit=texture(shadowMap,shadowAt);
+    else lit=.25*(texture(shadowMap,shadowAt+vec3(w.x*.7,w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(-w.x*.7,-w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(w.x*.7,-w.y*.7,0.))+texture(shadowMap,shadowAt+vec3(-w.x*.7,w.y*.7,0.)));
   }
   lit=mix(lit,.75,smoothstep(.18,.32,rough));
   // Below the aircraft little of the sky is left.
@@ -39,16 +40,17 @@ vec3 groundShine(vec3 p,vec3 r,float rough,float spread,vec3 far){
   float low=1.-smoothstep(1.,8.,${f(G)}-s.y),under=low*smoothstep(-1.,4.,s.x)*(1.-smoothstep(27.,36.,s.x))*(1.-smoothstep(1.,5.5,abs(s.z)));
   vec2 place=(q-vec2(${f(PX)},${f(PZ)}))/vec2(${f(PW)},${f(PD)}),rim=min(place,1.-place);
   vec3 albedo=groundAlbedo*groundTone;
-  if(uApronOn>.5&&min(rim.x,rim.y)>0.)albedo=mix(albedo,textureLod(uApron,place,log2(max(blur*float(textureSize(uApron,0).x)*${f(1/PW)},1.))).rgb*vec3(${CONCRETE_TINT.map(f)})*(1.-.5*wet),smoothstep(0.,.08,min(rim.x,rim.y)));
+  if(paint&&uApronOn>.5&&min(rim.x,rim.y)>0.)albedo=mix(albedo,textureLod(uApron,place,log2(max(blur*float(textureSize(uApron,0).x)*${f(1/PW)},1.))).rgb*vec3(${CONCRETE_TINT.map(f)})*(1.-.5*wet),smoothstep(0.,.08,min(rim.x,rim.y)));
   vec3 sun=max(groundSky/groundAlbedo-skyColor,vec3(0.)),lamp=groundLamp/groundAlbedo*vFlood;
   vec3 c=albedo*(sun*mix(lit,1.,shadowFromLamp)+skyColor*(1.-.72*under)+lamp*mix(1.,lit,shadowFromLamp));
-  return mix(far,c,exp(-way*(haze+.0012)));
+  return shine<1.5&&way<25.?c:mix(far,c,exp(-way*(haze+.0012)));
 }
 /** All of it in the direction r. */
-vec3 shining(vec3 p,vec3 r,float rough,float spread){
-  vec3 sky=skyShine(r,rough,spread);float soft=.004+rough*rough+.5*spread;
-  if(r.y>soft)return sky;
-  return mix(groundShine(p,r,rough,spread,sky),sky,smoothstep(-soft,soft,r.y));
+vec3 shining(vec3 p,vec3 r,float rough,float spread,bool paint){
+  float soft=.004+rough*rough+.5*spread;
+  if(r.y<-soft-.12)return groundShine(p,r,rough,spread,fogColor,paint); // so near that hardly any haze lies between
+  vec3 sky=skyShine(r,rough,spread);if(r.y>soft)return sky;
+  return mix(groundShine(p,r,rough,spread,sky,paint),sky,smoothstep(-soft,soft,r.y));
 }`;
 
 const VERTEX=/*glsl*/`varying vec2 vAt;void main(){vAt=position.xy/.9;gl_Position=vec4(position.xy,0.,1.);}`;
