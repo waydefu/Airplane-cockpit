@@ -18,7 +18,7 @@ import {arrivedAt,beginTakeoff,driveTo,initialMotion,onStand,routeGoal} from "..
 import {openStartCheck} from "../src/start-checks-logic.mjs";
 import {adjustFcu,initialState,operate,operateDoor,requestService,selectPosition} from "../src/sim.mjs";
 import {tugPlan} from "../src/tug-logic.mjs";
-import {alignedUnits,atStage,follower,lineUp,moving,readyToLeave,readyWithApu,stepsOf,until,wait} from "./motion-kit.mjs";
+import {alignedUnits,atStage,follower,lineUp,moving,readyToGo,readyToLeave,readyWithApu,stepsOf,until,wait} from "./motion-kit.mjs";
 
 const between=(value,low,high,what)=>assert.ok(value>=low&&value<=high,what+" "+value+" is not within "+low+" to "+high);
 
@@ -36,12 +36,13 @@ test("the whole way: push-back, engines, taxi, line-up, take-off by itself, agai
     if(s.motion.groundSpeed>0)assert.equal(s.parkingBrake,false,id);
     if(id==="holding"||id==="askLineUp")braked=[s.motion.brakes,s.parkingBrake,s.motion.groundSpeed];
   });
-  assert.deepEqual(seen,["clearing","askPushback","coupling","pushback","pushed","uncoupling","afterStart","askTaxi","taxi","holding","askLineUp","liningUp","lineUp","takeoff"]);
+  assert.deepEqual(seen,["clearing","askPushback","coupling","pushback","pushed","uncoupling","afterStart","askTaxi","taxi","holding","askLineUp","liningUp","askTakeoff","lineUp","takeoff"]);
   assert.deepEqual(braked,[1,false,0],"held by the brakes before the marking");
   for(const [id,low,high] of [["clearing",50,51],["askPushback",10,10.3],["coupling",134,134.3],["pushback",123,127],["pushed",5,5.3],["uncoupling",83,83.3],
-    ["taxi",285,296],["liningUp",118,126],["lineUp",10,10.3],["takeoff",131,134]])between(times[id],low-1e-6,high,id);
-  between(total,950,1020,"whole way");
-  assert.deepEqual(flight.user.did,["eng_mode","Rcutoff","Lcutoff","ParkBrk","eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch"]);
+    ["taxi",285,296],["liningUp",118,126],["askTakeoff",10,10.3],["lineUp",18,26],["takeoff",131,134]])between(times[id],low-1e-6,high,id);
+  between(total,970,1050,"whole way");
+  assert.deepEqual(flight.user.did,["eng_mode","Rcutoff","Lcutoff","ParkBrk","eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever",
+    "NoseLtSwtch","TurnoffLtSwtch","StrobeLtSwtch","LandingLtSwtch","LandingLtRSwtch","NoseLtSwtch"]);
   assert.deepEqual([s.exteriorLights.strobe,s.exteriorLights.landing,s.exteriorLights.nose],[2,[2,2],2]);
   assert.equal(s.motion.phase,"ended");assert.ok(s.motion.height>900);assert.equal(endText(s),"到達 3,000 呎，示範結束");assert.equal(stageText(s),endText(s));
   between(6000-totalFuel(s),240,340,"fuel burned");
@@ -72,7 +73,7 @@ test("what is missing is named with the control that helps",()=>{
   const flight=moving(initialState()),{s}=flight;
   assert.match(startDeparture(s),/^還不能後推：.*電力/);assert.equal(s.departure.stage,"parked");
   const ids=openNeeds(s).map(n=>n.control);
-  assert.deepEqual(ids,["BatteryBtn1","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","BeaconLtSwtch","alt-sel"]);
+  assert.deepEqual(ids,["BatteryBtn1","NavLogoLtSwtch","IR1ModeKnb","IR2ModeKnb","IR3ModeKnb","SeatBeltSwtch","NoSmokingSwtch","EmerExtLtSwtch","BeaconLtSwtch","alt-sel"]);
   const now=value=>typeof value==="function"?value(s):value;
   for(const {needs=[]} of STAGES)for(const {text,control:of,position:at} of needs){
     const control=now(of),position=now(at);
@@ -119,7 +120,7 @@ test("the altitude is selected above the end of the climb before the tractor pus
 test("the fuel asked for at the stand is enough for the way to the runway",()=>{
   for(const ready of [readyToLeave,readyWithApu]){
     const flight=ready(),{s}=flight;s.fuel.kg=[750,0,750];assert.deepEqual(openNeeds(s),[]);
-    startDeparture(s);until(flight,atStage("lineUp"),1800);assert.deepEqual(openNeeds(s),[]);between(totalFuel(s),1340,1400,"left for the take-off");
+    startDeparture(s);until(flight,readyToGo,1800);between(totalFuel(s),1340,1400,"left for the take-off");
     assert.equal(plannedTakeoff(s).refusal,"");
   }
 });
@@ -240,15 +241,15 @@ test("the engines are started during the push-back while the tractor holds the a
   wait(flight,30);assert.equal(s.departure.stage,"pushed");
   operate(s,"ParkBrk");until(flight,atStage("uncoupling"),1);assert.equal(heldByTractor(s),false);
   // The steps after the start in their order; released meanwhile, the brake is asked for first.
-  until(flight,atStage("afterStart"),90);assert.equal(stageText(s),"準備滑行：還有 5 項");
-  assert.deepEqual(openNeeds(s).map(n=>n.control),["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch"]);
+  until(flight,atStage("afterStart"),90);assert.equal(stageText(s),"準備滑行：還有 4 項");
+  assert.deepEqual(openNeeds(s).map(n=>n.control),["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever"]);
   operate(s,"ParkBrk");assert.equal(openNeeds(s)[0].control,"ParkBrk");assert.equal(s.motion.groundSpeed,0);
   wait(flight,100);assert.equal(s.departure.stage,"afterStart");
 });
 test("a brake that is released too early keeps the tractor's crew at the aircraft",()=>{
   const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("uncoupling"),500);flight.user=null;
   operate(s,"ParkBrk");wait(flight,120);assert.equal(s.departure.stage,"uncoupling");assert.match(openNeeds(s)[0].text,/停留煞車/);
-  operate(s,"ParkBrk");wait(flight,.5);assert.equal(s.departure.stage,"afterStart");
+  operate(s,"ParkBrk");wait(flight,.5);assert.equal(s.departure.stage,"askTaxi","the lights are asked for only once the tower has answered");
 });
 test("in the push-back and while taxiing it stops for an open door, the brake and the user, and goes on from there",()=>{
   const flight=readyToLeave(),{s}=flight,m=s.motion;startDeparture(s);
@@ -301,19 +302,19 @@ test("nobody passes the holding position without being told to",()=>{
   assert.equal(farthest,routeGoal("hold"));assert.equal(s.motion.phase,"standing");
 });
 test("the take-off begins by itself after ten seconds in which everything was ready, or it waits",()=>{
-  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("lineUp"),1800);
-  assert.equal(stageText(s),"已對正跑道 10，10 秒後自動起飛");wait(flight,8);assert.equal(s.departure.stage,"lineUp");assert.match(stageText(s),/，2 秒後/);
+  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,readyToGo,1800);
+  assert.equal(stageText(s),"已對正跑道 10，10 秒後自動起飛");wait(flight,8);assert.equal(s.departure.stage,"lineUp");assert.match(stageText(s),/，2 秒後/);flight.user=null;
   operate(s,"BeaconLtSwtch");wait(flight,60);assert.equal(s.departure.stage,"lineUp");assert.match(openNeeds(s)[0].text,/防撞燈/);
   operate(s,"BeaconLtSwtch");wait(flight,9);assert.equal(s.departure.stage,"lineUp","the seconds begin again");
   assert.match(holdTakeoff(s),/不會自動起飛/);wait(flight,300);assert.equal(s.departure.stage,"lineUp");assert.match(stageText(s),/準備好就按/);
   assert.match(rejectTakeoff(s),/現在不能/);
   operate(s,"Lcutoff");assert.match(startTakeoff(s),/^還不能起飛：1 號引擎/);assert.equal(s.motion.groundSpeed,0);
-  const second=readyToLeave();startDeparture(second.s);until(second,atStage("lineUp"),1800);
+  const second=readyToLeave();startDeparture(second.s);until(second,readyToGo,1800);
   assert.equal(until(second,atStage("takeoff"),20),10);
   assert.equal(holdTakeoff(second.s),stageText(second.s));assert.equal(second.s.departure.held,false,"too late to hold it");
 });
 test("the parking brake on the runway holds the take-off until the user presses, also when it is released again",()=>{
-  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("lineUp"),1800);wait(flight,7);
+  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,readyToGo,1800);wait(flight,7);
   selectPosition(s,"ParkBrk",1);wait(flight,.5);assert.equal(s.departure.held,true);assert.match(flight.told.at(-1),/不會自動起飛/);assert.match(stageText(s),/準備好就按/);
   wait(flight,60);assert.deepEqual([s.departure.stage,s.parkingBrake,s.motion.groundSpeed],["lineUp",true,0],"nobody releases it");
   selectPosition(s,"ParkBrk",0);wait(flight,60);assert.equal(s.departure.stage,"lineUp");
@@ -330,14 +331,14 @@ test("an open door keeps the aircraft from the runway and from the take-off, and
   assert.equal(beginTakeoff(s,plan),true);assert.equal(beginTakeoff(s,plan),false,"it rolls already");
 });
 test("surfaces that are stuck without pressure say so and lead to the pump",()=>{
-  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("holding"),1500);flight.user=null;
+  const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("holding"),1500);const {user}=flight;flight.user=null;
   const now=()=>openNeeds(s).map(n=>[n.text.match(/縫翼或襟翼沒有液壓|擾流板沒有液壓|縫翼與襟翼還沒有到位|擾流板收回中|手柄還沒有收好/)?.[0],n.control]);
   selectPosition(s,"SpdBrk",2);wait(flight,3);assert.deepEqual(now(),[["手柄還沒有收好","SpdBrk"]]);
   for(const id of ["YellowEngPump","PTU2"])operate(s,id);wait(flight,30);selectPosition(s,"SpdBrk",0);wait(flight,10);
   assert.ok(s.spoilers[1]>0&&s.spoilers[2]===0);assert.deepEqual(now(),[["擾流板沒有液壓","YellowEngPump"]]);
   operate(s,"YellowEngPump");assert.deepEqual(now(),[["擾流板沒有液壓",undefined]],"pressure builds up");
   wait(flight,6);assert.deepEqual(now().filter(([text])=>/液壓/.test(text)),[]);
-  until(flight,atStage("lineUp"),300);holdTakeoff(s);
+  flight.user=user;until(flight,readyToGo,300);holdTakeoff(s);flight.user=null;
   for(const id of ["GreenEngPump2","YellowEngPump"])operate(s,id);wait(flight,30);selectPosition(s,"FlapsLever",2);wait(flight,60);
   // The blue system moves the slats alone, so only the flaps are stuck.
   assert.deepEqual(now(),[["縫翼或襟翼沒有液壓","GreenEngPump2"]]);

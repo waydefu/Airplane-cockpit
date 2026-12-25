@@ -11,6 +11,8 @@ import {FLAP_POSITIONS, flapsInPlace, flapsWaitFor, slatsInPlace} from "./flight
 import {pumpsOff} from "./fuel-logic.mjs";
 import {yellowPumpRunning} from "./hydraulic-logic.mjs";
 import {IR_NAV, irNavigates, irSecondsLeft} from "./inertial-logic.mjs";
+import {NOSE_POSITIONS, STROBE_POSITIONS} from "./exterior-lights-logic.mjs";
+import {crewNear, isMissing, lightsAt} from "./lights-order-logic.mjs";
 import {isisReady, isisSecondsLeft, isisStarting} from "./standby-logic.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 
@@ -48,6 +50,16 @@ function flapsIn(s) {
   return s.hydraulics.ptu ? {wait: "液壓建立中"} : ask({id: "PTU2"}, "打開 PTU");
 }
 const flapsNow = s => flapsInPlace(s) && slatsInPlace(s) ? "已到位" : s.flapLever !== 0 || !flapsWaitFor(s).length ? "尚未到位" : "沒有液壓";
+
+/** A row for the lights of one moment. What dazzles the crew waits until they have walked away; so does the tap that leads there. */
+function lightRow(label, moment, now, rowsOf = () => lightsAt(moment)) {
+  const missing = s => rowsOf(s).find(row => isMissing(row, s));
+  return {
+    label, now, done: s => !missing(s), go: s => ({id: (missing(s) || rowsOf(s)[0]).id}),
+    wait: s => missing(s) && !missing(s).beside && (s.departure.stage === "parked" || crewNear(s)) ? "地勤走開" : ""
+  };
+}
+const signs = () => lightsAt("push").filter(({id}) => id !== "BeaconLtSwtch"); // that one is before the engine start
 
 /**
  * label; done(s): what is ticked; now(s): the state at present in words; go(s): the control or service to go to.
@@ -89,6 +101,13 @@ const PARTS = [
       go: s => ({id: PUMP_BUTTONS[Math.max(0, s.fuel.pumps.indexOf(true))]})},
     {label: "襟翼", done: s => s.flapLever === 0 && flapsInPlace(s) && slatsInPlace(s),
       now: s => "手柄 " + FLAP_POSITIONS[s.flapLever] + "，" + flapsNow(s), wait: s => flapsIn(s).wait, todo: s => flapsIn(s).todo, go: s => flapsIn(s).go}
+  ]},
+  {title: "燈光與標示", items: [
+    lightRow("航行燈、標誌燈", "stand", s => onOff(s.exteriorLights.navLogo > 0)),
+    lightRow("三個標示", "push", s => signs(s).filter(row => !isMissing(row, s)).length + "／" + signs(s).length + " 已設定", signs),
+    lightRow("滑行燈", "taxi", s => "NOSE " + NOSE_POSITIONS[s.exteriorLights.nose] + "，TURN OFF " + (s.exteriorLights.turnoff ? "ON" : "OFF")),
+    lightRow("頻閃燈", "runway", s => STROBE_POSITIONS[s.exteriorLights.strobe]),
+    lightRow("落地燈、起飛燈", "takeoff", s => s.exteriorLights.landing.filter(position => position === 2).length + "／2，NOSE " + NOSE_POSITIONS[s.exteriorLights.nose])
   ]}
 ];
 

@@ -23,7 +23,7 @@ test("the bar: every stage has a title, at most two buttons with words, and lead
     if(v.need)assert.ok(CONTROLS.some(c=>c.id===v.need.control),v.need.control);
   });
   const of=id=>[...new Set(shown.get(id))];
-  assert.deepEqual(of("taxi"),["halt,"]);assert.deepEqual(of("lineUp"),["hold,lineUp"]);
+  assert.deepEqual(of("taxi"),["halt,"]);assert.deepEqual(of("lineUp"),["go,stand","hold,lineUp"],"first the last lights");
   assert.deepEqual(of("takeoff"),["reject,",","],"given up before V1 only");assert.ok(of("clearing").includes(",stand"));
   assert.deepEqual([departureView(s).main.does,departureView(s).second.does],["again","stand"]);
 });
@@ -44,7 +44,7 @@ function onlyTheBar(did,pause=4){
   };
 }
 test("the bar alone starts the engines after the push-back, in whatever state the switches are",()=>{
-  const usual=["eng_mode","Rcutoff","Lcutoff"],after=["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch"];
+  const usual=["eng_mode","Rcutoff","Lcutoff"],after=["eng_mode","APUBleedBtn","APUMasterBtn","FlapsLever","NoseLtSwtch","TurnoffLtSwtch"];
   for(const [name,upset,first] of [
     ["nothing done",()=>{},[]],
     ["master on in NORM",s=>operate(s,"Rcutoff"),["Rcutoff"]],

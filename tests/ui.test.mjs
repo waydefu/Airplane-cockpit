@@ -18,7 +18,7 @@ test("legends follow the dark-cockpit rule",()=>{
 test("guide walks through the whole demo and ends",()=>{
   const s=initialState();let guard=0,step;
   while((step=nextStep(s))){
-    assert.ok(++guard<=STEPS.length+6, // the pump step takes six presses
+    assert.ok(++guard<=STEPS.length+8, // the pump step takes six presses, the signs three
       "guide must not stall at "+(step.id||step.service));
     for(let i=0;i<100&&nextStep(s).waiting;i++)advance(s,1);
     assert.equal(nextStep(s).waiting,false);step=nextStep(s);

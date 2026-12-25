@@ -29,9 +29,14 @@ export const STAGE_TEXT = Object.freeze({
   holding: "在等待點停下，等待許可",
   askLineUp: "等待塔台許可進入跑道",
   liningUp: "進入跑道 10",
+  askTakeoff: "已對正跑道 10，等待起飛許可",
   lineUp: "已對正跑道 10",
   takeoff: "起飛中",
   over: "示範結束"
+});
+/** The tower has answered, but something is still missing. */
+export const CLEARED_TEXT = Object.freeze({
+  askPushback: "已收到後推許可", askTaxi: "已收到滑行許可", askLineUp: "已收到進入跑道的許可", askTakeoff: "已收到起飛許可", lineUp: "已收到起飛許可"
 });
 export const afterStartText = open => open ? "準備滑行：還有 " + open + " 項" : "準備滑行：完成";
 export const lineUpText = seconds => STAGE_TEXT.lineUp + "，" + seconds + " 秒後自動起飛";
@@ -77,7 +82,16 @@ export const NEED_TEXT = Object.freeze({
   irsKnob: number => number + " 號慣性系統還沒有轉到 NAV",
   irsAligning: (number, left) => number + " 號慣性系統校準中，還要 " + left,
   irsNoPower: number => number + " 號慣性系統沒有電源",
-  beacon: "防撞燈還沒打開",
+  // By the moment and the control, see lights-order-logic.mjs.
+  lights: Object.freeze({
+    standNavLogoLtSwtch: "請把 NAV & LOGO 轉到 1，打開航行燈與標誌燈", pushSeatBeltSwtch: "請把 SEAT BELTS 轉到 ON",
+    pushNoSmokingSwtch: "請把 NO SMOKING 轉到 AUTO", pushEmerExtLtSwtch: "請把 EMER EXIT LT 轉到 ARM", pushBeaconLtSwtch: "防撞燈還沒打開",
+    taxiNoseLtSwtch: "請把 NOSE 燈轉到 TAXI", taxiTurnoffLtSwtch: "請把 RWY TURN OFF 轉到 ON", runwayStrobeLtSwtch: "請把 STROBE 轉到 ON",
+    takeoffLandingLtSwtch: "請把 LAND L 轉到 ON", takeoffLandingLtRSwtch: "請把 LAND R 轉到 ON", takeoffNoseLtSwtch: "請把 NOSE 燈轉到 T.O"
+  }),
+  dark: Object.freeze(Object.fromEntries(Object.entries({
+    NoseLtSwtch: "NOSE 燈", TurnoffLtSwtch: "RWY TURN OFF", StrobeLtSwtch: "STROBE", LandingLtSwtch: "LAND L", LandingLtRSwtch: "LAND R"
+  }).map(([id, name]) => [id, "請關掉 " + name + "，會照到機頭前地勤的眼睛"]))),
   altitude: "FCU 高度要高於 3,000 呎，例如 5,000：後推之後不能再改（示意）",
   fuelToLeave: "燃油少於 1,500 公斤（示意），不夠滑行與離場：請在停機位加油",
   fuel: "燃油少於 1,000 公斤（示意），不夠離場：請在停機位加油",
@@ -106,7 +120,6 @@ export const NEED_TEXT = Object.freeze({
   flapsMoving: "縫翼與襟翼還沒有到位",
   flapsPump: "縫翼或襟翼沒有液壓，不會動：請打開液壓泵",
   flapsPressure: "縫翼或襟翼沒有液壓，不會動：等待壓力",
-  noseLight: "請把 NOSE 燈轉到 TAXI",
   speedBrake: "減速板手柄還沒有收好",
   spoilersMoving: "擾流板收回中",
   spoilersPump: "擾流板沒有液壓，收不回來：請打開液壓泵",
@@ -136,8 +149,7 @@ export const ANSWERS = Object.freeze({
   notMoving: "飛機現在沒有在移動",
   held: "先停在跑道上，不會自動起飛",
   reject: "放棄起飛，收油門並煞車", noReject: "現在不能放棄起飛：已達 V1，或還沒開始滑行",
-  toStand: "回到 88 號停機位",
-  lineUpLights: "，頻閃燈打開", takeoffLights: "，落地燈打開，NOSE 燈轉到 T.O"
+  toStand: "回到 88 號停機位"
 });
 
 /** Why the user cannot move a control now. */
