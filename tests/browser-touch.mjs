@@ -251,10 +251,10 @@ const parts={
     // The ground crew comes next: six calls, one after the other, from the row the guide highlights. A control on another leaf
     // follows; then only the countdown is there, and it leads on.
     await nextWords(page,/^呼叫地勤：.*還有 6 項/);
-    for(let i=0;i<6;i++){await go(page);await page.waitForTimeout(200);assert.equal(await text(page,"sheetTitle"),"地勤");{const isFree=await free(page,".is-next");if(!isFree)await page.screenshot({path:"a320-crew-row.png"});assert.equal(isFree,true,"the row of call "+(i+1)+" is in view");}await page.locator(".is-next").tap();await page.waitForTimeout(100);}
+    for(let i=0;i<6;i++){await go(page);await page.waitForTimeout(200);assert.equal(await text(page,"sheetTitle"),"地勤");{const isFree=await free(page,".is-next");assert.equal(isFree,true,"the row of call "+(i+1)+" is in view");}await page.locator(".is-next").tap();await page.waitForTimeout(100);}
     await nextWords(page,/打開六個燃油泵/);
     for(let i=0;i<6;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
-    await nextWords(page,/FCU 高度/);for(let i=0;i<2;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
+    await nextWords(page,/FCU 高度/);for(let i=0;i<3;i++){await go(page);await page.locator(".is-next").tap();await page.waitForTimeout(100);}
     await waitsFor(page,/^(旅客登機|加油)$/);assert.match(await text(page,"waitTime"),/^\d+:\d\d$/);assert.equal(await page.locator(".is-next").count(),0);
     await page.close();
   },
@@ -330,7 +330,7 @@ const parts={
     await offers(/^帶我去$/);await button.tap();await led("IR1ModeKnb","folded");
     const [at,strip]=[await placed(ring),await page.locator("#coach").boundingBox()];assert.ok(!overlap(at,strip),"the chip covers the control");await page.screenshot({path:"a320-jump-folded.png"});
     // The crew is asked for: the panel opens. Then there is only a wait, and nowhere to go to.
-    await startAt(page,11);await expectReady(page);await allThere(page);await system(page,"elec");await page.locator(controlIn("ExtPwrBtn")).tap();await page.locator("#sheetClose").tap();
+    await startAt(page,14);await expectReady(page);await allThere(page);await system(page,"elec");await page.locator(controlIn("ExtPwrBtn")).tap();await page.locator("#sheetClose").tap();
     await offers();await button.tap();assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(400);await page.locator(".is-next").tap();
     await offers();await button.tap();await page.waitForTimeout(400);await page.locator(".is-next").tap();await offers(/^繼續$/);await button.tap();await waitsFor(page,/^淨空檢查$/);
     // From outside, on the green countdown.

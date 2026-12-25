@@ -102,7 +102,7 @@ export const STEPS = Object.freeze([
   {id: PUMP_BUTTONS[0], text: "打開六個燃油泵",
     short: "六個燃油泵", look: "看六顆按鈕：OFF 都熄了", many: true, why: "燃油泵把油從油箱送往引擎。", needs: hasAc, done: until(s => !pumpsOff(s).length),
     detour: s => ({id: PUMP_BUTTONS[pumpsOff(s)[0]], text: "打開六個燃油泵，還有 " + pumpsOff(s).length + " 個"})},
-  {id: "alt-sel", text: "把 FCU 高度設到 3,000 呎以上，例如 5,000",
+  {id: "alt-sel", text: "把 FCU 高度設得比 3,000 呎高，例如 5,000",
     short: "FCU 高度", look: "看遮光罩：ALT 視窗的數字變了", why: "起飛後先爬到這裡；後推後不能再改（示意）。", needs: hasAc, done: s => s.altitude * FOOT > END_HEIGHT},
   {id: "ExtPwrBtn", text: s => "關閉外部電源，改由" + (engineGives(s) ? "引擎發電機" : " APU ") + "供電",
     short: "關外部電源", look: "看螢幕：照常亮著，飛機自己供電了", why: "飛機有自己的電力後，地面電源就能撤走。", waits: "apu", share: s => s.apuStarting ? apuStartPercent(s) / 100 : null,

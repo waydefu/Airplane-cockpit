@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // How many passengers, bags, trolleys and kg of fuel: what the user may choose, how long it takes, and what the aircraft weighs with what is
 // really on board.
+import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {advance, initialState, requestService} from "../src/sim.mjs";
@@ -94,4 +95,12 @@ test("half a load is kept over a reload, and one from an older page still opens"
 });
 test("the rate of one bag is that of the loose loading in the time table", () => {
   const stay = {phase: "active", amount: 62}; assert.ok(Math.abs(phaseSeconds(serviceById("loadForward"), stay) - 344) < .5); assert.equal(bagsAboard({load: initialLoad()}), 0);
+});
+
+test("the manual has the numbers that can be chosen", () => {
+  const manual = readFileSync(new URL("../docs/MANUAL.zh-TW.md", import.meta.url), "utf8"), tell = n => n.toLocaleString("en-US");
+  for (const id of ["passengers", "bags", "trolleys", "fuel"]) {
+    const {usual, unit, least, most} = LOADS[id];
+    assert.ok(manual.includes(`| ${tell(usual)} ${unit} | ${tell(least)}–${tell(most)} |`), id);
+  }
 });

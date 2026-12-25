@@ -150,7 +150,7 @@ const parts={
     await system(page,"fuel");for(const id of PUMP_BUTTONS)await page.locator(controlIn(id)).tap(); // what can be done meanwhile
     await part(page,"ground","services");await page.locator(`[data-service="stairs"]`).tap();for(const id of ["fuelling","loadForward","loadAft","catering","boarding"])for(let i=0;i<2;i++)await page.locator(`[data-service="${id}"]`).tap();
     await altitude(page);
-    await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:8000});assert.equal(await text(page,"waitName"),"APU");
+    await page.waitForFunction(()=>document.querySelector("#coach").hidden,null,{timeout:8000});await says(page,"waitName",/^APU$/);await page.evaluate(()=>{window.chimes=1;}); // those who were sent away have chimed as well
     await hurry(page);await says(page,"apuReadout",/AVAIL/,30000);await page.locator("#timeBox.leads-on").waitFor({timeout:5000});
     assert.equal(await text(page,"waitName")+await text(page,"waitTime"),"APU 好了跳到下一個");assert.equal(await page.evaluate(()=>window.chimes),2,"and one for the next");await page.waitForTimeout(1500);assert.equal(await visible(page,"#coach"),false,"nothing comes by itself");
     await page.locator("#waitChip").tap();await says(page,"coachText",/接通 APU 引氣/);assert.equal(await visible(page,"#coach"),true);

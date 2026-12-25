@@ -77,7 +77,7 @@ async function startBoth(page){
 const parts={
   async guide(page,layout){
     await sheet(page,"systems");const waited=[],taken=await followGuide(page,{byHand:layout==="phone",waited});
-    assert.equal(taken,STEPS.length+13); // one step asks for six of the crew, one for six fuel pumps, one for three signs, one for two turns of a knob
+    assert.equal(taken,STEPS.length+13); // one step asks for six of the crew, one for six fuel pumps, one for three signs, one for three turns of a knob; one is only waiting
     assert.equal(await text(page,"enginesReadout"),"OFF","they start during the push-back");assert.match(await page.locator("#departBar").innerText(),/開始後推/);
     await startBoth(page);
     assert.equal(await text(page,"enginesReadout"),"2/2 慢車");assert.equal(await text(page,"powerReadout"),"AC POWER");
