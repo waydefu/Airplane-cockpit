@@ -3,7 +3,7 @@
 // were stronger than the tone itself. Two cabin recordings that fit the LEAP-1A have neither (REFERENCES, section 5).
 import test from "node:test";
 import assert from "node:assert/strict";
-import {BEDS,FAN_IDLE_HZ,LEAP,renderBed} from "../src/audio-beds.mjs";
+import {BEDS,FAN_IDLE_HZ,LEAP,WHINE_HZ,renderBed} from "../src/audio-beds.mjs";
 import {ITEMS} from "../src/audio-items.mjs";
 
 /** Renders nothing: it writes down which oscillator leads where. */
@@ -38,6 +38,14 @@ test("one tone, the passing of the blades; each multiple of it is much weaker th
   for(const {hz,level} of tones)if(hz>2.5*FAN_IDLE_HZ)assert.ok(level<=tones[0].level/25,"next to nothing from the third on");
   assert.ok(BEDS.fan.air.reduce((sum,[,level])=>sum+level,0)>5*tones[0].level,"most of it is a smooth stream of air");
 });
-test("the buzz-saw stays behind: the recordings have none at take-off power",()=>{
-  for(const [name,{gain,place}] of Object.entries(ITEMS.moving.now.loops))if(/Buzz/.test(name))assert.ok(gain*Math.max(...place)<=.17,name+": "+gain);
+test("no clear tones side by side in the deep: that is a propeller, and it was one until the user sent four references",()=>{
+  for(const name of ["body","deep","wash","roar"])assert.ok(!BEDS[name].partials&&BEDS[name].lows,name+" is noise");
+});
+test("under power the fan whistles: the passing of the blades and its multiples, the second the strongest",()=>{
+  const levels=BEDS.whine.partials.map(([,level])=>level);assert.deepEqual(BEDS.whine.partials.map(([multiple])=>multiple),[1,2,3,4]);
+  assert.equal(Math.max(...levels),levels[1]);assert.ok(levels[1]>=2*levels[0]&&WHINE_HZ>900&&WHINE_HZ<1050);
+  for(const place of ["","Outside"])assert.ok(ITEMS.moving.now.loops["engine1Whine"+place].gain>=2*ITEMS.moving.now.loops.engine1Buzz.gain,"it leads, not the saw");
+});
+test("the buzz-saw stays far behind: neither the recordings nor the references have it at take-off power",()=>{
+  for(const [name,{gain,place}] of Object.entries(ITEMS.moving.now.loops))if(/Buzz/.test(name))assert.ok(gain*Math.max(...place)<=.05,name+": "+gain);
 });
