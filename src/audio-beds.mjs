@@ -10,8 +10,8 @@ export const FAN_IDLE_HZ=LEAP.blades*LEAP.n1Hz*LEAP.idleN1/100;  // blades passi
 export const SHAFT_IDLE_HZ=LEAP.n2Hz*LEAP.idleN2/100;            // turns of the core shaft: 194.7 Hz
 /** The hydraulic pump at the gearbox: its tone is 1.90 times that of the core shaft (gear ratio of the same data sheet, nine pistons). */
 export const PUMP_TONE=1.9;
+export const WHINE_HZ=960;       // blades passing one point in the whine at rate 1: N1 83 %, about take-off power
 export const BUZZ_HZ=50; // turns of the fan in the buzz-saw at rate 1: N1 77.8 %
-export const DEEP_IDLE_HZ=61; // the lowest of them at idle
 export const DING_HZ=494,GROWL_HZ=160,CRANK_HZ=LEAP.n2Hz*.25; // at rate 1; audio-items.mjs says how they move
 
 /**
@@ -23,22 +23,26 @@ export const DING_HZ=494,GROWL_HZ=160,CRANK_HZ=LEAP.n2Hz*.25; // at rate 1; audi
 export const BEDS=Object.freeze({
   // The fan of a large bypass engine: a smooth stream of air, and in it one even tone, the passing of its blades; twice that is much weaker, more is next to nothing.
   // Never let it swell with each turn, nor its multiples stand out: that is a propeller (tests/audio-fan.test.mjs). How strong the air is: 示意.
-  fan:{rate:16000,seconds:8.3,base:FAN_IDLE_HZ,wander:.004,sway:.1,partials:[[1,.13],[2,.022],[3,.004]],blur:.9,q:12,air:[[900,1]]},
+  fan:{rate:16000,seconds:8.3,base:FAN_IDLE_HZ,wander:.004,sway:.1,partials:[[1,.07],[2,.014],[3,.0025]],blur:1.7,q:12,air:[[900,1]]},
+  // The whistle of the fan under power: the passing of its blades and its multiples, the second the strongest. Measured in four references of the
+  // user (REFERENCES, section 5): the second stands 13 to 23 dB over what is around it, the others 7 to 15. It begins above idle: down there its multiples would be a hum.
+  whine:{rate:16000,seconds:5.1,base:WHINE_HZ,wander:.0012,sway:.34,partials:[[1,.2],[2,.42],[3,.17],[4,.12]],blur:.35,q:26},
   // The tail pipe from idle on (示意): thick air, most of it from 150 to 900 Hz, where the speaker of a phone still plays, torn into gusts.
   wash:{rate:16000,seconds:5.7,lows:[[180,.6],[450,1],[1100,1.5],[2600,.6]],floor:90,swell:.2,press:1.1,grain:.3},
   // Measured in two cabin recordings that fit the LEAP-1A, see REFERENCES: the core shaft and the pump, about equally strong,
-  // and next to nothing else there. The multiples of the pump are stronger here than there, for the speaker of a phone (示意).
-  shaft:{seconds:9.3,base:SHAFT_IDLE_HZ,wander:.0028,sway:.38,partials:[[1,.3],[PUMP_TONE,.3],[2*PUMP_TONE,.06],[3*PUMP_TONE,.06]],blur:.8,q:20},
-  // The deep tones below the shaft, which glide up together during a start. That they do is known from another simulator only,
-  // and the two recordings do not have them: they are here because it sounds better (示意).
-  deep:{rate:12000,seconds:10.7,base:DEEP_IDLE_HZ,wander:.003,sway:.16,partials:[[1,.5],[1.57,.42],[2.5,.38],[3.9,.22]],blur:.45,q:10},
+  // and next to nothing else there. The three high ones are the whistle of an idling turbine; their pitch is from the sound of a simulator (示意). The multiples of the pump are stronger here than there, for the speaker of a phone (示意).
+  shaft:{seconds:9.3,base:SHAFT_IDLE_HZ,wander:.0028,sway:.38,partials:[[1,.3],[PUMP_TONE,.3],[2*PUMP_TONE,.06],[3*PUMP_TONE,.06],[6.57,.05],[9.87,.11],[11.86,.045]],blur:.8,q:20},
+  // The deep rush below the shaft, which rises during a start. The two recordings do not have it: it is here because it sounds better (示意).
+  // It was a row of clear tones once; such tones side by side are a propeller, so now it is noise.
+  deep:{rate:12000,seconds:10.7,lows:[[95,1.7],[240,1.2],[520,.35]],floor:36,swell:.1},
   // The low growl after light-off. Measured: the first two equally strong, the third 8 dB weaker; third and fourth raised for a phone (示意).
   growl:{seconds:8.9,base:GROWL_HZ,wander:.0035,sway:.14,partials:[[1,.25],[2,.25],[3,.18],[4,.11]],blur:1.2,q:12},
-  crank:{seconds:6.1,base:CRANK_HZ,wander:.003,sway:.2,partials:[[1,.6],[2,.06]],blur:.5,q:12}, // the core shaft on the starter
+  crank:{rate:12000,seconds:6.1,base:CRANK_HZ,wander:.003,sway:.2,partials:[[1,.6],[2,.06]],blur:.5,q:12}, // the core shaft on the starter
   rumble:{seconds:11.3,lows:[[130,.2],[600,1.1],[4000,.02]],floor:45,swell:.05},             // an idling engine behind the cabin wall
-  roar:{seconds:5.9,lows:[[80,1.3],[190,1.1],[520,1.1],[1500,2],[3500,.5]],floor:38,swell:.26,press:1.05,grain:.36}, // the jets above idle: deep and uneven, with much above 300 Hz for the speaker of a phone (示意)
-  // What is felt more than heard: the turning of the fan in the structure. Its multiples tell the ear the deepest one, which the speaker of a phone cannot play (示意).
-  body:{rate:12000,seconds:6.7,base:BUZZ_HZ,wander:.006,sway:.3,partials:[[.5,.03],[1,.5],[2,.54],[3,.36],[4,.26],[5,.17],[6,.09],[8,.05]],blur:1.3,q:7},
+  roar:{seconds:5.9,lows:[[80,1.3],[190,1.1],[520,1.1],[1500,2],[3500,1.1],[7000,.7]],floor:38,swell:.26,press:1.05,grain:.36}, // the jets above idle: deep and uneven, with much above 300 Hz for the speaker of a phone (示意)
+  // What is felt more than heard: the push of the thrust, deep and smooth. Never the multiples of one turn of the fan: evenly spaced deep tones
+  // are the sound of a propeller, and none of the references has them (tests/audio-fan.test.mjs).
+  body:{rate:12000,seconds:6.7,lows:[[75,1.5],[170,1.3],[420,.8]],floor:32,swell:.16,press:1},
   buzz:{seconds:4.16,patterns:3}, // whole turns of the fan; the seam needs a length of 1920 samples times a whole number
   road:{seconds:12.1,lows:[[70,2.41],[250,.687],[900,.417],[2500,.036]],floor:35,swell:.12}, // the motorway beside Songshan, far away
   flapMotor:{seconds:4.7,base:560,wander:.0015,sway:.12,partials:[[1,.26],[2,.24],[3,.1],[4,.08],[6,.05],[8,.035]],blur:.5,q:16},

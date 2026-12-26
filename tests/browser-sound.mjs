@@ -171,7 +171,8 @@ try{
     return out;
   });
   console.log("a voice over both engines, LU above the background and what it steps back: "+Object.entries(beside).map(([n,v])=>n+" "+v.map(x=>x.toFixed(1)).join("/")).join(", "));
-  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name.startsWith("inside")?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>-16.5&&step<-5.5,name+": "+step);}
+  // The background never steps back more than 17.1 dB (DUCK.least). An even sound shows nearly all of it, one that swells and fades less.
+  for(const [name,[over,step]] of Object.entries(beside)){assert.ok(over>(name.startsWith("inside")?9:7),"a voice is lost: "+name+" "+over);assert.ok(step>-17.2&&step<-5.5,name+": "+step);}
 
   // ---- changes of view: at once, but never suddenly loud, and without a hole ----
   const ways=await inPage(async({bench,createAudio,sim,baseUrl,lufs,bothEngines})=>{

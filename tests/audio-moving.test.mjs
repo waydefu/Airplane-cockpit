@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {ITEMS,engineLayers} from "../src/audio-items.mjs";
-import {bladeNoise,buzzSaw,fanTipMach,tailPipe,thrustHum,thrustRoar,tyreNoise,windNoise} from "../src/audio-moving-logic.mjs";
+import {bladeNoise,buzzSaw,fanTipMach,fanWhine,tailPipe,thrustHum,thrustRoar,tyreNoise,windNoise} from "../src/audio-moving-logic.mjs";
+import {LEAP,WHINE_HZ} from "../src/audio-beds.mjs";
 import {IDLE_N1,IDLE_N2} from "../src/engine-logic.mjs";
 import {TAKEOFF_N1} from "../src/engine-power-logic.mjs";
 import {wayTo} from "../src/mix-logic.mjs";
@@ -62,7 +63,14 @@ test("thrust swells evenly in dB with the real N1, and gets more to it on the wa
   const step=(f,from,to)=>f(to).level-f(from).level;
   assert.ok(step(thrustRoar,50,65)>step(thrustRoar,20,35)&&step(thrustRoar,50,65)>step(thrustHum,50,65),"then the roar");
   assert.equal(buzzSaw(65).level,0);assert.ok(buzzSaw(70).level>.1&&buzzSaw(76).level>buzzSaw(70).level,"the saw last");
-  assert.ok(Math.abs(thrustHum(80).rate/thrustHum(40).rate-2)<1e-9,"the hum turns with the fan");
+  assert.ok(thrustHum(80).rate>thrustHum(40).rate&&thrustHum(80).rate<1.5*thrustHum(40).rate,"it gets brighter with the thrust, but is no tone that turns with the fan");
+});
+test("the whistle of the fan climbs with the real N1 and is not there at idle",()=>{
+  assert.equal(fanWhine(IDLE_N1).level,0);assert.equal(fanWhine(25).level,0);let last=fanWhine(25.5);
+  for(let n1=26;n1<=TAKEOFF_N1;n1+=.5){const now=fanWhine(n1);assert.ok(now.level>last.level&&now.level-last.level<.03&&now.rate>last.rate,"at "+n1);last=now;}
+  assert.ok(Math.abs(fanWhine(80).rate*WHINE_HZ-18*.8*LEAP.n1Hz)<1e-6,"18 blades pass with every turn");
+  const s=initialState();Object.assign(s.engines[0],{phase:"idle",n1:TAKEOFF_N1,n2:106.8});const {engine1Whine,engine2Whine}=ITEMS.moving.now.loops;
+  assert.ok(engine1Whine.hear(s).level>.95);assert.equal(engine2Whine.hear(s).level,0);s.engines[0].phase="stopping";assert.equal(engine1Whine.hear(s).level,0);
 });
 test("the blades of the fan and the tail pipe are heard from the start on and grow with the real N1, without a jump",()=>{
   assert.equal(bladeNoise(0).level,0);assert.ok(bladeNoise(6).level>.4,"early in a start");

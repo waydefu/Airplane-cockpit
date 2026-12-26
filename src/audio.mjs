@@ -13,7 +13,7 @@ const used=new Set(Object.values(LOOPS).map(loop=>loop.sample));
 // Everything that answers a press, first of all. A few of them are beds, not recordings.
 const ESSENTIAL=[...Object.keys(SAMPLES).filter(n=>!SAMPLES[n].loopEnd&&!SAMPLES[n].strokes),...Object.keys(BEDS).filter(n=>BEDS[n].shot)];
 // So that a start is heard at once, and the machines of the hydraulics with their first sound. What is heard only outside comes last.
-const EARLY=["avionics","apu","airflow","aircond","shaft","startAir","rumble","engineInside","deep","fan","wash","crank","burner","growl","starter","pump","ptu","flapMotor","body","roar","buzz","engineOutside"].filter(n=>n==="apu"||used.has(n));
+const EARLY=["avionics","apu","airflow","aircond","shaft","startAir","rumble","engineInside","deep","fan","wash","crank","burner","growl","starter","pump","ptu","flapMotor","whine","body","roar","buzz","engineOutside"].filter(n=>n==="apu"||used.has(n));
 const FOLLOW=.3; // seconds: the state arrives every quarter of a second, each step fades into the next
 const CLICKS_FIRST=1000; // milliseconds that the loops wait for the clicks at most: one stalled file must not silence every machine
 const AT_ONCE=.12,TURNING=.6; // seconds in which the ear follows a jump to another view inside, and a camera that is moved
