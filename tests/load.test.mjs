@@ -83,7 +83,7 @@ test("a number that is being worked on stays as it is; more can be asked for aft
 test("boarding that is ended early lets in those who are on their way, and nobody vanishes", () => {
   const s = board(ready()); run(s, x => x.load.aboard.passengers >= 30); const before = s.load.aboard.passengers;
   assert.match(requestService(s, "boarding"), /已經在路上/); run(s, gone("boarding"));
-  const {passengers} = s.load.aboard; assert.ok(Number.isInteger(passengers) && passengers > before + 8 && passengers < before + 16, passengers + " on board");
+  const {passengers} = s.load.aboard; assert.ok(Number.isInteger(passengers) && passengers > before && passengers < before + 24, passengers + " on board"); assert.equal(passengers % 12, 0, "a group that has begun to get off comes in as a whole");
 });
 test("the stairs wait for the passengers, and the clearance waits until they sit", () => {
   const s = board(ready()); run(s, x => x.load.aboard.passengers >= 5); requestService(s, "clearance"); let last = 0;
@@ -101,7 +101,7 @@ test("half a load is kept over a reload, and one from an older page still opens"
   const old = kept(); delete old.load; delete old.ground.services.stairs.amount; const from = restoreState(old); assert.deepEqual(from.state.load, initialLoad(), "at the stand it is still to be loaded");
 });
 test("the rate of one bag is that of the loose loading in the time table", () => {
-  const stay = {phase: "active", amount: 62}; assert.ok(Math.abs(phaseSeconds(serviceById("loadForward"), stay) - 344) < .5); assert.equal(bagsAboard({load: initialLoad()}), 0);
+  const stay = {phase: "active", amount: 62}; assert.ok(Math.abs(phaseSeconds(serviceById("loadForward"), stay) - 385) < .5); assert.equal(bagsAboard({load: initialLoad()}), 0);
 });
 
 test("the manual has the numbers that can be chosen", () => {
@@ -179,4 +179,22 @@ test("each number stands below the first service that brings it", () => {
     const list = made(); buildGroundPanel(list, made()); const names = list.children.map(e => e.dataset.service || "amount");
     assert.equal(names[names.indexOf("loadForward") + 1], "amount"); assert.notEqual(names[names.indexOf("loadAft") + 1], "amount"); assert.equal(names.filter(name => name === "amount").length, 4);
   } finally { globalThis.document = before; }
+});
+test("boarding that is stopped before anybody has set out ends at once, without anybody", () => {
+  for (const after of [.25, 1, 2.75]) {
+    const s = board(ready()); run(s, x => x.ground.services.boarding.phase === "active"); for (let t = 0; t < after; t += .25) advance(s, .25); requestService(s, "boarding");
+    let t = 0; while (s.ground.services.boarding && t < 1000) { advance(s, .25); t += .25; } assert.ok(t < 130, `${after}: ${t}`); assert.equal(s.load.aboard.passengers, 0);
+  }
+});
+test("a save from before the crews had their duties goes on: no door stays shut for ever, none stays open, and the numbers agree", () => {
+  // Such a visit has no `brought`; its door was opened only at the end of arriving, and the first bag came after 3 s, the first passenger after 60 s.
+  const old = (id, change) => { const s = ready(); requestService(s, id); const raw = JSON.parse(JSON.stringify(s)); delete raw.ground.services[id].brought; Object.assign(raw.ground.services[id], {phase: "arriving", next: ""}); change(raw.ground.services[id]); return restoreState(raw).state; };
+  const finish = (s, id) => { let t = 0; while (s.ground.services[id] && t < 2500) { advance(s, .25); t += .25; } assert.ok(t < 2500, id); };
+  for (const id of ["fuelling", "loadForward", "loadAft", "catering"]) finish(old(id, v => { v.progress = .99; }), id);
+  for (const [id, had, each, aboard] of [["loadForward", 3, TASKS.loadForward.each, "bagsForward"], ["loadAft", 3, TASKS.loadAft.each, "bagsAft"]]) for (const n of [0, 20]) {
+    const s = old(id, v => { v.phase = "active"; v.docked = true; v.progress = (had + n * each) / (had + v.amount * each); }), amount = s.ground.services[id].amount;
+    finish(s, id); assert.ok(Math.abs(s.load.aboard[aboard] - (amount - n)) <= 1, `${id} ${n} ${s.load.aboard[aboard]}`);
+  }
+  const s = ready(); requestService(s, "loadAft"); run(s, x => x.ground.services.loadAft.phase === "active"); const raw = JSON.parse(JSON.stringify(s)); delete raw.ground.services.loadAft.brought; Object.assign(raw.ground.services.loadAft, {phase: "leaving", next: "", progress: .6});
+  const {state} = restoreState(raw); finish(state, "loadAft"); for (let i = 0; i < 200; i++) advance(state, .25); assert.equal(state.doors.cargoAft, 0);
 });

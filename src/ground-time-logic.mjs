@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The time of a visit at the stand. Coming and leaving have two parts: the vehicle drives, and the crew works beside it. So a
-// visit takes as long as it really does, and no vehicle creeps. What moves gets its own share of 0 to 1, as if there were
-// only the drive; it rests at `pause` while the crew works. Pure rules.
+// The time of a visit at the stand. Coming and leaving have two parts: the vehicle is on the road, and the crew works beside it
+// (ground-duties-logic.mjs). So a visit takes as long as it really does, and no vehicle creeps. Pure rules.
 import {accessSeconds} from "./access-logic.mjs";
 import {doorSeconds} from "./doors-logic.mjs";
 import {TASKS} from "./load-logic.mjs";
@@ -11,35 +10,22 @@ const SLACK = 1e-6; // seconds, for sums of many small steps
 const activeSeconds = (service, stay) => stay?.amount ? (service.lead || 0) + stay.amount * TASKS[service.id].each : service.seconds.active;
 /** Seconds of a phase of this visit. */
 export const phaseSeconds = (service, stay, phase = stay.phase) => phase === "active" ? activeSeconds(service, stay) : service.seconds[phase];
+/** A visit with the seconds of its phase, as the picture keeps them; one that comes straight from the simulator gets them here. */
+export const timed = (service, stay) => !stay || stay.seconds !== undefined ? stay : {...stay, seconds: stay.progress * phaseSeconds(service, stay)};
 /** How many of its passengers, bags or kg have come in so far; not rounded. */
 export const broughtIn = (service, stay) => stay?.phase !== "active" || !stay.amount ? 0
   : Math.min(stay.amount, Math.max(0, (stay.progress * activeSeconds(service, stay) - (service.lead || 0)) / TASKS[service.id].each));
 
-/** Where the movement of a phase rests for the work: a vehicle has arrived, or has not left yet. */
-const restsAt = (service, phase) => service.pause ?? (phase === "arriving" ? 1 : 0);
-
-/** [when the work begins, how long it takes] in seconds of this phase. */
-function work(service, phase) {
-  const drive = service.drive?.[phase] ?? service.seconds[phase];
-  return [drive * restsAt(service, phase), service.seconds[phase] - drive];
-}
-/** 0-1 of the movement in this phase, for the picture. progress: 0-1 of the time of the phase. */
-export function movedShare(service, phase, progress) {
-  if (!service.drive?.[phase]) return progress;
-  const at = progress * service.seconds[phase], [begins, takes] = work(service, phase);
-  return Math.min(1, (at <= begins ? at : Math.max(begins, at - takes)) / service.drive[phase]);
-}
-/** 0-1 of the work of the crew in this phase, for hoses and wires. */
-export function workedShare(service, phase, progress) {
-  if (!service.drive?.[phase]) return 0;
-  const [begins, takes] = work(service, phase);
-  return Math.min(1, Math.max(0, (progress * service.seconds[phase] - begins) / takes));
-}
+const WALKS_BACK = 6; // seconds in which a crew that is sent away before anything is connected gets back to its vehicle
+/** [from, to] in seconds of a phase: then it is on the road. */
+const wayOf = (service, phase) => service.way?.[phase] ?? [0, service.seconds[phase]];
+/** The second of the leaving at which somebody begins who has nothing to pack. */
+const packed = service => Math.max(0, wayOf(service, "leaving")[0] - WALKS_BACK);
 /** Is it on its way now, and so on the road? */
 export function onItsWay(service, stay) {
   if (!stay || stay.phase !== "arriving" && stay.phase !== "leaving") return false;
-  const at = stay.progress * service.seconds[stay.phase], [begins, takes] = work(service, stay.phase);
-  return at < begins - SLACK || at > begins + takes + SLACK || !takes;
+  const at = stay.progress * service.seconds[stay.phase], [from, to] = wayOf(service, stay.phase);
+  return to > from && at > from - SLACK * (from ? -1 : 1) && at < to - SLACK;
 }
 
 /**
@@ -47,30 +33,33 @@ export function onItsWay(service, stay) {
  * Whoever is sent away before anything is connected has nothing to connect and nothing to pack.
  */
 export function goOn(service, stay, seconds, roadFree) {
-  const whole = phaseSeconds(service, stay), from = stay.progress * whole, [begins, takes] = work(service, stay.phase), ends = begins + takes;
+  const whole = phaseSeconds(service, stay), from = stay.progress * whole;
   let to = from + seconds;
-  if (!takes) return Math.min(1, to / whole);
-  if ((stay.phase === "arriving" ? stay.cancel : !stay.docked) && to >= begins && from < ends) to = Math.max(to, ends);
-  if (stay.phase === "leaving" && from <= ends + SLACK && to > ends + SLACK && !roadFree()) to = ends;
+  if (stay.phase === "arriving" && stay.cancel && to >= wayOf(service, "arriving")[1]) return 1;
+  if (stay.phase === "leaving") {
+    if (!stay.docked) to = Math.max(to, packed(service));
+    const [sets] = wayOf(service, "leaving");
+    if (sets && from <= sets + SLACK && to > sets + SLACK && !roadFree()) to = sets;
+  }
   return Math.min(1, to / whole);
 }
+/** Has this second of the phase gone by between two states of its progress? */
+export const passed = (service, phase, at, before, after) => at !== undefined && before * service.seconds[phase] < at && after * service.seconds[phase] >= at;
 
 /** Seconds until the vehicle has gone, or, if it stays, until it is ready. Waiting for the road or for the user is not counted. */
 export function secondsLeft(s, service, stay) {
-  const {seconds, door, covers = []} = service, passes = (to, from) => door ? doorSeconds(s, door, to, from) : accessSeconds(s, covers, to, from), rest = phase => (1 - stay.progress) * phaseSeconds(service, stay, phase), active = activeSeconds(service, stay);
-  const shutsFirst = !!service.clear, packing = stay.docked ? 0 : work(service, "leaving")[1];
-  const goes = () => (shutsFirst ? passes(0) : 0) + seconds.leaving - packing;
-  if (stay.phase === "leaving") return Math.max(0, rest("leaving") - (stay.docked ? 0 : Math.max(0, packing - stay.progress * seconds.leaving)));
+  const {seconds, door, covers = [], opensAt = seconds.arriving} = service, active = activeSeconds(service, stay);
+  const passes = (to, from) => door ? doorSeconds(s, door, to, from) : accessSeconds(s, covers, to, from);
+  const shutsFirst = !!service.clear, goes = () => (shutsFirst ? passes(0) : 0) + seconds.leaving - (stay.docked ? 0 : packed(service));
+  if (stay.phase === "leaving") return seconds.leaving - Math.max(stay.progress * seconds.leaving, stay.docked ? 0 : packed(service));
   if (stay.next === "leaving") return goes();
   const after = service.stays ? 0 : (shutsFirst ? passes(0, 1) : 0) + seconds.leaving;
-  if (stay.phase === "active") return rest("active") + after;
+  if (stay.phase === "active") return (1 - stay.progress) * active + after;
   if (stay.phase === "waiting" && stay.next === "active") return passes(1) + active + after;
-  if (stay.phase === "waiting") return seconds.arriving + passes(1) + active + after;
-  if (stay.cancel) {
-    const [begins, takes] = work(service, "arriving"), at = stay.progress * seconds.arriving;
-    return Math.max(0, begins - at) + Math.min(seconds.arriving - begins - takes, seconds.arriving - at) + goes();
-  }
-  return rest("arriving") + passes(1) + active + after;
+  // The door opens while the crew gets ready; only what is left of that is waited for.
+  const at = stay.phase === "waiting" ? 0 : stay.progress * seconds.arriving, opens = Math.max(0, passes(1) - (seconds.arriving - Math.max(at, opensAt)));
+  if (stay.cancel) return Math.max(0, wayOf(service, "arriving")[1] - at) + goes();
+  return seconds.arriving - at + opens + active + after;
 }
 /** The whole visit, or only the way out of one that stayed: for the share that is done. */
 export const wholeVisit = (service, stay) => service.stays && (stay.phase === "leaving" || stay.next === "leaving") ? service.seconds.leaving

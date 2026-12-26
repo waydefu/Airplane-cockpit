@@ -2,7 +2,7 @@
 // The simulator reports four times a second; the picture runs evenly between two reports. Pure, no three.js.
 import {FACTORS} from "./clock-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
-import {movedShare, phaseSeconds, workedShare} from "./ground-time-logic.mjs";
+import {phaseSeconds} from "./ground-time-logic.mjs";
 import {crewTakenOver} from "./marshaller-logic.mjs";
 import {BEFORE_TUG} from "./tug-logic.mjs";
 
@@ -51,20 +51,21 @@ export function createFlow() {
 
 /** Keeps `state`, the part of the simulator state that the ground crew's picture needs. advance() does not allocate. */
 export function createShown() {
-  // For the picture, `progress` of a visit is the share of the movement and `worked` that of the work, see ground-time-logic.mjs.
-  // at: the share of the time, which both come from.
-  const share = visit => {
-    visit.stay.progress = movedShare(visit.service, visit.stay.phase, visit.at);
-    visit.stay.worked = workedShare(visit.service, visit.stay.phase, visit.at);
+  // seconds: of the phase; the crew and the vehicles go by them, see ground-duties-logic.mjs and ground-layout.mjs.
+  const tell = visit => {
+    visit.stay.progress = visit.at;
+    visit.stay.seconds = visit.at * phaseSeconds(visit.service, visit.stay);
   };
   // leaving: the tractor comes, so everything on the ground before the aircraft goes. ownTug: the one of tug.mjs is there.
+  // pace: how fast the time of the fastest visit goes by.
   // takenOver: three of the crew are those of tug-people-logic.mjs now.
-  const state = {ground: {services: {}, startClearance: false}, engines: [{phase: "off"}, {phase: "off"}], leaving: false, chocks: true, ownTug: false, takenOver: false};
-  const visits = SERVICES.map(service => ({service, stay: {phase: "", progress: 0, worked: 0, next: "", docked: false, amount: 0}, at: 0, reported: 0, gone: 0, pace: 1})); // gone: seconds since the last report
+  const state = {ground: {services: {}, startClearance: false}, engines: [{phase: "off"}, {phase: "off"}], leaving: false, chocks: true, ownTug: false, takenOver: false, pace: 1};
+  const visits = SERVICES.map(service => ({service, stay: {phase: "", progress: 0, seconds: 0, next: "", docked: false, amount: 0, brought: 0}, at: 0, reported: 0, gone: 0, pace: 1})); // gone: seconds since the last report
   return {
     state,
     set(simulator) {
       state.engines = simulator.engines;
+      state.pace = 1;
       state.ground.startClearance = !!simulator.ground.startClearance;
       state.leaving = !!simulator.departure && !BEFORE_TUG.includes(simulator.departure.stage);
       state.takenOver = state.ownTug && crewTakenOver(simulator.departure);
@@ -92,10 +93,12 @@ export function createShown() {
         if (stay.phase !== real.phase || jumped) visit.at = real.progress;
         stay.phase = real.phase;
         stay.amount = real.amount;
+        stay.brought = real.brought;
+        state.pace = Math.max(state.pace, visit.pace);
         stay.next = real.next || "active";
         stay.docked = real.docked ?? real.phase === "active";
         visit.reported = real.progress;
-        share(visit);
+        tell(visit);
         state.ground.services[id] = stay;
       }
     },
@@ -113,7 +116,7 @@ export function createShown() {
         visit.gone += dt;
         if (!length) continue;
         visit.at = Math.min(1, Math.max(visit.at, Math.min(visit.at + (dt * pace) / length, reported + (LEAD * pace) / length)));
-        share(visit);
+        tell(visit);
       }
     }
   };

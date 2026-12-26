@@ -6,17 +6,18 @@
 //          progress: 0–1 of the phase,
 //          next: the phase that follows "waiting", wait: what it is waiting for (zh-TW),
 //          cancel: sent away while still arriving, docked: the vehicle touches the aircraft,
-//          amount: how many this visit brings, see load-logic.mjs; 0 for a service that brings nothing to count}
+//          amount: how many this visit brings, see load-logic.mjs; 0 for a service that brings nothing to count;
+//          brought: how many of them had come in when it was sent away or done, not rounded}
 import {ACCESS, ACCESS_IDS, accessOpenText, accessWaitText, closeAccess, isAccess, operateAccess} from "./access-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {DOORS, DOOR_IDS, operateDoor} from "./doors-logic.mjs";
 import {engineTurning} from "./engine-logic.mjs";
 import {SERVICES, leavingText, serviceById} from "./ground-services.mjs";
-import {broughtIn, goOn, onItsWay, phaseSeconds} from "./ground-time-logic.mjs";
+import {broughtIn, goOn, onItsWay, passed, phaseSeconds} from "./ground-time-logic.mjs";
 import {TASKS} from "./load-logic.mjs";
 import {noseRefusal} from "./lights-order-logic.mjs";
 
-const visit = (phase, progress = 0) => ({phase, progress, next: "", wait: "", cancel: false, docked: false, amount: 0});
+const visit = (phase, progress = 0) => ({phase, progress, next: "", wait: "", cancel: false, docked: false, amount: 0, brought: 0});
 
 /** At the start the ground power cable is connected, as in initialState(). */
 export function initialGround() {
@@ -54,12 +55,16 @@ function sendAway(s, service, stay) {
     delete s.ground.services[service.id];
     return service.label + "：已取消";
   }
-  if (stay.phase === "active" && service.outAlready) return lastOnes(service, stay);
+  if (stay.phase === "active" && service.outAlready) return lastOnes(s, service, stay);
   return startLeaving(s, service, stay);
 }
 /** Those who are on their way cannot vanish: they still come in, and nobody else sets out. */
-function lastOnes(service, stay) {
+function lastOnes(s, service, stay) {
   const gone = stay.progress * phaseSeconds(service, stay), amount = Math.min(stay.amount, service.outAlready(gone));
+  if (!amount) { // nobody has set out yet
+    stay.docked = false;
+    return startLeaving(s, service, stay);
+  }
   if (amount < stay.amount) {
     stay.amount = amount;
     stay.progress = Math.min(1, gone / phaseSeconds(service, stay));
@@ -97,7 +102,8 @@ export function requestDoor(s, id) {
   const service = serviceAtDoor(s, id),
     stay = service && s.ground.services[service.id];
   // A door that is shut under the hands of a crew that has asked for it would leave them waiting for ever.
-  if (stay?.next === "active" && s.doorTargets[id]) return service.crew + "正在等" + DOORS[id].name + "打開，不需要時請先請它離開";
+  const opened = stay?.phase === "arriving" && !stay.cancel && stay.progress * service.seconds.arriving >= service.opensAt;
+  if ((stay?.next === "active" || opened) && s.doorTargets[id]) return service.crew + "正在等" + DOORS[id].name + "打開，不需要時請先請它離開";
   if (!stay?.docked) return operateDoor(s, id);
   const goes = stay.phase === "leaving" || stay.next === "leaving";
   return service.crew + (goes ? "正要離開，請等它離開" + DOORS[id].name : "還靠著" + DOORS[id].name + "，請先請它離開");
@@ -161,7 +167,11 @@ function waitFor(stay, next) {
   stay.next = next;
 }
 function startLeaving(s, service, stay) {
-  if (stay.phase === "active") TASKS[service.id]?.round?.(s); // whole people and bags after many small steps
+  if (stay.phase === "active") {
+    TASKS[service.id]?.round?.(s); // whole people and bags after many small steps
+    stay.brought = broughtIn(service, stay);
+    if (service.drivesUp && !stay.brought) stay.docked = false; // it was still driving up
+  }
   service.onLeave?.(s);
   waitFor(stay, "leaving");
   return whatHolds(s, service, stay) ? service.label + "：" + stay.wait : follow(s, service, stay);
@@ -184,10 +194,14 @@ function follow(s, service, stay) {
   return phase === "leaving" ? leavingText(service, stay) : service.texts[phase];
 }
 
+function arrive(s, service, stay) {
+  service.onArrive?.(s);
+  if (service.opensAt !== undefined) stay.docked = !service.drivesUp;
+}
 function finishPhase(s, service, stay) {
   if (stay.phase === "arriving") {
     if (stay.cancel || refusal(s, service)) return startLeaving(s, service, stay); // an engine may have started meanwhile
-    service.onArrive?.(s);
+    if (!stay.docked) arrive(s, service, stay); // also a crew that could not open the door in time
     waitFor(stay, "active");
     return "";
   }
@@ -214,16 +228,16 @@ const settled = (service, stay) => service.stays && stay.phase === "active" && s
 function step(s, service, stay, seconds) {
   if (settled(service, stay)) return "";
   if (stay.phase === "waiting") {
-    if (stay.cancel) {
-      stay.cancel = false;
-      return startLeaving(s, service, stay);
-    }
+    if (stay.cancel && stay.next !== "leaving") return startLeaving(s, service, stay);
     return whatHolds(s, service, stay) ? "" : follow(s, service, stay);
   }
   // An engine that starts turning although the area was not free sends the crew away at once.
   if (stay.phase === "active" && service.blocks.some(index => engineTurning(s, index))) return startLeaving(s, service, stay);
-  const before = broughtIn(service, stay);
+  const before = broughtIn(service, stay), from = stay.progress;
   stay.progress = goOn(service, stay, seconds, () => !roadBusy(s, service));
+  // The crew opens a door while it gets ready, and shuts it before it drives off.
+  if (stay.phase === "arriving" && !stay.cancel && passed(service, "arriving", service.opensAt, from, stay.progress) && !refusal(s, service)) arrive(s, service, stay);
+  if (stay.phase === "leaving" && passed(service, "leaving", service.shutsAt, from, stay.progress)) service.onShut(s);
   const ended = stay.phase === "active" && service.work?.(s, broughtIn(service, stay) - before) === true;
   return stay.progress >= 1 || ended ? finishPhase(s, service, stay) : "";
 }

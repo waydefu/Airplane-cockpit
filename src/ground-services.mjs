@@ -9,9 +9,11 @@
 //                        takes follows from how many this visit brings, see load-logic.mjs; here it is for as many as usual
 //   lead                 seconds of `active` before the first one comes in
 //   complete             sentence if there is nothing left for it to bring
-//   drive                the part of arriving and leaving in which it moves, 示意; the rest is work beside the aircraft, see
-//                        ground-time-logic.mjs
-//   pause                where the movement rests for that work, 0-1; else at the end of the way in and before the way out
+//   way                  [from, to] in seconds of arriving and leaving: then it is on the road, 示意; the rest is work beside the
+//                        aircraft, see ground-duties-logic.mjs. Without it all of the phase counts
+//   opensAt, shutsAt     seconds of arriving and leaving at which its crew opens a door or covers (onArrive) and shuts them again (onShut);
+//                        without opensAt onArrive comes at the end of arriving
+//   drivesUp             its vehicle touches the aircraft only after that, in the active phase; else from opensAt on
 //   blocks               engines (0 left, 1 right) whose danger area it stands in; a test compares this with the layout
 //   stops                sentence if engines must not be started for another reason than the area
 //   stays                stays at the aircraft until it is sent away
@@ -21,16 +23,17 @@
 //   allowed(s)           "" or why it cannot come now
 //   note(s)              "" or what is added to the answer when it is called: it may come, but something is unusual
 //   mayLeave(s)          "" or why it cannot be sent away now
-//   onArrive, onActive, onLeave, onDone (s)   what it does to the aircraft at that moment
+//   onArrive, onActive, onLeave, onShut (s)   what it does to the aircraft at that moment
 //   work(s, amount)      so many have come in during one step of the active phase; true ends the phase early
 //   outAlready(seconds)  how many are on their way after so many seconds of `active`: they come in, although it is ended early
 //   watched              seen from outside, time runs slower meanwhile so that nobody races, see time-logic.mjs
 //   awaited              sentence for whoever waits until it has gone, else "等待…離開"
 //   ready(s), clear(s)   "" or what it is waiting for: before the active phase, before it leaves
+import {BOARDING_LEAD, peopleOut} from "./boarding-logic.mjs";
 import {doorRefusal} from "./doors-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {addFuel} from "./fuel-logic.mjs";
-import {LOADS, PASSENGER_SECONDS, TASKS, roomForFuel, tanksFull} from "./load-logic.mjs";
+import {LOADS, TASKS, roomForFuel, tanksFull} from "./load-logic.mjs";
 import {START_ORDER, engineTurning} from "./engine-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
 
@@ -48,20 +51,24 @@ const cabinDoor = id => ({
   },
   clear: s => (s.doors[id] <= SHUT ? "" : "等待機門關閉")
 });
-// The loader stops short of the door, waits until it is open, then drives up; the door closes once the loader has gone.
+// The loader stops short of the door while the handler opens it, then drives up; the door closes once the loader has backed away.
 const cargoDoor = id => ({
   door: id,
+  opensAt: 40.5,
+  shutsAt: 34.5,
+  drivesUp: true,
+  note: s => (hasAc(s) ? "" : "。貨艙門要有交流電才會打開，請先接通電源"),
   allowed: s => doorRefusal(s, id),
   onArrive: s => {
     s.doorTargets[id] = 1;
   },
   ready: s => (s.doors[id] >= OPEN ? "" : hasAc(s) ? "等待貨艙門打開" : "貨艙門沒有電力，請先接通交流電"),
-  onDone: s => {
+  onShut: s => {
     s.doorTargets[id] = 0;
   }
 });
 
-/** The crew opens these covers once it stands there, and closes them before it leaves. */
+/** The crew opens these covers once it stands there, and closes them once the hose is off. */
 const atCovers = ids => {
   const set = target => s => {
     for (const id of ids) s.access.targets[id] = target;
@@ -70,20 +77,21 @@ const atCovers = ids => {
     covers: ids,
     onArrive: set(1),
     ready: s => (ids.every(id => s.access.at[id] >= OPEN) ? "" : "等待蓋子打開"),
-    onLeave: set(0),
-    clear: s => (ids.every(id => s.access.at[id] <= SHUT) ? "" : "等待蓋子關上")
+    onShut: set(0)
   };
 };
 
-const DOCKING = 3, SETTING_OUT = 60; // s: the loader drives up first; the first passenger walks from the bus to the door, 示意
+const GETS_READY = 44; // s: the loader drives up, is chocked, and everybody goes to his place, 示意
 /** Seconds of `active` for as many as usual. */
 const usually = (id, load, share = 1, lead = 0) => lead + LOADS[load].usual * share * TASKS[id].each;
 /** Seconds of the three phases: the ways from the table, `active` as given. */
 const times = (name, active) => Object.freeze({arriving: TIMES[name + "Arrive"].value, active, leaving: TIMES[name + "Leave"].value});
 /** One hold: as many bags as are still to come there. */
 const bags = id => ({
-  lead: DOCKING, complete: "這一艙的行李都裝好了；要再裝，請先增加預定行李",
-  seconds: times("cargo", usually(id, "bags", id === "loadForward" ? 3 / 7 : 4 / 7, DOCKING)),
+  lead: GETS_READY, complete: "這一艙的行李都裝好了；要再裝，請先增加預定行李",
+  // The published time until the loading begins holds both: the way with the opening of the door, and the loader driving up to it.
+  seconds: Object.freeze({...times("cargo", usually(id, "bags", id === "loadForward" ? 3 / 7 : 4 / 7, GETS_READY)), arriving: TIMES.cargoArrive.value - GETS_READY}),
+  way: {arriving: [0, 19], leaving: [71, 90]},
   work: TASKS[id].add
 });
 const stairsThere = s => s.ground.services.stairs?.phase === "active";
@@ -100,8 +108,7 @@ export const SERVICES = Object.freeze([
     zone: "nose",
     help: "接上或拔除機頭下方的外部電源線。拔除前要先關掉 EXT PWR。",
     seconds: times("power", TIMES.powerWork.value),
-    drive: {arriving: 12, leaving: 12}, // on foot: there, at the socket, and back
-    pause: 0.5,
+    way: {arriving: [0, 0], leaving: [50, 50]}, // on foot, never on the road
     blocks: [],
     stays: true,
     sendAway: "拔除電源線",
@@ -126,7 +133,8 @@ export const SERVICES = Object.freeze([
     zone: "left",
     help: "靠上左前門，機門隨後打開；離開前機門會先關上。",
     seconds: times("stairs", 2),
-    drive: {arriving: 16, leaving: 15},
+    way: {arriving: [0, 43], leaving: [66, 90]},
+    opensAt: 111,
     blocks: [],
     stays: true,
     sendAway: "請登機梯離開",
@@ -151,7 +159,9 @@ export const SERVICES = Object.freeze([
     help: "從右翼加油，每分鐘約 " + Math.round(60 / TASKS.fuelling.each).toLocaleString("en-US") + " 公斤。",
     seconds: times("fuel", usually("fuelling", "fuel")),
     complete: "選的油量都加好了；要再加，請先增加預定加油",
-    drive: {arriving: 18, leaving: 17},
+    way: {arriving: [0, 18], leaving: [128, 150]},
+    opensAt: 69.5,
+    shutsAt: 16.5,
     blocks: [],
     stops: "加油尚未結束",
     ...atCovers(["fuelPanel", "fuelPort"]),
@@ -171,7 +181,6 @@ export const SERVICES = Object.freeze([
     zone: "frontRight",
     help: "輸送帶裝載機把行李送進前貨艙。貨艙門需要交流電才能打開。",
     ...bags("loadForward"),
-    drive: {arriving: 19, leaving: 22},
     blocks: [1],
     ...cargoDoor("cargoFwd"),
     texts: {
@@ -188,7 +197,6 @@ export const SERVICES = Object.freeze([
     zone: "aftRight",
     help: "輸送帶裝載機把行李送進後貨艙。貨艙門需要交流電才能打開。",
     ...bags("loadAft"),
-    drive: {arriving: 19, leaving: 22},
     blocks: [1],
     ...cargoDoor("cargoAft"),
     texts: {
@@ -207,7 +215,8 @@ export const SERVICES = Object.freeze([
     complete: "選的餐車都換好了；要再換，請先增加預定餐車",
     work: TASKS.catering.add,
     seconds: times("catering", usually("catering", "trolleys")),
-    drive: {arriving: 16, leaving: 15},
+    way: {arriving: [0, 23], leaving: [68, 90]},
+    opensAt: 111,
     blocks: [],
     ...cabinDoor("R1"),
     texts: {arriving: "空廚車靠近右前門並升起車廂", active: "右前門已打開，開始補給", leaving: "補給完成，收好車廂後離開", done: "空廚車已離開"}
@@ -218,9 +227,9 @@ export const SERVICES = Object.freeze([
     crew: "登機旅客",
     zone: "walk",
     help: "旅客從接駁車走上登機梯，每分鐘約 " + TIMES.boardingRate.value + " 人。登機梯靠妥後，座艙長會問可不可以登機。",
-    seconds: Object.freeze({arriving: 10, active: usually("boarding", "passengers", 1, SETTING_OUT), leaving: TIMES.lastSeatingAndCount.value}),
-    drive: {leaving: 1}, // nobody walks while the last ones sit down and the crew counts
-    lead: SETTING_OUT,
+    seconds: Object.freeze({arriving: 10, active: usually("boarding", "passengers", 1, BOARDING_LEAD), leaving: TIMES.lastSeatingAndCount.value}),
+    way: {leaving: [0, 1]}, // nobody walks while the last ones sit down and the crew counts
+    lead: BOARDING_LEAD,
     blocks: [],
     stops: "還在上機",
     watched: true,
@@ -232,7 +241,7 @@ export const SERVICES = Object.freeze([
     note: s => fuelFlows(s) ? WITH_PEOPLE : "",
     ready: s => (stairsThere(s) ? "" : "等待登機梯靠妥"),
     work: TASKS.boarding.add,
-    outAlready: seconds => Math.floor(seconds / PASSENGER_SECONDS) + 1,
+    outAlready: peopleOut,
     onLeave: s => {
       if (s.ground.services.stairs?.next === "leaving") s.doorTargets.L1 = 0;
     },
@@ -260,4 +269,4 @@ export const SERVICES = Object.freeze([
 const BY_ID = new Map(SERVICES.map(service => [service.id, service]));
 export const serviceById = id => BY_ID.get(id);
 /** What is said while a crew leaves. One that has never begun has finished nothing. */
-export const leavingText = (service, stay) => TASKS[service.id] && !stay.docked ? service.label + "：還沒開始就取消了" : service.texts.leaving;
+export const leavingText = (service, stay) => TASKS[service.id] && (!stay.docked || stay.cancel) ? service.label + "：還沒開始就取消了" : service.texts.leaving;

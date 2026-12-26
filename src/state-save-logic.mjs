@@ -23,6 +23,7 @@ import {LANDING_POSITIONS, NAV_LOGO_POSITIONS, NOSE_POSITIONS, STROBE_POSITIONS,
 import {FLAP_DEGREES, FLAP_POSITIONS, SLAT_DEGREES, SPOILERS} from "./flight-controls-logic.mjs";
 import {PUMP_TANK, TANK_CAPACITY_KG} from "./fuel-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
+import {phaseSeconds} from "./ground-time-logic.mjs";
 import {NORMAL_PSI} from "./hydraulic-logic.mjs";
 import {IR_POSITIONS, restoreInertial} from "./inertial-logic.mjs";
 import {LOADS, LOAD_IDS, TASKS, boardAll} from "./load-logic.mjs";
@@ -128,16 +129,33 @@ const STAYS = ["", "arriving", "active", "leaving"];
 const VISIT = {phase: oneOf([...STAYS.slice(1), "waiting"]), progress: share, next: oneOf(STAYS), cancel: bool, docked: bool};
 /** How many a visit brings: only who brings something, and never more than can be chosen. An older save has none. */
 const amountFits = (id, v) => v === undefined || v === 0 || !!TASKS[id] && range(0, LOADS[TASKS[id].load].most)(v);
+const HAD_LEAD = {loadForward: 3, loadAft: 3, boarding: 60}; // s: the lead of these services before `brought` was kept
+/** A visit from before `brought` was kept: its crew did the same in other seconds. */
+function takeOldVisit(s, service, stay) {
+  const {id, lead} = service, whole = phaseSeconds(service, stay);
+  if (stay.phase === "active" && id in HAD_LEAD && stay.amount) {
+    const had = HAD_LEAD[id], bringing = whole - lead;
+    stay.progress = Math.min(1, Math.max(0, stay.progress * (had + bringing) - had + lead) / whole);
+  }
+  if (stay.phase === "leaving") {
+    if (stay.docked) stay.brought = stay.amount;
+    if (stay.progress * whole >= service.shutsAt) service.onShut(s);
+  }
+}
 /** The vehicles and crews at the stand. What one waits for is worked out again, so its text is not taken over. */
 function takeGround(s, raw, dropped) {
   const ground = record(raw.ground), visits = ground.services;
   if (visits === null || typeof visits !== "object") { dropped.push(".ground"); return; }
   s.ground = {services: {}, startClearance: false};
-  for (const {id} of SERVICES) {
+  for (const service of SERVICES) {
+    const {id} = service;
     if (!Object.hasOwn(visits, id)) continue;
     const stay = visits[id], possible = fits(VISIT, stay) && amountFits(id, stay.amount) && (stay.phase === "waiting") === (stay.next !== "");
-    if (possible) s.ground.services[id] = {...take(VISIT, stay, {}, "", []), amount: stay.amount ?? TASKS[id]?.open(s) ?? 0, wait: ""};
-    else dropped.push(".ground." + id);
+    if (possible) {
+      const taken = s.ground.services[id] = {...take(VISIT, stay, {}, "", []), amount: stay.amount ?? TASKS[id]?.open(s) ?? 0, brought: 0, wait: ""};
+      if (stay.brought === undefined) takeOldVisit(s, service, taken);
+      else taken.brought = Math.min(taken.amount, Math.max(0, Number(stay.brought) || 0));
+    } else dropped.push(".ground." + id);
   }
   // A save from before there were covers: whoever works through one has it open, or opens it now.
   for (const {id, covers = []} of SERVICES) {

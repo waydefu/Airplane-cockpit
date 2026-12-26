@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The lamps of the ground crew for lamp-stars.mjs: light wands, and the beacons and headlights of the vehicles. Reads where they are
 // from the models and follows them the way the vertex shaders do. Pure numbers, no three.js.
+import {LAMP_KINDS} from "./ground-lamps-logic.mjs";
 import {APRON_Y} from "./ground-layout.mjs";
 
 const ORANGE = [1, .27, .04], AMBER = [1, .5, .08], WHITE = [1, .95, .85];
-const ALONG = 5, WAND_LAMP = 4, HEADLIGHT = 1, FIRST_BEACON = 4; // numbers in the attribute `surface` of the models
+const ALONG = 5, WAND_LAMP = 4, HEADLIGHT = 0, BEACON = 3; // the wand: its number in the attribute `surface` of the person; the others: kinds of LAMP_KINDS
+/** Kind of the lamp with this number in `surface`, -1 for none. */
+const kindOf = lamp => lamp ? (lamp - 1) % LAMP_KINDS : -1;
 
 /** The two ends of a stick: the corners farthest from each other, or nearly. corners: [x, y, z] of each. */
 function endsOf(corners) {
@@ -70,11 +73,11 @@ export function createVehicleStars({geometry, places, lamps, scale, ownerOf}) {
   const {position, surface, part} = geometry.attributes;
   const found = middles(position, position.count, i => {
     const lamp = surface.array[i * surface.itemSize + 2];
-    if (lamp !== HEADLIGHT && lamp < FIRST_BEACON) return null;
-    return part.array[i] + "/" + lamp + "/" + (lamp === HEADLIGHT ? Math.sign(position.array[i * position.itemSize + 2]) : 0);
+    if (kindOf(lamp) !== HEADLIGHT && kindOf(lamp) !== BEACON) return null;
+    return part.array[i] + "/" + lamp + "/" + (kindOf(lamp) === HEADLIGHT ? Math.sign(position.array[i * position.itemSize + 2]) : 0);
   });
   const list = Object.entries(found).map(([key, at]) => {
-    const [part, lamp] = key.split("/").map(Number), front = lamp === HEADLIGHT;
+    const [part, lamp] = key.split("/").map(Number), front = kindOf(lamp) === HEADLIGHT;
     return {part, lamp: lamp - 1, front, at: at.map(v => v * scale), star: front
       ? {at: [0, 0, 0], to: [1, 0, 0], colour: WHITE, glow: .5, size: .35, rays: .1, lens: .07, level: 0, owner: null}
       : {at: [0, 0, 0], to: null, colour: AMBER, glow: .7, size: .45, rays: .1, lens: .06, level: 0, owner: null}};

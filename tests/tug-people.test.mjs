@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import {CREW, POSES} from "../src/ground-crew-logic.mjs";
+import {CREW, placePerson} from "../src/ground-crew-logic.mjs";
+import {POSES} from "../src/person-pose-logic.mjs";
 import {createFlow, createShown} from "../src/ground-shown-logic.mjs";
 import {initialState} from "../src/sim.mjs";
 import {OUR_STAND} from "../src/airport-logic.mjs";
@@ -19,7 +20,7 @@ function* moments() {
 test("three of the crew take over without a jump, walk at a human pace and show only poses that exist", () => {
   assert.deepEqual([...TAKEN_OVER].sort(), ["gpuMan", "headset", "marshaller"]);
   TUG_PEOPLE.forEach(({id, was}, i) => {
-    const out = {}, start = CREW.find(member => member.id === was).path[0];
+    const out = {}, at = placePerson(CREW.findIndex(member => member.id === was), {ground: {services: {power: {phase: "active", progress: 1, docked: true}}}, engines: [{}, {}]}, 0, {}), start = [at.x, at.z];
     let before = null;
     for (const now of moments()) {
       placeTugPerson(i, now, 0, out);
