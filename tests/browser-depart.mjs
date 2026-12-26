@@ -88,7 +88,7 @@ try{
       const page=await open({...LAYOUTS[layout],viewport:{width:size[0],height:size[1]}});
       await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10})));
       await page.goto(url+"?depart&alone&panel=0&at=chocks:1",{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#enterButton").click();await expectReady(page);
-      const said=page.locator("#departBar .depart-detail"),where=size.join("x")+": ";await said.waitFor({state:"visible",timeout:10000});assert.match(await said.textContent(),/耳機員：「現在拿走輪擋，先不要放煞車」/);
+      const said=page.locator("#departBar .depart-detail"),where=size.join("x")+": ";await said.waitFor({state:"visible",timeout:10000});assert.match(await said.textContent(),/耳機員：「可以拿走輪擋嗎？」|機長：「可以，我先不放煞車」/);
       await page.locator(".deck.is-resting").waitFor({timeout:20000});assert.equal(await said.isVisible(),true,where+"still there when the tools are put away");assert.equal((await broken(page)).join("\n"),"",where+"the rules hold");
       const {x,y,width,height}=await said.boundingBox();assert.ok(x>=0&&y>=0&&x+width<=size[0]&&y+height<=size[1]&&height<=44,where+"in one line or two "+JSON.stringify([x,y,width,height]));
       if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/said-"+size.join("x")+".png"});

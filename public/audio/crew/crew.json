@@ -99,22 +99,22 @@
    "text": "4c98c00f55475b97"
   },
   "chocks-1": {
-   "duration": 2.991,
+   "duration": 3.279,
    "cues": [
     0
    ],
-   "bytes": 9468,
-   "sha256": "7d9f954594715f7494d1b1e41cecb2633081e2d8c00008682c9d5be5aef485a7",
-   "text": "43baeb229b27f1ee"
+   "bytes": 10332,
+   "sha256": "b45f60d953bfc0244dd4d560b46771ee0735ccd472ff5388c4e8d172acff6235",
+   "text": "822e14b514cd60dc"
   },
   "chocks-2": {
-   "duration": 2.984,
+   "duration": 2.749,
    "cues": [
     0
    ],
-   "bytes": 9360,
-   "sha256": "73276e735b864b157ffa74d79b6927345c3f5ecbd9e57e4a4692df48ccd09608",
-   "text": "cdcc6adac6067b05"
+   "bytes": 8712,
+   "sha256": "566c8b345dc971411e8fedb8b222368d2ab8c5713045bffa51340c34884bb244",
+   "text": "d0d88949cb219088"
   },
   "brakesoff-1": {
    "duration": 1.023,
@@ -448,6 +448,33 @@
    "bytes": 3636,
    "sha256": "31b3b6059e6469c2907aca6e122a57ecdb197a2315a5ee27263f0bc68d4b5bc4",
    "text": "b843dd6fc39c8de6"
+  },
+  "cabin-stand-by": {
+   "duration": 2.315,
+   "cues": [
+    0
+   ],
+   "bytes": 7416,
+   "sha256": "1c32d88ad82f7896f2eb0ca695e03a908f2b5b8e2c55fa5ea62a196edc380aff",
+   "text": "22ac08467034278f"
+  },
+  "chocks-3": {
+   "duration": 3.198,
+   "cues": [
+    0
+   ],
+   "bytes": 10008,
+   "sha256": "e6c7e59c7b84d5ff6157ac0756402c35e971cd7ed8a6c224423899f5454df771",
+   "text": "cdcc6adac6067b05"
+  },
+  "uncoupling-3": {
+   "duration": 2.431,
+   "cues": [
+    0
+   ],
+   "bytes": 7740,
+   "sha256": "9d8be4e1189a2b737bfefc379c7a8f6b4e5e783c1a1379843e3ef20c180cac5d",
+   "text": "711fb3acc31a63b9"
   }
  }
 }

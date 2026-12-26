@@ -24,10 +24,10 @@ const ENGLISH = Object.freeze({
   cabinReady: ["Doors armed. Cabin is ready.", "Thank you."],
   coupling: ["Cockpit, ground. Confirm parking brake set.", "Parking brake is set."],
   confirmPush: ["Ground, cockpit. We are cleared to push.", "All clear around the aircraft."],
-  chocks: ["Removing the chocks now. Keep the brake set.", "Chocks removed. Confirm brakes released."],
+  chocks: ["Cockpit, ground. May we remove the chocks?", "Yes, go ahead. I will keep the brake set.", "Chocks removed. Confirm brakes released."],
   brakesOff: ["Brakes released."],
   pushed: ["Push-back complete. Set parking brake."],
-  uncoupling: ["Parking brake set. Clear to disconnect.", "Tow bar disconnected. Look for the signal on your left."]
+  uncoupling: ["Parking brake set. Clear to disconnect.", "Tow bar disconnected. Look for the signal on your left.", "Thank you. We will look for your signal."]
 });
 /** In the order of the departure: {stage, from: seconds in the stage, line}. */
 export const STAGE_CALLS = Object.freeze(Object.entries(ENGLISH).flatMap(([stage, said]) =>
@@ -37,8 +37,12 @@ export const STAGE_CALLS = Object.freeze(Object.entries(ENGLISH).flatMap(([stage
 export const CABIN_CALLS = Object.freeze({
   mayBoard: line("cabin-may-board", "purser", "Captain, the cabin is ready. May we start boarding?", PURSER.mayBoard),
   board: line("cabin-board", "captain", "Yes, please go ahead.", "可以，請開始"),
+  standBy: line("cabin-stand-by", "captain", "Stand by, please. I will call you.", PURSER.standBy, ANSWERS),
   mayClose: line("cabin-may-close", "purser", "Boarding is complete and the headcount matches. May we close the doors?", PURSER.mayClose)
 });
+
+/** After the push-back, while the engines still keep everybody waiting: the brake is answered for at once. */
+export const BRAKE_SET = STAGE_CALLS.find(({line: {id}}) => id === "coupling-2").line;
 
 /** In the take-off, by the ids of CALLS in takeoff-program-logic.mjs. */
 export const TAKEOFF_CALLS = Object.freeze({
