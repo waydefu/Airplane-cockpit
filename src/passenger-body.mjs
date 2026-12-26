@@ -85,14 +85,14 @@ export function passengerBody() {
 
 const WHITE = [.86, .87, .86], BAND = [.18, .42, .6], GLASS = [.03, .04, .05], BLACK = [.03, .03, .03];
 const GREY = [.35, .36, .37], AMBER = [.8, .4, .05], RED = [.5, .04, .03], LAMP = [.9, .9, .85];
-/** The bus of BUS in passenger-logic.mjs, standing at the origin: {position, normal, color, surface, index}. surface: roughness, metalness, lamp, openness. */
+/** The bus of BUS in passenger-logic.mjs, standing at the origin: {position, normal, color, surface, index, doors: as much of index as is there while the doors are open}. surface: roughness, metalness, lamp (1: the light inside), openness. */
 export function busBody({size: [length, width, height], doors}) {
   const out = {position: [], normal: [], color: [], surface: [], index: []}, L = length / 2, W = width / 2;
-  const quad = (corners, n, colour, rough, open = 1) => {
+  const quad = (corners, n, colour, rough, open = 1) => { // through glass the light inside is seen
     const first = out.position.length / 3;
     corners.forEach((p, i) => {
       out.position.push(...p); out.normal.push(...n); out.color.push(...colour);
-      out.surface.push(rough, 0, 0, Array.isArray(open) ? open[i] : open);
+      out.surface.push(rough, 0, colour === GLASS ? 1 : 0, Array.isArray(open) ? open[i] : open);
     });
     out.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   };
@@ -108,8 +108,11 @@ export function busBody({size: [length, width, height], doors}) {
     onSide(side, -L, L, FLOOR, SILL, WHITE, .35, 0, [.55, .95, .95, .55]);
     onSide(side, -L, L, SILL, height, WHITE);
     onSide(side, -L, L, .82, 1.0, BAND, .35, .004);
-    for (let x = -L + .35; x < L - .5; x += 1.5) onSide(side, x, Math.min(L - .3, x + 1.38), SILL + .04, HEAD, GLASS, .08, .006);
-    for (const x of [-4.1, 4.3]) for (let k = 0; k < 12; k++) { // wheels: a dark arch and the tyre in it
+    for (let x = -L + .35; x < L - .5; x += 1.5) {
+      onSide(side, x, Math.min(L - .3, x + 1.38), SILL + .04, HEAD, GLASS, .08, .006);
+      for (const seat of [.14, .82]) if (x + seat + .42 < L - .3) onSide(side, x + seat, x + seat + .42, SILL + .04, SILL + .46, BLACK, .5, .009); // seats, dark against the light inside
+    }
+    for (const x of [-4.7, 5.2]) for (let k = 0; k < 12; k++) { // wheels: a dark arch and the tyre in it
       const a = k / 12 * Math.PI * 2, b = (k + 1) / 12 * Math.PI * 2, r = .48, disc = (radius, colour, away) => {
         const points = [[x, r], [x + Math.cos(a) * radius, r + Math.sin(a) * radius], [x + Math.cos(b) * radius, r + Math.sin(b) * radius]]
           .map(([u, v]) => [u, Math.max(0, v), side * (W + away)]);
@@ -119,9 +122,10 @@ export function busBody({size: [length, width, height], doors}) {
       disc(.47, BLACK, .012); disc(.24, GREY, .018);
     }
   }
-  // The doors stand open on the side of the aircraft: dark, with their leaves beside them.
+  // On the side of the aircraft are the doors; while people get off they are open: one looks inside, with their leaves beside them.
   for (const x of doors) {
-    onSide(-1, x - .68, x + .68, FLOOR + .06, HEAD, BLACK, .9, .02, .4);
+    onSide(-1, x - .68, x + .68, FLOOR + .06, HEAD, GLASS, .9, .02, .4);
+    onSide(-1, x - .03, x + .03, FLOOR + .06, HEAD, BLACK, .5, .024); // the pole between the leaves
     for (const leaf of [-1, 1]) onSide(-1, x + leaf * .98 - .3, x + leaf * .98 + .3, FLOOR + .06, HEAD, GLASS, .1, .05);
   }
   for (const end of [1, -1]) {
@@ -133,5 +137,11 @@ export function busBody({size: [length, width, height], doors}) {
   }
   quad([[-L, height, -W], [-L, height, W], [L, height, W], [L, height, -W]], [0, 1, 0], WHITE, .5);
   quad([[-3, height + .18, -.8], [-3, height + .18, .8], [1.5, height + .18, .8], [1.5, height + .18, -.8]], [0, 1, 0], GREY, .6);
+  out.doors = out.index.length; // what follows is only there while they are shut
+  for (const x of doors) {
+    onSide(-1, x - 1.32, x - .68, FLOOR + .06, HEAD, WHITE, .35, .06);
+    onSide(-1, x + .68, x + 1.32, FLOOR + .06, HEAD, WHITE, .35, .06);
+    for (const leaf of [-1, 1]) onSide(-1, x + leaf * .34 - .31, x + leaf * .34 + .31, FLOOR + .06, HEAD, GLASS, .1, .055);
+  }
   return out;
 }

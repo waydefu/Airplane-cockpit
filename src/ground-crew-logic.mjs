@@ -1,296 +1,134 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The ground crew: who is there, where each person stands and what the body does. Pure rules, no three.js.
-// Everything follows from the aircraft state; only breathing-like idle movement uses the free-running clock.
-// Places are our own arrangement (示意). What the marshaller does is in marshaller-logic.mjs.
+// The ground crew: who is there, and what each person does now. Pure rules, no three.js.
+// Everything follows from the aircraft state; only small idle movements use the free-running clock. What somebody does while a service comes and
+// leaves is written in ground-duties-logic.mjs, second by second; here is what he does in between. Whoever has a vehicle stays in it until
+// he is called. Places are our own arrangement (示意). What the marshaller does is in marshaller-logic.mjs.
+import {CARRIERS, bagsOf, carry, loadingSeconds} from "./bag-work-logic.mjs";
+import {placeOnDuty} from "./duty-logic.mjs";
+import {CATERING_FLOOR, DUTIES, GPU_PANEL, HEADSET_WAITS} from "./ground-duties-logic.mjs";
+import {placeVehicle} from "./ground-layout.mjs";
 import {serviceById} from "./ground-services.mjs";
-import {phaseSeconds} from "./ground-time-logic.mjs";
-import {BAG_SECONDS} from "./load-logic.mjs";
-import {VEHICLES, placeVehicle} from "./ground-layout.mjs";
-import {makePath, travelled, within} from "./ground-path-logic.mjs";
-import {MARSHALLER, P, POSES, between, engineOffered, hold, idle, signal} from "./marshaller-logic.mjs";
+import {timed} from "./ground-time-logic.mjs";
+import {TIMES} from "./timing-logic.mjs";
+import {MARSHALLER, idle, signal} from "./marshaller-logic.mjs";
+import {P, hold} from "./person-pose-logic.mjs";
 
-export {POSES, engineOffered};
-
-const STRIDE = 1.44; // metres per walk cycle of eight poses
 const RAD = Math.PI / 180;
-
 const person = (id, name, text, details) => ({id, name, text, tint: 0, height: 1, ...details});
-// turns: the directions towards the baggage cart and towards the belt.
-const handler = (id, service, path, tint, height, turns) =>
-  person(id, "裝載員", "把行李從行李車搬上輸送帶；裝載時不會走近引擎進氣口。", {service, path, tint, height, turns, work: "load"});
-const driver = (id, vehicle, tint) =>
-  person(id, "牽引車駕駛", "駕駛行李牽引車，走劃定的路線並與飛機保持距離。", {
-    service: VEHICLES[vehicle].service,
-    seat: {vehicle, at: [-0.35, 0.52, 0]},
-    tint
+// In a cab nobody is seen; on the open seats of the tractor and of the belt loader they are.
+const inCab = vehicle => ({vehicle, at: [3, 0.6, -0.4], hidden: true});
+const handler = (id, service, tractor, tint, height) =>
+  person(id, "裝載員", "開行李牽引車過來，打開貨艙門，引導裝載機靠上，再把行李搬上輸送帶；最後關好艙門才離開。", {
+    service, tint, height, seat: {vehicle: tractor, at: [-0.35, 0.52, 0]}
+  });
+const operator = (id, service, loader, tint, height) =>
+  person(id, "裝載機操作員", "艙門打開後才慢慢靠近，放好輪擋，再控制輸送帶的高度和速度。", {
+    service, tint, height, seat: {vehicle: loader, at: [0.26, 0.46, -0.74]}
   });
 
-/**
- * path: poses [x, z, heading] from the resting to the working place; seat: rides on a vehicle.
- * work: what the person does there. tint 0–3 picks the clothing, height scales the body (1 = 1.74 m).
- */
+/** tint 0–3 picks the clothing, height scales the body (1 = 1.74 m). seat: his place in a vehicle, metres ahead, up and to the right. */
 export const CREW = Object.freeze([
-  person("headset", "耳機員", "用有線耳機與駕駛艙通話，確認引擎周圍淨空後才同意啟動。", {
-    path: [
-      [-3.5, 2.6, -20],
-      [1.2, 6.5, 20]
-    ],
-    work: "inspect"
-  }),
+  person("headset", "耳機員", "用有線耳機與駕駛艙通話，確認引擎周圍淨空後才同意啟動。", {service: "clearance"}),
   // Beyond the road at the noses, where vehicles drive: x -7.7 to -15.7.
-  person("marshaller", "地面指揮員", "站在機長看得到的位置，用手勢告訴機組可以啟動哪一具引擎。", {
-    path: [MARSHALLER.place, [-17.1, 3.2, -11]],
-    work: "signal",
-    wands: true,
-    tint: 1,
-    height: MARSHALLER.height
+  person("marshaller", "地面指揮員", "站在機長看得到的位置，用手勢告訴機組可以啟動哪一具引擎。", {wands: true, tint: 1, height: MARSHALLER.height}),
+  person("gpuMan", "電源車人員", "接上或拔除機頭下方的外部電源線，並看著電源車的電壓。", {service: "power", tint: 2, height: 0.97}),
+  person("stairsMan", "登機梯人員", "開登機梯過來，放好輪擋和支腳，向機艙比出安全手勢後才開門；旅客上機時在梯腳照看。", {
+    service: "stairs", height: 0.96, tint: 1, seat: inCab("stairs")
   }),
-  person("gpuMan", "電源車人員", "接上或拔除機頭下方的外部電源線。", {
-    path: [
-      [-3.3, -4.5, 120],
-      [-1.7, -1.9, 45],
-      [-0.22, -0.38, 40]
-    ],
-    work: "plug",
-    tint: 2,
-    height: 0.97
-  }),
-  person("stairsMan", "登機梯人員", "確認登機梯靠妥、護欄關好，才讓人上下。", {
-    service: "stairs",
-    path: [
-      [2.4, 22.4, -60],
-      [5.3, 17.8, -88],
-      [4.9, 11.3, 250]
-    ],
-    work: "stand",
-    height: 0.96,
-    tint: 1
-  }),
-  handler(
-    "handlerForward",
-    "loadForward",
-    [
-      [-6.8, -12.6, 10],
-      [0, -10.9, 0],
-      [7, -11.9, 180]
-    ],
-    0,
-    1.01,
-    [242, 114]
-  ),
-  person("operatorForward", "裝載機操作員", "控制輸送帶的高度和速度，靠近機身時慢慢對準貨艙門。", {
-    service: "loadForward",
-    path: [
-      [8.4, -22, 100],
-      [8.6, -14, 80],
-      [7.35, -7.6, 170]
-    ],
-    work: "operate",
-    tint: 3,
-    height: 0.98
-  }),
-  handler(
-    "handlerAft",
-    "loadAft",
-    [
-      [27, -23.4, 180],
-      [24.6, -17.4, 90],
-      [21.9, -10.7, 90]
-    ],
-    2,
-    0.99,
-    [272, 135]
-  ),
-  person("operatorAft", "裝載機操作員", "控制輸送帶的高度和速度，靠近機身時慢慢對準貨艙門。", {
-    service: "loadAft",
-    path: [
-      [25.4, -21.6, 120],
-      [23.2, -14, 90],
-      [21.9, -7.4, 170]
-    ],
-    work: "operate",
-    tint: 1,
-    height: 1.02
-  }),
-  driver("driverForward", "tractorForward", 0),
-  driver("driverAft", "tractorAft", 3),
-  person("fueller", "加油員", "接好接地線與油管後才開始加油，並全程看著油量。", {
-    service: "fuelling",
-    path: [
-      [19.6, -25.2, 100],
-      [15.6, -14.8, 60],
-      [14.6, -10.6, 40]
-    ],
-    work: "hose",
-    tint: 2,
-    height: 1.02
-  }),
-  person("caterer", "空廚人員", "在升降平台上把餐車推進右前門。", {
-    service: "catering",
-    seat: {vehicle: "catering", at: [2.2, 0, 0.1], platform: true},
-    work: "platform",
-    tint: 3
-  })
+  handler("handlerForward", "loadForward", "tractorForward", 0, 1.01),
+  operator("operatorForward", "loadForward", "loaderForward", 3, 0.98),
+  handler("handlerAft", "loadAft", "tractorAft", 2, 0.99),
+  operator("operatorAft", "loadAft", "loaderAft", 1, 1.02),
+  person("fueller", "加油員", "先放輪擋、接好接地線，再接油管；加油時一直看著油量。", {service: "fuelling", tint: 2, height: 1.02, seat: inCab("fuelTruck")}),
+  person("caterer", "空廚人員", "把滿的餐車推進右前門，再把空的推回車廂。", {service: "catering", tint: 3, seat: inCab("catering")})
 ]);
-const PATHS = new Map(CREW.filter(m => m.path).map(m => [m.id, makePath(m.path)]));
 
-// ---- bags on the belt: one every BAG_SECONDS, so that the handler's hands and the bag meet
-export {BAG_SECONDS};
-const loadingTime = (service, stay) => phaseSeconds(serviceById(service), stay, "active");
-/** How long bags are loaded into the hold of this service; the loader drives up first. */
-export const loadingLasts = (service, stay) => loadingTime(service, stay) - serviceById(service).lead;
-/** Seconds the crew has been loading, from the state of the visit. */
-export const loadingSeconds = (service, stay) =>
-  stay?.phase === "active" && stay.docked ? Math.max(0, stay.progress * loadingTime(service, stay) - serviceById(service).lead) : 0;
-
-// ---- what the body does; each writes out.a, out.b (pose numbers) and out.mix (0–1 from a to b)
-function sequence(out, t, steps) {
-  // steps: [seconds, pose] in rising order; the last pose leads back into the first of the next round
-  for (let i = steps.length - 1; i >= 0; i--)
-    if (t >= steps[i][0]) {
-      const next = steps[i + 1];
-      if (next) between(out, steps[i][1], next[1], travelled(within(t, [Math.max(steps[i][0], next[0] - 0.55), next[0]])));
-      else hold(out, steps[i][1]);
-      return;
-    }
-}
-const LIFT = [
-  [0, P.stand],
-  [0.7, P.grab],
-  [1.3, P.grab],
-  [2, P.carry],
-  [2.9, P.carry],
-  [3.5, P.place],
-  [4, P.place],
-  [4.7, P.stand]
-];
-// The handler takes the bag on one side and lays it down on the other.
-const liftTurn = t => (t < 1.6 ? 0 : t < 2.8 ? travelled((t - 1.6) / 1.2) : t < 4 ? 1 : 1 - travelled(Math.min(1, t - 4)));
-
-const spot = [0, 0, 0],
-  vehicleSpot = {};
-
-function ride(member, stay, out) {
-  const {vehicle, at, platform} = member.seat;
-  placeVehicle(vehicle, stay, vehicleSpot);
-  const c = Math.cos(vehicleSpot.heading * RAD),
-    s = Math.sin(vehicleSpot.heading * RAD);
-  out.x = vehicleSpot.x + at[0] * c - at[2] * s;
-  out.z = vehicleSpot.z + at[0] * s + at[2] * c;
-  out.heading = vehicleSpot.heading;
+const vehicleSpot = {};
+/** Writes the seat of this person as his vehicle stands now. */
+function sit({vehicle, at, hidden}, stay, out) {
+  const {x, z, heading} = placeVehicle(vehicle, stay, vehicleSpot), c = Math.cos(heading * RAD), s = Math.sin(heading * RAD);
+  out.x = x + at[0] * c - at[2] * s;
+  out.z = z + at[0] * s + at[2] * c;
   out.y = at[1];
-  if (platform) {
-    // stands on the raised platform; before that the caterer sits in the closed cab
-    out.visible = !!stay && stay.phase === "active";
-    out.y = CATERING_FLOOR;
-  } else hold(out, P.sit);
+  out.heading = heading;
+  if (hidden) out.visible = false;
+  hold(out, P.sit);
 }
-export const CATERING_FLOOR = 3.38; // metres above the apron: sill of door 1, Aircraft Characteristics
+const takeSeat = CREW.map(({seat}) => {
+  let stay = null;
+  const take = out => sit(seat, stay, out);
+  return seat && {take, during(now) {stay = now; return take;}};
+});
 
-/** Share of the way from the resting to the working place. */
-function wayTo(member, stay) {
-  if (!stay) return 0;
-  if (stay.phase === "arriving") return travelled(within(stay.progress, [0.25, 1]));
-  if (stay.phase === "leaving") return 1 - travelled(within(stay.progress, [0.1, 0.9]));
-  return stay.next === "arriving" ? 0 : 1;
-}
-const WORK = {
-  load(out, stay, clock, index) {
-    const {service, turns: [toCart, toBelt]} = CREW[index],
-      t = loadingSeconds(service, stay);
-    if (!t || t > loadingLasts(service, stay) - BAG_SECONDS) {
-      idle(out, clock, index);
-      return;
-    }
-    const beat = t % BAG_SECONDS;
-    sequence(out, beat, LIFT);
-    out.heading = toCart + (toBelt - toCart) * liftTurn(beat);
+const TROLLEY = TIMES.cateringTrolley.value;
+/** What each does at his place while the service is at work, and until it is; the second word is for the time when he waits for something. */
+const AT_WORK = {
+  stairsMan(out, s, clock, index) {
+    if (s.ground.services.boarding?.phase === "active") idle(out, clock, index, P.usher, P.stand);
+    else idle(out, clock, index, P.stand, P.look, P.note);
   },
-  operate(out, stay, clock, index) {
-    idle(out, clock, index, P.operate, P.look);
-  },
-  hose(out, stay, clock, index) {
-    idle(out, clock, index, P.hold, P.look);
-  },
-  stand(out, stay, clock, index) {
-    idle(out, clock, index);
-  },
-  platform(out, stay, clock, index) {
-    idle(out, clock, index, P.carry, P.stand);
-  },
-  inspect(out) {
-    hold(out, P.look);
-  },
-  plug(out) {
-    hold(out, P.reach);
-  },
-  signal() {}
+  operatorAft: (out, s, clock, index) => idle(out, clock, index, P.operate, P.look),
+  fueller: (out, s, clock, index) => idle(out, clock, index, P.operate, P.look, P.note),
+  gpuMan: (out, s, clock, index) => idle(out, clock, index, P.operate, P.note, P.shift, P.phone),
+  headset: (out, s, clock, index) => idle(out, clock, index, P.look, P.stand)
 };
+/** Seconds of this trolley's turn: for the caterer, and for the trolley he pushes. */
+export const trolleySeconds = stay => stay.seconds % TROLLEY;
+
+function atWork(out, member, stay, s, clock, index) {
+  const {id, service} = member, {arriving, active, trolley} = DUTIES[id], lead = serviceById(service).lead || 0;
+  if (id === "caterer") placeOnDuty(trolley, stay.progress < 1 ? trolleySeconds(stay) : TROLLEY, member.height, null, out);
+  else if (active && stay.seconds < lead) placeOnDuty(active, stay.seconds, member.height, takeSeat[index].during(stay), out);
+  else {
+    placeOnDuty(active || arriving, Infinity, member.height, takeSeat[index]?.during(stay), out);
+    if (!CARRIERS[service]?.includes(id) || !carry(service, id, loadingSeconds(service, stay), bagsOf(service, stay), member.height, out)) AT_WORK[id]?.(out, s, clock, index);
+  }
+}
+/** He is called back before anything is connected: he goes to his vehicle, and is in it when it drives off. */
+function backToVehicle(out, member, stay, index) {
+  const [x, z, heading] = DUTIES[member.id].arriving.start || GPU_PANEL;
+  if (member.seat && stay.phase === "leaving" && stay.seconds > serviceById(member.service).way.leaving[0] - .5) return takeSeat[index].during(stay)(out);
+  Object.assign(out, {x, z, heading});
+}
+
+/** Nobody has called him. */
+function rest(out, member, s, clock, index) {
+  if (member.seat) return takeSeat[index].during(null)(out);
+  const [x, z, heading] = member.id === "gpuMan" ? GPU_PANEL : HEADSET_WAITS;
+  Object.assign(out, {x, z, heading});
+  if (member.id === "gpuMan") AT_WORK.gpuMan(out, s, clock, index);
+  // Speaks to the cockpit while the crew prepares a start.
+  else if (s.ground.startClearance || s.ground.services.clearance) hold(out, P.talk);
+  else idle(out, clock, index, P.stand, P.talk, P.look, P.note);
+}
 
 /**
- * Writes what person `index` does into out = {x, y, z, heading, visible, a, b, mix}.
- * `clock` is a free-running time in seconds; stop it for "reduced motion". `power` is the visit of the power service.
+ * Writes what person `index` does into out = {x, y, z, heading, visible, a, b, mix, arms, armed}, see duty-logic.mjs.
+ * `clock` is a free-running time in seconds; stop it for "reduced motion".
  */
 export function placePerson(index, s, clock, out) {
-  const member = CREW[index],
-    services = s.ground.services;
+  const member = CREW[index], stay = timed(serviceById(member.service), s.ground.services[member.service]), {phase, next, docked} = stay || {};
   out.visible = true;
-  out.y = 0;
+  out.y = out.armed = 0;
+  out.arms = -1;
   hold(out, P.stand);
-  const stay = services[member.service];
-  if (member.seat) {
-    ride(member, stay, out);
-    if (member.seat.platform && out.visible) WORK.platform(out, stay, clock, index);
+  if (member.id === "marshaller") {
+    [out.x, out.z, out.heading] = MARSHALLER.place;
+    signal(out, s, clock, index);
     return out;
   }
-  const path = PATHS.get(member.id);
-  let way = 0;
-  if (member.work === "plug") {
-    // Walks to the plug and back within the one phase.
-    const power = services.power;
-    if (power && (power.phase === "arriving" || power.phase === "leaving")) way = plugWay(power.progress);
-  } else if (member.work === "inspect") {
-    const clearance = services.clearance;
-    if (clearance?.phase === "arriving") way = plugWay(clearance.progress);
-  } else way = wayTo(member, stay);
-  path.at(path.total * way, spot);
-  out.x = spot[0];
-  out.z = spot[1];
-  out.heading = spot[2];
-  if (way > 0 && way < 1) walk(out, member, path.total * way, stay || services[member.work === "plug" ? "power" : "clearance"], index);
-  else if (way === 1) WORK[member.work](out, stay, clock, index);
-  else rest(out, member, s, clock, index);
+  const duty = DUTIES[member.id];
+  if (!stay || next === "arriving" || (member.id === "headset" && phase !== "arriving")) rest(out, member, s, clock, index);
+  else if (phase === "arriving") placeOnDuty(duty.arriving, stay.seconds, member.height, takeSeat[index]?.during(stay), out);
+  else if (phase === "active") atWork(out, member, stay, s, clock, index);
+  else if (next !== "leaving" && phase === "waiting") {
+    placeOnDuty(duty.arriving, Infinity, member.height, takeSeat[index]?.during(stay), out);
+    if (out.visible && out.a === P.stand) idle(out, clock, index, P.look, P.stand);
+  } else if (!docked) backToVehicle(out, member, stay, index);
+  else {
+    placeOnDuty(duty.leaving, phase === "waiting" ? 0 : stay.seconds, member.height, takeSeat[index]?.during(stay), out);
+    if (CARRIERS[member.service]?.includes(member.id)) carry(member.service, member.id, loadingSeconds(member.service, stay) || Infinity, bagsOf(member.service, stay), member.height, out);
+  }
   return out;
 }
-/** There in the first part, at work in the middle, back at the end. */
-export const plugWay = p => (p < 0.4 ? travelled(p / 0.4) : p < 0.6 ? 1 : 1 - travelled((p - 0.6) / 0.4));
-
-const walkCycle = (distance, height) => (distance / (STRIDE * height)) * 8;
-/** The body of somebody of this height who has walked `distance` metres. */
-export function walkPose(out, distance, height) {
-  const cycle = walkCycle(distance, height),
-    step = Math.floor(cycle);
-  between(out, P.walk0 + (step % 8), P.walk0 + ((step + 1) % 8), cycle - step);
-}
-function walk(out, member, distance, stay) {
-  const back =
-    (stay.phase === "leaving" && member.work !== "plug") || ((member.work === "plug" || member.work === "inspect") && stay.progress > 0.5);
-  walkPose(out, distance, member.height);
-  const cycle = walkCycle(distance, member.height),
-    step = Math.floor(cycle),
-    f = cycle - step;
-  if (back) {
-    out.heading += 180;
-    between(out, P.walk0 + ((8 - (step % 8)) % 8), P.walk0 + ((15 - (step % 8)) % 8), f);
-  }
-}
-
-function rest(out, member, s, clock, index) {
-  if (member.work === "signal") {
-    signal(out, s, clock, index);
-  } else if (member.work === "inspect") {
-    // Speaks to the cockpit while the crew prepares a start.
-    if (s.ground.startClearance || s.ground.services.clearance) hold(out, P.talk);
-    else idle(out, clock, index, P.stand, P.talk);
-  } else idle(out, clock, index);
-}
+export {CATERING_FLOOR};

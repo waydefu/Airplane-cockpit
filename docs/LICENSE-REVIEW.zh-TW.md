@@ -202,6 +202,7 @@
 | 檔案 | 改變的內容 |
 | --- | --- |
 | public/assets/ground/ground.glb、ground.json | 登機梯：兩段樓梯接成 19 階、每階同高，最低一階離地 18 公分；車架縮到樓梯下面，保險桿與尾燈分到兩側。仍是本專案自製，GPL-2.0-only |
+| public/assets/ground/ground.glb、ground.json | 新增車輪輪擋、加油用梯子、餐車、行李車的簾子，以及走路、上樓梯與作業的姿勢；檔案多 8 KB。全部由本專案的程式做出來，沒有引入別人的素材，GPL-2.0-only |
 
 重建方法：`node scripts/build-ground.mjs`，工具為 meshoptimizer 1.3.0、sharp 0.35.6、KTX-Software 4.4.0。
 

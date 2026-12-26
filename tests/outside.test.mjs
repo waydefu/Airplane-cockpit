@@ -6,7 +6,7 @@ import {clampOutside,clampTarget,fitPose,HULL,GROUND_LEVEL} from "../src/outside
 import {outsideViews,writeOutsidePose} from "../src/views-outside.mjs";
 import {views} from "../src/views.mjs";
 import {VEHICLES,placeVehicle} from "../src/ground-layout.mjs";
-import {CREW} from "../src/ground-crew-logic.mjs";
+import {MARSHALLER} from "../src/marshaller-logic.mjs";
 
 /** Where a pose shows a point: function to [x, y], -1 to 1 inside the picture. Same matrices as three.js' camera. */
 function project([ex,ey,ez,tx,ty,tz,fov],aspect){
@@ -72,7 +72,7 @@ test("a phone held upright shows the whole aircraft from the front and from the 
   }
 });
 test("from the front the marshaller is in the picture on every screen, and so are both engines",()=>{
-  const [x,z]=CREW.find(c=>c.id==="marshaller").path[0];
+  const [x,z]=MARSHALLER.place;
   for(const [width,height] of [[393,851],[360,640],[430,932],[851,393],[1280,800]]){
     const seen=project(fitPose(outsideViews.outFront,width/height,[]),width/height);
     for(const point of [[x,GROUND_LEVEL+.1,z],[x,GROUND_LEVEL+1.8,z],[x,-2.7,z+.45],[9.7,-2.3,5.6],[9.7,-2.3,-5.6]]){const [a,b]=seen(point);assert.ok(Math.abs(a)<.97&&Math.abs(b)<1,`${width}x${height}: ${point} at ${a.toFixed(2)},${b.toFixed(2)}`);}

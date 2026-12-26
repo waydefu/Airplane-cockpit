@@ -192,7 +192,7 @@ test("the aircraft passes nothing that waits at the stand, neither a vehicle nor
   for(let way=0;way<=pushEnd+260;way+=.5){const ours=aircraftAt(aircraftOf(way));
     for(const [id,box] of vehicles)near[id]=Math.min(near[id]??99,apart(box,ours));
     for(const [id,at] of people)near[id]=Math.min(near[id]??99,toShape(at,ours));}
-  assert.ok(vehicles.length>=11&&people.length>=8,vehicles.length+" "+people.length);
+  assert.ok(vehicles.length>=11,vehicles.length);assert.deepEqual(people.map(([id])=>id),["handlerForward","operatorForward","handlerAft","operatorAft"],"the others sit in closed cabs");
   for(const [id,metres] of Object.entries(near))assert.ok(metres>2.5,id+" "+metres.toFixed(1)+" m from the aircraft");
 });
 test("tractor and bar stay clear of the aircraft, its engines, the other stands, the vehicles and the road",()=>{

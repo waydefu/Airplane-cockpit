@@ -10,7 +10,7 @@
 // push-back it comes across to the nose wheel. Nothing stops on the road. tests/traffic.test.mjs checks that.
 import {STAND} from "./environment-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
-import {phaseSeconds} from "./ground-time-logic.mjs";
+import {timed} from "./ground-time-logic.mjs";
 import {makePath, travelled, within} from "./ground-path-logic.mjs";
 
 export const APRON_Y = STAND.groundY;
@@ -35,13 +35,13 @@ export function inDangerArea(engine, x, z, margin = 0) {
 // ---- vehicles
 // model: its shape in ground.glb, made by scripts/ground/vehicles.mjs. size: length, width, height while driving;
 // raisedBy: metres it grows at the aircraft. The vehicle drives along `path`; its last `reach` metres bring it to the aircraft.
-// `trail` metres behind the leading unit of a train. Times are windows [from, to] of the phase progress:
-//   drive (to `reach` metres before the end), raise (platform or conveyor), dock (the last metres).
+// `trail` metres behind the leading unit of a train. Times are windows [from, to] in seconds of the phase; they belong to what the
+// crew does then, see ground-duties-logic.mjs:
+//   drive (to `reach` metres before the end), raise (platform or conveyor), dock (the last metres, slowly), bridge (of the catering truck).
 // A train goes home by driving on; everything else drives back out the way it came, guided by its crew.
 const LOADER = [8.2, 1.9, 1.9],
   CART = [2.9, 1.5, 1.9],
   TRACTOR = [2.9, 1.4, 1.9];
-const DOCKING = 2.7; // seconds for the last metres, once the cargo door is open
 const loader = (service, path) => ({
   service,
   model: "loader",
@@ -49,9 +49,9 @@ const loader = (service, path) => ({
   raisedBy: 1,
   path,
   reach: 2.6,
-  arriving: {drive: [0, 0.55], raise: [0.55, 0.8]},
-  active: {dockSeconds: DOCKING},
-  leaving: {dock: [0.3, 0.42], raise: [0.42, 0.55], drive: [0.5, 1]}
+  arriving: {drive: [0, 10.5], raise: [44, 58]},
+  active: {dock: [1, 8.5]}, // once the cargo door is open
+  leaving: {dock: [25.5, 32], raise: [38, 50], drive: [80, 90]}
 });
 // A train drives one closed loop: from its waiting place to the stop beside the loader and on, back to where it began.
 // `before`: the piece of the loop that leads to the waiting place; the carts stand on it while the train waits.
@@ -61,8 +61,8 @@ const train = (service, before, into, out) => ({
   homeAfter: before.length - 1,
   stopAfter: before.length + into.length - 1,
   reach: 0,
-  arriving: {drive: [0.3, 1]},
-  leaving: {drive: [0, 0.85]}
+  arriving: {drive: [5.7, 19]},
+  leaving: {drive: [71, 89]}
 });
 const FORWARD_TRAIN = train(
   "loadForward",
@@ -114,8 +114,8 @@ export const VEHICLES = Object.freeze({
       [2.68, 13, -90],
       [2.68, 6.32, -90]
     ],
-    arriving: {drive: [0, 0.6], raise: [0.55, 0.82], dock: [0.84, 1]},
-    leaving: {dock: [0, 0.14], raise: [0.14, 0.35], drive: [0.3, 1]}
+    arriving: {drive: [0, 19], raise: [22, 34], dock: [36, 43]}, // it stops for a moment before the last metres
+    leaving: {dock: [41, 47], raise: [48, 60], drive: [67, 90]}
   },
   catering: {
     name: "空廚車",
@@ -130,8 +130,8 @@ export const VEHICLES = Object.freeze({
       [2.68, -25.5, 90],
       [2.68, -6.45, 90]
     ],
-    arriving: {drive: [0, 0.6], raise: [0.55, 0.82], dock: [0.84, 1]},
-    leaving: {dock: [0, 0.14], raise: [0.14, 0.35], drive: [0.3, 1]}
+    arriving: {drive: [0, 15], dock: [17, 23], raise: [50, 78], bridge: [84, 91]},
+    leaving: {bridge: [10, 16], raise: [18, 44], dock: [62, 67], drive: [69, 90]}
   },
   loaderForward: {
     name: "輸送帶裝載機",
@@ -170,8 +170,8 @@ export const VEHICLES = Object.freeze({
       [23.6, -26.2, 135],
       [11.4, -14, 135]
     ],
-    arriving: {drive: [0, 1]},
-    leaving: {drive: [0.12, 1]}
+    arriving: {drive: [0, 18]},
+    leaving: {drive: [130, 150]}
   },
   // Always there and never moving.
   gpu: {
@@ -209,38 +209,43 @@ const STOPS = new Map(
   })
 );
 
-/** What one vehicle does now. Writes out = {x, z, heading, raise, docked, moving} and returns it; no allocation. */
 const spot = [0, 0, 0];
-const share = (stay, window) => (window ? travelled(within(stay.progress, window)) : 0);
-export function placeVehicle(id, stay, out) {
+/** The share of a window that has gone by; it begins and ends slowly. */
+const share = (stay, window) => (window ? travelled(within(stay.seconds, window)) : 0);
+/** What one vehicle does now: writes {x, z, heading, raise, docked, bridge: 0-1, moving} and returns it; no allocation. */
+export function placeVehicle(id, visit, out) {
   const vehicle = VEHICLES[id],
+    stay = visit && vehicle.service && timed(serviceById(vehicle.service), visit),
     path = PATHS.get(id),
-    stop = STOPS.get(id);
-  const home = HOMES.get(id),
+    stop = STOPS.get(id),
+    home = HOMES.get(id),
     finish = vehicle.stopAfter ? path.total : home;
   let distance = home,
     raise = 0,
     dock = 0,
+    bridge = 0,
     moving = false;
   const phase = stay ? stay.phase : "",
     times = vehicle[phase];
   if (phase === "arriving") {
-    const t = within(stay.progress, times.drive);
-    distance = home + (stop - home) * travelled(t);
+    distance = home + (stop - home) * share(stay, times.drive);
     raise = share(stay, times.raise);
     dock = share(stay, times.dock);
-    moving = t > 0 && t < 1;
+    bridge = share(stay, times.bridge);
+    moving = stay.seconds > times.drive[0] && stay.seconds < times.drive[1];
   } else if (phase === "active" || (phase === "waiting" && stay.next !== "arriving")) {
     distance = stop;
-    raise = 1;
-    // A loader drives up only when the cargo door is open, everything else has already done so on arrival.
-    dock = !vehicle.active ? 1 : !stay.docked ? 0 : phase === "active" ? travelled(Math.min(1, stay.progress * phaseSeconds(serviceById(vehicle.service), stay) / vehicle.active.dockSeconds)) : 1;
+    // Sent away before anything was connected: nothing is lifted. A loader drives up only when the cargo door is open.
+    raise = bridge = stay.docked || stay.next === "active" ? 1 : 0;
+    dock = !vehicle.active ? raise : !stay.docked ? 0 : phase === "active" ? share(stay, vehicle.active.dock) : 1;
   } else if (phase === "leaving") {
-    const t = within(stay.progress, times.drive);
-    distance = stop + (finish - stop) * travelled(t);
-    raise = 1 - share(stay, times.raise);
-    dock = vehicle.active && !stay.docked ? 0 : 1 - share(stay, times.dock);
-    moving = t > 0 && t < 1;
+    distance = stop + (finish - stop) * share(stay, times.drive);
+    if (stay.docked) {
+      raise = 1 - share(stay, times.raise);
+      dock = 1 - share(stay, times.dock);
+      bridge = 1 - share(stay, times.bridge);
+    }
+    moving = stay.seconds > times.drive[0] && stay.seconds < times.drive[1];
   }
   path.at(distance + (vehicle.reach || 0) * dock - (vehicle.trail || 0), spot);
   out.x = spot[0];
@@ -248,6 +253,7 @@ export function placeVehicle(id, stay, out) {
   out.heading = spot[2];
   out.raise = raise;
   out.docked = dock;
+  out.bridge = bridge;
   out.moving = moving;
   return out;
 }

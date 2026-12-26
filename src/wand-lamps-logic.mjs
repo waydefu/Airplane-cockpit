@@ -3,7 +3,8 @@
 // light, a row of small lamps along each wand, drawn with the lamps of the airport in the same draw call. From outside ground-stars.mjs
 // does it. He is the only one with wands whom one can see from the seats: the wing walkers are behind the windows. No three.js.
 import {STAND} from "./environment-logic.mjs";
-import {MARSHALLER, POSES, crewTakenOver, signal} from "./marshaller-logic.mjs";
+import {MARSHALLER, crewTakenOver, signal} from "./marshaller-logic.mjs";
+import {POSES} from "./person-pose-logic.mjs";
 
 /** Lower end and tip of the lit part of the wands in his left and right hand, metres ahead, up and to his right; from scripts/ground/people.mjs. */
 export const WAND_ENDS = Object.freeze({

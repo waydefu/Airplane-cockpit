@@ -3,8 +3,8 @@
 // Each is a curve through four control points; ground-lines.mjs draws it. Nothing here allocates while running.
 import {createCables} from "./ground-lines.mjs";
 import {APRON_Y, VEHICLE_IDS} from "./ground-layout.mjs";
-import {CREW, plugWay} from "./ground-crew-logic.mjs";
-import {within} from "./ground-path-logic.mjs";
+import {CREW} from "./ground-crew-logic.mjs";
+import {linesAt, plugAt} from "./ground-tools-logic.mjs";
 
 const RAD = Math.PI / 180;
 const POWER = 0,
@@ -21,18 +21,12 @@ const RADIUS = [0.026, 0.034, 0.007, 0.006]; // metres
 // On the aircraft: external power socket, fuel coupling below the right wing, main gear leg; the headset jack is 示意.
 const PLUG = [0.22, -1.98, 0],
   COUPLING = [15.26, -0.38, -9.83],
-  GEAR = [15.26, APRON_Y + 1.1, -3.9],
+  GEAR = [15.42, APRON_Y + 1.1, -4.72],
   JACK = [0.35, -1.96, 0.25];
 // On the vehicles, in metres forward and to the right of their middle.
 const SOCKET = [1.5, -0.1],
   REEL = [1.86, -1.28];
-// Shares of the work of the fueller: the bonding wire is on before the hose is pulled out, and off after it is put back.
-const BONDED = 0.2,
-  HOSE_MOVES = [0.3, 0.7];
-/** 0-1: how much is connected. What is not at the aircraft yet, or was sent away before, has nothing out. */
-const connectedShare = visit =>
-  !visit ? 0 : visit.phase === "arriving" ? visit.worked : !visit.docked ? 0 : visit.phase === "leaving" ? 1 - visit.worked : 1;
-
+const HELD = 0.42; // metres before somebody who carries the end of a line
 const mix = (a, b, t) => a + (b - a) * t;
 const person = id => CREW.findIndex(m => m.id === id);
 
@@ -41,7 +35,18 @@ export function createGroundCables({uniforms, vehicles, people}) {
   const gpu = vehicles.places[VEHICLE_IDS.indexOf("gpu")],
     truck = vehicles.places[VEHICLE_IDS.indexOf("fuelTruck")];
   const technician = people.spots[person("gpuMan")],
-    headsetMan = people.spots[person("headset")];
+    fueller = people.spots[person("fueller")],
+    lines = {wire: "", hose: "", share: 0},
+    hand = [0, 0, 0];
+  /** Where the hands of somebody are who carries something. */
+  function handOf(man) {
+    const h = man.heading * RAD;
+    hand[0] = man.x + Math.cos(h) * HELD;
+    hand[1] = APRON_Y + man.y + 1;
+    hand[2] = man.z + Math.sin(h) * HELD;
+    return hand;
+  }
+  const headsetMan = people.spots[person("headset")];
   COLOURS.forEach((colour, i) => cables.colour(i, ...colour));
 
   function layPower(visit, connected) {
@@ -50,21 +55,13 @@ export function createGroundCables({uniforms, vehicles, people}) {
     const x = gpu.x + SOCKET[0] * c - SOCKET[1] * s,
       z = gpu.z + SOCKET[0] * s + SOCKET[1] * c;
     // In the hands of the technician on the way, in the socket once he has been there.
-    const carried =
-      !!visit &&
-      ((visit.phase === "arriving" && visit.progress < 0.5) ||
-        (visit.phase === "leaving" && visit.progress > 0.5) ||
-        (visit.phase === "waiting" && visit.next === "arriving"));
-    const h = technician.heading * RAD;
-    const endX = carried ? technician.x + Math.cos(h) * 0.35 : PLUG[0],
-      endY = carried ? APRON_Y + 1 : PLUG[1],
-      endZ = carried ? technician.z + Math.sin(h) * 0.35 : PLUG[2];
+    const plug = visit ? plugAt(visit) : connected ? "on" : "",
+      [endX, endY, endZ] = plug === "carried" ? handOf(technician) : PLUG;
     cables.point(POWER, 0, x, APRON_Y + 1, z);
     cables.point(POWER, 1, x + 1.2, APRON_Y - 1.1, z - 0.2);
     cables.point(POWER, 2, endX - 0.5, APRON_Y - 1.2, endZ - 0.7);
     cables.point(POWER, 3, endX, endY, endZ);
-    const stowed = carried && plugWay(visit.progress) === 0;
-    cables.radius(POWER, (visit || connected) && !stowed ? RADIUS[POWER] : 0);
+    cables.radius(POWER, plug ? RADIUS[POWER] : 0);
   }
 
   function layFuel(visit) {
@@ -72,19 +69,24 @@ export function createGroundCables({uniforms, vehicles, people}) {
       s = Math.sin(truck.heading * RAD);
     const x = truck.x + REEL[0] * c - REEL[1] * s,
       z = truck.z + REEL[0] * s + REEL[1] * c;
-    const connected = connectedShare(visit),
-      out = within(connected, HOSE_MOVES);
+    const {wire, hose, share} = linesAt(visit, lines);
+    // When it is wound up its end comes back over the apron to the reel.
+    const out = 1 - share,
+      [endX, endY, endZ] = hose === "carried" ? handOf(fueller) : hose === "on" ? COUPLING : [x + 1.3 * out, APRON_Y + 0.05 + 1.2 * share, z + 1.2 * out],
+      far = Math.min(1, Math.hypot(endX - x, endZ - z) / 3);
     cables.point(HOSE, 0, x, APRON_Y + 1.35, z);
-    cables.point(HOSE, 1, x + 1.6 * out, APRON_Y - 0.6, z + 1.4 * out);
-    cables.point(HOSE, 2, mix(x, COUPLING[0] - 0.5, out), mix(APRON_Y + 1, APRON_Y - 1.4, out), mix(z, COUPLING[2] - 0.4, out));
-    cables.point(HOSE, 3, mix(x, COUPLING[0], out), mix(APRON_Y + 1.3, COUPLING[1], out), mix(z, COUPLING[2], out));
-    cables.radius(HOSE, out > 0 ? RADIUS[HOSE] : 0);
+    cables.point(HOSE, 1, x + 1.6 * far, APRON_Y + 1 - 1.6 * far, z + 1.4 * far);
+    cables.point(HOSE, 2, endX - 0.5 * far, APRON_Y + 0.9 - (hose === "on" ? 2.3 : 1.7) * far, endZ - 0.4 * far);
+    cables.point(HOSE, 3, endX, endY, endZ);
+    cables.radius(HOSE, hose ? RADIUS[HOSE] : 0);
     // The bonding wire carries static charge away; it is on before any fuel flows.
+    const [toX, toY, toZ] = wire === "carried" ? handOf(fueller) : GEAR,
+      sag = Math.min(1, Math.hypot(toX - x, toZ - z) / 4);
     cables.point(BONDING, 0, x, APRON_Y + 0.7, z + 0.1);
-    cables.point(BONDING, 1, x + 1, APRON_Y - 0.5, z + 2);
-    cables.point(BONDING, 2, GEAR[0] - 1, APRON_Y - 0.4, GEAR[2] - 2.45);
-    cables.point(BONDING, 3, GEAR[0], GEAR[1], GEAR[2]);
-    cables.radius(BONDING, connected > BONDED ? RADIUS[BONDING] : 0);
+    cables.point(BONDING, 1, x + sag, APRON_Y + 0.6 - 1.1 * sag, z + 2 * sag);
+    cables.point(BONDING, 2, toX - sag, APRON_Y + 0.6 - sag, toZ - 1.7 * sag);
+    cables.point(BONDING, 3, toX, toY, toZ);
+    cables.radius(BONDING, wire ? RADIUS[BONDING] : 0);
   }
 
   /** To somebody who walks along with the aircraft: man, or null when the lead is unplugged. toScene: elements of the frame of the aircraft. */

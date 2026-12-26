@@ -3,9 +3,11 @@
 import * as THREE from "three";
 import {createOutsideMaterial, createShadowMaterial} from "./outside-material.mjs";
 import {APRON_Y} from "./ground-layout.mjs";
-import {CREW, POSES, placePerson} from "./ground-crew-logic.mjs";
+import {CREW, placePerson} from "./ground-crew-logic.mjs";
+import {createEase} from "./ground-ease-logic.mjs";
 import {createWandStars} from "./ground-stars.mjs";
 import {darkness} from "./lamp-stars-logic.mjs";
+import {P as POSE, POSES} from "./person-pose-logic.mjs";
 
 const RAD = Math.PI / 180;
 const SEEN_RADIUS = 1.5; // metres around the middle of a person, with raised arms and wands
@@ -52,13 +54,16 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
   };
   const place = instanced("place"),
     pose = instanced("pose"),
-    look = instanced("look"); // x y z heading; pose a, b, share; suit, height, wands, on the way
+    look = instanced("look"); // x y z heading; pose a, b, share, arms; suit, height, wands, on the way
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(8, APRON_Y, 0), 55);
   const vertex = {
     uniforms: {poses: {value: table}},
     pars: `attribute vec4 joint,place,pose,look;uniform highp sampler2D poses;
       mat3x4 boneAt(int bone){ivec2 p=ivec2(bone*3,int(pose.x+.5)),q=ivec2(p.x,int(pose.y+.5));mat3x4 m;
-        for(int r=0;r<3;r++)m[r]=mix(texelFetch(poses,p+ivec2(r,0),0),texelFetch(poses,q+ivec2(r,0),0),pose.z);return m;}`,
+        for(int r=0;r<3;r++)m[r]=mix(texelFetch(poses,p+ivec2(r,0),0),texelFetch(poses,q+ivec2(r,0),0),pose.z);
+        // Bones 3 to 8 are the arms: they may have a pose of their own, whose number is in pose.w and in its fraction how far they are in it.
+        float own=fract(pose.w);if(own>0.&&bone>2&&bone<9){ivec2 a=ivec2(p.x,int(pose.w));for(int r=0;r<3;r++)m[r]=mix(m[r],texelFetch(poses,a+ivec2(r,0),0),min(own*1.02,1.));}
+        return m;}`,
     begin: `{mat3x4 m=boneAt(int(joint.x+.5));float w=joint.z/255.;if(w<.999)m=m*w+boneAt(int(joint.y+.5))*(1.-w);
       vec4 p=vec4(transformed*${data.scale.toFixed(3)},1.);transformed=p*m;objectNormal=vec4(objectNormal,0.)*m;
       transformed*=look.y*(joint.w>.5?look.z:1.);
@@ -79,13 +84,15 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
   mesh.castShadow = true;
   mesh.userData.shadowMaterial = shadowMaterial;
 
-  const spots = crew.map(() => ({x: 0, y: 0, z: 0, heading: 0, visible: false, a: 0, b: 0, mix: 0}));
+  const spots = crew.map(() => ({x: 0, y: 0, z: 0, heading: 0, visible: false, a: 0, b: 0, mix: 0, arms: -1, armed: 0})),
+    ease = createEase(count);
   crew.forEach((member, i) => look.array.set([member.tint, member.height, member.wands ? 1 : 0, 0], i * 4));
   const bodies = crew.map((member, i) => ({place: spots[i], size: [0.24, 0.36, 1.74 * member.height], get hidden() {return !spots[i].visible;}})),
     wands = createWandStars({source, poses: table.image.data, bones: data.bones, scale: data.scale, crew});
   stars?.add(wands.stars);
   const held = [0, 0];
-  let walking = false,
+  let before = 0,
+    walking = false,
     seen = false,
     placed = false,
     lit = -1;
@@ -99,6 +106,8 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
     /** True when somebody moved; `seen` tells afterwards whether that was in view of `outlook` (all of it if undefined). */
     update(shown, clock, night, outlook) {
       let changed = false;
+      const dt = clock > before ? Math.min(clock - before, 1) : 0;
+      before = clock;
       walking = seen = false;
       for (let i = 0; i < count; i++) {
         const spot = spots[i],
@@ -108,6 +117,8 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
           size = crew[i].height;
         placeOne(i, shown, clock, spot);
         if (hidden?.(i, shown)) spot.visible = false;
+        if (!anywhere) ease(i, spot, dt, size);
+        const arms = spot.armed > 0 ? spot.arms + Math.min(spot.armed, 0.985) : 0;
         const shownSize = spot.visible ? size : 0,
           onTheWay = placed && Math.abs(P[o] - spot.x) + Math.abs(P[o + 2] - spot.z) > 1e-3 ? 1 : 0;
         // Only a visible difference costs a picture.
@@ -120,6 +131,7 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
           Q[o] === spot.a &&
           Q[o + 1] === spot.b &&
           Math.abs(Q[o + 2] - spot.mix) < 0.004 &&
+          Math.abs(Q[o + 3] - arms) < 0.01 &&
           look.array[o + 1] === Math.fround(shownSize) &&
           look.array[o + 3] === onTheWay
         )
@@ -133,6 +145,7 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
         Q[o] = spot.a;
         Q[o + 1] = spot.b;
         Q[o + 2] = spot.mix;
+        Q[o + 3] = arms;
         look.array[o + 1] = shownSize;
         changed = true;
         seen ||= !outlook || outlook.sees(spot.x, APRON_Y + spot.y + 1, spot.z, SEEN_RADIUS);
@@ -153,19 +166,19 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
     get seen() {
       return seen;
     },
-    /** Puts a bag between the hands of person `index`: fills one place of the equipment table. */
-    holdBag(index, P, o) {
+    /** Puts a bag between the hands of person `index`: writes its {x, y, z, heading}, in the scene and in radians. */
+    holdBag(index, out) {
       const s = spots[index],
-        a = handsAt(s.a),
-        b = handsAt(s.b),
+        carries = s.armed > 0.5 && s.arms === POSE.carry,
+        a = carries ? HANDS.carry : handsAt(s.a),
+        b = carries ? HANDS.carry : handsAt(s.b),
         h = s.heading * RAD;
       held[0] = a[0] + (b[0] - a[0]) * s.mix;
       held[1] = a[1] + (b[1] - a[1]) * s.mix;
-      P[o] = s.x + Math.cos(h) * held[0];
-      P[o + 1] = APRON_Y + held[1];
-      P[o + 2] = s.z + Math.sin(h) * held[0];
-      P[o + 3] = h + Math.PI / 2;
-      P[o + 4] = 0;
+      out.x = s.x + Math.cos(h) * held[0];
+      out.y = APRON_Y + s.y + held[1];
+      out.z = s.z + Math.sin(h) * held[0];
+      out.heading = h + Math.PI / 2;
     },
     dispose() {
       stars?.remove(wands.stars);

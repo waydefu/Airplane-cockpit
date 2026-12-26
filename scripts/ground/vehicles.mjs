@@ -254,6 +254,9 @@ function cart() {
     region: "wheelSmall",
     sides: 12
   });
+  // The curtain that the handler pushes open; it slides behind the one beside it.
+  m.part("curtain");
+  m.box([-0.4, 1.1], [0.6, 1.78], [0.675, 0.697], {rough: 0.65, bevel: 0, faces: {all: ["canvas", [0.1, 0, 0.9, 1]]}});
   return m;
 }
 
@@ -498,6 +501,71 @@ function chock() {
     {...rubber, sides: 5}
   );
 }
+/** Two blocks on a rope, before and behind a wheel that would have a radius of 0.4 m and stands at the origin. */
+function wheelChocks() {
+  const m = createMesh();
+  for (const s of [-1, 1])
+    m.box([s * 0.47 - 0.14, s * 0.47 + 0.14], [0.01, 0.09], [-0.16, 0.16], {rough: 0.7, bevel: 0.02, faces: {all: "hazard"}}).box(
+      [s * 0.49 - 0.08, s * 0.49 + 0.08],
+      [0.08, 0.18],
+      [-0.16, 0.16],
+      {rough: 0.7, bevel: 0.03, faces: {all: "hazard"}}
+    );
+  return m.tube(
+    [
+      [-0.5, 0.05, 0.17],
+      [-0.2, 0.02, 0.25],
+      [0.2, 0.02, 0.25],
+      [0.5, 0.05, 0.17]
+    ],
+    0.012,
+    {...rubber, sides: 5}
+  );
+}
+/** The step ladder of the fueller, facing +x: steps up to the platform, and a rail for the hands. */
+function ladder() {
+  const m = createMesh(),
+    metal = {colour: STEEL, rough: 0.35, metal: 0.7, sides: 6},
+    tread = {...steel, bevel: 0.004, faces: {top: "tread"}};
+  for (const s of [-1, 1])
+    m.tube(
+      [
+        [-0.45, 0.02, s * 0.27],
+        [0, 1.4, s * 0.24],
+        [0.02, 2.2, s * 0.24]
+      ],
+      0.022,
+      metal
+    )
+      .tube(
+        [
+          [0.62, 0.02, s * 0.27],
+          [0.4, 1.4, s * 0.24]
+        ],
+        0.022,
+        metal
+      )
+      .tube(
+        [
+          [0.02, 2.2, s * 0.24],
+          [0.42, 2.2, s * 0.24],
+          [0.4, 1.4, s * 0.24]
+        ],
+        0.018,
+        metal
+      );
+  for (let i = 0; i < 4; i++) m.box([-0.42 + i * 0.09, -0.22 + i * 0.09], [0.25 + i * 0.28, 0.28 + i * 0.28], [-0.25, 0.25], tread);
+  return m.box([-0.06, 0.42], [1.37, 1.4], [-0.25, 0.25], tread);
+}
+/** A catering trolley, 1.03 m high, on four small wheels. */
+function trolley() {
+  const m = createMesh();
+  m.box([-0.4, 0.4], [0.12, 1.03], [-0.15, 0.15], {...steel, rough: 0.35, bevel: 0.015, faces: {left: "cabinet", right: "cabinet"}})
+    .box([-0.41, 0.41], [1.03, 1.05], [-0.155, 0.155], {...dark, bevel: 0.006})
+    .box([-0.405, 0.405], [0.1, 0.13], [-0.155, 0.155], paint(RED, {bevel: 0.006}));
+  for (const x of [-0.32, 0.32]) for (const s of [-1, 1]) m.box([x - 0.05, x + 0.05], [0, 0.1], [s * 0.12 - 0.018, s * 0.12 + 0.018], {...rubber, bevel: 0.01});
+  return m;
+}
 const bag = region => () => createMesh().box([-0.36, 0.36], [0, 0.27], [-0.24, 0.24], {rough: 0.7, bevel: 0.05, faces: {all: region}});
 
 /** Every model once; ground-vehicles.mjs says how often each is used. */
@@ -512,6 +580,9 @@ export const MODELS = Object.freeze({
   fuelTruck,
   cone,
   chock,
+  wheelChocks,
+  ladder,
+  trolley,
   bagA: bag("bagA"),
   bagB: bag("bagB"),
   bagC: bag("bagC")

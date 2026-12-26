@@ -118,7 +118,7 @@ export function createGround({renderer, tier = "medium", uniforms, pictures, shi
       const night = uniforms.night.value,
         blink = motion ? Math.max(0, Math.sin(clock * 8) - 0.6) * 2.5 : 0.4;
       const walked = people.update(shown.state, clock, night, outlook), boarded = passengers.update(shown.state, outlook);
-      const drove = vehicles.update(shown.state, blink, night, people.holdBag),
+      const drove = vehicles.update(shown.state, motion ? dt : 0, blink, night, people),
         pushed = !!tug?.update(dt, clock, blink, night, outlook);
       const changed = drove || pushed || dirty || night !== wasNight;
       if (changed || walked || boarded) {

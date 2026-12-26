@@ -83,7 +83,7 @@ test("a number that is being worked on stays as it is; more can be asked for aft
 test("boarding that is ended early lets in those who are on their way, and nobody vanishes", () => {
   const s = board(ready()); run(s, x => x.load.aboard.passengers >= 30); const before = s.load.aboard.passengers;
   assert.match(requestService(s, "boarding"), /已經在路上/); run(s, gone("boarding"));
-  const {passengers} = s.load.aboard; assert.ok(Number.isInteger(passengers) && passengers > before + 8 && passengers < before + 16, passengers + " on board");
+  const {passengers} = s.load.aboard; assert.ok(Number.isInteger(passengers) && passengers > before && passengers < before + 24, passengers + " on board"); assert.equal(passengers % 12, 0, "a group that has begun to get off comes in as a whole");
 });
 test("the stairs wait for the passengers, and the clearance waits until they sit", () => {
   const s = board(ready()); run(s, x => x.load.aboard.passengers >= 5); requestService(s, "clearance"); let last = 0;
@@ -101,7 +101,7 @@ test("half a load is kept over a reload, and one from an older page still opens"
   const old = kept(); delete old.load; delete old.ground.services.stairs.amount; const from = restoreState(old); assert.deepEqual(from.state.load, initialLoad(), "at the stand it is still to be loaded");
 });
 test("the rate of one bag is that of the loose loading in the time table", () => {
-  const stay = {phase: "active", amount: 62}; assert.ok(Math.abs(phaseSeconds(serviceById("loadForward"), stay) - 344) < .5); assert.equal(bagsAboard({load: initialLoad()}), 0);
+  const stay = {phase: "active", amount: 62}; assert.ok(Math.abs(phaseSeconds(serviceById("loadForward"), stay) - 385) < .5); assert.equal(bagsAboard({load: initialLoad()}), 0);
 });
 
 test("the manual has the numbers that can be chosen", () => {

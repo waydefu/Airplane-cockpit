@@ -12,7 +12,8 @@ import {SIDE, fold, freeBeyondAircraft, freeOfAircraft, freeOfBoxes, packCell, p
 import {darkness, starLook} from "../src/lamp-stars-logic.mjs";
 import {createWandStars} from "../src/ground-stars.mjs";
 import {blindByte, blindOf, writeBlinds} from "../src/cabin-windows-logic.mjs";
-import {CREW, POSES, placePerson} from "../src/ground-crew-logic.mjs";
+import {CREW, placePerson} from "../src/ground-crew-logic.mjs";
+import {POSES} from "../src/person-pose-logic.mjs";
 import {MARSHALLER, crewTakenOver} from "../src/marshaller-logic.mjs";
 import {TUG_PEOPLE} from "../src/tug-people-logic.mjs";
 import {WAND_ENDS, createWandLamps, wandLamps} from "../src/wand-lamps-logic.mjs";

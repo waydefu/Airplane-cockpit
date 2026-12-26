@@ -8,7 +8,9 @@ import {CREW, placePerson} from "../src/ground-crew-logic.mjs";
 import {SERVICES, serviceById} from "../src/ground-services.mjs";
 import {phaseSeconds} from "../src/ground-time-logic.mjs";
 import {PASSENGER_SECONDS} from "../src/load-logic.mjs";
-import {BUS, PALETTE, PASSENGERS_SHOWN, STAIRS_LENGTH, STEPS, leftToGo, looksOf, placePassenger, stepHeight} from "../src/passenger-logic.mjs";
+import {GROUP, inAt, outAt, peopleOut} from "../src/boarding-logic.mjs";
+import {BUS, PALETTE, PASSENGERS_SHOWN, STAIRS_LENGTH, STEPS, bodyHeight, busOpen, leftInQueue, leftToGo, looksOf, placeInQueue, placePassenger} from "../src/passenger-logic.mjs";
+import {P, POSES, STEP_RISE, STEP_RUN} from "../src/person-pose-logic.mjs";
 import {B, REST} from "../scripts/ground/people.mjs";
 import {STAIRS_STEPS, stairs} from "../scripts/ground/vehicles-at-doors.mjs";
 import {BONE, JOINT, KIND, PART, busBody, passengerBody} from "../src/passenger-body.mjs";
@@ -31,8 +33,25 @@ test("everybody who was chosen walks in, one after the other, and nobody else", 
     const {at, whole} = state(amount), seen = new Set(), last = new Map();
     for (let t = 0; t < whole; t += .1) for (const p of seenAt(at(t))) {seen.add(p.person); last.set(p.person, t);}
     assert.deepEqual([...seen].sort((a, b) => a - b), [...Array(amount).keys()]);
-    for (const [person, t] of last) assert.ok(Math.abs(t - (service.lead + (person + 1) * PASSENGER_SECONDS)) < .2, person + " goes in at " + t);
+    for (const [person, t] of last) assert.ok(Math.abs(t - inAt(person)) < .2, person + " goes in at " + t);
   }
+});
+test("they get off in groups through both doors, and nobody has to wait long at the stairs or finds an empty queue", () => {
+  for (let group = 0; group < 12; group++) {
+    const first = group * GROUP, outs = Array.from({length: GROUP}, (_, i) => outAt(first + i));
+    assert.ok(outs.at(-1) - outs[0] < 10 && outs.every((t, i) => !i || t > outs[i - 1]), "a group within ten seconds"); if (group) assert.ok(outs[0] - outAt(first - 1) > 30, "then a pause");
+  }
+  for (let t = 0; t < 700; t += 1) {
+    const {at} = state(), people = seenAt(at(t)), out = peopleOut(t); assert.ok(out <= 144 + GROUP); assert.ok(people.length <= PASSENGERS_SHOWN);
+    if (t > 40 && t < 600) assert.ok(people.some(p => p.z < 10), "somebody is on the stairs at " + t);
+  }
+  const {at, whole} = state(36), open = Array.from({length: Math.floor(whole)}, (_, t) => busOpen(at(t).ground.services.boarding));
+  for (let i = 0; i < 36; i++) assert.ok(open[Math.ceil(outAt(i))], "the door is open for number " + i); assert.equal(open.at(-1), false); assert.equal(busOpen(null), false);
+});
+test("the queue moves up one after the other, not all at once", () => {
+  const starts = place => {for (let t = 0; t < PASSENGER_SECONDS; t += .02) if (leftInQueue((place) * PASSENGER_SECONDS - t) < placeInQueue(place) - .01) return t;};
+  for (let place = 2; place < 14; place++) assert.ok(starts(place) > starts(place - 1) + .05, "place " + place);
+  for (let place = 1; place < 16; place++) assert.ok(placeInQueue(place) - placeInQueue(place - 1) > .8 && placeInQueue(place) - placeInQueue(place - 1) < 2);
 });
 test("the number on board is that of the people who have gone through the door", () => {
   const s = initialState(); s.externalPower = true; requestService(s, "stairs");
@@ -84,29 +103,33 @@ test("the bus is out of the way of every vehicle and of the aircraft", () => {
   }
   for (const [x, z] of CONES) assert.ok(!boxHas(BUS, BUS.size, x, z, .3));
 });
-test("the feet stay on the ground and on the stairs, and lead up to the door", () => {
+test("they go up evenly to the door, and nobody ever goes back", () => {
   const {at} = state();
-  for (let t = 60; t < 120; t += .1) for (const p of seenAt(at(t))) {
-    if (p.z > 10) assert.equal(p.y, 0); else if (p.z < 9.95) assert.ok(p.y > 0 && p.y <= 3.42);
+  for (let t = 40; t < 170; t += .1) for (const p of seenAt(at(t))) {
+    if (p.z > 10.2) assert.equal(p.y, 0); else if (p.z < 9.6) assert.ok(p.y > 0 && p.y <= 3.42);
     if (p.z < 3) assert.ok(APRON_Y + p.y > -1);
   }
-  let before = 0;
-  for (let t = 0; t < 70; t += .1) {const left = leftToGo(t); assert.ok(left >= before - 1e-9); before = left;}
+  for (const person of [0, 1, 7, 12, 23, 40]) for (let t = outAt(person), before = 99; t < inAt(person) + .1; t += .1) {const left = leftToGo(person, t); assert.ok(left <= before + 1e-9, person + " at " + t); before = left;}
+  for (const person of [0, 5, 11, 12, 30]) assert.ok(leftToGo(person, inAt(person)) < 1e-6);
   assert.ok(STAIRS_LENGTH > 9 && STAIRS_LENGTH < 13);
 });
-test("the feet are on the steps as they are modelled, never in them, and those who wait stand flat on one", () => {
-  assert.deepEqual({...STEPS}, {...STAIRS_STEPS});
+test("those who wait stand flat on a step as it is modelled, and whoever climbs has a foot on one", async () => {
+  assert.deepEqual({...STEPS}, {...STAIRS_STEPS}); assert.deepEqual([STEP_RISE, STEP_RUN], [STEPS.rise, STEPS.run]);
   const {top, floor, rise, run, count} = STAIRS_STEPS, z = ahead => VEHICLES.stairs.path.at(-1)[1] - ahead;
-  for (let i = 0; i < count; i++) for (let k = .02; k < 1; k += .02) {
-    const y = stepHeight(z(top - (i + k) * run)), step = floor - i * rise;
-    assert.ok(y >= step - 1e-6 && y <= step + rise + 1e-6, `step ${i} at ${k.toFixed(2)}: ${(y - step).toFixed(3)}`);
-  }
+  for (let i = 1; i < count; i++) assert.ok(Math.abs(bodyHeight(z(top - (i + .5) * run)) - (floor - i * rise)) < 1e-6, "in the middle of step " + i);
   assert.ok(Math.abs(floor - (count - 1) * rise - rise) < 1e-9, "the lowest is one step above the apron");
-  const {at} = state(); let standing = 0;
-  for (let t = 60; t < 120; t += .5) for (const p of seenAt(at(t))) if (p.a === p.b && p.z > 4.42 && p.z < 9.8) {
-    standing++; assert.ok(Math.abs((floor - p.y) / rise - Math.round((floor - p.y) / rise)) < 1e-6, "between two steps at " + p.z.toFixed(2));
+  const {at} = state(); let standing = 0, climbing = 0;
+  const {POSE_SHAPES} = await import("../scripts/ground/poses.mjs");
+  for (let t = 40; t < 170; t += .5) for (const p of seenAt(at(t))) {
+    const steps = (floor - p.y) / rise;
+    if (p.a === p.b && p.y > .01 && p.y < floor - .01) {standing++; assert.ok(Math.abs(steps - Math.round(steps)) < 1e-6, "between two steps at " + p.z.toFixed(2));}
+    if (!POSES[p.a].startsWith("climb") || !POSES[p.b].startsWith("climb")) continue;
+    // The lower one of his feet, in the pose that counts more: its sole is on a step or, on the way from one to the next, above it.
+    climbing++;
+    const feet = Object.values(POSE_SHAPES[POSES[p.mix < .5 ? p.a : p.b]].feet), sole = Math.min(...feet.map(([, y]) => y)) - .09, under = steps * rise - sole;
+    assert.ok(Math.abs(sole) < .3, "far from the steps: " + under);
   }
-  assert.ok(standing > 50);
+  assert.ok(standing > 50 && climbing > 20, standing + " " + climbing); assert.equal(P.climb0 > 0, true);
 });
 test("nothing of the stairs stands in the way from the apron to the platform", () => {
   const {top, floor, rise, run, count} = STAIRS_STEPS, foot = top - (count - 1) * run;

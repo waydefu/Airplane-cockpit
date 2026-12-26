@@ -5,8 +5,10 @@
 import * as THREE from "three";
 import {createOutsideMaterial, createShadowMaterial} from "./outside-material.mjs";
 import {APRON_Y} from "./ground-layout.mjs";
+import {darkness} from "./lamp-stars-logic.mjs";
 import {busBody, passengerBody} from "./passenger-body.mjs";
-import {BUS, PALETTE, PASSENGERS_SHOWN, placePassenger} from "./passenger-logic.mjs";
+import {BUS, PALETTE, PASSENGERS_SHOWN, busOpen, placePassenger} from "./passenger-logic.mjs";
+import {P as POSE} from "./person-pose-logic.mjs";
 
 const RAD = Math.PI / 180, SEEN_RADIUS = 1.2;
 const linear = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
@@ -14,12 +16,12 @@ const PARTS = Object.values(PALETTE), FIRST = PARTS.map((_, i) => PARTS.slice(0,
 const SHOES = PARTS.flat().length; // one colour for all
 
 function bus(uniforms) {
-  const {position, normal, color, surface, index} = busBody(BUS), geometry = new THREE.BufferGeometry();
+  const {position, normal, color, surface, index, doors} = busBody(BUS), geometry = new THREE.BufferGeometry();
   const put = (name, values, size) => geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
   put("position", position, 3); put("normal", normal, 3); put("color", color.map(linear), 3); put("surface", surface, 4);
   put("uv", new Array(position.length / 3 * 2).fill(0), 2);
   geometry.setIndex(index);
-  const mesh = new THREE.Mesh(geometry, createOutsideMaterial({surface: true, vertexColors: true}, uniforms));
+  const inside = new THREE.Vector3(), mesh = new THREE.Mesh(geometry, createOutsideMaterial({surface: true, vertexColors: true, lamps: [inside]}, uniforms));
   mesh.name = "ground:bus";
   mesh.position.set(BUS.x, APRON_Y, BUS.z);
   mesh.rotation.y = -BUS.heading * RAD;
@@ -27,6 +29,10 @@ function bus(uniforms) {
   mesh.matrixAutoUpdate = false;
   mesh.castShadow = true;
   mesh.userData.shadowMaterial = createShadowMaterial();
+  mesh.userData.open = open => geometry.setDrawRange(0, open ? doors : index.length); // the shut leaves come last
+  mesh.userData.open(false);
+  // The glass itself is nearly black, so what shines through it is many times brighter.
+  mesh.userData.light = dark => inside.set(80, 52, 27).multiplyScalar(dark);
   return mesh;
 }
 
@@ -54,7 +60,9 @@ export function createPassengers({table, uniforms}) {
     uniforms: {poses: {value: table}, wears: {value: colours}},
     pars: `attribute vec3 joint;attribute vec2 tag;attribute vec4 place,pose,wear;attribute float tall;uniform highp sampler2D poses;uniform vec3 wears[${colours.length}];
       mat3x4 boneAt(int bone){ivec2 p=ivec2(bone*3,int(pose.x+.5)),q=ivec2(p.x,int(pose.y+.5));mat3x4 m;
-        for(int r=0;r<3;r++)m[r]=mix(texelFetch(poses,p+ivec2(r,0),0),texelFetch(poses,q+ivec2(r,0),0),pose.z);return m;}
+        // Whoever has a trolley case has the right hand on it, bones 6 to 8: it rolls behind, or is carried.
+        if(bone>5&&bone<9&&floor(wear.w/10.)==1.)for(int r=0;r<3;r++)m[r]=mix(texelFetch(poses,ivec2(p.x+r,${POSE.pull}),0),texelFetch(poses,ivec2(p.x+r,${POSE.case}),0),pose.w);
+        else for(int r=0;r<3;r++)m[r]=mix(texelFetch(poses,p+ivec2(r,0),0),texelFetch(poses,q+ivec2(r,0),0),pose.z);return m;}
       vec3 worn(){int part=int(tag.x+.5);float skin=floor(wear.x/10.);
         return wears[part==0?int(skin+.5):part==1?${FIRST[1]}+int(wear.x-skin*10.+.5):part==2?${FIRST[2]}+int(wear.y+.5):part==3?${FIRST[3]}+int(wear.z+.5):part==4?${FIRST[4]}+int(mod(wear.w,10.)+.5):${SHOES}];}`,
     begin: `{float bag=floor(wear.w/10.);int kind=int(tag.y+.5);
@@ -79,7 +87,7 @@ export function createPassengers({table, uniforms}) {
   object.name = "ground:boarding";
   object.add(mesh, vehicle);
   const spots = Array.from({length: count}, () => ({x: 0, y: 0, z: 0, heading: 0, visible: false, a: 0, b: 0, mix: 0, lift: 0, person: -1, looks: {colours: []}}));
-  let seen = false;
+  let seen = false, open = false, dark = 0;
   const differs = (a, at, value, by) => {const other = Math.abs(a[at] - value) > by; if (other) a[at] = value; return other;};
   return {
     object, spots,
@@ -89,6 +97,14 @@ export function createPassengers({table, uniforms}) {
     update(shown, outlook) {
       let changed = false, any = false;
       seen = false;
+      if (open !== busOpen(shown.ground.services.boarding)) {
+        vehicle.userData.open(open = !open);
+        changed = seen = true;
+      }
+      if (dark !== darkness(uniforms)) {
+        vehicle.userData.light(dark = darkness(uniforms));
+        changed = seen = true;
+      }
       for (let i = 0; i < count; i++) {
         const spot = placePassenger(i, shown, spots[i]), o = i * 4, {looks} = spot, tall = spot.visible ? looks.height : 0;
         any ||= spot.visible;

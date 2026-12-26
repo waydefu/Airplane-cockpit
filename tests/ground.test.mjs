@@ -9,11 +9,12 @@ import {groundBusy, startBlockedBy} from "../src/ground-logic.mjs";
 import {SERVICES, serviceById} from "../src/ground-services.mjs";
 import {changeLoad, LOADS} from "../src/load-logic.mjs";
 import {AIRCRAFT_BOXES, APRON_Y, CONES, VEHICLES, VEHICLE_IDS, inDangerArea, placeVehicle, vehiclesOf} from "../src/ground-layout.mjs";
-import {movedShare, onItsWay} from "../src/ground-time-logic.mjs";
+import {onItsWay, phaseSeconds} from "../src/ground-time-logic.mjs";
 import {TIMES} from "../src/timing-logic.mjs";
 import {runningProcedures} from "../src/procedures-logic.mjs";
 import {parkedLimits} from "../src/time-logic.mjs";
-import {CREW, POSES, placePerson} from "../src/ground-crew-logic.mjs";
+import {CREW, placePerson} from "../src/ground-crew-logic.mjs";
+import {POSES} from "../src/person-pose-logic.mjs";
 import {makePath, travelled} from "../src/ground-path-logic.mjs";
 import {totalFuel} from "../src/fuel-logic.mjs";
 import {doorStatus, serviceStatus} from "../src/ground-panel-logic.mjs";
@@ -30,8 +31,7 @@ function run(s, until, limit = 1200) {
   while (!until(s)) { advance(s, STEP); t += STEP; assert.ok(t < limit, "still waiting: " + JSON.stringify(s.ground.services)); }
   return t;
 }
-/** The share of the movement, as the picture has it. */
-const moved = (s, id) => {const {phase, progress} = s.ground.services[id]; return movedShare(serviceById(id), phase, progress);};
+const progressOf = (s, id) => s.ground.services[id].progress;
 const phaseIs = (id, phase) => s => s.ground.services[id]?.phase === phase, gone = id => s => !s.ground.services[id];
 
 test("every service comes, works and leaves, and says so", () => {
@@ -52,7 +52,8 @@ test("doors open for a service and close before or after it, never while a vehic
   run(s, phaseIs("stairs", "active")); assert.ok(s.doors.L1 >= .98);
   run(s, phaseIs("loadForward", "active")); assert.ok(s.doors.cargoFwd >= .98);
   requestService(s, "stairs"); run(s, phaseIs("stairs", "leaving")); assert.ok(s.doors.L1 <= .02);
-  run(s, phaseIs("loadForward", "leaving")); assert.ok(s.doors.cargoFwd > .9);
+  run(s, phaseIs("loadForward", "leaving")); assert.ok(s.doors.cargoFwd > .9, "the loader backs away first");
+  run(s, x => x.ground.services.loadForward.progress * 90 > 34); assert.ok(s.doors.cargoFwd > .9);
   run(s, x => x.doors.cargoFwd === 0);
 });
 test("no engine may be started while fuel is taken on, on neither side", () => {
@@ -127,11 +128,11 @@ test("the picture follows the simulator evenly and never runs away from it", () 
       shown.advance(1 / 60); const stay = shown.state.ground.services.stairs;
       if (stay.phase !== "arriving") continue;
       assert.ok(stay.progress >= before - .02 && stay.progress - before < .02, "jump"); before = stay.progress;
-      assert.ok(Math.abs(stay.progress - moved(s, "stairs")) * 15 < .6);
+      assert.ok(Math.abs(stay.progress - progressOf(s, "stairs")) * 120 < .6);
     }
   }
   for (let i = 0; i < 600; i++) shown.advance(1 / 60);
-  assert.ok((shown.state.ground.services.stairs.progress - moved(s, "stairs")) * 15 < .31, "waits when the simulator pauses");
+  assert.ok((shown.state.ground.services.stairs.progress - progressOf(s, "stairs")) * 120 < .31, "waits when the simulator pauses");
 });
 test("in fast time the picture goes on evenly too, and is back in real time with it", () => {
   const s = ready(), shown = createShown(); requestService(s, "stairs"); advance(s, STEP); shown.set(s);
@@ -140,7 +141,7 @@ test("in fast time the picture goes on evenly too, and is back in real time with
     for (let report = 0; report < 8; report++) {
       for (let i = 0; i < factor; i++) advance(s, STEP);
       shown.set(s);
-      for (let frame = 0; frame < 15; frame++) { const from = shown.state.ground.services.stairs.progress; shown.advance(1 / 60); steps.push((shown.state.ground.services.stairs.progress - from) * 16); }
+      for (let frame = 0; frame < 15; frame++) { const from = shown.state.ground.services.stairs.progress; shown.advance(1 / 60); steps.push((shown.state.ground.services.stairs.progress - from) * 120); }
     }
     assert.ok(phaseIs("stairs", "arriving")(s));
     return steps;
@@ -151,7 +152,7 @@ test("in fast time the picture goes on evenly too, and is back in real time with
   assert.ok(Math.max(...fast[0]) < 1.6 / 60, "real time again");
 });
 test("the rules do not depend on the picture or the page", () => {
-  for (const name of ["ground-logic", "ground-services", "ground-layout", "ground-crew-logic", "ground-path-logic", "ground-shown-logic", "ground-panel-logic"])
+  for (const name of ["ground-logic", "ground-services", "ground-layout", "ground-crew-logic", "ground-path-logic", "ground-shown-logic", "ground-panel-logic", "ground-duties-logic", "duty-logic", "bag-work-logic", "boarding-logic", "ground-lamps-logic", "ground-ease-logic", "ground-tools-logic", "person-pose-logic"])
     assert.doesNotMatch(fs.readFileSync(new URL("../src/" + name + ".mjs", import.meta.url), "utf8"), /from "three|document\.|window\./, name);
 });
 
@@ -176,7 +177,7 @@ test("the countdown of a visit is known from the start, runs with the time and e
 test("the vehicles drive and people walk through a whole visit at their usual pace, as the picture shows it", () => {
   const spot = {}, before = new Map();
   for (const service of SERVICES) if (service.id !== "clearance" && service.id !== "boarding") { // the passengers: passengers.test.mjs
-    const s = ready(), shown = createShown(), ids = vehiclesOf(service.id), people = CREW.flatMap((m, i) => m.service === service.id && m.path || service.id === "power" && m.work === "plug" ? [i] : []); before.clear();
+    const s = ready(), shown = createShown(), ids = vehiclesOf(service.id), people = CREW.flatMap((m, i) => m.service === service.id ? [i] : []); before.clear();
     if (service.id === "power") s.externalPower = false;
     requestService(s, service.id); let moving = 0, resting = 0;
     for (let t = 0; t < 1200 && s.ground.services[service.id]; t += STEP) {
@@ -185,11 +186,11 @@ test("the vehicles drive and people walk through a whole visit at their usual pa
         shown.advance(.05);
         const go = (key, at, limit) => { const was = before.get(key); if (was) { const v = Math.hypot(at.x - was[0], at.z - was[1]) / .05; assert.ok(v < limit, `${key} ${v.toFixed(1)} m/s`); any ||= v > .05; } before.set(key, [at.x, at.z]); };
         for (const id of ids) go(id, placeVehicle(id, shown.state.ground.services[service.id], spot), 7 * 1.3);
-        for (const i of people) go(CREW[i].id, placePerson(i, shown.state, 0, spot), 1.7 * 1.3); // the picture may catch up a little
+        for (const i of people) { placePerson(i, shown.state, 0, spot); if (!spot.visible) before.delete(CREW[i].id); else go(CREW[i].id, spot, (POSES[spot.a] === "sit" ? 7 : 1.7) * 1.3); } // the picture may catch up a little; whoever sits is driven
       }
       if (any) moving += STEP; else resting += STEP;
     }
-    assert.ok(moving > 5 && moving < 60, service.id + " moves for " + moving + " s"); if (!service.stays) assert.ok(resting > 300);
+    assert.ok(moving > 5, service.id + " moves for " + moving + " s"); if (!service.stays) assert.ok(resting > 30, resting + " s"); // people are at work now, not only the vehicles
   }
 });
 test("the road is only taken while a vehicle drives, and never by two of one zone", () => {
@@ -203,8 +204,8 @@ test("the road is only taken while a vehicle drives, and never by two of one zon
   assert.ok(together > 0, "one is connected while the next drives up"); assert.ok(seconds < 700, "all of it in " + seconds + " s");
 });
 test("whoever is sent away before anything is connected goes at once, without packing", () => {
-  const s = ready(); requestService(s, "fuelling"); pass(s, 5); requestService(s, "fuelling"); assert.ok(run(s, gone("fuelling")) < 40);
-  requestService(s, "fuelling"); pass(s, 60); requestService(s, "fuelling"); assert.ok(run(s, gone("fuelling")) < 20);
+  const s = ready(); requestService(s, "fuelling"); pass(s, 5); requestService(s, "fuelling"); assert.ok(run(s, gone("fuelling")) < 45, "it drives up in 18 s and turns round");
+  requestService(s, "fuelling"); pass(s, 60); requestService(s, "fuelling"); assert.ok(run(s, gone("fuelling")) < 32, "back to the vehicle and away");
   s.externalPower = false; requestService(s, "power"); run(s, gone("power")); requestService(s, "power"); pass(s, 3); requestService(s, "power"); assert.ok(run(s, gone("power")) < 30); assert.equal(s.externalConnected, false);
 });
 test("seen from outside only what drives slows fast time down", () => {
@@ -270,7 +271,7 @@ test("vehicles do not touch cones or each other, whatever else is parked at the 
 test("vehicles keep a walking to slow driving pace and move without jumps", () => {
   const a = {}, b = {};
   for (const service of SERVICES) for (const id of vehiclesOf(service.id)) for (const phase of ["arriving", "leaving"]) {
-    let fastest = 0; const seconds = service.drive[phase], n = 400;
+    let fastest = 0; const seconds = service.seconds[phase], n = 1200;
     for (let k = 0; k < n; k++) { placeVehicle(id, {phase, progress: k / n, next: "", docked: true}, a); placeVehicle(id, {phase, progress: (k + 1) / n, next: "", docked: true}, b); fastest = Math.max(fastest, Math.hypot(a.x - b.x, a.z - b.z) / (seconds / n)); }
     assert.ok(fastest < 7, `${id} ${phase} ${fastest.toFixed(1)} m/s`); // 25 km/h
     placeVehicle(id, {phase, progress: phase === "leaving" ? 1 : 0, next: "", docked: true}, a); placeVehicle(id, null, b);
@@ -295,10 +296,10 @@ test("nobody stands or walks in a danger area while an engine may turn", () => {
 test("people walk at a human pace and never leave their path in one leap", () => {
   const a = {}, b = {};
   CREW.forEach((m, i) => {
-    const id = m.service || {plug: "power", inspect: "clearance"}[m.work]; if (!id || m.seat) return;
-    for (const phase of ["arriving", "leaving"]) for (let k = 0, n = 200; k < n; k++) {
-      const service = serviceById(id), seconds = (service.drive ?? service.seconds)[phase], at = q => crewState({[id]: {phase, progress: q, next: "", docked: true}});
-      placePerson(i, at(k / n), 0, a); placePerson(i, at((k + 1) / n), 0, b);
+    const id = m.service; if (!id) return;
+    for (const phase of ["arriving", "leaving"]) for (let k = 0, n = 1200; k < n; k++) {
+      const service = serviceById(id), seconds = service.seconds[phase], at = q => crewState({[id]: {phase, progress: q, next: "", docked: true}});
+      placePerson(i, at(k / n), 0, a); placePerson(i, at((k + 1) / n), 0, b); if (!a.visible || !b.visible || POSES[a.a] === "sit" || POSES[b.a] === "sit") continue; // he drives
       const v = Math.hypot(a.x - b.x, a.z - b.z) / (seconds / n); if (seconds > 1) assert.ok(v < 1.7, `${m.id} ${phase} ${v.toFixed(1)} m/s`);
     }
   });
@@ -327,7 +328,7 @@ test("every vehicle has its model in the asset, and the aft hold, with more in i
   const json = await modelJson();
   const {models} = json.nodes.find(n => n.name === "equipment").extras;
   for (const id of VEHICLE_IDS) assert.ok(models[VEHICLES[id].model]?.length, id + ": no model " + VEHICLES[id].model);
-  assert.deepEqual([serviceById("loadForward").seconds, serviceById("loadAft").seconds].map(t => [t.arriving, Math.round(t.active), t.leaving]), [[120, 342, 90], [120, 456, 90]]);
+  assert.deepEqual([serviceById("loadForward").seconds, serviceById("loadAft").seconds].map(t => [t.arriving, Math.round(t.active), t.leaving]), [[76, 383, 90], [76, 497, 90]]);
 });
 test("the pose table in the asset belongs to POSES", async () => {
   const json = await modelJson(), extras = json.nodes.find(n => n.name === "person").extras;

@@ -3,12 +3,17 @@
 // their bodies do. Where they stand and walk while they work is in tug-crew-logic.mjs. Pure rules, no three.js. 示意.
 import {OUR_STAND} from "./airport-logic.mjs";
 import {runwayPose} from "./environment-logic.mjs";
-import {CREW, POSES, walkPose} from "./ground-crew-logic.mjs";
+import {CREW} from "./ground-crew-logic.mjs";
+import {GPU_PANEL, HEADSET_WAITS} from "./ground-duties-logic.mjs";
+import {MARSHALLER} from "./marshaller-logic.mjs";
+import {P as pose, walkPose} from "./person-pose-logic.mjs";
 import {travelled, within} from "./ground-path-logic.mjs";
 import {newPersonPlace} from "./tug-crew-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
 
-const RAD = Math.PI / 180, pose = Object.fromEntries(POSES.map((name, i) => [name, i]));
+const RAD = Math.PI / 180;
+/** Where they stood until then. */
+const STOOD = {headset: HEADSET_WAITS, marshaller: MARSHALLER.place, gpuMan: GPU_PANEL};
 /** Seconds of the stage "cabinReady" in which they walk to where the push-back begins for them. */
 const COMES = [.5, 9.5];
 /** Seconds of a stage in which somebody stands and works with his hands: [from, to, pose]. The times are those of tug-crew-logic.mjs. */
@@ -49,7 +54,7 @@ export function placeTugPerson(index, now, clock, out) {
   out.a = out.b = pose.stand;
   out.mix = 0;
   if (stage === "cabinReady") {
-    const [x, z, heading] = wears(was).path[0], share = travelled(within(seconds, COMES)), dx = out.x - x, dz = out.z - z;
+    const [x, z, heading] = STOOD[was], share = travelled(within(seconds, COMES)), dx = out.x - x, dz = out.z - z;
     if (share < 1) {
       out.x = x + dx * share;
       out.z = z + dz * share;

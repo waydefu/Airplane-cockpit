@@ -113,7 +113,7 @@ test("every place of the way is reached by leaving from the stand",()=>{
 });
 test("boarding can be looked at from any second, after the fuel and with the stairs there",()=>{
   const s=aircraftAt("boarding:90",{ready:structuredClone(ready)});
-  assert.equal(s.ground.services.boarding.phase,"active");assert.ok(s.load.aboard.passengers>4&&s.load.aboard.passengers<8,s.load.aboard.passengers);
+  assert.equal(s.ground.services.boarding.phase,"active");assert.ok(s.load.aboard.passengers>8&&s.load.aboard.passengers<12,s.load.aboard.passengers);
   assert.equal(s.ground.services.stairs.phase,"active");assert.ok(s.load.ended.fuelling,"the fuel came first, as usual");assert.equal(s.motion.phase,"parked");
 });
 test("while the aircraft moves, at most one picture of a display is made in each frame, and each gets its turn",()=>{

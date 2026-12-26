@@ -1,6 +1,6 @@
 {
  "generator": "scripts/build-ground.mjs",
- "sourceSha256": "fe8253e84d0c0226eeb051660a20c6ce845aeda2646a4dbf0936e8f797fc1883",
+ "sourceSha256": "b4976be198d5f541b2f7d9aec3f41b9a24df8ff9355722f917e189e376a104f6",
  "sources": [
   "scripts/build-ground.mjs",
   "scripts/glb.mjs",
@@ -12,16 +12,17 @@
   "scripts/ground/vehicle-kit.mjs",
   "scripts/ground/vehicles-at-doors.mjs",
   "scripts/ground/vehicles.mjs",
-  "src/model-pack-logic.mjs"
+  "src/model-pack-logic.mjs",
+  "src/person-pose-logic.mjs"
  ],
  "asset": {
   "file": "ground.glb",
-  "bytes": 580888,
-  "sha256": "50ead462464395f75527e19ef24c7ea966b8d4610c7f2516cca23851c0031c6b"
+  "bytes": 589128,
+  "sha256": "a01f311283971a04ea7b09ced014b1a0298fac1673e64490336e4fedf9394405"
  },
  "equipment": {
-  "triangles": 17238,
-  "vertices": 14106
+  "triangles": 18026,
+  "vertices": 14760
  },
  "person": {
   "triangles": 1500,

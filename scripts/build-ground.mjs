@@ -19,7 +19,7 @@ import {bakeOpenness} from "./ground/openness.mjs";
 import {MODELS, SHAPES} from "./ground/vehicles.mjs";
 import {BONES, buildPerson, buildWand} from "./ground/people.mjs";
 import {POSE_SHAPES, poseMatrices} from "./ground/poses.mjs";
-import {POSES} from "../src/ground-crew-logic.mjs";
+import {POSES} from "../src/person-pose-logic.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))),
   OUT = path.join(ROOT, "public/assets/ground"),
@@ -47,7 +47,8 @@ export const SOURCES = [
   "scripts/ground/vehicle-kit.mjs",
   "scripts/ground/vehicles-at-doors.mjs",
   "scripts/ground/vehicles.mjs",
-  "src/model-pack-logic.mjs" // the format in which glb.mjs writes the file
+  "src/model-pack-logic.mjs", // the format in which glb.mjs writes the file
+  "src/person-pose-logic.mjs" // the poses by name, the length of a stride and of a step
 ];
 const sourceSha256 = sha256(SOURCES.map(name => fs.readFileSync(path.join(ROOT, name), "utf8")).join("\0"));
 
@@ -202,7 +203,7 @@ const person = buildPerson(),
   bodyIndices = person.index.length,
   bodyVertices = person.position.length / 3;
 for (const k of ["L", "R"]) buildWand(person, k);
-if (POSES.join() !== Object.keys(POSE_SHAPES).join()) throw new Error("POSES in src/ground-crew-logic.mjs and POSE_SHAPES differ");
+if (POSES.join() !== Object.keys(POSE_SHAPES).join()) throw new Error("POSES in src/person-pose-logic.mjs and POSE_SHAPES differ");
 const matrices = new Int16Array(
   Object.values(POSE_SHAPES)
     .flatMap(shape => poseMatrices(shape).flat())
