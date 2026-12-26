@@ -16,7 +16,7 @@ function jpegSize(bytes) {
 test("the manifest opens this page and names icons that exist", () => {
   const url = new URL(link("manifest"), ROOT), manifest = JSON.parse(fs.readFileSync(url, "utf8"));
   assert.equal(new URL(manifest.start_url, url).href, ROOT.href); assert.equal(new URL(manifest.scope, url).href, ROOT.href);
-  assert.ok(manifest.name && manifest.short_name.length <= 12 && manifest.display === "standalone");
+  assert.ok(manifest.name && manifest.short_name.length <= 12 && manifest.display === "fullscreen");
   assert.equal(manifest.theme_color, meta("theme-color"));
   let sum = 0;
   for (const {src, sizes, type} of manifest.icons) {
