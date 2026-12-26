@@ -3,7 +3,8 @@
    1. One button counts at a time: the light one (.solid, #coachGo). Nothing is on the page twice.
    2. The middle belongs to the aircraft. On its side: words and buttons at the left, what the right thumb holds at the right.
       Upright: from the middle downwards. The map and who speaks are at the top.
-   3. The five of the dock are always the same; everything else is behind 更多. One panel at a time.
+   3. The six of the dock are always the same; everything else is behind 更多. On its side, the way out of the cockpit and back stands alone
+      at the left, where the picture has room. One panel at a time.
    4. What is pressed often is --tap wide and high at least and --gap away from the next. What is drawn may be smaller. In a panel,
       where all controls of a system have to be seen at once, tabs and the drawn hardware keep 44.
    5. No words below 14 px, except the names engraved on the drawn hardware. Always on something dark, never on the picture.
@@ -12,19 +13,19 @@
 @media(max-aspect-ratio:1/1),(max-height:520px){
   :root{--tap:57px;--gap:8px}
   /* ---- the tools ---- */
-  .topline .round,.dock [data-sheet=scene],.dock [data-sheet=radio],.dock [data-sheet=settings]{display:none}
+  .topline .round,.dock [data-sheet=scene],.dock [data-sheet=settings]{display:none}
   #moreButton{display:grid}
   .round,.show{width:var(--tap);height:var(--tap)}.show{width:auto;padding:0 20px}.sheet[data-open=systems] .round{width:46px;height:44px}
   /* The readouts belong to the panel of the systems and to 更多; beside the picture the displays and the words say it. */
   .topline .status{display:none}.deck:has(#sidePanel:is([data-open=systems],[data-open=more]):not([hidden])) .status{display:flex}
   .deck:not(.sheet-open) .above{top:calc(8px + var(--safe-t))}
   .deck:has(.fps:not([hidden])):not(.sheet-open) .above{top:calc(56px + var(--safe-t))}
-  /* Put away, two buttons are left, each where it is in the dock: to the other side of the window, and at the place of 更多 the one that brings the rest back. */
+  /* Put away, two buttons are left, each where it is anyway: to the other side of the window, and at the place of 更多 the one that brings the rest back. */
   .only-small{display:flex}
   .tools{opacity:1;top:auto;right:calc(8px + var(--safe-r));bottom:calc(8px + var(--safe-b))}
   .deck.is-resting:has(#placeStaysToggle:checked) #placeButton{visibility:visible;position:fixed;z-index:2;width:66px;height:var(--tap);background:linear-gradient(#1a2228,var(--night) 60%);border-radius:var(--r-box);box-shadow:var(--slab)}
   .deck.is-resting .fps{margin-right:0}
-  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);padding-bottom:4px}
+  .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--gap);padding-bottom:4px}
   .tiles button{display:grid;justify-items:center;align-content:center;gap:4px;min-height:80px;font-size:var(--t-text);background:linear-gradient(var(--cap),var(--plate-deep));box-shadow:var(--raised)}
   .tiles button:active{transform:translateY(1px);box-shadow:var(--sunk)}.tiles svg{color:var(--soft)}
   /* ---- what is on the pages of the panel ---- */
@@ -103,7 +104,11 @@
 }
 /* ---- on its side ---- */
 @media(min-aspect-ratio:1/1) and (max-height:520px){
-  .deck.is-resting #placeButton{right:calc(5px + var(--safe-r));top:calc(10px + var(--safe-t))}
+  /* Alone at the left, at the same place whether the tools are there or not. What else stands at the top begins beside it. */
+  #placeButton{position:fixed;left:calc(10px + var(--safe-l));top:calc(8px + var(--safe-t));width:66px;height:var(--tap);background:linear-gradient(#1a2228,var(--night) 60%);border-radius:var(--r-box);box-shadow:var(--slab)}
+  .topline,.deck .above{left:calc(84px + var(--safe-l))}
+  .deck.sheet-open .above{left:calc(10px + var(--safe-l));top:calc(73px + var(--safe-t))} /* beside a panel they need the whole width: below it */
+  .deck:has(.is-by-hand:not([hidden])) #placeButton{left:calc(122px + var(--safe-l))} /* beside the map */
   /* Also while the dock is away: nothing moves under the thumb, and the edge stays free for "back". */
   .notes{right:calc(86px + var(--safe-r))}
   .deck:not(.sheet-open,.is-reading) .notes{grid-template-columns:minmax(0,378px) minmax(220px,min(300px,38%))}
@@ -116,9 +121,11 @@
   .deck.sheet-open .is-by-hand .taxi-pad{right:calc(86px + var(--safe-r) + var(--sheet-w))}
   /* The bar of a selected control has the corner then. */
   .deck .notes:has(.grip-bar:not([hidden])) .is-by-hand .taxi-pad{bottom:calc(162px + var(--safe-b))}
-  .deck:has(.is-by-hand:not([hidden])) .above{left:calc(124px + var(--safe-l))}
+  .deck:has(.is-by-hand:not([hidden])) :is(.topline,.above){left:calc(196px + var(--safe-l))}
+  .deck.sheet-open:has(.is-by-hand:not([hidden])) .above{left:calc(124px + var(--safe-l))}
   .wait-list{max-height:calc(100dvh - 20px - var(--coach))}
   .deck .waits.is-open{width:100%}
+  .deck:has(.waits.is-open) #placeButton{visibility:hidden} /* the open list needs the whole height; closed, the button is back */
   /* Beside a panel the words have little width; a subtitle needs the height as well. */
   .deck.sheet-open .coach #coachWords{padding:0 4px}
   .deck.sheet-open:has(#subtitle:not([hidden])) #coachPlace{display:none}
