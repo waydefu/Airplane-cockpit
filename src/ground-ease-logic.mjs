@@ -15,15 +15,15 @@ export function createShare() {
   }};
 }
 
-const LEAPS = 1.6, FAR = 30; // metres: more than anybody walks between two pictures; more than anybody walks in such a case
+const LEAPS = 1.6, HURRIES = 3, FAR = 30; // metres; m/s; metres: more than anybody walks between two pictures, however long that is; more than anybody walks in such a case
 const PACE = 1.7;            // m/s
 /** For each of `count` people: where they were, and how far they still are from where they should be. */
 export function createEase(count) {
   const people = Array.from({length: count}, () => ({known: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, whole: 0, left: 0}));
-  /** spot: as placePerson() has written it; it is changed while that person is on the way there. */
+  /** dt: seconds of the visit since the last picture, more in fast time; spot: as placePerson() has written it; it is changed while that person is on the way there. */
   return function ease(i, spot, dt, height) {
     const p = people[i], jump = Math.hypot(spot.x - p.x, spot.z - p.z);
-    if (p.known && spot.visible && dt && jump > LEAPS && jump < FAR) {
+    if (p.known && spot.visible && dt && jump > Math.max(LEAPS, HURRIES * dt) && jump < FAR) {
       const dx = p.x + p.dx - spot.x, dz = p.z + p.dz - spot.z;
       Object.assign(p, {dx, dz, dy: p.y + p.dy - spot.y, whole: Math.hypot(dx, dz)});
       p.left = p.whole;

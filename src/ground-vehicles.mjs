@@ -85,6 +85,7 @@ export function createVehicles({source, map, uniforms, stars = null}) {
   const first = VEHICLE_IDS.map(id => parts.findIndex(p => p.vehicle === id)),
     last = VEHICLE_IDS.map(id => parts.findLastIndex(p => p.vehicle === id));
   const lifts = VEHICLE_IDS.map(() => Object.fromEntries(LIFTS.map(name => [name, createShare()])));
+  const docks = VEHICLE_IDS.map(createShare);
   const shift = {x: 0, y: 0, pitch: 0},
     lights = VEHICLE_IDS.map(() => ({head: 0, tail: 0, work: 0, beacon: 0})),
     glow = createGlow(VEHICLE_IDS, uniforms);
@@ -124,12 +125,13 @@ export function createVehicles({source, map, uniforms, stars = null}) {
   /** One vehicle with all its parts; true when it looks different from before. dt: seconds since then. */
   function moveVehicle(i, shown, dt, blink, night) {
     const id = VEHICLE_IDS[i],
+      lasts = dt * (shown.pace || 1),
       v = spots[i],
       stay = shown.ground.services[VEHICLES[id].service],
       {x, z, raise, docked, bridge, open} = v;
-    placeVehicle(id, stay, v);
+    placeVehicle(id, stay, v, dock => docks[i].follow(dock, lasts));
     v.open = curtainOpen(id, stay);
-    for (const name of LIFTS) v[name] = lifts[i][name].follow(v[name], dt);
+    for (const name of LIFTS) v[name] = lifts[i][name].follow(v[name], lasts);
     const driven = v.x !== x || v.z !== z,
       busy = placed && (driven || raise !== v.raise || docked !== v.docked || bridge !== v.bridge || open !== v.open),
       ahead = (v.x - x) * Math.cos(v.heading * RAD) + (v.z - z) * Math.sin(v.heading * RAD);

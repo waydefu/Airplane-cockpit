@@ -21,13 +21,16 @@ const TIMING = Object.fromEntries(Object.entries(BAG_PLACES).map(([service, [car
   return [service, {metres, walks: metres / PACE, round: CARRIERS[service].length * BAG_SECONDS}];
 }));
 const loads = (service, stay) => phaseSeconds(serviceById(service), stay, "active") - serviceById(service).lead;
+/** Seconds of loading when the crew began to leave; it may have been sent away in the middle. */
+const loaded = (service, stay) => stay.brought === undefined ? loads(service, stay) : stay.brought * BAG_SECONDS;
 /** Seconds since the first bag was taken up, or 0; it goes on until the last one is in. */
 export function loadingSeconds(service, stay) {
   if (!stay?.docked) return 0;
   if (stay.phase === "active") return Math.max(0, stay.seconds - serviceById(service).lead);
-  return stay.phase === "leaving" && stay.seconds < LAST_BAGS ? loads(service, stay) + stay.seconds : 0;
+  return stay.phase === "leaving" && loaded(service, stay) && stay.seconds < LAST_BAGS ? loaded(service, stay) + stay.seconds : 0;
 }
-export const bagsOf = (service, stay) => Math.round(loads(service, stay) / BAG_SECONDS);
+/** How many bags are carried: all of them, or, once the crew was sent away, those that had been taken up. */
+export const bagsOf = (service, stay) => stay.phase === "leaving" ? Math.ceil(loaded(service, stay) / BAG_SECONDS - 1e-6) : Math.round(loads(service, stay) / BAG_SECONDS);
 
 /** Seconds after its turn has come at which a bag is in the hands, and lies on the belt. */
 export const inHands = GRABS * .55;

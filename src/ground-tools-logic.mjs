@@ -29,7 +29,7 @@ export function curtainOpen(id, stay) {
   if (!CURTAINS[id] || !stay || stay.next === "arriving") return 0;
   const [who, mark] = CURTAINS[id], {active, leaving} = DUTIES[who], opens = active.marks[mark] + .3, shuts = leaving.marks[mark] + .2;
   if (stay.phase === "active") return travelled(within(stay.seconds, [opens, opens + PUSHES]));
-  if (!stay.docked || stay.phase === "arriving" || stay.next === "active") return 0;
+  if (!stay.docked || stay.phase === "arriving" || stay.phase === "waiting" && stay.next === "active") return 0;
   return stay.phase === "leaving" ? 1 - travelled(within(stay.seconds, [shuts, shuts + PUSHES - .5])) : 1;
 }
 

@@ -213,7 +213,7 @@ const spot = [0, 0, 0];
 /** The share of a window that has gone by; it begins and ends slowly. */
 const share = (stay, window) => (window ? travelled(within(stay.seconds, window)) : 0);
 /** What one vehicle does now: writes {x, z, heading, raise, docked, bridge: 0-1, moving} and returns it; no allocation. */
-export function placeVehicle(id, visit, out) {
+export function placeVehicle(id, visit, out, eased = is => is) {
   const vehicle = VEHICLES[id],
     stay = visit && vehicle.service && timed(serviceById(vehicle.service), visit),
     path = PATHS.get(id),
@@ -247,6 +247,7 @@ export function placeVehicle(id, visit, out) {
     }
     moving = stay.seconds > times.drive[0] && stay.seconds < times.drive[1];
   }
+  dock = eased(dock);
   path.at(distance + (vehicle.reach || 0) * dock - (vehicle.trail || 0), spot);
   out.x = spot[0];
   out.z = spot[1];

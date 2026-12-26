@@ -83,7 +83,7 @@ const parts = {
     assert.equal(await text(page, "powerReadout"), "AC POWER"); await system(page, "elec"); assert.equal(await stateOf(page, "BatteryBtn1"), "自動");
     await set(page, "light", "DomeLtSwtch", 1); await skip(page, 50); assert.equal(await text(page, "apuReadout"), "AVAIL");
     // In the middle of an engine start.
-    await set(page, "apu", "APUBleedBtn"); await sheet(page, "ground"); await press(page, '[data-service="clearance"]'); await skip(page, 100);
+    await set(page, "apu", "APUBleedBtn"); await sheet(page, "ground"); await press(page, '[data-service="clearance"]'); await skip(page, 100); await skip(page, 100); // the hose is on by now: it is taken off and stowed first
     await set(page, "eng", "eng_mode", 2); await set(page, "eng", "Rcutoff"); await skip(page, 30);
     assert.match(await text(page, "enginesReadout"), /^N2 [3-5]\d%$/, await text(page, "targetInfo")); await reload(page);
     assert.match(await text(page, "resumeWhat"), /2 號引擎啟動中/); await press(page, "#resumeButton");

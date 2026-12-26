@@ -117,7 +117,7 @@ export function createPeople({source, map, uniforms, crew = CREW, placeOne = pla
           size = crew[i].height;
         placeOne(i, shown, clock, spot);
         if (hidden?.(i, shown)) spot.visible = false;
-        if (!anywhere) ease(i, spot, dt, size);
+        if (!anywhere) ease(i, spot, dt * (shown.pace || 1), size);
         const arms = spot.armed > 0 ? spot.arms + Math.min(spot.armed, 0.985) : 0;
         const shownSize = spot.visible ? size : 0,
           onTheWay = placed && Math.abs(P[o] - spot.x) + Math.abs(P[o + 2] - spot.z) > 1e-3 ? 1 : 0;

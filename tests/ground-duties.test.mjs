@@ -146,3 +146,26 @@ test("a visit that is ended in the middle: nothing leaps in the picture", () => 
   for (let i = 0; i < 400; i++) {const spot = at(8, 0); ease(0, spot, .02, 1); assert.ok(spot.x >= before && spot.x - before < .05, "he walks"); before = spot.x;} assert.ok(Math.abs(before - 8) < 1e-9);
   const still = createEase(1); still(0, at(0, 0), 0, 1); const spot = at(8, 0); still(0, spot, 0, 1); assert.equal(spot.x, 8, "reduced motion: at once");
 });
+/** A visit that really runs in the simulator until `when`, and the picture of it. */
+const until = (s, when, most = 2000) => { for (let i = 0; i < most * 4; i++) { if (when(s)) return i / 4; advance(s, .25); } return -1; };
+const onPower = () => { const s = initialState(); s.externalPower = true; advance(s, 3); return s; };
+test("the curtains of the carts stay open until the handler pulls them, in the picture too", () => {
+  const s = onPower(), shown = createShown(); requestService(s, "loadAft"); until(s, x => x.ground.services.loadAft.phase === "leaving"); shown.set(s);
+  const visit = shown.state.ground.services.loadAft; assert.equal(visit.phase, "leaving"); assert.equal(curtainOpen("cartAft1", visit), 1); assert.equal(curtainOpen("cartAft2", visit), 1);
+});
+test("a hold that is sent away before a bag was taken up loads none, and later no more than were taken up", () => {
+  for (const after of [2, 20, 40]) {
+    const s = onPower(); requestService(s, "loadAft"); until(s, x => x.ground.services.loadAft.phase === "active"); advance(s, after); requestService(s, "loadAft");
+    const visit = s.ground.services.loadAft; assert.equal(visit.phase, "leaving"); assert.equal(loadingSeconds("loadAft", {...visit, seconds: 3}), 0, after);
+    assert.ok(until(s, x => !x.ground.services.loadAft) > 0); assert.equal(s.load.aboard.bagsAft, 0); until(s, x => x.doors.cargoAft === 0, 60); assert.equal(s.doors.cargoAft, 0);
+  }
+  const s = onPower(); requestService(s, "loadAft"); until(s, x => x.ground.services.loadAft.phase === "active"); for (let i = 0; i < 400; i++) advance(s, .25);
+  const before = s.ground.services.loadAft.progress * phaseSeconds(serviceById("loadAft"), s.ground.services.loadAft) - serviceById("loadAft").lead; requestService(s, "loadAft");
+  const visit = {...s.ground.services.loadAft, seconds: 0}; assert.ok(Math.abs(loadingSeconds("loadAft", visit) - before) < 1e-6); assert.equal(bagsOf("loadAft", visit), Math.ceil(before / BAG_SECONDS));
+});
+test("a vehicle that is sent away does not leap, and in fast time walking is not taken for a leap", () => {
+  const share = createShare(), place = (docked, dt) => placeVehicle("stairs", {...stay("stairs", docked ? "waiting" : "leaving", 0), next: docked ? "active" : "", docked}, {}, dock => share.follow(dock, dt));
+  const at = place(true, .03), then = place(false, .03); assert.ok(Math.hypot(at.x - then.x, at.z - then.z) < .05);
+  const ease = createEase(1), spot = x => ({x, y: 0, z: 0, heading: 0, visible: true, a: 0, b: 0, mix: 0, arms: -1, armed: 0});
+  ease(0, spot(0), 1.6, 1); const walks = spot(1.4 * 1.6); ease(0, walks, 1.6, 1); assert.equal(walks.x, 1.4 * 1.6);
+});
