@@ -11,6 +11,7 @@ import {CHECK_CALLS, CREW_FILE, CREW_LINES, CREW_NOTICE, CREW_ROLES, STAGE_CALLS
 import {createCrewTalk} from "../src/crew-talk-logic.mjs";
 import {STAGES, rejectTakeoff, startDeparture} from "../src/departure-logic.mjs";
 import {CREW} from "../src/departure-texts.mjs";
+import {fuelToCome} from "../src/turnaround-logic.mjs";
 import {departureView} from "../src/departure-view-logic.mjs";
 import {boardAll} from "../src/load-logic.mjs";
 import {DUCK, speechLevel} from "../src/mix-logic.mjs";
@@ -26,7 +27,7 @@ function listener(s) {
   const talk = createCrewTalk(), heard = [];
   talk.next(s, {free: true});
   return {talk, heard, hear: () => {
-    const item = talk.next(s, {free: true}), m = s.motion;
+    const item = talk.next(s, {free: true, seconds: .25}), m = s.motion;
     if (item) heard.push({id: item.id, item, stage: s.departure.stage, height: m.height, knots: m.plan ? indicated(m.airspeed, airAt(m.plan.weather, m.height)) / KNOT : 0, gear: m.gear});
   }};
 }
@@ -52,9 +53,28 @@ test("the purser asks, and passengers and doors follow the answer", () => {
   const s = onGroundPower(), {heard, hear} = listener(s), run = done => {for (let i = 0; i < 9000 && !done(); i++) {advance(s, .25); hear();}};
   requestService(s, "stairs"); assert.deepEqual(heard, []); run(() => heard.length);
   assert.equal(heard[0].id, "crew-may-board"); assert.equal(s.ground.services.stairs.phase, "active");
-  for (let i = 0; i < 40; i++) {advance(s, .25); hear();}
-  assert.equal(heard.length, 1, "once"); requestService(s, "boarding"); run(() => heard.length > 1); assert.equal(heard[1].id, "crew-board");
-  run(() => heard.length > 2); assert.equal(heard[2].id, "crew-may-close"); assert.equal(s.load.aboard.passengers, 144); assert.ok(!s.ground.services.boarding, "all sit");
+  for (let i = 0; i < 100; i++) {advance(s, .25); hear();}
+  assert.deepEqual(heard.map(({id}) => id), ["crew-may-board"], "once"); requestService(s, "boarding"); run(() => heard.length > 1); assert.equal(heard[1].id, "crew-board");
+  run(() => heard.length > 2); assert.equal(heard[2].id, "crew-may-close"); assert.deepEqual(words(heard[2]), ["cabin-may-close", "cabin-stand-by"]); assert.equal(s.load.aboard.passengers, 144); assert.ok(!s.ground.services.boarding, "all sit");
+});
+const words = ({item}) => item.lines.map(({id}) => id);
+test("no question of the purser stays open: at once while the fuel is to come, else after some seconds, and not once the user has answered", () => {
+  const asked = fuel => {
+    const s = onGroundPower(), {heard, hear} = listener(s); if (!fuel) s.load.ended.fuelling = true;
+    assert.equal(fuelToCome(s), fuel); requestService(s, "stairs"); for (let i = 0; i < 9000 && !heard.length; i++) {advance(s, .25); hear();}
+    return {s, heard, hear};
+  };
+  const first = asked(true); assert.deepEqual(words(first.heard[0]), ["cabin-may-board", "cabin-stand-by"], "the fuel comes first"); for (let i = 0; i < 100; i++) first.hear(); assert.equal(first.heard.length, 1);
+  const later = asked(false); assert.deepEqual(words(later.heard[0]), ["cabin-may-board"]); for (let i = 0; i < 40; i++) later.hear(); assert.equal(later.heard.length, 1, "the user has ten seconds"); for (let i = 0; i < 12; i++) later.hear(); assert.equal(later.heard[1]?.id, "crew-board-later");
+  const quick = asked(false); requestService(quick.s, "boarding"); for (let i = 0; i < 100; i++) quick.hear(); assert.deepEqual(quick.heard.map(({id}) => id), ["crew-may-board", "crew-board"]);
+});
+test("whatever the purser and the headset person ask on the way, the captain answers in the same stage or by what is done", () => {
+  const last = Object.entries(CREW).filter(([, said]) => said.at(-1)[1] !== "機長").map(([stage]) => stage);
+  // confirmPush: here the captain asks. chocks: the released brake is the answer, see brakesOff. pushed: the brake that is set, see below.
+  assert.deepEqual(last, ["confirmPush", "chocks", "pushed"]);
+  const flight = readyWithApu(), {s} = flight, {heard, hear} = listener(s); startDeparture(s); until(flight, atStage("pushed"), 1200, hear); hear();
+  assert.equal(heard.at(-1).id, "crew-pushed-1"); s.parkingBrake = true; s.engines[1].phase = "starting"; hear(); assert.equal(heard.at(-1).id, "crew-brake-set"); assert.equal(heard.at(-1).item.lines[0].id, "coupling-2");
+  const {length} = heard; hear(); assert.equal(heard.length, length, "once");
 });
 test("on the way each line is heard once, in order, when it is so", () => {
   const flight = readyWithApu(), {s} = flight, {heard, hear} = listener(s); startDeparture(s);

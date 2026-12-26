@@ -18,8 +18,8 @@ export function createTower({player, towerUrl = audio("tower"), crewUrl = audio(
   ];
   let speaker = null;
   return {
-    /** Call it several times a second. inHurry: time runs fast. isHidden: nobody is at the page, which then stops every voice: what was cut off comes when it is seen again. */
-    tick(state, inHurry, isHidden = false) {
+    /** Call it several times a second; seconds: since the last time. inHurry: time runs fast. isHidden: nobody is at the page, which then stops every voice: what was cut off comes when it is seen again. */
+    tick(state, inHurry, isHidden = false, seconds = 0) {
       if (!player.playing) {
         if (speaker && isHidden) speaker.talk.again();
         speaker = null;
@@ -28,7 +28,7 @@ export function createTower({player, towerUrl = audio("tower"), crewUrl = audio(
       for (const voice of voices) {
         const lines = voice.talk.ahead?.(state);
         if (lines?.length && !isHidden) player.prepare?.(lines, voice.set);
-        const item = voice.talk.next(state, {free});
+        const item = voice.talk.next(state, {free, seconds});
         if (!item) continue;
         free = false; speaker = voice;
         player.play(item, {...voice.set, least: item.least});

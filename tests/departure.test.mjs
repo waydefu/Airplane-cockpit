@@ -208,7 +208,7 @@ test("the parking brake cannot be released before the chocks are away, and nothi
 test("what the crew says fits what is so: by stage, in order, and nothing is reported that is not done",()=>{
   for(const [id,lines] of Object.entries(WORDS.CREW)){
     assert.ok(STAGES.some(stage=>stage.id===id),id);assert.ok(lines[0][0]<=9,id);
-    lines.forEach(([from,who,text],i)=>{assert.ok(!i||from>lines[i-1][0]);assert.match(who+text,/^[\u4e00-\u9fff，]+$/);});
+    lines.forEach(([from,who,text],i)=>{assert.ok(!i||from>lines[i-1][0]);assert.match(who+text,/^[\u4e00-\u9fff，]+？?$/);});
   }
   const flight=readyWithApu(),{s}=flight,heard=[];startDeparture(s);
   until(flight,atStage("pushed"),900,()=>{
@@ -219,7 +219,7 @@ test("what the crew says fits what is so: by stage, in order, and nothing is rep
     if(/機長.*已放開/.test(detail))assert.equal(s.parkingBrake,false);
     if(/已預位/.test(detail))assert.ok(Object.values(s.doors).every(d=>d===0));
   });
-  assert.deepEqual(heard.map(text=>text.split("：")[0]),["座艙長","機長","耳機員","機長","副機長","機長","耳機員","耳機員","機長"]);
+  assert.deepEqual(heard.map(text=>text.split("：")[0]),["座艙長","機長","耳機員","機長","副機長","機長","耳機員","耳機員","機長","機長"]);
 });
 test("a door, the stairs or the cable that comes back only delays the departure, and it says what it waits for",()=>{
   const disturb={

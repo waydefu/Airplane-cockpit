@@ -72,14 +72,14 @@ export const CREW = Object.freeze({
   coupling: [[0, "耳機員", "請確認停留煞車已設定"], [4, "機長", "停留煞車已設定"]],
   // The tower is still speaking when this begins.
   confirmPush: [[9, "機長", "塔台許可了，可以後推"], [13, "耳機員", "地面淨空"]],
-  chocks: [[0, "耳機員", "現在拿走輪擋，先不要放煞車"], [32, "耳機員", RELEASE]],
+  chocks: [[0, "耳機員", "可以拿走輪擋嗎？"], [3.5, "機長", "可以，我先不放煞車"], [32, "耳機員", RELEASE]],
   brakesOff: [[.25, "機長", "停留煞車已放開"]],
   pushed: [[0, "耳機員", "後推完成，請設定停留煞車"]],
-  uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"]]
+  uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"], [59.5, "機長", "謝謝，我們會看手勢"]]
 });
 
-/** What the purser asks at the stand. */
-export const PURSER = Object.freeze({mayBoard: "客艙準備好了，可以登機嗎？", mayClose: "旅客到齊，人數相符，可以關艙門嗎？"});
+/** What the purser asks at the stand, and what the captain answers while it is too early. */
+export const PURSER = Object.freeze({mayBoard: "客艙準備好了，可以登機嗎？", mayClose: "旅客到齊，人數相符，可以關艙門嗎？", standBy: "請稍等，好了我通知你"});
 
 /** What is missing before it can go on. */
 export const NEED_TEXT = Object.freeze({
