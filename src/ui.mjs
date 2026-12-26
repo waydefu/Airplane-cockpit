@@ -49,7 +49,7 @@ export function toast(message){
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("is-on"),3200);
 }
 const TITLES={views:"視角",systems:"系統",ground:"地勤",scene:"場景",radio:"塔台",settings:"設定",more:"更多"};
-const BEHIND_MORE=["more","scene","radio","settings"]; // on a phone, see public/phone.css
+const BEHIND_MORE=["more","scene","settings"]; // on a phone, see public/phone.css
 /**
  * The panel. A page may consist of tabs ([data-tab], "系統") or of parts ([data-part]) that the switch in its head chooses
  * between. Every page comes back as it was left: with its tab or part, and scrolled to the same place.

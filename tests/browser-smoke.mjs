@@ -73,8 +73,10 @@ async function expectRoomAbove(page,sizes){
     const boxes=await page.evaluate(()=>[".status","#fpsReadout","#fullscreenButton","#hideButton"].filter(s=>document.querySelector(s).offsetHeight).map(s=>{const {left,right,top,bottom}=document.querySelector(s).getBoundingClientRect();return {s,left,right,top,bottom};}));
     const dock=await page.locator(".dock").boundingBox(),edge=dock.x>0?dock.x:width,label=" at "+width+"x"+height;
     assert.deepEqual(boxes.slice(0,2).map(b=>b.s),[".status","#fpsReadout"],"the readouts are shown"+label);
-    const place=await page.locator("#placeButton").boundingBox();
-    assert.ok(place.x>=dock.x&&place.y>=dock.y&&place.x+place.width<=dock.x+dock.width&&place.y+place.height<=dock.y+dock.height,"看機外 is cut off"+label);
+    // On a phone on its side 看機外 stands alone at the left, everywhere else in the dock.
+    const place=await page.locator("#placeButton").boundingBox(),isAlone=width>height&&height<=520,home=isAlone?{x:0,y:0,width:width/3,height}:dock;
+    assert.ok(place.x>=home.x&&place.y>=home.y&&place.x+place.width<=home.x+home.width&&place.y+place.height<=home.y+home.height,"看機外 is cut off"+label);
+    if(isAlone)boxes.push({s:"#placeButton",left:place.x,right:place.x+place.width,top:place.y,bottom:place.y+place.height});
     for(const b of boxes)assert.ok(b.left>=0&&b.right<=edge,b.s+" is cut off"+label+": "+Math.round(b.left)+" to "+Math.round(b.right));
     for(const a of boxes)for(const b of boxes)assert.ok(a.s>=b.s||a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,a.s+" covers "+b.s+label);
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll(".lamp")].every(l=>l.scrollWidth<=l.clientWidth+1)),"a readout runs out of its lamp"+label);

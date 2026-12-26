@@ -589,6 +589,10 @@ const parts={
     const more=()=>page.locator("#moreButton").tap();
     for(const [name,size] of Object.entries(SIZES)){
       await turn(page,size);await check("cold, "+name);
+      // 塔台 is one of the dock, not behind 更多. On its side the way out of the cockpit is alone in the left corner.
+      const dock=await page.locator(".dock button").evaluateAll(all=>all.filter(b=>b.offsetHeight).map(b=>[b.textContent.trim(),b.getBoundingClientRect()]).map(([n,r])=>[n,r.left<innerWidth/3&&r.top<innerHeight/3]));
+      assert.deepEqual(dock.map(([n])=>n),["看機外","視角","系統","地勤","塔台","更多"],name);
+      if(size[0]>size[1])assert.deepEqual(dock.filter(([,left])=>left).map(([n])=>n),["看機外"],name+": at the left");
       for(const which of pages){if(which==="more")await more();else await sheet(page,which);await check(which+", "+name,{middle:1});}
       await page.locator("#sheetClose").tap();
     }
@@ -597,7 +601,8 @@ const parts={
     assert.equal(await visible(page,"#sidePanel"),false,"the list closes the panel");
     for(const [name,size] of Object.entries(SIZES)){
       await turn(page,size);if(!await visible(page,"#waitList"))await page.locator("#waitChip").tap();await page.waitForTimeout(400);await check("list, "+name,{middle:1});
-      await sheet(page,"ground");assert.equal(await visible(page,"#waitList"),false,"the panel closes the list");await page.locator("#sheetClose").tap();await check("waiting, "+name);
+      assert.equal(await visible(page,"#placeButton"),size[0]<size[1],name+": the open list has the whole height on its side");
+      await sheet(page,"ground");assert.equal(await visible(page,"#waitList"),false,"the panel closes the list");await page.locator("#sheetClose").tap();await check("waiting, "+name);assert.equal(await visible(page,"#placeButton"),true,name+": the button is back");
     }
     // What was put away comes back with one tap, and "back" closes the page behind 更多 as every other.
     await more();await page.waitForTimeout(500);await page.goBack();await page.waitForTimeout(500);assert.equal(await visible(page,"#sidePanel"),false);
