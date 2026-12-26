@@ -222,6 +222,7 @@
 | `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場的「接著上次」 |
 | `procedures-logic.mjs` | 有哪些程序正在進行，會自己結束的才算：`[{id, text, left, share}]`；存檔說明、螢幕不關與「等到完成」共用這一份 |
 | `awake-logic.mjs`、`awake.mjs` | 何時讓螢幕亮著；向瀏覽器要求與歸還 |
+| `fullscreen.mjs` | 全螢幕按鈕；從主畫面圖示打開時不留手機的狀態列 |
 | `layers-logic.mjs`、`layers.mjs` | 返回鍵與瀏覽紀錄的計算；接到瀏覽器與各層 |
 | `code.mjs` | 每一批程式檔的清單；先下載、可重試，再匯入 |
 | `cockpit-model.mjs`、`small-pictures.mjs` | 座艙模型的下載次序；先取小圖、之後換清晰圖的切法 |
@@ -707,7 +708,7 @@
 
 文件截圖用 `node scripts/take-screenshots.mjs` 重拍，需要先啟動網站，環境與瀏覽器測試相同。加上 `share` 會重拍分享連結時的預覽圖 `public/share/preview.jpg`（1200×630，上限 150 KB，網頁本身不載入）。
 
-主畫面圖示的原圖是自繪的 `public/icons/icon.svg`；改過之後執行 `node scripts/build-icons.mjs` 重新產生各尺寸。`public/manifest.webmanifest` 讓手機可以把網站加到主畫面。目前沒有離線功能。
+主畫面圖示的原圖是自繪的 `public/icons/icon.svg`；改過之後執行 `node scripts/build-icons.mjs` 重新產生各尺寸。`public/manifest.webmanifest` 讓手機可以把網站加到主畫面，打開時是全螢幕，沒有手機的狀態列。以前加的圖示可能還記得舊設定，所以從圖示打開時第一下點畫面會自動進全螢幕（`fullscreen.mjs`，只在 Android；使用者按「全螢幕」離開之後就不再自動進）。iPhone 不支援，狀態列會留著。目前沒有離線功能。
 
 ## 測試
 

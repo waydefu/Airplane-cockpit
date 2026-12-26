@@ -30,6 +30,7 @@ import {offerResume,endOffer} from "./start-screen.mjs";
 import {runningProcedures} from "./procedures-logic.mjs";
 import {bindBenchmark} from "./bench-panel.mjs";
 import {createAwake} from "./awake.mjs";
+import {bindFullscreen} from "./fullscreen.mjs";
 import {createLayers,elementLayer} from "./layers.mjs";
 import {DEPART} from "./depart-switch-logic.mjs";
 import {createDeparture} from "./departure.mjs";
@@ -357,11 +358,7 @@ qs("awakeRow").hidden=!awake.supported;bindToggle("awakeToggle","awake");bindTog
 bindBenchmark(()=>viewer);
 const clean=on=>{qs("simulator").classList.toggle("is-clean",on);qs("showButton").hidden=!on;if(on){sheet.close();timeControl.close();}tools.check();};
 for(const [id,on] of [["hideButton",true],["showButton",false]])qs(id).addEventListener("click",()=>clean(on));
-if(!document.documentElement.requestFullscreen)qs("fullscreenButton").hidden=true;bindCopies();
-qs("fullscreenButton").addEventListener("click",()=>{
-  const done=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen({navigationUI:"hide"});
-  done.catch(()=>toast("瀏覽器不允許全螢幕"));
-});
+bindFullscreen({button:qs("fullscreenButton"),notify:toast});bindCopies();
 document.addEventListener("keydown",e=>{
   if(e.key!=="Escape")return;
   if(!qs("aboutModal").hidden)qs("closeAbout").click();
