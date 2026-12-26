@@ -3,6 +3,8 @@
 
 /** Metres that a pattern covers (tile, cracks) and its side in pixels (stones, lines). In memory with the smaller copies: 0.35 MB each. */
 export const GRAIN=Object.freeze({tile:.8,stones:256,cracks:11,lines:512});
+/** The most that rough ground sends back as a glare, as a share of the light from the sun or the masts (示意). Without it a flat view towards the masts was all white. */
+export const GLARE=Object.freeze({sun:.5,lamp:.14});
 const clamp=x=>x<0?0:x>255?255:Math.round(x);
 
 /** Points, one in each of cells × cells squares, and for a place the distance to the two nearest and which is nearest. */

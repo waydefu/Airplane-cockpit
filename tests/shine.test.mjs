@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {PAINT,POLISHED,SHINE_AGAIN,SHINE_SIZE,TUBE_FROM,groundTone} from "../src/outside-shine-logic.mjs";
-import {GRAIN,crackPattern,stonePattern} from "../src/ground-grain-logic.mjs";
+import {GLARE,GRAIN,crackPattern,stonePattern} from "../src/ground-grain-logic.mjs";
 
 const read=name=>fs.readFileSync(new URL("../"+name,import.meta.url),"utf8"),random=q=>()=>(q=q*16807%2147483647)/2147483647;
 const mean=(d,from,step)=>{let s=0,n=0;for(let i=from;i<d.length;i+=step,n++)s+=d[i];return s/n;};
@@ -55,4 +55,10 @@ test("no part of the scene is drawn a second time for the reflections",()=>{
   const shine=read("src/outside-shine.mjs");
   assert.equal(shine.split("renderer.render(").length-1,1);assert.match(shine,/renderer\.render\(scene,camera\)/);
   assert.equal(shine.split("scene.add(").length-1,1);
+});
+test("the glare of the ground has a limit, for the sun and for the masts",()=>{
+  const grain=read("src/ground-grain.mjs");assert.match(grain,/float atMost\(float x,float most\)\{return x\/\(1\.\+x\/most\);\}/);
+  const used=grain.match(/[^ ]*sheen\(o,v,[^;]*;/g).filter(line=>line.includes("shine_")||line.includes("atMost"));assert.equal(used.length,2);
+  for(const line of used)assert.match(line,/atMost\(.*GLARE\.(sun|lamp)/);
+  assert.ok(GLARE.lamp<=.2&&GLARE.sun<=.6,"more, and it is a white sheet again");
 });
