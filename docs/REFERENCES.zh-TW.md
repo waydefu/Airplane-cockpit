@@ -770,9 +770,10 @@ ANSV 的報告讀的是原文，不是摘要：2026-12-27 13:36（UTC）直接�
 | 用在哪裡 | 內容 | 來源 | 程度 |
 | --- | --- | --- | --- |
 | 在停機位、啟動引擎之前做 | 英國一位短程機長寫的一天：06:45 收到許可，接著簽派員離開、貨艙門還開著時做完整的離場簡報，06:57 準備好推出 | [BALPA](https://www.balpa.org/?p=1457)（英國機師工會） | 【單一】，別的公司 |
-| 時機各家不同 | 有人主張接近起飛時才做，有人主張啟動之前，因為飛機動了就不該分心；滑行中只談有改變的 | [NBAA，2011](https://nbaa.org/aircraft-operations/safety/in-flight-safety/runway-safety/what-is-the-ideal-time-for-a-takeoff-briefing/)（美國公務航空協會） | 【單一】 |
+| 時機各家不同 | 有人主張接近起飛時才做，有人主張啟動之前，因為飛機動了就不該分心；滑行中只談有改變的。文中一位受訪者建議趁旅客還沒上機、不趕的時候做；**我們放在旅客上機時，和這個建議不同** | [NBAA，2011](https://nbaa.org/aircraft-operations/safety/in-flight-safety/runway-safety/what-is-the-ideal-time-for-a-takeoff-briefing/)（美國公務航空協會） | 【單一】 |
 | 說什麼 | 飛機狀況、要小心的事、緊急程序、怎麼離場；由操縱的機師說 | 同上 BALPA | 【單一】 |
 | 滑行路線也要先談 | 預計的路線、停等線 | [FAA AC 120-74B](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC%20120-74B.pdf) | 【確認】；這裡沒有放 |
 | 旅客上機、油加好才提；分三頁；看過就不再提 | — | 自行設計 | **示意** |
+| 襟翼手柄還沒放時的計畫：襟翼 1+F，照預定都上來之後的重量 | 和「離場」、主飛行顯示器用同一個算法（`takeoffPlan()`） | 自行設計 | **示意**，不是性能計算 |
 
 沒有放的：飛機缺點與保留故障、離場程序圖、滑行路線、單引擎程序，因為這裡沒有做。Skybrary 的簡報專文只給出檢查訪客的頁面，沒有繞過，所以沒有讀到，也沒有採用。
