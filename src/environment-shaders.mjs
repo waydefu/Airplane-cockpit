@@ -65,7 +65,7 @@ float grit(vec2 p){vec2 i=floor(p),q=p-i;q*=q*(3.-2.*q);return mix(mix(dice(i),d
 float ofPaint(vec2 p){
   float w=max(fwidth(vMark.x),.002),covers=max(min(vMark.x+.5*w,vMark.z)-max(vMark.x-.5*w,-vMark.z),0.)/w;
   float far=smoothstep(.05,.2,max(fwidth(p.x),fwidth(p.y)));if(covers<=0.||far>=1.)return covers*.77;
-  float flaked=smoothstep(.57,.61,.62*(.6*grit(p*4.3)+.4*grit(p*9.1+7.3))+.38*grit(p*.5));
+  float flaked=smoothstep(.64,.68,.75*(.35*grit(p*4.3)+.35*grit(p*11.1+7.3)+.3*grit(p*27.+vec2(3.1,1.7)))+.25*grit(p*.5)); // some 7 % of it, in small pieces
   return covers*mix(.9*mix(.96,.04,flaked)*(.88+.12*grit(p*31.)),.77,far);
 }
 /** along: metres before the flight deck of the stand. The main wheels stop far behind it, the nose wheel just before it. */

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import test from "node:test";
 import {FIGURES} from "../src/painted-figures-logic.mjs";
 import {HALF, LANE_E, LOOK, MARKS_REACH, N1_B, PICTURE_NORTH, REMOTE, apronMarks, drawnAsShapes, laneAt, marksMesh} from "../src/painted-lines-logic.mjs";
@@ -92,4 +93,26 @@ test("there is a figure for each digit of a stand, within its box", () => {
     assert.ok(FIGURES[digit], digit);
     for (const [line] of FIGURES[digit]) for (const [x, y] of line) assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1);
   }
+});
+
+test("the paint flakes off in small pieces: no metre of a line is lost, and from close there is as much of it as from far", () => {
+  // The shader's own formula, read from its text and calculated here.
+  const step = (a, b, x) => {const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t);}, fract = x => x - Math.floor(x);
+  const dice = (x, y) => {const a = fract(x * .1031), b = fract(y * .1031), more = 2 * a * (b + 33.33) + a * (a + 33.33) - a * (b + 33.33) + b * (a + 33.33); return fract((a + b + 2 * more) * (a + more));};
+  const grit = (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y), u = step(0, 1, x - i), v = step(0, 1, y - j), row = k => dice(i, k) * (1 - u) + dice(i + 1, k) * u;
+    return row(j) * (1 - v) + row(j + 1) * v;
+  };
+  const SHADER = readFileSync(new URL("../src/environment-shaders.mjs", import.meta.url), "utf8");
+  const text = SHADER.match(/float flaked=(smoothstep\(.*?\));/)[1], far = Number(SHADER.match(/return covers\*([\d.]+);/)[1]);
+  const flaked = new Function("grit", "smoothstep", "x", "y", "return " + text.replace(/grit\(p\*([\d.]+)(?:\+(?:vec2\(([\d.]+),([\d.]+)\)|([\d.]+)))?\)/g,
+    (_, by, a, b, both) => `grit(x*${by}+${a ?? both ?? 0},y*${by}+${b ?? both ?? 0})`)).bind(null, grit, step);
+  let sum = 0, gone = 0;
+  for (let n = 0; n < 3000; n++) {
+    const x = fract(n * .754877) * 160 - 80, y = fract(n * .569840) * 160 - 80; let lost = 0;
+    for (let k = 0; k < 60; k++) lost += flaked(x + k % 15 / 15, y + k % 4 * .07) / 60;
+    sum += lost / 3000; gone += lost > .5;
+  }
+  assert.ok(sum > .03 && sum < .12, "share of the paint that is gone: " + sum); assert.ok(gone < 45, "of 3000 metres mostly gone: " + gone);
+  assert.ok(Math.abs(.9 * (.96 - .92 * sum) * .94 - far) < .03, "from close as from far: " + .9 * (.96 - .92 * sum) * .94);
 });
