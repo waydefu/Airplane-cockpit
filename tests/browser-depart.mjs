@@ -92,7 +92,8 @@ try{
       await page.locator(".deck.is-resting").waitFor({timeout:20000});assert.equal(await said.isVisible(),true,where+"still there when the tools are put away");assert.equal((await broken(page)).join("\n"),"",where+"the rules hold");
       const {x,y,width,height}=await said.boundingBox();assert.ok(x>=0&&y>=0&&x+width<=size[0]&&y+height<=size[1]&&height<=44,where+"in one line or two "+JSON.stringify([x,y,width,height]));
       if(process.env.SMOKE_PICTURES)await page.screenshot({path:process.env.SMOKE_PICTURES+"/said-"+size.join("x")+".png"});
-      await page.locator("#toolsButton").click();await system(page,"guide");assert.match(await page.locator("#departNote").innerText(),/為示意/,where+"the note can be read");await page.close();
+      // With the key, not the finger (browser-touch does that): whoever uses the keys keeps the tools, however long a busy machine takes. A finger has five seconds.
+      await page.locator("#toolsButton").press("Enter");await system(page,"guide");assert.match(await page.locator("#departNote").innerText(),/為示意/,where+"the note can be read");await page.close();
     }
     console.log(layout,"said");
   }
