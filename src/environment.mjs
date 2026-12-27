@@ -13,6 +13,7 @@ import {BAKED_GROUND} from "./pavement-logic.mjs";
 import {joinLamps} from "./pavement-place-logic.mjs";
 import {createAirportLamps} from "./airport-lamps.mjs";
 import {aimFloodlights,createApron,createOutsideLight,createShipLight,outsideGroundUniforms} from "./environment-outside.mjs";
+import {SECTOR,groundDisc,horizonStrip,pictured} from "./environment-shapes.mjs";
 import {createLand} from "./land.mjs";
 import {createRuns,createSight} from "./draw-runs.mjs";
 import {ballInView} from "./draw-runs-logic.mjs";
@@ -30,7 +31,7 @@ const REAL_GROUND=true;
 const CITY_FROM=90,CITY_TO=420;
 /** Metres above the apron from which the ground is seen from above: without pavement the airport is one picture, made for eyes near the ground. */
 const PAVED_TO=60;
-const EYE=STAND.eyeHeight,GROUND=STAND.groundY,FRONT=128,REAR=32,RINGS=96;
+const EYE=STAND.eyeHeight,GROUND=STAND.groundY;
 const VEHICLE_REACH=16; // metres from the origin of a vehicle to its farthest corner, at most
 /**
  * The picture of the ground is made for the eye on the stand. Once there is pavement, it draws back to BAKED_GROUND.radius around the
@@ -62,21 +63,12 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const r=createRuns({geometry,material,...options,put:(mesh,i)=>{keep(mesh.geometry);keep(material);put(mesh,order,i?name+"-"+(i+1):name);}});
     aimed.push(r);mustAim=true;return r;
   };
-  const bearingAt=u=>L.panoRel(u>=1?0:u)*RAD; // the last column must land exactly on the first
-  const buffer=(position,uv,index)=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(position,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));if(index)g.setIndex(index);g.computeBoundingSphere();return g;};
 
-  // ---- ground: a polar grid whose texture is laid out as seen from the stand, but which lies on the true plane.
-  const angles=L.sectorAngles(FRONT,REAR),rings=L.groundRings(RINGS),sectorU=s=>s<=FRONT?s/FRONT*PANO.frontShare:PANO.frontShare+(s-FRONT)/REAR*(1-PANO.frontShare);
-  function polar(sectors){
-    const n=sectors+1,p=[],t=[],idx=[];
-    for(let j=0;j<=RINGS+1;j++)for(let i=0;i<n;i++){const a=angles[i]*RAD,r=j>RINGS?0:rings[j];p.push(-Math.cos(a)*r,GROUND,-Math.sin(a)*r);t.push(sectorU(i),Math.min(1,j/RINGS));} // the last ring closes the centre
-    for(let i=0;i<sectors;i++)for(let j=0;j<=RINGS;j++){const k=j*n+i;idx.push(k,k+1,k+n+1,k,k+n+1,k+n);} // sector by sector: one draw can leave out those behind the eye
-    return buffer(p,t,idx);
-  }
+  // ---- ground: the picture made for the eye on the stand
   const groundU={uColor:{value:stub.grey},uLight:{value:stub.lit},uNight:{value:stub.black},uMirror:{value:stub.none},uLevelSun:extra.uLevelSun,uAway:extra.uAway,uReach:extra.uReach,uToShip:extra.uToShip,uOpenSun:{value:new THREE.Vector3(...L.KEY_HOURS.map(h=>L.sunPosition(h).direction[1]))}};
   const groundDry=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide})),groundWet=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide,defines:{WET:1}}));
   let groundOut=null,apron=null,apronBusy=false; // the same two materials for the outside views, made on first use
-  const SECTOR=2*(RINGS+1),ground=runs(polar(FRONT+REAR),groundDry,1,"ground",{size:4*SECTOR,most:2,spare:8*SECTOR});
+  const ground=runs(groundDisc(),groundDry,1,"ground",{size:4*SECTOR,most:2,spare:8*SECTOR});
 
   // ---- the sky: a plain one until the clouds of sky.mjs have come
   const plainSky=add(new THREE.BoxGeometry(2,2,2),make(SKY_VS,SKY_FS,{},{side:THREE.BackSide,depthWrite:false}),2,"plain-sky");plainSky.frustumCulled=false;
@@ -268,7 +260,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     moveTraffic(0);ambient.setMovers(rides);ambient.setLamps(flashingLamps(view("lights.position"),view("lights.info")));
     const lit=wands.join(joinLamps({position:view("lights.position"),color:view("lights.color"),info:view("lights.info")}));
     lamps=createAirportLamps(lit,places,extra,{put,keep});wands.attach(lamps.positions);
-    rain.panes=buffer(view("panes.position"),view("panes.uv"));
+    rain.panes=pictured(view("panes.position"),view("panes.uv"));
     for(const part of scene.children)if(!earlier.has(part))shapesOnGpu(part);
   }
   const wands=createWandLamps(getState),traffic=createTraffic(),spot=[0,0,0],pose=[0,0,0];
@@ -287,8 +279,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   /** Pictures of what is seen from the stand, on three strips around it. Returns the strips. */
   function buildPanorama([color,light,night],name,show=v1(1)){
     const m=make(PANO_VS,PANO_FS,{uColor:{value:color},uLight:{value:light},uNight:{value:night},uShow:show,uAway:extra.uAway},{transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
-    const strip=(from,to,n)=>{const p=[],t=[],idx=[],r=900,rows=10;for(let i=0;i<=n;i++){const u=from+(to-from)*i/n,a=bearingAt(u);for(let j=0;j<=rows;j++){const v=j/rows,el=(PANO.elMax-(PANO.elMax-PANO.elMin)*v)*RAD;p.push(-Math.cos(a)*r,GROUND+EYE+Math.tan(el)*r,-Math.sin(a)*r);t.push(u,v);if(i<n&&j<rows){const k=i*(rows+1)+j;idx.push(k,k+1,k+rows+1,k+1,k+rows+2,k+rows+1);}}}return buffer(p,t,idx);};
-    const F=PANO.frontShare;return [add(strip(0,F/2,48),m,3,name+"-left"),add(strip(F/2,F,48),m,3,name+"-right"),add(strip(F,1,40),m,3,name+"-rear")];
+    const F=PANO.frontShare;return [add(horizonStrip(0,F/2,48),m,3,name+"-left"),add(horizonStrip(F/2,F,48),m,3,name+"-right"),add(horizonStrip(F,1,40),m,3,name+"-rear")];
   }
 
   // ---- the real ground, and what is shown without it
