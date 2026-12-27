@@ -133,7 +133,7 @@ export function requestService(s, id) {
   const stay = s.ground.services[id], dazzled = service.zone === "nose" || service.clearsStand && !stay ? noseRefusal(s) : "";
   if (dazzled) return dazzled;
   if (stay) return sendAway(s, service, stay);
-  const reason = service.clearsStand && s.ground.startClearance ? "引擎周圍已淨空，可以啟動引擎" : refusal(s, service);
+  const reason = service.clearsStand && s.ground.startClearance ? "飛機四周已經淨空" : refusal(s, service);
   if (reason) return reason;
   const amount = TASKS[id]?.open(s) ?? 0;
   if (TASKS[id] && amount <= 0) return service.complete;

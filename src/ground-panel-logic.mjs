@@ -11,7 +11,7 @@ import {PURSER_ASKS, asksToBoard, countText} from "./turnaround-logic.mjs";
 export function serviceStatus(s, id) {
   const service = serviceById(id),
     stay = s.ground.services[id];
-  if (id === "clearance" && s.ground.startClearance && !stay) return {text: "已許可啟動引擎", action: "", tone: "green"};
+  if (id === "clearance" && s.ground.startClearance && !stay) return {text: "飛機四周已淨空", action: "", tone: "green"};
   if (id === "boarding" && !stay && asksToBoard(s)) return {text: PURSER_ASKS, action: "可以登機", tone: "amber"};
   if (!stay) return {text: service.help, action: service.stays && id === "power" ? "接上" : "呼叫", tone: ""};
   if (stay.phase === "waiting") return {text: stay.wait || "準備中", action: stay.next === "leaving" ? "" : "取消", tone: "amber"};

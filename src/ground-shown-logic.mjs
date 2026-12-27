@@ -59,12 +59,13 @@ export function createShown() {
   // leaving: the tractor comes, so everything on the ground before the aircraft goes. ownTug: the one of tug.mjs is there.
   // pace: how fast the time of the fastest visit goes by.
   // takenOver: three of the crew are those of tug-people-logic.mjs now.
-  const state = {ground: {services: {}, startClearance: false}, engines: [{phase: "off"}, {phase: "off"}], leaving: false, chocks: true, ownTug: false, takenOver: false, pace: 1};
+  const state = {ground: {services: {}, startClearance: false}, engines: [{phase: "off"}, {phase: "off"}], engineMode: 0, leaving: false, chocks: true, ownTug: false, takenOver: false, pace: 1};
   const visits = SERVICES.map(service => ({service, stay: {phase: "", progress: 0, seconds: 0, next: "", docked: false, amount: 0, brought: 0}, at: 0, reported: 0, gone: 0, pace: 1})); // gone: seconds since the last report
   return {
     state,
     set(simulator) {
       state.engines = simulator.engines;
+      state.engineMode = simulator.engineMode;
       state.pace = 1;
       state.ground.startClearance = !!simulator.ground.startClearance;
       state.leaving = !!simulator.departure && !BEFORE_TUG.includes(simulator.departure.stage);

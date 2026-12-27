@@ -48,7 +48,7 @@ test("only what is really done counts as done",()=>{
   const units=onGroundPower();press(units,"IR1ModeKnb");run(units,5);assert.equal(finishedText(units,"inertial"),"");
   align(units);assert.equal(finishedText(units,"inertial"),"慣導好了");
   for(const i of [1,2,3])selectPosition(units,"IR"+i+"ModeKnb",0);assert.equal(finishedText(units,"inertial"),"","switched off is not ready");
-  const crew=initialState();assert.equal(finishedText(crew,"clearance"),"");clearToStart(crew);assert.equal(finishedText(crew,"clearance"),"可以開車了");
+  const crew=initialState();assert.equal(finishedText(crew,"clearance"),"");clearToStart(crew);assert.equal(finishedText(crew,"clearance"),"四周淨空了");
   const engine=withApuBleed();press(engine,"eng_mode","Rcutoff");run(engine,5);assert.equal(finishedText(engine,"engine2"),"");run(engine,60);assert.equal(finishedText(engine,"engine2"),"2 號引擎好了");
 });
 test("a visit that was called off has left, it is not called done",()=>{

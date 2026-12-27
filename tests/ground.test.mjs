@@ -112,10 +112,10 @@ test("the panel always says what happens and what a press would do", () => {
     const s = ready(id);
     assert.equal(serviceStatus(s, id).action, id === "boarding" ? "可以登機" : "呼叫"); requestService(s, id);
     run(s, x => { const now = serviceStatus(x, id); assert.ok(now.text, id); return !x.ground.services[id] || x.ground.services[id].phase === "active"; });
-    assert.ok(serviceStatus(s, id).text.startsWith(id === "clearance" && !s.ground.services[id] ? "已許可" : texts.active), id);
+    assert.ok(serviceStatus(s, id).text.startsWith(id === "clearance" && !s.ground.services[id] ? "飛機四周" : texts.active), id);
     if (id === "stairs") { assert.equal(serviceStatus(s, id).action, "請登機梯離開"); requestService(s, id); }
     run(s, gone(id));
-    if (id === "clearance") assert.equal(serviceStatus(s, id).text, "已許可啟動引擎");
+    if (id === "clearance") assert.equal(serviceStatus(s, id).text, "飛機四周已淨空");
   }
   const s = ready();
   for (const id of DOOR_IDS) { assert.deepEqual(doorStatus(s, id), {text: "已關閉", action: "開啟", tone: ""}); operateDoor(s, id); assert.equal(doorStatus(s, id).text, "開啟中"); }
@@ -304,8 +304,9 @@ test("people walk at a human pace and never leave their path in one leap", () =>
     }
   });
 });
-test("the marshaller shows engine two first, then engine one", () => {
+test("the marshaller shows engine two first, then engine one, but only to a crew that prepares a start at the stand", () => {
   const i = CREW.findIndex(m => m.id === "marshaller"), p = {}, s = crewState({}, {startClearance: true}), name = () => POSES[p.a];
+  placePerson(i, s, 1, p); assert.match(name(), /thumb|stand/, "a clear stand is no permission to start"); s.engineMode = 1;
   placePerson(i, s, 1, p); assert.match(name(), /^circle/); s.engines[1].phase = "lit"; placePerson(i, s, 1, p); assert.match(name(), /thumb|stand/, "no signal while an engine starts"); s.engines[1].phase = "idle"; placePerson(i, s, 1, p); assert.match(name(), /^across/);
   s.engines[0].phase = "idle"; placePerson(i, s, 1, p); assert.match(name(), /thumb|stand/);
 });
@@ -339,7 +340,7 @@ test("an open door or a new vehicle ends the clearance, and a cancelled check ne
   requestService(cleared, "clearance");
   pass(cleared, 25);
   assert.equal(cleared.ground.startClearance, true);
-  assert.match(requestService(cleared, "clearance"), /已淨空/);
+  assert.match(requestService(cleared, "clearance"), /已經淨空/);
   operateDoor(cleared, "L1");
   pass(cleared, 1);
   assert.equal(cleared.ground.startClearance, false);
@@ -358,6 +359,6 @@ test("an open door or a new vehicle ends the clearance, and a cancelled check ne
   requestService(cancelled, "clearance");
   const told = pass(cancelled, 30).join();
   assert.match(told, /已取消/);
-  assert.doesNotMatch(told, /可以啟動引擎/);
+  assert.doesNotMatch(told, /已淨空/);
   assert.equal(cancelled.ground.startClearance, false);
 });

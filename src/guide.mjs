@@ -30,7 +30,7 @@ const crewShare = (s, id) => { const stay = s.ground.services[id]; return stay &
 
 /** The same reason whether it is a step or something to put right on the way, see start-checks-logic.mjs. */
 const REASONS = Object.freeze({
-  clearance: "運轉的引擎會吸入、也會吹倒附近的人和物。"
+  clearance: "門和蓋子都關好、人和車都離開，才能後推。引擎等推出去再啟動。"
 });
 
 const CALL_REASONS = Object.freeze({
@@ -123,7 +123,7 @@ export const STEPS = Object.freeze([
   {service: "power", text: "請地勤拔掉外部電源線，讓電源車離開",
     short: "拔外部電源線", look: "從機外看：人員在機頭下方拔線", why: "線還接著，飛機就不能後推。", done: cableGoes},
   {...START_CHECKS[0].fix, text: s => asksToClose(s) ? PURSER_CLOSES + "按「" + serviceById("clearance").label + "」回答可以" : START_CHECKS[0].fix.text,
-    short: "淨空並許可開車", look: "從機外看：耳機員正在檢查引擎周圍", why: REASONS.clearance, waits: "clearance", share: s => crewShare(s, "clearance"), done: until(s => s.ground.startClearance),
+    short: "關艙門並淨空", look: "從機外看：耳機員正在看飛機四周", why: REASONS.clearance, waits: "clearance", share: s => crewShare(s, "clearance"), done: until(s => s.ground.startClearance),
     wait: s => s.ground.services.clearance ? serviceStatus(s, "clearance").text : ""},
   {id: "SeatBeltSwtch", position: 1, text: "設定三個標示",
     short: "SIGNS 三個標示", look: "看上方螢幕：多了 SEAT BELTS 等字", many: true, done: s => !signsLeft(s).length,

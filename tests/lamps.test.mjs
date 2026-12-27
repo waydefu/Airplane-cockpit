@@ -115,7 +115,7 @@ test("from the seats the wands are where the marshaller holds them", () => {
   assert.equal(CREW[MARSHALLER.index].id, "marshaller"); assert.equal(CREW[MARSHALLER.index].height, MARSHALLER.height);
   const s = initialState(), spot = {}, used = new Set();
   for (const [clearance, start, running] of [[null, false, -1], [{phase: "active", progress: .5}, false, -1], [null, true, -1], [null, true, 1], [null, true, 2]]) {
-    const state = structuredClone(s); state.ground.services.clearance = clearance || undefined; state.ground.startClearance = start;
+    const state = structuredClone(s); state.ground.services.clearance = clearance || undefined; state.ground.startClearance = start; state.engineMode = 1;
     if (running > 0) for (const e of running === 2 ? [0, 1] : [1]) Object.assign(state.engines[e], {phase: "running", n1: 20, n2: 60});
     for (let clock = 0; clock < 60; clock += .2) {
       placePerson(MARSHALLER.index, state, clock, spot); used.add(POSES[spot.a]).add(POSES[spot.b]);
@@ -142,7 +142,7 @@ test("wands cost a picture only while they are lit, in view and moving", () => {
   const seen = {eye: [0, 0, 0], pixels: 1000, sees: () => true}, pictures = (seconds, ...how) => {let n = 0; for (let t = 0; t < seconds; t += 1 / 60) n += wands.update(1 / 60, ...how); return n;};
   assert.equal(pictures(2, false, true, seen), 0, "by day"); assert.ok(lit.position.slice(6).every(v => v < -900));
   assert.equal(pictures(2, true, false, seen), 1, "lit once, and calm"); assert.ok(lit.position[7] > -10);
-  state.ground.startClearance = true;
+  state.ground.startClearance = true; state.engineMode = 1;
   assert.ok(pictures(2, true, true, seen) > 20, "he signals"); assert.ok(pictures(2, true, true, seen) <= 61, "at most 30 a second");
   assert.equal(pictures(2, true, true, {...seen, sees: () => false}), 0, "behind a wall"); pictures(.1, true, false, seen); assert.equal(pictures(2, true, false, seen), 0, "reduced motion");
   state.departure = {stage: "pushback"}; assert.ok(crewTakenOver(state.departure) && !crewTakenOver({stage: "clearing"}));

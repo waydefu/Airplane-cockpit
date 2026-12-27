@@ -35,12 +35,13 @@ export const engineOffered = s => {
 export function signal(out, s, clock, index = MARSHALLER.index) {
   const clearance = s.ground.services.clearance,
     engine = engineOffered(s);
-  if ((clearance?.phase === "active" && clearance.progress > 0.3) || (s.ground.startClearance && engine >= 0)) {
+  // The engines are started in the push-back, where the headset person gives the answer. Whoever prepares a start at the stand is watched here.
+  if (s.ground.startClearance && engine >= 0 && s.engineMode === 1) {
     const beat = clock * 3.2,
       step = Math.floor(beat);
     // He faces the aircraft: engine 2 is on his left, engine 1 on his right.
     const first = engine === 1 ? P.circle0 : P.across0;
     between(out, first + (step % 4), first + ((step + 1) % 4), beat - step);
-  } else if (s.ground.startClearance) idle(out, clock, index, P.thumb, P.stand);
+  } else if (s.ground.startClearance || (clearance?.phase === "active" && clearance.progress > 0.3)) idle(out, clock, index, P.thumb, P.stand);
   else idle(out, clock, index);
 }

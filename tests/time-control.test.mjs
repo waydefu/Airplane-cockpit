@@ -56,7 +56,7 @@ test("whoever waits for a vehicle that needs the user hears what is missing, not
 test("the end of a wait does not wipe away what was said a moment before",()=>{
   for(let begun=0;begun<4;begun+=.25){ // so the two fall into the same report of the runner, or into two
     const s=initialState(),p=page(s);requestService(s,"clearance");p.control.update();p.pass(begun);p.wait();p.pass(10);
-    assert.equal(s.ground.startClearance,true);assert.match(p.told.at(-1),/引擎周圍淨空，可以啟動引擎.*。時間回到 ×1$/);
+    assert.equal(s.ground.startClearance,true);assert.match(p.told.at(-1),/飛機四周已淨空.*。時間回到 ×1$/);
   }
 });
 test("a chosen speed does not make the line flash for a door, but it comes for what takes longer",()=>{

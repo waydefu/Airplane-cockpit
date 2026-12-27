@@ -143,7 +143,7 @@ test("the next thing is that of the guide, all the way, short enough and without
     if(step.waiting){assert.match(row.value,/^等待：/);assert.equal(row.go,undefined);run(s,1);}
     else{assert.deepEqual(row.go,step.service?{service:true}:{id:step.id});assert.equal(row.tone,"act");follow(s,step);steps++;}
   }
-  assert.ok(steps>=20);for(const want of ["接通 1 號電池","等待：旅客上機與裝載","按「淨空並許可開車」回答可以"])assert.ok(texts.includes(want),want+" in "+texts);
+  assert.ok(steps>=20);for(const want of ["接通 1 號電池","等待：旅客上機與裝載","按「關艙門並淨空」回答可以"])assert.ok(texts.includes(want),want+" in "+texts);
   assert.ok(texts.length<40,"painted "+texts.length+" times");
   assert.equal(values(s,"flight",0)["下一件事"],"可以開始後推示範");
 });
@@ -215,9 +215,9 @@ test("what was left on is no new preparation, and an unfinished list is not over
   }
 });
 test("no word is said twice, and nobody is told that the ground crew has done what it is to be asked for",()=>{
-  assert.equal(shortly("請地勤確認引擎周圍淨空，等指揮員許可開車"),"請地勤確認引擎周圍淨空");assert.equal(shortly("請打開液壓泵"),"打開液壓泵");
+  assert.equal(shortly("請地勤確認飛機四周淨空，車輛都離開"),"請地勤確認飛機四周淨空");assert.equal(shortly("請打開液壓泵"),"打開液壓泵");
   const s=awake(initialState()),said=[];guided(s,()=>said.push(show(s,"flight",0).at(-1).value));
-  assert.ok(said.includes("按「淨空並許可開車」回答可以"));assert.deepEqual(said.filter(v=>/等待：\s*等待|^等待：$/.test(v)),[]);assert.ok(said.some(v=>v.startsWith("等待：")));
+  assert.ok(said.includes("按「關艙門並淨空」回答可以"));assert.deepEqual(said.filter(v=>/等待：\s*等待|^等待：$/.test(v)),[]);assert.ok(said.some(v=>v.startsWith("等待：")));
 });
 test("on the way out it says what the stage waits for",()=>{
   const s=awake(withBothEngines());

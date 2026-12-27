@@ -28,7 +28,7 @@ const operator = (id, service, loader, tint, height) =>
 
 /** tint 0–3 picks the clothing, height scales the body (1 = 1.74 m). seat: his place in a vehicle, metres ahead, up and to the right. */
 export const CREW = Object.freeze([
-  person("headset", "耳機員", "用有線耳機與駕駛艙通話，確認引擎周圍淨空後才同意啟動。", {service: "clearance"}),
+  person("headset", "耳機員", "用有線耳機與駕駛艙通話；車輛離開後看過飛機四周，推出去時再確認每具引擎周圍淨空。", {service: "clearance"}),
   // Beyond the road at the noses, where vehicles drive: x -7.7 to -15.7.
   person("marshaller", "地面指揮員", "站在機長看得到的位置，用手勢告訴機組可以啟動哪一具引擎。", {wands: true, tint: 1, height: MARSHALLER.height}),
   person("gpuMan", "電源車人員", "接上或拔除機頭下方的外部電源線，並看著電源車的電壓。", {service: "power", tint: 2, height: 0.97}),

@@ -34,7 +34,7 @@ import {doorRefusal} from "./doors-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {addFuel} from "./fuel-logic.mjs";
 import {LOADS, TASKS, roomForFuel, tanksFull} from "./load-logic.mjs";
-import {START_ORDER, engineTurning} from "./engine-logic.mjs";
+import {engineTurning} from "./engine-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
 
 const OPEN = 0.98,
@@ -249,18 +249,18 @@ export const SERVICES = Object.freeze([
   },
   {
     id: "clearance",
-    label: "淨空並許可開車",
-    crew: "地面指揮員",
+    label: "關艙門並淨空",
+    crew: "耳機員",
     zone: "signal",
-    help: "請所有車輛離開、關上艙門與蓋子，再由耳機員確認引擎周圍淨空並打出啟動手勢。",
+    help: "座艙長關上艙門，車輛都離開，再由耳機員看過飛機四周：蓋子關好，沒有人和車。引擎等推出時再啟動。",
     seconds: {arriving: 15, active: 5, leaving: 1},
     blocks: [],
     clearsStand: true,
     texts: {
-      arriving: "耳機員正在檢查引擎周圍",
-      active: "指揮員準備打手勢",
-      leaving: "引擎周圍淨空，可以啟動引擎，建議先啟動" + ["一", "二"][START_ORDER[0]] + "號",
-      cancelled: "淨空確認已取消，尚未許可啟動引擎",
+      arriving: "耳機員正在看飛機四周",
+      active: "耳機員回報中",
+      leaving: "飛機四周已淨空，可以準備後推。引擎等推出時再啟動",
+      cancelled: "淨空確認已取消",
       done: ""
     }
   }

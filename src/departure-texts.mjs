@@ -148,7 +148,7 @@ export const NEED_TEXT = Object.freeze({
   covers: "蓋子還沒關上",
   cable: "外部電源線還沒有拔除",
   crew: "地勤車輛還在飛機旁",
-  clearance: "地勤還沒有確認引擎周圍淨空"
+  clearance: "地勤還沒有確認飛機四周淨空"
 });
 
 /** Why the aircraft has to stop on its way; `who` stops is added by stopText(). */
