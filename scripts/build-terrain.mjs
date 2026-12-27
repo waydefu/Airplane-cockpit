@@ -36,7 +36,8 @@ import * as AROUND from "./surroundings.mjs";
 import {buildSurroundings,motorwayLamps} from "./surroundings-mesh.mjs";
 import {OIL,RUBBER,createWear,filmAt,roadFilm,slabAt} from "./apron-wear.mjs";
 import {paintOut} from "./aircraft/marks.mjs";
-import {noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
+import {noseWheelOf} from "../src/aircraft-size-logic.mjs";
+import {LEAD_TURN,PAINTS,N1_B,OUTLINE_FROM,OUTLINE_TO,PICTURE_NORTH,REMOTE,alongLine,drawnAsShapes,laneAt,outlineHalf,placed} from "../src/apron-marks-logic.mjs";
 import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
 
 const here=path.dirname(fileURLToPath(import.meta.url)),repo=path.resolve(here,"..");
@@ -221,7 +222,7 @@ export const g={r:0,g:0,b:0,w:0,e:0};
 const set=(c,w=0)=>{g.r=c[0];g.g=c[1];g.b=c[2];g.w=w;g.e=0;};
 const mul=k=>{g.r*=k;g.g*=k;g.b*=k;};
 const paint=(c,k)=>{g.r=lerp(g.r,c[0],k);g.g=lerp(g.g,c[1],k);g.b=lerp(g.b,c[2],k);g.w*=1-k*.3;};
-const YEL=[.52,.33,.035],WHT=[.60,.60,.57],RED=[.36,.035,.025];
+const {yellow:YEL,white:WHT,red:RED}=PAINTS;
 /** How much of a painted line is left: it flakes off in small pieces, in some places more than in others. */
 const worn=(a,b,k=.8)=>k*(.62*fbm(a*4.3,b*4.3,4,31)+.38*fbm(a*.5,b*.5,2,33)>.594?.04:.96)*(.88+.12*vnoise(a*31,b*31,34));
 const noise={hash,vnoise,fbm};
@@ -245,21 +246,16 @@ function taxiway(a,b){
   return way;
 }
 // Taxilanes that are only a line on the concrete: N1 for stands 86 to 90, W for the gates and 21 to 28, E and N2 for the others.
-const [LANE_A,LANE_B]=table(RCSS.POINTS["W/CC"].u,RCSS.POINTS["W/CC"].v),[BEND_A,BEND_B]=table(RCSS.POINTS["W bend"].u,RCSS.POINTS["W bend"].v),N1_B=table(0,RCSS.POINTS["N1/CC"].v)[1];
-const LINES=PLAN.LANES.filter(l=>!l.width).map(({id,line})=>({id,P:line.map(p=>table(...p))})),[LINE_E,LINE_N2]=["E","N2"].map(id=>LINES.find(l=>l.id===id).P);
+const [LANE_A,LANE_B]=table(RCSS.POINTS["W/CC"].u,RCSS.POINTS["W/CC"].v);
+const LINES=PLAN.LANES.filter(l=>!l.width).map(({id,line})=>({id,P:line.map(p=>table(...p))})),LINE_N2=LINES.find(l=>l.id==="N2").P;
 /** The same for a line that is only painted: [metres beside it, along it]. */
 const beside=(P,a,b)=>{let d=1e9,side=0,along=0,far=0;for(let i=1;i<P.length;i++){const [x,y]=P[i-1],dx=P[i][0]-x,dy=P[i][1]-y,l=Math.hypot(dx,dy),t=clamp(((a-x)*dx+(b-y)*dy)/(l*l)),e=Math.hypot(a-x-dx*t,b-y-dy*t);
   if(e<d){d=e;side=(a-x)*dy-(b-y)*dx<0?-e:e;along=far+t*l;}far+=l;}return [side,along];};
-const along=(P,a)=>{for(let i=1;i<P.length;i++){const [x,y]=P[i-1],[X,Y]=P[i];if((a-x)*(a-X)<=0&&x!==X)return y+(Y-y)*(a-x)/(X-x);}return P.at(-1)[1];};
-/** Where the taxilane W, or east of CC the taxilane E, runs at a. */
-const laneAt=a=>a>LANE_A?along(LINE_E,a):LANE_B+(LANE_A-a)*(BEND_B-LANE_B)/(LANE_A-BEND_A);
-const LEAD_TURN=26,EYE_AHEAD=15.34; // radius from the taxilane to a stand; the flight-deck origin is that far ahead of the main wheels
 // Stands: where the flight-deck origin comes to rest, heading in the baker frame (radians), number, length of the straight lead-in.
 const heading=deg=>(deg-L.STAND.runwayBearing)*RAD;
-const placed=(s,lane)=>{const [a,b]=table(...pointOf(parkedAt(s),EYE_AHEAD));return {a,b,h:s.heading,no:s.id,lead:Math.abs(b-lane(a))-LEAD_TURN};};
 export const GATES=Object.fromEntries(Object.values(RCSS.BRIDGE_STANDS).map(s=>[s.id,placed(s,laneAt)]));
-export const REMOTE=Object.fromEntries(Object.values(RCSS.STANDS).map(s=>[s.id,placed(s,s.heading>0?()=>N1_B:laneAt)]));
-export const OTHERS=Object.fromEntries(PLAN.OTHER_STANDS.map(s=>[s.id,placed(s,s.lane==="N2"?a=>along(LINE_N2,a):laneAt)]));
+export {REMOTE};
+export const OTHERS=Object.fromEntries(PLAN.OTHER_STANDS.map(s=>[s.id,placed(s,s.lane==="N2"?a=>alongLine(LINE_N2,a):laneAt)]));
 // Stands with an aircraft, 示意. 9 is free: from there our own aircraft is to be pushed back one day. 4, 7 and 11 are free for room.
 export const PARKED={5:0,6:1,8:2,10:0,72:1,90:2}; // stand: colour of the fin
 const STANDS=[...Object.values(GATES),...Object.values(REMOTE),...Object.values(OTHERS)];
@@ -330,7 +326,16 @@ function runwayMarks(u,v){ // u along, v across, from the runway centre
   if(end>300&&end<360&&av>9&&av<19)k=1; // aiming point
   return k&&inb?1:0;
 }
-export function groundAt(a,b){
+/**
+ * What the picture of the ground shows at a, b. It is made for the eye on the stand, so it leaves out the lines that src/apron-marks-logic.mjs
+ * has as shapes. And its concrete is only light or dark: when compressed, the faint hues of stains became red and purple blocks.
+ */
+export function groundInPicture(a,b){
+  const shapes=drawnAsShapes(a,b);groundAt(a,b,shapes);if(!shapes||b<PICTURE_NORTH||g.w<.08)return;
+  const T=L.CONCRETE_TINT,y=(g.r/T[0]+g.g/T[1]+g.b/T[2])/3;g.r=y*T[0];g.g=y*T[1];g.b=y*T[2];
+}
+/** shapes: without the lines of stands and roads, and without the rubber along those to the stands. */
+export function groundAt(a,b,shapes=false){
   const u=a+A0,v=b+B0,au=Math.abs(u),av=Math.abs(v),half=1302.5;
   // --- runway
   if(av<37.5&&au<half+60){
@@ -364,19 +369,19 @@ export function groundAt(a,b){
     for(const s of STANDS){
       const dx=a-s.a,dy=b-s.b;if(dx*dx+dy*dy>17000)continue;const ch=Math.cos(s.h),sh=Math.sin(s.h),F=dx*ch+dy*sh,R=-dx*sh+dy*ch,ar=Math.abs(R);
       // The curve from the taxilane; aircraft come from the west.
-      const x=R*Math.sign(s.h),y=F+s.lead;if(y<=0&&y>-LEAD_TURN&&x>-1&&x<LEAD_TURN){const side=LEAD_TURN-Math.hypot(LEAD_TURN-x,y);
+      const x=R*Math.sign(s.h),y=F+s.lead;if(!shapes&&y<=0&&y>-LEAD_TURN&&x>-1&&x<LEAD_TURN){const side=LEAD_TURN-Math.hypot(LEAD_TURN-x,y);
         film=Math.max(film,filmAt(side*Math.sign(s.h),-s.lead-LEAD_TURN*Math.atan2(-y,LEAD_TURN-x),s.seed,noise));if(Math.abs(side)<.12)paint(YEL,worn(a,b,.92));}
       // Rubber up to where the wheels stop, and what lies on the stand.
-      if(F<-1.5&&F>-s.lead)film=Math.max(film,filmAt(R,F,s.seed,noise)*smooth(-1.5,-4,F)*lerp(smooth(2,.7,ar),1,smooth(-12,-15.5,F)));
-      const mark=wearOf(s)(-F,-R,spots);film+=mark.film*(1-film);oil=Math.max(oil,mark.oil);
+      if(!shapes&&F<-1.5&&F>-s.lead)film=Math.max(film,filmAt(R,F,s.seed,noise)*smooth(-1.5,-4,F)*lerp(smooth(2,.7,ar),1,smooth(-12,-15.5,F)));
+      const mark=wearOf(s)(-F,-R,spots);film+=mark.film*(1-film);oil=Math.max(oil,mark.oil);if(shapes)continue;
       let line=0;
       if(ar<.12&&F<2&&F>-s.lead)line=1;
       if(Math.abs(F-2)<.16&&ar<1.4)line=1;if((Math.abs(F-.4)<.10||Math.abs(F+1.3)<.10)&&ar<.8)line=1;
       if(F>-s.lead+2&&F<-s.lead+6&&number(s.no,R+2.0,1-(F+s.lead-2)/4,1.6)&&ar>.35)line=1;
       if(line)paint(YEL,worn(a,b,.92));
       // Red equipment clearance envelope (approximate wing/fuselage outline) and hatched keep-clear box.
-      const wing=F<-9&&F>-29?19.5:F>=-9&&F<4?lerp(19.5,5,smooth(-9,1,F)):6.5,near=Math.abs(ar-wing);
-      if(!s.small&&F<4.5&&F>-43&&near<.14)paint(RED,worn(a,b,.85));
+      const near=Math.abs(ar-outlineHalf(F));
+      if(!s.small&&F<OUTLINE_TO&&F>OUTLINE_FROM&&near<.14)paint(RED,worn(a,b,.85));
       if(F>4.4&&F<4.6&&ar<5)paint(RED,.8);
       if(!s.tight&&re>1&&ar>20.5&&ar<24&&F>-10&&F<4&&!(wall<40&&EQUIPMENT.some(q=>a>q[0]-2&&a<q[1]+2))){const e=Math.min(ar-20.5,24-ar,F+10,4-F);if(e<.12)paint(WHT,.8);else if((((F+R)%1.6)+1.6)%1.6<.16)paint(WHT,.55);}
     }
@@ -387,7 +392,7 @@ export function groundAt(a,b){
   // Edges and middle of the roads; across a taxiway or its line only short pieces of the edges, as on a crossing.
   if(road){
     const cross=edge<=0||LINES.some(l=>segDist(l.P,a,b)<14),side=Math.abs(ra-rh+.1);
-    if(side<.14&&(!cross||((along%2)+2)%2<1))paint(WHT,worn(a,b,.85));if(!cross&&ra<.10&&((along%6)+6)%6<3)paint(WHT,worn(a,b,.85));
+    if(!shapes&&side<.14&&(!cross||((along%2)+2)%2<1))paint(WHT,worn(a,b,.85));if(!shapes&&!cross&&ra<.10&&((along%6)+6)%6<3)paint(WHT,worn(a,b,.85));
     if(ra<rh)film=Math.max(film,roadFilm(ra,rh,along,noise));
   }
   // Over the paint, too.
@@ -1002,7 +1007,7 @@ const JOBS={
   terrain({h,G,out},a,b){bakeTerrainLight(h,G,out,a,b);},
   groundColor({W,H,out},y0,y1){
     for(let y=y0;y<y1;y++){const spp=y<H*.12?24:y<H*.3?14:8;for(let x=0;x<W;x++){let r=0,gg=0,b=0,w=0;const n=x>W*.86?4:spp;
-      for(let k=0;k<n;k++){groundPoint((x+(k+.5)/n)/W,(y+((k*.618034+.31)%1))/H,P2);groundAt(P2[0],P2[1]);r+=g.r;gg+=g.g;b+=g.b;w+=g.w;}
+      for(let k=0;k<n;k++){groundPoint((x+(k+.5)/n)/W,(y+((k*.618034+.31)%1))/H,P2);groundInPicture(P2[0],P2[1]);r+=g.r;gg+=g.g;b+=g.b;w+=g.w;}
       writeSurface(out,(y*W+x)*4,r/n,gg/n,b/n);out[(y*W+x)*4+3]=Math.round(clamp(w/n)*255);}}
   },
   groundLight({W,H,out,sun,sky},y0,y1){

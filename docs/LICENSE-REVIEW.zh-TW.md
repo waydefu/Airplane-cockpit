@@ -146,7 +146,7 @@
 | public/assets/rcss/city-*.ktx2 | 原本遠山圖裡的市區、樹木與停放飛機，去掉山與地面後另存三張。由 scripts/build-terrain.mjs 產生，GPL-2.0；只用高度資料判斷哪些樓房被山擋住。 |
 | public/assets/rcss/manifest.json、NOTICE.txt | 補上這三張圖。 |
 | public/assets/rcss/ground-color.ktx2、apron.ktx2 | 2026-12-24 用同一支程式、同樣的資料重新產生，只改了存放顏色的方式（不含水泥的顏色）。來源與授權不變。 |
-| public/assets/rcss/ground-color.ktx2、apron.ktx2 | 2026-12-27 用同樣的資料重新產生，加上使用痕跡（`scripts/apron-wear.mjs`，本專案自己算的，GPL-2.0）：板塊與修補、胎痕、油漬、磨損的標線。沒有用到任何照片。來源與授權不變。 |
+| public/assets/rcss/ground-color.ktx2、apron.ktx2 | 2026-12-27 用同樣的資料重新產生，加上使用痕跡（`scripts/apron-wear.mjs`，本專案自己算的，GPL-2.0）：板塊與修補、胎痕、油漬、磨損的標線。沒有用到任何照片。來源與授權不變。同一天再產生一次：地面圖不再含停機位與道路的標線，改由程式畫（`src/apron-marks-logic.mjs`）。 |
 
 ## 2026-12-23 天空，待人工複核
 
