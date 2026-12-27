@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Shaders of the real ground and the sea around it: land.mjs makes the materials from them. Light, air and sky are those of
 // all other scenery (SCENERY_PARS in environment-shaders.mjs).
+import {DEPTH,under} from "./depth-steps.mjs";
 import {SCENERY_PARS,FINISH} from "./environment-shaders.mjs";
 import {SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {FAR_DEPTH} from "./sky-shaders.mjs";
@@ -10,15 +11,6 @@ import {PERIOD} from "./land-detail-logic.mjs";
 import {SLOPE} from "./pavement-logic.mjs";
 
 const f=x=>x.toFixed(6);
-/**
- * GLSL. At the airport everything is level: the picture of the ground, the pavement and its paint lie in one plane, the land half a
- * metre lower. The depth buffer has to tell them apart: each is written as if it lay `level` steps lower than the one that covers it, by a
- * share of the height of the eye (2 cm in the aircraft on the ground), and in the distance by some steps of the depth
- * buffer. The errors of large triangles are smaller than both.
- */
-export const under=level=>`gl_Position.z+=(${level})*(gl_Position.w*4e-6-projectionMatrix[3][2]*5e-3);`;
-/** Steps below the picture of the ground, which is at 0; concrete lies one deeper than asphalt. The sea lies below all land, everywhere. */
-export const DEPTH=Object.freeze({paint:"1.",asphalt:"2.",field:"5.",land:"6.",sea:"8."});
 /** Positions are metres from the eye, so that nothing trembles far away from the airport: only the camera's direction is used. */
 const PLACE=/*glsl*/`${FAR_DEPTH}
 vec4 seen(vec3 fromEye){

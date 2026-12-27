@@ -7,7 +7,7 @@ import * as THREE from "three";
 import {KEY_HOURS, STAND, sunPosition} from "./environment-logic.mjs";
 import {CAR_LIGHT, FLOOD_LIGHT, LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
 import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
-import {DEPTH, under} from "./land-shaders.mjs";
+import {DEPTH, under} from "./depth-steps.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
 import {SENT_BACK, SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {PAVING} from "./ground-grain.mjs";
