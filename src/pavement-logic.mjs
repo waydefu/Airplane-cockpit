@@ -10,6 +10,7 @@
 // CAA aerodrome chart, good to about 3 m. The size of the figures and of the thin lines is 示意.
 import {parkedAt, pointOf} from "./aircraft-size-logic.mjs";
 import {HOLDING_POSITION, OUR_STAND, POINTS, RUNWAY, TAXIWAY_WIDTH} from "./airport-logic.mjs";
+import {FIGURES} from "./painted-figures-logic.mjs";
 import {MAIN_X} from "./scene-frame-logic.mjs";
 
 const [DECK_U, DECK_V] = pointOf(parkedAt(OUR_STAND), MAIN_X);
@@ -27,6 +28,8 @@ export const LAMPS = Object.freeze({
 });
 /** What a painted line looks like: its colour, or two yellow lines with a gap of a third between them. */
 export const PAINT = Object.freeze({white: 0, yellow: 1, doubleYellow: 2});
+/** Half the width of the lines that a nose wheel follows, the narrowest of all. rubber-logic.mjs has the rubber beside them. */
+const CENTRE_LINE = .1;
 
 const HALF_RUNWAY = RUNWAY.width / 2;
 const at = (id, radius = 0) => [POINTS[id].u, POINTS[id].v, radius];
@@ -112,8 +115,11 @@ function arc(a, p, b, radius) {
 const rounded = points => points.flatMap((p, i) =>
   p[2] && i && i < points.length - 1 ? arc(points[i - 1], p, points[i + 1], p[2]) : [[p[0], p[1]]]);
 
+/** The lines that nose wheels follow, [[[u, v]]]. */
+export const centreLines = () => CENTRE_LINES.map(rounded);
+
 /** For each point the way to its right, longer in corners, so that a shifted line keeps its distance. */
-function sideways(path, closed) {
+export function sideways(path, closed) {
   const n = path.length, sides = path.map((p, i) => i < n - 1 || closed ? rightOf(p, path[(i + 1) % n]) : null);
   return path.map((_, i) => {
     const a = sides[i ? i - 1 : closed ? n - 1 : 0], b = sides[i] || a, sum = [a[0] + b[0], a[1] + b[1]];
@@ -199,7 +205,7 @@ export function layoutPavement() {
   const areas = [runway, ...taxiways];
   return {
     areas, edge: border(areas), marked: border(taxiways.filter(a => !a.apron), [runway, ...OPEN.map(shape)]),
-    centres: CENTRE_LINES.map(rounded)
+    centres: centreLines()
   };
 }
 
@@ -232,21 +238,12 @@ function runwayPaint() {
         for (let i = 0; i < count; i++) bar(from, from + 22.5, side * (12 + 3.8 * i), 1);
     }
     [...(end ? "28" : "10")].forEach((figure, i) => {
-      for (const [line, closed] of FIGURES[figure])
+      for (const [line, closed] of FIGURES[figure]) // their strokes are 1.6 m wide
         out.push([line.map(([x, y]) => place(54 + 18 * y, (i ? 5.5 : -5.5) + 6.5 * (x - .5))), .8, PAINT.white, closed]);
     });
   }
   return out;
 }
-/** Figures as [line, closed] in a box from 0 to 1, x to the right and y upwards; their strokes are 1.6 m wide. */
-const ring = (y, high, wide) => [Array.from({length: 18}, (_, i) =>
-  [.5 + wide * Math.sin(i * Math.PI / 9), y + high * Math.cos(i * Math.PI / 9)]), true];
-const FIGURES = {
-  0: [ring(.5, .455, .38)], 8: [ring(.735, .22, .33), ring(.28, .235, .38)],
-  1: [[[[.55, 0], [.55, 1]]], [[[.2, .8], [.5, .93]]]],
-  2: [[[[.13, .74], [.17, .86], [.3, .94], [.5, .955], [.7, .94], [.83, .86], [.87, .74], [.83, .62], [.7, .5], [.2, .15],
-    [.12, .045]]], [[[0, .045], [1, .045]]]]
-};
 
 /** Two solid lines on the side of the taxiway, two broken ones on the side of the runway. */
 function holdingPaint({from, to}) {
@@ -332,7 +329,7 @@ export function pavementMesh(layout) {
     }
   };
   for (const line of runwayPaint()) draw(line);
-  for (const line of layout.centres) draw([line, .1, PAINT.yellow]);
+  for (const line of layout.centres) draw([line, CENTRE_LINE, PAINT.yellow]);
   for (const {points, closed} of layout.marked) draw([shifted(points, .25, closed), .25, PAINT.doubleYellow, closed]);
   for (const place of HOLDING) holdingPaint(place).forEach(line => draw(line));
 

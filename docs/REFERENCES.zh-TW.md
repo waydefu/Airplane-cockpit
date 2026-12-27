@@ -683,6 +683,20 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 | 房屋高度 | 各區一般 5–23 m，較高的一成 8–30 m | GHS-BUILT-H R2023A，並以 151936 抽樣核對新市區。單棟房屋的位置與外觀為示意 |
 | 地面顏色（線性反射率，紅綠藍） | 航廈前停機坪 .226 .212 .181；其他機坪 .194 .185 .163；W 滑行道 .205 .197 .170；跑道 .072 .072 .067；河水 .055 .072 .062 | Sentinel-2 2020、2021 年度合成圖量得；草地扣掉藍色的霧 |
 | 混凝土板塊 | 5 m 見方 | 示意：查不到松山機場公布的尺寸 |
+| 滑行道的鋪面 | 畫成混凝土，紅綠藍 .224 .210 .180，介於停機坪與 W 滑行道的量測值之間；只有跑道畫成瀝青 | 【單一，官方】T1 的 AD 2.8（AMDT 06/26）：W、N1、A、B、D、E、E1、EH 與 N2、S1 都是混凝土（CONC），CC 與 WH 是混凝土與瀝青（CONC+ASPH）。沒寫 CC 哪一段是瀝青，所以整條畫成混凝土，是**示意**。上面的量測也相符：W 滑行道比跑道亮約三倍 |
+| 滑行道與引導線上的胎痕 | 沿每條中線兩側淡淡的、軟邊、濃淡不一的痕跡，交會處取較深的一條 | 線的位置有公布；深淺與分布是**示意** |
+| 停機坪的使用痕跡 | 一條條深淺不同的板塊、換過的板塊、填縫、胎痕、引擎與起落架下的油漬、磨損的標線；88 號停機位 60 m 見方的平均比航廈前停機坪的量測值暗 1.8–3.4%，正中 30 m 見方因為油漬和胎痕暗 11–12% | 位置依本專案飛機與車輛停的地方；多少與多深是**示意**，對照下列照片的樣子 |
+
+停機坪的樣子對照過這些照片（2026-12-27）。只用眼睛看，沒有放進儲存庫，也沒有當貼圖：
+
+| 照片（Wikimedia Commons） | 作者、授權、拍攝日期 | 看什麼 |
+| --- | --- | --- |
+| [Songshan Airport Scene](https://commons.wikimedia.org/wiki/File:Songshan_Airport_Scene.JPG) | KCS，CC BY-SA 4.0，2013-07-26 | 松山的停機坪：板塊深淺、接縫旁的深色痕跡、轉彎的胎痕 |
+| [Airport Apron at CDG](https://commons.wikimedia.org/wiki/File:Airport_Apron_at_CDG.jpg) | DiscoA340，CC BY-SA 4.0，2022-08-01 | 填縫的粗細、淡淡的胎痕 |
+| [Flughafen Dresden Abfertigung](https://commons.wikimedia.org/wiki/File:Flughafen_Dresden_Abfertigung.jpg) | Crashy，公有領域，2007-04-06 | 標線的磨損、輪胎停的地方變深 |
+| [Jet bridge marking](https://commons.wikimedia.org/wiki/File:Jet_bridge_marking.jpg) | 384，CC BY-SA 4.0，2007-08-12 | 濕的停機位 |
+| [Citilink Airbus A320-200](https://commons.wikimedia.org/wiki/File:Citilink_Airbus_A320-200_-20171206_12_44_18_Pro.jpg) | Shah134pk，CC BY-SA 4.0，2017-12-06 | 停機位上大片的深色污漬 |
+| [Munich Airport Apron](https://commons.wikimedia.org/wiki/File:Munich_Airport_Apron.jpg) | Benjamin Randriamanampisoa，CC BY-SA 3.0（也可選 GFDL 等），2012-08-14 | 乾淨混凝土的亮度、標線邊緣有多清楚 |
 
 署名（政府資料開放授權條款要求逐字列出）：
 

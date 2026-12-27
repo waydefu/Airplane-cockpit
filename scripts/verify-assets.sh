@@ -25,7 +25,7 @@ check ../aircraft/NOTICE.txt df7b77d81f03c50ae23d2dec70c60d6de32e6bb9
 check ../ground/ground.glb 0aef651694aef380ef8c1a21060d4e38a58962b8
 check ../ground/ground.json 73289bab3feff341534221c568bb125735ea41f0
 check ../ground/NOTICE.txt 1a99b84de93d48da2a16563834b35632028ad0f1
-check ../rcss/apron.ktx2 c93336613da2cc1d8587e69256e4ef9353f80fa2
+check ../rcss/apron.ktx2 88ccc74fc7687bb01d68c0998eb2b900966d0799
 # The ground around Songshan, from public data by scripts/build-land.mjs; index.json holds the checksum of every other file.
 check ../../scenery/taiwan/index.json 9a5fb5d6cdc9d400e7c2f8c55a610eeae87b8ce1
 check ../../scenery/taiwan/NOTICE.txt 58423e6b26cf76745db8e1692deb8abae040cc50

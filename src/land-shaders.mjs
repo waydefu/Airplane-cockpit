@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Shaders of the real ground and the sea around it: land.mjs makes the materials from them. Light, air and sky are those of
 // all other scenery (SCENERY_PARS in environment-shaders.mjs).
+import {DEPTH,under} from "./depth-steps.mjs";
 import {SCENERY_PARS,FINISH} from "./environment-shaders.mjs";
 import {SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {FAR_DEPTH} from "./sky-shaders.mjs";
@@ -10,15 +11,6 @@ import {PERIOD} from "./land-detail-logic.mjs";
 import {SLOPE} from "./pavement-logic.mjs";
 
 const f=x=>x.toFixed(6);
-/**
- * GLSL. At the airport everything is level: the picture of the ground, the pavement and its paint lie in one plane, the land half a
- * metre lower. The depth buffer has to tell them apart: each is written as if it lay `level` steps lower than the one that covers it, by a
- * share of the height of the eye (2 cm in the aircraft on the ground), and in the distance by some steps of the depth
- * buffer. The errors of large triangles are smaller than both.
- */
-export const under=level=>`gl_Position.z+=(${level})*(gl_Position.w*4e-6-projectionMatrix[3][2]*5e-3);`;
-/** Steps below the picture of the ground, which is at 0; concrete lies one deeper than asphalt. */
-export const DEPTH=Object.freeze({paint:"1.",asphalt:"2.",field:"5.",land:"6."});
 /** Positions are metres from the eye, so that nothing trembles far away from the airport: only the camera's direction is used. */
 const PLACE=/*glsl*/`${FAR_DEPTH}
 vec4 seen(vec3 fromEye){
@@ -81,7 +73,7 @@ void main(){
   else if(uFlat.w>0.)y=mix(min(y,uFlat.z)-2.5*(1.-smoothstep(660.,720.,r)),y,smoothstep(940.,1100.,r));
   vRel=vec3(at.x,uAnchor.y+uGroundY+y-sunk(at)-skirt*(aTile.z*.012+3.),at.y);
   vFog=airOver(vRel);
-  gl_Position=seen(vRel);if(field>0.)${under(DEPTH.land+"*field")}
+  gl_Position=seen(vRel);if(field>0.){${under(DEPTH.land+"*field")}gl_Position.z=min(gl_Position.z,gl_Position.w*.999985);} // not beyond the range, and before the sea
 }`;
 export const LAND_FS=/*glsl*/`${SCENERY_PARS}${SHIP_LIGHT}${WATER}
 precision highp sampler2DArray;
@@ -152,7 +144,11 @@ void main(){
   // A little lower than the sea of the tiles, which then always covers it.
   vRel=vec3(position.x,uAnchor.y+uGroundY-far*far*${f(1/(2*SIGHT_RADIUS)*1e6)}*1e-6-3.-far*.0004,position.z);
   vAt=uSeaPattern+vec2(dot(position.xz,uEast),dot(position.xz,uSouth))*${f(1/PERIOD)};
-  vFog=airOver(vRel);gl_Position=seen(vRel);
+  // Not farDepth(): that and the depth of the land at the airport (depth-steps.mjs) do not go together, and the sea came out before the land.
+  // Only for a camera that sees as far as the land goes: one that ends at 2 km has one depth for all beyond, and the order there is chance.
+  // It lies behind the farthest hills (END in farDepth) and the airport, and before the sky (.999995).
+  vFog=airOver(vRel);gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*vRel,1.);${under(DEPTH.sea)}
+  gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);
 }`;
 export const SEA_FS=/*glsl*/`${SCENERY_PARS}${WATER}
 varying vec3 vRel,vFog;varying vec2 vAt;

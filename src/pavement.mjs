@@ -7,11 +7,12 @@ import * as THREE from "three";
 import {KEY_HOURS, STAND, sunPosition} from "./environment-logic.mjs";
 import {CAR_LIGHT, FLOOD_LIGHT, LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
 import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
-import {DEPTH, under} from "./land-shaders.mjs";
+import {DEPTH, under} from "./depth-steps.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
 import {SENT_BACK, SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {PAVING} from "./ground-grain.mjs";
 import {WET_SHINE} from "./ground-wet.mjs";
+import {RUBBER_ON} from "./rubber-logic.mjs";
 import {PAINT, SLOPE} from "./pavement-logic.mjs";
 import {placePavement} from "./pavement-place-logic.mjs";
 import {TURN} from "./scene-frame-logic.mjs";
@@ -67,7 +68,7 @@ vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud,vec3 sheen_){
 const SURFACE_VS = /*glsl*/`${SCENERY_PARS}${AT}
 attribute float apron;varying vec3 vPos;varying vec2 vAt;varying float vApron;
 void main(){vPos=position;vAt=runwayFrame(position.xz);vApron=apron;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);${under(DEPTH.asphalt+"+apron")}}`;
-const SURFACE_FS = /*glsl*/`${SCENERY_PARS}${LIT}
+const SURFACE_FS = /*glsl*/`${SCENERY_PARS}${LIT}${RUBBER_ON}
 varying vec3 vPos;varying vec2 vAt;varying float vApron;
 void main(){
   vec3 d=vPos-cameraPosition;float dist=length(d);
@@ -79,11 +80,7 @@ void main(){
   alb*=1.-runway*smoothstep(150.,330.,end)*(1.-smoothstep(650.,1000.,end))*exp(-side*side/70.)*(.25+.5*streak);
   // Two darker ways where the main wheels of everything roll.
   if(uFine>.5)alb*=1.-runway*.20*(.6+.8*streak)*exp(-(side-4.)*(side-4.)*.35);
-  if(vApron>.5){ // slabs of concrete; a joint thinner than a pixel becomes paler
-    vec2 cell=fract(vAt/5.)*5.,w=fwidth(vAt);cell=min(cell,5.-cell);
-    vec2 joint=(1.-smoothstep(vec2(.02),vec2(.05)+w,cell))*.07/(.07+w);
-    alb=vec3(.27,.262,.243)*(1.-.6*max(joint.x,joint.y));
-  }
+  if(vApron>.5)alb=vec3(.224,.2095,.180)*(uFine>.5?1.:1.-.6*joints(vAt,fwidth(vAt))); // else the joints come from paving()
   alb*=n;
   float slope=smoothstep(.02,.15,${f(GROUND)}-vPos.y);
   alb=mix(alb,mix(vec3(.052,.092,.02),vec3(.13,.128,.04),broad),slope);
@@ -98,6 +95,7 @@ void main(){
     vec3 rough=alb/n;Paving o=paving(vPos.xz,vAt,1.-step(.5,vApron),vec3(fine,broad,wide));lean=o.lean;pave(rough,sheen_,o,-d/dist,sunny,flood,1.-step(.5,vApron));
     alb=mix(rough,alb,slope);sheen_*=1.-slope;
   }
+  float film=rubberOn(vPos.xz);if(vApron>.5)alb=mix(alb,RUBBER,film*(1.-slope)); // on the runway it is above
   gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4),sheen_),1.);${FINISH}
 }`;
 // A line thinner than a pixel would flicker: it gets the width of a pixel and is as much paler instead.
@@ -162,7 +160,7 @@ const geometryOf = (attributes, index) => {
 
 /**
  * make, add, pattern: how environment.mjs builds a material, a mesh in its scene and a texture that repeats. levelSun: its
- * uniform. random(seed) returns a generator. ship: see viewer-pose.mjs. stones: uniforms of ground-grain.mjs.
+ * uniform. random(seed) returns a generator. ship: see viewer-pose.mjs. stones: uniforms of ground-grain.mjs, and the map of the rubber.
  */
 export function createPavement({make, add, pattern, random, levelSun, ship, stones}) {
   const size = 256, {surface, paint, lamps} = placePavement(), {position, index} = disc(24, 48);
