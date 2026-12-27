@@ -2,8 +2,9 @@
 // The words before each engine start in the push-back: the captain asks, the headset person looks at that engine, points to it and
 // answers. Pure rules. 示意: our own words and seconds; the order is the usual one, as is engine 2 before engine 1.
 //
-// Nobody is held up: whoever starts without waiting is told so, the question is left out and the answer still comes. Engines that
-// are started at another place have nothing to do with this. It is not saved: in a flight that is opened again they ask once more.
+// Nobody is held up: whoever starts without waiting is told so, and for that engine nobody asks or answers any more: a permission for
+// what turns already would be wrong. After the push-back the parking brake comes first. Engines
+// that are started at another place have nothing to do with this. It is not saved: in a flight that is opened again they ask once more.
 import {START_TALK} from "./departure-texts.mjs";
 import {engineOffered, engineStarting} from "./engine-logic.mjs";
 
@@ -13,6 +14,8 @@ export const ANSWERS = 4, SIGNALLED = 10;
 export const initialStartTalk = () => ({engine: -1, seconds: 0, early: false, clear: [false, false]});
 
 const onTheLead = s => STAGES.includes(s.departure.stage);
+/** The push-back is over and the brake is not set yet: that is asked for now, and nothing else. */
+const brakeFirst = s => s.departure.stage === "pushed" && !s.parkingBrake;
 const answered = talk => talk.seconds >= ANSWERS;
 /** The engine that it is about now: the one that turns already, or the next one as soon as ENG MODE is at IGN/START; -1 for none. */
 function wanted(s) {
@@ -21,28 +24,30 @@ function wanted(s) {
   return s.engineMode === 1 && (s.departure.stage !== "pushback" || s.departure.seconds >= SETTLES) ? engineOffered(s) : -1;
 }
 
-/** Lets the talk go on. s.departure.start: {engine: asked about last or -1, seconds: since then, early: it turned before anybody asked, clear: by engine} */
+/** Lets the talk go on. s.departure.start: {engine: asked about last or -1, seconds: since then, early: it turned before the answer, clear: by engine} */
 export function advanceStartTalk(s, seconds) {
   if (!onTheLead(s)) {
     if (s.departure.start.engine >= 0) s.departure.start = initialStartTalk();
     return;
   }
   const talk = s.departure.start, engine = wanted(s);
+  const turns = engine >= 0 && engineStarting(s, engine);
   if (engine >= 0 && !talk.clear[engine] && talk.engine !== engine) {
-    Object.assign(talk, {engine, seconds: 0, early: engineStarting(s, engine)});
+    if (turns || !brakeFirst(s)) Object.assign(talk, {engine, seconds: 0, early: turns});
     return;
   }
   if (talk.engine < 0) return;
   if (!answered(talk) && engine !== talk.engine) talk.engine = -1; // nobody wants to start any more: the question comes anew
   else {
+    if (turns && !answered(talk)) talk.early = true;
     talk.seconds += seconds;
     if (answered(talk)) talk.clear[talk.engine] = true;
   }
 }
-/** "asks" while the captain's question is open, "clear" from the answer until the signal is over, "" else. */
+/** "asks" while the captain's question is open or, after an early start, he looks at the engine; "clear" from the answer until the signal is over, "" else. */
 export function startTalk(s) {
-  const {engine, seconds} = s.departure.start;
-  return !onTheLead(s) || engine < 0 || seconds >= SIGNALLED ? "" : seconds < ANSWERS ? "asks" : "clear";
+  const {engine, seconds, early} = s.departure.start;
+  return !onTheLead(s) || engine < 0 || seconds >= (early ? ANSWERS : SIGNALLED) ? "" : seconds < ANSWERS ? "asks" : "clear";
 }
 /** What the bar shows of it: "機長：「…」", or "". */
 export function startTalkText(s) {

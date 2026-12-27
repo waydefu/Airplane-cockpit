@@ -25,7 +25,7 @@ const BEACON = [1, TUG.height + .09]; // metres ahead of its middle and up
 
 /** module: tug.mjs. source, map: body and picture of the people, see ground.mjs. ship: the frame of the aircraft. */
 export function createGroundTug({module, source, map, uniforms, ship, stars}) {
-  const object = new THREE.Group(), seconds = createFlow(), asked = createFlow(), now = {stage: "parked", seconds: 0, way: 0, speed: 0, turning: false, engine: -1, asked: 0};
+  const object = new THREE.Group(), seconds = createFlow(), asked = createFlow(), now = {stage: "parked", seconds: 0, way: 0, speed: 0, turning: false, engine: -1, asked: 0, early: false};
   const machine = module.createTug({uniforms, apron: APRON_Y, createMaterial: createOutsideMaterial, createShadowMaterial});
   // Before they take over, the crew of the stand is there: see TAKEN_OVER.
   const people = createPeople({source, map, uniforms, stars, crew: TUG_PEOPLE, placeOne: placeTugPerson, hidden: (i, {stage}) => stage === "parked" || stage === "clearing", anywhere: true});
@@ -60,6 +60,7 @@ export function createGroundTug({module, source, map, uniforms, ship, stars}) {
       const {start} = next.departure;
       asked.set(start.seconds, start.engine !== now.engine);
       now.engine = start.engine;
+      now.early = start.early;
       fresh = true;
     },
     /** True when a new picture is needed. */

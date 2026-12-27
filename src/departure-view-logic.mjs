@@ -63,7 +63,8 @@ const listFirst = (s, {asked}) => s.departure.stage === "afterStart" && !asked &
 function stageView(s) {
   const {stage, held, stoppedByUser} = s.departure, open = openNeeds(s), moves = underWay(s);
   const missing = open.find(({control}) => control) || null, first = open[0];
-  const detail = startTalkText(s) || first?.text || (stage === "afterStart" ? WALKS_AWAY : saidNow(s));
+  const talk = missing?.control === "ParkBrk" ? "" : startTalkText(s); // the line belongs to the title and the button
+  const detail = talk || first?.text || (stage === "afterStart" ? WALKS_AWAY : saidNow(s));
   const view = {title: stageText(s), detail, note: steersByHand(s) ? NOTE_HAND : NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
   const stand = button("stand"), choice = switchKey(s), chosen = s.departure.byHand;
   if (choice && !chosen) view.third = choice;
@@ -84,7 +85,7 @@ function stageView(s) {
     else if (heldByBrake(s)) Object.assign(view, {need: {control: "ParkBrk", position: 0}, main: button("go", HERE), detail: NEED_TEXT.goOn});
     return fold(halted || trouble && still);
   }
-  if (missing) Object.assign(view, {need: {control: missing.control, position: missing.position}, main: button("go", HERE), detail: startTalkText(s) || missing.text});
+  if (missing) Object.assign(view, {need: {control: missing.control, position: missing.position}, main: button("go", HERE), detail: talk || missing.text});
   else if (stage === "uncoupling" && !open.length && startLeft(s).length) {
     const [{control, position, text}] = startLeft(s);
     Object.assign(view, {need: {control, position}, main: button("go", HERE), detail: saidNow(s, JUST) || text});

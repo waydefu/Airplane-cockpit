@@ -9,11 +9,13 @@ import {inTakeoff} from "./motion-logic.mjs";
 import {callsBetween, heard} from "./takeoff-program-logic.mjs";
 import {agreedToClose, answerComes, asksToClose} from "./cabin-door-logic.mjs";
 import {cabinReportText, cabinReported} from "./cabin-report-logic.mjs";
-import {startTalk} from "./start-talk-logic.mjs";
+import {engineStarting} from "./engine-logic.mjs";
+import {ANSWERS, startTalk} from "./start-talk-logic.mjs";
 import {asksToBoard, fuelToCome} from "./turnaround-logic.mjs";
 
 const LATE = 12, LATE_NEXT = 6;  // seconds in the same stage, and in the next one
 const PATIENCE = 12;             // seconds in which nobody speaks, 示意: so long the purser waits for the user before the captain asks for patience
+const AT_ONCE = 1.5;             // seconds: later than that nobody permits a start that is under way already
 const LATE_FLYING = 3;           // seconds: a speed that is long gone is not called
 const stageAt = s => STAGES.findIndex(({id}) => id === s.departure.stage);
 const MOMENTS = STAGE_CALLS.map(call => ({...call, at: STAGES.findIndex(({id}) => id === call.stage)}));
@@ -67,7 +69,7 @@ export function createCrewTalk() {
     const {engine, early} = s.departure.start, talk = startTalk(s), about = t => startTalk(t) !== "" && t.departure.start.engine === engine;
     if (talk && (talk !== start.talk || engine !== start.engine)) {
       if (talk === "asks" && !early) add("start-ask", [START_CALLS[engine].ask], t => about(t) && !t.departure.start.early);
-      if (talk === "clear") add("start-clear", [START_CALLS[engine].clear], about);
+      if (talk === "clear") add("start-clear", [START_CALLS[engine].clear], t => about(t) && (!engineStarting(t, engine) || t.departure.start.seconds < ANSWERS + AT_ONCE));
     }
     start = {talk, engine};
   }

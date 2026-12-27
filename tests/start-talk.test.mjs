@@ -36,16 +36,29 @@ test("before engine 2 and before engine 1 the captain asks, and the headset pers
   go(ANSWERS + 1); assert.deepEqual(starts(heard), ["start-ask-2", "start-clear-2", "start-ask-1", "start-clear-1"]); operate(s, MASTER[0]); assert.doesNotMatch(s.last, /注意/);
   until(flight, () => engineRunning(s, 0), 200, hear); go(20); assert.equal(starts(heard).length, 4, "each once"); assert.equal(shown.filter(line => /號引擎/.test(line)).length, 4, "the bar shows all of it, for whoever hears nothing");
 });
-test("whoever starts at once is told so, is not refused, and still hears the answer; the question is left out", () => {
+test("whoever starts at once is told so, is not refused, and hears neither question nor permission for an engine that turns already", () => {
   const {flight, s, heard, hear, go} = pushing(); go(3); s.engineMode = 1; operate(s, MASTER[1]);
   assert.ok(engineStarting(s, 1)); assert.match(s.last, /注意：耳機員還沒有回報 2 號/); go(1); assert.match(departureView(s).detail, /耳機員正在看 2 號/);
-  go(ANSWERS + 1); assert.deepEqual(starts(heard), ["start-clear-2"]); until(flight, () => engineRunning(s, 1), 200, hear);
-  flight.user = follower(); until(flight, atStage("askTaxi"), 900, hear); assert.deepEqual(starts(heard), ["start-clear-2", "start-ask-1", "start-clear-1"]);
+  go(ANSWERS + 1); assert.deepEqual(starts(heard), []); assert.doesNotMatch(departureView(s).detail, /可以啟動/); until(flight, () => engineRunning(s, 1), 200, hear);
+  flight.user = follower(); until(flight, atStage("askTaxi"), 900, hear); assert.deepEqual(starts(heard), ["start-ask-1", "start-clear-1"]);
+});
+test("nobody permits a start that is under way: neither when it was begun during the question, nor when another voice was in the way of the answer", () => {
+  const {s, heard, go} = pushing(); go(3); selectPosition(s, "eng_mode", START); go(2); operate(s, MASTER[1]); assert.match(s.last, /注意/); go(1); assert.match(departureView(s).detail, /正在看 2 號/); go(12); assert.deepEqual(starts(heard), ["start-ask-2"]);
+  const other = pushing(), late = createCrewTalk(); late.next(other.s, {free: true}); other.go(3); selectPosition(other.s, "eng_mode", START); const said = [];
+  for (let i = 0; i < 48; i++) {wait(other.flight, .25); if (i === 24) operate(other.s, MASTER[1]); const item = late.next(other.s, {free: i < 8 || i > 30, seconds: .25}); if (item) said.push(item.id);} assert.deepEqual(said, ["crew-start-ask"]);
+});
+test("while the brake is still to be set, title, button and line speak of it; the question comes afterwards, and one that has begun goes on being heard", () => {
+  const fits = s => {const {title, detail, main, need} = departureView(s); assert.equal(need?.control, "ParkBrk"); assert.match(title, /停留煞車/); assert.match(detail, /停留煞車/, title); assert.ok(main);};
+  const {flight, s, heard, hear, go} = pushing(); until(flight, atStage("pushed"), 400, hear); selectPosition(s, "eng_mode", START); assert.equal(s.parkingBrake, false);
+  for (let i = 0; i < 12; i++) {go(1); fits(s);} assert.deepEqual(starts(heard), []); assert.equal(startAllowed(s), 0);
+  selectPosition(s, "ParkBrk", 1); go(1); assert.deepEqual(starts(heard), ["start-ask-2"]); assert.match(departureView(s).detail, /^機長：「2 號/); go(ANSWERS); assert.equal(startAllowed(s), 2);
+  const other = pushing(); until(other.flight, x => x.motion.goal - x.motion.way < 1, 400, other.hear); selectPosition(other.s, "eng_mode", START); until(other.flight, atStage("pushed"), 60, other.hear);
+  assert.deepEqual(starts(other.heard), ["start-ask-2"]); fits(other.s); other.go(ANSWERS + 1); fits(other.s); assert.deepEqual(starts(other.heard), ["start-ask-2", "start-clear-2"]);
 });
 test("the other order, a change of mind and a stop of the tractor work too", () => {
   const {s, heard, go} = pushing(); go(3); s.departure.stoppedByUser = true; selectPosition(s, "eng_mode", START); go(1); selectPosition(s, "eng_mode", NORM); go(1); assert.equal(startTalk(s), ""); go(20); assert.deepEqual(starts(heard), ["start-ask-2"]);
   selectPosition(s, "eng_mode", START); go(ANSWERS + 1); assert.deepEqual(starts(heard), ["start-ask-2", "start-ask-2", "start-clear-2"]);
-  operate(s, MASTER[0]); assert.match(s.last, /注意.*1 號/); go(ANSWERS + 1); assert.equal(starts(heard).at(-1), "start-clear-1");
+  operate(s, MASTER[0]); assert.match(s.last, /注意.*1 號/); go(ANSWERS + 1); assert.ok(!starts(heard).includes("start-clear-1"));
 });
 test("a flight that is opened again in the middle asks once more, and fast time or no voices change nothing", () => {
   const {flight, s, go} = pushing(); go(3); selectPosition(s, "eng_mode", START); go(1); assert.equal(startTalk(s), "asks");
@@ -65,5 +78,7 @@ test("he looks at that engine and gives the start signal for it, walking or stan
     const {arms, armed, a} = at(engine, 7, 1, "pushback"); assert.equal(arms, first); assert.ok(armed > .9 && a >= P.walk0 && a < P.walk0 + 12);
   }
   assert.equal(at(1, SIGNALLED + 1).arms, -1);
+  const early = (asked, speed = 0) => placeTugPerson(0, {stage: "pushed", seconds: 3, way: 128, speed, turning: false, engine: 1, asked, early: true}, 0, {});
+  assert.ok(early(6).heading < before - 40, "he looks at an engine that was started without him"); for (const asked of [4, 6, 8]) for (const speed of [0, 1]) {const {a, b, arms} = early(asked, speed); assert.ok(![a, b, arms].some(p => p >= P.circle0 && p < P.circle0 + 4), "but gives no signal any more");}
   let was = at(1, 0); for (let t = 0; t < SIGNALLED + 1; t += .05) {const now = {...at(1, t)}; assert.ok(Math.abs(now.heading - was.heading) < 9); was = now;}
 });
