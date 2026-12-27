@@ -3,6 +3,7 @@
 // places on the way where it can be put. Pure rules. An aircraft is never put anywhere by hand: it gets there by flying the
 // departure from the stand, only without pictures, so that every place has the speeds, engines and lights that belong to it.
 import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
+import {writeAirframe} from "./airframe-logic.mjs";
 import {SYSTEM_STEP, newClock, skip} from "./clock-logic.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {advanceDeparture, openNeeds, startDeparture} from "./departure-logic.mjs";
@@ -128,5 +129,7 @@ export function aircraftAt(id, {ready = readyAircraft(), user = createFollower()
   prepare(ready);
   if (place.reached(ready) || metres === 0) return ready;
   startDeparture(ready);
-  return pass(ready, place.reached, {user}) ? ready : null;
+  if (!pass(ready, place.reached, {user})) return null;
+  writeAirframe(ready.airframe, ready, Infinity); // the pictures do this else; here time may stand still before the next one
+  return ready;
 }
