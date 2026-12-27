@@ -4,6 +4,8 @@ export const STALL_MS=30000; // a request that delivers nothing for this long is
 /** A request that delivers nothing for this long no longer keeps others waiting, and one that stalls counts as several
  *  failures: it has already cost half a minute. A file that never comes is given up after about 100 seconds. */
 export const IDLE_MS=8000,STALL_COUNTS=3;
+/** When a small file has a second address, that one is asked as well once the first has sent nothing for this long. */
+export const QUIET_MS=6000;
 export const PAUSES_MS=Object.freeze([1000,2000,4000,8000,15000]); // before each new try; any received byte starts the row again
 /**
  * Lower goes first. Everything shares one line, so that on a slow connection the order is real. open: needed to open the

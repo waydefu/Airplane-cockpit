@@ -27,7 +27,7 @@ function memoryCaches(){
 const heldAfter=caches=>[...caches.all.get("a320/a/file.bin/"+sha256).values()].reduce((s,b)=>s+b.length,0);
 const none=()=>createStore(null);
 async function withServer(options,run){const server=await startServer({root,...options});try{await run(server,new URL("a/file.bin",server.url).href);}finally{await server.close();}}
-const quick={pauses:[5,5,5],stallMs:150};
+const quick={pauses:[5,5,5],stallMs:150,quietMs:40};
 const same=data=>assert.ok(Buffer.from(data).equals(good),"the bytes are the audited ones");
 const sent=server=>server.log.reduce((s,e)=>s+e.sent,0);
 
@@ -240,5 +240,31 @@ test("both addresses are tried again while one of them may still come back",asyn
     const d=createDownloads({store:none(),...quick});
     await assert.rejects(d.fetchBytes(new URL("a/list.json",server.url).href,{others:[new URL("a/other.json",server.url).href]}),/伺服器回應 403/);
     assert.equal(server.log.length,2,"refused by both: nothing to wait for");
+  });
+});
+test("a silent address gets company, a slow but living one keeps its chance, and who is right first wins",async()=>{
+  const list=Buffer.from('{"x":1}'),sum=createHash("sha256").update(list).digest("hex");for(const name of ["list.bin","other.bin"])fs.writeFileSync(path.join(root,"a",name),list); // .bin: sent as it is, not packed
+  async function run(fault,more={}){
+    let out;await withServer({fault:({path:p,count})=>fault[p.endsWith("other.bin")?1:0]?.(count)},async server=>{
+      const d=createDownloads({store:none(),...quick,stallMs:4000,...more}),from=[],began=performance.now();
+      const bytes=await d.fetchBytes(new URL("a/list.bin",server.url).href,{others:[new URL("a/other.bin",server.url).href],sha256:sum,cameFrom:url=>from.push(url.split("/").pop())});
+      assert.ok(Buffer.from(bytes).equals(list));out={from,ms:performance.now()-began,asked:server.log.map(e=>e.path.split("/").pop())};
+    });return out;
+  }
+  const silent=await run([()=>"stall"]);assert.deepEqual(silent.from,["other.bin"]);assert.ok(silent.ms<2000,"it waits for the silent one: "+silent.ms);
+  // Longer under way than an address may be silent, but never silent itself: the other one is not even asked.
+  const slow=await run([()=>({slow:[1,60]})],{quietMs:400});assert.deepEqual([slow.from,slow.asked],[["list.bin"],["list.bin"]]);
+  // The second refuses, or sends something else: the first is not given up for that.
+  for(const second of [403,{bytes:Buffer.from("<html>login</html>")}]){
+    const late=await run([()=>({slow:[4,300]}),()=>second],{quietMs:100});assert.deepEqual(late.from,["list.bin"]);assert.ok(late.asked.includes("other.bin"));
+    assert.equal(late.asked.filter(n=>n==="list.bin").length,1);
+  }
+});
+test("a page that somebody puts in the place of a file elsewhere is not taken for a new version of this site",async()=>{
+  const list=Buffer.from('{"x":1}'),sum=createHash("sha256").update(list).digest("hex");
+  await withServer({fault:()=>({bytes:Buffer.from("<html>blocked</html>")})},async server=>{
+    const d=createDownloads({store:none(),...quick}),get=more=>d.fetchBytes(new URL("a/list.json",server.url).href,{sha256:sum,...more}).catch(e=>e);
+    const own=await get(),elsewhere=await get({others:[new URL("a/other.json",server.url).href]});
+    assert.equal(own.damaged,true);assert.equal(elsewhere.damaged,false);assert.equal(elsewhere.final,true);assert.match(elsewhere.message,/別的網頁/);
   });
 });
