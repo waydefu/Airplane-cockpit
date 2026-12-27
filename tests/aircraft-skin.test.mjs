@@ -52,6 +52,7 @@ test("rivets cost no reading of a picture, and nothing at the qualities below th
   assert.doesNotMatch(RIVETS,/texture|sampler|uniform/);
   assert.match(read("src/outside-material.mjs"),/if\(shine>1\.5\)\{vec3 step_=fwidth\(vRest\.xyz\);if\(riveted>0&&coat>\.5\)base\.rgb\*=1\.-rivets\(/);
   assert.match(read("src/outside-material.mjs"),/#ifdef RIVETS\nvarying vec4 vRest;\n\$\{RIVETS\}\n#endif/,"nor are they compiled there");assert.match(read("src/aircraft.mjs"),/restPlaces:rest,rivets:tier==="high"/);
+  assert.match(read("src/aircraft.mjs"),/if\(id==="high"\)material\.defines\.RIVETS=1;else delete material\.defines\.RIVETS;material\.needsUpdate=true;/,"nor after a visit to the highest quality");
   assert.ok(RIVET.to<=.05&&RIVET.from<RIVET.to&&RIVET.to<BODY.beside[1]/2,"gone before two rows share a pixel");
 });
 test("on wings and lips heads and fine lines are gone where a pixel is wider than 2.5 mm, and what takes over is wider and fainter",()=>{

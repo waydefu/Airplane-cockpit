@@ -172,8 +172,8 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
     place(toScene){object.matrix.copy(toScene);object.matrixWorldNeedsUpdate=true;lights.place(toScene);},
     setTier(id){
       tier=id;deck.setTier(id);
-      // Once compiled the rows stay: on a lower quality the shader passes them by, and a new program would make a pause.
-      if(id==="high")for(const {material} of batches)if(material.defines.MAP&&!material.defines.RIVETS){material.defines.RIVETS=1;material.needsUpdate=true;}
+      // The rows are only in the program of the highest quality. three.js keeps both programs of a material, so only the first change compiles one.
+      for(const {material,userData:{rest}} of batches)if(rest&&!!material.defines.RIVETS!==(id==="high")){if(id==="high")material.defines.RIVETS=1;else delete material.defines.RIVETS;material.needsUpdate=true;}
       for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));
     },
     pick(raycaster){
