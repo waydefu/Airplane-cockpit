@@ -46,14 +46,14 @@ const waitsFor=async(page,pattern)=>{
   assert.equal(await free(page,"#waitChip"),true,"the countdown is covered");
 };
 
-/** Opens the page again with the aircraft as it is when the guide asks for the step with this index; "sheet": when the last load sheet has just come; "still": a little later, on ground power, when nothing moves any more. */
+/** Opens the page again with the aircraft as it is when the guide asks for the step with this index; "board": when the passengers board and the briefing is offered; "sheet": when the last load sheet has just come; "still": a little later, on ground power, when nothing moves any more. */
 const startAt=async(page,index)=>{
   await page.evaluate(async n=>{
-    const {sheetWaits}=await import("./src/loadsheet-logic.mjs");
+    const {sheetWaits}=await import("./src/loadsheet-logic.mjs"),{briefingIsOffered}=await import("./src/briefing-logic.mjs"),isThere=n==="board"?briefingIsOffered:sheetWaits;
     const S=await import("./src/sim.mjs"),{nextStep}=await import("./src/guide.mjs"),s=S.initialState();
-    for(let i=0,step;i<4000&&(step=nextStep(s))&&(typeof n==="string"?!sheetWaits(s):step.index!==n||step.waiting);i++)
+    for(let i=0,step;i<4000&&(step=nextStep(s))&&(typeof n==="string"?!isThere(s):step.index!==n||step.waiting);i++)
       if(step.waiting)S.advance(s,1);else if(step.id==="alt-sel")S.adjustFcu(s,"altitude",5000-s.altitude);else if(step.service)S.requestService(s,step.service);else if(step.position!==undefined)S.selectPosition(s,step.id,step.position);else S.operate(s,step.id,1);
-    if(typeof n==="string")s.briefing.seen=true; // offered before, see waiting()
+    s.briefing.seen=n!=="board";
     if(n==="still")S.operate(s,"APUMasterBtn",1);
     if(n==="still")for(let i=0;i<2000&&S.needsTick(s);i++)S.advance(s,1);
     sessionStorage.setItem("a320-reload-v1",JSON.stringify((await import("./src/state-save-logic.mjs")).packSave({state:s,guideDone:false,endSeen:false,seat:"captain",outside:null},Date.now())));setTimeout(()=>location.reload()); // after the answer to this call: with the page the answer would be lost
@@ -336,17 +336,8 @@ const parts={
     const at=STEPS.findIndex(step=>step.id==="APUStartBtn"),page=await enter(options(SIZES.phone),{coach:true}),ring=page.locator(".guide-mark");await startAt(page,at);await expectReady(page);await allThere(page);
     await go(page);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);await page.touchscreen.tap(...await middle(ring));
     await waitsFor(page,/^(旅客登機|APU)$/);assert.equal(await ring.isVisible(),false,"there is nothing to press");
-    // Passengers take a quarter of an hour: there is something to do meanwhile. First the briefing on the tablet, three pages, each a touch further.
-    const offer=page.locator("#walkOffer"),paper=page.locator("#tabletOffer"),back=page.locator(".grip-back"),tablet=()=>page.evaluate(()=>{dispatchEvent(new Event("pagehide"));const s=JSON.parse(localStorage.getItem("a320-save")).state;return [s.tablet.page,s.tablet.part,s.tablet.chosen,s.briefing.seen];});
-    await paper.waitFor({state:"visible",timeout:20000});assert.match(await paper.textContent(),/起飛簡報/);assert.equal(await offer.isVisible(),false,"one at a time");
-    for(const size of [SIZES.barred,SIZES.side,SIZES.phone]){await turn(page,size);await arrived(page);assert.equal((await broken(page)).join("\n"),"",String(size));}
-    await paper.tap();await back.waitFor({state:"visible",timeout:30000});await arrived(page);await page.waitForTimeout(700);assert.deepEqual(await tablet(),["departure",2,false,true]);
-    for(const part of [3,4]){
-      const [a,b,,d]=TABLETS[0].corners,row=await deckPoint(page,"tablet",a.map((v,i)=>v+(b[i]-v)*.8+(d[i]-v)*713/TABLET[1]));assert.equal(row.hit,"world","something lies over the way to the next page");
-      await page.touchscreen.tap(row.x,row.y);await page.waitForTimeout(500);assert.deepEqual(await tablet(),["departure",part,false,true]);
-    }
-    await back.tap();await page.waitForTimeout(900);assert.deepEqual((await tablet()).slice(0,3),["ground",3,false],"the tablet is where it was");assert.equal(await paper.isVisible(),false,"it has been read");
-    // Then the walk-round. It goes away when a button is due.
+    // Passengers take a quarter of an hour: there is something to do meanwhile. It goes away when a button is due.
+    const offer=page.locator("#walkOffer");
     await offer.waitFor({state:"visible",timeout:20000});assert.match(await offer.textContent(),/繞機檢查/);
     await arrived(page);assert.equal((await broken(page)).join("\n"),"","the countdown and the offer");
     for(let i=0;i<60&&!await page.locator("#timeBox.leads-on").isVisible();i++)await skip(page,15);
@@ -372,20 +363,26 @@ const parts={
   // What there is to read on the tablet while the guide waits. It has a job of its own in the workflow: three aircraft are got ready for it.
   async tablet(){
     const page=await enter(options(SIZES.phone),{coach:true}),back=page.locator(".grip-back"),view=()=>page.locator("#viewMap .is-current").getAttribute("data-view");
+    // The briefing: three pages, each a touch further. While it is read the tablet does not turn, and afterwards it is where it was; then the walk-round has its place.
+    const paper=page.locator("#tabletOffer"),walk=page.locator("#walkOffer"),sizes=[SIZES.barred,SIZES.side,SIZES.phone],kept=()=>page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state;});
+    const [a,b,,d]=TABLETS[0].corners,lastRow=()=>deckPoint(page,"tablet",a.map((v,i)=>v+(b[i]-v)*.8+(d[i]-v)*713/TABLET[1])),shown=async()=>{const {tablet:t}=await kept();return [t.page,t.part,t.chosen];};
+    await startAt(page,"board");await expectReady(page);await allThere(page);await paper.waitFor({state:"visible",timeout:20000});assert.match(await paper.textContent(),/起飛簡報/);
+    for(const size of sizes){await turn(page,size);await arrived(page);assert.equal((await broken(page)).join("\n"),"",String(size));assert.equal(await walk.isVisible(),false,"one at a time");}
+    const before=await shown();await paper.tap();await back.waitFor({state:"visible",timeout:30000});await arrived(page);await page.waitForTimeout(700);assert.deepEqual(await shown(),["departure",2,false]);assert.equal((await kept()).briefing.seen,true);
+    for(const part of [3,4]){const row=await lastRow();assert.equal(row.hit,"world","something lies over the way to the next page");await page.touchscreen.tap(row.x,row.y);await page.waitForTimeout(500);assert.deepEqual(await shown(),["departure",part,false]);}
+    await back.tap();await page.waitForTimeout(900);assert.deepEqual(await shown(),before,"the tablet is where it was");assert.deepEqual([await paper.isVisible(),await walk.isVisible()],[false,true]);
     // The last load sheet comes while the last passengers sit down: one small button leads to the tablet, and the way back is the same.
-    await startAt(page,"sheet");await expectReady(page);await allThere(page);const paper=page.locator("#tabletOffer"),walk=page.locator("#walkOffer"),go=id=>page.evaluate(id=>document.querySelector(`#viewMap [data-view="${id}"]`).click(),id);
-    const kept=()=>page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state;}),sizes=[SIZES.barred,SIZES.side,SIZES.phone];
+    await startAt(page,"sheet");await expectReady(page);await allThere(page);const go=id=>page.evaluate(id=>document.querySelector(`#viewMap [data-view="${id}"]`).click(),id);
     for(const size of sizes){
       await turn(page,size);await paper.waitFor({state:"visible",timeout:20000});await arrived(page);assert.equal(await walk.isVisible(),false,"one at a time");
       assert.equal(await visible(page,"#coach"),false,"nothing is due");assert.equal((await broken(page)).join("\n"),"",String(size));
     }
     await paper.tap();await back.waitFor({state:"visible",timeout:30000});await page.waitForTimeout(700);assert.equal(await view(),"tablet");assert.equal(await paper.isVisible(),false,"it is here");
-    const [a,b,,d]=TABLETS[0].corners,accept=()=>deckPoint(page,"tablet",a.map((v,i)=>v+(b[i]-v)*.8+(d[i]-v)*713/TABLET[1]));
-    for(const size of sizes){await turn(page,size);await arrived(page);await page.waitForTimeout(500);assert.equal((await accept()).hit,"world",size+": something lies over the row");}
+    for(const size of sizes){await turn(page,size);await arrived(page);await page.waitForTimeout(500);assert.equal((await lastRow()).hit,"world",size+": something lies over the row");}
     // It has been looked at: the walk-round has its place again, though nobody has accepted anything. That can be done at any time.
     await back.tap();await page.waitForTimeout(700);assert.equal(await view(),"captain");assert.deepEqual([await paper.isVisible(),await walk.isVisible()],[false,true]);
     {const {loadsheet,tablet}=await kept();assert.deepEqual([loadsheet.by,tablet.chosen],["",false],"reading it is not accepting it, and no choice of a page");}
-    await go("tablet");await arrived(page);await page.waitForTimeout(700);const row=await accept();await page.touchscreen.tap(row.x,row.y);await page.waitForTimeout(500);
+    await go("tablet");await arrived(page);await page.waitForTimeout(700);const row=await lastRow();await page.touchscreen.tap(row.x,row.y);await page.waitForTimeout(500);
     {const {tablet,loadsheet}=await kept();assert.deepEqual([tablet.page,tablet.part,loadsheet.by,loadsheet.passengers],["departure",1,"captain",144]);}
     // To look at it does not stop a wait that is being passed quickly.
     await startAt(page,"sheet");await expectReady(page);await allThere(page);await paper.waitFor({state:"visible",timeout:20000});await page.locator("#waitChip").tap();await page.waitForTimeout(450);
