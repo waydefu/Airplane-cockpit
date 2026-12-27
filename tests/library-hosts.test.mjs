@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-2.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {createHash} from "node:crypto";
+import {LIBRARY} from "../src/code.mjs";
+import {VERSION,decoderAddress,fetchDecoder,outsideFiles} from "../src/library-hosts.mjs";
+const root=new URL("../",import.meta.url),read=name=>fs.readFileSync(new URL(name,root)),sha=data=>createHash("sha256").update(data).digest("hex");
+const map=JSON.parse(read("index.html").toString().match(/<script type="importmap">([^]*?)<\/script>/)[1]).imports;
+const folder="public/vendor/three-"+VERSION+"/",about=JSON.parse(read(folder+"three.json"));
+
+test("three.js comes from this site, in one version",()=>{
+  assert.equal(map.three,"./src/three.mjs");assert.equal(map["three/core"],"./"+folder+"three.core.min.js");assert.equal(map["three/addons/"],"./"+folder+"jsm/");
+  assert.equal(about.package,"three@"+VERSION);
+  assert.deepEqual(Object.keys(about.files).sort(),["three.core.min.js",...LIBRARY.map(f=>"jsm/"+f)].sort());
+  for(const [name,f] of Object.entries(about.files)){const data=read(folder+name);assert.equal(data.length,f.bytes,name);assert.equal(sha(data),f.sha256,name);}
+});
+test("the licences of all that is built in are published with it",()=>{
+  const notice=read(folder+"NOTICE.txt").toString();assert.match(read(folder+"LICENSE").toString(),/three\.js authors[^]*Permission is hereby granted/);
+  for(const words of [/earcut[^]*Mapbox/,/ktx-parse[^]*Don McCurdy/,/BSD License[^]*Yann Collet/,/meshoptimizer[^]*Arseny Kapoulkine/])assert.match(notice,words);
+});
+test("what this site may not distribute is not in it",()=>{
+  const there=fs.readdirSync(new URL("public/vendor/",root),{recursive:true}).map(String);
+  assert.deepEqual(there.filter(f=>/basis|three\.module|wasm$/.test(f)),[]);
+  for(const f of there.filter(f=>f.endsWith(".js")))assert.doesNotMatch(read("public/vendor/"+f).toString(),/google\/filament|glTF-Sample-Viewer/,f);
+});
+test("the rest has two pinned sources, and both get the same core",()=>{
+  const files=outsideFiles();assert.equal(files.length,3);
+  for(const {url,others,sha256} of files){
+    assert.match(sha256,/^[0-9a-f]{64}$/);assert.equal(others.length,1);
+    assert.deepEqual([url,...others].map(u=>new URL(u).host),["cdn.jsdelivr.net","unpkg.com"]);
+    for(const u of [url,...others])assert.ok(u.includes("/three@"+VERSION+"/"),u);
+    // build/three.module.js asks for ./three.core.js beside it.
+    if(url.endsWith("three.module.js"))for(const u of [url,...others])assert.equal(map[new URL("three.core.js",u).href],map["three/core"]);
+  }
+  assert.equal(Object.keys(map).length,5);
+});
+test("the decoder is taken from the source that answered",async t=>{
+  const asked=[],real=globalThis.fetch;t.after(()=>{globalThis.fetch=real;});
+  globalThis.fetch=async url=>{asked.push(new URL(url).host);return new Response("",{status:403});};
+  await assert.rejects(fetchDecoder(),/伺服器回應 403/);
+  assert.deepEqual([...new Set(asked)].sort(),["cdn.jsdelivr.net","unpkg.com"]);
+  assert.equal(new URL(decoderAddress("basis_transcoder.js")).host,"cdn.jsdelivr.net","nothing came: as before");
+});

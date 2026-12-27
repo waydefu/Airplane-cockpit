@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {PARTS,LIBRARY,SHA256_FOR} from "../src/code.mjs";
+import {PARTS,LIBRARY} from "../src/code.mjs";
 const read=name=>fs.readFileSync(new URL("../src/"+name,import.meta.url),"utf8");
 const sources=name=>[...read(name).matchAll(/^\s*(?:import|export)\s[^;]*?from\s*["']([^"']+)["']/gm)].map(m=>m[1]);
 const importsOf=name=>sources(name).filter(from=>from.startsWith("./")).map(from=>from.slice(2));
@@ -25,11 +25,4 @@ test("what is only seen from outside does not hold up the cockpit",()=>{
 test("the addons of three.js that the program imports are fetched with the cockpit",()=>{
   const used=new Set([...PARTS.cockpit,...PARTS.outside].flatMap(sources).filter(from=>from.startsWith("three/addons/")).map(from=>from.slice("three/addons/".length)));
   assert.ok(used.size>=4);for(const name of used)assert.ok(LIBRARY.includes(name),name+" is missing in src/code.mjs");
-});
-test("the page uses the small builds of one version of three.js",()=>{
-  const map=JSON.parse(fs.readFileSync(new URL("../index.html",import.meta.url),"utf8").match(/<script type="importmap">([^]*?)<\/script>/)[1]).imports;
-  // three.module.min.js imports ./three.core.js, which is the large build.
-  assert.equal(map[new URL("three.core.js",map.three).href],new URL("three.core.min.js",map.three).href);
-  assert.ok(map["three/addons/"].startsWith(map.three.split("/build/")[0]));
-  assert.ok(map.three.includes("three@"+SHA256_FOR+"/"),"the checksums of the decoder in src/code.mjs belong to another version");
 });

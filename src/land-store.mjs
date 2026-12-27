@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Brings the files of the ground: fetches them through download.mjs, unpacks them beside the page in a worker and hands out
 // tiles. It does not decide what to fetch (land-tiles-logic.mjs does) and draws nothing.
-import {download,readList,fetchBytes,PRIORITY} from "./download.mjs";
+import {download,readList,PRIORITY} from "./download.mjs";
+import {fetchDecoder} from "./library-hosts.mjs";
 import {createCatalogue} from "./land-tiles-logic.mjs";
 
 const HOME=new URL("../public/scenery/taiwan/",import.meta.url);
@@ -64,9 +65,7 @@ postMessage({});`;
 const RULES={PACK:"./land-pack-logic.mjs",SURFACE:"./land-surface-logic.mjs",DETAIL:"./land-detail-logic.mjs"};
 
 async function startWorker(){
-  // code.mjs has fetched both and compared them with their checksums before anything was drawn: they come from the cache.
-  const libs=import.meta.resolve("three/addons/")+"libs/basis/basis_transcoder",get=end=>fetchBytes(libs+end);
-  const [text,binary]=await Promise.all([get(".js"),get(".wasm")]);
+  const [text,binary]=await fetchDecoder(); // from the browser's cache: code.mjs has fetched both before anything was drawn
   const source=new TextDecoder().decode(text)+Object.entries(RULES).reduce((s,[name,file])=>s.replace(name,new URL(file,import.meta.url).href),WORKER);
   const address=URL.createObjectURL(new Blob([source],{type:"text/javascript"})),worker=new Worker(address,{type:"module"}),jobs=new Map();let number=0;
   try{

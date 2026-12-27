@@ -2,16 +2,17 @@
 // Decodes KTX2 pictures, alone or inside a GLB model, and gives them to the GPU one per frame, so that pictures arriving
 // late never cause a jerk. One decoder serves cockpit, scenery and everything outside. Pixels stay on the GPU only, see
 // gpu-only.mjs, and picture-levels.mjs says when the large mipmaps are wanted.
-import {LinearMipmapLinearFilter} from "three";
+import {LinearMipmapLinearFilter,LoadingManager} from "three";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
 import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
+import {decoderAddress} from "./library-hosts.mjs";
 import {unpackGlb} from "./ktx2-logic.mjs";
 import {dropUploaded} from "./gpu-only.mjs";
 import {createPictureLevels} from "./picture-levels.mjs";
 import {easedLevel,largeSide,levelsBetween} from "./picture-levels-logic.mjs";
-// The transcoder comes from the same pinned three.js version as everything else in the import map.
-const TRANSCODER=import.meta.resolve("three/addons/libs/basis/");
+// The transcoder comes from the source that worked when code.mjs fetched it.
+const TRANSCODER=new LoadingManager().setURLModifier(decoderAddress);
 const SILENT_S=30; // a decoder that has not finished any picture for this long never will
 // A hidden page gets no animation frames, but its downloads go on.
 const nextFrame=()=>new Promise(resolve=>{
@@ -23,7 +24,7 @@ const NO_LIMIT=-1000; // what WebGL starts with for the finest mipmap that may b
 
 /** onChange(): a picture in use looks different, so draw. onFail, onDone: see picture-levels.mjs. */
 export function createTextures({renderer,workers,onChange=()=>{},onFail,onDone}){
-  const loader=new KTX2Loader().setTranscoderPath(TRANSCODER).setWorkerLimit(workers).detectSupport(renderer);
+  const loader=new KTX2Loader(TRANSCODER).setWorkerLimit(workers).detectSupport(renderer);
   let turn=Promise.resolve(),disposed=false;
   // A decoder that dies does not report it, so the loading screen would wait for ever. The seconds are counted one by one,
   // because a page put to sleep must not find its time used up when it wakes. The model loader calls parse() as well.
