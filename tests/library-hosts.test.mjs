@@ -21,6 +21,7 @@ test("the licences of all that is built in are published with it",()=>{
   for(const words of [/earcut[^]*Mapbox/,/ktx-parse[^]*Don McCurdy/,/BSD License[^]*Yann Collet/,/meshoptimizer[^]*Arseny Kapoulkine/])assert.match(notice,words);
 });
 test("what this site may not distribute is not in it",()=>{
+  assert.deepEqual(fs.readdirSync(new URL("public/vendor/",root)),["three-"+VERSION]);
   const there=fs.readdirSync(new URL("public/vendor/",root),{recursive:true}).map(String);
   assert.deepEqual(there.filter(f=>/basis|three\.module|wasm$/.test(f)),[]);
   for(const f of there.filter(f=>f.endsWith(".js")))assert.doesNotMatch(read("public/vendor/"+f).toString(),/google\/filament|glTF-Sample-Viewer/,f);
@@ -34,7 +35,26 @@ test("the rest has two pinned sources, and both get the same core",()=>{
     // build/three.module.js asks for ./three.core.js beside it.
     if(url.endsWith("three.module.js"))for(const u of [url,...others])assert.equal(map[new URL("three.core.js",u).href],map["three/core"]);
   }
-  assert.equal(Object.keys(map).length,5);
+});
+test("the checksums belong to this version of three.js",()=>{
+  // scripts/build-three.mjs writes them down from the package whose integrity it has checked.
+  assert.deepEqual(Object.fromEntries(outsideFiles().map(f=>[f.url.split("@"+VERSION+"/")[1],f.sha256])),about.elsewhere);
+});
+test("the page that starts to use this asks for the changed modules at a new address",()=>{
+  // For ten minutes after a release a browser may still hold the old ones, which look for three.js where this site has none.
+  for(const name of ["code","download","textures","land-store"])assert.equal(map["./src/"+name+".mjs"],"./src/"+name+".mjs?three="+VERSION);
+  assert.equal(Object.keys(map).length,9);
+});
+test("the host that worked is asked first on the next visit",async t=>{
+  const kept=new Map(),storage={getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,v)};
+  t.after(()=>{delete globalThis.localStorage;});Object.defineProperty(globalThis,"localStorage",{value:storage,configurable:true});
+  const visit=async n=>(await import("../src/library-hosts.mjs?visit="+n)).outsideFiles(),host=f=>new URL(f.url).host;
+  const first=await visit(1);assert.equal(host(first[0]),"cdn.jsdelivr.net");first[1].cameFrom(first[1].url);assert.equal(kept.size,0,"nothing to remember");
+  first[0].cameFrom(first[0].others[0]);
+  for(const f of await visit(2)){assert.equal(host(f),"unpkg.com");assert.equal(new URL(f.others[0]).host,"cdn.jsdelivr.net");}
+  for(const key of kept.keys())kept.set(key,"evil.example");assert.equal(host((await visit(3))[0]),"cdn.jsdelivr.net","only the two hosts count");
+  storage.getItem=storage.setItem=()=>{throw new Error("denied");};
+  const [f]=await visit(4);assert.equal(host(f),"cdn.jsdelivr.net");f.cameFrom(f.others[0]);
 });
 test("the decoder is taken from the source that answered",async t=>{
   const asked=[],real=globalThis.fetch;t.after(()=>{globalThis.fetch=real;});

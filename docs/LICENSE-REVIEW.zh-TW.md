@@ -11,7 +11,7 @@
 | radebit 網站原始碼 | **不採用**；GitHub 儲存庫沒有明確的整體程式碼授權。 |
 | FlyByWire A32NX | **不採用程式或資產**；GPL-3.0 與其他權利問題需另外處理。 |
 | OpenA3XX Flightdeck | **不採用程式或資產**；GPL-3.0。 |
-| public/vendor/three-0.186.1/ | three.js 的核心與本站用到的附加模組，MIT。由 npm 套件以 scripts/build-three.mjs 縮小，沒有其他修改；來源與雜湊在 three.json。內含 earcut 3.0.2（ISC）、ktx-parse（MIT）、zstddec（MIT）與其中的 Zstandard 解碼器（BSD 3 條款，另可選 GPL-2.0）、meshoptimizer 1.1（MIT），都與 GPL-2.0 相容；聲明在該目錄 LICENSE 與 NOTICE.txt。 |
+| public/vendor/three-0.186.1/ | three.js 的核心與本站用到的附加模組，MIT。由 npm 套件以 scripts/build-three.mjs 縮小，沒有其他修改；來源與雜湊在 three.json。內含 earcut 3.0.2（ISC）、ktx-parse（MIT）、zstddec（MIT）與其中的 Zstandard 解碼器（BSD 3 條款，另可選 GPL-2.0）、meshoptimizer 1.1（MIT），都與 GPL-2.0 相容。核心裡有幾個函式另有出處，逐項見下方「three.js 核心裡註明的出處」；聲明在該目錄 LICENSE 與 NOTICE.txt。 |
 | three.js 的繪圖程式 build/three.module.js | 套件標示 MIT，但其中幾段著色器照抄或改寫自 Apache-2.0 的專案；執行時由固定版本 CDN 載入，本專案不散布，等維護者決定，見下方風險。 |
 | 本專案自行撰寫的網站程式 | GPL-2.0-only。 |
 | cockpit.opt.glb／.json | 由上列 GPL-2.0 模型以 scripts/optimize-assets.mjs 產生，仍為 GPL-2.0；上游貼圖在燃油面板左右兩組泵都印成 R TK PUMPS，此處以同一張貼圖的 L 更正左側；修改聲明見 public/assets/a320/NOTICE.txt。 |
@@ -208,6 +208,32 @@
 
 重建方法：`node scripts/build-ground.mjs`，工具為 meshoptimizer 1.3.0、sharp 0.35.6、KTX-Software 4.4.0。
 
+## three.js 核心裡註明的出處
+
+2026-12-27 依 three.core.js 0.186.1 自己的註解逐項查原處。「用到」是指本站的程式或 three.js 的繪圖程式與附加模組會不會執行到。
+
+| 函式 | 註明的出處 | 原處的授權 | 比對與用途 |
+| --- | --- | --- | --- |
+| `generateUUID()` | Stack Overflow 回答 21963136，Jeff Ward | 網站標 CC BY-SA 4.0（與 GPL-2.0-only 不相容）；作者另在 http://jcward.com/UUID.js 以 MIT 授權提供同一段程式 | 與回答的 `e7()` 逐行相同，只改變數名稱與最後一行。依作者的 MIT。用到 |
+| `CatmullRomCurve3` 裡的 `CubicPoly` | Stack Overflow 回答 23980479，cfh；ideone.com/NoEbVM | CC BY-SA 3.0，**與 GPL-2.0-only 不相容**；沒有找到作者的其他授權，three.js 是否另外取得同意也沒有查到 | C++ 改寫成 JavaScript，公式、函式名稱與註解都相同。**沒有用到** |
+| `Matrix4.invert()` | gl-matrix | MIT | 算法相同，寫法不同。用到 |
+| `Ray.distanceSqToSegment()` | Geometric Tools，David Eberly | Boost 1.0，與 GPL 相容 | 結構與註解相同。只有點選線段時用到，本站沒有 |
+| `ShapePath.toShapes()` | paper.js | 專案為 MIT；註明的那個檔案網址已不存在，沒有逐行比對 | 沒有用到 |
+| `CameraHelper` | lightgl.js 的陰影範例 | MIT | 只有想法相同，程式不同。沒有用到 |
+| `Triangle.closestPointToPoint()`、`Line3.distanceSqToLine3()` | 《Real-Time Collision Detection》5.1.5、5.1.9 | **無法確認**：註解說「依所附授權」，但書與附件不在公開網頁上 | 沒有比對。沒有用到 |
+| `DataUtils` 的半精度浮點數表 | Jeroen van der Zijp 的論文，2010 年版 | **無法確認**：論文沒有寫授權 | 與論文的 `generatetables()` 結構相同。用到（`environment.mjs`、`sky.mjs`） |
+| `BufferGeometry.computeTangents()` | terathon.com/code/tangent.html | **無法確認**：網頁拒絕讀取 | 沒有比對。沒有用到 |
+
+另外幾處只引用公式或文獻（gamedev.net 的反插值、Paul Bourke 的立體視覺、球諧函數論文），不是程式。
+
+**判斷**：核心依 three.js 作者給的 MIT 授權由本站提供，並把上表寫進 NOTICE.txt；繪圖程式先不散布。兩者不同的理由：
+
+- 繪圖程式有好幾段來自兩個明確採 Apache-2.0 的專案，自由軟體基金會認為該授權與 GPL-2.0-only 不相容，和已經決定不散布的貼圖解碼器是同一種情形。
+- 核心註明的出處，查得到授權的多半相容（MIT、Boost、ISC）；查不到的不能當作不相容，也不能當作沒有問題。
+- 例外是 `CubicPoly`：它的出處確定不相容，和繪圖程式是同一種問題，只是一小段而且本站沒有用到。建議在 `build-three.mjs` 製作時去掉 `CatmullRomCurve3`，**等維護者決定，目前仍在檔案裡**。
+
+這是工程上的判斷，不是法律意見。
+
 ## 風險與限制
 
 - 2026-11-18 資產匯入 Actions 成功。五項資產與最佳化模型的校驗已納入 CI 及正式部署；本地資產缺失禁止發布，不再回退到外部模型。原始來源包的重建驗證由既有驗收報告提供，並非本次重新執行。
@@ -215,7 +241,7 @@
 - 尚未驗證真實手機效能。
 - GPLv2 下模型與原始資料的相同位置可取得性非常重要；不能只提供未經核對的上游主分支連結。
 - Basis Universal 解碼器採 Apache-2.0，自由軟體基金會認為該授權與 GPL-2.0-only 不相容。本專案未將它併入或散布，它在獨立的 Web Worker 中執行，只以訊息交換貼圖資料。這是工程上的隔離做法，是否足夠屬法律判斷；若要完全排除疑慮，專案著作權人可為自撰程式加上例外條款，或改用不需解碼器的貼圖格式。
-- three.js 的 `build/three.module.js`（2026-12-27 審查 0.186.1）：整個檔案標示 MIT，但註解自己寫明幾段著色器的出處是 Apache-2.0 的專案。穿透材質的 `getVolumeTransmissionRay()`、`applyIorToRoughness()` 等與 Khronos glTF-Sample-Viewer 幾乎逐行相同，連註解也一樣；`D_Charlie()`、`V_Neubelt()` 與 AgX 色調映射來自 Google Filament。檔案裡沒有 Apache-2.0 的聲明，也沒有寫原作者是否另外同意以 MIT 授權。依上面 Basis Universal 的同一標準，本站先不散布這個檔案。要改由本站提供，需維護者決定：接受 three.js 專案的 MIT 標示、為自撰程式加上例外條款，或製作時去掉那幾段。其他檔案沒有這種情形；`KTX2Loader.js` 有一張格式編號表註明取自 Basis Universal，只是介面的編號，不含它的程式。
+- three.js 的 `build/three.module.js`（2026-12-27 審查 0.186.1）：整個檔案標示 MIT，但註解自己寫明幾段著色器的出處是 Apache-2.0 的專案。穿透材質的 `getVolumeTransmissionRay()`、`applyIorToRoughness()` 等與 Khronos glTF-Sample-Viewer 幾乎逐行相同，連註解也一樣；`D_Charlie()`、`V_Neubelt()` 與 AgX 色調映射來自 Google Filament。檔案裡沒有 Apache-2.0 的聲明，也沒有寫原作者是否另外同意以 MIT 授權。依上面 Basis Universal 的同一標準，本站先不散布這個檔案。要改由本站提供，需維護者決定：接受 three.js 專案的 MIT 標示、為自撰程式加上例外條款，或製作時去掉那幾段。核心 `three.core.js` 的情形另列在「three.js 核心裡註明的出處」；`KTX2Loader.js` 有一張格式編號表註明取自 Basis Universal，只是介面的編號，不含它的程式。
 - 無線電引句：美國聯邦職員的職務發言在美國不受著作權保護（17 USC 105），但沒有逐一查證每位管制員的身分；機組的發言不適用這一條。引用的是簡短、功能性的句子並附來源；是否完全符合台灣著作權法第 52 條的合理引用目的，沒有定論。有人要求移除時，刪掉該段資料與音檔即可。
 - 這份工程審查不是律師正式法律意見。
 

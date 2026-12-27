@@ -33,9 +33,9 @@ check ../../scenery/taiwan/NOTICE.txt 58423e6b26cf76745db8e1692deb8abae040cc50
 check ../sky/sky.json 2ef7136855fd1bbd1f1b0e55059f7774f1d83ff3
 check ../sky/NOTICE.txt 964625081b0dc5b0a4d8a92905f769ef8f5f9300
 # The parts of three.js on this site, made by scripts/build-three.mjs; three.json holds the checksum of every other file.
-check ../../vendor/three-0.186.1/three.json 866a507d2411caa16e2d4b7e7b02a3082a4b16c4
+check ../../vendor/three-0.186.1/three.json d721164f4ce861e6b8b7703a620f2b9f3ba7b2c4
 check ../../vendor/three-0.186.1/LICENSE 8ada2a5f982916b0ba4b7a0aa7de347587e745d7
-check ../../vendor/three-0.186.1/NOTICE.txt c1af51da1dc21e55a9d398f852370e407e067164
+check ../../vendor/three-0.186.1/NOTICE.txt ab6f0ad6f8ed808409689572c9f807665038d724
 # The derived model must name the audited source it was made from and describe the model next to it.
 node --input-type=module -e '
 import fs from "node:fs";
@@ -51,9 +51,10 @@ for(const p of list)if(createHash("sha256").update(fs.readFileSync(land+p.file))
 const sky="public/assets/sky/",made=JSON.parse(fs.readFileSync(sky+"sky.json","utf8")).files;
 for(const [name,f] of Object.entries(made))if(createHash("sha256").update(fs.readFileSync(sky+name)).digest("hex")!==f.sha256)fail("sky file "+name);
 for(const name of fs.readdirSync(sky))if(!made[name]&&name!=="sky.json"&&name!=="NOTICE.txt")fail("sky file "+name+" is not in sky.json");
-const three=fs.readdirSync("public/vendor").map(d=>"public/vendor/"+d+"/")[0],kept=JSON.parse(fs.readFileSync(three+"three.json","utf8")).files;
+const vendor=["three-0.186.1"],three="public/vendor/"+vendor[0]+"/",kept=JSON.parse(fs.readFileSync(three+"three.json","utf8")).files;
 for(const [name,f] of Object.entries(kept))if(createHash("sha256").update(fs.readFileSync(three+name)).digest("hex")!==f.sha256)fail("three.js file "+name);
 for(const name of fs.readdirSync(three,{recursive:true}))if(fs.statSync(three+name).isFile()&&!kept[name]&&!["three.json","LICENSE","NOTICE.txt"].includes(name))fail("three.js file "+name+" is not in three.json");
+for(const name of fs.readdirSync("public/vendor"))if(!vendor.includes(name))fail("public/vendor/"+name+" is not a reviewed folder");
 // A control may be registered before the model is rebuilt with it as a moving part, but the mark must not go stale.
 for(const {id,awaitsModel=false} of CONTROLS)if(awaitsModel===!!(meta.axes[id]&&meta.parts.some(p=>p.control===id)))fail(awaitsModel?"control "+id+" is in the model, remove awaitsModel":"control "+id+" is missing, run scripts/optimize-assets.mjs again");
 '

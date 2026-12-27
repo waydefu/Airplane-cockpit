@@ -10,9 +10,17 @@ const SHA256={[RENDERER]:"9052042d676cb0fdc1ddfefe193053f34b7ac0513a616fdac4535d
   [DECODER[0]]:"8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1",
   [DECODER[1]]:"6cf17dc889352c42e9acf8897107978d127005fe3386c36a0e3845e27967630a"};
 const came=new Map(); // file -> the address that worked
-const addressOf=file=>came.get(file)||HOSTS[0]+file;
+// The host that worked last is asked first on the next visit too: the browser may still have its files.
+const KEPT="a320-three-host",recall=()=>{try{return localStorage.getItem(KEPT);}catch{return null;}};
+const keep=host=>{try{localStorage.setItem(KEPT,host);}catch{/* private mode: remembered for this visit */}};
+let first=HOSTS.find(host=>host===recall())||HOSTS[0];
+const addressOf=file=>came.get(file)||first+file;
+function cameFrom(file,url){
+  came.set(file,url);const host=url.slice(0,-file.length);
+  if(host!==first){first=host;keep(host);}
+}
 /** What fetchBytes() needs to know about a file. */
-const entry=file=>({url:addressOf(file),others:HOSTS.map(host=>host+file).filter(url=>url!==addressOf(file)),sha256:SHA256[file],cameFrom:url=>came.set(file,url)});
+const entry=file=>({url:addressOf(file),others:HOSTS.map(host=>host+file).filter(url=>url!==addressOf(file)),sha256:SHA256[file],cameFrom:url=>cameFrom(file,url)});
 export const outsideFiles=()=>Object.keys(SHA256).map(entry);
 
 /** Where a file of the decoder of the pictures is; its loader looks for it beside itself, where this site has none. */

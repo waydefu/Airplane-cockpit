@@ -20,6 +20,7 @@ import {LIBRARY} from "../src/code.mjs";
 
 const VERSION="0.186.1",TERSER="5.48.0";
 const INTEGRITY="sha512-blFeqb49wRCSGUGj7gtpfnSGHy2lwDk94RhUmS1c/hTby70kvChbWpkJ4Pm1390LqzzvTmzgXKHPEafJwCb8jA=="; // as published on npm
+const ELSEWHERE=["build/three.module.js","examples/jsm/libs/basis/basis_transcoder.js","examples/jsm/libs/basis/basis_transcoder.wasm"];
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url))),args=process.argv.slice(2);
 const OUT=args.includes("--out")?path.resolve(args[args.indexOf("--out")+1]):path.join(ROOT,"public/vendor/three-"+VERSION);
 const tools=createRequire(path.join(process.env.A320_TOOLS||ROOT,"package.json")),{minify}=tools("terser");
@@ -36,6 +37,7 @@ for(const [name,from] of [["three.core.min.js","build/three.core.js"],...LIBRARY
   const {code}=await minify(data.toString("utf8"),{module:true,format:{comments:/@license|SPDX-License|Copyright|MIT License/,preamble}});
   write(name,code+"\n");files[name]={bytes:Buffer.byteLength(code)+1,sha256:sha256(code+"\n"),from,fromSha256:sha256(data)};
 }
+const elsewhere=Object.fromEntries(ELSEWHERE.map(f=>[f,sha256(source.get("package/"+f))])); // tests/library-hosts.test.mjs compares them
 write("LICENSE",source.get("package/LICENSE"));
-write("three.json",JSON.stringify({package:"three@"+VERSION,origin:`https://registry.npmjs.org/three/-/three-${VERSION}.tgz`,integrity:INTEGRITY,tool:"terser "+TERSER,files},null,1)+"\n");
+write("three.json",JSON.stringify({package:"three@"+VERSION,origin:`https://registry.npmjs.org/three/-/three-${VERSION}.tgz`,integrity:INTEGRITY,tool:"terser "+TERSER,files,elsewhere},null,1)+"\n");
 console.log(Object.keys(files).length+" files in "+OUT);
