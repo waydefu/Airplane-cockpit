@@ -7,6 +7,7 @@ import {readPack,CELLS,ROW,CLASSES} from "../src/land-pack-logic.mjs";
 import {prepareSurface,MESH,GRIDS,STEP,LOWEST,SHADE} from "../src/land-surface-logic.mjs";
 import {createDetail,PERIOD,SIZE} from "../src/land-detail-logic.mjs";
 import {LAND_TIERS,LAYERS,FADE_S,tileMesh} from "../src/land-mesh-logic.mjs";
+import {TURF_ON} from "../src/grass.mjs";
 import {placeStand} from "../src/stand-logic.mjs";
 import {STAND,directionFromBearing} from "../src/environment-logic.mjs";
 import {createProjection,placeAirport} from "../src/region-logic.mjs";
@@ -74,8 +75,11 @@ test("the ground keeps to its budget",()=>{
   assert.deepEqual(Object.values(LAND_TIERS).map(t=>[t.split,t.triangles]),[[1.25,50000],[1.5,75000],[1.5,150000]]);assert.equal(FADE_S,.5);
   const chain=n=>n*4/3,bytes=LAYERS*(MESH*MESH*2+chain(CELLS*CELLS*4)+chain(256*256/2));assert.ok(bytes<22.5e6,(bytes/1e6).toFixed(1)+" MB on the graphics card");
   // Pictures looked at for a point on land: colour, surface, pattern twice, and its shadow by day or the lamps at night.
-  const text=fs.readFileSync(new URL("../src/land-shaders.mjs",import.meta.url),"utf8"),ground=text.slice(text.indexOf("LAND_FS="),text.indexOf("SEA_VS=")),land=ground.slice(ground.indexOf("void main"));assert.equal(land.match(/texture(2D)?\(/g).length,6);
-  assert.match(land,/if\(uSunDir\.y>0\.\)\{vec4 e=texture2D/);assert.match(land,/if\(uLamp>0\.\)\{\s*vec3 lamps=texture2D/);
+  const text=fs.readFileSync(new URL("../src/land-shaders.mjs",import.meta.url),"utf8"),ground=text.slice(text.indexOf("LAND_FS="),text.indexOf("SEA_VS=")),land=ground.slice(ground.indexOf("void main"));assert.equal(land.match(/texture(2D|Lod|Grad)?\(/g).length,6);
+  assert.match(land,/if\(uSunDir\.y>0\.&&trees\+houses>0\.\)\{vec4 e=textureLod/);
+  // On the open grass of the airfield there are two looks for the grass, and none for a shadow and the pattern close by: at most six, up to eight where it meets trees.
+  assert.match(land,/if\(mown<1\.\)fine=textureLod\(/);
+  assert.equal(TURF_ON.match(/texture(2D|Lod|Grad)?\(/g).length,2);assert.equal(land.match(/turf\(/g).length,1);assert.match(land,/if\(mown>0\.\)a=mix\(a,turf\(/);assert.match(land,/if\(uLamp>0\.\)\{\s*vec3 lamps=texture2D/);
   // The sea between the tiles lies below them everywhere, and more so far away.
   const [,deep,slope]=text.match(/uGroundY-far\*far\*[^;]*?\*1e-6([+-]\d+\.)([+-])far\*\.0004,/);assert.ok(+deep<0&&slope==="-");
   assert.match(fs.readFileSync(new URL("../src/environment.mjs",import.meta.url),"utf8"),/^const REAL_GROUND=true;$/m);

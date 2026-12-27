@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The mown grass of the airfield, beside the pavement (pavement.mjs) and on the real ground around it (land-shaders.mjs): both ask here, with the
 // same place, so that no line shows where one ends and the other begins. One small pattern is calculated (grass-logic.mjs, made in
-// ground-grain.mjs), nothing is downloaded. It is read at two sizes; both grow finer than a pixel and average to nothing before they could shimmer, and beyond FAR they are not read at all.
+// ground-grain.mjs), nothing is downloaded. It is read at two sizes; both grow finer than a pixel and average to nothing before
+// they could shimmer, and beyond NEAR.far they are not read at all.
 //
 // How it looks is 示意, compared with photographs of Songshan: patches of green and straw, a pale mown strip and a worn rim along the pavement.
 import {TURF} from "./grass-logic.mjs";
@@ -16,6 +17,9 @@ const NEAR = Object.freeze({blades: 1.3, tufts: 4.3, tall: .09, far: 170});
  */
 export const TURF_ON = /*glsl*/`
 uniform sampler2D uTurf;
+// Which smaller copy of a picture to read, 0 for one that covers a metre with one pixel: at a flat angle one between the long and the short side of the point. Several times
+// cheaper than letting the graphics card look along the long side, allowed inside a branch, and for a pattern as good to look at.
+float copyFor(vec2 ax,vec2 ay){float a=dot(ax,ax),b=dot(ay,ay);return .5*log2(max(max(sqrt(a*b),max(a,b)*.0625),1e-14));}
 vec3 turf(vec2 at,vec2 ax,vec2 ay,vec2 way,float high,vec2 blots,float rim,vec3 base){
   const vec3 fresh=vec3(.060,.096,.028),straw=vec3(.150,.138,.066),soil=vec3(.118,.098,.070);
   float dist=length(way),near=uFine>.5?1.-smoothstep(${f(NEAR.far * .45)},${f(NEAR.far)},dist):0.,lane=at.y/4.6+.12*sin(at.x*.021),wide_=abs(ax.y)+abs(ay.y);
@@ -24,9 +28,7 @@ vec3 turf(vec2 at,vec2 ax,vec2 ay,vec2 way,float high,vec2 blots,float rim,vec3 
     const mat2 turned=mat2(.8,-.6,.6,.8)*${f(1 / NEAR.tufts)};const float small=${f(1 / NEAR.blades)};
     // What stands up hides what lies behind it: the eye meets a tuft before the ground it would have seen there.
     vec2 back=way/max(high,.3);back*=min(1.,7./max(length(back),.01))*${f(NEAR.tall)};
-    // It chooses the smaller copy itself, which is several times cheaper than letting the graphics card do it, at the highest quality as well and as good to look at: at a
-    // flat angle one between the long and the short side of the point.
-    float a=dot(ax,ax),b=dot(ay,ay),level=max(.25*log2(max(a*b,1e-12)),.5*log2(max(max(a,b),1e-12))-2.)+${f(Math.log2(TURF.size))};
+    float level=copyFor(ax,ay)+${f(Math.log2(TURF.size))};
     tuft=textureLod(uTurf,turned*at,level-${f(Math.log2(NEAR.tufts))});blade=textureLod(uTurf,(at-back*tuft.a)*small,level-${f(Math.log2(NEAR.blades))});
     tuft=mix(vec4(.5),tuft,near);blade=mix(vec4(.5),blade,near);
   }

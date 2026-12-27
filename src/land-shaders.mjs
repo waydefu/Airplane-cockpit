@@ -9,7 +9,7 @@ import {TURF_ON} from "./grass.mjs";
 import {FAR_DEPTH} from "./sky-shaders.mjs";
 import {SIGHT_RADIUS} from "./region-logic.mjs";
 import {MESH,STEP,LOWEST,SHADE,SKY_LEAST,SEA_COLOUR} from "./land-surface-logic.mjs";
-import {PERIOD} from "./land-detail-logic.mjs";
+import {PERIOD,SIZE} from "./land-detail-logic.mjs";
 import {SLOPE} from "./pavement-logic.mjs";
 
 const f=x=>x.toFixed(6);
@@ -115,17 +115,18 @@ void main(){
     // because the second look is blurred, streets and gaps between crowns are darker at noon as well.
     vec4 d=texture2D(uRelief,pattern);vec2 sun=uSunDir.xz/max(uSunDir.y,.22);
     vec2 aside=vec2(dot(sun,uEast),dot(sun,uSouth));float level=length(aside);aside*=min(1.,1.6/max(level,.001));
+    // The airfield: mown grass where the satellite sees neither trees nor the runway nor other concrete, which is light and grey. Half a pixel of it beside grass counts as grass.
+    float mown=(1.-town)*(1.-smoothstep(.80,.88,base.b/max(base.g,.001))*smoothstep(.12,.155,base.g))*rest,copy_=copyFor(dFdx(pattern),dFdy(pattern));vec2 qx=dFdx(q),qy=dFdy(q);
+    // On open grass nothing throws a shadow, and it has a finer pattern of its own: these two looks are saved there, which pays for those of the grass.
     float leaves=d.r-.38,shadow=0.;
-    if(uSunDir.y>0.){vec4 e=texture2D(uRelief,pattern+aside*${f(5/PERIOD)},1.7);shadow=clamp((e.r-d.r)*1.5,0.,1.)*trees+clamp((e.g-d.g)*4.5,0.,1.)*houses;}
+    if(uSunDir.y>0.&&trees+houses>0.){vec4 e=textureLod(uRelief,pattern+aside*${f(5/PERIOD)},copy_+${f(Math.log2(SIZE)+1.7)});shadow=clamp((e.r-d.r)*1.5,0.,1.)*trees+clamp((e.g-d.g)*4.5,0.,1.)*houses;}
     // Close to the ground the pattern is too coarse as well: the same picture once more, seven times smaller.
-    vec4 fine=texture2D(uRelief,pattern*7.3);float close=exp(-dist*.004);
+    vec4 fine=vec4(.38,.5,.5,.5);if(mown<1.)fine=textureLod(uRelief,pattern*7.3,copy_+${f(Math.log2(SIZE*7.3))});float close=exp(-dist*.004);
     float tone=1.+trees*leaves*.9+houses*(d.b*2.-1.)*.80+rest*(d.a*2.-1.)*.55;
     tone*=1.+close*(trees*(fine.r-.38)*.9+houses*(fine.b*2.-1.)*.30+rest*(1.-.7*road.a)*(fine.a*2.-1.)*.45);
     // Concrete and asphalt: greyer than the mean of a quarter with its parks, or roofs would look like fields.
     a=mix(a,vec3(dot(a,vec3(.30,.59,.11)))*vec3(1.03,1.,.96),houses*.65);
     a*=max(tone,.12);
-    // The airfield: mown grass where the satellite sees neither trees nor the runway nor other concrete, which is light and grey. Half a pixel of it beside grass counts as grass.
-    float mown=(1.-town)*(1.-smoothstep(.80,.88,base.b/max(base.g,.001))*smoothstep(.12,.155,base.g))*rest;vec2 qx=dFdx(q),qy=dFdy(q);
     if(mown>0.)a=mix(a,turf(q+vec2(uRunway.y,-uRunway.x),qx,qy,vec2(dot(vRel.xz,uFieldAxis),vRel.z*uFieldAxis.x-vRel.x*uFieldAxis.y),-vRel.y,vec2(d.a,fine.a),0.,base),mown);
     a*=1.-.30*uWet;a*=1.+houses*cos(d.b*17.+vec3(0.,1.6,3.2))*.13*smoothstep(.10,.25,d.g); // sheet roofs in several colours
     float light=max(dot(n,uSunDir),0.);
