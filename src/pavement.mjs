@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import {KEY_HOURS, STAND, sunPosition} from "./environment-logic.mjs";
 import {CAR_LIGHT, FLOOD_LIGHT, LIVE_SHADOW, grain, outsideGroundUniforms} from "./environment-outside.mjs";
-import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
+import {AIR_OVER, SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
 import {DEPTH, under} from "./depth-steps.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
 import {SENT_BACK, SHIP_LIGHT} from "./ship-light-logic.mjs";
@@ -17,16 +17,19 @@ import {RUBBER_ON} from "./rubber-logic.mjs";
 import {PAINT, SLOPE} from "./pavement-logic.mjs";
 import {placePavement} from "./pavement-place-logic.mjs";
 import {TURN} from "./scene-frame-logic.mjs";
+import {WAY} from "./traffic-logic.mjs";
 
 export {BAKED_GROUND} from "./pavement-logic.mjs";
 
 const f = x => x.toFixed(6), GROUND = STAND.groundY;
+// Outside this box no headlamp of a vehicle reaches the ground: they shine 50 m, and stand up to 7 m before the middle of the vehicle.
+const DRIVEN = [0, 1].map(k => WAY.map(p => p[k])).map(x => [Math.min(...x) - 60, Math.max(...x) + 60]);
 const AT = /*glsl*/`
 vec2 runwayWay(vec2 p){return vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}
 vec2 runwayFrame(vec2 p){return vec2(${f(STAND.runwayLength / 2 + STAND.along)},${f(STAND.right)})
   +runwayWay(p);}`;
 /** Light on level ground without shadows, wet or dry, and the haze. pud: how much water stands there, 0 to 1. */
-const LIT = /*glsl*/`
+const LIT = /*glsl*/`${AIR_OVER}
 uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform float uFine;${PAVING}${FLOOD_LIGHT}${SHIP_LIGHT}${CAR_LIGHT}
 #ifdef OUTSIDE
 ${LIVE_SHADOW}
@@ -45,8 +48,9 @@ vec3 levelLight(vec2 p){
 }
 /** What the lamps of cars and those of the runway add on level ground: p in the scene, at along and across the runway, dist from the eye. Those of the runway light what is at their feet, 示意; far away that is less than a pixel. */
 vec3 lampsAround(vec3 p,vec2 at,float dist){
-  vec3 light=carLight(p,vec3(0.,1.,0.));
-  if(uLamp>0.&&at.x>0.&&at.x<${f(RUNWAY.length)}){
+  vec3 light=vec3(0.);
+  if(at.x>${f(DRIVEN[0][0])}&&at.x<${f(DRIVEN[0][1])}&&at.y>${f(DRIVEN[1][0])}&&at.y<${f(DRIVEN[1][1])})light=carLight(p,vec3(0.,1.,0.));
+  if(uLamp>0.&&at.x>0.&&at.x<${f(RUNWAY.length)}&&abs(at.y)<150.){ // beyond, less than a thousandth is left
     vec2 edge=vec2(mod(at.x,60.)-30.,abs(at.y)-31.5),mid=vec2(mod(at.x,30.)-15.,at.y-.4);
     light+=vec3(1.,.93,.78)*(uLamp*(1.-smoothstep(150.,500.,dist))*(.4/(1.+dot(edge,edge)/5.)+.35/(1.+dot(mid,mid)*2.)));
   }
@@ -66,7 +70,9 @@ vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud,vec3 sheen_){
     #endif
     c+=refl*(fr*uWet*paved*mix(much,mix(.55,.85,step(.11,much)),pud));
   }
-  return fogged(c,skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z))),dist);
+  // Fog before the grass has the colour that it has before the land, or a line would show between them from above.
+  vec3 air=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));if(paved<1.)air=mix(airOver(d),air,paved);
+  return fogged(c,air,dist);
 }`;
 const SURFACE_VS = /*glsl*/`${SCENERY_PARS}${AT}
 attribute float apron;varying vec3 vPos;varying vec2 vAt;varying float vApron;
@@ -79,7 +85,7 @@ void main(){
   float side=abs(vAt.y),runway=clamp((${f(RUNWAY.width / 2)}-side)/max(fwidth(vAt.y),.02)+.5,0.,1.);
   vec3 alb=mix(vec3(.082,.081,.080),vec3(.066,.066,.068),runway);
   // Rubber where aircraft touch down, in streaks along the runway.
-  float end=min(vAt.x,${f(RUNWAY.length)}-vAt.x),streak=texture2D(uGrain,vec2(vAt.x*.0021,vAt.y*.19)).r;
+  float end=min(vAt.x,${f(RUNWAY.length)}-vAt.x),streak=.5;if(vApron<.5)streak=texture2D(uGrain,vec2(vAt.x*.0021,vAt.y*.19)).r; // concrete never needs it
   alb*=1.-runway*smoothstep(150.,330.,end)*(1.-smoothstep(650.,1000.,end))*exp(-side*side/70.)*(.25+.5*streak);
   // Two darker ways where the main wheels of everything roll.
   if(uFine>.5)alb*=1.-runway*.20*(.6+.8*streak)*exp(-(side-4.)*(side-4.)*.35);

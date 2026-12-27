@@ -212,7 +212,7 @@ async function drawing(){
     const take=()=>{T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
     /** The same picture with only these things in it. */
     const only=keep=>{const off=T.env.scene.children.filter(o=>o.visible&&!keep(o));for(const o of off)o.visible=false;const a=take();for(const o of off)o.visible=true;return a;};
-    for(const [tier,time,weather] of [["medium",11,"clear"],["medium",11,"rain"],["medium",22,"clear"],["low",11,"clear"]]){
+    for(const [tier,time,weather] of [["medium",11,"clear"],["medium",11,"rain"],["medium",22,"clear"],["low",11,"clear"],["medium",11,"fog"],["medium",22,"rain"],["high",22,"fog"]]){
       T.env.setTier(tier);T.env.setTime(time);T.env.setWeather(weather);
       for(const [along,right,height] of [[800,34,12],[800,34,45],[1230,150,30]]){
         const [x,z]=toScene(along,right,[0,0]);T.camera.position.set(x,STAND.groundY+height,z);T.camera.lookAt(x+.01,STAND.groundY,z);T.camera.updateMatrixWorld();
