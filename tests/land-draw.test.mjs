@@ -81,12 +81,13 @@ test("the ground keeps to its budget",()=>{
   const some=limit("if\\(uSunDir\\.y>0\\.&&trees\\+houses>","\\)\\{vec4 e=textureLod"),most=limit("if\\(mown<","\\)fine=textureLod"),least=limit("if\\(mown>","\\)a=mix\\(a,turf\\(");
   assert.match(land,/float trees=max\(0\.,ground\.b\*2\.-1\.\),houses=max\(0\.,1\.-ground\.b\*2\.\)/);assert.match(land,/rest=\(1\.-trees-houses\)/);assert.match(land,/if\(uLamp>0\.\)\{[^{}]*if\(houses\+town>0\.\)lamps=texture2D\(/);
   const inTurf=TURF_ON.match(/texture(2D|Lod|Grad)?\(/g).length;assert.equal(land.match(/turf\(/g).length,1);
-  // town: 0 on the airfield to 1 forty metres outside it.
-  const looks=(byte,town,day,lamps)=>{const b=byte/255*2-1,trees=Math.max(0,b),houses=town*Math.max(0,-b),mown=(1-town)*(1-trees-houses);return 3+(day&&trees+houses>some)+(mown<most)+(mown>least?inTurf:0)+(lamps&&houses+town>0);};
+  // town: 0 on the airfield to 1 forty metres outside it. lawn: 1 within the fence, 0 beyond it.
+  const looks=(byte,town,day,lamps,lawn=1)=>{const b=byte/255*2-1,trees=Math.max(0,b),houses=town*Math.max(0,-b),mown=(1-town)*lawn*(1-trees-houses);return 3+(day&&trees+houses>some)+(mown<most)+(mown>least?inTurf:0)+(lamps&&houses+town>0);};
   const coverOf=name=>prepareSurface(made(()=>0,name)).surface[0][2],open=coverOf("grass"),forest=coverOf("trees"),built=coverOf("built");
   assert.equal(looks(open,0,1,0),5,"open grass by day");assert.equal(looks(open,0,0,1),5,"and at night");assert.equal(looks(open,0,1,1),5);
   for(const byte of [forest,built,open])for(const [day,lamps] of [[1,0],[0,1],[1,1]])assert.ok(looks(byte,1,day,lamps)<=6,"no more than before outside the airport");
-  let worst=0;for(let byte=0;byte<256;byte++)for(const town of [0,.5,1])for(const [day,lamps] of [[1,0],[0,1],[1,1]])worst=Math.max(worst,looks(byte,town,day,lamps));
+  let worst=0;for(let byte=0;byte<256;byte++)for(const town of [0,.5,1])for(const lawn of [0,.5,1])for(const [day,lamps] of [[1,0],[0,1],[1,1]])worst=Math.max(worst,looks(byte,town,day,lamps,lawn));
+  assert.ok(looks(open,0,1,1,0)<=5,"no more beyond the fence");
   assert.equal(worst,8,"where the airfield ends among trees, at dusk");
   // The sea between the tiles lies below them everywhere, and more so far away.
   const [,deep,slope]=text.match(/uGroundY-far\*far\*[^;]*?\*1e-6([+-]\d+\.)([+-])far\*\.0004,/);assert.ok(+deep<0&&slope==="-");

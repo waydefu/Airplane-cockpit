@@ -141,7 +141,7 @@
 | --- | --- | --- | --- |
 | 地面的繪圖記憶體 | 22.3 MB | 約 22 MB | 計算：160 塊 × 0.14 MB |
 | 網頁記憶體（檔案加備用的塊） | 最多約 8.8 MB | 約 10 MB | 桌面瀏覽器飛行測試中的最大值 8.6 MB，全部檔案都在時 8.8 MB；一次大跳躍後可能短暫較高；不含瀏覽器自己與解碼器 |
-| 每個像素讀圖，陸地 | 白天 5 次、夜間 5 次、晨昏 6 次；機場開闊的草地任何時候 5 次；機場邊緣 40 m 內草地與樹相接的像素最多 8 次 | 最多 6 次 | 數程式 |
+| 每個像素讀圖，陸地 | 白天 5 次、夜間 5 次、晨昏 6 次；機場開闊的草地任何時候 5 次；機場邊緣 40 m 內、圍籬前 14 m 內草地與樹相接的像素最多 8 次 | 最多 6 次 | 數程式 |
 | 每個像素讀圖，水面 | 5 次；岸邊同時有兩者的像素最多 10 次 | 最多 6 次 | 數程式 |
 
 **都沒有在手機上量過。** 真實地面預設開啟是為了讓真機可以量；幀率與發熱要用內建的幀率測試確認，不合格就先改省電的倍數，再不行就關掉 `REAL_GROUND`。
@@ -300,6 +300,7 @@
 | `tug-drive-logic.mjs`、`tug-logic.mjs`、`tug-crew-logic.mjs` | 航機拖車與拖桿的尺寸、互相牽引的規則、每一段路；每個機位一份計畫 `tugPlan(機位)`，依階段、秒數與已走的距離算出兩者的位置；耳機員與兩位翼尖人員的走位（網頁尚未使用） |
 | `pavement-logic.mjs` | 跑道、滑行道 W、CC、N1、3 號停機坪與航廈前混凝土（範圍為示意）的鋪面：外形、標線、燈位、四周的斜坡。`layoutPavement()` 是我們的飛機能走的範圍，用手滑行的規則也只到這裡；`drawnGround()` 是畫出來的範圍，多了下一列的混凝土。`BAKED_GROUND` 圓內由烘焙的地面圖負責 |
 | `apron-ground-logic.mjs` | 我們的飛機用不到、但車道在上面的混凝土：2 號停機坪、3 號停機坪以東，以及其中的兩塊草地與燈桿腳。烘焙的圖也讀同一份航圖外形 |
+| `airport-fence-logic.mjs` | 圍籬的線，以及圍籬內的草地到哪裡為止：每 50 m 一對上下限，在圍籬前 14 m 內淡出；28 跑道頭旁的淺色地面不是草地。著色器與測試用同一組數字 |
 | `pavement-place-logic.mjs`、`pavement.mjs` | 把鋪面和滑行道的藍色邊燈、綠色中線燈放進場景；畫鋪面與標線（飛機可以離開時才下載，燈則一直都用） |
 | `airport-lamps.mjs` | 把機場的燈畫成光點，以及濕地面上的倒影 |
 | `road-lamps-logic.mjs`、`road-lamps.mjs` | 國道上的車燈與場內車輛的頭尾燈：車在哪裡、朝哪邊、多亮；一次畫完，迎面是白、背面是紅。車流為示意。它們照在地面與物體上的光是 `CAR_LIGHT`，和高桿燈的光放在一起 |
@@ -723,7 +724,7 @@
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`access-parts.mjs`、`service-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `src/lamp-sight-data.mjs` | `node scripts/bake-lamp-sight.mjs`（約半分鐘，只需要 meshoptimizer） | 重做 `aircraft.glb` 之後，或改變 `aircraft-stars-logic.mjs` 的燈位；測試會提醒 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
-| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做。停機坪的使用痕跡在 `scripts/apron-wear.mjs`，車輛停的位置讀 `src/ground-layout.mjs`；那裡的路線改了，就重做 `--only apron,ground` 並更新 `verify-assets.sh` 的雜湊 |
+| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（建築、車道）在 `scripts/airport-plan.mjs`，網頁也要用的 2 號停機坪與圍籬在 `src/` 的兩個小檔；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做。停機坪的使用痕跡在 `scripts/apron-wear.mjs`，車輛停的位置讀 `src/ground-layout.mjs`；那裡的路線改了，就重做 `--only apron,ground` 並更新 `verify-assets.sh` 的雜湊 |
 | `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |
 | `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效；空調聲由 `scripts/synth-aircond.mjs` 計算，沒有錄音 |

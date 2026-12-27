@@ -20,7 +20,8 @@ export const PARTS=Object.freeze({
     environment environment-ground environment-outside environment-shaders environment-shapes
     painted-lines-logic rubber-logic noise-logic depth-steps rain glass-drops-logic sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic pavement-place-logic
     airport-lamps road-lamps road-lamps-logic marshaller-logic person-pose-logic ground-grain ground-grain-logic grass grass-logic ground-wet outside-shine-logic wand-lamps-logic
-    land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic`),
+    land land-mesh-logic land-shaders land-store land-tiles-logic land-pack-logic land-code-logic land-surface-logic land-detail-logic
+    airport-fence-logic`),
   outside:modules(`outside access-parts service-parts outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic
     aircraft-equipment aircraft-lamps aircraft-lights aircraft-logic aircraft-names aircraft-stars-logic cabin-windows cabin-windows-logic cockpit-glass cockpit-glass-logic environment-mirror
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-people

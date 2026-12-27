@@ -9,6 +9,7 @@ import {CELLS,PIXELS} from "./land-pack-logic.mjs";
 import {MESH,GRIDS} from "./land-surface-logic.mjs";
 import {LAND_TIERS,LAYERS,FADE_S,PATCH,PATCHES,chooseGrids,patchesInView,tileMesh,seaMesh,seaSquares,seaInSight} from "./land-mesh-logic.mjs";
 import {PERIOD,SIZE} from "./land-detail-logic.mjs";
+import {lawnLimits} from "./airport-fence-logic.mjs";
 import {LAND_VS,LAND_FS,SEA_VS,SEA_FS,ROUND} from "./land-shaders.mjs";
 
 const LOOK_S=.25; // seconds between two looks at the choice of tiles
@@ -26,7 +27,7 @@ export function createLand({renderer,scene,shared,time,grass={},tier="medium",pl
   const gl=renderer.getContext(),canvas=renderer.domElement;
   const value=x=>({value:x}),v2=(x=0,y=0)=>value(new THREE.Vector2(x,y)),v4=(...v)=>value(new THREE.Vector4(...v));
   const uniforms={...shared,...grass,uTime:time,uAnchor:value(new THREE.Vector3()),uEast:v2(),uSouth:v2(),uGroundY:value(0),uFlat:v4(0,0,0,0),
-    uField:v4(0,0,-1e6,-1e6),uFieldAxis:v2(1,0),uRunway:value(new THREE.Vector3()),uPlace:v2(),uHeights:value(null),uColor:value(null),uSurface:value(null),
+    uField:v4(0,0,-1e6,-1e6),uFieldAxis:v2(1,0),uRunway:value(new THREE.Vector3()),uLawn:value(lawnLimits()),uPlace:v2(),uHeights:value(null),uColor:value(null),uSurface:value(null),
     uRelief:value(null),uLamps:value(null),uGain:value(1),uFadeNow:value(1),uSeaPattern:v2(),uWaveMove:v2(.006,.0045)};
   const owned=new Set(),keep=x=>{owned.add(x);return x;};
   let store=null,abort=null,catalogue=null,atSea=[],spot=null,budget=LAND_TIERS[tier]||LAND_TIERS.medium,arrays=null,layers=0,free=[],disposed=false;

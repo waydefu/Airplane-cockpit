@@ -44,7 +44,7 @@ test("pavement and real ground ask with the same place: metres along and across 
     assert.ok(Math.hypot(land[0] - u, land[1] - v) < 1.5, `${x}, ${z}: ${land} and ${[u, v]}`);
   }
   assert.ok(STAND.runwayLength > 2000);
-  assert.match(read("land-shaders.mjs"), /turf\(q\+vec2\(uRunway\.y,-uRunway\.x\)/); assert.match(read("pavement.mjs"), /turf\(vAt,ax,ay,runwayWay\(d\.xz\)/);
+  assert.match(read("land-shaders.mjs"), /vec2 at_=q\+vec2\(uRunway\.y,-uRunway\.x\);[^]*turf\(at_,qx,qy/); assert.match(read("pavement.mjs"), /turf\(vAt,ax,ay,runwayWay\(d\.xz\)/);
 });
 test("and they get the same colour: nothing but the place, the eye and the worn rim goes into it, and that has ended where the strip does", () => {
   const land = read("land-shaders.mjs"), pavement = read("pavement.mjs");
@@ -52,7 +52,8 @@ test("and they get the same colour: nothing but the place, the eye and the worn 
   assert.match(land, /-vRel\.y,0\.\),mown\)/, "the land has no rim");
   const [, from, to] = pavement.match(/-d\.y,1\.-smoothstep\(([.\d]+),([.\d]+),drop\)\)/); assert.ok(+from < +to && +to < SLOPE.drop, "no rim is left where the strip ends");
   // Around it no other colour of the ground may shine through, least of all the grey that a satellite sees beside a taxiway.
-  assert.match(land, /float mown=\(1\.-town\)\*rest;/); assert.match(land, /n=normalize\(mix\(vec3\(0\.,1\.,0\.\),n,town\)\);sky=mix\(1\.,sky,town\);/, "level, as the strip is");
+  assert.match(land, /float mown=lawn\*rest;/); assert.match(land, /float lawn=town<1\.\?\(1\.-town\)\*lawnAt\(at_\):0\.;/);
+  assert.match(land, /n=normalize\(mix\(n,vec3\(0\.,1\.,0\.\),lawn\)\);sky=mix\(sky,1\.,lawn\);/, "level, as the strip is");
   const wet = land.match(/a\*=1\.-([.\d]+)\*uWet/)[1]; assert.match(pavement, new RegExp(`mix\\(\\${wet},[.\\d]+,paved\\)\\*uWet`), "as dark in the rain"); // tests/browser-land.mjs measures both sides in pictures
 });
 test("at the cheapest quality, and far away, nothing of the pattern is read", () => {
