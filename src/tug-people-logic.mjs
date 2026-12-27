@@ -50,7 +50,7 @@ export function placeTugPerson(index, now, clock, out) {
   out.z = spot[1];
   out.y = 0;
   out.heading = 180 - spot[2] / RAD; // the frame of the stand looks to the tail
-  out.visible = true;
+  out.visible = !place.gone;
   out.a = out.b = pose.stand;
   out.mix = 0;
   if (stage === "cabinReady") {

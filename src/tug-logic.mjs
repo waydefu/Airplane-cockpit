@@ -11,7 +11,7 @@
 import {tugKindOf} from "./airport-logic.mjs";
 import {travelled, within} from "./ground-path-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
-import {poseAt} from "./tow-route-logic.mjs";
+import {ourRoute, poseAt} from "./tow-route-logic.mjs";
 import {BAR_CREW, crewBeside} from "./tug-crew-logic.mjs";
 import {BAR_ROOM, CREEP, TUG, TUG_SPEEDS, column, driven, lasts, pinOf, tugWays} from "./tug-drive-logic.mjs";
 
@@ -146,7 +146,7 @@ function barPlan(stand) {
       out.rearSteer = -out.steer;
       return out;
     },
-    placeCrew: crewBeside(ways.route, BAR_CREW)
+    placeCrew: crewBeside(ourRoute(), BAR_CREW)
   });
 }
 
