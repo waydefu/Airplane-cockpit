@@ -277,7 +277,7 @@ const parts={
   async clear(){
     const page=await flat(SIZES.phone,{coach:true});await startAt(page,STEPS.findIndex(step=>step.id==="APUBleedBtn"));
     for(let i=0;i<3;i++){await go(page);await page.waitForTimeout(200);await page.locator(".is-next").tap();} // APU BLEED, EXT PWR, the cable
-    await sheet(page,"scene");await nextWords(page,/請地勤確認/);await go(page);
+    await sheet(page,"scene");await nextWords(page,/座艙長.*關艙門並淨空/);await go(page);
     assert.equal(await text(page,"sheetTitle"),"地勤");await page.waitForTimeout(200);assert.equal(await free(page,".is-next"),true,"the row of the crew is in view");
     await page.locator(".is-next").tap();assert.match(await text(page,"coachText"),/已通知地勤/);
     await page.close();
