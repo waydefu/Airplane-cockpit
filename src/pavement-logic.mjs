@@ -9,7 +9,7 @@
 // Lengths, widths and the points of the centre lines are published (eAIP). The outlines marked "chart" are measured on the
 // CAA aerodrome chart, good to about 3 m. The size of the figures and of the thin lines is 示意.
 import {parkedAt, pointOf} from "./aircraft-size-logic.mjs";
-import {APRON_SHAPES} from "./apron-ground-logic.mjs";
+import {APRON_SHAPES} from "./pavement-outlines-logic.mjs";
 import {HOLDING_POSITION, OUR_STAND, POINTS, RUNWAY, TAXIWAY_WIDTH} from "./airport-logic.mjs";
 import {FIGURES} from "./painted-figures-logic.mjs";
 import {MAIN_X} from "./scene-frame-logic.mjs";

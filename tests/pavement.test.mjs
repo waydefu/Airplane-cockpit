@@ -8,7 +8,7 @@ import {OUTER_WHEEL,OUTLINE,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src
 import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
 import {BAKED_GROUND,LAMPS,PAINT,SLOPE,drawnGround,layoutPavement,pavementMesh,roomAt} from "../src/pavement-logic.mjs";
 import {BLUE,GREEN,joinLamps} from "../src/pavement-place-logic.mjs";
-import {APRON_2,ISLANDS,ISLAND_MASTS} from "../src/apron-ground-logic.mjs";
+import {APRON_2,ISLANDS,ISLAND_MASTS} from "../src/pavement-outlines-logic.mjs";
 import {MASTS} from "../scripts/build-terrain.mjs";
 import {runwayToScene} from "../src/environment-logic.mjs";
 import {SCENE_ORIGIN,clearance,fromScene,solidPoints} from "./baked-airport-kit.mjs";

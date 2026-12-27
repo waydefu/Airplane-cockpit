@@ -53,7 +53,7 @@ export const LANES = from("chart", [
 ]);
 // The fence, the concrete of apron 2 and the grass within apron 3: the page needs them as well.
 export {FENCES};
-export {APRON_2, ISLANDS} from "../src/apron-ground-logic.mjs";
+export {APRON_2, ISLANDS} from "../src/pavement-outlines-logic.mjs";
 
 /** Roads that none of our vehicles uses, [u, v] along the middle. */
 export const ROADS_BESIDE = from("plan 2016", [
