@@ -33,6 +33,7 @@ ${LIVE_SHADOW}
 ${WET_SHINE}
 #endif
 vec2 lean=vec2(0.);float sunny=1.;float sentBack=1.; // see SENT_BACK; 1 for what scatters evenly
+float paved=1.; // 0 on grass, which gets less dark in the rain, shows no mirror, and looks as on the land beside it (land-shaders.mjs)
 /** On level ground at p: sun and sky, and the lights of the aircraft itself. */
 vec3 levelLight(vec2 p){
   vec3 light=uSun*(dot(uKeyUp,uKey)*uLevelSun);
@@ -52,8 +53,8 @@ vec3 lampsAround(vec3 p,vec2 at,float dist){
   return light;
 }
 vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud,vec3 sheen_){
-  vec3 c=alb*(1.-.5*uWet)*light+sheen_;
-  if(uWet>0.){
+  vec3 c=alb*(1.-mix(.30,.5,paved)*uWet)*light+sheen_;
+  if(uWet*paved>0.){
     float up=max(-d.y/dist,.004),fr=.02+.98*pow(1.-up,5.);
     float much=.10;vec3 refl;
     #ifdef OUTSIDE
@@ -63,7 +64,7 @@ vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud,vec3 sheen_){
     #ifdef OUTSIDE
     if(much<.2)refl=mix(refl,uAmb*.42+vec3(.10,.09,.075)*uLamp,mirrorsAircraft(cameraPosition+d,normalize(vec3(d.x,abs(d.y),d.z)))*.9);
     #endif
-    c+=refl*(fr*uWet*mix(much,mix(.55,.85,step(.11,much)),pud));
+    c+=refl*(fr*uWet*paved*mix(much,mix(.55,.85,step(.11,much)),pud));
   }
   return fogged(c,skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z))),dist);
 }`;
@@ -86,14 +87,14 @@ void main(){
   alb*=n;
   // Grass grows over the edge in clumps, here more and there less.
   float drop=${f(GROUND)}-vPos.y,slope=smoothstep(.0,.03,drop)*smoothstep(-.02,.02,drop-.08+(fine-.5)*.17+(broad-.5)*.09);
-  vec2 ax=dFdx(vAt),ay=dFdy(vAt);if(slope>0.)alb=mix(alb,turf(vAt,ax,ay,runwayWay(d.xz),-d.y,vec2(broad,fine),1.-smoothstep(.1,.45,drop),vec3(-1.)),slope);
+  vec2 ax=dFdx(vAt),ay=dFdy(vAt);if(slope>0.)alb=mix(alb,turf(vAt,ax,ay,runwayWay(d.xz),-d.y,1.-smoothstep(.1,.45,drop)),slope);paved=1.-slope;
   vec3 flood=floodLight(vPos.xz)*uLamp;
   sentBack=vApron>.5?1.:mix(${f(SENT_BACK)},1.,slope);
   #ifdef OUTSIDE
   flood*=lampReaches(vPos); // as on the picture of the ground, so that the shadow crosses its edge
   #endif
   vec3 light=levelLight(vPos.xz)+flood;
-  light+=lampsAround(vPos,vAt,dist);
+  light+=lampsAround(vPos,vAt,dist)*(1.-smoothstep(0.,.42,drop)); // the land beyond the strip does not know these lamps: they fade before it begins
   vec3 sheen_=vec3(0.);if(uFine>.5&&slope<1.){
     vec3 rough=alb/n;Paving o=paving(vPos.xz,vAt,1.-step(.5,vApron),vec3(fine,broad,wide));lean=o.lean;pave(rough,sheen_,o,-d/dist,sunny,flood,1.-step(.5,vApron));
     alb=mix(rough,alb,slope);sheen_*=1.-slope;

@@ -109,14 +109,15 @@ void main(){
     float trees=max(0.,ground.b*2.-1.),houses=max(0.,1.-ground.b*2.),sky=1.-${f((1-SKY_LEAST)/SHADE)}*max(0.,min(ground.a,.5-ground.a));
     // The runway and the aprons count as built up, but nobody lives there.
     vec2 past=abs(q)-uField.zw;float town=smoothstep(0.,40.,max(past.x,past.y));houses*=town;
-    vec3 base=a;vec4 road=vec4(0.);if(town<=0.&&uRunway.y>0.)road=runway(q-vec2(0.,uRunway.x),fineness);
+    n=normalize(mix(vec3(0.,1.,0.),n,town));sky=mix(1.,sky,town); // the airport is level, as the pavement on it is
+    vec4 road=vec4(0.);if(town<=0.&&uRunway.y>0.)road=runway(q-vec2(0.,uRunway.x),fineness);
     trees*=1.-road.a;a=mix(a,road.rgb,road.a);float rest=(1.-trees-houses)*(1.-.8*road.a);
     // The satellite sees a mean of ten metres. The pattern adds what is smaller: its heights throw little shadows, and
     // because the second look is blurred, streets and gaps between crowns are darker at noon as well.
     vec4 d=texture2D(uRelief,pattern);vec2 sun=uSunDir.xz/max(uSunDir.y,.22);
     vec2 aside=vec2(dot(sun,uEast),dot(sun,uSouth));float level=length(aside);aside*=min(1.,1.6/max(level,.001));
-    // The airfield: mown grass where the satellite sees neither trees nor the runway nor other concrete, which is light and grey. Half a pixel of it beside grass counts as grass.
-    float mown=(1.-town)*(1.-smoothstep(.80,.88,base.b/max(base.g,.001))*smoothstep(.12,.155,base.g))*rest,copy_=copyFor(dFdx(pattern),dFdy(pattern));vec2 qx=dFdx(q),qy=dFdy(q);
+    // The airfield is mown grass wherever no pavement is drawn and no trees stand. Its colour is all its own: pavement.mjs goes on with the same one.
+    float mown=(1.-town)*rest;float copy_=copyFor(dFdx(pattern),dFdy(pattern));vec2 qx=dFdx(q),qy=dFdy(q);
     // What is neither trees nor houses is 128 in a byte, a little more than a half: less than two percent of either is none.
     // On open grass nothing throws a shadow, and it has a finer pattern of its own: these two looks are saved there, which pays for those of the grass.
     float leaves=d.r-.38,shadow=0.;
@@ -128,7 +129,7 @@ void main(){
     // Concrete and asphalt: greyer than the mean of a quarter with its parks, or roofs would look like fields.
     a=mix(a,vec3(dot(a,vec3(.30,.59,.11)))*vec3(1.03,1.,.96),houses*.65);
     a*=max(tone,.12);
-    if(mown>.02)a=mix(a,turf(q+vec2(uRunway.y,-uRunway.x),qx,qy,vec2(dot(vRel.xz,uFieldAxis),vRel.z*uFieldAxis.x-vRel.x*uFieldAxis.y),-vRel.y,vec2(d.a,fine.a),0.,base),mown);
+    if(mown>.02)a=mix(a,turf(q+vec2(uRunway.y,-uRunway.x),qx,qy,vec2(dot(vRel.xz,uFieldAxis),vRel.z*uFieldAxis.x-vRel.x*uFieldAxis.y),-vRel.y,0.),mown);
     a*=1.-.30*uWet;a*=1.+houses*cos(d.b*17.+vec3(0.,1.6,3.2))*.13*smoothstep(.10,.25,d.g); // sheet roofs in several colours
     float light=max(dot(n,uSunDir),0.);
     // Crowns and walls stand upright: under a low sun they are lit when the level ground no longer is.
