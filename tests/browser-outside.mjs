@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The views from outside: loading on first use, downloads that fail, every view, the name of what is tapped, a door,
 // a ground service, a lost and restored GPU, and the way back in. Prints the draw counts against the budget in docs/ARCHITECTURE.zh-TW.md.
-//   SMOKE_LAYOUT=desktop|phone (default: both)
+// In two pieces: "views", and "walk", the walk-round.
+//   SMOKE_LAYOUT=desktop|phone (default: both) SMOKE_PARTS=views,walk (default: both)
 import assert from "node:assert/strict";
 import {outsideViews} from "../src/views-outside.mjs";
 import {standRefusal} from "../src/departure-logic.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,part,text,skip,outsidePoint,fingers,open,url,countDraws,comesToRest} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,system,part,text,skip,outsidePoint,fingers,open,url,countDraws,comesToRest} from "./browser-kit.mjs";
+import {broken} from "./phone-rules.mjs";
 
 const MAX_DRAWS=130,MAX_TRIANGLES=450000;
 const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb",EQUIPMENT="**/public/assets/aircraft/equipment.glb";
@@ -85,6 +87,62 @@ async function expectEngineInSight(options,{width,height}){
   // Nothing opens once the aircraft is about to leave; the press is answered all the same.
   await page.locator("#partAction").click();assert.equal(await text(page,"targetInfo"),standRefusal({departure:{stage:"leaving"}}));await page.close();
 }
+/** The walk-round, begun from the picker: the picture and the card go from stop to stop, it can be left and taken up again, and a panel comes first. */
+async function expectWalk(page,layout,touch){
+  const card=page.locator("#walkCard"),next=card.locator(".solid:visible"),stands=(at,name)=>page.waitForFunction(([at,name])=>{
+    const c=document.querySelector("#walkCard");return c&&!c.hidden&&c.querySelector(".walk-head").textContent===name+at+"／12"&&!/^正在走過去/.test(c.querySelector(".walk-looks").textContent);
+  },[at,name],{timeout:60000});
+  await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator("#walkButton").click();
+  await stands(1,"機鼻");assert.equal(await page.locator("#sidePanel").isVisible(),false,"the panel has made way");
+  await next.click();await stands(2,"前起落架");await next.click();await stands(3,"右前機身");
+  assert.match(await card.innerText(),/前貨艙門/);if(touch)assert.equal((await broken(page,{middle:1})).join("\n"),"","the card of the walk");
+  await card.getByRole("button",{name:"上一站",exact:true}).click();await stands(2,"前起落架");
+  // From a stop to another view of the outside: the card goes with the picture, and waits for whoever comes back.
+  const goes=()=>page.waitForFunction(()=>document.querySelector("#walkCard").hidden,null,{timeout:2000});
+  await outsideView(page,"outTail");await goes();await sheet(page,"views");await page.locator("#walkButton").click();await stands(2,"前起落架");
+  // The "back" of a phone puts the card away, from there it leads out again.
+  await page.waitForTimeout(600);await page.goBack();await goes();assert.notEqual(await text(page,"placeButton"),"回座艙");await page.locator("#placeButton").click();await isOutside(page);await stands(2,"前起落架");
+  await card.getByRole("button",{name:"回座艙",exact:true}).click();await page.waitForFunction(()=>document.querySelector("#placeButton").textContent!=="回座艙");
+  assert.equal(await card.isVisible(),false);await page.locator("#placeButton").click();await isOutside(page);await stands(2,"前起落架");
+  await sheet(page,"systems");assert.equal(await card.isVisible(),false,"a panel comes first");await page.locator("#sheetClose").click();await stands(2,"前起落架");
+  for(let at=3;at<=12;at++){await next.click();await page.waitForFunction(at=>document.querySelector(".walk-head span").textContent===at+"／12",at);if(at!==4&&at!==12)continue;
+    await page.waitForTimeout(3000);const {draws,triangles}=await counts(page);console.log(" ",layout,"walk, stop",at,draws,"draws",triangles,"triangles");assert.ok(draws<=MAX_DRAWS&&triangles<=MAX_TRIANGLES);}
+  if(touch)assert.equal((await broken(page,{middle:1})).join("\n"),"","the last card of the walk");
+  await next.click();await page.waitForFunction(()=>document.querySelector("#placeButton").textContent!=="回座艙");assert.equal(await card.isVisible(),false,"the walk is over");
+  await outsideView(page,"outTail");await isOutside(page);
+}
+/**
+ * The walk belongs to the stand. A flight that begins further on: at the runway there is none, and who begins again from a stop is not left there.
+ * Elsewhere the card tells what is there now, and gives way to the button that is due.
+ */
+async function expectWalkFrom(options,layout){
+  const page=await open(options),card=page.locator("#walkCard"),line=(what,how)=>page.waitForFunction(([what,how])=>[...document.querySelectorAll("#walkCard:not([hidden]) li:not([hidden])")].some(li=>li.children[0].textContent===what&&li.children[1].textContent===how),[what,how],{timeout:60000});
+  await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:12,toolsRest:false})));
+  await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#beginChoice [data-begin=runway]").click();await page.locator("#enterButton").click();await expectReady(page);
+  const again=async(id,label)=>{
+    await system(page,"guide");await page.locator(`#restartChoice [data-begin=${id}]`).click();await page.locator("#resetButton").click();await page.waitForTimeout(500);await page.locator("#resetButton").click();
+    await page.waitForFunction(label=>document.querySelector("#targetInfo").textContent==="已從"+label+"重新開始",label,{timeout:90000});await page.locator("#sheetClose").click();
+  };
+  const offersWalk=async()=>{await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.waitForTimeout(400);return page.locator("#walkButton").isVisible();};
+  assert.equal(await offersWalk(),false,"at the runway");await page.locator("#sheetClose").click();
+  await again("boarded","登機完成");assert.equal(await offersWalk(),true,"with everybody on board");await page.locator("#walkButton").click();await isOutside(page);
+  await line("左前登機門","開著");await line("登機梯","靠著機門");
+  // A later visit goes on at the same stop; from the seat, the walk does so when it is taken up again.
+  if(layout==="phone"){
+    const isAt=at=>page.waitForFunction(at=>document.querySelector("#walkCard:not([hidden]) .walk-head span")?.textContent===at+"／12",at,{timeout:90000});
+    const comeBack=async()=>{await page.reload({waitUntil:"domcontentloaded"});await page.locator("#resumeButton").click();await expectReady(page);};
+    await isAt(1);await card.getByRole("button",{name:"下一站"}).click();await isAt(2);await comeBack();await isAt(2);assert.match(await card.innerText(),/前起落架/);
+    await card.getByRole("button",{name:"回座艙",exact:true}).click();await page.waitForFunction(()=>document.querySelector("#placeButton").textContent!=="回座艙");
+    await comeBack();assert.equal(await card.count()?await card.isVisible():false,false);assert.equal(await offersWalk(),true);await page.locator("#walkButton").click();await isOutside(page);await isAt(2);
+    await card.getByRole("button",{name:"上一站",exact:true}).click();await isAt(1);
+  }
+  await again("push","準備後推");await line("左前登機門","關著");assert.doesNotMatch(await card.innerText(),/登機梯/);
+  await page.locator("#departBar").getByRole("button",{name:"開始後推",exact:true}).waitFor({state:"visible",timeout:30000});await page.waitForTimeout(600);
+  assert.equal(await card.locator(".solid:visible").count(),0,"one main button, the one that is due");assert.match(await card.innerText(),/下一站/);
+  await again("runway","跑道頭");await page.waitForFunction(()=>document.querySelector("#walkCard").hidden);
+  await page.waitForFunction(()=>document.querySelector('[data-view="outFrontLeft"]').classList.contains("is-current"),null,{timeout:30000});assert.equal(await offersWalk(),false,"at the runway again");
+  console.log(" ",layout,"walk after beginning at each place");await page.close();
+}
 const tap=async(page,touch,x,y)=>touch?page.touchscreen.tap(x,y):page.mouse.click(x,y);
 /**
  * Taps along a line until a card names something that matches. The picture still glides after a panel was closed, on a busy
@@ -100,8 +158,15 @@ async function find(page,touch,pattern,places,seconds=30){
   }while(Date.now()<end);
   assert.fail("nothing named "+pattern+", only "+[...new Set(seen)]);
 }
+const parts=process.env.SMOKE_PARTS?.split(",")||["views","walk"];
 try{
-  for(const layout of wantedLayouts()){
+  for(const layout of parts.includes("walk")?wantedLayouts():[]){
+    const options=LAYOUTS[layout],begun=Date.now(),page=await enter(options,{routes:countDraws});await expectReady(page);
+    await sheet(page,"ground");await page.locator('[data-service="catering"]').click();await skip(page,60);await page.locator("#sheetClose").click(); // with a truck beside the aircraft
+    await expectWalk(page,layout,!!options.hasTouch);await page.close();
+    await expectWalkFrom(options,layout);console.log(layout,"walk passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
+  }
+  for(const layout of parts.includes("views")?wantedLayouts():[]){
     const options=LAYOUTS[layout],touch=!!options.hasTouch,{width,height}=options.viewport,begun=Date.now();
     const page=await enter(options,{routes:countDraws});await expectReady(page);
     // Nothing of the outside may be downloaded before it is asked for.
@@ -110,14 +175,19 @@ try{
     // after half a minute of attempts, see download.mjs. The crew's file fails once and is fetched again unasked.
     await page.route(AIRCRAFT,route=>route.abort());
     let refusals=1;await page.route(CREW,route=>refusals-->0?route.abort():route.continue());
-    await outsideView(page,"outFrontLeft");
+    // The walk-round is one way to ask for it: its card says that as well, instead of walking there for ever.
+    await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator("#walkButton").click();
+    const card=page.locator("#walkCard"),retry=card.getByRole("button",{name:"再試一次",exact:true});await page.waitForFunction(()=>/^正在走過去/.test(document.querySelector("#walkCard:not([hidden]) .walk-looks")?.textContent));
     await page.locator("#netButton").waitFor({state:"visible",timeout:60000});
+    await retry.waitFor({state:"visible",timeout:3000});assert.match(await card.innerText(),/沒有載入/);assert.equal(await card.getByRole("button",{name:"回座艙",exact:true}).isVisible(),true);
+    if(touch)assert.equal((await broken(page,{middle:1})).join("\n"),"","the card that could not get there");
     assert.match(await text(page,"netText"),/沒有載入成功：機外的飛機/);assert.equal(await text(page,"placeButton"),"看機外");
     await part(page,"settings","about");
     await page.waitForFunction(()=>/機外的飛機失敗：/.test(document.querySelector("#partsList").textContent));
     await page.locator("#sheetClose").click();
     await page.unroute(AIRCRAFT);
-    await page.locator("#netButton").click();await isOutside(page);assert.ok(refusals<0,"the crew was not fetched again");
+    await (touch?retry:page.locator("#netButton")).click();await isOutside(page);await page.waitForFunction(()=>/^看皮托管/.test(document.querySelector("#walkCard:not([hidden]) .walk-looks")?.textContent),null,{timeout:3000});
+    assert.equal(await retry.isVisible(),false);assert.ok(refusals<0,"the crew was not fetched again");
     await settled(page);
     assert.ok(requests.some(u=>u.endsWith("aircraft.glb"))&&requests.some(u=>u.endsWith("ground.glb")));
     assert.ok(!requests.some(u=>u.endsWith("equipment.glb")),"what lies under the covers was fetched although all are shut");
@@ -179,9 +249,9 @@ try{
     await expectStill(page,"inside");
     await page.screenshot({path:"a320-outside-"+layout+".png"});await page.close();
     if(touch)for(const size of width<height?[{width,height},{width:360,height:640}]:[{width,height}])await expectEngineInSight(options,size);
-    console.log(layout,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
+    console.log(layout,"views passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
   }
-  // The refused aircraft is reported by the page itself, once in each layout.
+  // The refused aircraft is reported by the page itself, once in each layout of "views".
   assert.deepEqual(errors.filter(e=>!/機外視角無法使用/.test(e)),[],"browser page errors");
-  assert.equal(errors.length,wantedLayouts().length);
+  assert.equal(errors.length,parts.includes("views")?wantedLayouts().length:0);
 }finally{await browser.close();}

@@ -3,8 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {CONTACTS,SPOT,writeContacts} from "../src/outside-contact-logic.mjs";
-import {FLOOD_SHADOW,floodShadow,lampsOnGround} from "../src/environment-logic.mjs";
+import {CLOUDY,CONTACTS,SPOT,contactShade,writeContacts} from "../src/outside-contact-logic.mjs";
+import {FLOOD_SHADOW,WEATHERS,cloudShade,floodShadow,lampsOnGround} from "../src/environment-logic.mjs";
 import {CHOCKS,CONES,VEHICLES,VEHICLE_IDS,placeVehicle} from "../src/ground-layout.mjs";
 import {initialState} from "../src/sim.mjs";
 import {poseMatrix,poseOf} from "../src/pose-logic.mjs";
@@ -61,6 +61,16 @@ test("what stands on the ground has a soft shade where it touches it",()=>{
   const v=places[VEHICLE_IDS.indexOf("stairs")],turn=v.heading*Math.PI/180;
   for(const [x,z] of [[3.1,1.15],[3.1,-1.15],[-2.6,1.15],[-2.6,-1.15]])assert.ok(at(list,v.x+x*Math.cos(turn)-z*Math.sin(turn),v.z+x*Math.sin(turn)+z*Math.cos(turn)),"foot of the stairs");
   assert.ok(list.every(s=>s.strength<=.601&&s.soft>=.05),"never black, never a hard edge");
+});
+test("under clouds the soft shade shows by day as well, in the sun it leaves that to the shadow",()=>{
+  for(const w of ["cloudy","rain","fog"])assert.ok(contactShade(0,cloudShade(WEATHERS[w].overcast,60))>.75,w);
+  for(const w of ["clear","few","scattered","broken"])assert.equal(contactShade(0,cloudShade(WEATHERS[w].overcast,60)),0,w);
+  assert.equal(cloudShade(1,-5),0,"at night the lamps rule");for(const night of [0,.5,1])assert.equal(contactShade(night,0),floodShadow(night),"night stays as it was");
+  let last=0;for(let el=-5;el<=60;el+=.25){const now=cloudShade(.75,el);assert.ok(now>=last&&now-last<.05);last=now;}
+  assert.ok(.6*CLOUDY.shade<=.85,"the strongest place is never black");
+  // Below people and vehicles it is wider and deeper then, but never black.
+  assert.ok(CLOUDY.wider>.2&&CLOUDY.wider<.6);assert.ok(.62+CLOUDY.deeper<=.85);
+  assert.match(fs.readFileSync(new URL("../src/ground-lines.mjs",import.meta.url),"utf8"),/CLOUDY\.wider[^]*CLOUDY\.deeper/);
 });
 test("the shade goes with what throws it",()=>{
   const cones=list=>CONES.filter(([x,z])=>at(list,x,z)).length,chocks=list=>CHOCKS.filter(c=>at(list,c.x,c.z)).length;

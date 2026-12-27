@@ -92,7 +92,8 @@ test("a star goes with direction, distance and daylight", () => {
   for (const name of ["taxi", "strobe"]) for (const less of ["navRed", "navGreen", "navWhite", "beaconTop", "logo"]) assert.ok(strength(name) > 2 * strength(less), less);
   // Upright on a phone a star is no speck and does not fill the picture either.
   const phone = look(landing, {width: 786, height: 1702, focal: 2000}); assert.ok(phone.reach > .05 * 786 && phone.streak < .5 * 786);
-  const light = (sky, sun) => darkness({skyColor: {value: {y: sky}}, sunColor: {value: {y: sun}}});
+  const light = (sky, sun, longer = 1) => darkness({skyColor: {value: {y: sky}}, sunColor: {value: {y: sun}}, longer: {value: longer}});
+  assert.equal(light(.8, 0, 2), light(.4, 0), "a longer exposure is no brighter day: in rain lamps are seen as before");
   assert.equal(light(.02, 0), 1); assert.equal(light(.8, 2), 0); assert.ok(light(.3, 0) > .2 && light(.3, 0) < .9);
 });
 test("some blinds of the cabin are down, always the same ones, and each window has one", () => {

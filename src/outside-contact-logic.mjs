@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Where something stands on the ground or hangs low above it, and how much of the night light it keeps away there. Pure rules.
+// Where something stands on the ground or hangs low above it, and how much light it keeps away there: at night, and by day under clouds. Pure rules.
 // A shadow map is too coarse for this: its texel is as wide as a tyre. People and whole vehicles have theirs from ground-lines.mjs.
 //
 // Tyres: spacing and width as published for the A320, places as in CHOCKS of ground-layout.mjs. Softness and strength are 示意.
 import {CHOCKS,CONES,CONES_TAKEN_AWAY,VEHICLE_IDS} from "./ground-layout.mjs";
+import {floodShadow} from "./environment-logic.mjs";
 import {GROUND_LEVEL} from "./outside-logic.mjs";
 import {BEFORE_TUG} from "./tug-logic.mjs";
 
+/** An overcast day, 示意. shade: strength of the places below against the night, when the lamps light under the aircraft from all sides. The shade of people and vehicles (ground-lines.mjs) is that many metres wider and that much stronger. */
+export const CLOUDY=Object.freeze({shade:1.35,wider:.38,deeper:.2});
+/** How strong the places are, 1 at night. night: of the lamps on the ground; soft: see cloudShade(). In the sun its shadow does all of it. */
+export const contactShade=(night,soft)=>Math.max(floodShadow(night),CLOUDY.shade*soft);
 const RAD=Math.PI/180,STAIRS=VEHICLE_IDS.indexOf("stairs");
 /** x, z, half length, half width, softness, strength; all in metres of the frame of what they belong to. fades: metres above the ground at which nothing is left. */
 const spot=(x,z,half,side,soft,strength,fades=.4)=>({x,z,half,side,soft,strength,fades});

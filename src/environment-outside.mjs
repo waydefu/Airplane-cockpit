@@ -42,13 +42,15 @@ float meetsAircraft(vec3 p,vec3 r){
   ofTail=t<0.?0.:smoothstep(-soft,soft,min(min(q.x-28.6-.88*(q.y-2.),35.2-q.x),min(q.y-1.5,7.9-q.y)));metUp/=metAll;h=max(h,ofTail);ofTail=ofTail*ofTail/(ofTail*ofTail+metAll);return h;
 }`;
 
+/** How much longer this light is exposed because of the clouds, see longerUnderCloud(): lamps are measured against the day, not against the picture of it. */
+const heightOf=uSunDir=>Math.asin(Math.min(1,uSunDir.value.y))*180/Math.PI,longerThen=(uOver,uSunDir)=>L.longerUnderCloud(uOver.value,heightOf(uSunDir));
 /** The uniforms of SHIP_LIGHT in ship-light-logic.mjs, one set for all that is drawn. dark: 0 to 1, for every lamp that is off by
  * day. relight(): after the light of the scenery, shared, has changed; follow(): before every picture. */
 export function createShipLight(ship){
   const uniforms={uBeamFrame:{value:ship.toShip},uBeams:{value:new THREE.Vector4()},uBounce:{value:new THREE.Vector4()},uBeacon:{value:0}},dark={value:0},bounce=[0,0,0,0];
   return {
     uniforms,dark,
-    relight({uAmb,uSun}){dark.value=darkFor(uAmb.value.y+uSun.value.y);},
+    relight({uAmb,uSun,uOver,uSunDir}){dark.value=darkFor((uAmb.value.y+uSun.value.y)/longerThen(uOver,uSunDir));},
     follow(){const on=uniforms.uBeams.value.copy(ship.beams).multiplyScalar(dark.value);uniforms.uBounce.value.fromArray(bounceFrom(ship.toScene.elements,on,bounce));}
   };
 }
@@ -193,13 +195,13 @@ export const LAMP_WAY=Object.freeze(LAMP_DIRECTIONS[0].map(x=>x/Math.hypot(...LA
 const FLOOD=[1.1,.99,.81],FLOOD_ON_APRON=.233,APRON_COLOUR=[.217,.203,.176];
 /** Fills one reused object: arrays of three numbers and plain numbers. `sky` is the table that skyAt() reads. */
 export function createOutsideLight(){
-  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],groundLamp:[0,0,0],groundAlbedo:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
+  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],groundLamp:[0,0,0],groundAlbedo:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,longer:1,soft:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
   const row=Math.round(Math.sqrt(.035/(Math.PI/2))*(L.SKY_H-1));
   return (shared,sky,levelSun,weather)=>{
     const {uSun,uAmb,uSunDir,uBeta,uLamp,uWet}=shared;
     uSunDir.value.toArray(light.sunDirection);uSun.value.toArray(light.sunColor);uAmb.value.toArray(light.skyColor);uBeta.value.toArray(light.haze);
     const level=Math.max(0,light.sunDirection[1])*levelSun;
-    light.night=uLamp.value;light.wet=uWet.value;light.rain=weather.rain;light.overcast=weather.overcast;
+    light.night=uLamp.value;light.wet=uWet.value;light.rain=weather.rain;light.overcast=weather.overcast;light.longer=longerThen(shared.uOver,uSunDir);light.soft=L.cloudShade(weather.overcast,heightOf(uSunDir));
     for(let c=0;c<3;c++){
       let horizon=0;for(let i=0;i<L.SKY_W;i++)horizon+=sky[(row*L.SKY_W+i)*4+c]/L.SKY_W;
       light.fogColor[c]=horizon;

@@ -191,11 +191,11 @@ export function computeLight(l,out=createLight()){
   // Broken cloud (a weakened sun) darkens the apron more than the sky that lights the cabin; the same factor evens that out.
   const sun=Math.max(0,sunIntensity),weak=smooth(0,1.3,sun)*(1-smooth(1.3,3,sun));
   const dayness=smooth(.3,2,skyIntensity),adapted=mix(1,mix(LIGHT.lowSun,1,smooth(0,.8,out.direction[1]))*mix(1,LIGHT.cloud,weak),dayness);
-  const sky=Math.max(0,skyIntensity)*luma(skyColor)*adapted;
+  const bright=smooth(.8,2,skyIntensity),sky=Math.max(0,skyIntensity)*luma(skyColor)*adapted; // bright: full daylight only, where LIGHT.day counts
   // The apron is lit by sky and sun; groundColor is its share.
   const ground=(Math.max(0,skyIntensity)*luma(groundColor)*.9+sun*.10*Math.max(0,out.direction[1]))*adapted;
-  tinted(skyColor,TINT.sky,sky*LIGHT.sky,out.sky);
-  tinted(groundColor,TINT.ground,ground*LIGHT.ground,out.ground);
+  tinted(skyColor,TINT.sky,sky*mix(LIGHT.sky,LIGHT.day.sky,bright),out.sky);
+  tinted(groundColor,TINT.ground,ground*mix(LIGHT.ground,LIGHT.day.ground,bright),out.ground);
   const lamps=Math.max(0,1-Math.max(0,skyIntensity)/1.2);for(let i=0;i<3;i++)out.ground[i]+=APRON[i]*lamps; // stand floodlights take over as daylight fades
   tinted(sunColor,TINT.sun,sun*LIGHT.sun,out.sun);
   const inside=dome*LIGHT.dome+flood*LIGHT.flood;
@@ -205,11 +205,12 @@ export function computeLight(l,out=createLight()){
     out.room[i]=day*LIGHT.room+[1,.96,.88][i]*(inside*4+panel*.05);
   }
   out.dim=SCREEN.dim*(1-smooth(.2,2,skyIntensity));
-  out.toe=LIGHT.toe*Math.min(1,luma(out.sky)/.6+dome+flood);
+  out.toe=mix(LIGHT.toe,LIGHT.day.toe,bright)*Math.min(1,sky*LIGHT.sky/.6+dome+flood);
   return out;
 }
 const APRON=[.165,.132,.09];
-export const LIGHT={sky:.65,ground:.8,lowSun:.5,cloud:.62,sun:.53,bounce:.65,room:3.6,toe:.019,dome:.35,flood:.12};
+/** day: what sky, ground and toe become in daylight. More light through the windows and a longer toe, so that the corners stay dark. */
+export const LIGHT={sky:.65,ground:.8,lowSun:.5,cloud:.62,sun:.53,bounce:.65,room:3.6,toe:.019,dome:.35,flood:.12,day:{sky:1.4,ground:1.2,toe:.07}};
 /**
  * Light through the windows for a surface that sees the share x of them: x*WINDOW_GAIN/(1+x*WINDOW_FADE). The windows are
  * many times brighter than the cabin but only a few per cent of what a panel sees; frames and pillars right at the glass

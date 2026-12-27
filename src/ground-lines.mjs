@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import {createOutsideMaterial} from "./outside-material.mjs";
 import {APRON_Y, VEHICLES, VEHICLE_IDS} from "./ground-layout.mjs";
+import {CLOUDY} from "./outside-contact-logic.mjs";
 
 const RAD = Math.PI / 180,
   SEGMENTS = 36,
@@ -104,14 +105,14 @@ export function createShade(people, uniforms, sizes = VEHICLE_IDS.map(id => VEHI
     size = make("size", 4); // x, z, heading; half length, half width, softness, strength
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(8, APRON_Y, 0), 55);
   const material = new THREE.ShaderMaterial({
-    uniforms: {haze: uniforms.haze},
+    uniforms: {haze: uniforms.haze, soft: uniforms.soft},
     transparent: true,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
-    vertexShader: `attribute vec3 place;attribute vec4 size;varying vec2 vAt;varying vec4 vSize;varying vec3 vWorld;
-      void main(){vSize=size;vAt=position.xz*(size.xy+size.z);float h=cos(place.z),i=sin(place.z);
+    vertexShader: `attribute vec3 place;attribute vec4 size;uniform float soft;varying vec2 vAt;varying vec4 vSize;varying vec3 vWorld;
+      void main(){float wide=soft*${CLOUDY.wider.toFixed(3)};vSize=size+vec4(wide*.7,wide*.7,wide,step(.01,size.w)*soft*${CLOUDY.deeper.toFixed(3)});vAt=position.xz*(vSize.xy+vSize.z);float h=cos(place.z),i=sin(place.z);
         vWorld=vec3(place.x+h*vAt.x-i*vAt.y,${(APRON_Y + 0.012).toFixed(3)},place.y+i*vAt.x+h*vAt.y);gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,
     fragmentShader: `uniform vec3 haze;varying vec2 vAt;varying vec4 vSize;varying vec3 vWorld;
       void main(){vec2 q=abs(vAt)-vSize.xy+vSize.z;float d=length(max(q,0.))+min(max(q.x,q.y),0.);
