@@ -33,7 +33,7 @@ Paving paving(vec2 p,vec2 at,float asphalt,vec3 blots){
   else{if(level<3.6)a=mix(textureLod(uStones,on,level),a,smoothstep(2.4,3.6,level));if(level<5.8)b=mix(textureLod(uStones,wide_,level-2.23),b,smoothstep(4.6,5.8,level));}
   o.lean=(a.rg-.5)*.9+(b.rg-.5)*.6;o.pits=a.a;
   float broad=blots.y,wide=blots.z;
-  o.tone=1.+(a.b-.5)*mix(.48,1.05,asphalt)+(b.b-.5)*mix(.22,.6,asphalt)+(broad-.5)*.45+(wide-.5)*.35;
+  o.tone=1.+(a.b-.5)*mix(.95,1.05,asphalt)+(b.b-.5)*mix(.22,.6,asphalt)+(broad-.5)*.45+(wide-.5)*.35;
   // Every lane and every slab in it, and on asphalt every strip the paver laid, has its own age.
   vec2 size=mix(vec2(5.),vec2(130.,3.75),asphalt),cell=floor(at/size),in_=fract(at/size)*size;
   float own=chance(cell+17.*asphalt);o.tone*=1.+(own-.5)*mix(AGE.y,.13,asphalt)+(chance(vec2(5.,cell.y))-.5)*AGE.x*(1.-asphalt);
