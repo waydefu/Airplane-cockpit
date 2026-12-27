@@ -150,12 +150,19 @@ const parts = {
   // How strong the phone vibrates: the old switch is carried over, a choice is felt at once and kept; a browser that cannot do it says so.
   async settings() {
     const page = await visit(), chosen = () => page.locator("#hapticChoice .is-current").textContent(), felt = () => page.evaluate(() => window.felt.splice(0));
-    const open = async () => { await ready(page); await press(page, "#enterButton"); await part(page, "settings", "touch"); };
+    const open = async () => { await cold(page); await part(page, "settings", "touch"); };
     await page.addInitScript(() => { window.felt = []; Object.defineProperty(Navigator.prototype, "vibrate", {configurable: true, value: pattern => { window.felt.push(pattern); return true; }}); });
     await page.evaluate(() => localStorage.setItem("a320-settings-v1", JSON.stringify({haptic: false}))); await reload(page); await open(); assert.equal(await chosen(), "關"); assert.equal(await visible(page, "hapticNone"), false);
     const [strong, off] = [HAPTIC_LEVELS.at(-1).id, HAPTIC_LEVELS[0].id]; await press(page, `[data-haptic=${strong}]`); assert.deepEqual(await felt(), [patternOf("push", strong)], "it is felt when it is chosen");
     await page.waitForTimeout(150); await press(page, `[data-haptic=${off}]`); assert.deepEqual(await felt(), []); await press(page, "[data-haptic=light]"); await reload(page); await open(); assert.equal(await chosen(), "輕", "kept");
     if (pictures) await page.screenshot({path: `${pictures}/settings.png`});
+    // On the runway the altitude cannot be chosen any more. However long it is asked for, one press is told once, and the next one again.
+    await reload(page); await press(page, "#beginChoice [data-begin=runway]"); await press(page, "#enterButton"); await eventually(page, () => document.getElementById("manualModal").hidden); await system(page, "fcu"); await page.waitForTimeout(500);
+    await page.evaluate(() => { window.told = 0; new MutationObserver(() => { window.told++; }).observe(document.getElementById("targetInfo"), {childList: true}); }); await felt();
+    const plus = page.locator("[data-adjust=altitude]").last(), knob = page.locator(controlIn("alt-sel"));
+    const once = async what => { await page.waitForTimeout(300); assert.deepEqual([await felt(), await page.evaluate(() => window.told)], [[patternOf("refused", "light")], 1], what); await page.evaluate(() => { window.told = 0; }); };
+    await plus.hover(); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up(); await once("held down"); await plus.click(); await once("pressed again");
+    const {x, y, width, height} = await knob.boundingBox(); await page.mouse.move(x + width / 2, y + height / 2); await page.mouse.down(); for (let up = 0; up <= 90; up += 6) { await page.mouse.move(x + width / 2, y + height / 2 - up); await page.waitForTimeout(40); } await page.mouse.up(); await once("turned with the finger");
     await page.addInitScript(() => { delete Navigator.prototype.vibrate; }); await reload(page); await open(); assert.equal(await visible(page, "hapticRow"), false); assert.match(await text(page, "hapticNone"), /iPhone/);
     if (pictures) await page.screenshot({path: `${pictures}/settings-none.png`});
     await page.close();

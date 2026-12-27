@@ -31,6 +31,7 @@ import {bindRestart} from "./restart.mjs";
 import {runningProcedures} from "./procedures-logic.mjs";
 import {bindBenchmark} from "./bench-panel.mjs";
 import {vibrate} from "./haptics.mjs";
+import {createOncePerPress} from "./once-per-press.mjs";
 import {bindSettings} from "./settings-panel.mjs";
 import {createAwake} from "./awake.mjs";
 import {bindFullscreen} from "./fullscreen.mjs";
@@ -137,8 +138,15 @@ function timePassed({changed,said}){
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(said)toast(said);
 }
+const isFirstRefusal=createOncePerPress(document);
+/** True if this control is held at the moment; the reason is told once for each press. */
+function isHeld(name,tell){
+  const why=departure.held(name);
+  if(why&&isFirstRefusal()){vibrate("refused");tell(why);}
+  return !!why;
+}
 function move(name,dir,run,tell=message=>toast(answerOf(controlById(name)?.label||name,message))){
-  const held=departure.held(name);if(held){vibrate("refused");tell(held);return;}
+  if(isHeld(name,tell))return;
   pressed=name;sounds.audio?.press?.(name);viewer?.press?.(name,dir);
   tell(change(run));
 }
@@ -155,7 +163,7 @@ function turnSelected(name,steps){
 /** One level up or down, as far as the end stop. */
 const turn=(name,step)=>{const {position,positions}=controlById(name),to=position(state)+step;if(positions[to])choose(name,to);};
 function adjust(target,delta){
-  const {id}=ENCODER_BY_TARGET[target],held=departure.held(id);if(held){vibrate("refused");toast("FCU："+held);return;}
+  const {id}=ENCODER_BY_TARGET[target];if(isHeld(id,why=>toast("FCU："+why)))return;
   sounds.audio?.press?.(id);viewer?.press?.(id,Math.sign(delta));
   toast("FCU："+change(()=>adjustFcu(state,target,delta)));
 }
