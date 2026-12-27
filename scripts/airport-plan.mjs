@@ -9,7 +9,7 @@
 //         "示意"        our own choice. Heights and looks of all buildings are 示意, and so is what is not named here
 // Not for navigation.
 import {OBSTACLES, POINTS, toRunwayFrame} from "../src/airport-logic.mjs";
-import {LANE_E} from "../src/apron-marks-logic.mjs";
+import {LANE_E} from "../src/painted-lines-logic.mjs";
 
 const RAD = Math.PI / 180;
 const from = (source, rows) => Object.freeze(rows.map(row => Object.freeze({...row, source})));

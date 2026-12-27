@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {FIGURES} from "../src/painted-figures-logic.mjs";
-import {HALF, LANE_E, LOOK, MARKS_REACH, N1_B, PICTURE_NORTH, REMOTE, apronMarks, drawnAsShapes, laneAt, marksMesh} from "../src/apron-marks-logic.mjs";
+import {HALF, LANE_E, LOOK, MARKS_REACH, N1_B, PICTURE_NORTH, REMOTE, apronMarks, drawnAsShapes, laneAt, marksMesh} from "../src/painted-lines-logic.mjs";
 import {APRON_SLAB, CONCRETE_TINT, groundRings, runwayToScene} from "../src/environment-logic.mjs";
 import {toScene} from "../src/scene-frame-logic.mjs";
 import {parkedAt, pointOf, TRACK, WHEELBASE} from "../src/aircraft-size-logic.mjs";

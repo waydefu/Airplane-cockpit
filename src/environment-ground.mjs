@@ -2,7 +2,7 @@
 // The ground around the stand: the disc with the picture made for the eye there, the painted lines of the apron over it as sharp
 // shapes, and their materials, dry and wet, for the flight deck and for the outside views. environment.mjs gives it light and pictures.
 import * as THREE from "three";
-import {MARKS_REACH,marksMesh} from "./apron-marks-logic.mjs";
+import {MARKS_REACH,marksMesh} from "./painted-lines-logic.mjs";
 import {KEY_HOURS,STAND,sunPosition} from "./environment-logic.mjs";
 import {outsideGroundUniforms} from "./environment-outside.mjs";
 import {GROUND_FS,GROUND_VS} from "./environment-shaders.mjs";

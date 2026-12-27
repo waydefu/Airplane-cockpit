@@ -2,7 +2,7 @@
 // What the scenery does for the outside views: the apron around the aircraft in detail with live shadows, and the
 // light of the scene as plain numbers for everything that src/outside-material.mjs draws.
 import * as THREE from "three";
-import {MARKS_REACH,PICTURE_NORTH} from "./apron-marks-logic.mjs";
+import {MARKS_REACH,PICTURE_NORTH} from "./painted-lines-logic.mjs";
 import * as L from "./environment-logic.mjs";
 import {bounceFrom,darkFor} from "./ship-light-logic.mjs";
 import {VEHICLES} from "./traffic-logic.mjs";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The painted lines of apron 3 around stand 88, and the rubber along them, as shapes: sharp from wherever the aircraft goes.
 // The picture of the ground (scripts/build-terrain.mjs) is made for the eye on the stand and is too coarse for lines anywhere else, so
-// within MARKS_REACH it leaves out what is here. Pure geometry, no three.js; apron-marks.mjs draws it.
+// within MARKS_REACH it leaves out what is here. Pure geometry, no three.js; environment-ground.mjs draws it.
 //
 // Where the stands and the road lie is published (airport-logic.mjs). The curves, bars, figures and red outlines are 示意.
 // Frame: a along the runway, b to the right of it, metres, from the flight deck on stand 88, as in scripts/build-terrain.mjs.

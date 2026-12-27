@@ -37,7 +37,7 @@ import {buildSurroundings,motorwayLamps} from "./surroundings-mesh.mjs";
 import {OIL,RUBBER,createWear,filmAt,roadFilm,slabAt} from "./apron-wear.mjs";
 import {paintOut} from "./aircraft/marks.mjs";
 import {noseWheelOf} from "../src/aircraft-size-logic.mjs";
-import {LEAD_TURN,PAINTS,N1_B,OUTLINE_FROM,OUTLINE_TO,PICTURE_NORTH,REMOTE,alongLine,drawnAsShapes,laneAt,outlineHalf,placed} from "../src/apron-marks-logic.mjs";
+import {LEAD_TURN,PAINTS,N1_B,OUTLINE_FROM,OUTLINE_TO,PICTURE_NORTH,REMOTE,alongLine,drawnAsShapes,laneAt,outlineHalf,placed} from "../src/painted-lines-logic.mjs";
 import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
 
 const here=path.dirname(fileURLToPath(import.meta.url)),repo=path.resolve(here,"..");
@@ -327,7 +327,7 @@ function runwayMarks(u,v){ // u along, v across, from the runway centre
   return k&&inb?1:0;
 }
 /**
- * What the picture of the ground shows at a, b. It is made for the eye on the stand, so it leaves out the lines that src/apron-marks-logic.mjs
+ * What the picture of the ground shows at a, b. It is made for the eye on the stand, so it leaves out the lines that src/painted-lines-logic.mjs
  * has as shapes. And its concrete is only light or dark: when compressed, the faint hues of stains became red and purple blocks.
  */
 export function groundInPicture(a,b){

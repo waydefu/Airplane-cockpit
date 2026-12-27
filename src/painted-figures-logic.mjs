@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The figures 0 to 9 as they are painted on the ground, for the runway (pavement-logic.mjs) and the stands (apron-marks-logic.mjs).
+// The figures 0 to 9 as they are painted on the ground, for the runway (pavement-logic.mjs) and the stands (painted-lines-logic.mjs).
 // Pure geometry. Their size and the exact form are 示意.
 //
 // Each is a list of [line, closed] in a box from 0 to 1, x to the right and y upwards. The lines are the middles of the strokes.

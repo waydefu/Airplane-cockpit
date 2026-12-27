@@ -4,7 +4,7 @@
 // as soon as the aircraft has left its stand: until then the eye is always near the origin, for which the pictures were made.
 import * as L from "./environment-logic.mjs";
 import {TRACK} from "./aircraft-size-logic.mjs";
-import {LOOK,MARKS_REACH,PAINTS,PICTURE_NORTH,RUBBER_REACH} from "./apron-marks-logic.mjs";
+import {LOOK,MARKS_REACH,PAINTS,PICTURE_NORTH,RUBBER_REACH} from "./painted-lines-logic.mjs";
 import {DEPTH,under} from "./depth-steps.mjs";
 import * as D from "./glass-drops-logic.mjs";
 import {AIRCRAFT_MIRROR,CAR_LIGHT,FLOOD_LIGHT,MIRROR_COLUMN,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outside.mjs";
@@ -32,7 +32,7 @@ export const FINISH=/*glsl*/`
 
 /**
  * uReach: metres from the stand to where the picture ends; towards taxiway N1 sooner. Rings farther away lie together at its edge.
- * With MARKS it draws the lines on the apron instead, see apron-marks-logic.mjs: never thinner than a pixel, and paler instead.
+ * With MARKS it draws the lines on the apron instead, see painted-lines-logic.mjs: never thinner than a pixel, and paler instead.
  */
 export const GROUND_VS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vPos,vFog;uniform float uReach;
