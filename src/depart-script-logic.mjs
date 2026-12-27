@@ -130,6 +130,6 @@ export function aircraftAt(id, {ready = readyAircraft(), user = createFollower()
   if (place.reached(ready) || metres === 0) return ready;
   startDeparture(ready);
   if (!pass(ready, place.reached, {user})) return null;
-  writeAirframe(ready.airframe, ready, Infinity); // the pictures do this else; here time may stand still before the next one
+  writeAirframe(ready.airframe, ready, Infinity); // as with the first picture, so that whoever asks before it, or without any, gets the same
   return ready;
 }

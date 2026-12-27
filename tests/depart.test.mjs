@@ -114,7 +114,7 @@ test("every place of the way is reached by leaving from the stand",()=>{
   assert.ok(m("rotate").pitch>.13&&m("rotate").height<30);near(m("ft500").height,152.4,.2,"m");near(m("ft2000").height,609.6,.2,"m");
   assert.equal(aircraftAt("nowhere",{ready:structuredClone(ready)}),null);near(aircraftAt("700",{ready:structuredClone(ready)}).motion.way,700,.2,"way");
 });
-test("the parts seen outside belong to the place already before time goes on, also when the aircraft outside was drawn at the stand",()=>{
+test("the parts seen outside belong to the place already before the first picture writes them",()=>{
   for(const [id,s] of there)assert.deepEqual(s.airframe,writeAirframe(parkedAirframe(),s,Infinity),id);
   const high=there.get("ft2000"),drawn=createMotion();
   assert.deepEqual([high.motion.gear,...high.airframe.gear],[0,0,0,0]);assert.equal(noseLegDown(high),false,"its lamps are dark");
