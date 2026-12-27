@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Interface shell: dock and sheet, tabs, toasts, stored settings, press-and-hold steppers.
+import {levelFrom} from "./haptics-logic.mjs";
 export const qs=id=>document.getElementById(id);
 const all=(selector,root=document)=>[...root.querySelectorAll(selector)];
 const KEY="a320-settings-v1";
 export const DEFAULTS=Object.freeze({
-  tier:"auto",fps:false,marksSeen:false,haptic:true,lookGrab:false,coach:true,coachFolded:false,time:17.5,weather:"clear",chatter:"all",toolsRest:true,placeStays:true,
+  tier:"auto",fps:false,marksSeen:false,haptic:"middle",lookGrab:false,coach:true,coachFolded:false,time:17.5,weather:"clear",chatter:"all",toolsRest:true,placeStays:true,
   volume:Object.freeze({master:.8,cockpit:.9,ambient:.6,atc:.9,chatter:.6})
 });
 const clamp=(v,lo,hi,fallback)=>Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):fallback;
@@ -15,7 +16,7 @@ export function sanitize(raw){
     tier:["auto","low","medium","high"].includes(r.tier)?r.tier:DEFAULTS.tier,
     fps:typeof r.fps==="boolean"?r.fps:DEFAULTS.fps,
     marksSeen:typeof r.marksSeen==="boolean"?r.marksSeen:DEFAULTS.marksSeen,
-    haptic:typeof r.haptic==="boolean"?r.haptic:DEFAULTS.haptic,
+    haptic:levelFrom(r.haptic,DEFAULTS.haptic),
     lookGrab:typeof r.lookGrab==="boolean"?r.lookGrab:DEFAULTS.lookGrab,
     coach:typeof r.coach==="boolean"?r.coach:DEFAULTS.coach,
     coachFolded:typeof r.coachFolded==="boolean"?r.coachFolded:DEFAULTS.coachFolded,

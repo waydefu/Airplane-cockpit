@@ -31,7 +31,7 @@
   /* ---- what is on the pages of the panel ---- */
   .sheet:not([data-open=systems]) .sheet-head .round{width:var(--tap);height:52px}
   .choices:not(#timeSpeeds):not(:has(>:nth-child(5))) button,#timeSpeeds button{min-height:var(--tap)}
-  .choices:has(>:nth-child(6)){grid-auto-flow:row;grid-template-columns:repeat(4,1fr);gap:2px}.choices:has(>:nth-child(6)) button{min-height:var(--tap)}
+  .choices:has(>:nth-child(6)) button{min-height:var(--tap)}
   .list>button,.list>a,.switch,.bench .quiet,.source summary{min-height:var(--tap)}
   .sheet .quiet{min-height:var(--tap)}.amount button{width:var(--tap);height:var(--tap)}.amount{gap:8px}
   .slider input{height:54px}

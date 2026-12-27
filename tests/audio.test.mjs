@@ -260,6 +260,13 @@ test("APU start: motor, then light-off, then neither",()=>{
   const s=initialState();for(const id of ["BatteryBtn1","APUMasterBtn","APUStartBtn"])operate(s,id);
   const motor=()=>LOOPS.apuMotor.hear(s).level,flap=()=>LOOPS.apuFlap.hear(s).level;advance(s,19);assert.equal(motor(),0);assert.equal(flap(),1,"the flap is heard instead");advance(s,4);assert.ok(motor()>.5);assert.equal(flap(),0);advance(s,44);assert.equal(motor(),0);
 });
+test("the motor of the APU intake flap is heard whenever the flap moves, and only then",()=>{
+  const s=initialState(),flap=()=>LOOPS.apuFlap.hear(s).level;let closed=0;operate(s,"BatteryBtn1");assert.equal(flap(),0);
+  const follow=seconds=>{for(let t=0;t<seconds;t+=.25){const before=s.apu.flap,heard=flap();advance(s,.25);assert.equal(heard,before===s.apu.flap?0:1,s.apu.phase+" "+before);closed+=s.apu.flap<before;}};
+  operate(s,"APUMasterBtn");follow(5);assert.ok(s.apu.flap>0,"it opens with MASTER, before START");operate(s,"APUStartBtn");follow(90);assert.ok(s.apuAvailable);
+  operate(s,"APUMasterBtn");follow(30);operate(s,"BatteryBtn1");follow(3);assert.equal(flap(),0,"without power it holds");operate(s,"BatteryBtn1");follow(90);
+  assert.equal(s.apu.flap,0);assert.equal(closed,80,"20 s of closing");
+});
 test("every machine is heard while it works: start, pumps, PTU, flaps, shutdown",()=>{
   const s=initialState(),level=name=>LOOPS[name].hear(s).level,run=seconds=>{for(let t=0;t<seconds;t+=.25)advance(s,.25);};
   const press=id=>operate(s,id);

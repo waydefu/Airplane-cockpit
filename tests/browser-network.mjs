@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {startServer} from "./net-server.mjs";
 import fs from "node:fs";
 import {PARTS} from "../src/code.mjs";
-import {stateOf,keepTools,sheet,risen} from "./browser-kit.mjs";
+import {stateOf,keepTools,sheet,risen,enterCold} from "./browser-kit.mjs";
 const ASSET=/\.(glb|bin|ktx2|gz|land|avif|webp|sky)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$|assets\/sky\//;
 const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 const text=(page,id)=>page.locator("#"+id).textContent();
@@ -31,7 +31,7 @@ export function networkParts(browser){
     page.on("request",r=>(r.resourceType()==="script"?page.scripts:page.fetched).add(r.url()));
     try{await run(page,server,context);assert.equal(errors.length,expected,errors.join());}finally{await context.close();await server.close();}
   }
-  async function enter(page,server){await page.goto(server.url,{waitUntil:"domcontentloaded"});await page.locator("#enterButton").tap();}
+  async function enter(page,server){await page.goto(server.url,{waitUntil:"domcontentloaded"});await enterCold(page);}
   /** Opens the diagnostics and returns them as {name: state}. */
   async function diagnostics(page){
     if(await page.locator(".dock [data-sheet=settings]").getAttribute("aria-expanded")!=="true")await sheet(page,"settings");
@@ -62,7 +62,7 @@ export function networkParts(browser){
   }
   const failed=/沒有載入成功/,
     // A failure is said at once, while the rest is still arriving; settled: nothing is on its way any more.
-    settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden||!document.querySelector("#netButton").hidden&&!/其餘下載中|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:90000,polling:200});
+    settled=page=>page.waitForFunction(()=>document.querySelector("#netStatus").hidden||!document.querySelector("#netButton").hidden&&!/其餘(下載中|已下載)|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:90000,polling:200});
   /** Counts in the page itself how much of the files that match it has read so far. */
   const countRead=(page,pattern)=>page.addInitScript(([source])=>{
     const pattern=new RegExp(source),real=globalThis.fetch;globalThis.bytesRead=0;
@@ -111,7 +111,7 @@ export function networkParts(browser){
       await settled(page);assert.match(await text(page,"netText"),/^沒有載入成功：座艙材質與陰影、遠山與地形、市區、機場與停放的飛機、地面、天空與雲/);
       server.fault=()=>null;await page.locator("#netButton").tap();
       // The numbers are empty as well while a size is not known yet; the words tell whether something is still on its way.
-      await page.waitForFunction(()=>/套用/.test(document.querySelector("#netText").textContent)&&!/其餘下載中|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:60000});
+      await page.waitForFunction(()=>/套用/.test(document.querySelector("#netText").textContent)&&!/其餘(下載中|已下載)|會自動繼續/.test(document.querySelector("#netText").textContent),null,{timeout:60000});
       const list=await diagnostics(page);for(const name of ["遠山與地形","市區","機場與停放的飛機","地面","天空與雲"])assert.match(list[name],/^正常/,name);
     }),
     // Bytes that arrive wrong once, in a part that is used before the whole file can be checked, must not stay.

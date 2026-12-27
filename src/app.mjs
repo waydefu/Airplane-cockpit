@@ -26,9 +26,13 @@ import {createSubtitle} from "./subtitle.mjs";
 import {createSounds} from "./sounds.mjs";
 import {createKeeper} from "./state-save.mjs";
 import {openSave,packSave} from "./state-save-logic.mjs";
-import {offerResume,endOffer} from "./start-screen.mjs";
+import {createStartScreen} from "./start-screen.mjs";
+import {bindRestart} from "./restart.mjs";
 import {runningProcedures} from "./procedures-logic.mjs";
 import {bindBenchmark} from "./bench-panel.mjs";
+import {vibrate} from "./haptics.mjs";
+import {createOncePerPress} from "./once-per-press.mjs";
+import {bindSettings} from "./settings-panel.mjs";
 import {createAwake} from "./awake.mjs";
 import {bindFullscreen} from "./fullscreen.mjs";
 import {createLayers,elementLayer} from "./layers.mjs";
@@ -134,8 +138,15 @@ function timePassed({changed,said}){
   else if(state.apuAvailable)viewer?.updateDisplays(); // lets the APU page time out after AVAIL
   if(said)toast(said);
 }
+const isFirstRefusal=createOncePerPress(document);
+/** True if this control is held at the moment; the reason is told once for each press. */
+function isHeld(name,tell){
+  const why=departure.held(name);
+  if(why&&isFirstRefusal()){vibrate("refused");tell(why);}
+  return !!why;
+}
 function move(name,dir,run,tell=message=>toast(answerOf(controlById(name)?.label||name,message))){
-  const held=departure.held(name);if(held){tell(held);return;}
+  if(isHeld(name,tell))return;
   pressed=name;sounds.audio?.press?.(name);viewer?.press?.(name,dir);
   tell(change(run));
 }
@@ -152,7 +163,7 @@ function turnSelected(name,steps){
 /** One level up or down, as far as the end stop. */
 const turn=(name,step)=>{const {position,positions}=controlById(name),to=position(state)+step;if(positions[to])choose(name,to);};
 function adjust(target,delta){
-  const {id}=ENCODER_BY_TARGET[target],held=departure.held(id);if(held){toast("FCU："+held);return;}
+  const {id}=ENCODER_BY_TARGET[target];if(isHeld(id,why=>toast("FCU："+why)))return;
   sounds.audio?.press?.(id);viewer?.press?.(id,Math.sign(delta));
   toast("FCU："+change(()=>adjustFcu(state,target,delta)));
 }
@@ -292,7 +303,7 @@ async function openCockpit(){
   await departure.open();
   viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside:()=>importPart("outside"),getView:()=>seat,settings,
     onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:contextBack,runner:timeControl.runner});
-  frame();viewer.setHaptics?.(settings.haptic);
+  frame();
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
   if(!settings.marksSeen){settings.marksSeen=true;saveSettings(settings);}
@@ -308,7 +319,7 @@ function retry(){
   keepForReload(packSave(flight(),Date.now()));location.reload();
 }
 function start(){
-  started=true;endOffer();qs("manualModal").hidden=true;qs("simulator").inert=false;
+  started=true;entry.end();qs("manualModal").hidden=true;qs("simulator").inert=false;
   qs("enterButton").textContent="返回駕駛艙";
   refresh();void begin();void sounds.start();
 }
@@ -320,14 +331,13 @@ function openGate(id,focus){qs(id).hidden=false;qs("simulator").inert=true;qs(fo
 function closeGate(id,focus){qs(id).hidden=true;qs("simulator").inert=false;qs(focus).focus({preventScroll:true});}
 qs("enterButton").addEventListener("click",()=>{
   if(started){closeGate("manualModal","manualButton");return;}
-  start();
+  void entry.enter();
 });
 qs("manualButton").addEventListener("click",()=>openGate("manualModal","enterButton"));
 qs("aboutButton").addEventListener("click",()=>openGate("aboutModal","closeAbout"));
 qs("closeAbout").addEventListener("click",()=>closeGate("aboutModal","aboutButton"));
 qs("retryButton").addEventListener("click",retry);
 qs("systemsButton").addEventListener("click",()=>sheet.open("systems"));
-qs("resetButton").addEventListener("click",()=>{restartGuide();change(()=>newState(initialState()));toast("已重設為冷艙");});
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!guideOn();restartGuide();saveSettings(settings);refresh();frame();});
 for(const {kind,id,step,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>departure.standRefusal()||({service:requestService,door:operateDoor,load:changeLoad})[kind](state,id,step));});
 qs("partClose").addEventListener("click",()=>showPart(null));qs("partAction").addEventListener("click",()=>inform(()=>departure.standRefusal()||operateDoor(state,part.door)));
@@ -344,17 +354,8 @@ qs("timeRange").addEventListener("input",e=>setTime(Number(e.target.value),{save
 qs("timeRange").addEventListener("change",()=>saveSettings(settings));
 document.querySelectorAll("[data-weather]").forEach(b=>b.addEventListener("click",()=>setWeather(b.dataset.weather)));
 document.querySelectorAll("[data-tier]").forEach(b=>b.addEventListener("click",()=>setTier(b.dataset.tier)));
-document.querySelectorAll("[data-volume]").forEach(input=>{
-  const bus=input.dataset.volume;input.value=String(settings.volume[bus]);showRange(input);
-  input.addEventListener("input",()=>{settings.volume[bus]=Number(input.value);sounds.audio?.setVolume(bus,settings.volume[bus]);});
-  input.addEventListener("change",()=>saveSettings(settings));
-});
-const bindToggle=(id,key,apply=()=>{})=>{qs(id).checked=settings[key];qs(id).addEventListener("change",e=>{settings[key]=e.target.checked;apply(settings[key]);saveSettings(settings);});};
-qs("fpsReadout").hidden=!settings.fps;bindToggle("fpsToggle","fps",on=>{qs("fpsReadout").hidden=!on;viewer?.invalidate?.();});
-bindToggle("lookGrabToggle","lookGrab",on=>viewer?.setLookGrab?.(on));bindToggle("hapticToggle","haptic",on=>viewer?.setHaptics?.(on));
-qs("resetButton").addEventListener("click",()=>keeper.clear()); // after the listener that resets
 const awake=createAwake({isOn:()=>settings.awake,inCockpit:()=>started,isBusy:()=>runningProcedures(state).length>0});
-qs("awakeRow").hidden=!awake.supported;bindToggle("awakeToggle","awake");bindToggle("toolsRestToggle","toolsRest");bindToggle("placeStaysToggle","placeStays");
+bindSettings({settings,getViewer:()=>viewer,getAudio:()=>sounds.audio,canStayAwake:awake.supported});
 bindBenchmark(()=>viewer);
 const clean=on=>{qs("simulator").classList.toggle("is-clean",on);qs("showButton").hidden=!on;if(on){sheet.close();timeControl.close();}tools.check();};
 for(const [id,on] of [["hideButton",true],["showButton",false]])qs(id).addEventListener("click",()=>clean(on));
@@ -384,13 +385,12 @@ setInterval(()=>{
 },250);
 document.addEventListener("visibilitychange",()=>{if(document.hidden){sounds.stopSpeech();timeControl.stopWaiting();}});
 newState(state);
-const back=openSave(takeKept(),VIEW_NAMES);
+const back=openSave(takeKept(),VIEW_NAMES),fetched={load:importPart,getWeather:()=>settings.weather};
+const entry=createStartScreen({...fetched,saved:back?null:keeper.last(VIEW_NAMES),coach:settings.coach,onBegin(flight){if(flight)goOnWith(flight);start();},onResume(saved){goOnWith(saved);start();}});
+if(DEPART)qs("beginRow").hidden=true; // the address says where it begins
+bindRestart({...fetched,getState:()=>state,onRestart(flight){restartGuide();if(flight)({guideDone,endSeen}=flight);change(()=>newState(flight?.state||initialState()));if(!flight)keeper.clear();}});
 if(back){goOnWith(back);freshCode=true;}
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);makeRoom();
-if(back)start();
-else{
-  offerResume(keeper.last(VIEW_NAMES),{coach:settings.coach,onResume(saved){goOnWith(saved);start();refresh();}});
-  qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});
-}
+if(back)start();else{qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});}
 refresh();
 window.pageStarted(); // see index.html

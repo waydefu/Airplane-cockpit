@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// 按鍵行程、旋鈕轉動、告示燈、FCU 數字窗、面板背光與震動。
+// 按鍵行程、旋鈕轉動、告示燈、FCU 數字窗與面板背光。
 // 效能作法：同材質的活動部件在載入時併成一個 mesh（每材質 1 次繪製），
 // 動作只改寫該部件的頂點；熄滅的燈不佔繪製；背光與泛光在頂點著色器計算，不增加燈光或貼圖。
 import * as THREE from "three";
@@ -7,7 +7,8 @@ import {controlById} from "./controls.mjs";
 import {COLORS} from "./displays-pen-logic.mjs";
 import {CONTROL_MOTION,NUDGE_DEG,PRESS_HOLD,FCU_PARTS,KNOWN_LAMPS,GLYPHS,SEGMENTS,FCU_GLASS,DIGIT_WINDOWS,
   ownerOf,standsStill,axisFor,rotationInto,approach,encoderTurn,lampOn,lampTest,fcuDigits,digitPositions,writeDigitUvs,
-  isLampUv,isUnlitLabelUv,splitLampTriangles,hapticFor,lampLevels,HAPTIC_SELECT,HAPTIC_GAP} from "./feedback-logic.mjs";
+  isLampUv,isUnlitLabelUv,splitLampTriangles,lampLevels} from "./feedback-logic.mjs";
+import {vibrate,vibrateFor} from "./haptics.mjs";
 
 const DISPLAY=/\.screen\d?$|_screen$|^dcduScreen/;
 const PRESS_TAU=.02,TURN_TAU={knob:.05,dimmer:.05,switch:.03,encoder:.045,lever:.1,handle:.1},NUDGE_TAU=.03;
@@ -164,7 +165,7 @@ export function createFeedback({model,meta,getState}){
   const TINT={uCkFlood:[1,.93,.8],uCkPedestal:[1,.95,.86],uCkDome:[1,.96,.88],uCkPanel:[1,.725,.259],uCkOverhead:[1,.824,.518]};
   const setUniform=(key,level)=>{const t=TINT[key];uniforms[key].value.setRGB(t[0]*level,t[1]*level,t[2]*level);};
   const motions=new Map(),active=[],pools=new Map(),lampPools=[],staticLamps=[],lampMaterials=new Map(),bulbs=new Set(),levels={},options={isNight:false,panel:null,flood:null};
-  let dirty=true,haptics=true,disposed=false,digits=null,lastTest=null;
+  let dirty=true,disposed=false,digits=null,lastTest=null;
 
   for(const [id,spec] of Object.entries(CONTROL_MOTION)){
     const axis=axisFor(id,meta);if(!axis)continue;
@@ -274,13 +275,6 @@ export function createFeedback({model,meta,getState}){
   const activate=m=>{if(!m.running){m.running=true;active.push(m);}};
   const clock=()=>performance.now();
   function pulse(m){m.hold=PRESS_HOLD;m.pressedAt=clock();activate(m);}
-  let vibrated=-HAPTIC_GAP;
-  function vibrate(pattern){
-    if(!haptics||clock()-vibrated<HAPTIC_GAP)return;
-    if(!pattern||typeof navigator==="undefined"||typeof navigator.vibrate!=="function")return;
-    vibrated=clock();
-    try{navigator.vibrate(pattern);}catch{/* 部分瀏覽器會拒絕，忽略 */}
-  }
   function press(id,dir=1){
     if(disposed)return false;
     const m=motions.get(id);if(!m)return false;
@@ -288,7 +282,7 @@ export function createFeedback({model,meta,getState}){
     else if(m.held){m.held=false;m.pressedAt=clock();activate(m);} // it is down already and only has to come up
     else if(m.spec.kind==="button"||m.spec.kind==="encoder")pulse(m);
     else m.pressedAt=clock();
-    vibrate(hapticFor(id));
+    vibrateFor(id);
     return true;
   }
   /** 手指按住時凹下並停住；放開或取消時彈回。 */
@@ -372,7 +366,7 @@ export function createFeedback({model,meta,getState}){
   return {
     press,hold,sync:state=>sync(state),update,
     /** 選取控制器時的一次短震動。 */
-    selected(){vibrate(HAPTIC_SELECT);},
+    selected(){vibrate("detent");},
     setNight(value){if(options.isNight===!!value)return;options.isNight=!!value;relight();},
     /** UI 滑桿覆寫（0–1）；傳 null 則回到駕駛艙旋鈕（state.lights）的位置。沒有電源時仍不會亮。 */
     setLighting({panel,flood}={}){
@@ -381,7 +375,6 @@ export function createFeedback({model,meta,getState}){
     },
     /** 目前的燈光亮度（0–1）；唯讀，重複使用同一物件。 */
     getLevels:()=>levels,
-    setHaptics(value){haptics=!!value;},
     get info(){return {pools:pools.size,parts:[...pools.values()].reduce((n,p)=>n+p.parts.length,0),staticLampMeshes:staticLamps.length,atlasCalibrated:calibrated,
       controls:motions.size,fallbackAxes:Object.keys(CONTROL_MOTION).filter(id=>CONTROL_MOTION[id].kind!=="button"&&axisFor(id,meta)?.fallback!==false),windows:DIGIT_WINDOWS.length};},
     dispose(){

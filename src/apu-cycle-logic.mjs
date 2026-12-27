@@ -71,6 +71,9 @@ function flapTarget(apu) {
   return slow ? 0 : null;
 }
 
+/** Its motor is running, to open or to close it. */
+export const flapMoves = apu => ![null, apu.flap].includes(flapTarget(apu));
+
 /** Seconds until something switches over. */
 function untilChange(apu) {
   const times = [], target = flapTarget(apu);
@@ -135,7 +138,7 @@ const process = (id, done, total) => ({id, share: Math.min(1, Math.max(0, done /
 /** Everything that is running by itself: flapOpen, flapClose, start, cooldown, spoolDown. */
 export function apuProcesses(apu) {
   const list = [], target = flapTarget(apu);
-  if (target !== null && target !== apu.flap) {
+  if (flapMoves(apu)) {
     const total = at(target ? "apuFlapOpen" : "apuFlapClose");
     list.push(process(target ? "flapOpen" : "flapClose", (target ? apu.flap : 1 - apu.flap) * total, total));
   }

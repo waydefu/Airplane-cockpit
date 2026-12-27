@@ -48,10 +48,16 @@
 `state-save.mjs` 把 `state`、引導是否完成與完成的話是否看過、座位與機外視角寫進 `localStorage` 的 `a320-save`。時間、天氣與「要不要引導」本來就在設定裡，不重複存。
 
 - **何時寫**：使用者動了東西之後 2 秒；只有飛機自己在變時每 15 秒；網頁進背景或離開時立刻。不隨畫格寫。
-- **何時不蓋掉舊的**：這一次還沒動過任何東西之前。所以在開場按錯「從冷艙開始」不會弄丟上次的進度。狀態等於冷艙時不留存檔；「重設為冷艙」會立刻刪除。
+- **何時不蓋掉舊的**：這一次還沒動過任何東西之前。開場有上次的飛行時，開始新的要先回答一次；答了之後從冷艙開始，動第一個開關前重新整理仍找得回來，從別的起點開始則立刻存下新的。狀態等於冷艙時不留存檔；「重設為冷艙」會立刻刪除。
 - **讀回來一律當作不可信**：`state-save-logic.mjs` 的 `RULES` 寫明每一項可以是什麼值。不合的那一項單獨丟掉，退回冷艙的值；彼此有關的一組（APU、每具引擎、每項地勤）互相矛盾時整組丟掉；版本不合或沒有狀態時整份丟掉。最後再跑一次 `settle()`，讓供電等規則修正後果。
 - **新增狀態欄位**：在 `RULES` 加一行，否則 `tests/state-save.test.mjs` 會失敗。舊存檔缺這一項時用初始值，不必改版本。只有舊的值變成別的意思時才提高 `VERSION`。
 - 載入失敗後自動換新網頁（`keepForReload`）用同一種格式與檢查。
+
+#### 從後面的階段開始
+
+`begin-state-logic.mjs` 不寫死任何狀態。它從 `initialState()` 出發，照 `guide.mjs` 的 `nextStep()` 與離場的 `openNeeds()` 說的去操作，用一般的規則推進時間，走到 `REACHED` 的條件成立為止。所以引導或離場多了一步，起點會自己跟上；多了一種需要人動手的事而它不會做，`tests/begin.test.mjs` 會失敗。
+
+`run(goesOn)` 可以隨時停下，`begin-choice.mjs` 每次只做 8 毫秒就讓出，選好起點就先做，通常按下「進入」時已經好了。新增起點：`BEGINNINGS` 加一行、`REACHED` 加一個條件。
 
 原則是**沒有人在的時候，飛機停在原地**：時間不往前跑，也不會自己做完。繼續之後，要等座艙打開或使用者動了東西才開始走，才不會在載入畫面後面偷偷做完。
 
@@ -219,7 +225,12 @@
 | `outside-shine-logic.mjs`、`outside-shine.mjs` | 漆面與金屬映出四周：天空小圖的大小與多久重畫、漆與鍍鉻的數值；畫那張小圖，算反射光線落在地面哪裡 |
 | `ground-grain-logic.mjs`、`ground-grain.mjs`、`ground-wet.mjs` | 用程式算出石粒與裂縫兩張小圖；水泥與柏油的顆粒、板塊深淺、修補、油漬與粗糙面的反光；機外畫面裡濕地面的倒影 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
-| `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場的「接著上次」 |
+| `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場畫面：起點、「接著上次」與放棄前的詢問 |
+| `begin-list-logic.mjs`、`begin-state-logic.mjs` | 飛行可以從哪裡開始與它的用詞；照規則把飛機做到那裡，選了冷艙以外的起點才下載 |
+| `begin-choice.mjs`、`restart.mjs` | 選起點的那一排按鍵，並分小段把飛機準備好；駕駛艙裡的重新開始 |
+| `haptics-logic.mjs`、`haptics.mjs` | 每種控制器震動多久、強度的選項；讓手機震動，整頁共用一份 |
+| `once-per-press.mjs` | 按住、滑動或滾輪一直要動一個不能動的控制器時，每按一次只說一次原因、只震一次 |
+| `settings-panel.mjs` | 「設定」頁的開關、震動強度與音量滑桿：顯示、改變、通知用到的模組並記住 |
 | `procedures-logic.mjs` | 有哪些程序正在進行，會自己結束的才算：`[{id, text, left, share}]`；存檔說明、螢幕不關與「等到完成」共用這一份 |
 | `awake-logic.mjs`、`awake.mjs` | 何時讓螢幕亮著；向瀏覽器要求與歸還 |
 | `fullscreen.mjs` | 全螢幕按鈕；從主畫面圖示打開時不留手機的狀態列 |
@@ -736,7 +747,7 @@ node tests/browser-touch.mjs                                            # 真正
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
 SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
 node tests/browser-time.mjs                                             # 小倒數：放得下、按得到、倍率與限制
-SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、返回鍵、螢幕亮著、長時間幀率測試
+SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、起點、返回鍵、螢幕亮著、長時間幀率測試
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播
 SMOKE_LAYOUT=phone node tests/browser-screens.mjs                       # 小型顯示窗與平板
 SMOKE_LAYOUT=landscape node tests/browser-hands.mjs                     # 看四周不誤觸、太擠先拉近、操作列、靜止時不重畫

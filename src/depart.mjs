@@ -6,7 +6,7 @@
 // choice of the speed. Address: ?depart begins on the stand and waits. &at=push60 (a place of depart-script-logic.mjs, metres along the route, or coupling:40, a stage and its second; boarding:90)
 // begins there, &run lets time pass at once, &speed=4, &panel=0 hides the panel.
 // &alone: nobody presses the missing switches from there on; whoever sits at the page does.
-import {PLACES, aircraftAt, createFollower, readyAircraft, systemStep} from "./depart-script-logic.mjs";
+import {PLACES, aircraftAt, createFollower, missedText, readyAircraft, systemStep} from "./depart-script-logic.mjs";
 import {endText, setWeather, stageText, startDeparture} from "./departure-logic.mjs";
 import {isMoving, needsFrames, timeStops} from "./departure-time-logic.mjs";
 import {advanceMotion} from "./motion-logic.mjs";
@@ -47,8 +47,9 @@ export function createDepart({time, getState, replaceState, getWeather, notify, 
   function go(id) {
     ready ||= readyAircraft();
     user = createFollower();
-    const s = aircraftAt(id, {ready: structuredClone(ready), user, prepare: fresh => setWeather(fresh.departure, getWeather())});
-    if (!s) {notify("開發：沒有「" + id + "」這個位置"); return false;}
+    let ended = null;
+    const s = aircraftAt(id, {ready: structuredClone(ready), user, prepare: fresh => setWeather(fresh.departure, getWeather()), missed: late => {ended = late;}});
+    if (!s) {notify("開發：" + missedText(id, ended)); return false;}
     hold(true);
     clock.resume(ENDED);
     replaceState(s);

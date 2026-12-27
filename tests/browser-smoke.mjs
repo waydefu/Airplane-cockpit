@@ -141,6 +141,11 @@ const parts={
     const held=await text(page,"speedReadout");await page.mouse.up();
     assert.ok(Number(held)>=253,"press and hold should repeat, got "+held);
     assert.ok(Number(await text(page,"speedReadout"))-Number(held)<=2);
+    // The names of the times and of the weathers stand apart from each other.
+    await sheet(page,"scene");
+    const apart=await page.evaluate(()=>[...document.querySelectorAll("[data-page=scene] .choices button")].map(button=>{const words=document.createRange();words.selectNodeContents(button);return [button.textContent,words.getBoundingClientRect()];})
+      .flatMap(([name,a],i,all)=>i&&all[i-1][1].top===a.top?[[all[i-1][0]+" "+name,a.left-all[i-1][1].right]]:[]));
+    assert.ok(apart.length>=8);for(const [names,gap] of apart)assert.ok(gap>=12,names+": "+gap);
     // Guide and dialogs.
     await part(page,"settings","about");await press(page,"#manualButton");
     assert.equal(await page.locator("#manualModal").isVisible(),true);

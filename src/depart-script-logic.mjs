@@ -6,7 +6,7 @@ import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
 import {writeAirframe} from "./airframe-logic.mjs";
 import {SYSTEM_STEP, newClock, skip} from "./clock-logic.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
-import {advanceDeparture, openNeeds, startDeparture} from "./departure-logic.mjs";
+import {advanceDeparture, endText, openNeeds, stageText, startDeparture} from "./departure-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {startAllowed} from "./start-talk-logic.mjs";
 import {IR_NAV, irNavigates} from "./inertial-logic.mjs";
@@ -114,9 +114,10 @@ export const PLACES = Object.freeze([
 
 /**
  * The aircraft at one of the places, `metres` along the route to the runway, or at a second of a stage: "coupling:40". It has its speed there, and goes on with the
- * same user. "boarding:90": still on the stand, 90 seconds after the first passengers have left the bus. Null for an unknown place.
+ * same user. "boarding:90": still on the stand, 90 seconds after the first passengers have left the bus. Null for an unknown place, and for one
+ * that this flight does not get to, for example above the clouds: then missed(s) is given the aircraft as it ended. See missedText().
  */
-export function aircraftAt(id, {ready = readyAircraft(), user = createFollower(), prepare = () => {}} = {}) {
+export function aircraftAt(id, {ready = readyAircraft(), user = createFollower(), prepare = () => {}, missed = () => {}} = {}) {
   const metres = Number(id), [, name, second] = /^(\w+):(\d+)$/.exec(id) || [];
   const place = PLACES.find(p => p.id === id) || name && {reached: s => s.departure.stage === name && s.departure.seconds >= Number(second)} ||
     (id !== "" && metres >= 0 && {reached: way(metres)});
@@ -129,7 +130,15 @@ export function aircraftAt(id, {ready = readyAircraft(), user = createFollower()
   prepare(ready);
   if (place.reached(ready) || metres === 0) return ready;
   startDeparture(ready);
-  if (!pass(ready, place.reached, {user})) return null;
+  if (!pass(ready, place.reached, {user})) {
+    missed(ready);
+    return null;
+  }
   writeAirframe(ready.airframe, ready, Infinity); // as with the first picture, so that whoever asks before it, or without any, gets the same
   return ready;
+}
+/** Why aircraftAt() has given nothing. s: what missed() was given, or null. */
+export function missedText(id, s) {
+  if (!s) return "沒有「" + id + "」這個位置";
+  return "到不了「" + (PLACES.find(place => place.id === id)?.label || id) + "」：" + (endText(s) || stageText(s));
 }
