@@ -16,7 +16,7 @@
 .walk-now .is-open b{color:var(--amber)}
 .walk-card .walk-none{color:var(--soft);font-size:var(--t-mark)}
 .walk-keys{display:flex;gap:8px;margin-top:2px}
-.walk-keys button{flex:1;min-height:48px;margin:0!important}
+.walk-keys button{flex:1;min-height:48px;margin:0!important;padding-inline:4px;white-space:nowrap}
 .walk-keys button[hidden]{display:none}
 @media(min-aspect-ratio:1/1){.deck:not(.sheet-open,.is-reading) .notes>.walk-offer{grid-row:1}
   .walk-card{justify-self:start}} /* in the corner: what is looked at is in the middle */
