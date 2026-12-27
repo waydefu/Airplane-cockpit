@@ -130,7 +130,7 @@ const parts={
     assert.match(await tap("tabletRight",at(right,400,270)),/平板：燃油泵/);moved();
     assert.equal(await page.locator('[data-tab="fuel"]').getAttribute("aria-selected"),"true","the panel of the pumps opens");
     await page.locator("#sheetClose").click();
-    assert.match(await tap("tablet",at(left,400,270+330)),/平板：引擎周圍/);moved();
+    assert.match(await tap("tablet",at(left,400,270+330)),/平板：飛機四周/);moved();
     assert.equal(await page.locator('.dock [data-sheet="ground"]').getAttribute("aria-expanded"),"true");
     await page.locator("#sheetClose").click();
     assert.match(await tap("tablet",at(left,960,58)),/平板已關閉/);
