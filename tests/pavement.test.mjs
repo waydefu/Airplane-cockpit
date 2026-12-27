@@ -215,7 +215,7 @@ const grassSides=(()=>{
 })();
 test("every side of a taxiway that borders grass has its blue lamps at the usual distance, so none is missing",()=>{
   // Chart: here the taxiway goes on, or WH and apron 1 join it. They are not drawn, so there are no lamps although we show grass.
-  const open={"apron 1":[[925,462.5],[972,459]],"N1 to the east":[[1560,168],[1560,193]],WH:[[494,250.5],[600,321]]},seen=new Set();
+  const open={"apron 1":[[925,462.5],[972,459]],"N1 to the east":[[1560,168],[1560,193]],WH:[[494,250.5],[577,303]]},seen=new Set();
   const {apart,turn,out}=LAMPS.blue,dark=[];
   // Between two lamps nobody is farther from the next one than half their distance. In a bend they stand closer: `since` the last
   // lamp counts the way in distances and the turn in what one lamp may turn, and there it is time for the next at 1.
@@ -231,6 +231,9 @@ test("every side of a taxiway that borders grass has its blue lamps at the usual
   assert.deepEqual(dark,[],"grass beside a taxiway without a lamp");
   assert.deepEqual([...seen].sort(),Object.keys(open).sort(),"no exception that is not needed");
   assert.ok(grassSides.length>4400,grassSides.length/2+" m of side");
+});
+test("no thin wedge of grass is left between apron 2 and the taxiways at its west end",()=>{
+  for(let u=586;u<=640;u+=.5)for(let v=296;v<=322;v+=.5)assert.ok(roomAt(ground,u,v)>0,"grass at "+u+", "+v);
 });
 test("the circle of the baked ground picture lies around our flight deck, and all stands inside it",()=>{
   const [u,v]=pointOf(parkedAt(OUR_STAND),15.34);

@@ -23,9 +23,10 @@ const pad = ([u, v], i) => ({id: "foot of mast " + i, apron: true, middle: [u, v
  * taxilane E goes on to EH: how far the concrete reaches beyond them is 示意. It ends along EH in the east.
  */
 export const APRON_SHAPES = Object.freeze([
-  // Without the square of the helicopter pad and without corners that change less than a metre; two corners go on under CC and W.
+  // Without the square of the helicopter pad and without corners that change less than a metre; three corners go on under CC and W, the
+  // last one farther west, where the chart has the end of WH: so no thin wedge of grass is left between apron and taxiway.
   {id: "apron 2", apron: true, middle: [930, 331], rim: [APRON_2[0], ...APRON_2.slice(8, 12), APRON_2[13], [1228, 159], APRON_2[16], [1285, 426],
-    APRON_2[18], ...APRON_2.slice(20)]},
+    APRON_2[18], APRON_2[20], [570, 312], APRON_2[22]]},
   {id: "beside stand 12", apron: true, middle: [980, 445], rim: [[945, 425], [1010, 425], [1004, 505], [968, 455]]},
   {id: "apron 3 beyond the stands", apron: true, middle: [1650, 240], rim: [[1536, 192], [1784, 192], [1811, 233], [1820, 271], EAST[1], EAST[0], WEST[1], [1536, 302]]},
   {id: "between the islands", apron: true, middle: [1621, 318], rim: [WEST[1], EAST[0], EAST[3], WEST[3], WEST[2]]},
