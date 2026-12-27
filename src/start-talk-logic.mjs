@@ -11,7 +11,7 @@ import {engineOffered, engineStarting} from "./engine-logic.mjs";
 const STAGES = ["pushback", "pushed"], SETTLES = 2; // seconds of the push-back before anybody asks
 /** Seconds after the question at which he has looked and answers, and until he has given his signal, 示意. */
 export const ANSWERS = 4, SIGNALLED = 10;
-export const initialStartTalk = () => ({engine: -1, seconds: 0, early: false, clear: [false, false]});
+export const initialStartTalk = () => ({engine: -1, seconds: 0, early: false, clear: [false, false], noted: [false, false]});
 
 const onTheLead = s => STAGES.includes(s.departure.stage);
 /** The push-back is over and the brake is not set yet: that is asked for now, and nothing else. */
@@ -20,28 +20,33 @@ const answered = talk => talk.seconds >= ANSWERS;
 /** The engine that it is about now: the one that turns already, or the next one as soon as ENG MODE is at IGN/START; -1 for none. */
 function wanted(s) {
   const turning = [0, 1].filter(i => engineStarting(s, i));
-  if (turning.length) return turning.find(i => !s.departure.start.clear[i]) ?? turning[0];
+  const {clear, noted} = s.departure.start;
+  if (turning.length) return turning.find(i => !clear[i] && !noted[i]) ?? turning[0];
   return s.engineMode === 1 && (s.departure.stage !== "pushback" || s.departure.seconds >= SETTLES) ? engineOffered(s) : -1;
 }
 
-/** Lets the talk go on. s.departure.start: {engine: asked about last or -1, seconds: since then, early: it turned before the answer, clear: by engine} */
+/** Lets the talk go on. s.departure.start: {engine: asked about last or -1, seconds: since then, early: it turned before the answer, clear: by engine, the answer has come;
+ * noted: by engine, it turns without an answer and he has looked at it. That permits nothing: once it is cut off, the next start is asked about} */
 export function advanceStartTalk(s, seconds) {
   if (!onTheLead(s)) {
     if (s.departure.start.engine >= 0) s.departure.start = initialStartTalk();
     return;
   }
-  const talk = s.departure.start, engine = wanted(s);
+  const talk = s.departure.start;
+  for (const i of [0, 1]) if (!engineStarting(s, i)) talk.noted[i] = false;
+  const engine = wanted(s);
   const turns = engine >= 0 && engineStarting(s, engine);
-  if (engine >= 0 && !talk.clear[engine] && talk.engine !== engine) {
+  if (engine >= 0 && !talk.clear[engine] && !talk.noted[engine] && talk.engine !== engine) {
     if (turns || !brakeFirst(s)) Object.assign(talk, {engine, seconds: 0, early: turns});
     return;
   }
   if (talk.engine < 0) return;
-  if (!answered(talk) && engine !== talk.engine) talk.engine = -1; // nobody wants to start any more: the question comes anew
+  // Nobody wants to start any more, or what was started early is cut off or runs: the question comes anew.
+  if (!answered(talk) && engine !== talk.engine || talk.early && !engineStarting(s, talk.engine)) talk.engine = -1;
   else {
     if (turns && !answered(talk)) talk.early = true;
     talk.seconds += seconds;
-    if (answered(talk)) talk.clear[talk.engine] = true;
+    if (answered(talk)) (talk.early ? talk.noted : talk.clear)[talk.engine] = true;
   }
 }
 /** "asks" while the captain's question is open or, after an early start, he looks at the engine; "clear" from the answer until the signal is over, "" else. */

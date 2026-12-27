@@ -266,9 +266,9 @@ export function advanceGround(s, seconds) {
     const stay = s.ground.services[service.id];
     if (stay) message = step(s, service, stay, seconds) || message;
   }
-  // The clearance belongs to one start: it ends when the engines run down again.
+  // The clearance belongs to one start: it ends when the engines run down again. On the tow bar nobody can ask for another: there the headset person answers for each start.
   if (
-    s.ground.startClearance &&
+    s.ground.startClearance && s.departure?.tug !== "attached" &&
     s.engines.some(e => e.phase === "stopping") &&
     s.engines.every(e => e.phase === "stopping" || e.phase === "off")
   )

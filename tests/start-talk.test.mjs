@@ -42,6 +42,19 @@ test("whoever starts at once is told so, is not refused, and hears neither quest
   go(ANSWERS + 1); assert.deepEqual(starts(heard), []); assert.doesNotMatch(departureView(s).detail, /可以啟動/); until(flight, () => engineRunning(s, 1), 200, hear);
   flight.user = follower(); until(flight, atStage("askTaxi"), 900, hear); assert.deepEqual(starts(heard), ["start-ask-1", "start-clear-1"]);
 });
+test("a start that nobody permitted and that was cut off permits nothing: the next one is asked about, answered, or noted again", () => {
+  for (const i of [1, 0]) for (const after of [2, 8]) {
+    const {s, heard, go} = pushing(), number = i + 1, where = `engine ${number}, off after ${after} s`; go(3);
+    if (!i) {s.engines[1].phase = "idle"; s.engines[1].n1 = 20; s.engines[1].n2 = 60; s.engineMasters[1] = true;}
+    selectPosition(s, "eng_mode", START); operate(s, MASTER[i]); assert.match(s.last, /注意/); go(after); operate(s, MASTER[i]); assert.ok(!engineStarting(s, i), where);
+    let asked = 0; for (let t = 0; t < 240 && !startAllowed(s); t++) {assert.doesNotMatch(stageText(s), /可以啟動/); go(.25); if (startTalk(s) === "asks" && !s.departure.start.early) asked += .25;}
+    assert.ok(asked >= ANSWERS - .5, where + ": asked for " + asked); go(.25); assert.deepEqual(starts(heard), ["start-ask-" + number, "start-clear-" + number], where); assert.equal(startAllowed(s), number, where);
+    // Once it was permitted it may stay so.
+    operate(s, MASTER[i]); assert.doesNotMatch(s.last, /注意/); go(3); operate(s, MASTER[i]); go(60); assert.equal(startAllowed(s), number, where); assert.equal(starts(heard).length, 2);
+  }
+  const {s, heard, go} = pushing(); go(3); selectPosition(s, "eng_mode", START);
+  for (let k = 0; k < 2; k++) {operate(s, MASTER[1]); assert.match(s.last, /耳機員還沒有回報 2 號/, "each time"); go(1); assert.match(departureView(s).detail, /正在看 2 號/); go(6); operate(s, MASTER[1]); go(1);} assert.deepEqual(starts(heard), ["start-ask-2", "start-ask-2"], "asked anew each time, and never permitted");
+});
 test("nobody permits a start that is under way: neither when it was begun during the question, nor when another voice was in the way of the answer", () => {
   const {s, heard, go} = pushing(); go(3); selectPosition(s, "eng_mode", START); go(2); operate(s, MASTER[1]); assert.match(s.last, /注意/); go(1); assert.match(departureView(s).detail, /正在看 2 號/); go(12); assert.deepEqual(starts(heard), ["start-ask-2"]);
   const other = pushing(), late = createCrewTalk(); late.next(other.s, {free: true}); other.go(3); selectPosition(other.s, "eng_mode", START); const said = [];
@@ -58,7 +71,7 @@ test("while the brake is still to be set, title, button and line speak of it; th
 test("the other order, a change of mind and a stop of the tractor work too", () => {
   const {s, heard, go} = pushing(); go(3); s.departure.stoppedByUser = true; selectPosition(s, "eng_mode", START); go(1); selectPosition(s, "eng_mode", NORM); go(1); assert.equal(startTalk(s), ""); go(20); assert.deepEqual(starts(heard), ["start-ask-2"]);
   selectPosition(s, "eng_mode", START); go(ANSWERS + 1); assert.deepEqual(starts(heard), ["start-ask-2", "start-ask-2", "start-clear-2"]);
-  operate(s, MASTER[0]); assert.match(s.last, /注意.*1 號/); go(ANSWERS + 1); assert.ok(!starts(heard).includes("start-clear-1"));
+  operate(s, MASTER[0]); assert.match(s.last, /注意.*1 號/); go(ANSWERS + 1); assert.deepEqual(starts(heard), ["start-ask-2", "start-ask-2", "start-clear-2"]); // engine 2 was asked about twice, engine 1 turned before anybody could ask
 });
 test("a flight that is opened again in the middle asks once more, and fast time or no voices change nothing", () => {
   const {flight, s, go} = pushing(); go(3); selectPosition(s, "eng_mode", START); go(1); assert.equal(startTalk(s), "asks");
