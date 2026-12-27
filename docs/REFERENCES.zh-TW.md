@@ -693,6 +693,8 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 | [Airport Apron at CDG](https://commons.wikimedia.org/wiki/File:Airport_Apron_at_CDG.jpg) | DiscoA340，CC BY-SA 4.0，2022-08-01 | 填縫的粗細、淡淡的胎痕 |
 | [Flughafen Dresden Abfertigung](https://commons.wikimedia.org/wiki/File:Flughafen_Dresden_Abfertigung.jpg) | Crashy，公有領域，2007-04-06 | 標線的磨損、輪胎停的地方變深 |
 | [Jet bridge marking](https://commons.wikimedia.org/wiki/File:Jet_bridge_marking.jpg) | 384，CC BY-SA 4.0，2007-08-12 | 濕的停機位 |
+| [Citilink Airbus A320-200](https://commons.wikimedia.org/wiki/File:Citilink_Airbus_A320-200_-20171206_12_44_18_Pro.jpg) | Shah134pk，CC BY-SA 4.0，2017-12-06 | 停機位上大片的深色污漬 |
+| [Munich Airport Apron](https://commons.wikimedia.org/wiki/File:Munich_Airport_Apron.jpg) | Benjamin Randriamanampisoa，CC BY-SA 3.0（也可選 GFDL 等），2012-08-14 | 乾淨混凝土的亮度、標線邊緣有多清楚 |
 
 署名（政府資料開放授權條款要求逐字列出）：
 
