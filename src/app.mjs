@@ -387,6 +387,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden){sounds.sto
 newState(state);
 const back=openSave(takeKept(),VIEW_NAMES),fetched={load:importPart,getWeather:()=>settings.weather};
 const entry=createStartScreen({...fetched,saved:back?null:keeper.last(VIEW_NAMES),coach:settings.coach,onBegin(flight){if(flight)goOnWith(flight);start();},onResume(saved){goOnWith(saved);start();}});
+if(DEPART)qs("beginRow").hidden=true; // the address says where it begins
 bindRestart({...fetched,getState:()=>state,onRestart(flight){restartGuide();if(flight)({guideDone,endSeen}=flight);change(()=>newState(flight?.state||initialState()));if(!flight)keeper.clear();}});
 if(back){goOnWith(back);freshCode=true;}
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);makeRoom();
