@@ -34,7 +34,7 @@ test("a control under the bar is uncovered once, and only in a view that shows i
   p.update(250);assert.equal(p.did.length,2,"the bar has grown");p.at.view="captain";p.update(250);assert.equal(p.did.length,2);
 });
 test("the bar of a control knows which position was refused, and that the reason has gone",()=>{
-  const s=initialState(),{grip}=controlById("NoseLtSwtch"),refusal=(id,i)=>lightRefusal(s,id,i);s.departure.stage="askTaxi";
+  const s=initialState(),{grip}=controlById("NoseLtSwtch"),refusal=(id,i)=>lightRefusal(s,id,i);s.departure.stage="afterStart";
   const text=grip.select(s,1);assert.match(text,/先不要開/);const at=refusedAt("NoseLtSwtch",grip,text,refusal);assert.equal(at,1);
   s.departure.seconds=20;assert.equal(refusal("NoseLtSwtch",at),"");assert.equal(refusedAt("NoseLtSwtch",grip,"NOSE → TAXI",refusal),-1);assert.equal(refusedAt("NoseLtSwtch",grip,"",refusal),-1);
 });

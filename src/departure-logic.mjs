@@ -20,13 +20,13 @@ import {advancePower} from "./engine-power-logic.mjs";
 import {settleSurfaces} from "./flight-controls-logic.mjs";
 import {flightModes} from "./flight-data-logic.mjs";
 import {crewAtStand, requestService} from "./ground-logic.mjs";
-import {crewLightsOff} from "./lights-order-logic.mjs";
+import {crewLightsOff, flashTaxiLight} from "./lights-order-logic.mjs";
 import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion, placeOnRunway, steerByHand, stopTakeoff} from "./motion-logic.mjs";
 import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
 import {PRESETS, ceiling} from "./sky-logic.mjs";
 import {advanceStartTalk, initialStartTalk, startAllowed, startTalk} from "./start-talk-logic.mjs";
 import {END_HEIGHT, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
-import {CHOCKS_OFF, CHOCK_SECONDS} from "./tug-crew-logic.mjs";
+import {CHOCKS_OFF, CHOCK_SECONDS, SETTLED} from "./tug-crew-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
@@ -124,9 +124,15 @@ export const STAGES = Object.freeze([
   {id: "pushback", goal: "pushEnd"},
   // The tractor holds the aircraft until its own brake does.
   {id: "pushed", seconds: SETTLE_SECONDS, needs: [NEEDS.brake, ...NEEDS.engines]},
-  {id: "uncoupling", seconds: () => tugPlan(OUR_STAND).seconds.uncoupling, needs: [NEEDS.brake], enter: s => {s.departure.tug = "leaving";}},
-  {id: "afterStart", needs: TO_TAXI, enter: s => {s.departure.tug = "away";}},
-  // The lights come after the answer: by then the headset person has walked away.
+  {id: "uncoupling", seconds: () => tugPlan(OUR_STAND).seconds.uncoupling, during: flashTaxiLight, needs: [NEEDS.brake], enter: s => {s.departure.tug = "leaving";}},
+  // Meanwhile the headset person walks away: nobody asks to taxi before that.
+  {
+    id: "afterStart", seconds: SETTLED, needs: TO_TAXI,
+    enter: s => {
+      s.departure.tug = "away";
+      flashTaxiLight(s);
+    }
+  },
   {id: "askTaxi", radio: "taxi", seconds: REPLY_SECONDS, needs: [...TO_TAXI, ...lights("taxi", REPLY_SECONDS)]},
   {id: "taxi", goal: "hold", enter: releaseBrake},
   {id: "holding", needs: TO_FLY},

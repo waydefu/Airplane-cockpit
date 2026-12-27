@@ -78,6 +78,9 @@ export const CREW = Object.freeze({
   uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"], [59.5, "機長", "謝謝，我們會看手勢"]]
 });
 
+/** Nobody says these: the headset person beside the nose, as seen from the cockpit, and the answer of the captain. */
+export const PIN_TEXT = "耳機員舉起插銷，比可以走；機長用滑行燈閃一下回應（示意）";
+export const WALKS_AWAY = "耳機員走開後，再請求滑行";
 /** Before each engine start, see start-talk-logic.mjs. */
 export const START_ASK = number => number + " 號引擎可以啟動嗎？", START_CLEAR = number => number + " 號引擎四周淨空，可以啟動";
 export const START_TALK = Object.freeze({

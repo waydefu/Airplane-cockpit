@@ -5,13 +5,14 @@
 import {checkView} from "./checklist-read-logic.mjs";
 import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
 import {heldByBrake, openNeeds, stageText, startLeft, underWay} from "./departure-logic.mjs";
-import {BUTTONS, CREW, NEED_TEXT, NOTES, START_TALK} from "./departure-texts.mjs";
+import {BUTTONS, CREW, NEED_TEXT, NOTES, PIN_TEXT, START_TALK, WALKS_AWAY} from "./departure-texts.mjs";
 import {CAPTAIN_AGREES, PURSER_CLOSES, agreedToClose, asksToClose} from "./cabin-door-logic.mjs";
 import {startAllowed, startTalkText} from "./start-talk-logic.mjs";
 import {canReject, inTakeoff} from "./motion-logic.mjs";
 import {engineOffered} from "./engine-logic.mjs";
 import {steersByHand} from "./taxi-control-logic.mjs";
 import {NOTE_HAND, OVERRAN} from "./taxi-texts.mjs";
+import {UNCOUPLING} from "./tug-logic.mjs";
 import {handView, switchKey, whoSteers} from "./taxi-view-logic.mjs";
 
 const HERE = "帶我去", JUST = 6; // seconds for which what somebody has said stays before the checklist goes on
@@ -37,6 +38,7 @@ export function saidNow(s, longest = Infinity) {
   const {stage, seconds} = s.departure;
   if (agreedToClose(s)) return CAPTAIN_AGREES;
   if (startTalkText(s)) return startTalkText(s);
+  if (stage === "uncoupling" && seconds >= UNCOUPLING.wave[0] && seconds < UNCOUPLING.wave[1]) return PIN_TEXT;
   const said = CREW[stage]?.findLast(([from]) => seconds >= from && seconds < from + longest);
   return said ? said[1] + "：「" + said[2] + "」" : "";
 }
@@ -58,7 +60,8 @@ const listFirst = (s, {asked}) => s.departure.stage === "afterStart" && !asked &
 function stageView(s) {
   const {stage, held, stoppedByUser} = s.departure, open = openNeeds(s), moves = underWay(s);
   const missing = open.find(({control}) => control) || null, first = open[0];
-  const view = {title: stageText(s), detail: startTalkText(s) || first?.text || saidNow(s), note: steersByHand(s) ? NOTE_HAND : NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
+  const detail = startTalkText(s) || first?.text || (stage === "afterStart" ? WALKS_AWAY : saidNow(s));
+  const view = {title: stageText(s), detail, note: steersByHand(s) ? NOTE_HAND : NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
   const stand = button("stand"), choice = switchKey(s), chosen = s.departure.byHand;
   if (choice && !chosen) view.third = choice;
   /** Everything that is folded away now. standing: the aircraft may be taken back. The list grows upwards: what may come and go is on top. */

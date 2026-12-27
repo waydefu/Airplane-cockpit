@@ -277,7 +277,7 @@ test("the engines are started during the push-back while the tractor holds the a
 test("a brake that is released too early keeps the tractor's crew at the aircraft",()=>{
   const flight=readyToLeave(),{s}=flight;startDeparture(s);until(flight,atStage("uncoupling"),500);flight.user=null;
   operate(s,"ParkBrk");wait(flight,120);assert.equal(s.departure.stage,"uncoupling");assert.match(openNeeds(s)[0].text,/停留煞車/);
-  operate(s,"ParkBrk");wait(flight,.5);assert.equal(s.departure.stage,"askTaxi","the lights are asked for only once the tower has answered");
+  operate(s,"ParkBrk");wait(flight,.5);assert.equal(s.departure.stage,"afterStart");wait(flight,10);assert.equal(s.departure.stage,"askTaxi","the lights are asked for only once the tower has answered");
 });
 test("in the push-back and while taxiing it stops for an open door, the brake and the user, and goes on from there",()=>{
   const flight=readyToLeave(),{s}=flight,m=s.motion;startDeparture(s);

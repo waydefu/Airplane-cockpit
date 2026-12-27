@@ -4,8 +4,9 @@
 // the same table, which tests/lights-order.test.mjs compares. Pure rules; the sources are in REFERENCES, section 15.
 //
 // Two kinds: what may be on beside the ground crew, and what dazzles them and has to wait until the headset person has given
-// the signal and walked away. Off always works.
+// the signal and walked away, but for the short answer to that signal, see answersWithLight(). Off always works.
 import {headsetNear} from "./tug-crew-logic.mjs";
+import {UNCOUPLING} from "./tug-logic.mjs";
 
 const CREW = "機組", CABIN = "客艙組員";
 const outside = field => ({get: s => Number(s.exteriorLights[field]), put: (s, i) => {s.exteriorLights[field] = i;}});
@@ -63,8 +64,15 @@ export function lightRefusal(s, id, position) {
   const {stage} = s.departure;
   if (stage === "parked") return "先不要開：地勤在機頭前工作，燈會照到他們的眼睛";
   if (COMING.includes(stage)) return "先不要開：地勤正要到機頭前工作，燈會照到他們的眼睛";
-  return "先不要開：耳機員還在機頭前，燈會照到他的眼睛。" + (stage === "askTaxi" ? "他正在走開，等幾秒" : stage === "afterStart" ? "先完成離場列的項目，他就會走開" : "等後推與拆拖車做完，他就會走開");
+  return "先不要開：耳機員還在機頭前，燈會照到他的眼睛。" + (stage === "afterStart" ? "他正在走開，等幾秒" : "等後推與拆拖車做完，他就會走開");
 }
+/**
+ * The captain's answer to the pin and the thumb of the headset person: the taxi light flashes once. 示意: some crews wave instead. It is the
+ * one light that shines while he is there, because it is meant for him, is short, and he stands far beside its beam.
+ */
+export const answersWithLight = s => s.departure.stage === "uncoupling" && s.departure.seconds >= UNCOUPLING.answer[0] && s.departure.seconds < UNCOUPLING.answer[1];
+/** Really switches it, so the knob, the lamp and the displays show it. Until he has gone nobody else can switch it on. */
+export const flashTaxiLight = s => {s.exteriorLights.nose = answersWithLight(s) ? 1 : 0;};
 /** What is added to the answer on the stand, where everything may be tried while nobody is at the nose. */
 export const lightHint = (s, id, position) => s.departure.stage === "parked" && dazzles(id, position) ? "（可以先試；實際上要等地勤走開才開）" : "";
 /** "" or why nobody goes to the nose now. */

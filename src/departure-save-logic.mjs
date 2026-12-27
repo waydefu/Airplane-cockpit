@@ -8,7 +8,7 @@
 //
 // Where the user has steered, the place beside the line and the choice are kept too, if the aircraft could stand there.
 import {STAGES, initialDeparture, stageSeconds, stopReason, waitOnRunway} from "./departure-logic.mjs";
-import {crewLightsOff, crewNear} from "./lights-order-logic.mjs";
+import {answersWithLight, crewLightsOff, crewNear} from "./lights-order-logic.mjs";
 import {haltAircraft, initialMotion, placeBesideLine, routeGoal, standingAt, steerByHand} from "./motion-logic.mjs";
 import {mayChoose} from "./taxi-control-logic.mjs";
 import {TAKEOFF_FLAPS} from "./takeoff-speeds-logic.mjs";
@@ -58,6 +58,7 @@ export function restoreDeparture(s, raw, dropped = []) {
   s.departure.stage = id;
   Object.assign(s.departure, {held: true, stoppedByUser: true, seconds: within(saved.seconds, 0, stageSeconds(s)), tug: tugAt(id), chocks: index <= STAGES.findIndex(stage => stage.id === "chocks")});
   if (id === "chocks") STAGES[index].during(s);
+  if (answersWithLight(s)) s.exteriorLights.nose = 0; // the answer of the captain, not a light that somebody has left on
   const off = crewNear(s) ? crewLightsOff(s) : ""; // in a save from before the rule they may be on
   if (mayChoose(s)) restoreSteering(s, saved, motion, !goal, dropped);
   if (goal) haltAircraft(s, stopReason(s) !== "");

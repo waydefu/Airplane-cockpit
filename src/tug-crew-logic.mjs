@@ -97,20 +97,20 @@ const UNCOUPLING_DUTIES = {
   rightWatcher: duty(RIGHT_TIP, 180, [0, 82, 90, [30, -17], [50, -7], [60, 9], [63, SAFE]])
 };
 const WAITING_DUTIES = everybody(UNCOUPLING_DUTIES, stays);
-// The crew in the cockpit has seen the pin and asks for the taxi clearance: now the last one goes too.
-/** Seconds of "askTaxi" until the last one is out of the way. */
-export const AWAY = 9.2;
+// The captain has seen the pin and answered with the taxi light: now the last one goes too, and only then the taxi clearance is asked for.
+/** Seconds of "afterStart" until the last one is out of the way, and until he has turned round there: it lasts at least as long. */
+export const AWAY = 9.2, SETTLED = AWAY + TURN_SECONDS;
 const CLEARING_DUTIES = {...WAITING_DUTIES, headset: duty(WAVES, 120, [0, AWAY, 90, [WAVES[0], SAFE]])};
 const TAXI_DUTIES = {...WAITING_DUTIES, headset: stays(CLEARING_DUTIES.headset)};
 /** Duties by stage beside a tractor with a tow bar; in every later stage those of "taxi", until they leave: see tug-crew-leaves-logic.mjs. */
 export const BAR_CREW = Object.freeze({
   parked: READY_DUTIES, clearing: READY_DUTIES, cabinReady: READY_DUTIES, coupling: COUPLING_DUTIES,
   askPushback: PUSH_DUTIES, confirmPush: PUSH_DUTIES, chocks: CHOCK_DUTIES, brakesOff: PUSH_DUTIES,
-  pushback: PUSH_DUTIES, pushed: PUSH_DUTIES, uncoupling: UNCOUPLING_DUTIES, afterStart: WAITING_DUTIES, askTaxi: CLEARING_DUTIES,
+  pushback: PUSH_DUTIES, pushed: PUSH_DUTIES, uncoupling: UNCOUPLING_DUTIES, afterStart: CLEARING_DUTIES,
   taxi: TAXI_DUTIES
 });
 /** Whether the headset person works at the nose, or will at once: from the button of the departure until he has walked away. */
-export const headsetNear = (stage, seconds) => stage === "askTaxi" ? seconds < AWAY : !["parked", "taxi"].includes(stage) && Object.hasOwn(BAR_CREW, stage);
+export const headsetNear = (stage, seconds) => stage === "afterStart" ? seconds < AWAY : !["parked", "taxi"].includes(stage) && Object.hasOwn(BAR_CREW, stage);
 /** The people that placeCrew() of a plan knows. */
 export const TUG_CREW = Object.freeze(Object.keys(COUPLING_DUTIES));
 /**
