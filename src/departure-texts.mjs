@@ -67,7 +67,6 @@ export const BUTTONS = Object.freeze({
  */
 const RELEASE = "輪擋已拿走，請確認放開停留煞車";
 export const CREW = Object.freeze({
-  clearing: [[0, "機長", "可以，請關艙門"]],
   cabinReady: [[0, "座艙長", "艙門已預位，客艙準備好"], [5, "機長", "收到"]],
   coupling: [[0, "耳機員", "請確認停留煞車已設定"], [4, "機長", "停留煞車已設定"]],
   // The tower is still speaking when this begins.
@@ -78,8 +77,8 @@ export const CREW = Object.freeze({
   uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"], [59.5, "機長", "謝謝，我們會看手勢"]]
 });
 
-/** What the purser asks at the stand, and what the captain answers while it is too early. */
-export const PURSER = Object.freeze({mayBoard: "客艙準備好了，可以登機嗎？", mayClose: "旅客到齊，人數相符，可以關艙門嗎？", standBy: "請稍等，好了我通知你"});
+/** What the purser asks at the stand, and what the captain answers: yes, or while it is too early. */
+export const PURSER = Object.freeze({mayBoard: "客艙準備好了，可以登機嗎？", mayClose: "旅客到齊，人數相符，可以關艙門嗎？", close: "座艙長，可以關艙門了", standBy: "請稍等，好了我通知你"});
 
 /** What is missing before it can go on. */
 export const NEED_TEXT = Object.freeze({

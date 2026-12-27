@@ -4,7 +4,7 @@
 import {STAGES, stageSeconds} from "./departure-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {CALLS} from "./tower-calls.mjs";
-import {seated} from "./turnaround-logic.mjs";
+import {seated} from "./cabin-door-logic.mjs";
 
 const FRESH_SECONDS = 15;    // an answer that could not be said this long after the next stage began is left out
 const RADIO = STAGES.map(({radio}, at) => ({radio, at})).filter(({radio}) => radio);

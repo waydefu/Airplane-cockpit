@@ -5,6 +5,7 @@ import {generatorOnline, hasAc, hasDc, ownPower} from "./electrical-logic.mjs";
 import {apuStartPercent, apuTooFast} from "./apu-logic.mjs";
 import {FOOT} from "./air-logic.mjs";
 import {engineRunning} from "./engine-logic.mjs";
+import {PURSER_CLOSES, asksToClose} from "./cabin-door-logic.mjs";
 import {serviceStatus} from "./ground-panel-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
 import {controlById} from "./controls.mjs";
@@ -121,7 +122,8 @@ export const STEPS = Object.freeze([
     detour: s => ownPower(s) ? null : {...powerSwitch(s), why: "現在就關外部電源，會失去這份電力。"}},
   {service: "power", text: "請地勤拔掉外部電源線，讓電源車離開",
     short: "拔外部電源線", look: "從機外看：人員在機頭下方拔線", why: "線還接著，飛機就不能後推。", done: cableGoes},
-  {...START_CHECKS[0].fix, short: "淨空並許可開車", look: "從機外看：耳機員正在檢查引擎周圍", why: REASONS.clearance, waits: "clearance", share: s => crewShare(s, "clearance"), done: until(s => s.ground.startClearance),
+  {...START_CHECKS[0].fix, text: s => asksToClose(s) ? PURSER_CLOSES + "按「" + serviceById("clearance").label + "」回答可以" : START_CHECKS[0].fix.text,
+    short: "淨空並許可開車", look: "從機外看：耳機員正在檢查引擎周圍", why: REASONS.clearance, waits: "clearance", share: s => crewShare(s, "clearance"), done: until(s => s.ground.startClearance),
     wait: s => s.ground.services.clearance ? serviceStatus(s, "clearance").text : ""},
   {id: "SeatBeltSwtch", position: 1, text: "設定三個標示",
     short: "SIGNS 三個標示", look: "看上方螢幕：多了 SEAT BELTS 等字", many: true, done: s => !signsLeft(s).length,

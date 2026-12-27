@@ -20,7 +20,6 @@ const ANSWERS = [.3, .8]; // seconds
 
 /** The English of CREW, sentence by sentence. */
 const ENGLISH = Object.freeze({
-  clearing: ["Yes, please close the doors."],
   cabinReady: ["Doors armed. Cabin is ready.", "Thank you."],
   coupling: ["Cockpit, ground. Confirm parking brake set.", "Parking brake is set."],
   confirmPush: ["Ground, cockpit. We are cleared to push.", "All clear around the aircraft."],
@@ -38,7 +37,8 @@ export const CABIN_CALLS = Object.freeze({
   mayBoard: line("cabin-may-board", "purser", "Captain, the cabin is ready. May we start boarding?", PURSER.mayBoard),
   board: line("cabin-board", "captain", "Yes, please go ahead.", "可以，請開始"),
   standBy: line("cabin-stand-by", "captain", "Stand by, please. I will call you.", PURSER.standBy, ANSWERS),
-  mayClose: line("cabin-may-close", "purser", "Boarding is complete and the headcount matches. May we close the doors?", PURSER.mayClose)
+  mayClose: line("cabin-may-close", "purser", "Boarding is complete and the headcount matches. May we close the doors?", PURSER.mayClose),
+  close: line("cabin-close", "captain", "Purser, you may close the doors now.", PURSER.close)
 });
 
 /** After the push-back, while the engines still keep everybody waiting: the brake is answered for at once. */

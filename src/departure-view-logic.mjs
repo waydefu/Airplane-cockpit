@@ -6,7 +6,7 @@ import {checkView} from "./checklist-read-logic.mjs";
 import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
 import {heldByBrake, openNeeds, stageText, startLeft, underWay} from "./departure-logic.mjs";
 import {BUTTONS, CREW, NEED_TEXT, NOTES} from "./departure-texts.mjs";
-import {PURSER_CLOSES, asksToClose} from "./turnaround-logic.mjs";
+import {CAPTAIN_AGREES, PURSER_CLOSES, agreedToClose, asksToClose} from "./cabin-door-logic.mjs";
 import {canReject, inTakeoff} from "./motion-logic.mjs";
 import {steersByHand} from "./taxi-control-logic.mjs";
 import {NOTE_HAND, OVERRAN} from "./taxi-texts.mjs";
@@ -31,7 +31,9 @@ export function movementText(s) {
 }
 
 /** What was said last in this stage, "耳機員：…", or "". */
-export function saidNow({departure: {stage, seconds}}, longest = Infinity) {
+export function saidNow(s, longest = Infinity) {
+  const {stage, seconds} = s.departure;
+  if (agreedToClose(s)) return CAPTAIN_AGREES;
   const said = CREW[stage]?.findLast(([from]) => seconds >= from && seconds < from + longest);
   return said ? said[1] + "：「" + said[2] + "」" : "";
 }
@@ -76,7 +78,7 @@ function stageView(s) {
   else if (stage === "uncoupling" && !open.length && startLeft(s).length) {
     const [{control, position, text}] = startLeft(s);
     Object.assign(view, {need: {control, position}, main: button("go", HERE), detail: saidNow(s, JUST) || text});
-  } else if (stage === "parked" && !open.length) Object.assign(view, {main: button("parked")}, asksToClose(s) && {detail: PURSER_CLOSES});
+  } else if (stage === "parked" && !open.length) Object.assign(view, {main: button("parked")}, {detail: asksToClose(s) ? PURSER_CLOSES : saidNow(s)});
   else if (stage === "lineUp" && !open.length) view.main = held ? button("lineUp") : button("hold");
   else if (s.motion.overran && steersByHand(s)) view.detail = OVERRAN;
   if (stage === "lineUp" && !held && !open.length) view.second = button("lineUp");

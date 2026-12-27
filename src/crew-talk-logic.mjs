@@ -7,7 +7,8 @@ import {checkNow} from "./checklist-read-logic.mjs";
 import {STAGES, openNeeds} from "./departure-logic.mjs";
 import {inTakeoff} from "./motion-logic.mjs";
 import {callsBetween, heard} from "./takeoff-program-logic.mjs";
-import {asksToBoard, asksToClose, fuelToCome} from "./turnaround-logic.mjs";
+import {agreedToClose, answerComes, asksToClose} from "./cabin-door-logic.mjs";
+import {asksToBoard, fuelToCome} from "./turnaround-logic.mjs";
 
 const LATE = 12, LATE_NEXT = 6;  // seconds in the same stage, and in the next one
 const PATIENCE = 12;             // seconds in which nobody speaks, 示意: so long the purser waits for the user before the captain asks for patience
@@ -38,7 +39,7 @@ function checkLines(was, now, left) {
  * background stays, where the engines have to be heard. ahead(state): the lines to fetch before they are needed.
  */
 export function createCrewTalk() {
-  let was = null, moment = -1, stand = {}, brake = false, check = null, before = null, queue = [], said = null;
+  let was = null, moment = -1, stand = {}, agreed = false, brake = false, check = null, before = null, queue = [], said = null;
   const add = (id, lines, holds, more) => queue.push({id: "crew-" + id, lines, holds, ...more});
   function atStand(s, seconds) {
     const waited = asksToBoard(s) ? (stand.waited || 0) + seconds : 0;
@@ -46,8 +47,14 @@ export function createCrewTalk() {
     if (now.board && !stand.board) add("may-board", now.later ? [CABIN_CALLS.mayBoard, CABIN_CALLS.standBy] : [CABIN_CALLS.mayBoard], asksToBoard); // in one: the subtitle stays
     else if (now.later && !stand.later) add("board-later", [CABIN_CALLS.standBy], asksToBoard);
     if (now.called && !stand.called && stand.board) add("board", [CABIN_CALLS.board], t => !!t.ground.services.boarding);
-    if (now.close && !stand.close) add("may-close", [CABIN_CALLS.mayClose, CABIN_CALLS.standBy], asksToClose);
+    if (now.close && !stand.close) add("may-close", answerComes(s) ? [CABIN_CALLS.mayClose] : [CABIN_CALLS.mayClose, CABIN_CALLS.standBy], asksToClose);
     stand = now;
+  }
+  /** The answer to the purser, at the stand or with the button that begins the departure. */
+  function agree(s) {
+    const now = agreedToClose(s);
+    if (now && !agreed) add("close", [CABIN_CALLS.close], agreedToClose);
+    agreed = now;
   }
   function onTheWay(s) {
     const now = lastMoment(s);
@@ -77,11 +84,11 @@ export function createCrewTalk() {
   return {
     next(s, {free, seconds = 0}) {
       if (s !== was) {            // another flight, or one that is opened again: what lies behind it is not said
-        was = s; queue = []; said = null; before = null; check = checkNow(s); moment = lastMoment(s); brake = brakeWaits(s);
+        was = s; queue = []; said = null; before = null; check = checkNow(s); moment = lastMoment(s); brake = brakeWaits(s); agreed = agreedToClose(s);
         stand = {board: false, called: !!s.ground.services.boarding, close: false};
       }
       if (stageAt(s) === 0) atStand(s, free ? seconds : 0); else stand = {};
-      onTheWay(s); checklists(s); flying(s);
+      agree(s); onTheWay(s); checklists(s); flying(s);
       queue = queue.filter(({holds}) => holds(s));
       if (!free || !queue.length) return null;
       said = queue.shift();

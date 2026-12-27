@@ -35,15 +35,6 @@
    "sha256": "b9fc21c69d6810821498e2ee3ce1332069c44a85939e7647eb2983c6efa596e6",
    "text": "571f4a5b889f6aba"
   },
-  "clearing-1": {
-   "duration": 1.776,
-   "cues": [
-    0
-   ],
-   "bytes": 5796,
-   "sha256": "042d54ce5786952e27d5201404978d3d882bba73f05732300463810514397941",
-   "text": "5bbfa9e6e887e892"
-  },
   "cabinready-1": {
    "duration": 2.283,
    "cues": [
@@ -475,6 +466,15 @@
    "bytes": 7740,
    "sha256": "9d8be4e1189a2b737bfefc379c7a8f6b4e5e783c1a1379843e3ef20c180cac5d",
    "text": "711fb3acc31a63b9"
+  },
+  "cabin-close": {
+   "duration": 2.116,
+   "cues": [
+    0
+   ],
+   "bytes": 6768,
+   "sha256": "983b1ec7934c9471494b48bc6fc6c96834a7a1913f9f89e857cc4fb2d578958f",
+   "text": "1e6ee850648adac8"
   }
  }
 }
