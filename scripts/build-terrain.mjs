@@ -327,8 +327,8 @@ function runwayMarks(u,v){ // u along, v across, from the runway centre
   return k&&inb?1:0;
 }
 /**
- * What the picture of the ground shows at a, b. It is made for the eye on the stand, so it leaves out the lines that src/painted-lines-logic.mjs
- * has as shapes. And its concrete is only light or dark: when compressed, the faint hues of stains became red and purple blocks.
+ * What the two pictures of the ground show at a, b. They are too coarse for lines from close, so they leave out the lines that src/painted-lines-logic.mjs
+ * has as shapes. And the concrete is only light or dark: when compressed, the faint hues of stains became red and purple blocks.
  */
 export function groundInPicture(a,b){
   const shapes=drawnAsShapes(a,b);groundAt(a,b,shapes);if(!shapes||b<PICTURE_NORTH||g.w<.08)return;
@@ -1060,7 +1060,7 @@ const JOBS={
   apron({W,H,out,open},y0,y1){
     const {x,z,width,depth}=L.APRON_PATCH,at=(px,py)=>ownAt(-(x+px*width/W),-(z+py*depth/H));
     for(let y=y0;y<y1;y++)for(let i=0;i<W;i++){let r=0,gg=0,b=0;const n=6;
-      for(let k=0;k<n;k++){const [p,q]=at(i+(k+.5)/n,y+(k*.618034+.31)%1);groundAt(p,q);r+=g.r;gg+=g.g;b+=g.b;}
+      for(let k=0;k<n;k++){const [p,q]=at(i+(k+.5)/n,y+(k*.618034+.31)%1);groundInPicture(p,q);r+=g.r;gg+=g.g;b+=g.b;}
       const k=(y*W+i)*4,u=clamp((i+.5)*open.W/W-.5,0,open.W-1.001),v=clamp((y+.5)*open.H/H-.5,0,open.H-1.001),c=u|0,d=v|0,f=u-c,h=v-d,o=d*open.W+c,s=open.data;
       writeSurface(out,k,r/n,gg/n,b/n);out[k+3]=Math.round(lerp(lerp(s[o],s[o+1],f),lerp(s[o+open.W],s[o+open.W+1],f),h));}
   },

@@ -95,13 +95,10 @@ void main(){
   vec3 sheen_=vec3(0.);vec2 lean=vec2(0.);float covers=1.,column=vUv.x;
   #ifdef MARKS
   vec2 spot=-vec2(dot(vPos.xz,vec2(${f(Math.cos(TURN))},${f(-Math.sin(TURN))})),dot(vPos.xz,vec2(${f(Math.sin(TURN))},${f(Math.cos(TURN))})));
-  #ifdef OUTSIDE
-  covers=1.-sharpApron(vPos.xz);
-  #endif
   if(vMark.y>${f(LOOK.rubber-.5)}){ // it only takes light away: what is left of the pixel is about the root of what is left of the light
-    covers*=1.-pow(1.-.8*ofRubber(spot,vUv.x)*clamp((vMark.y-${f(LOOK.rubber)})/.8,0.,1.),.46);gl_FragColor=vec4(0.,0.,0.,covers*exp(-uBeta.y*distance(vPos,cameraPosition)));return;
+    covers=1.-pow(1.-.8*ofRubber(spot,vUv.x)*clamp((vMark.y-${f(LOOK.rubber)})/.8,0.,1.),.46);gl_FragColor=vec4(0.,0.,0.,covers*exp(-uBeta.y*distance(vPos,cameraPosition)));return;
   }
-  int look=int(vMark.y+.5);covers*=ofPaint(spot);if(covers<.004)discard;
+  int look=int(vMark.y+.5);covers=ofPaint(spot);if(covers<.004)discard;
   vec2 at=vec2(mirrorColumn(vPos.xz),vUv.y);vec4 a=vec4(0.,0.,0.,textureLod(uColor,at,1.).a*.75),l=textureLod(uLight,at,0.);
   vec3 n=mix(textureLod(uNight,at,0.).rgb,floodLight(vPos.xz)/1.6,toPavement(vPos.xz,uReach));
   a.rgb=(look==${LOOK.white}?vec3(${PAINTS.white.map(x=>f(x))}):look==${LOOK.yellow}?vec3(${PAINTS.yellow.map(x=>f(x))}):vec3(${PAINTS.red.map(x=>f(x))}))/vec3(${L.CONCRETE_TINT.map(x=>f(x))});

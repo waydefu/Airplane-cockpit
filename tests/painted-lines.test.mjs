@@ -21,7 +21,7 @@ const toPiece = ([a, b], [x, y], [X, Y]) => {
 const toShape = (p, look) => Math.min(...painted.filter(m => m.look === look).flatMap(({line, half, closed}) =>
   line.map((q, i) => i || closed ? toPiece(p, line.at(i - 1), q) - half : 1e9)));
 
-test("the picture of the ground leaves out what is drawn as shapes, and has no colour of paint to smear there", () => {
+test("the pictures of the ground leave out what is drawn as shapes, and have no colour of paint to smear there", () => {
   let paint = 0;
   for (const [no, F, R] of [["88", -50, 0], ["88", -30, 0], ["87", -40, 0], ["89", -20, 0], ["73", -60, 0], ["86", -15, 19.5], ["88", -15, 19.5], ["88", -20, -19.5]]) {
     const s = REMOTE[no], c = Math.cos(s.h), n = Math.sin(s.h);
@@ -32,11 +32,11 @@ test("the picture of the ground leaves out what is drawn as shapes, and has no c
       assert.ok(Math.max(r, y, b) < 1.02 * Math.min(r, y, b), `${no} ${f} ${R}: ${[r, y, b]}`);
     }
   }
-  assert.ok(paint > 200, "the sharp picture of the stand still has the lines: " + paint);
+  assert.ok(paint > 200, "the calculated ground has the lines there: " + paint);
   // Beyond the shapes the picture stays as it was, and so do grass and taxiway.
   for (const p of [[-140, 80], [150, 40], [0, -92.4], [0, -108], [-60, -104]]) assert.deepEqual(picture(...p), all(...p));
 });
-test("each shape lies where the sharp picture of the stand has the same line, and every line of that picture has its shape", () => {
+test("each shape lies where the calculated ground has the same line, and every line there has its shape", () => {
   for (const look of [LOOK.yellow, LOOK.red, LOOK.white]) {
     let on = 0, seen = 0;
     for (const {line, look: own, half} of painted) if (own === look && !(look === LOOK.yellow && half === HALF.figure)) for (let i = 1; i < line.length; i++) for (let k = 0; k < 6; k++) {
@@ -45,7 +45,7 @@ test("each shape lies where the sharp picture of the stand has the same line, an
     }
     assert.ok(on > 100 && seen > .7 * on, `look ${look}: ${seen} of ${on}`); // the paint has flaked here and there, and other paint lies over it
   }
-  // The other way round, around our stand and its neighbours, but for the figures, which the pictures have as blocks.
+  // The other way round, around our stand and its neighbours, but for the figures, which are blocks there.
   for (let i = 0; i < 6000; i++) {
     const p = [-55 + 110 * ((i * .618034) % 1), -52 + 100 * ((i * .754878) % 1)], c = all(...p);
     for (const look of [LOOK.yellow, LOOK.red, LOOK.white]) if (kinds[look](c)) assert.ok(toShape(p, look) < .06, `look ${look} at ${p}: ${toShape(p, look)}`);

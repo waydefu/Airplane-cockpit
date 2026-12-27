@@ -122,8 +122,6 @@ export const OUTSIDE_PARS=/*glsl*/`
 uniform sampler2D uApron,uGrain;uniform float uApronOn,uFine;${LIVE_SHADOW}${JOINTS}
 /** Brightness of the concrete next to its average: grain in three sizes, and the joints where paving() does not draw them. */
 vec2 apronFrame(vec2 xz){return -vec2(${f(Math.cos(TURN))}*xz.x-(${f(Math.sin(TURN))})*xz.y,${f(Math.sin(TURN))}*xz.x+${f(Math.cos(TURN))}*xz.y);}
-/** How much of the sharp picture of our stand there is. */
-float sharpApron(vec2 xz){vec2 p=xz-vec2(${f(PX)},${f(PZ)}),rim=min(p,vec2(${f(PW)},${f(PD)})-p);return smoothstep(0.,${f(EDGE)},min(rim.x,rim.y))*uApronOn;}
 vec3 blots=vec3(.5); // what concrete() has read last; the third, over 160 m, is read only for the grain
 float concrete(vec2 xz){
   vec2 p=apronFrame(xz);
@@ -138,8 +136,12 @@ float concrete(vec2 xz){
 export const OUTSIDE_SURFACE=/*glsl*/`
   float open=1.-smoothstep(${f(OPEN_FROM)},${f(OPEN_TO)},length(vPos.xz-vec2(${f(CENTRE[0])},${f(CENTRE[1])})));
   #ifdef OUTSIDE
-  float inside=sharpApron(vPos.xz);vec4 near=texture2D(uApron,(vPos.xz-vec2(${f(PX)},${f(PZ)}))/vec2(${f(PW)},${f(PD)}));
-  a.rgb=mix(a.rgb*concrete(vPos.xz),near.rgb,inside);
+  vec2 place=(vPos.xz-vec2(${f(PX)},${f(PZ)}))/vec2(${f(PW)},${f(PD)}),rim=min(place,1.-place)*vec2(${f(PW)},${f(PD)});
+  float inside=smoothstep(0.,${f(EDGE)},min(rim.x,rim.y))*uApronOn;vec4 near=texture2D(uApron,place);
+  a.rgb*=concrete(vPos.xz);
+  #ifndef MARKS
+  a.rgb=mix(a.rgb,near.rgb,inside); // the lines are in neither picture
+  #endif
   n=mix(n,dot(n,vec3(.2126,.7152,.0722))*vec3(${NIGHT_TINT.map(f)}),open);
   l=mix(l,vec4(uOpenSun,1.),open);l.a*=mix(1.,near.a,inside);l.rgb*=sunReaches(vPos);n*=lampReaches(vPos);
   if(uFine>.5)blots.z=texture2D(uGrain,apronFrame(vPos.xz)*.0061+.77).r;
