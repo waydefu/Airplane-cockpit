@@ -310,6 +310,10 @@ test("the marshaller shows engine two first, then engine one, but only to a crew
   placePerson(i, s, 1, p); assert.match(name(), /^circle/); s.engines[1].phase = "lit"; placePerson(i, s, 1, p); assert.match(name(), /thumb|stand/, "no signal while an engine starts"); s.engines[1].phase = "idle"; placePerson(i, s, 1, p); assert.match(name(), /^across/);
   s.engines[0].phase = "idle"; placePerson(i, s, 1, p); assert.match(name(), /thumb|stand/);
 });
+test("once the aircraft is leaving nobody signals a start from the stand: that is the work of the headset person", () => {
+  const i = CREW.findIndex(m => m.id === "marshaller"), p = {}, shown = createShown(), s = {...initialState(), engineMode: 1}, seen = stage => {s.departure.stage = stage; s.ground.startClearance = true; shown.set(s); return [s, shown.state].map(state => {placePerson(i, state, 1, p); return /^circle|^across/.test(POSES[p.a]);});};
+  assert.deepEqual(seen("parked"), [true, true]); for (const stage of ["coupling", "pushback", "pushed", "afterStart", "taxi"]) assert.deepEqual(seen(stage), [false, false], stage);
+});
 
 // ---- assets
 const asset = new URL("../public/assets/ground/", import.meta.url), sha256 = b => createHash("sha256").update(b).digest("hex");

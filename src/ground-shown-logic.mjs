@@ -3,8 +3,7 @@
 import {FACTORS} from "./clock-logic.mjs";
 import {SERVICES} from "./ground-services.mjs";
 import {phaseSeconds} from "./ground-time-logic.mjs";
-import {crewTakenOver} from "./marshaller-logic.mjs";
-import {BEFORE_TUG} from "./tug-logic.mjs";
+import {crewTakenOver, leavesStand} from "./marshaller-logic.mjs";
 
 const LEAD = 0.3; // seconds the picture may run ahead of the last report
 const FASTER = 1.5; // a report that brings this many times more than went by comes from fast time; less is only uneven timing
@@ -68,7 +67,7 @@ export function createShown() {
       state.engineMode = simulator.engineMode;
       state.pace = 1;
       state.ground.startClearance = !!simulator.ground.startClearance;
-      state.leaving = !!simulator.departure && !BEFORE_TUG.includes(simulator.departure.stage);
+      state.leaving = leavesStand(simulator.departure);
       state.takenOver = state.ownTug && crewTakenOver(simulator.departure);
       state.chocks = simulator.departure?.chocks !== false;
       for (const visit of visits) {

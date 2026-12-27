@@ -10,8 +10,10 @@ import {BEFORE_TUG} from "./tug-logic.mjs";
 
 /** place: x, z and heading, as in ground-path-logic.mjs, where he stands all the time; height: 1 is 1.74 m. index: his number in CREW. */
 export const MARSHALLER = Object.freeze({place: Object.freeze([-17.2, 3.2, -11]), height: 1.03, index: 1});
+/** From the push tractor on the stand is left behind. */
+export const leavesStand = departure => !!departure && !BEFORE_TUG.includes(departure.stage);
 /** With the push tractor three of the crew take over other work, see tug-people-logic.mjs. The marshaller is one of them. */
-export const crewTakenOver = departure => !!departure && (!BEFORE_TUG.includes(departure.stage) || departure.stage === "cabinReady");
+export const crewTakenOver = departure => leavesStand(departure) || departure?.stage === "cabinReady";
 
 /**
  * Long pauses and short changes. People move in three groups, so that most of the time nobody does: every movement
@@ -28,9 +30,10 @@ export function idle(out, clock, index, ...poses) {
 /** What he does with his arms. s: the state of the simulator, or of ground-shown-logic.mjs. */
 export function signal(out, s, clock, index = MARSHALLER.index) {
   const clearance = s.ground.services.clearance,
-    engine = engineOffered(s);
+    engine = engineOffered(s),
+    leaving = s.leaving ?? leavesStand(s.departure);
   // The engines are started in the push-back, where the headset person gives the answer. Whoever prepares a start at the stand is watched here.
-  if (s.ground.startClearance && engine >= 0 && s.engineMode === 1) {
+  if (!leaving && s.ground.startClearance && engine >= 0 && s.engineMode === 1) {
     const beat = clock * 3.2,
       step = Math.floor(beat);
     // He faces the aircraft: engine 2 is on his left, engine 1 on his right.
