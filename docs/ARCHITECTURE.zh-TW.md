@@ -220,6 +220,7 @@
 | `ground-grain-logic.mjs`、`ground-grain.mjs`、`ground-wet.mjs` | 用程式算出石粒與裂縫兩張小圖；水泥與柏油的顆粒、板塊深淺、修補、油漬與粗糙面的反光；機外畫面裡濕地面的倒影 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
 | `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場的「接著上次」 |
+| `settings-panel.mjs` | 「設定」頁的開關與音量滑桿：顯示、改變、通知用到的模組並記住 |
 | `procedures-logic.mjs` | 有哪些程序正在進行，會自己結束的才算：`[{id, text, left, share}]`；存檔說明、螢幕不關與「等到完成」共用這一份 |
 | `awake-logic.mjs`、`awake.mjs` | 何時讓螢幕亮著；向瀏覽器要求與歸還 |
 | `fullscreen.mjs` | 全螢幕按鈕；從主畫面圖示打開時不留手機的狀態列 |

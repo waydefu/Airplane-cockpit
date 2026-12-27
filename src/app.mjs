@@ -29,6 +29,7 @@ import {openSave,packSave} from "./state-save-logic.mjs";
 import {offerResume,endOffer} from "./start-screen.mjs";
 import {runningProcedures} from "./procedures-logic.mjs";
 import {bindBenchmark} from "./bench-panel.mjs";
+import {bindSettings} from "./settings-panel.mjs";
 import {createAwake} from "./awake.mjs";
 import {bindFullscreen} from "./fullscreen.mjs";
 import {createLayers,elementLayer} from "./layers.mjs";
@@ -344,17 +345,9 @@ qs("timeRange").addEventListener("input",e=>setTime(Number(e.target.value),{save
 qs("timeRange").addEventListener("change",()=>saveSettings(settings));
 document.querySelectorAll("[data-weather]").forEach(b=>b.addEventListener("click",()=>setWeather(b.dataset.weather)));
 document.querySelectorAll("[data-tier]").forEach(b=>b.addEventListener("click",()=>setTier(b.dataset.tier)));
-document.querySelectorAll("[data-volume]").forEach(input=>{
-  const bus=input.dataset.volume;input.value=String(settings.volume[bus]);showRange(input);
-  input.addEventListener("input",()=>{settings.volume[bus]=Number(input.value);sounds.audio?.setVolume(bus,settings.volume[bus]);});
-  input.addEventListener("change",()=>saveSettings(settings));
-});
-const bindToggle=(id,key,apply=()=>{})=>{qs(id).checked=settings[key];qs(id).addEventListener("change",e=>{settings[key]=e.target.checked;apply(settings[key]);saveSettings(settings);});};
-qs("fpsReadout").hidden=!settings.fps;bindToggle("fpsToggle","fps",on=>{qs("fpsReadout").hidden=!on;viewer?.invalidate?.();});
-bindToggle("lookGrabToggle","lookGrab",on=>viewer?.setLookGrab?.(on));bindToggle("hapticToggle","haptic",on=>viewer?.setHaptics?.(on));
 qs("resetButton").addEventListener("click",()=>keeper.clear()); // after the listener that resets
 const awake=createAwake({isOn:()=>settings.awake,inCockpit:()=>started,isBusy:()=>runningProcedures(state).length>0});
-qs("awakeRow").hidden=!awake.supported;bindToggle("awakeToggle","awake");bindToggle("toolsRestToggle","toolsRest");bindToggle("placeStaysToggle","placeStays");
+bindSettings({settings,getViewer:()=>viewer,getAudio:()=>sounds.audio,canStayAwake:awake.supported});
 bindBenchmark(()=>viewer);
 const clean=on=>{qs("simulator").classList.toggle("is-clean",on);qs("showButton").hidden=!on;if(on){sheet.close();timeControl.close();}tools.check();};
 for(const [id,on] of [["hideButton",true],["showButton",false]])qs(id).addEventListener("click",()=>clean(on));
