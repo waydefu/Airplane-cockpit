@@ -226,12 +226,14 @@ export function networkParts(browser){
       }
       assert.equal(files.size,3,"no source answers the test itself");
       const allow={"access-control-allow-origin":"*"},SOURCES=["cdn.jsdelivr.net","unpkg.com"];
-      /** refuses(host, file) says what is refused; everything else is there. Returns the hosts that gave each file. */
+      /** refuses(host, file): true, "silent", or "page" for a page of somebody else instead; everything else is there. Returns the hosts that gave each file. */
       async function sources(page,refuses){
         const gave={};
         await page.route(url=>SOURCES.includes(url.host),route=>{
           const {host,pathname}=new URL(route.request().url()),name=pathname.split("/").pop();
-          if(refuses(host,name))return route.fulfill({status:403,headers:allow});
+          const how=refuses(host,name);if(how==="silent")return;
+          if(how==="page")return route.fulfill({contentType:"text/html",headers:allow,body:"<!doctype html><title>login</title>"});
+          if(how)return route.fulfill({status:403,headers:allow});
           (gave[name]||=new Set()).add(host);return route.fulfill({...files.get(name),headers:{...allow,"cache-control":"max-age=600"}});
         });
         return gave;
@@ -241,6 +243,17 @@ export function networkParts(browser){
         const gave=await sources(page,(host,name)=>host===SOURCES[0]&&refused.test(name));await enter(page,server);await ready(page);await expectComplete(page);
         for(const name of files.keys())assert.deepEqual([...gave[name]],[SOURCES[refused.test(name)?1:0]],name);
         assert.match((await diagnostics(page))["3D 程式"],/^正常/);
+      });
+      // A silent host is not waited for, and the one that worked is asked first on the next visit.
+      await visit({},async(page,server)=>{
+        const gave=await sources(page,host=>host===SOURCES[0]&&"silent"),asked=[];await enter(page,server);await ready(page);
+        for(const name of files.keys())assert.deepEqual([...gave[name]],[SOURCES[1]],name);
+        page.on("request",r=>{if(SOURCES.includes(new URL(r.url()).host))asked.push(new URL(r.url()).host);});
+        await enter(page,server);await ready(page);assert.ok(!asked.includes(SOURCES[0]),"the silent host is asked first again");
+      });
+      await visit({},async(page,server)=>{
+        await sources(page,()=>"page");await enter(page,server);await reach(page,"error");
+        const said=await text(page,"loadMessage");assert.match(said,/別的網頁/);assert.doesNotMatch(said,/網站可能剛更新/);
       });
       await visit({},async(page,server)=>{
         let shut=true;const gave=await sources(page,()=>shut);await enter(page,server);await reach(page,"error");
