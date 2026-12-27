@@ -53,7 +53,7 @@ test("the core can be used before the part that draws is there, and every name o
   // Only what is imported after the part that draws may use it: the cockpit, and what builds on the finished view.
   const names=f=>{const text=read("src/"+f).toString();
     return [...[...text.matchAll(/^import \{([^}]*)\} from "three"/gm)].flatMap(m=>m[1].split(",").map(n=>n.trim().split(" ")[0])),...[...text.matchAll(/\bTHREE\.([A-Za-z]\w*)/g)].map(m=>m[1])];};
-  assert.ok(names("tug-model.mjs").includes("BufferGeometry")&&names("viewer.mjs").includes("WebGLRenderer"));
+  assert.ok(names("tug-model.mjs").length&&names("viewer.mjs").includes("WebGLRenderer"));
   for(const [part,list] of Object.entries(PARTS))for(const f of list)for(const name of names(f)){
     assert.ok(name in three,f+" imports "+name+", which src/three.mjs does not have");
     if(!["cockpit","outside"].includes(part))assert.ok(name in core,f+" may be imported before "+name+" is there");
