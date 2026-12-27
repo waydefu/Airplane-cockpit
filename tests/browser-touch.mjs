@@ -46,10 +46,10 @@ const waitsFor=async(page,pattern)=>{
   assert.equal(await free(page,"#waitChip"),true,"the countdown is covered");
 };
 
-/** Opens the page again with the aircraft as it is when the guide asks for the step with this index; "board": when the passengers board and the briefing is offered; "sheet": when the last load sheet has just come; "still": a little later, on ground power, when nothing moves any more. */
+/** Opens the page again with the aircraft as it is when the guide asks for the step with this index; "board": when the briefing is offered and the guide waits for the passengers; "sheet": when the last load sheet has just come; "still": a little later, on ground power, when nothing moves any more. */
 const startAt=async(page,index)=>{
   await page.evaluate(async n=>{
-    const {sheetWaits}=await import("./src/loadsheet-logic.mjs"),{briefingIsOffered}=await import("./src/briefing-logic.mjs"),isThere=n==="board"?briefingIsOffered:sheetWaits;
+    const {sheetWaits}=await import("./src/loadsheet-logic.mjs"),{briefingIsOffered}=await import("./src/briefing-logic.mjs"),isThere=n==="board"?s=>briefingIsOffered(s)&&nextStep(s).waiting:sheetWaits;
     const S=await import("./src/sim.mjs"),{nextStep}=await import("./src/guide.mjs"),s=S.initialState();
     for(let i=0,step;i<4000&&(step=nextStep(s))&&(typeof n==="string"?!isThere(s):step.index!==n||step.waiting);i++)
       if(step.waiting)S.advance(s,1);else if(step.id==="alt-sel")S.adjustFcu(s,"altitude",5000-s.altitude);else if(step.service)S.requestService(s,step.service);else if(step.position!==undefined)S.selectPosition(s,step.id,step.position);else S.operate(s,step.id,1);
