@@ -64,6 +64,8 @@ export function createTimeControl({getState,isSpeaking,isOutside,onPassed,onChan
     update(guide={}){({wanted="",ready=""}=guide);render();before={factor:time.factor,waiting:time.waiting};},
     /** From a timer about four times a second, with performance.now(). */
     tick:runner.tick,
+    /** The procedure that the guide waits for, or "". */
+    get wanted(){return wanted;},
     /** How many times faster than real the time runs now. */
     get factor(){return time.factor;},
     hold,

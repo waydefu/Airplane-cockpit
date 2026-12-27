@@ -15,7 +15,7 @@ import {setWeather, startDeparture} from "../src/departure-logic.mjs";
 import {follow, onGroundPower, startNext, withApuBleed} from "./aircraft-kit.mjs";
 import {moving, readyWithApu, wait} from "./motion-kit.mjs";
 
-const VIEWS = {inside: ["captain", "fcu"], outside: ["outWing"]}, AT = Date.UTC(2026, 11, 22, 8);
+const VIEWS = {inside: ["captain", "fcu"], outside: ["outWing"], walk: ["walkTail", "done"]}, AT = Date.UTC(2026, 11, 22, 8);
 const store = raw => JSON.parse(JSON.stringify(raw)); // what the browser's storage does to it
 const save = (state, more) => store(packSave({state, guideDone: false, seat: "captain", outside: null, ...more}, AT));
 const reopen = state => openSave(save(state), VIEWS);
@@ -242,6 +242,11 @@ test("only views that exist are gone back to", () => {
   const of = more => { const {seat, outside} = openSave(save(fly(3), more), VIEWS); return [seat, outside]; };
   assert.deepEqual(of({seat: "fcu", outside: "outWing"}), ["fcu", "outWing"]);
   assert.deepEqual(of({seat: "constructor", outside: 3}), [null, null]);
+  const walk = more => openSave(save(fly(3), more), VIEWS).walk;
+  assert.deepEqual([walk({walk: "walkTail"}), walk({walk: "done"}), walk({walk: null}), walk({walk: "constructor"}), walk({walk: 7})], ["walkTail", "done", null, null, null]);
+  const old = save(fly(3));
+  delete old.walk;
+  assert.equal(openSave(old, VIEWS).walk, null, "a save from before the walk-round");
 });
 test("a cold aircraft is nothing to go on with", () => {
   const s = initialState(); assert.ok(isCold(s));

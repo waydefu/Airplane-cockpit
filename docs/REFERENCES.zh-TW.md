@@ -729,3 +729,18 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 | 餐車 | 每台 72 秒；換新舊餐車，重量不計 | 時間【單一，官方】A4；重量為**示意** |
 | 預設數量 | 旅客 144 人、行李 144 件、餐車 4 台、加油 5,000 公斤 | **示意** |
 | 接駁車、排隊的間隔、走路速度、衣服 | 接駁車長 12.6 公尺；排隊間隔 1.6 公尺；步行 1.25 m/s | 自行設計，**示意**。松山 88 號位實際怎麼上機沒有查到 |
+
+## 17. 繞機檢查（`walk-logic.mjs`、`walk-views.mjs`）
+
+查於 2026-12-25。順序與看什麼取自公開資料；停哪十二站、鏡頭放哪裡、寫在卡片上的句子都是自己選的，**示意，不是檢查單**。機長、副機長誰去繞，各公司不同，所以畫面不說是誰。
+
+| 用在哪裡 | 內容 | 來源 | 程度 |
+| --- | --- | --- | --- |
+| 從左前方開始，順時針走一圈 | 機鼻、前起落架、右前機身、右引擎、右翼、右主起落架、右後機身、機尾與 APU、左主起落架、左翼、左引擎 | [FlyByWire A32NX SOP](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-sop/)（模擬器文件） | 【單一】，非官方；這裡合併了幾站，左翼根也併進左主起落架 |
+| 引擎罩要蹲下來看 | 扣件在下面，站著看不出沒扣好；沒扣好會在起飛時飛掉 | [Airbus，Preventing fan cowl door loss](https://mms-safetyfirst.s3.eu-west-3.amazonaws.com/pdf/safety+first/preventing-fan-cowl-door-loss.pdf)；同上 SOP | 【確認】 |
+| 皮托管、靜壓孔 | 堵住或護套沒拿掉，速度與高度就會錯 | [Airbus，Unreliable airspeed at takeoff](https://mms-safetyfirst.s3.eu-west-3.amazonaws.com/pdf/safety+first/unreliable-airspeed-at-takeoff.pdf)；[民航局公告 90-025/M](https://www.caa.gov.tw/FileAtt.ashx?lang=1&id=4393)（靜壓孔貼著膠帶） | 【確認】 |
+| 起落架插銷 | 沒拔就收不起輪子 | 民航局公告 [89-011/M](https://www.caa.gov.tw/FileAtt.ashx?lang=1&id=4351)、[92-041/M](https://www.caa.gov.tw/FileAtt.ashx?lang=1&id=4439) | 【確認】 |
+| 貨艙門邊、機尾擦痕、放電刷、煞車夾住時才看得準厚度 | 各站看什麼 | 同上 SOP | 【單一】，非官方 |
+| 等待 60 秒以上才提出來 | — | 自行設計 | **示意** |
+
+「現在怎麼樣」那幾行只讀飛機與地勤的實際狀態。這架飛機沒有做的東西（例如胎紋、插銷、葉片缺口）寫成「這裡沒有做」，不寫「正常」。
