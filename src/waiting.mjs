@@ -3,6 +3,7 @@
 // So far this is the walk-round (walk.mjs, part "walk" of code.mjs). It can also be begun from the list of the outside views.
 import {runningProcedures} from "./procedures-logic.mjs";
 import {qs, toast} from "./ui.mjs";
+import {WALK_NAMES} from "./views-outside.mjs";
 
 const LEAST_SECONDS = 60;   // for less nobody goes for a walk, 示意
 const AGAIN_MS = 10000;     // after a failed download
@@ -20,11 +21,13 @@ export function createWaiting({time, getState, importPart, page, deck}) {
   button.style.gridColumn = "1/-1";
   qs("outsideMap").append(button);
   let walk = null, asked = -Infinity, wished = false; // wished: the user has asked for it before it was there
+  let resumed = {}; // {flight, left}: the aircraft of an earlier visit, and where its walk was left
+  const left = () => walk ? walk.left : resumed.flight === getState() ? resumed.left : null;
   async function fetchWalk() {
     if (performance.now() - asked < AGAIN_MS) return;
     asked = Infinity;
     try {
-      walk = await (await importPart("walk")).createWalk({getState, page, deck});
+      walk = await (await importPart("walk")).createWalk({getState, page, deck, from: left()});
       update();
       if (wished) walk.start();
     } catch (error) {
@@ -46,7 +49,15 @@ export function createWaiting({time, getState, importPart, page, deck}) {
     const s = getState(), offered = hasTime(s, time.wanted);
     button.hidden = s.departure.stage !== "parked";
     if (walk) walk.update({offered});
-    else if (offered) void fetchWalk();
+    else if (offered || WALK_NAMES.includes(page.now().view)) void fetchWalk(); // a later visit begins where the walk was left
   }
-  return {update};
+  return {
+    update,
+    /** What a later visit goes on with, and does: see left in walk.mjs. */
+    get left() {return left();},
+    goOnFrom(stop) {resumed = {flight: getState(), left: stop};},
+    /** For the "back" of the phone, see layers.mjs. */
+    layer: {isOpen: () => !!walk?.isOpen, close: () => walk.goBack()},
+    room: insets => walk ? walk.room(insets) : insets
+  };
 }

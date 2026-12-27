@@ -21,6 +21,8 @@ export const outsideViews=Object.freeze(Object.assign(Object.create(WALK_VIEWS),
   outTail:outside("tl","機尾",[43,1.9,14],[34,2.2,0],48,[10,45],{radius:7,tall:[[45,1.9,13],[34,2.2,0]]}),
   outTerminal:outside("tm","右側",[2,3,-27],[14,-.5,0],50,[10,58],{tall:[[-10,5,-26],[16.5,-.5,0]]})
 }));
+/** They can be gone back to all the same, see state-save-logic.mjs. */
+export const WALK_NAMES=Object.freeze(Object.keys(WALK_VIEWS));
 export const isOutside=id=>id in outsideViews;
 /**
  * Pose (see views.mjs) of an outside view on a picture of this shape (width/height). Returns the limits of its orbit.

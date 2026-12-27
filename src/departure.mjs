@@ -88,6 +88,8 @@ export function createDeparture({time, getState, importPart, change, notify, onR
   }
   return {
     update,
+    /** What there is to do meanwhile, see waiting.mjs. */
+    waiting,
     /** The aircraft has begun to leave: the bar has the place of the guide. */
     get away() {return getState().departure.stage !== "parked";},
     /** The bar would be on the page if it had arrived. */

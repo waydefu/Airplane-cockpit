@@ -15,7 +15,7 @@ import {doorStatus} from "./ground-panel-logic.mjs";
 import {nextStep,stepList,closingText,clockText,isDark,hourOf} from "./guide.mjs";
 import {qs,toast,createSheet,bindCopies,bindStepper,buildViewMap,showViewsOf,markChoice,loadSettings,saveSettings,keepForReload,takeKept} from "./ui.mjs";
 import {views} from "./views.mjs";
-import {outsideViews} from "./views-outside.mjs";
+import {outsideViews,WALK_NAMES} from "./views-outside.mjs";
 import {positionsOf,roomOf,withinRoom} from "./grip-logic.mjs";
 import {createProgress} from "./progress-logic.mjs";
 import {createLoading} from "./loading.mjs";
@@ -74,7 +74,7 @@ const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&i
 const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,
   onSize(){if(timeControl.isOpen&&isSmall.matches){if(sheet.current)sheet.close();tools.check();}frame();},onNext:()=>coach.open(),onLook:away.look,onReady:()=>sounds.announce()});
 const departure=createDeparture({time:timeControl,getState:()=>state,importPart,change,notify:toast,onReady:()=>refresh(),
-  lead:{show:id=>guideTo({id}),now:()=>({view:place==="outside"?outsideView:seat,panel:sheet.current&&sheet.current+"/"+sheet.at.tab}),go:id=>void setView(id),close:()=>sheet.close(),clear:uncover},getViewer:()=>viewer,
+  lead:{show:id=>guideTo({id}),now:()=>({view:place==="outside"?outsideView:seat,panel:sheet.current&&sheet.current+"/"+sheet.at.tab}),go:id=>setView(id),close:()=>sheet.close(),clear:uncover,frame},getViewer:()=>viewer,
   bar:{after:qs("coach"),deck:qs("simulator"),onSize:frame},developer:{replaceState:next=>change(()=>newState(next)),getWeather:()=>settings.weather,holder:qs("simulator")}});
 const coach=createCoach({folded:settings.coachFolded,onGo:goToStep,onList:toggleSteps,onOpen:()=>tools.wake(),onNext(jump){refresh();if(jump)goToStep();else bringNext();},onEnd:endGuide,onFold(on){settings.coachFolded=on;saveSettings(settings);}});
 /** A panel has been opened or closed, shows another page, or has another height; the phone may have been turned. */
@@ -85,7 +85,7 @@ function sheetChanged(name){
 }
 const tools=createToolsRest({onChange(){refresh();frame();},mayRest:()=>settings.toolsRest&&isSmall.matches&&started&&!!viewer&&!busy&&!sheet.current&&!timeControl.isOpen&&!qs("simulator").matches(".is-clean,.is-reading")});
 /** Centres the 3D view in what the interface leaves free, and keeps the control that the guide points to in it. */
-function frame(){viewer?.setInsets(mark.frame(sheet.insets()));}
+function frame(){viewer?.setInsets(mark.frame(departure.waiting.room(sheet.insets())));}
 /** Turns the head until the selected control, or else the one that the departure asks for, lies beside the bar, the strip of the guide and the panel. */
 function uncover(id){if(selected||id&&place==="inside")viewer?.keepClear([grip.box(),coach.box()||departure.box(),timeControl.box()],sheet.cover(),selected||id);}
 const onGrip={turn:turnSelected,tag:grip.tag,closer:grip.offerBack,resized(){grip.resized();uncover();},
@@ -120,10 +120,11 @@ function refreshPart(){
 }
 function showPart(next){part=next;refresh();}
 // What a later visit goes on with. Until the cockpit is open, or the user does something, a resumed aircraft stands still.
-const flight=()=>({state,guideDone,endSeen,seat,outside:wish}),keeper=createKeeper({read:flight,...DEPART&&{storage:null}}),VIEW_NAMES={inside:Object.keys(views),outside:Object.keys(outsideViews)};
+const flight=()=>({state,guideDone,endSeen,seat,outside:wish,walk:departure.waiting.left}),keeper=createKeeper({read:flight,...DEPART&&{storage:null}});
+const VIEW_NAMES={inside:Object.keys(views),outside:[...Object.keys(outsideViews),...WALK_NAMES],walk:[...WALK_NAMES,"done"]};
 /** Another aircraft, or the first one. */
 function newState(next){state=next;timeControl.jumped();setDepartureWeather(state.departure,settings.weather);}
-function goOnWith(saved){newState(saved.state);greeting=saved.said||HELLO;({guideDone,endSeen}=saved);seat=saved.seat||seat;wish=saved.outside;markChoice("view",seat);makeRoom();timeControl.hold(true);keeper.changed();}
+function goOnWith(saved){newState(saved.state);greeting=saved.said||HELLO;({guideDone,endSeen}=saved);seat=saved.seat||seat;wish=saved.outside;departure.waiting.goOnFrom(saved.walk);markChoice("view",seat);makeRoom();timeControl.hold(true);keeper.changed();}
 // What the user does goes through here, what happens by itself through timePassed(): so sound, 3D feedback and the panel never disagree.
 function change(run){
   timeControl.hold(false);timeControl.stopWaiting();
@@ -237,12 +238,13 @@ function showSteps(){
 }
 /**
  * Goes to a view of either place. The first outside view has to load its model; until then the present view stays.
- * closer: the pose {p, t, f} of the same inside view closer to something, see guide-mark.mjs.
+ * closer: the pose {p, t, f} of the same inside view closer to something, see guide-mark.mjs. Resolves to true if it has failed and only
+ * the user can try again.
  */
 async function setView(id,{closer=null,isLook=false}={}){
   const outside=id in outsideViews;if(!isLook)away.forget();
   showPart(null);mark.hide();frame();
-  if(outside&&(!viewer||busy)){toast("3D 駕駛艙載入後才能看機外");return;}
+  if(outside&&(!viewer||busy)){toast("3D 駕駛艙載入後才能看機外");return true;}
   const turn=++asked;wish=outside?id:null;if(!outside)seat=id;
   makeRoom();
   markChoice("view",id);
@@ -250,13 +252,14 @@ async function setView(id,{closer=null,isLook=false}={}){
   catch(error){ // the small status tells what is missing and offers to try again
     console.warn("機外視角無法使用",error);if(turn!==asked)return;
     markChoice("view",place==="outside"?outsideView:seat);
-    if(!codeBroken&&error.name!=="AbortError")wish=null; // else the new 3D view or the new page goes there
+    const again=error.name==="AbortError"; // the new 3D view goes there by itself, a new page as well
+    if(!codeBroken&&!again)wish=null;return !again;
   }
 }
 /** view: the outside view that has been reached. */
 function placeChanged(next,view){
   if(view){outsideView=view;markChoice("view",view);}
-  if(next===place){sounds.audio?.setEar(viewer?.eye,true);return;}
+  if(next===place){sounds.audio?.setEar(viewer?.eye,true);refresh();return;}
   place=next;mark.hide();makeRoom();sounds.audio?.setPlace(next,viewer?.eye);showViewsOf(next);showPart(null);
   setText(qs("placeText"),next==="outside"?"回座艙":"看機外");
 }
@@ -375,7 +378,7 @@ const layers=createLayers({inCockpit:()=>started,onHint(){keeper.write();toast("
   elementLayer(qs("sidePanel"),qs("sheetClose")),
   elementLayer(document.querySelector(".grip-back"),document.querySelector(".grip-back")), // the picture came closer to a control
   elementLayer(qs("showButton"),qs("showButton")), // the hidden interface; the card of a part
-  {isOpen:()=>!qs("partCard").hidden,close:()=>showPart(null)}]});
+  {isOpen:()=>!qs("partCard").hidden,close:()=>showPart(null)},departure.waiting.layer]});
 let lastTick=performance.now();
 setInterval(()=>{
   const now=performance.now(),elapsed=(now-lastTick)/1000;lastTick=now;

@@ -184,10 +184,10 @@ export const KNOWN_PARTS = Object.freeze([...Object.keys(RULES), ...GROUPED, ...
 
 // ---- writing and reading ----
 /** What goes into the storage. */
-export function packSave({state, guideDone, endSeen, seat, outside}, at) {
+export function packSave({state, guideDone, endSeen, seat, outside, walk}, at) {
   const kept = Object.fromEntries(Object.entries(state).filter(([key]) => !NOT_KEPT.includes(key)));
   if (kept.departure) kept.departure = {...kept.departure, conditions: undefined}; // the weather is a setting of the page
-  return {v: VERSION, at, state: kept, guide: {done: guideDone, told: endSeen}, seat, outside};
+  return {v: VERSION, at, state: kept, guide: {done: guideDone, told: endSeen}, seat, outside, walk};
 }
 
 /** A tablet from before its pages turned by themselves. Without a name it showed its first page, then 檢查單, and nobody had chosen that. */
@@ -215,8 +215,8 @@ export function restoreState(raw) {
 }
 
 /**
- * Reads a save. views: {inside, outside} with the names of the views there are.
- * Returns {at, state, dropped, said, guideDone, endSeen, seat, outside}, or null when it cannot be used.
+ * Reads a save. views: {inside, outside, walk} with the names of the views there are, and of the stops where a walk-round can have been left.
+ * Returns {at, state, dropped, said, guideDone, endSeen, seat, outside, walk}, or null when it cannot be used.
  */
 export function openSave(raw, views) {
   if (raw === null || typeof raw !== "object" || raw.v !== VERSION || !Number.isFinite(raw.at) || raw.at <= 0) return null;
@@ -225,7 +225,8 @@ export function openSave(raw, views) {
   const guide = record(raw.guide), guideDone = guide.done === true;
   return {
     ...restored, at: raw.at, guideDone, endSeen: guideDone && guide.told !== false, // a save from before it was kept: do not repeat the end
-    seat: views.inside.includes(raw.seat) ? raw.seat : null, outside: views.outside.includes(raw.outside) ? raw.outside : null
+    seat: views.inside.includes(raw.seat) ? raw.seat : null, outside: views.outside.includes(raw.outside) ? raw.outside : null,
+    walk: views.walk?.includes(raw.walk) ? raw.walk : null
   };
 }
 

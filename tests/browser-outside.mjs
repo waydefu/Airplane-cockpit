@@ -96,6 +96,11 @@ async function expectWalk(page,layout,touch){
   await next.click();await stands(2,"前起落架");await next.click();await stands(3,"右前機身");
   assert.match(await card.innerText(),/前貨艙門/);if(touch)assert.equal((await broken(page,{middle:1})).join("\n"),"","the card of the walk");
   await card.getByRole("button",{name:"上一站",exact:true}).click();await stands(2,"前起落架");
+  // From a stop to another view of the outside: the card goes with the picture, and waits for whoever comes back.
+  const goes=()=>page.waitForFunction(()=>document.querySelector("#walkCard").hidden,null,{timeout:2000});
+  await outsideView(page,"outTail");await goes();await sheet(page,"views");await page.locator("#walkButton").click();await stands(2,"前起落架");
+  // The "back" of a phone puts the card away, from there it leads out again.
+  await page.waitForTimeout(600);await page.goBack();await goes();assert.notEqual(await text(page,"placeButton"),"回座艙");await page.locator("#placeButton").click();await isOutside(page);await stands(2,"前起落架");
   await card.getByRole("button",{name:"回座艙",exact:true}).click();await page.waitForFunction(()=>document.querySelector("#placeButton").textContent!=="回座艙");
   assert.equal(await card.isVisible(),false);await page.locator("#placeButton").click();await isOutside(page);await stands(2,"前起落架");
   await sheet(page,"systems");assert.equal(await card.isVisible(),false,"a panel comes first");await page.locator("#sheetClose").click();await stands(2,"前起落架");
@@ -121,6 +126,14 @@ async function expectWalkFrom(options,layout){
   assert.equal(await offersWalk(),false,"at the runway");await page.locator("#sheetClose").click();
   await again("boarded","登機完成");assert.equal(await offersWalk(),true,"with everybody on board");await page.locator("#walkButton").click();await isOutside(page);
   await line("左前登機門","開著");await line("登機梯","靠著機門");
+  // A later visit goes on at the same stop; from the seat, the walk does so when it is taken up again.
+  if(layout==="phone"){
+    const isAt=at=>page.waitForFunction(at=>document.querySelector("#walkCard:not([hidden]) .walk-head span")?.textContent===at+"／12",at,{timeout:90000});
+    const comeBack=async()=>{await page.reload({waitUntil:"domcontentloaded"});await page.locator("#resumeButton").click();await expectReady(page);};
+    await isAt(1);await card.getByRole("button",{name:"下一站"}).click();await isAt(2);await comeBack();await isAt(2);assert.match(await card.innerText(),/前起落架/);
+    await card.getByRole("button",{name:"回座艙",exact:true}).click();await page.waitForFunction(()=>document.querySelector("#placeButton").textContent!=="回座艙");
+    await comeBack();assert.equal(await card.count()?await card.isVisible():false,false);assert.equal(await offersWalk(),true);await page.locator("#walkButton").click();await isOutside(page);await isAt(2);
+  }
   await again("push","準備後推");await line("左前登機門","關著");assert.doesNotMatch(await card.innerText(),/登機梯/);
   await page.locator("#departBar").getByRole("button",{name:"開始後推",exact:true}).waitFor({state:"visible",timeout:30000});await page.waitForTimeout(600);
   assert.equal(await card.locator(".solid:visible").count(),0,"one main button, the one that is due");assert.match(await card.innerText(),/下一站/);
@@ -153,14 +166,19 @@ try{
     // after half a minute of attempts, see download.mjs. The crew's file fails once and is fetched again unasked.
     await page.route(AIRCRAFT,route=>route.abort());
     let refusals=1;await page.route(CREW,route=>refusals-->0?route.abort():route.continue());
-    await outsideView(page,"outFrontLeft");
+    // The walk-round is one way to ask for it: its card says that as well, instead of walking there for ever.
+    await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator("#walkButton").click();
+    const card=page.locator("#walkCard"),retry=card.getByRole("button",{name:"再試一次",exact:true});await page.waitForFunction(()=>/^正在走過去/.test(document.querySelector("#walkCard:not([hidden]) .walk-looks")?.textContent));
     await page.locator("#netButton").waitFor({state:"visible",timeout:60000});
+    await retry.waitFor({state:"visible",timeout:3000});assert.match(await card.innerText(),/沒有載入/);assert.equal(await card.getByRole("button",{name:"回座艙",exact:true}).isVisible(),true);
+    if(touch)assert.equal((await broken(page,{middle:1})).join("\n"),"","the card that could not get there");
     assert.match(await text(page,"netText"),/沒有載入成功：機外的飛機/);assert.equal(await text(page,"placeButton"),"看機外");
     await part(page,"settings","about");
     await page.waitForFunction(()=>/機外的飛機失敗：/.test(document.querySelector("#partsList").textContent));
     await page.locator("#sheetClose").click();
     await page.unroute(AIRCRAFT);
-    await page.locator("#netButton").click();await isOutside(page);assert.ok(refusals<0,"the crew was not fetched again");
+    await (touch?retry:page.locator("#netButton")).click();await isOutside(page);await page.waitForFunction(()=>/^看皮托管/.test(document.querySelector("#walkCard:not([hidden]) .walk-looks")?.textContent),null,{timeout:3000});
+    assert.equal(await retry.isVisible(),false);assert.ok(refusals<0,"the crew was not fetched again");
     await settled(page);
     assert.ok(requests.some(u=>u.endsWith("aircraft.glb"))&&requests.some(u=>u.endsWith("ground.glb")));
     assert.ok(!requests.some(u=>u.endsWith("equipment.glb")),"what lies under the covers was fetched although all are shut");
