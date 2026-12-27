@@ -70,7 +70,9 @@ test("light: by day the windows give the panels more light and depth, at night n
   const day=by(2.25,false),dark=by(.22,true),plain=M.computeLight({sunDirection:[-.07,1,-.04],sunIntensity:.05,skyColor:[1,1,1],groundColor:[0,0,0],skyIntensity:.22,night:true});
   assert.ok(day.sky[1]>1.6&&day.sky[1]<3,"sky "+day.sky[1]);assert.ok(day.toe>.05,"dark corners stay dark while the rest gets brighter: "+day.toe);
   assert.ok(Math.abs(plain.sky[1]-.22*.65)<1e-9,"what the night sky gives");assert.ok(dark.toe<.019*.5);
-  // The toe takes light away. At no hour may it take more than the windows have gained, even in the darkest corner, where that is the gain squared.
+  // Under the picture of the sky a clear night gives the cabin about twice as much as without it: that is night, too.
+  for(const q of [.22,.47,.6]){const now=by(q,true),{day:more,...LIGHT}=M.LIGHT;let was;M.LIGHT.day=LIGHT;try{was=by(q,true);}finally{M.LIGHT.day=more;}assert.deepEqual(now,was,"night at "+q);}
+  // The toe takes light away. For the same light outside it may never take more than the windows have gained, even in the darkest corner, where that is the gain squared.
   const {day:more,...LIGHT}=M.LIGHT,level=l=>lumaOf(l.sky);
   for(let q=.25;q<=2.5;q+=.05){
     const now=by(q,false);let was;M.LIGHT.day=LIGHT;try{was=by(q,false);}finally{M.LIGHT.day=more;}

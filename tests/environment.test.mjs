@@ -94,6 +94,13 @@ test("under clouds the picture is exposed longer, as a camera does, and only by 
   for(const h of [21.5,0,3])for(const w of Object.keys(L.WEATHERS))assert.equal(L.exposureFor(h,w),L.exposureFor(h),"night, "+w);
   for(const w of ["cloudy","rain","fog"]){let last=L.exposureFor(4,w);for(let h=4;h<21;h+=1/60){const now=L.exposureFor(h,w);assert.ok(Math.abs(now/last-1)<.04,w+" jumps at "+h);last=now;}}
 });
+test("while the sun is low the clouds change the exposure as before, or the flight deck, which is measured against it, would go dark",()=>{
+  for(const w of ["cloudy","rain","fog"]){
+    const o=L.WEATHERS[w].overcast;for(const el of [-8,0,3,5])assert.equal(L.longerUnderCloud(o,el),1,w+" at "+el);
+    assert.ok(L.longerUnderCloud(o,40)>1.7);let last=1;for(let el=0;el<=90;el++){const now=L.longerUnderCloud(o,el);assert.ok(now>=last);last=now;}
+  }
+  for(const el of [0,20,80])assert.equal(L.longerUnderCloud(0,el),1,"no clouds");
+});
 test("panorama packing is continuous and reversible",()=>{
   for(let r=-179;r<180;r+=.7){const u=L.panoU(r);assert.ok(u>=0&&u<1);near(((L.panoRel(u)-r+540)%360)-180,0,1e-6);}
   assert.ok((L.panoU(20)-L.panoU(19))>4*(L.panoU(170)-L.panoU(169)));

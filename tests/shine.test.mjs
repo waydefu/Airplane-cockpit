@@ -34,9 +34,10 @@ test("paint is recognised by the value that the model writes, and no metal of th
   assert.ok(POLISHED[0][0].test("NLGSlidingTubeAxle")&&POLISHED[0][0].test("MLGSlidingTubeAxleL")&&!POLISHED[0][0].test("NLGWheels"));
   assert.ok(TUBE_FROM>.25,"the axle of a main leg is about 0.2 m thick");
 });
-test("hidden faces that look down get daylight back from the apron, and nothing else changes",()=>{
-  const paint=read("src/outside-material.mjs"),term=/\+groundSky\*\(\(\.5-\.5\*n\.y\)\*\(1\.-open\)\*\$\{UNDERNEATH\.toFixed\(3\)\}\)/;
-  assert.match(paint,term,"daylight only: the lamps of the stand are in groundLamp");
+test("hidden faces that look down get daylight back from the apron, and never more than open ones",()=>{
+  const paint=read("src/outside-material.mjs"),term=/\+daylight\*\(\(\.5-\.5\*n\.y\)\*\(1\.-open\)\*\$\{UNDERNEATH\.toFixed\(3\)\}\)/;
+  assert.match(paint,/if\(shiny\)\{groundColor\*=groundTone;daylight\*=groundTone;\}/,"asphalt sends back less than concrete, to hidden faces as well");
+  assert.match(paint,term,"the lamps of the stand are in groundLamp");
   // With what the occlusion leaves it is never more than an open face gets.
   for(let open=0;open<=1;open+=.1)assert.ok(open+(1-open)*UNDERNEATH<=1);assert.ok(UNDERNEATH>.3);
 });

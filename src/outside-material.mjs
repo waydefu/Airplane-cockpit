@@ -24,6 +24,7 @@ export function createOutsideUniforms(){
     shine:number(),shineMap:{value:null},groundAlbedo:v3(.2,.2,.2),groundTone:number(1),uApron:{value:null},uApronOn:number(), // see outside-shine.mjs; shine 0: the plain gradient
     shadowMap:{value:null},shadowMatrix:{value:new THREE.Matrix4()},
     shadowTexel:number(.03), // size of one shadow map texel in metres, 0 without a map
+    longer:number(1), // how much longer clouds make the exposure, for darkness() in lamp-stars-logic.mjs; no shader reads it
     shadowFromLamp:number()  // 0: the map belongs to the sun, 1: to the first floodlight
   };
 }
@@ -32,7 +33,7 @@ const FIELDS={sunDirection:"sunDirection",sunColor:"sunColor",skyColor:"skyColor
 export function applyOutsideLight(uniforms,light){
   for(const [name,uniform] of Object.entries(FIELDS)){const v=light[name];if(v)uniforms[uniform].value.set(v[0],v[1],v[2]);}
   uniforms.floodColor.value.multiplyScalar(light.night);
-  uniforms.night.value=light.night;uniforms.wet.value=light.wet;
+  uniforms.night.value=light.night;uniforms.wet.value=light.wet;uniforms.longer.value=light.longer??1;
 }
 
 // Where a vertex stands in the world; the shadow pass of moving parts uses the same lines.
@@ -136,9 +137,9 @@ ${SHINE}
 #endif
 SPECIAL_PARS
 void main(){
-  lampColor=floodColor*vFlood;groundColor=groundSky+groundLamp*vFlood;bool shiny=false;
+  lampColor=floodColor*vFlood;groundColor=groundSky+groundLamp*vFlood;vec3 daylight=groundSky;bool shiny=false;
   #ifdef SHINE
-  shiny=shine>.5;if(shiny)groundColor*=groundTone;
+  shiny=shine>.5;if(shiny){groundColor*=groundTone;daylight*=groundTone;}
   #endif
   vec4 base=vec4(tint,1.);
   #ifdef MAP
@@ -187,7 +188,7 @@ void main(){
   float shade=lightReaches(),sunlit=mix(shade,1.,shadowFromLamp),lamplit=mix(1.,shade,shadowFromLamp);
   float nl=max(dot(n,sunDirection),0.);
   vec3 lamp=lampColor*((max(dot(n,lampDirection),0.)*lamplit*.6+max(dot(n,lampDirection2),0.)*.35)*mix(open,1.,.35)+.10*open);
-  vec3 lit=sunColor*(nl*sunlit)+mix(groundColor,skyColor,n.y*.5+.5)*open+groundSky*((.5-.5*n.y)*(1.-open)*${UNDERNEATH.toFixed(3)})+lamp+shipLight(vWorld,n)*mix(open,1.,.4);
+  vec3 lit=sunColor*(nl*sunlit)+mix(groundColor,skyColor,n.y*.5+.5)*open+daylight*((.5-.5*n.y)*(1.-open)*${UNDERNEATH.toFixed(3)})+lamp+shipLight(vWorld,n)*mix(open,1.,.4);
   #ifdef SPOTS
   if(spotsOn)for(int i=0;i<SPOTS;i++){
     // Brightness falls with distance and towards the edge of the cone; spotColor is what arrives one metre away.

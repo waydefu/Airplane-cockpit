@@ -18,7 +18,7 @@ export const PAINT=Object.freeze({was:.33,rough:.115,belly:.19,mirrored:.08,wide
 
 /**
  * Light that the apron throws up to where the aircraft hides it: the baked occlusion counts one ray, but between a pale belly and concrete
- * light goes back and forth. This share of what was hidden comes back, 示意. Daylight only; the lamps of the stand keep theirs.
+ * light goes back and forth. This share of what was hidden comes back, 示意, in every weather. The lamps of the stand keep theirs, so at night there is next to nothing of it.
  */
 export const UNDERNEATH=.8;
 /** Bare metal that the model has as grey paint, by the name of the object: roughness and metalness. The inner tube of a strut is chromed, 示意 how much. */
