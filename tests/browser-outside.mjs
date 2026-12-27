@@ -133,6 +133,7 @@ async function expectWalkFrom(options,layout){
     await isAt(1);await card.getByRole("button",{name:"下一站"}).click();await isAt(2);await comeBack();await isAt(2);assert.match(await card.innerText(),/前起落架/);
     await card.getByRole("button",{name:"回座艙",exact:true}).click();await page.waitForFunction(()=>document.querySelector("#placeButton").textContent!=="回座艙");
     await comeBack();assert.equal(await card.count()?await card.isVisible():false,false);assert.equal(await offersWalk(),true);await page.locator("#walkButton").click();await isOutside(page);await isAt(2);
+    await card.getByRole("button",{name:"上一站",exact:true}).click();await isAt(1);
   }
   await again("push","準備後推");await line("左前登機門","關著");assert.doesNotMatch(await card.innerText(),/登機梯/);
   await page.locator("#departBar").getByRole("button",{name:"開始後推",exact:true}).waitFor({state:"visible",timeout:30000});await page.waitForTimeout(600);

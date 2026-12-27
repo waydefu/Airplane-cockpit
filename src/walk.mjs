@@ -84,10 +84,10 @@ export async function createWalk({getState, page, deck, from}) {
     });
     for (const row of rows.slice(now.length)) row.item.hidden = true;
   }
-  /** Only where the card is as wide as the page: beside it there is room enough. */
+  /** Only at a stop, and where the card is as wide as the page: beside it there is room enough. */
   const covered = () => {
     const box = deck.getBoundingClientRect(), {top, height} = card.getBoundingClientRect();
-    return !height || box.width > box.height ? 0 : Math.round(liftFor(top - box.top, box.height));
+    return !height || box.width > box.height || stopOf(page.now().view) < 0 ? 0 : Math.round(liftFor(top - box.top, box.height));
   };
   function render() {
     show();
