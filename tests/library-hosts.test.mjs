@@ -26,6 +26,16 @@ test("what this site may not distribute is not in it",()=>{
   assert.deepEqual(there.filter(f=>/basis|three\.module|wasm$/.test(f)),[]);
   for(const f of there.filter(f=>f.endsWith(".js")))assert.doesNotMatch(read("public/vendor/"+f).toString(),/google\/filament|glTF-Sample-Viewer/,f);
 });
+test("the curve whose licence does not fit is taken out of the core, and nothing here needs it",async()=>{
+  const core=read(folder+"three.core.min.js").toString();
+  // Names of the methods and of the class: terser keeps the first, the error of the placeholder the second.
+  assert.doesNotMatch(core,/initCatmullRom|initNonuniformCatmullRom|centripetal|curveType/);assert.match(core.slice(0,400),/changed: CatmullRomCurve3 taken out/);
+  assert.match(about.files["three.core.min.js"].changed,/CatmullRomCurve3/);assert.match(read(folder+"NOTICE.txt").toString(),/modified version of three\.js/);
+  // The part that draws passes every name of the core on, so the name has to stay; whoever uses it is told why it does nothing.
+  const {CatmullRomCurve3}=await import(new URL(folder+"three.core.min.js",root));assert.throws(()=>new CatmullRomCurve3([]),/taken out of this copy of three\.js/);
+  const own=["src/","tests/",folder+"jsm/"].flatMap(d=>fs.readdirSync(new URL(d,root),{recursive:true}).map(f=>d+f)).filter(f=>/\.m?js$/.test(f)&&!f.endsWith("library-hosts.test.mjs"));
+  assert.ok(own.length>LIBRARY.length);for(const f of own)assert.doesNotMatch(read(f).toString(),/CatmullRom/,f);
+});
 test("the rest has two pinned sources, and both get the same core",()=>{
   const files=outsideFiles();assert.equal(files.length,3);
   for(const {url,others,sha256} of files){

@@ -29,13 +29,33 @@ const packed=fs.readFileSync(args[0]),sha256=data=>createHash("sha256").update(d
 if("sha512-"+createHash("sha512").update(packed).digest("base64")!==INTEGRITY)throw new Error("This is not the package three@"+VERSION+" of npm");
 const source=readTar(zlib.gunzipSync(packed)),files={};
 
+/**
+ * CatmullRomCurve3 with its CubicPoly follows an answer on Stack Overflow under CC BY-SA 3.0, which does not go with GPL-2.0-only
+ * (docs/LICENSE-REVIEW.zh-TW.md), and the page never uses it. three.module.js passes the name on, so an empty class keeps it.
+ * Stops when the passage is not exactly the one that was looked at: then somebody has to look again.
+ */
+const CUT={from:"function CubicPoly() {",last:"class CatmullRomCurve3 extends Curve {",end:"\n}\n",sha256:"6b06f9d13573031e9fc526144b77de03cfb6cf9fc8b91f7c9ce3137370355aa5"};
+const PLACEHOLDER=`class CatmullRomCurve3 extends Curve {
+	constructor() { throw new Error( 'CatmullRomCurve3 was taken out of this copy of three.js, see NOTICE.txt' ); }
+}
+`;
+function withoutCurve(text){
+  const start=text.indexOf(CUT.from),last=text.indexOf(CUT.last,start),end=text.indexOf(CUT.end,last)+CUT.end.length;
+  const found=start>=0&&last>start&&end>last,sum=found&&sha256(text.slice(start,end));
+  if(sum!==CUT.sha256)throw new Error("The passage with CatmullRomCurve3 is "+(found?"another one: "+sum:"not found")+". Look at it again, see CUT in this script");
+  const rest=text.slice(0,start)+PLACEHOLDER+text.slice(end);
+  if(/CubicPoly|initCatmullRom|initNonuniform|9489736|NoEbVM/.test(rest))throw new Error("There is more of CubicPoly in three.core.js than the passage that is cut");
+  return rest;
+}
+const CHANGES={"three.core.min.js":{change:withoutCurve,changed:"CatmullRomCurve3 taken out"}};
 const write=(name,data)=>{const to=path.join(OUT,name);fs.mkdirSync(path.dirname(to),{recursive:true});fs.writeFileSync(to,data);};
 for(const [name,from] of [["three.core.min.js","build/three.core.js"],...LIBRARY.map(f=>["jsm/"+f,"examples/jsm/"+f])]){
   const data=source.get("package/"+from);if(!data)throw new Error("Not in the package: "+from);
+  const {change=text=>text,changed}=CHANGES[name]||{};
   // The notes about licences stay in the files, and every file says where it is from.
-  const preamble=`/* ${from} of three@${VERSION}, made smaller by terser ${TERSER}. Licences: LICENSE and NOTICE.txt of this folder. */`;
-  const {code}=await minify(data.toString("utf8"),{module:true,format:{comments:/@license|SPDX-License|Copyright|MIT License/,preamble}});
-  write(name,code+"\n");files[name]={bytes:Buffer.byteLength(code)+1,sha256:sha256(code+"\n"),from,fromSha256:sha256(data)};
+  const preamble=`/* ${from} of three@${VERSION}, made smaller by terser ${TERSER}${changed?"; changed: "+changed:""}. Licences: LICENSE and NOTICE.txt of this folder. */`;
+  const {code}=await minify(change(data.toString("utf8")),{module:true,format:{comments:/@license|SPDX-License|Copyright|MIT License/,preamble}});
+  write(name,code+"\n");files[name]={bytes:Buffer.byteLength(code)+1,sha256:sha256(code+"\n"),from,fromSha256:sha256(data),...changed&&{changed}};
 }
 const elsewhere=Object.fromEntries(ELSEWHERE.map(f=>[f,sha256(source.get("package/"+f))])); // tests/library-hosts.test.mjs compares them
 write("LICENSE",source.get("package/LICENSE"));

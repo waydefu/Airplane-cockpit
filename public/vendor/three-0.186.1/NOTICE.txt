@@ -1,9 +1,17 @@
 three.js 0.186.1 and what is built into its files
 
 The files here are parts of the npm package three@0.186.1, made smaller by
-scripts/build-three.mjs; nothing else was changed. three.json names the origin
-and the checksum of every file. three.js itself is under the MIT License, see
-LICENSE. These files contain the work of others as well:
+scripts/build-three.mjs. three.json names the origin and the checksum of every
+file.
+
+three.core.min.js is a modified version of three.js, changed on 2026-12-27: the
+class CatmullRomCurve3 with its helper CubicPoly was taken out, because the source
+named for it is under a licence that does not go with the GPL-2.0 of this site. An
+empty class keeps the name, which build/three.module.js passes on; using it gives
+an error. In the other files nothing was changed but their size.
+
+three.js itself is under the MIT License, see LICENSE. These files contain the
+work of others as well:
 
   three.core.min.js                  earcut 3.0.2, ISC License
   jsm/libs/ktx-parse.module.js       ktx-parse, MIT License
@@ -15,6 +23,8 @@ LICENSE. These files contain the work of others as well:
 The comments of three.core.js name these sources of single functions. What their
 origins say was read on 2026-12-27; docs/LICENSE-REVIEW.zh-TW.md tells how this
 site judges it. The authors of three.js publish all of it under the MIT License.
+CubicPoly named "cfh", Stack Overflow answer 23980479, Creative Commons
+Attribution-ShareAlike 3.0; it is not in the file any more.
 
   Function                          Named source, and the licence found there
   generateUUID                      Jeff Ward, Stack Overflow answer 21963136.
@@ -25,11 +35,6 @@ site judges it. The authors of three.js publish all of it under the MIT License.
                                     License 1.0
   ShapePath.toShapes                paper.js, MIT License
   CameraHelper                      lightgl.js, Evan Wallace, MIT License
-  CubicPoly in CatmullRomCurve3     "cfh", Stack Overflow answer 23980479, Creative
-                                    Commons Attribution-ShareAlike 3.0,
-                                    https://creativecommons.org/licenses/by-sa/3.0/
-                                    rewritten from C++ to JavaScript. No other
-                                    licence of the author was found.
   Triangle.closestPointToPoint,     Christer Ericson, Real-Time Collision Detection,
   Line3.distanceSqToLine3           (c) 2005 Elsevier Inc., chapters 5.1.5 and
                                     5.1.9. The licence that the book speaks of

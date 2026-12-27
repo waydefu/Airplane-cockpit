@@ -33,9 +33,9 @@ check ../../scenery/taiwan/NOTICE.txt 58423e6b26cf76745db8e1692deb8abae040cc50
 check ../sky/sky.json 2ef7136855fd1bbd1f1b0e55059f7774f1d83ff3
 check ../sky/NOTICE.txt 964625081b0dc5b0a4d8a92905f769ef8f5f9300
 # The parts of three.js on this site, made by scripts/build-three.mjs; three.json holds the checksum of every other file.
-check ../../vendor/three-0.186.1/three.json d721164f4ce861e6b8b7703a620f2b9f3ba7b2c4
+check ../../vendor/three-0.186.1/three.json e9893b3aafa35e100a1d79a265b6c0bed5b86c0f
 check ../../vendor/three-0.186.1/LICENSE 8ada2a5f982916b0ba4b7a0aa7de347587e745d7
-check ../../vendor/three-0.186.1/NOTICE.txt ab6f0ad6f8ed808409689572c9f807665038d724
+check ../../vendor/three-0.186.1/NOTICE.txt 95030b9f5885c34731b4f13c865c7ae42bc4c74d
 # The derived model must name the audited source it was made from and describe the model next to it.
 node --input-type=module -e '
 import fs from "node:fs";

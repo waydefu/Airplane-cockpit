@@ -11,7 +11,7 @@
 | radebit 網站原始碼 | **不採用**；GitHub 儲存庫沒有明確的整體程式碼授權。 |
 | FlyByWire A32NX | **不採用程式或資產**；GPL-3.0 與其他權利問題需另外處理。 |
 | OpenA3XX Flightdeck | **不採用程式或資產**；GPL-3.0。 |
-| public/vendor/three-0.186.1/ | three.js 的核心與本站用到的附加模組，MIT。由 npm 套件以 scripts/build-three.mjs 縮小，沒有其他修改；來源與雜湊在 three.json。內含 earcut 3.0.2（ISC）、ktx-parse（MIT）、zstddec（MIT）與其中的 Zstandard 解碼器（BSD 3 條款，另可選 GPL-2.0）、meshoptimizer 1.1（MIT），都與 GPL-2.0 相容。核心裡有幾個函式另有出處，逐項見下方「three.js 核心裡註明的出處」；聲明在該目錄 LICENSE 與 NOTICE.txt。 |
+| public/vendor/three-0.186.1/ | three.js 的核心與本站用到的附加模組，MIT。由 npm 套件以 scripts/build-three.mjs 縮小。核心是**修改版**：去掉了 `CatmullRomCurve3`（見下方），其他檔案沒有其他修改；來源與雜湊在 three.json。內含 earcut 3.0.2（ISC）、ktx-parse（MIT）、zstddec（MIT）與其中的 Zstandard 解碼器（BSD 3 條款，另可選 GPL-2.0）、meshoptimizer 1.1（MIT），都與 GPL-2.0 相容。核心裡有幾個函式另有出處，逐項見下方「three.js 核心裡註明的出處」；聲明在該目錄 LICENSE 與 NOTICE.txt。 |
 | three.js 的繪圖程式 build/three.module.js | 套件標示 MIT，但其中幾段著色器照抄或改寫自 Apache-2.0 的專案；執行時由固定版本 CDN 載入，本專案不散布，等維護者決定，見下方風險。 |
 | 本專案自行撰寫的網站程式 | GPL-2.0-only。 |
 | cockpit.opt.glb／.json | 由上列 GPL-2.0 模型以 scripts/optimize-assets.mjs 產生，仍為 GPL-2.0；上游貼圖在燃油面板左右兩組泵都印成 R TK PUMPS，此處以同一張貼圖的 L 更正左側；修改聲明見 public/assets/a320/NOTICE.txt。 |
@@ -215,7 +215,7 @@
 | 函式 | 註明的出處 | 原處的授權 | 比對與用途 |
 | --- | --- | --- | --- |
 | `generateUUID()` | Stack Overflow 回答 21963136，Jeff Ward | 網站標 CC BY-SA 4.0（與 GPL-2.0-only 不相容）；作者另在 http://jcward.com/UUID.js 以 MIT 授權提供同一段程式 | 與回答的 `e7()` 逐行相同，只改變數名稱與最後一行。依作者的 MIT。用到 |
-| `CatmullRomCurve3` 裡的 `CubicPoly` | Stack Overflow 回答 23980479，cfh；ideone.com/NoEbVM | CC BY-SA 3.0，**與 GPL-2.0-only 不相容**；沒有找到作者的其他授權，three.js 是否另外取得同意也沒有查到 | C++ 改寫成 JavaScript，公式、函式名稱與註解都相同。**沒有用到** |
+| `CatmullRomCurve3` 裡的 `CubicPoly` | Stack Overflow 回答 23980479，cfh；ideone.com/NoEbVM | CC BY-SA 3.0，**與 GPL-2.0-only 不相容**；沒有找到作者的其他授權，three.js 是否另外取得同意也沒有查到 | C++ 改寫成 JavaScript，公式、函式名稱與註解都相同。沒有用到，**2026-12-27 已從本站的檔案去掉** |
 | `Matrix4.invert()` | gl-matrix | MIT | 算法相同，寫法不同。用到 |
 | `Ray.distanceSqToSegment()` | Geometric Tools，David Eberly | Boost 1.0，與 GPL 相容 | 結構與註解相同。只有點選線段時用到，本站沒有 |
 | `ShapePath.toShapes()` | paper.js | 專案為 MIT；註明的那個檔案網址已不存在，沒有逐行比對 | 沒有用到 |
@@ -230,7 +230,13 @@
 
 - 繪圖程式有好幾段來自兩個明確採 Apache-2.0 的專案，自由軟體基金會認為該授權與 GPL-2.0-only 不相容，和已經決定不散布的貼圖解碼器是同一種情形。
 - 核心註明的出處，查得到授權的多半相容（MIT、Boost、ISC）；查不到的不能當作不相容，也不能當作沒有問題。
-- 例外是 `CubicPoly`：它的出處確定不相容，和繪圖程式是同一種問題，只是一小段而且本站沒有用到。建議在 `build-three.mjs` 製作時去掉 `CatmullRomCurve3`，**等維護者決定，目前仍在檔案裡**。
+- 例外是 `CubicPoly`：它的出處確定不相容，和繪圖程式是同一種問題，只是一小段而且本站沒有用到。所以本站的檔案裡沒有它。
+
+**去掉了什麼**（2026-12-27）：`build-three.mjs` 製作核心時去掉 `CubicPoly`、它的五個暫存變數與整個 `CatmullRomCurve3`，所以本站的 `three.core.min.js` 是 three.js 的修改版，檔案開頭、three.json 與 NOTICE.txt 都有註明。
+
+- 留下一個自己寫的同名空類別，因為 `three.module.js` 會把核心的每個名稱再轉出去，少了名稱整個程式就無法啟動。用到它會直接報錯，說明已經去掉。
+- 本站的程式、載入器、鏡頭控制都沒有用到這個名稱；`three.module.js` 只轉出，不使用。`tests/library-hosts.test.mjs` 會核對本站的檔案。
+- 腳本核對那一段的雜湊。換 three.js 版本時，那一段找不到或有任何不同，製作就停下來，要重新看過。
 
 這是工程上的判斷，不是法律意見。
 

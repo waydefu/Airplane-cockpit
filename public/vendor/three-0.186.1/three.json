@@ -5,10 +5,11 @@
  "tool": "terser 5.48.0",
  "files": {
   "three.core.min.js": {
-   "bytes": 389300,
-   "sha256": "e26d11434991675135cad063007b6307ba7a03f5073a99394ab4932e0b37978d",
+   "bytes": 387200,
+   "sha256": "7bcb35172ad498297b7f949c1129e09b15d22ad1cc47e87fb62d20c966c86647",
    "from": "build/three.core.js",
-   "fromSha256": "9edde002b066a9a05676a6127f67735b62baf399bdea529f2f7e31657da769e6"
+   "fromSha256": "9edde002b066a9a05676a6127f67735b62baf399bdea529f2f7e31657da769e6",
+   "changed": "CatmullRomCurve3 taken out"
   },
   "jsm/loaders/GLTFLoader.js": {
    "bytes": 45473,
