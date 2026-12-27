@@ -83,7 +83,7 @@ test("the captain accepts it with a touch on the tablet, once", () => {
 test("who goes on without it has got it on the radio, and has not waited a second longer", () => {
   const s = loaded(); until(s, x => !x.ground.services.boarding);
   const taken = structuredClone(s); acceptLoadsheet(taken); call(s, "clearance"); call(taken, "clearance");
-  assert.doesNotMatch(s.last, /載重表/, "nobody is told off"); assert.equal(s.loadsheet.by, "radio"); assert.equal(values(s)["機長接受"], "已用無線電收到（示意）");
+  assert.doesNotMatch(s.last, /載重表/, "nobody is told off"); assert.equal(s.loadsheet.by, "radio"); assert.equal(values(s)["機長接受"], undefined, "the captain has accepted nothing"); assert.equal(values(s)["收到載重表"], "用無線電（示意）");
   for (const one of [s, taken]) one.gone = until(one, x => x.ground.startClearance).length;
   assert.equal(s.gone, taken.gone); assert.deepEqual(openNeeds(s), openNeeds(taken));
 });

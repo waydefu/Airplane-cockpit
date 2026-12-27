@@ -38,7 +38,7 @@ function comingRows(s) {
     {label: "載重表", value: "三項都好了才送來", tone: ""}
   ];
 }
-const TAKEN = {captain: "已接受", radio: "已用無線電收到（示意）"};
+const TAKEN = {captain: "已接受", radio: "用無線電（示意）"};
 function sheetRows(s) {
   const {passengers, bagsForward, bagsAft, fuel, edition, by} = s.loadsheet, {zeroFuel, all} = sheetWeights(s.loadsheet);
   return [
@@ -46,7 +46,7 @@ function sheetRows(s) {
     {label: "行李", value: "前 " + bagsForward + "、後 " + bagsAft + " 件，每件 " + EACH_KG.bag + " 公斤", tone: ""},
     {label: "零油重量", value: tons(zeroFuel) + " 公噸，空機 " + tons(EMPTY_KG), tone: ""},
     {label: "燃油／總重", value: tons(fuel) + "／" + tons(all) + " 公噸，上限 " + tons(GREATEST_KG), tone: ""},
-    {label: "機長接受" + (edition > 1 ? "（第 " + edition + " 版）" : ""), value: TAKEN[by] || "點這裡接受", tone: by ? "" : "act", done: !!by, touch: by ? undefined : {accept: true}}
+    {label: (by === "radio" ? "收到載重表" : "機長接受") + (edition > 1 ? "（第 " + edition + " 版）" : ""), value: TAKEN[by] || "點這裡接受", tone: by ? "" : "act", done: !!by, touch: by ? undefined : {accept: true}}
   ];
 }
 const PARTS = [
