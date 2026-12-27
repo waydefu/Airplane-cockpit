@@ -37,7 +37,7 @@ export function createDeparture({time, getState, importPart, change, notify, onR
     }
   });
   const waiting = createWaiting({time, getState, importPart, page, deck: bar.deck,
-    touch: touch => change(() => operateTablet(getState(), touch)), hasPicture: () => !!getViewer()});
+    turnTablet(touch) {operateTablet(getState(), touch); getViewer()?.updateDisplays();}, hasPicture: () => !!getViewer()});
   const lead = createLead(page), listen = (type, act) => document.addEventListener(type, act, {capture: true, passive: true});
   // Before the page itself acts on it, so the press that does the last thing does not count.
   listen("pointerdown", e => {if (e.isPrimary) lead.lifted(); lead.touched(); lead.down(e.pointerId);});

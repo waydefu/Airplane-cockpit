@@ -8,7 +8,7 @@ import {openNeeds} from "../src/departure-logic.mjs";
 import {totalFuel} from "../src/fuel-logic.mjs";
 import {nextStep} from "../src/guide.mjs";
 import {EMPTY_KG, GREATEST_KG, LOADS, TASKS, bagsAboard, boardAll} from "../src/load-logic.mjs";
-import {EACH_KG, acceptLoadsheet, holdsShut, sheetNeeds, sheetWaits, sheetWeights} from "../src/loadsheet-logic.mjs";
+import {EACH_KG, acceptLoadsheet, holdsShut, lookAtSheet, sheetIsOffered, sheetNeeds, sheetWaits, sheetWeights} from "../src/loadsheet-logic.mjs";
 import {packSave, restoreState} from "../src/state-save-logic.mjs";
 import {PAGES, TABLET, tabletView, touchTabletView} from "../src/tablet-logic.mjs";
 import {aircraftMass} from "../src/takeoff-speeds-logic.mjs";
@@ -38,7 +38,7 @@ const touchRow = (s, i) => touchTabletView(page(s), .5, (218 + i * 110 + 55) / T
 
 test("a cold aircraft has none, and the page says what is missing instead of what was chosen", () => {
   const s = onGroundPower(); assert.equal(s.loadsheet.out, false); assert.deepEqual(sheetNeeds(s), {passengers: false, bags: false, holds: true, fuel: false});
-  assert.deepEqual(values(s), {旅客: "機上 0 人，還沒到齊", 行李: "已裝 0 件，還沒裝完", 燃油: "6.0 公噸，還沒加完", 載重表: "三項都好了才送來"});
+  assert.deepEqual(values(s), {旅客: "機上 0 人，還沒到齊", 行李: "已裝 0 件，還沒裝完", 燃油: "6.0 公噸，還沒加完", 載重表: "上面都打勾才送來"});
   assert.doesNotMatch(JSON.stringify(page(s).rows), /144|5,000|5\.0/, "nothing of the choice");
   assert.ok(page(s).rows.every(row => !row.touch), "nothing to accept");
 });
@@ -68,10 +68,40 @@ test("its numbers are those of the aircraft, for every choice, also when it stay
     const s = loaded(change), {zeroFuel, all} = sheetWeights(s.loadsheet), rows = values(s), {passengers, bagsForward, bagsAft} = s.load.aboard;
     assert.ok(Math.abs(all - aircraftMass(s)) < 1, all + " and " + aircraftMass(s)); assert.ok(Math.abs(zeroFuel + totalFuel(s) - all) < 1); assert.ok(all <= GREATEST_KG + 1);
     assert.equal(rows["旅客"], passengers + " 人，每人 " + LOADS.passengers.kg + " 公斤"); assert.equal(rows["行李"], `前 ${bagsForward}、後 ${bagsAft} 件，每件 ${LOADS.bags.kg} 公斤`);
-    assert.ok(rows["零油重量"].endsWith("空機 " + (EMPTY_KG / 1000).toFixed(1))); assert.match(page(s).note, /示意/); assert.match(rows["燃油／總重"], /上限 79\.0/);
+    assert.ok(rows["零油重量（不含油）"].endsWith("空機 " + (EMPTY_KG / 1000).toFixed(1))); assert.match(page(s).note, /示意/); assert.match(rows["總重（含油）"], /，最多 79\.0$/); assert.ok(rows["總重（含油）"].includes("油 " + (s.loadsheet.fuel / 1000).toFixed(1)));
   }
   const few = loading(); until(few, x => x.load.aboard.passengers >= 40); requestService(few, "boarding"); until(few, sheetWaits);
   assert.ok(few.loadsheet.passengers < 60); assert.equal(few.load.wanted.passengers, 144, "more were chosen"); assert.equal(values(few)["旅客"], few.load.aboard.passengers + " 人，每人 " + EACH_KG.passenger + " 公斤");
+});
+test("what was sent off early is not called complete", () => {
+  // The forward hold has not been called, so the page still says what it waits for.
+  const begun = () => {const s = onGroundPower(); call(s, "stairs", "fuelling", "loadAft"); until(s, x => x.ground.services.stairs.phase === "active"); return call(s, "boarding");};
+  const gone = x => ["boarding", "fuelling", "loadAft"].every(id => !x.ground.services[id]), early = begun(), full = begun();
+  until(early, x => x.load.aboard.passengers >= 20 && x.load.aboard.fuel > 100 && x.load.aboard.bagsAft > 2); call(early, "boarding", "fuelling", "loadAft"); until(early, gone);
+  const {passengers, fuel, bagsAft} = early.load.aboard; assert.ok(passengers < 144 && fuel < 5000 && bagsAft < 82, JSON.stringify(early.load.aboard));
+  assert.equal(values(early)["旅客"], `機上 ${passengers} 人，不再上了`); assert.match(values(early)["燃油"], /，不再加了$/); assert.match(values(early)["行李"], /還沒裝完$/);
+  call(early, "loadForward"); until(early, x => x.load.ended.loadForward && !x.ground.services.loadForward); const open = structuredClone(early); open.loadsheet.out = false; operateDoor(open, "cargoAft");
+  assert.match(values(open)["行李"], /，不再裝了，貨艙門還開著$/);
+  until(full, gone); assert.equal(values(full)["旅客"], "機上 144 人，到齊了"); assert.match(values(full)["燃油"], /，加好了$/);
+});
+test("the tablet turns to it also when the stairs have gone, and from it to the plan of the take-off", () => {
+  const s = loading(); until(s, x => x.load.aboard.passengers >= 40); call(s, "boarding"); until(s, x => !x.ground.services.boarding); call(s, "stairs");
+  until(s, x => sheetWaits(x) && !Object.keys(x.ground.services).some(id => id !== "power")); assert.ok(s.loadsheet.passengers < 60);
+  assert.deepEqual([s.tablet.phase, s.tablet.page, s.tablet.part, s.tablet.chosen], ["loadsheet", "departure", 1, false]);
+  operateTablet(s, {show: "loadsheet"}); assert.equal(s.tablet.chosen, false, "a look is no choice"); assert.equal(s.tablet.on, true);
+  call(s, "clearance"); until(s, x => x.ground.startClearance); assert.deepEqual([s.tablet.phase, s.tablet.page, s.tablet.part], ["start", "departure", 0]);
+});
+test("a look at it by the button is no choice of a page, whatever the tablet showed before", () => {
+  const s = loaded(); operateTablet(s, {wake: true}); operateTablet(s, {page: "weather", title: "天氣"}); assert.equal(s.tablet.chosen, true);
+  operateTablet(s, {show: "loadsheet"}); assert.deepEqual([s.tablet.on, s.tablet.page, s.tablet.part, s.tablet.chosen], [true, "departure", 1, false]);
+  until(s, x => !x.ground.services.boarding); call(s, "clearance"); until(s, one => one.ground.startClearance); assert.deepEqual([s.tablet.page, s.tablet.part], ["departure", 0]);
+});
+test("it is offered until it has been looked at, accepted or not, and a new edition is offered again", () => {
+  const s = loading(); assert.equal(sheetIsOffered(s), false); lookAtSheet(s); until(s, sheetWaits); assert.equal(sheetIsOffered(s), true, "a look at the page before it came does not count");
+  lookAtSheet(s); assert.equal(sheetIsOffered(s), false); assert.equal(sheetWaits(s), true, "a look does not accept it");
+  assert.equal(restoreState(JSON.parse(JSON.stringify(packSave({state: s}, 1).state))).state.loadsheet.seen, 1, "a later visit knows that");
+  until(s, x => !x.ground.services.boarding); changeLoad(s, "passengers", 1); call(s, "boarding"); until(s, x => !x.loadsheet.out); assert.equal(sheetIsOffered(s), false); until(s, sheetWaits); assert.equal(sheetIsOffered(s), true);
+  acceptLoadsheet(s); assert.equal(sheetIsOffered(s), false);
 });
 test("the captain accepts it with a touch on the tablet, once", () => {
   const s = loaded(), row = page(s).rows.at(-1); assert.deepEqual([row.done, row.tone], [false, "act"]);

@@ -233,6 +233,7 @@ async function setView(id,{closer=null,isLook=false}={}){
   const turn=++asked;wish=outside?id:null;if(!outside)seat=id;
   makeRoom();
   markChoice("view",id);
+  if(started&&!outside)departure.waiting.update(); // what is offered depends on where the user is now; showPart() above has refreshed the page for the old place, and nothing else need be on the move
   try{await viewer?.setView(id,{closer});}
   catch(error){ // the small status tells what is missing and offers to try again
     console.warn("機外視角無法使用",error);if(turn!==asked)return;

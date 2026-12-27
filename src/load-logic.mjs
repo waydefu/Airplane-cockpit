@@ -97,6 +97,9 @@ const THERE = {passengers: "機上已經有 ", bags: "已經裝了 ", trolleys: 
 const aboardOf = (s, id) => id === "bags" ? bagsAboard(s) : s.load.aboard[id];
 export const amountText = (id, amount) => Math.floor(amount).toLocaleString("en-US") + " " + LOADS[id].unit;
 
+/** So many of what was chosen have not come: true also when nobody is going to bring them any more. */
+export const isShort = (s, id) => Object.values(TASKS).some(task => task.load === id && task.open(s) > 0);
+
 const PER_BAG = BAG_KG / TIMES.bulkLoadRate.value * 60;   // s
 const PER_PASSENGER = 60 / TIMES.boardingRate.value;
 const KG_PER_SECOND = 5000 / TIMES.fuelWork.value;

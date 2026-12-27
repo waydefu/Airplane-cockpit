@@ -17,7 +17,7 @@ const HOLDS = ["cargoFwd", "cargoAft", "cargoBulk"];
 const LESS_THAN_ONE = 1; // kg: the paper has whole ones
 const LOADED = ["passengers", "bagsForward", "bagsAft"];
 
-export const initialLoadsheet = () => ({out: false, by: "", edition: 0, passengers: 0, bagsForward: 0, bagsAft: 0, fuel: 0});
+export const initialLoadsheet = () => ({out: false, by: "", edition: 0, seen: 0, passengers: 0, bagsForward: 0, bagsAft: 0, fuel: 0});
 
 /** Everything that this choice brings is there: nothing more is to come, and nobody brings any. */
 const allThere = (s, load) => Object.keys(TASKS).filter(id => TASKS[id].load === load).every(id => {
@@ -49,6 +49,12 @@ export function settleLoadsheet(s) {
 }
 /** It is there, and nobody has taken it yet. */
 export const sheetWaits = s => s.loadsheet.out && !s.loadsheet.by;
+/** The page that shows it is in front of the user. That is no acceptance. */
+export function lookAtSheet(s) {
+  if (s.loadsheet.out) s.loadsheet.seen = s.loadsheet.edition;
+}
+/** Nobody has looked at this edition yet: worth a small button. */
+export const sheetIsOffered = s => sheetWaits(s) && s.loadsheet.seen !== s.loadsheet.edition;
 /** It belongs to what is being prepared now: no engine has burned anything since it was written. */
 export const sheetIsNew = s => s.loadsheet.out && totalFuel(s) >= s.loadsheet.fuel - LESS_THAN_ONE;
 /** The captain accepts what is on the tablet. Returns the sentence shown to the user. */

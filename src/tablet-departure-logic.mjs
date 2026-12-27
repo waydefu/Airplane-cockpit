@@ -7,7 +7,7 @@ import {plannedTakeoff} from "./departure-logic.mjs";
 import {shownPlan, thrustLimit} from "./displays-ewd-logic.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
-import {EMPTY_KG, GREATEST_KG, bagsAboard} from "./load-logic.mjs";
+import {EMPTY_KG, GREATEST_KG, bagsAboard, isShort} from "./load-logic.mjs";
 import {EACH_KG, sheetNeeds, sheetWeights} from "./loadsheet-logic.mjs";
 import {tons} from "./tablet-kit-logic.mjs";
 import {TAKEOFF_FLAPS, aircraftMass} from "./takeoff-speeds-logic.mjs";
@@ -28,14 +28,16 @@ function planRows(s) {
 }
 
 const have = (label, value, done) => ({label, value, tone: "", done});
+/** done: nobody brings any more. That is not the same as complete: they may have been sent away early. */
+const howFar = (s, id, done, [coming, complete, ended]) => !done ? coming : isShort(s, id) ? ended : complete;
 /** What it waits for, as it is now. */
 function comingRows(s) {
   const is = sheetNeeds(s), {passengers} = s.load.aboard;
   return [
-    have("旅客", "機上 " + Math.floor(passengers) + " 人，" + (is.passengers ? "到齊了" : "還沒到齊"), is.passengers),
-    have("行李", "已裝 " + Math.floor(bagsAboard(s)) + " 件，" + (!is.bags ? "還沒裝完" : is.holds ? "貨艙門已關" : "貨艙門還開著"), is.bags && is.holds),
-    have("燃油", tons(totalFuel(s)) + " 公噸，" + (is.fuel ? "加好了" : "還沒加完"), is.fuel),
-    {label: "載重表", value: "三項都好了才送來", tone: ""}
+    have("旅客", "機上 " + Math.floor(passengers) + " 人，" + howFar(s, "passengers", is.passengers, ["還沒到齊", "到齊了", "不再上了"]), is.passengers),
+    have("行李", "已裝 " + Math.floor(bagsAboard(s)) + " 件，" + howFar(s, "bags", is.bags, ["還沒裝完", "", "不再裝了，"]) + (!is.bags ? "" : is.holds ? "貨艙門已關" : "貨艙門還開著"), is.bags && is.holds),
+    have("燃油", tons(totalFuel(s)) + " 公噸，" + howFar(s, "fuel", is.fuel, ["還沒加完", "加好了", "不再加了"]), is.fuel),
+    {label: "載重表", value: "上面都打勾才送來", tone: ""}
   ];
 }
 const TAKEN = {captain: "已接受", radio: "用無線電（示意）"};
@@ -44,8 +46,8 @@ function sheetRows(s) {
   return [
     {label: "旅客", value: passengers + " 人，每人 " + EACH_KG.passenger + " 公斤", tone: ""},
     {label: "行李", value: "前 " + bagsForward + "、後 " + bagsAft + " 件，每件 " + EACH_KG.bag + " 公斤", tone: ""},
-    {label: "零油重量", value: tons(zeroFuel) + " 公噸，空機 " + tons(EMPTY_KG), tone: ""},
-    {label: "燃油／總重", value: tons(fuel) + "／" + tons(all) + " 公噸，上限 " + tons(GREATEST_KG), tone: ""},
+    {label: "零油重量（不含油）", value: tons(zeroFuel) + " 公噸，空機 " + tons(EMPTY_KG), tone: ""},
+    {label: "總重（含油）", value: tons(all) + " 公噸，油 " + tons(fuel) + "，最多 " + tons(GREATEST_KG), tone: ""},
     {label: (by === "radio" ? "收到載重表" : "機長接受") + (edition > 1 ? "（第 " + edition + " 版）" : ""), value: TAKEN[by] || "點這裡接受", tone: by ? "" : "act", done: !!by, touch: by ? undefined : {accept: true}}
   ];
 }

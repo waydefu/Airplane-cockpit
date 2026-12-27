@@ -59,6 +59,7 @@ export function phaseOf(s, before = "", rest = initialRest()) {
   const wasRunning = before === "running" || before === "shutdown";
   if (wasRunning && !starting(s) && !s.ground.services.clearance && !preparing(s, rest)) return "shutdown";
   if (starting(s) || running(s) || s.ground.startClearance || s.ground.services.clearance) return "start";
+  if (sheetIsNew(s) && s.engineMode !== 1 && !s.beacon) return "loadsheet"; // the vehicles have gone early: it still waits
   if (!hasAc(s)) return "cold"; // also with a switch turned: nothing follows from it yet
   return s.engineMode === 1 || s.beacon ? "start" : "power";
 }

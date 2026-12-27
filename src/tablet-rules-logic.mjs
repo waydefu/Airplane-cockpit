@@ -24,13 +24,18 @@ function follow(t) {
 }
 
 /**
- * touch: {wake} | {sleep} | {accept}: the load sheet | {page: id, title} | {part: index, of: id of the page on the glass, title}. That page may be another
+ * touch: {wake} | {sleep} | {accept}: the load sheet | {show: phase}: a button of the page leads to what belongs to that phase, which is no choice of a page | {page: id, title} | {part: index, of: id of the page on the glass, title}. That page may be another
  * one than t.page, which can name a page that is no longer there. Returns the sentence shown to the user.
  */
 export function touchTablet(s, touch) {
   const t = s.tablet, now = PHASES[t.phase];
   if (touch.wake) { t.on = true; if (!t.chosen) follow(t); return "平板已開啟（示意內容，不是航空公司的軟體）"; }
   if (touch.sleep) { t.on = false; follow(t); return "平板已關閉"; }
+  if (touch.show) {
+    const {page, part, title} = PHASES[touch.show];
+    Object.assign(t, {on: true, page, part, chosen: false});
+    return "平板：" + title;
+  }
   if (touch.accept) return acceptLoadsheet(s);
   if (touch.page === now.page) follow(t);
   else if (touch.page !== undefined) Object.assign(t, {page: touch.page, part: 0, chosen: true});

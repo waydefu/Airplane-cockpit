@@ -84,7 +84,7 @@ const RULES = {
     aboard: {passengers: range(0, LOADS.passengers.most), bagsForward: range(0, LOADS.bags.most), bagsAft: range(0, LOADS.bags.most),
       trolleys: range(0, LOADS.trolleys.most), fuel: range(0, LOADS.fuel.most)}
   },
-  loadsheet: {out: bool, by: oneOf(["", "captain", "radio"]), edition: whole(0, 1e6), passengers: range(0, LOADS.passengers.most),
+  loadsheet: {out: bool, by: oneOf(["", "captain", "radio"]), edition: whole(0, 1e6), seen: whole(0, 1e6), passengers: range(0, LOADS.passengers.most),
     bagsForward: range(0, LOADS.bags.most), bagsAft: range(0, LOADS.bags.most), fuel: range(0, TANK_CAPACITY_KG.reduce((sum, limit) => sum + limit, 1))},
   standby: {isisSeconds: range(0, ISIS_INIT_SECONDS)},
   // Which pages there are is known to tablet-logic.mjs, which loads with the cockpit; it shows its first page for another name or part.
