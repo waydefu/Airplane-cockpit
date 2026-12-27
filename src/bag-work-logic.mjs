@@ -44,7 +44,8 @@ export function carry(service, who, t, amount, height, out) {
   // Between two bags he makes room at the cart; in the end the first carrier stands there and the other beside it.
   const more = bag + CARRIERS[service].length < amount, waits = !number && bag === amount - 1 ? cart : aside, steps = Math.hypot(cart[0] - aside[0], cart[1] - aside[1]) / PACE + .5;
   if (own < -steps || bag >= amount && own >= 0) return false;
-  const at = ((own % round) + round) % round, LAID = GRABS + LIFTS + walks + LAYS, HOME = LAID + Math.hypot(waits[0] - belt[0], waits[1] - belt[1]) / PACE;
+  const at = ((own % round) + round) % round, LAID = GRABS + LIFTS + walks + LAYS;
+  const HOME = Math.min(round, LAID + Math.hypot(waits[0] - belt[0], waits[1] - belt[1]) / PACE); // a hundredth of a second faster at the aft hold, or the round would begin without him
   /** Walks from one place to the other; returns the way he looks. */
   const go = (from, to, share) => {
     const x = to[0] - from[0], z = to[1] - from[1], metres = Math.hypot(x, z);
