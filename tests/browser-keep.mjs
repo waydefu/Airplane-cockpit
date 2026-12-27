@@ -119,9 +119,10 @@ const parts = {
     await ready(page); assert.equal(await page.locator(choice + "cold]").getAttribute("aria-pressed"), "true"); assert.ok(!asksFor("begin-state-logic"), "only who wants it fetches it");
     for (const box of await page.locator("#beginChoice button").all()) { const {width, height} = await box.boundingBox(); assert.ok(width >= 44 && height >= 44, width + "x" + height); }
     // It cannot be fetched: that is said, and the cold aircraft is still there to be chosen.
-    await page.route("**/src/begin-state-logic.mjs*", route => route.abort()); await press(page, choice + "runway]"); await press(page, "#enterButton");
-    await page.waitForFunction(() => !document.getElementById("beginNote").hidden, null, {timeout: 60000}); assert.match(await text(page, "beginNote"), /沒有載入成功/); assert.equal(await label(), "進入駕駛艙"); await everythingFits(page, false, "note");
-    await page.unroute("**/src/begin-state-logic.mjs*"); await press(page, choice + "runway]"); assert.equal(await visible(page, "beginNote"), false); assert.match(await page.locator("#manualModal .lead").textContent(), /跑道 10/);
+    const file = "**/src/begin-state-logic.mjs*", isTold = () => page.waitForFunction(() => !document.getElementById("beginNote").hidden, null, {timeout: 60000}), first = await places(page);
+    await page.route(file, route => route.abort()); await press(page, choice + "runway]"); await press(page, "#enterButton");
+    await isTold(); assert.deepEqual(await places(page), first, "the note moves nothing"); assert.match(await text(page, "beginNote"), /沒有載入成功/); assert.equal(await label(), "進入駕駛艙"); await everythingFits(page, false, "note");
+    await page.unroute(file); await press(page, choice + "runway]"); assert.equal(await visible(page, "beginNote"), false); assert.match(await page.locator("#manualModal .lead").textContent(), /跑道 10/);
     await eventually(page, () => document.querySelector("[data-lamp=ExtPwrBtn] em").textContent === ""); // the picture shows the lamps of that aircraft
     await press(page, "#enterButton"); await eventually(page, () => document.getElementById("manualModal").hidden);
     assert.equal(await text(page, "enginesReadout"), "2/2 慢車"); await eventually(page, () => /等待起飛許可/.test(document.querySelector(".depart strong")?.textContent)); assert.equal(await visible(page, "coach"), false, "the guide is over");
@@ -132,6 +133,9 @@ const parts = {
       assert.equal(await page.locator("#enterButton").getAttribute("class"), days ? "solid" : "quiet"); const there = await places(page);
       await press(page, choice + "push]"); assert.deepEqual(await places(page), there, "another choice, " + days); await press(page, "#enterButton"); assert.match(await label(), /^放棄/); assert.deepEqual(await places(page), there, "the question, " + days);
     }
+    // The note that a beginning has not come moves nothing either.
+    await page.route(file, route => route.abort()); await reload(page); await press(page, choice + "push]"); const before = await places(page);
+    await press(page, "#enterButton"); await page.waitForTimeout(500); await press(page, "#enterButton"); await isTold(); assert.deepEqual(await places(page), before, "the note above the offer"); await page.unroute(file);
     // There is a flight now, and it is not given up without a question. Whoever chooses anew is asked anew.
     await reload(page); assert.match(await text(page, "resumeWhat"), /2 具引擎慢車/); await press(page, choice + "boarded]"); assert.equal(await label(), "從登機完成開始"); await everythingFits(page, true, "begin");
     await page.locator("#enterButton").dblclick(); assert.ok(await visible(page, "manualModal"), "a double tap does not answer the question"); assert.equal(await label(), "放棄，從登機完成開始"); await everythingFits(page, true, "ask");

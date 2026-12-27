@@ -567,7 +567,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .gate-foot p{margin:0;text-align:left}.gate-foot .pick{margin:0}.gate-foot>p{grid-column:1/-1}.gate-foot:not(:has(.pick:not([hidden]))){grid-template-columns:auto 1fr;gap:18px}.gate-foot:not(:has(.pick:not([hidden])))>p{grid-column:auto}
   .gate-foot.has-offer{gap:6px 12px}.gate-foot .resume{line-height:1.35}
   @media(max-width:600px){.gate:has(.has-offer) :is(h1,.lead,.truth){margin-top:4px}.gate-body:has(~.has-offer){padding-top:calc(8px + var(--safe-t))}.gate:has(.has-offer) h1{font-size:22px}.gate-foot.has-offer{gap:4px 12px;padding-top:4px;padding-bottom:calc(6px + var(--safe-b))}}
-  .gate-foot.has-offer{grid-template-columns:minmax(0,1fr) 172px;grid-auto-flow:dense}.gate-foot.has-offer>div{grid-column:1}.gate-foot.has-offer :is(.solid,.quiet){grid-column:2;align-self:end;padding:0 4px;white-space:nowrap}
+  .gate-foot.has-offer{grid-template-columns:minmax(0,1fr) 172px;grid-auto-flow:dense}.gate-foot.has-offer>div{grid-column:1}.gate-foot.has-offer .begin-note{order:-1}.gate-foot.has-offer :is(.solid,.quiet){grid-column:2;align-self:end;padding:0 4px;white-space:nowrap}
 }
 /* ---- the card about a part of the aircraft on a phone: it stays below the part that was tapped, or beside it ---- */
 @media(max-aspect-ratio:1/1),(max-height:520px){
