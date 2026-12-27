@@ -110,7 +110,7 @@ test("haptic patterns are short; unavailable functions feel different",()=>{
   const levels=HAPTIC_LEVELS.slice(1).map(({id})=>id),pulses=pattern=>[].concat(pattern).filter((_,i)=>i%2===0),sum=pattern=>[].concat(pattern).reduce((a,b)=>a+b);
   assert.equal(feelOf("BatteryBtn1"),"push");assert.equal(feelOf("ap1"),"refused");assert.equal(feelOf("nope"),null);
   assert.equal(feelOf("eng_mode"),"detent");
-  assert.equal(feelOf("Eng1ManStartBtn"),"refused","it has a guard in the real aircraft");
+  for(const id of ["Eng1ManStartBtn","Eng2ManStartBtn","BlueElecPump"])assert.equal(feelOf(id),"push",id+" has a guard in the real aircraft, but it does work here");
   for(const level of levels){
     for(const feel of ["push","detent"])assert.ok(sum(patternOf(feel,level))<=60,"one short pulse: "+level+" "+feel);
     assert.ok(sum(patternOf("refused",level))<=110,"two knocks and a pause: "+level);assert.equal(patternOf("refused",level).length,3);

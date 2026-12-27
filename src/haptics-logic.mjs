@@ -7,7 +7,7 @@ import {controlById} from "./controls.mjs";
 export const HAPTIC_LEVELS = Object.freeze([["off", "關"], ["light", "輕"], ["middle", "中"], ["strong", "強"]].map(([id, label]) => Object.freeze({id, label})));
 /**
  * push: a button. detent: anything that goes from one place to the next, and choosing a control. refused: two knocks, for what does not
- * move, is held at the moment, or has a guard in the real aircraft. A phone in the hand needs some 30 ms to be felt, so no pulse is shorter.
+ * move or is held at the moment. A phone in the hand needs some 30 ms to be felt, so no pulse is shorter.
  */
 const FEELS = Object.freeze({
   light: {push: 40, detent: 30, refused: [30, 40, 30]},
@@ -20,10 +20,10 @@ export const FEEL_OF_KIND = Object.freeze({button: "push", switch: "detent", kno
 /** The pattern of push, detent or refused; null: none. */
 export const patternOf = (feel, level) => FEELS[level]?.[feel] ?? null;
 export const lengthOf = pattern => Array.isArray(pattern) ? pattern.reduce((sum, ms) => sum + ms) : pattern;
-/** What moving this control feels like, or null. */
+/** What moving this control feels like, or null. A guard in the real aircraft makes no difference: here the button does work. */
 export function feelOf(id) {
   const motion = controlById(id)?.motion;
-  return !motion ? null : motion.denied || motion.cover ? "refused" : FEEL_OF_KIND[motion.kind];
+  return !motion ? null : motion.denied ? "refused" : FEEL_OF_KIND[motion.kind];
 }
 /** What has been stored: a level, or true and false from the time when there was only on and off. */
 export const levelFrom = (stored, usual) => stored === false ? HAPTIC_LEVELS[0].id : HAPTIC_LEVELS.some(({id}) => id === stored) ? stored : usual;
