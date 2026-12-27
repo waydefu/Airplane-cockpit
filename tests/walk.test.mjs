@@ -9,14 +9,14 @@ import {CREW, placePerson} from "../src/ground-crew-logic.mjs";
 import {placeVehicle, VEHICLE_IDS, VEHICLES} from "../src/ground-layout.mjs";
 import {createShown} from "../src/ground-shown-logic.mjs";
 import {nextStep} from "../src/guide.mjs";
-import {fitPose, GROUND_LEVEL, HULL} from "../src/outside-logic.mjs";
+import {clampOutside, clampTarget, fitPose, GROUND_LEVEL, HULL} from "../src/outside-logic.mjs";
 import {BUS, PASSENGERS_SHOWN, placePassenger} from "../src/passenger-logic.mjs";
 import {runningProcedures} from "../src/procedures-logic.mjs";
 import {adjustFcu, advance, initialState, operate, operateDoor, requestService, selectPosition} from "../src/sim.mjs";
 import {isOutside, outsideViews, writeOutsidePose} from "../src/views-outside.mjs";
 import {views} from "../src/views.mjs";
 import {hasTime} from "../src/waiting.mjs";
-import {STOP_COUNT, stopOf, stopText, viewAt} from "../src/walk-logic.mjs";
+import {CARD_AT, liftFor, ROOM_TO, STOP_COUNT, stopOf, stopText, viewAt} from "../src/walk-logic.mjs";
 import {WALK} from "../src/walk-views.mjs";
 
 const SHAPES = [[393, 851], [360, 640], [851, 393], [1280, 800]];
@@ -78,6 +78,29 @@ test("nobody stands in the aircraft, in the ground, or in the way of a vehicle t
     }
   }
 });
+test("whoever drags, pushes and zooms at a stop stays out of the aircraft, the ground and the vehicles", () => {
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, between = (a, b) => a + (b - a) * random();
+  const xyz = v => ({x: v[0], y: v[1], z: v[2]});
+  for (const phase of ["arriving", "active", "leaving"]) for (const progress of [.05, .3, .6, .95]) {
+    const boxes = [{place: BUS, size: BUS.size, raisedBy: 0}, ...VEHICLE_IDS.map(id => {
+      const {service, size, raisedBy = 0} = VEHICLES[id];
+      return {place: placeVehicle(id, service && {phase, progress, docked: phase !== "arriving"}, {}), size, raisedBy};
+    })];
+    for (const {name, view, pose} of cameras) for (let i = 0; i < 60; i++) {
+      const target = xyz(pose.slice(3, 6)), far = between(view.orbit.min, view.orbit.max), round = between(0, 2 * Math.PI), up = between(-1.5, 1.5);
+      for (const k of ["x", "y", "z"]) target[k] += between(-6, 6); // pushed aside with two fingers
+      const camera = {x: target.x + far * Math.cos(up) * Math.cos(round), y: target.y + far * Math.sin(up), z: target.z + far * Math.cos(up) * Math.sin(round)};
+      clampTarget(target, camera);
+      const p = [camera.x, camera.y, camera.z];
+      clampOutside(p, boxes);
+      const where = `${name}, ${phase} ${progress}: ${p.map(v => v.toFixed(2))}`;
+      assert.ok(toHull(p) > -.01, "in the aircraft: " + where);
+      assert.ok(p[1] >= GROUND_LEVEL + .79, "in the ground: " + where);
+      for (const box of boxes) assert.ok(!inBox(p, {...box, raisedBy: box.raisedBy}, 0), "in a vehicle: " + where);
+    }
+  }
+});
 test("nobody of the ground crew and no passenger stands before the camera for long", () => {
   const out = {colours: []}, before = cameras.map(() => 0);
   let looks = 0;
@@ -92,11 +115,11 @@ test("nobody of the ground crew and no passenger stands before the camera for lo
   cameras.forEach(({name}, i) => assert.ok(before[i] / looks < .01, `${name}: somebody is before the camera for ${(before[i] / 2).toFixed(0)} s`));
 });
 
-/** What a stop is about: points of the aircraft, see ground-layout.mjs and the tables of the model. */
+/** What a stop is about: points of the aircraft, see ground-layout.mjs and the tables of the model. Wings: tip, aileron, flap, and at the right a slat and the fuelling point. */
 const SUBJECTS = {
   walkNose: [[-1.6, -.5, .6], [2.7, .4, 1.9]], walkNoseGear: [[2.7, -3.6, 0]], walkForwardHold: [[5.2, -1.3, -1.9]], walkEngine2: [[8.9, -2.3, -5.75], [10.4, -3.3, -5.9]],
-  walkRightWing: [[13.6, -.8, -10.4]], walkRightGear: [[15.4, -3.5, -3.8]], walkAftHold: [[21, -1.3, -1.9]], walkTail: [[35, 1.2, 0], [33.5, 4.5, 0]],
-  walkLeftGear: [[15.4, -3.5, 3.8]], walkLeftWing: [[17.2, -.4, 10]], walkEngine1: [[8.9, -2.3, 5.75], [10.4, -3.3, 5.9]], walkWhole: [[-2.33, -.4, 0], [34.9, 7.9, 0]]
+  walkRightWing: [[18.9, .1, -16.9], [18.5, .2, -14.8], [17.3, -.4, -9.8], [14.6, -.7, -9.2], [15.14, -.39, -9.83]], walkRightGear: [[15.4, -3.5, -3.8]], walkAftHold: [[21, -1.3, -1.9]], walkTail: [[35, 1.2, 0], [33.5, 4.5, 0]],
+  walkLeftGear: [[15.4, -3.5, 3.8]], walkLeftWing: [[18.9, .1, 16.9], [18.5, .2, 14.8], [17.3, -.4, 9.8]], walkEngine1: [[8.9, -2.3, 5.75], [10.4, -3.3, 5.9]], walkWhole: [[-2.33, -.4, 0], [34.9, 7.9, 0], [2.74, -4, 0], [15.4, -4, 4.5]]
 };
 /** What stands right at the door that is looked at, and is named on the card: its box is larger than what is drawn of it. */
 const AT_THE_DOOR = {walkNose: "stairs", walkForwardHold: "loaderForward", walkAftHold: "loaderAft"};
@@ -115,7 +138,7 @@ test("what the captain looks at is in the picture, above the card on a phone, an
   });
   for (const {name, view: {id}, pose, aspect} of cameras) for (const point of SUBJECTS[id]) {
     const [x, y] = seen(pose, aspect, point);
-    assert.ok(Math.abs(x) < 1 && y < 1 && y > (aspect < .5 ? -.32 : -1), `${name}: ${point} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
+    assert.ok(Math.abs(x) < 1 && (aspect < 1 ? y > CARD_AT && y < ROOM_TO : Math.abs(y) < 1), `${name}: ${point} at ${x.toFixed(2)}, ${y.toFixed(2)}`);
     if (id === "walkWhole") continue; // the stairs belong to that picture
     for (const {id: vehicle, box} of hides) if (vehicle !== AT_THE_DOOR[id]) for (let k = 0; k < .97; k += .01) {
       assert.ok(!inBox(pose.slice(0, 3).map((v, i) => v + (point[i] - v) * k), box, 0), `${name}: ${vehicle} hides ${point}`);
@@ -123,6 +146,14 @@ test("what the captain looks at is in the picture, above the card on a phone, an
   }
 });
 
+test("on an upright phone the picture is lifted until the subject stands above the card, whatever else is on the page", () => {
+  for (const [height, top] of [[640, 206], [640, 262], [640, 367], [851, 477], [851, 572]]) {
+    const moved = 2 * liftFor(top, height) / 2 / height; // the inset moves the middle by half of it; in the units of seen()
+    assert.ok(CARD_AT + moved >= 1 - 2 * top / height - .01, `${top} of ${height}: the lowest of the subject is under the card`);
+    assert.ok(ROOM_TO + moved <= 1.001, `${top} of ${height}: the highest of the subject is off the page`);
+  }
+  assert.equal(liftFor(800, 851), 0, "nothing in the way");
+});
 const linesAt = (s, id) => Object.fromEntries(stopText(s, stopOf(id)).now.map(({what, how, open}) => [what, open ? how + "!" : how]));
 test("each stop says one or two short sentences and what is there now", () => {
   for (let at = 0; at < STOP_COUNT; at++) {
@@ -155,6 +186,36 @@ test("the lines tell what is, not what should be", () => {
   assert.equal(linesAt(s, "walkTail").APU, "停著");
   assert.equal(linesAt(s, "walkEngine1")["風扇"], "停著");
 });
+test("who has been called is not there yet: it waits for the road, comes, and only then stands beside the aircraft", () => {
+  const s = initialState(), seen = {};
+  for (const id of ["BatteryBtn1", "BatteryBtn2"]) operate(s, id);
+  for (const id of ["loadForward", "catering", "fuelling"]) requestService(s, id);
+  const tell = () => ({catering: linesAt(s, "walkForwardHold")["空廚車"], fuel: linesAt(s, "walkRightWing")["加油車"], whole: linesAt(s, "walkWhole")});
+  assert.equal(tell().fuel, "還沒到!");
+  advance(s, 1);
+  assert.equal(tell().fuel, "正在過來!");
+  assert.equal(tell().catering, "還沒到!", "the road is taken: " + JSON.stringify(s.ground.services.catering));
+  assert.equal(tell().whole["還在旁邊"], undefined);
+  assert.match(tell().whole["還沒到"], /加油車/);
+  for (let t = 0; t < 900; t++) {
+    advance(s, 1);
+    for (const [id, vehicle, what] of [["catering", "catering", "空廚車"], ["fuelling", "fuelTruck", "加油車"]]) {
+      const stay = s.ground.services[id];
+      if (!stay) continue;
+      const {fuel, catering, whole} = tell(), how = id === "catering" ? catering : fuel, drives = placeVehicle(vehicle, stay, {}).moving, beside = whole["還在旁邊"]?.includes(what) || false;
+      (seen[id] ||= new Set()).add(how.replace(/[ \d].*/, ""));
+      if (drives) assert.match(how, /正在過來|正在開走/, `${what} at ${t}`);
+      assert.equal(beside, !/還沒到|正在過來/.test(how), `${what} at ${t}: ${how}`);
+      if (stay.next === "arriving") assert.equal(how, "還沒到!");
+    }
+  }
+  assert.ok(seen.catering.has("還沒到!") && seen.catering.has("正在過來!") && seen.catering.has("正在準備!"), [...seen.catering].join());
+});
+test("the route and the words are ours, and that is said once", () => {
+  const notes = Array.from({length: STOP_COUNT}, (_, at) => stopText(initialState(), at)).map(({note}) => note).filter(Boolean);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /示意/);
+});
 test("the last stop sums up everything that is still open, also what no other stop shows", () => {
   for (const id of DOOR_IDS) {
     const s = initialState();
@@ -179,7 +240,7 @@ test("during a whole preparation the lines agree with the state, and the walk is
     const fuel = linesAt(s, "walkRightWing")["加油車"], nose = linesAt(s, "walkNose");
     assert.equal(!!fuel, !!s.ground.services.fuelling, "at " + t);
     assert.equal(nose["左前登機門"]?.startsWith("關著"), s.doors.L1 === 0 && !s.doorTargets.L1, "at " + t);
-    assert.equal("還在旁邊" in linesAt(s, "walkWhole"), ["stairs", "boarding", "loadForward", "loadAft", "catering", "fuelling"].some(id => s.ground.services[id]), "at " + t);
+    assert.equal(["還在旁邊", "還沒到"].some(what => what in linesAt(s, "walkWhole")), ["stairs", "boarding", "loadForward", "loadAft", "catering", "fuelling"].some(id => s.ground.services[id]), "at " + t);
   });
   assert.ok(offered / looks > .5, "offered for " + offered / 2 + " s");
   const s = initialState();

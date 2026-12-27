@@ -8,6 +8,8 @@ import {apuRunning} from "./apu-cycle-logic.mjs";
 import {DOOR_IDS, DOORS} from "./doors-logic.mjs";
 import {engineTurning} from "./engine-logic.mjs";
 import {exteriorLighting} from "./exterior-lights-logic.mjs";
+import {serviceById} from "./ground-services.mjs";
+import {onItsWay} from "./ground-time-logic.mjs";
 import {countText} from "./turnaround-logic.mjs";
 import {WALK} from "./walk-views.mjs";
 
@@ -26,12 +28,19 @@ function covers(s, what, ids) {
 }
 
 const WORK = {stairs: "靠著機門", fuelling: "正在加油", loadForward: "正在裝行李", loadAft: "正在裝行李", catering: "正在換餐車", boarding: "正在上機"};
-/** A crew or its vehicle, or nothing while it is not there. */
+/** Called, but not beside the aircraft yet: it waits until the road is free, or drives. */
+const isComing = ({id, stay}) => stay.next === "arriving" || stay.phase === "arriving" && onItsWay(serviceById(id), stay);
+/** A crew or its vehicle, or nothing if it has not been called. */
 function crew(s, what, id) {
   const stay = s.ground.services[id];
   if (!stay) return [];
-  const count = countText(s, id), {phase, next} = stay;
-  const how = phase === "active" ? WORK[id] + (count && " " + count) : phase === "arriving" ? "正在準備" : phase === "leaving" || next === "leaving" ? "正在收拾離開" : stay.wait || "在旁邊等";
+  const count = countText(s, id), {phase, next, wait} = stay, coming = isComing({id, stay});
+  const how = phase === "active" ? WORK[id] + (count && " " + count)
+    : coming ? phase === "arriving" ? "正在過來" : "還沒到"
+      : phase === "arriving" ? "正在準備"
+        : phase === "leaving" && id === "boarding" ? "正在入座"
+          : phase === "leaving" && onItsWay(serviceById(id), stay) ? "正在開走"
+            : phase === "leaving" || next === "leaving" ? "正在收拾離開" : wait || "在旁邊等";
   return [line(what, how, true)];
 }
 const chocks = (s, wheel) => line(wheel + "輪擋", s.departure.chocks ? "前後都在" : "已經拿走");
@@ -58,10 +67,10 @@ function apu(s) {
   return line("APU", running ? s.apuAvailable ? "運轉中，排氣很燙" : "正在啟動" : s.apuN > 0 ? "正在停下來" : "停著");
 }
 
-/** looks: one or two short sentences. none: what a captain looks at and this aircraft does not have. now(s): the lines. */
+/** looks: one or two short sentences. none: what a captain looks at and this aircraft does not have. note: said once for the whole walk. now(s): the lines. */
 const STOPS = Object.freeze({
   walkNose: {
-    looks: "看皮托管和靜壓孔有沒有堵住，雷達罩有沒有扣好。孔堵住，速度和高度就會錯。", none: "探頭的護套",
+    looks: "看皮托管和靜壓孔有沒有堵住，雷達罩有沒有扣好。孔堵住，速度和高度就會錯。", none: "探頭的護套", note: "路線與說明是示意",
     now: s => [covers(s, "雷達罩", ["radome"]), covers(s, "氧氣補充口蓋", ["oxygen"]), door(s, "L1"), ...crew(s, "登機梯", "stairs"), ...crew(s, "旅客", "boarding")]
   },
   walkNoseGear: {
@@ -111,23 +120,29 @@ export const viewAt = at => WALK[at].id;
 export const stopOf = view => WALK.findIndex(({id}) => id === view);
 export const nameAt = at => WALK[at].title;
 
+/** Height in the picture, from -1 to 1: on an upright phone what a stop is about lies between these two (tests/walk.test.mjs). */
+export const CARD_AT = -.32, ROOM_TO = .3;
+/** How much of the bottom, in CSS pixels, the picture has to leave free so that CARD_AT comes to the top of the card. top: of the card in the picture, height: of the picture. */
+export const liftFor = (top, height) => Math.max(0, Math.min((1 - ROOM_TO) * height, (1 - CARD_AT) * height - 2 * top));
+
 const CREWS = [["登機梯", "stairs"], ["旅客", "boarding"], ["前貨艙的車", "loadForward"], ["後貨艙的車", "loadAft"], ["空廚車", "catering"], ["加油車", "fuelling"]];
 /** What still has to change before the aircraft may leave, also what no stop shows: one line for each kind. */
 function leftOpen(s) {
-  const names = list => list.join("、"), open = [
+  const names = list => list.join("、"), called = CREWS.map(([what, id]) => ({what, id, stay: s.ground.services[id]})).filter(({stay}) => stay), open = [
     ["還沒關的門", DOOR_IDS.filter(id => isOpen(s, id)).map(id => DOORS[id].name.replace(/登機|服務/, ""))],
     ["還沒關的蓋子", ACCESS_IDS.filter(id => coverAt(s, id) !== "關著").map(id => ACCESS[id].name)],
-    ["還在旁邊", CREWS.filter(([, id]) => s.ground.services[id]).map(([what]) => what)]
+    ["還在旁邊", called.filter(one => !isComing(one)).map(({what}) => what)],
+    ["還沒到", called.filter(isComing).map(({what}) => what)]
   ];
   return [...open.filter(([, list]) => list.length).map(([what, list]) => line(what, names(list), true)), power(s)];
 }
-/** {name, looks, none, now: [{what, how, open}]} of a stop. The last one, where the whole aircraft is in the picture, sums up. */
+/** {name, looks, none, note, now: [{what, how, open}]} of a stop. The last one, where the whole aircraft is in the picture, sums up. */
 export function stopText(s, at) {
   const stop = STOPS[viewAt(at)], name = nameAt(at);
-  if (stop) return {name, looks: stop.looks, none: stop.none, now: stop.now(s)};
+  if (stop) return {name, looks: stop.looks, none: stop.none, note: stop.note || "", now: stop.now(s)};
   const now = leftOpen(s);
   return {
-    name, none: "",
+    name, none: "", note: "",
     looks: now.some(({open}) => open) ? "都看過了。橘色的，推出前還要關好或離開。" : "都看過了。門和蓋子都關著，車輛都離開了。",
     now: [...now, line("輪擋", s.departure.chocks ? "都在" : "已經拿走"), lamp("航行燈", exteriorLighting(s).nav)]
   };

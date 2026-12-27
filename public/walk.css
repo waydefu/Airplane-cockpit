@@ -11,7 +11,7 @@
 .walk-words .walk-looks{color:var(--engraved);font-size:var(--t-text);line-height:1.45;margin-top:2px}
 .walk-now{list-style:none;padding:4px 0;border-block:1px solid var(--line);max-height:min(232px,34dvh);overflow-y:auto}
 .walk-now li{display:flex;justify-content:space-between;gap:12px;line-height:1.55;font-size:var(--t-text)}
-.walk-now li[hidden]{display:none}
+.walk-now[hidden],.walk-now li[hidden]{display:none}
 .walk-now span{color:var(--soft);flex:none}.walk-now b{text-align:right}
 .walk-now .is-open b{color:var(--amber)}
 .walk-card .walk-none{color:var(--soft);font-size:var(--t-mark)}
@@ -24,6 +24,7 @@
 @media(max-aspect-ratio:1/1) and (max-height:760px){
   .notes:has(.walk-card:not([hidden])) .waits:not(.is-ready,.is-stuck,.is-fast,.is-limited,.is-open){display:none}
   .walk-now li{line-height:1.4}
+  .deck .walk-keys button{min-height:44px}
 }
 /* On its side there is the whole height for the card, so the last stop shows its list without scrolling. */
 @media(min-aspect-ratio:1/1) and (max-height:520px){.walk-now{max-height:calc(100dvh - 166px)}.walk-now li{line-height:1.4}}
