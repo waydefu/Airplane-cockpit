@@ -4,6 +4,8 @@
 import {DEPTH,under} from "./depth-steps.mjs";
 import {SCENERY_PARS,FINISH} from "./environment-shaders.mjs";
 import {SHIP_LIGHT} from "./ship-light-logic.mjs";
+import {FLOOD_LIGHT} from "./environment-outside.mjs";
+import {TURF_ON} from "./grass.mjs";
 import {FAR_DEPTH} from "./sky-shaders.mjs";
 import {SIGHT_RADIUS} from "./region-logic.mjs";
 import {MESH,STEP,LOWEST,SHADE,SKY_LEAST,SEA_COLOUR} from "./land-surface-logic.mjs";
@@ -75,7 +77,7 @@ void main(){
   vFog=airOver(vRel);
   gl_Position=seen(vRel);if(field>0.){${under(DEPTH.land+"*field")}gl_Position.z=min(gl_Position.z,gl_Position.w*.999985);} // not beyond the range, and before the sea
 }`;
-export const LAND_FS=/*glsl*/`${SCENERY_PARS}${SHIP_LIGHT}${WATER}
+export const LAND_FS=/*glsl*/`${SCENERY_PARS}${SHIP_LIGHT}${WATER}uniform float uFine;${TURF_ON}${FLOOD_LIGHT}
 precision highp sampler2DArray;
 uniform sampler2DArray uColor,uSurface;uniform sampler2D uLamps;uniform vec2 uEast,uSouth,uFieldAxis;uniform vec4 uField;uniform vec3 uRunway;uniform float uGain,uFadeNow;
 varying vec2 vUv;varying vec3 vRel,vFog,vPattern;flat varying float vLayer,vFade;varying float vHeight;
@@ -121,7 +123,10 @@ void main(){
     tone*=1.+close*(trees*(fine.r-.38)*.9+houses*(fine.b*2.-1.)*.30+rest*(1.-.7*road.a)*(fine.a*2.-1.)*.45);
     // Concrete and asphalt: greyer than the mean of a quarter with its parks, or roofs would look like fields.
     a=mix(a,vec3(dot(a,vec3(.30,.59,.11)))*vec3(1.03,1.,.96),houses*.65);
-    a*=max(tone,.12)*(1.-.30*uWet);a*=1.+houses*cos(d.b*17.+vec3(0.,1.6,3.2))*.13*smoothstep(.10,.25,d.g); // sheet roofs in several colours
+    // The airfield: mown grass where the satellite sees neither trees nor the runway nor other concrete, which is light and grey. Half a pixel of it beside grass counts as grass.
+    float open_=(1.-town)*(1.-smoothstep(.80,.88,a.b/max(a.g,.001))*smoothstep(.12,.155,a.g));
+    if(open_*rest>0.)a=mix(a*max(tone,.12),turf(q+vec2(uRunway.y,-uRunway.x),vec2(dot(vRel.xz,uFieldAxis),vRel.z*uFieldAxis.x-vRel.x*uFieldAxis.y),-vRel.y,vec2(d.a,fine.a),0.,a),rest*open_*(1.-road.a));else a*=max(tone,.12);
+    a*=1.-.30*uWet;a*=1.+houses*cos(d.b*17.+vec3(0.,1.6,3.2))*.13*smoothstep(.10,.25,d.g); // sheet roofs in several colours
     float light=max(dot(n,uSunDir),0.);
     // Crowns and walls stand upright: under a low sun they are lit when the level ground no longer is.
     light=mix(light,max(0.,(dot(n,uSunDir)+.12)/1.12),trees*.7);light+=houses*.22*(1.-uSunDir.y)*step(0.,uSunDir.y);
@@ -130,6 +135,7 @@ void main(){
       vec3 lamps=texture2D(uLamps,pattern,-.7).rgb;
       lamps*=vec3(1.,.74,.46)*max(vPattern.z,.25); // not every quarter is lit alike
       c+=(lamps*(3.2*houses+.5*rest*town*(1.-trees))+(a*.9+.010)*vec3(1.,.66,.34)*(.10*houses))*uLamp;
+      if(town<1.)c+=a*floodLight(vRel.xz+cameraPosition.xz)*(uLamp*(1.-town)); // as on the pavement, or the grass would go dark along a line
     }
   }
   if(wet>.001)c=mix(c,water(view,dist,pattern,1.-smoothstep(0.,${f(SEA_COLOUR)},vHeight)),wet);

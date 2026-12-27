@@ -20,12 +20,12 @@ const MIPS=Math.log2(CELLS)+1;
  * place: where the world of the scene lies, {x, y: region metres of its origin, east: [x, z] unit vector to the east of the
  * region, height: metres above the sea of its y = 0, field: box without houses, with a runway, or nothing}, from the index file: a function
  * of it. paved: {x, z, height, shown} middle of the airport's own picture of the ground in the world, or null.
- * shared: uniforms of SCENERY_PARS. time: uniform of seconds. onChange(): something new can be seen or has failed.
+ * shared: uniforms of SCENERY_PARS. grass: uTurf and uFine for the grass of the airfield, see grass.mjs. time: uniform of seconds. onChange(): something new can be seen or has failed.
  */
-export function createLand({renderer,scene,shared,time,tier="medium",place,paved=null,onChange=()=>{},open=openLand}){
+export function createLand({renderer,scene,shared,time,grass={},tier="medium",place,paved=null,onChange=()=>{},open=openLand}){
   const gl=renderer.getContext(),canvas=renderer.domElement;
   const value=x=>({value:x}),v2=(x=0,y=0)=>value(new THREE.Vector2(x,y)),v4=(...v)=>value(new THREE.Vector4(...v));
-  const uniforms={...shared,uTime:time,uAnchor:value(new THREE.Vector3()),uEast:v2(),uSouth:v2(),uGroundY:value(0),uFlat:v4(0,0,0,0),
+  const uniforms={...shared,...grass,uTime:time,uAnchor:value(new THREE.Vector3()),uEast:v2(),uSouth:v2(),uGroundY:value(0),uFlat:v4(0,0,0,0),
     uField:v4(0,0,-1e6,-1e6),uFieldAxis:v2(1,0),uRunway:value(new THREE.Vector3()),uPlace:v2(),uHeights:value(null),uColor:value(null),uSurface:value(null),
     uRelief:value(null),uLamps:value(null),uGain:value(1),uFadeNow:value(1),uSeaPattern:v2(),uWaveMove:v2(.006,.0045)};
   const owned=new Set(),keep=x=>{owned.add(x);return x;};

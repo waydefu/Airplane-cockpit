@@ -10,6 +10,7 @@ import {SCENERY_PARS, FINISH} from "./environment-shaders.mjs";
 import {DEPTH, under} from "./depth-steps.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
 import {SENT_BACK, SHIP_LIGHT} from "./ship-light-logic.mjs";
+import {TURF_ON} from "./grass.mjs";
 import {PAVING} from "./ground-grain.mjs";
 import {WET_SHINE} from "./ground-wet.mjs";
 import {RUBBER_ON} from "./rubber-logic.mjs";
@@ -21,8 +22,9 @@ export {BAKED_GROUND} from "./pavement-logic.mjs";
 
 const f = x => x.toFixed(6), GROUND = STAND.groundY;
 const AT = /*glsl*/`
+vec2 runwayWay(vec2 p){return vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}
 vec2 runwayFrame(vec2 p){return vec2(${f(STAND.runwayLength / 2 + STAND.along)},${f(STAND.right)})
-  +vec2(${f(-Math.cos(TURN))}*p.x+${f(Math.sin(TURN))}*p.y,${f(-Math.sin(TURN))}*p.x-${f(Math.cos(TURN))}*p.y);}`;
+  +runwayWay(p);}`;
 /** Light on level ground without shadows, wet or dry, and the haze. pud: how much water stands there, 0 to 1. */
 const LIT = /*glsl*/`
 uniform vec3 uKeyUp;uniform float uLevelSun;uniform sampler2D uGrain;uniform float uFine;${PAVING}${FLOOD_LIGHT}${SHIP_LIGHT}${CAR_LIGHT}
@@ -68,7 +70,7 @@ vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud,vec3 sheen_){
 const SURFACE_VS = /*glsl*/`${SCENERY_PARS}${AT}
 attribute float apron;varying vec3 vPos;varying vec2 vAt;varying float vApron;
 void main(){vPos=position;vAt=runwayFrame(position.xz);vApron=apron;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);${under(DEPTH.asphalt+"+apron")}}`;
-const SURFACE_FS = /*glsl*/`${SCENERY_PARS}${LIT}${RUBBER_ON}
+const SURFACE_FS = /*glsl*/`${SCENERY_PARS}${AT}${LIT}${RUBBER_ON}${TURF_ON}
 varying vec3 vPos;varying vec2 vAt;varying float vApron;
 void main(){
   vec3 d=vPos-cameraPosition;float dist=length(d);
@@ -82,8 +84,9 @@ void main(){
   if(uFine>.5)alb*=1.-runway*.20*(.6+.8*streak)*exp(-(side-4.)*(side-4.)*.35);
   if(vApron>.5)alb=vec3(.224,.2095,.180)*(uFine>.5?1.:1.-.6*joints(vAt,fwidth(vAt))); // else the joints come from paving()
   alb*=n;
-  float slope=smoothstep(.02,.15,${f(GROUND)}-vPos.y);
-  alb=mix(alb,mix(vec3(.052,.092,.02),vec3(.13,.128,.04),broad),slope);
+  // Grass grows over the edge in clumps, here more and there less.
+  float drop=${f(GROUND)}-vPos.y,slope=smoothstep(.0,.03,drop)*smoothstep(-.02,.02,drop-.08+(fine-.5)*.17+(broad-.5)*.09);
+  if(slope>0.)alb=mix(alb,turf(vAt,runwayWay(d.xz),-d.y,vec2(broad,fine),1.-smoothstep(.1,.45,drop),vec3(-1.)),slope);
   vec3 flood=floodLight(vPos.xz)*uLamp;
   sentBack=vApron>.5?1.:mix(${f(SENT_BACK)},1.,slope);
   #ifdef OUTSIDE
