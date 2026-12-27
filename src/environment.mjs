@@ -12,8 +12,9 @@ import {VEHICLES,createTraffic} from "./traffic-logic.mjs";
 import {BAKED_GROUND} from "./pavement-logic.mjs";
 import {joinLamps} from "./pavement-place-logic.mjs";
 import {createAirportLamps} from "./airport-lamps.mjs";
-import {aimFloodlights,createApron,createOutsideLight,createShipLight,outsideGroundUniforms} from "./environment-outside.mjs";
-import {SECTOR,groundDisc,horizonStrip,pictured} from "./environment-shapes.mjs";
+import {createGround} from "./environment-ground.mjs";
+import {aimFloodlights,createApron,createOutsideLight,createShipLight} from "./environment-outside.mjs";
+import {horizonStrip,pictured} from "./environment-shapes.mjs";
 import {createLand} from "./land.mjs";
 import {createRuns,createSight} from "./draw-runs.mjs";
 import {ballInView} from "./draw-runs-logic.mjs";
@@ -22,7 +23,7 @@ import {createRain} from "./rain.mjs";
 import {createGrain} from "./ground-grain.mjs";
 import {placeStand} from "./stand-logic.mjs";
 import {createWandLamps} from "./wand-lamps-logic.mjs";
-import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_FS} from "./environment-shaders.mjs";
+import {PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_FS} from "./environment-shaders.mjs";
 import {SKY_VS} from "./sky-shaders.mjs";
 import {everywhere} from "./sky-shapes.mjs";
 
@@ -67,10 +68,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   };
 
   // ---- ground: the picture made for the eye on the stand
-  const groundU={uColor:{value:stub.grey},uLight:{value:stub.lit},uNight:{value:stub.black},uMirror:{value:stub.none},uLevelSun:extra.uLevelSun,uAway:extra.uAway,uReach:extra.uReach,uToShip:extra.uToShip,uOpenSun:{value:new THREE.Vector3(...L.KEY_HOURS.map(h=>L.sunPosition(h).direction[1]))}};
-  const groundDry=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide})),groundWet=keep(make(GROUND_VS,GROUND_FS,groundU,{side:THREE.DoubleSide,defines:{WET:1}}));
-  let groundOut=null,apron=null,apronBusy=false; // the same two materials for the outside views, made on first use
-  const ground=runs(groundDisc(),groundDry,1,"ground",{size:4*SECTOR,most:2,spare:8*SECTOR});
+  const ground=createGround({make:(...x)=>keep(make(...x)),add,runs,forget(m){owned.delete(m);m.dispose();},stub,uniforms:{uLevelSun:extra.uLevelSun,uAway:extra.uAway,uReach:extra.uReach,uToShip:extra.uToShip}});
+  let apron=null,apronBusy=false;
 
   // ---- the sky: a plain one until the clouds of sky.mjs have come
   const plainSky=add(everywhere(),make(SKY_VS,SKY_FS,{},{depthWrite:false}),2,"plain-sky");plainSky.frustumCulled=false;
@@ -112,7 +111,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const b=3/w.visibility;shared.uBeta.value.set(b*.86,b,b*1.22);
     const low=weather==="fog"?.55:weather==="rain"?.4:0;shared.uLamp.value=Math.max(L.lampsOnGround(hours,own?L.luma(amb):null),low*.35);extra.uOn.value=Math.max(lamp,low);extra.uHaze.value=weather==="fog"?3*(1-behind[0]):w.rain;
     shared.uWet.value=w.wet;extra.uRain.value=w.rain;
-    beams.relight(shared);layGround(w);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
+    beams.relight(shared);ground.setWet(w.wet>0);light=outsideLight(shared,skyData,extra.uLevelSun.value,w);
     const covered=o>.1||behind[1]>.6&&L.weatherParams(weather).overcast>.1;
     lamps?.show(!(covered&&(weather==="fog"?Math.max(...behind):behind[1])>.9),w.wet>0,extra.uOn.value,shared.uCars.value>0);
     rain.set(w,!!outsideUniforms);interior=L.interiorLight(hours,w);
@@ -131,21 +130,14 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const el=day.sun.elevation,night=1-smooth(-9,-1,el),o=L.weatherParams(weather).overcast;
     sky.set({weather,elevation:el,toSun:day.sun.direction,toWorld,moonAt,moon:o>.1?0:night*(1-o),stars:night*(o>.1?0:["scattered","broken"].includes(weather)?.7:1.1)});relight();
   }
-  function layGround(w){const set=outsideUniforms?groundOut:null,m=w.wet>0?set?.wet||groundWet:set?.dry||groundDry;for(const part of ground.meshes)part.material=m;}
   function setOutside(options){
     const next=options?.uniforms||null;extra.uOutside.value=next?1:0;
     if(next){
       aimFloodlights(next);
       apron||=createApron({blank:stub.grey,pattern,random:random(11)});apron.join(next);fetchApron();
-      if(next!==groundOut?.shared)groundOut=outsideGround(next);
     }
-    outsideUniforms=next;mustAim=true;pavement?.setOutside(next);const w=L.weatherParams(weather);layGround(w);rain.set(w,!!outsideUniforms);pending=true;
-  }
-  /** The ground of the outside views reads one set of shared uniforms (shadow map): a new set needs new materials. */
-  function outsideGround(shared){
-    for(const m of [groundOut?.dry,groundOut?.wet])if(m){owned.delete(m);m.dispose();}
-    const uniforms={...groundU,...apron.uniforms,...stones.uniforms,...outsideGroundUniforms(shared)},material=defines=>keep(make(GROUND_VS,GROUND_FS,uniforms,{side:THREE.DoubleSide,defines}));
-    return {shared,dry:material({OUTSIDE:1}),wet:material({OUTSIDE:1,WET:1})};
+    ground.setOutside(next,next&&{...apron.uniforms,...stones.uniforms});
+    outsideUniforms=next;mustAim=true;pavement?.setOutside(next);const w=L.weatherParams(weather);rain.set(w,!!outsideUniforms);pending=true;
   }
   /** The sharp apron is fetched when an outside view is first opened, after the horizon and the airport, which every view shows. A failure is told and can be repaired. */
   function fetchApron(){
@@ -168,7 +160,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     const high=camera.position.y-GROUND,reach=extra.uReach;
     const gone=ship.away?Math.min(1,extra.uAway.value+dt/2):0;if(extra.uAway.value!==gone){extra.uAway.value=gone;pending=true;} // its shadow on the picture fades
     if(paved.level&&reach.value>BAKED_GROUND.radius){reach.value=Math.max(BAKED_GROUND.radius,reach.value*Math.exp(-dt));pending=true;}
-    pavement?.update(high,renderer.domElement.width,renderer.domElement.height,!!land?.ready);
+    const {width,height}=renderer.domElement;ground.measure(width,height);pavement?.update(high,width,height,!!land?.ready);
     beams.follow();rain.climb(high);rain.follow(dt);
     // The shader keeps the pictures of the horizon around the eye; their place has to follow, or three.js looks for it at the stand and leaves them out.
     const at=ship.away?camera.position:null;
@@ -332,8 +324,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       land?loadCity():group("horizon",PICTURES.map(name=>[name,true]),maps=>{horizonPictures=buildPanorama(maps,"panorama");}),
       group("airport",[["airport"],["airport-color"],["airport-night"],["aircraft-color"],["aircraft-night"]],([data,ac,an,pc,pn])=>{
         buildObjects(data,{airport:[ac,an],aircraft:[pc,pn]});airport=null;relight();}),
-      group("ground",[["ground-color",true],["ground-light",true],["ground-night",true],["mirror",true]],([color,light,night,mirror])=>{
-        groundU.uColor.value=color;groundU.uLight.value=light;groundU.uNight.value=night;groundU.uMirror.value=mirror;})
+      group("ground",[["ground-color",true],["ground-light",true],["ground-night",true],["mirror",true]],maps=>ground.show(maps))
     ]);
     settled=true;if(!disposed)await sharpen();
   }
@@ -357,7 +348,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
       const now=sky.behind;if(now.some((x,i)=>x!==behind[i]&&(Math.abs(x-behind[i])>.04||x===0||x===1))){behind=now;relight();}
       if(land&&camera){
         const {x,y,z}=camera.position,show=1-smooth(CITY_FROM,CITY_TO,Math.hypot(x,y,z));if(show!==cityShow.value){cityShow.value=show;showCity();}
-        const low=paved.level||y-GROUND<PAVED_TO||!land.ready;if(low!==paved.shown){paved.shown=low;ground.show(low);}
+        const low=paved.level||y-GROUND<PAVED_TO||!land.ready;if(low!==paved.shown){paved.shown=low;ground.visible(low);}
         const before=land.ready;if(land.update(dt||0,camera))stirred=true;
         if(land.ready&&!before)landChanged(); // a file may have failed before the first ground was there
         if(land.ready&&horizonPictures)dropPictures();
@@ -381,7 +372,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     /** Light for the outside views in the exposure of the scene; one reused object. Fields: createOutsideLight(). */
     getOutsideLight:()=>light,shipLight:beams.uniforms,
     /** Uniforms for the GLSL of environment-mirror.mjs, shared with the scenery. */
-    mirror:{...shared,...sky.uniforms,uMirror:groundU.uMirror,uPictured},
+    mirror:{...shared,...sky.uniforms,uMirror:ground.uniforms.uMirror,uPictured},
     /** {uniforms: createOutsideUniforms()} for outside views, null for the flight deck. */
     setOutside,
     pave,

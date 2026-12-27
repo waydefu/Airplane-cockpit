@@ -2,6 +2,7 @@
 // What the scenery does for the outside views: the apron around the aircraft in detail with live shadows, and the
 // light of the scene as plain numbers for everything that src/outside-material.mjs draws.
 import * as THREE from "three";
+import {MARKS_REACH,PICTURE_NORTH} from "./apron-marks-logic.mjs";
 import * as L from "./environment-logic.mjs";
 import {bounceFrom,darkFor} from "./ship-light-logic.mjs";
 import {VEHICLES} from "./traffic-logic.mjs";
@@ -71,7 +72,10 @@ vec3 floodLight(vec2 p){
   float front=length(max(vec2(abs(r.x-${f(FRONT[0])})-${f(FRONT[1])},${f(FRONT[2])}-r.y),0.));
   return vec3(.25,.225,.19)*min(.35*near+exp(-front/110.)*(1.-smoothstep(200.,400.,front)),1.5);
 }
-float toPavement(vec2 p,float reach){return smoothstep(.7*reach,.97*reach,length(p))*(1.-smoothstep(400.,500.,reach));}`;
+float toPavement(vec2 p,float reach){
+  float north=dot(p,vec2(${f(Math.sin(TURN))},${f(Math.cos(TURN))}))*${f(-MARKS_REACH/PICTURE_NORTH)};
+  return smoothstep(.7*reach,.97*reach,max(length(p),north))*(1.-smoothstep(400.,500.,reach));
+}`;
 /**
  * GLSL: the headlights of the vehicles on the service roads at p with the normal n, on the ground and on whatever stands in their way. Reach and strength:
  * 示意, and the lamps shine from higher up than they are, else the ground gets nothing beside a wall.
@@ -118,6 +122,8 @@ export const OUTSIDE_PARS=/*glsl*/`
 uniform sampler2D uApron,uGrain;uniform float uApronOn,uFine;${LIVE_SHADOW}${JOINTS}
 /** Brightness of the concrete next to its average: grain in three sizes, and the joints where paving() does not draw them. */
 vec2 apronFrame(vec2 xz){return -vec2(${f(Math.cos(TURN))}*xz.x-(${f(Math.sin(TURN))})*xz.y,${f(Math.sin(TURN))}*xz.x+${f(Math.cos(TURN))}*xz.y);}
+/** How much of the sharp picture of our stand there is. */
+float sharpApron(vec2 xz){vec2 p=xz-vec2(${f(PX)},${f(PZ)}),rim=min(p,vec2(${f(PW)},${f(PD)})-p);return smoothstep(0.,${f(EDGE)},min(rim.x,rim.y))*uApronOn;}
 vec3 blots=vec3(.5); // what concrete() has read last; the third, over 160 m, is read only for the grain
 float concrete(vec2 xz){
   vec2 p=apronFrame(xz);
@@ -132,8 +138,7 @@ float concrete(vec2 xz){
 export const OUTSIDE_SURFACE=/*glsl*/`
   float open=1.-smoothstep(${f(OPEN_FROM)},${f(OPEN_TO)},length(vPos.xz-vec2(${f(CENTRE[0])},${f(CENTRE[1])})));
   #ifdef OUTSIDE
-  vec2 place=(vPos.xz-vec2(${f(PX)},${f(PZ)}))/vec2(${f(PW)},${f(PD)}),rim=min(place,1.-place)*vec2(${f(PW)},${f(PD)});
-  float inside=smoothstep(0.,${f(EDGE)},min(rim.x,rim.y))*uApronOn;vec4 near=texture2D(uApron,place);
+  float inside=sharpApron(vPos.xz);vec4 near=texture2D(uApron,(vPos.xz-vec2(${f(PX)},${f(PZ)}))/vec2(${f(PW)},${f(PD)}));
   a.rgb=mix(a.rgb*concrete(vPos.xz),near.rgb,inside);
   n=mix(n,dot(n,vec3(.2126,.7152,.0722))*vec3(${NIGHT_TINT.map(f)}),open);
   l=mix(l,vec4(uOpenSun,1.),open);l.a*=mix(1.,near.a,inside);l.rgb*=sunReaches(vPos);n*=lampReaches(vPos);
