@@ -227,6 +227,7 @@
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
 | `outside-shine-logic.mjs`、`outside-shine.mjs` | 漆面與金屬映出四周：天空小圖的大小與多久重畫、漆與鍍鉻的數值；畫那張小圖，算反射光線落在地面哪裡 |
 | `ground-grain-logic.mjs`、`ground-grain.mjs`、`ground-wet.mjs` | 用程式算出石粒與裂縫兩張小圖；水泥與柏油的顆粒、板塊深淺、接縫、修補、油漬與粗糙面的反光（`WORN_PICTURE`：下面已有烘焙的使用痕跡，自己就少加）；機外畫面裡濕地面的倒影 |
+| `grass-logic.mjs`、`grass.mjs` | 用程式算出草葉與草叢的一張 256² 小圖（和鋪面的顆粒一起做成貼圖）；機場草地的顏色：枯綠斑塊、割草的條紋、鋪面旁磨損的邊、近處的草葉。鋪面的邊坡與真實地面用同一個位置問同一個函式，中間才沒有界線。每點多讀兩次貼圖，170 m 外不讀；低畫質只留斑塊 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
 | `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場畫面：起點、「接著上次」與放棄前的詢問 |
 | `begin-list-logic.mjs`、`begin-state-logic.mjs` | 飛行可以從哪裡開始與它的用詞；照規則把飛機做到那裡，選了冷艙以外的起點才下載 |

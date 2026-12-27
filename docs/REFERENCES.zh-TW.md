@@ -698,6 +698,14 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 | [Citilink Airbus A320-200](https://commons.wikimedia.org/wiki/File:Citilink_Airbus_A320-200_-20171206_12_44_18_Pro.jpg) | Shah134pk，CC BY-SA 4.0，2017-12-06 | 停機位上大片的深色污漬 |
 | [Munich Airport Apron](https://commons.wikimedia.org/wiki/File:Munich_Airport_Apron.jpg) | Benjamin Randriamanampisoa，CC BY-SA 3.0（也可選 GFDL 等），2012-08-14 | 乾淨混凝土的亮度、標線邊緣有多清楚 |
 
+機場草地（`src/grass.mjs`）的斑塊、割草條紋的方向與 4.6 m 寬度、磨損邊的寬度、草葉都是**示意**，不是松山機場的實測。草地在哪裡，由 Sentinel-2 合成圖決定。樣子對照過這些照片（2026-12-27），只用眼睛看並量明暗與顏色，沒有放進儲存庫，也沒有當貼圖：
+
+| 照片（Wikimedia Commons） | 作者、授權、拍攝日期 | 看什麼 |
+| --- | --- | --- |
+| [UNI Air ATR 72-600 B-17007](https://commons.wikimedia.org/wiki/File:UNI_Air_ATR_72-600_B-17007_Taxiing_at_Taipei_Songshan_Airport_20150104b.jpg) | 玄史生，CC BY-SA 3.0，2015-01-04 | 松山冬天的草：枯黃與橄欖色，夾著綠色斑塊 |
+| [Eva Air MD-90-30 B-17917](https://commons.wikimedia.org/wiki/File:Eva_Air_MD-90-30_B-17917_Landing_down_Taipei_Songshan_Airport_20150908.jpg) | 玄史生，CC BY-SA 3.0（也可選 GFDL），2015-09-08 | 松山夏末的草：鋪面旁磨損的邊、割過的淺色帶、較高較深的草 |
+| [PH-EZL at Schiphol](https://commons.wikimedia.org/wiki/File:PH-EZL_%28aircraft%29_taxiing_at_Schiphol_towards_runway_36L_pic1.JPG) | Alf van Beem，公有領域，2016-10-29 | 近處割過的草有多少細節 |
+
 署名（政府資料開放授權條款要求逐字列出）：
 
 - 國道 1 號主線與兩側高架橋的位置（https://data.gov.tw/dataset/73232）：內政部國土測繪中心 2026 國道及省道（含快速公路以上等級）道路中線 1151110 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款：https://data.gov.tw/license
