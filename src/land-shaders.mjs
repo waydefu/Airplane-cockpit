@@ -109,7 +109,7 @@ void main(){
     float trees=max(0.,ground.b*2.-1.),houses=max(0.,1.-ground.b*2.),sky=1.-${f((1-SKY_LEAST)/SHADE)}*max(0.,min(ground.a,.5-ground.a));
     // The runway and the aprons count as built up, but nobody lives there.
     vec2 past=abs(q)-uField.zw;float town=smoothstep(0.,40.,max(past.x,past.y));houses*=town;
-    vec4 road=vec4(0.);if(town<=0.&&uRunway.y>0.)road=runway(q-vec2(0.,uRunway.x),fineness);
+    vec3 base=a;vec4 road=vec4(0.);if(town<=0.&&uRunway.y>0.)road=runway(q-vec2(0.,uRunway.x),fineness);
     trees*=1.-road.a;a=mix(a,road.rgb,road.a);float rest=(1.-trees-houses)*(1.-.8*road.a);
     // The satellite sees a mean of ten metres. The pattern adds what is smaller: its heights throw little shadows, and
     // because the second look is blurred, streets and gaps between crowns are darker at noon as well.
@@ -123,9 +123,10 @@ void main(){
     tone*=1.+close*(trees*(fine.r-.38)*.9+houses*(fine.b*2.-1.)*.30+rest*(1.-.7*road.a)*(fine.a*2.-1.)*.45);
     // Concrete and asphalt: greyer than the mean of a quarter with its parks, or roofs would look like fields.
     a=mix(a,vec3(dot(a,vec3(.30,.59,.11)))*vec3(1.03,1.,.96),houses*.65);
+    a*=max(tone,.12);
     // The airfield: mown grass where the satellite sees neither trees nor the runway nor other concrete, which is light and grey. Half a pixel of it beside grass counts as grass.
-    float open_=(1.-town)*(1.-smoothstep(.80,.88,a.b/max(a.g,.001))*smoothstep(.12,.155,a.g));
-    if(open_*rest>0.)a=mix(a*max(tone,.12),turf(q+vec2(uRunway.y,-uRunway.x),vec2(dot(vRel.xz,uFieldAxis),vRel.z*uFieldAxis.x-vRel.x*uFieldAxis.y),-vRel.y,vec2(d.a,fine.a),0.,a),rest*open_*(1.-road.a));else a*=max(tone,.12);
+    float mown=(1.-town)*(1.-smoothstep(.80,.88,base.b/max(base.g,.001))*smoothstep(.12,.155,base.g))*rest;vec2 qx=dFdx(q),qy=dFdy(q);
+    if(mown>0.)a=mix(a,turf(q+vec2(uRunway.y,-uRunway.x),qx,qy,vec2(dot(vRel.xz,uFieldAxis),vRel.z*uFieldAxis.x-vRel.x*uFieldAxis.y),-vRel.y,vec2(d.a,fine.a),0.,base),mown);
     a*=1.-.30*uWet;a*=1.+houses*cos(d.b*17.+vec3(0.,1.6,3.2))*.13*smoothstep(.10,.25,d.g); // sheet roofs in several colours
     float light=max(dot(n,uSunDir),0.);
     // Crowns and walls stand upright: under a low sun they are lit when the level ground no longer is.

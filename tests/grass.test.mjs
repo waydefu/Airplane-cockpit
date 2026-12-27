@@ -42,9 +42,9 @@ test("pavement and real ground ask with the same place: metres along and across 
     assert.ok(Math.hypot(land[0] - u, land[1] - v) < 1.5, `${x}, ${z}: ${land} and ${[u, v]}`);
   }
   assert.ok(STAND.runwayLength > 2000);
-  assert.match(read("land-shaders.mjs"), /turf\(q\+vec2\(uRunway\.y,-uRunway\.x\)/); assert.match(read("pavement.mjs"), /turf\(vAt,runwayWay\(d\.xz\)/);
+  assert.match(read("land-shaders.mjs"), /turf\(q\+vec2\(uRunway\.y,-uRunway\.x\)/); assert.match(read("pavement.mjs"), /turf\(vAt,ax,ay,runwayWay\(d\.xz\)/);
 });
 test("at the cheapest quality, and far away, nothing of the pattern is read", () => {
   const text = read("grass.mjs"), inside = text.slice(text.indexOf("if(near>0.){"), text.indexOf("// Mown in lanes"));
-  assert.equal(text.split("(uTurf,").length, 4); assert.equal(inside.split("(uTurf,").length, 4); assert.match(text, /near=uFine>\.5\?/);
+  assert.equal(text.split("(uTurf,").length, 3); assert.equal(inside.split("textureLod(uTurf,").length, 3); // two looks, with the size chosen here assert.match(text, /near=uFine>\.5\?/);
 });

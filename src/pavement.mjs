@@ -86,7 +86,7 @@ void main(){
   alb*=n;
   // Grass grows over the edge in clumps, here more and there less.
   float drop=${f(GROUND)}-vPos.y,slope=smoothstep(.0,.03,drop)*smoothstep(-.02,.02,drop-.08+(fine-.5)*.17+(broad-.5)*.09);
-  if(slope>0.)alb=mix(alb,turf(vAt,runwayWay(d.xz),-d.y,vec2(broad,fine),1.-smoothstep(.1,.45,drop),vec3(-1.)),slope);
+  vec2 ax=dFdx(vAt),ay=dFdy(vAt);if(slope>0.)alb=mix(alb,turf(vAt,ax,ay,runwayWay(d.xz),-d.y,vec2(broad,fine),1.-smoothstep(.1,.45,drop),vec3(-1.)),slope);
   vec3 flood=floodLight(vPos.xz)*uLamp;
   sentBack=vApron>.5?1.:mix(${f(SENT_BACK)},1.,slope);
   #ifdef OUTSIDE
