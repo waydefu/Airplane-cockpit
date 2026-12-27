@@ -158,6 +158,7 @@
         <div id="systemPanels">
           <div role="tabpanel" data-panel="guide" hidden>
             <div class="row"><button id="coachToggle" class="quiet" type="button">顯示逐步引導</button><button class="quiet" type="button" data-press="coachFold">收起引導</button><button id="resetButton" class="quiet" type="button">重設為冷艙</button></div>
+            <div class="begin"><span>起點</span><div id="restartChoice" class="choices" role="group" aria-label="重設後從哪裡開始"></div></div>
             <p id="guideWhy" class="hint"></p><p id="departNote" class="hint"></p>
             <ol id="stepList" class="steps-list" aria-label="全部步驟"></ol>
           </div>
@@ -238,8 +239,8 @@
 
   <section id="manualModal" class="gate" role="dialog" aria-modal="true" aria-labelledby="manualTitle">
     <div class="gate-body">
-      <!-- A picture of the overhead panel as the aircraft is found: battery power off, ground power available. -->
-      <div class="gate-hero" aria-hidden="true"><div class="plate"><span class="korry"><span>BAT 1</span><i data-tone="white"><b><em>OFF</em></b></i></span><span class="korry"><span>BAT 2</span><i data-tone="white"><b><em>OFF</em></b></i></span><span class="korry"><span>EXT PWR</span><i data-tone="green"><b><em>AVAIL</em></b></i></span><span class="korry"><span>GEN 1</span><i><b><em></em></b></i></span></div></div>
+      <!-- A picture of the overhead panel as the aircraft is found: battery power off, ground power available. src/start-screen.mjs keeps it true. -->
+      <div class="gate-hero" aria-hidden="true"><div class="plate"><span class="korry"><span>BAT 1</span><i data-lamp="BatteryBtn1" data-tone="white"><b><em>OFF</em></b></i></span><span class="korry"><span>BAT 2</span><i data-lamp="BatteryBtn2" data-tone="white"><b><em>OFF</em></b></i></span><span class="korry"><span>EXT PWR</span><i data-lamp="ExtPwrBtn" data-tone="green"><b><em>AVAIL</em></b></i></span><span class="korry"><span>GEN 1</span><i data-lamp="Gen1Btn"><b><em></em></b></i></span></div></div>
       <h1 id="manualTitle" tabindex="-1">坐進 A320neo 機長席</h1>
       <p class="lead">飛機停在松山機場，全機斷電。替它接上電源、請地勤淨空，再把兩具引擎啟動起來。</p>
       <dl class="moves">
@@ -252,8 +253,11 @@
     </div>
     <div class="gate-foot">
       <!-- Filled by src/start-screen.mjs when there is a flight to go on with. -->
-      <div id="resumeOffer" class="resume" hidden><strong id="resumeWhen"></strong><p id="resumeWhat"></p></div>
+      <div id="resumeOffer" class="resume" aria-live="polite" hidden><strong id="resumeWhen"></strong><p id="resumeWhat"></p></div>
       <button id="resumeButton" class="solid" type="button" hidden>接著上次</button>
+      <!-- The buttons are built by src/begin-choice.mjs. -->
+      <div id="beginRow" class="begin"><span id="beginLabel">起點</span><div id="beginChoice" class="choices" role="group" aria-label="從哪裡開始"></div></div>
+      <p id="beginNote" class="begin-note" role="status" hidden></p>
       <button id="enterButton" class="solid" type="button">進入駕駛艙</button>
       <p>首次需下載約 <b id="downloadSize">21</b> MB，建議使用 Wi-Fi。進入後會播放聲音。第一次看機外再下載約 <b id="outsideSize">5</b> MB。</p>
     </div>

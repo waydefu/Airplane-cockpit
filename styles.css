@@ -441,14 +441,24 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .gate .list{margin-top:18px}
 .gate-foot{padding:14px calc(22px + var(--safe-r)) calc(14px + var(--safe-b)) calc(22px + var(--safe-l));width:min(100%,680px);margin:0 auto;display:grid;gap:4px}
 .gate-foot p{font-size:var(--t-note);color:var(--soft);margin-top:4px;text-align:center}
+/* Where the flight begins: one row, on the start screen and beside the restart in the cockpit. */
+.begin{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;font-size:var(--t-text);color:var(--soft)}
+.begin .choices button,#beginRow #beginChoice button{min-height:48px;padding:0 2px}.sheet .begin{margin-top:8px}.gate-foot .begin{margin-bottom:8px}.gate-foot .begin-note{color:var(--amber)}
 /* The offer to go on with the last flight: the likelier of the two buttons is the filled one and comes first. */
 .gate-foot.has-offer{gap:10px}.gate-foot .resume{font-size:var(--t-text);line-height:1.5}.gate-foot .resume p{margin:0;text-align:left;font-size:var(--t-text)}
-.gate-foot.has-offer .quiet{order:1;min-height:48px;font-size:15px}.gate-foot.has-offer>p{order:2;margin:0}
+.gate-foot.has-offer .quiet{order:2;min-height:48px;font-size:15px}.gate-foot.has-offer>p{order:3;margin:0}
+.gate-foot.has-offer .begin{margin:0}.gate-foot.has-offer:has(#enterButton.quiet) .begin{order:1}
 /* Whoever comes back knows how to look around, and finds it again under 操作指南. What this page is stays in sight. */
 @media(max-aspect-ratio:1/1) and (max-height:700px),(min-aspect-ratio:1/1) and (min-height:521px) and (max-height:900px){.gate:has(.has-offer) .gate-hero{--korry:58px;height:112px}.gate:has(.has-offer) .gate-hero .plate{padding-bottom:4px}}
+/* A low upright screen has no room for three rows: the two ways to go on stand side by side. */
+@media(max-aspect-ratio:1/1) and (max-height:650px){
+  .gate-foot.has-offer{grid-template-columns:1fr 1fr;gap:8px}.gate-foot.has-offer :is(.resume,.begin,.begin-note),.gate-foot.has-offer>p{grid-column:1/-1}
+  .gate-foot.has-offer:has(#enterButton.quiet) .begin,.gate-foot.has-offer :is(.solid,.quiet){order:0}.gate-foot.has-offer #enterButton{order:1}.gate-foot.has-offer #resumeButton{order:1}
+  .gate-foot.has-offer :is(.solid,.quiet){padding:0 8px;min-height:52px;font-size:15px;line-height:1.3;text-wrap:balance}
+}
 @media(max-aspect-ratio:1/1) and (max-height:600px){.gate:has(.has-offer) .gate-hero{display:none}}
 @media(max-aspect-ratio:1/1) and (max-height:600px){.gate-body:has(~.has-offer){--end:12px;padding-top:calc(10px + var(--safe-t))}.gate:has(.has-offer) h1{font-size:25px}}
-@media(max-height:380px),(min-height:521px) and (max-height:760px),(max-aspect-ratio:1/1) and (max-height:900px){.gate:has(.has-offer) .moves{display:none}.gate:has(.has-offer) .truth{margin-top:12px}}
+@media(max-height:430px),(min-height:521px) and (max-height:830px),(max-aspect-ratio:1/1) and (max-height:900px){.gate:has(.has-offer) .moves{display:none}.gate:has(.has-offer) .truth{margin-top:12px}}
 .noscript{position:fixed;inset:0 0 auto;padding:14px;background:#7a2d24;z-index:20}.noscript.waiting{background:var(--sheet-bg)}.noscript .quiet{margin-left:12px;padding:0 20px}
 /* The dock keeps its place: ui.mjs measures it to know where the free part of the picture is, also on a phone that is turned meanwhile. */
 .deck.is-clean .dock{visibility:hidden}
@@ -553,10 +563,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .gate-hero em{font-size:15px}.gate-hero .korry>span{font-size:12px}
   .gate-hero .plate{grid-template-columns:repeat(4,84px)!important;justify-content:end;margin-right:calc(-30px + var(--safe-r));background:radial-gradient(circle at calc(100% - 132px) 45%,rgb(110 180 135/.07),transparent 80px),linear-gradient(var(--plate-hi),var(--plate))}
   .gate h1{font-size:26px}.gate .lead{font-size:15px;margin-top:6px;max-width:min(27em,100% - 250px)}.moves{margin-top:12px;gap:5px;font-size:14px}.moves svg{width:20px;height:20px}.gate .truth{margin-top:10px;font-size:14px}
-  .gate-foot{grid-template-columns:auto 1fr;align-items:center;gap:18px;width:min(100%,820px);padding-top:8px;padding-bottom:calc(8px + var(--safe-b))}
-  .gate-foot p{margin:0;text-align:left}
-  .gate-foot.has-offer{grid-template-columns:1fr auto auto;gap:6px 12px}.gate-foot .resume{line-height:1.35}
-  .gate-foot.has-offer button{white-space:nowrap}.gate-foot.has-offer .solid{order:1}.gate-foot.has-offer .quiet{padding:0 18px}.gate-foot.has-offer>p{grid-column:1/-1}
+  .gate-foot{grid-template-columns:1fr auto;align-items:center;gap:8px 18px;width:min(100%,820px);padding-top:8px;padding-bottom:calc(8px + var(--safe-b))}
+  .gate-foot p{margin:0;text-align:left}.gate-foot .begin{margin:0}.gate-foot>p{grid-column:1/-1}.gate-foot:not(:has(.begin:not([hidden]))){grid-template-columns:auto 1fr;gap:18px}.gate-foot:not(:has(.begin:not([hidden])))>p{grid-column:auto}
+  .gate-foot.has-offer{gap:6px 12px}.gate-foot .resume{line-height:1.35}
+  @media(max-width:600px){.gate:has(.has-offer) :is(h1,.lead,.truth){margin-top:4px}.gate-body:has(~.has-offer){padding-top:calc(8px + var(--safe-t))}.gate:has(.has-offer) h1{font-size:22px}.gate-foot.has-offer{gap:4px 12px;padding-top:4px;padding-bottom:calc(6px + var(--safe-b))}}
+  .gate-foot.has-offer button{white-space:nowrap}.gate-foot.has-offer .quiet{padding:0 18px}.gate-foot.has-offer :is(.solid,.quiet),.gate-foot.has-offer:has(#enterButton.quiet) .begin{order:0}
 }
 /* ---- the card about a part of the aircraft on a phone: it stays below the part that was tapped, or beside it ---- */
 @media(max-aspect-ratio:1/1),(max-height:520px){

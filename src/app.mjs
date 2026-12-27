@@ -26,7 +26,8 @@ import {createSubtitle} from "./subtitle.mjs";
 import {createSounds} from "./sounds.mjs";
 import {createKeeper} from "./state-save.mjs";
 import {openSave,packSave} from "./state-save-logic.mjs";
-import {offerResume,endOffer} from "./start-screen.mjs";
+import {createStartScreen} from "./start-screen.mjs";
+import {bindRestart} from "./restart.mjs";
 import {runningProcedures} from "./procedures-logic.mjs";
 import {bindBenchmark} from "./bench-panel.mjs";
 import {bindSettings} from "./settings-panel.mjs";
@@ -309,7 +310,7 @@ function retry(){
   keepForReload(packSave(flight(),Date.now()));location.reload();
 }
 function start(){
-  started=true;endOffer();qs("manualModal").hidden=true;qs("simulator").inert=false;
+  started=true;entry.end();qs("manualModal").hidden=true;qs("simulator").inert=false;
   qs("enterButton").textContent="返回駕駛艙";
   refresh();void begin();void sounds.start();
 }
@@ -321,14 +322,13 @@ function openGate(id,focus){qs(id).hidden=false;qs("simulator").inert=true;qs(fo
 function closeGate(id,focus){qs(id).hidden=true;qs("simulator").inert=false;qs(focus).focus({preventScroll:true});}
 qs("enterButton").addEventListener("click",()=>{
   if(started){closeGate("manualModal","manualButton");return;}
-  start();
+  void entry.enter();
 });
 qs("manualButton").addEventListener("click",()=>openGate("manualModal","enterButton"));
 qs("aboutButton").addEventListener("click",()=>openGate("aboutModal","closeAbout"));
 qs("closeAbout").addEventListener("click",()=>closeGate("aboutModal","aboutButton"));
 qs("retryButton").addEventListener("click",retry);
 qs("systemsButton").addEventListener("click",()=>sheet.open("systems"));
-qs("resetButton").addEventListener("click",()=>{restartGuide();change(()=>newState(initialState()));toast("已重設為冷艙");});
 qs("coachToggle").addEventListener("click",()=>{settings.coach=!guideOn();restartGuide();saveSettings(settings);refresh();frame();});
 for(const {kind,id,step,button} of groundButtons)button.addEventListener("click",()=>{pressed=id;inform(()=>departure.standRefusal()||({service:requestService,door:operateDoor,load:changeLoad})[kind](state,id,step));});
 qs("partClose").addEventListener("click",()=>showPart(null));qs("partAction").addEventListener("click",()=>inform(()=>departure.standRefusal()||operateDoor(state,part.door)));
@@ -345,7 +345,6 @@ qs("timeRange").addEventListener("input",e=>setTime(Number(e.target.value),{save
 qs("timeRange").addEventListener("change",()=>saveSettings(settings));
 document.querySelectorAll("[data-weather]").forEach(b=>b.addEventListener("click",()=>setWeather(b.dataset.weather)));
 document.querySelectorAll("[data-tier]").forEach(b=>b.addEventListener("click",()=>setTier(b.dataset.tier)));
-qs("resetButton").addEventListener("click",()=>keeper.clear()); // after the listener that resets
 const awake=createAwake({isOn:()=>settings.awake,inCockpit:()=>started,isBusy:()=>runningProcedures(state).length>0});
 bindSettings({settings,getViewer:()=>viewer,getAudio:()=>sounds.audio,canStayAwake:awake.supported});
 bindBenchmark(()=>viewer);
@@ -377,13 +376,11 @@ setInterval(()=>{
 },250);
 document.addEventListener("visibilitychange",()=>{if(document.hidden){sounds.stopSpeech();timeControl.stopWaiting();}});
 newState(state);
-const back=openSave(takeKept(),VIEW_NAMES);
+const back=openSave(takeKept(),VIEW_NAMES),fetched={load:importPart,getWeather:()=>settings.weather};
+const entry=createStartScreen({...fetched,saved:back?null:keeper.last(VIEW_NAMES),coach:settings.coach,onBegin(flight){if(flight)goOnWith(flight);start();},onResume(saved){goOnWith(saved);start();}});
+bindRestart({...fetched,getState:()=>state,onRestart(flight){restartGuide();if(flight)({guideDone,endSeen}=flight);change(()=>newState(flight?.state||initialState()));if(!flight)keeper.clear();}});
 if(back){goOnWith(back);freshCode=true;}
 setTime(settings.time,{save:false});markChoice("weather",settings.weather);markChoice("tier",settings.tier);markChoice("view",seat);showViewsOf(place);makeRoom();
-if(back)start();
-else{
-  offerResume(keeper.last(VIEW_NAMES),{coach:settings.coach,onResume(saved){goOnWith(saved);start();refresh();}});
-  qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});
-}
+if(back)start();else{qs("simulator").inert=true;qs("manualTitle").focus({preventScroll:true});}
 refresh();
 window.pageStarted(); // see index.html

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What a phone does to the page: it is closed and opened again, the "back" button, the screen that goes dark, and the
 // long frame-rate test, which must keep that from happening.
-//   SMOKE_LAYOUT=desktop|phone (default: phone)   SMOKE_PARTS=save,back,screen,frames,cockpit,hands (default: all)
+//   SMOKE_LAYOUT=desktop|phone (default: phone)   SMOKE_PARTS=save,begin,back,screen,frames,cockpit,hands (default: all)
 //   SMOKE_PICTURES=folder: also saves the start screen in every size
 // All but "frames", "cockpit" and "hands" run without the 3D view, whose model never arrives: nothing here depends on it, and it is quicker.
 import assert from "node:assert/strict";
@@ -34,14 +34,18 @@ async function visit({model = false} = {}) {
   return page;
 }
 const ready = page => page.waitForFunction(() => document.querySelector("#panelHint").textContent);
-const cold = async page => { await ready(page); await press(page, "#enterButton"); };
+/** With a flight to go on with, the first press only asks; a second one that comes at once is taken for a double tap. */
+const cold = async page => {
+  await ready(page); const asks = await visible(page, "resumeButton"); await press(page, "#enterButton");
+  if (asks) { assert.match(await text(page, "resumeWhen"), /放棄上次的飛行/); await page.waitForTimeout(500); await press(page, "#enterButton"); }
+};
 async function reload(page) { await page.reload({waitUntil: "domcontentloaded"}); await ready(page); }
 async function set(page, tab, id, position) { await system(page, tab); await press(page, controlIn(id, position)); }
 const close = async page => { if (await visible(page, "sidePanel")) await press(page, "#sheetClose"); };
 
 /** The start screen on phones of many sizes, upright and lying, with the bars of the browser: no text lies on another, and all of it can be read. */
 const SIZES = [[393, 851], [393, 727], [412, 732], [360, 740], [390, 664], [375, 667], [360, 640], [360, 612], [375, 553], [320, 568], [851, 393], [915, 412], [851, 337], [844, 340], [800, 360], [740, 320], [667, 375], [568, 320], [1280, 800], [1366, 650], [1920, 1080]];
-async function everythingFits(page, offer) {
+async function everythingFits(page, offer, name = offer ? "offer" : "first") {
   for (const [width, height] of SIZES) {
     await page.setViewportSize({width, height});
     const seen = await page.evaluate(() => {
@@ -56,7 +60,7 @@ async function everythingFits(page, offer) {
     const where = width + "x" + height + (offer ? " with the offer " : " ") + JSON.stringify(seen);
     assert.ok(seen.first >= 0 && seen.last <= 1 && seen.gap >= -1 && seen.foot <= 1 && seen.wide <= 0 && !seen.overlaps, where);
     if (offer) assert.ok(seen.inSight, "what this page is not has to be in sight: " + where);
-    if (pictures) await page.screenshot({path: `${pictures}/start-${offer ? "offer" : "first"}-${width}x${height}.png`});
+    if (pictures) await page.screenshot({path: `${pictures}/start-${name}-${width}x${height}.png`});
   }
   await page.setViewportSize(layout.viewport);
 }
@@ -97,6 +101,34 @@ const parts = {
       assert.equal(await visible(page, "resumeButton"), false, rubbish);
     }
     assert.ok(!page.asked.some(address => address.includes("share/")), "the preview picture belongs to other sites");
+    await page.close();
+  },
+  // A flight that begins further on: from the start screen, with a flight there already, without a connection, and from the cockpit.
+  async begin() {
+    const page = await visit(), choice = "#beginChoice [data-begin=", label = () => text(page, "enterButton"), asksFor = name => page.asked.some(address => address.includes(name));
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("a320-save")));
+    await ready(page); assert.equal(await page.locator(choice + "cold]").getAttribute("aria-pressed"), "true"); assert.ok(!asksFor("begin-state-logic"), "only who wants it fetches it");
+    for (const box of await page.locator("#beginChoice button").all()) { const {width, height} = await box.boundingBox(); assert.ok(width >= 44 && height >= 44, width + "x" + height); }
+    // It cannot be fetched: that is said, and the cold aircraft is still there to be chosen.
+    await page.route("**/src/begin-state-logic.mjs*", route => route.abort()); await press(page, choice + "runway]"); await press(page, "#enterButton");
+    await page.waitForFunction(() => !document.getElementById("beginNote").hidden, null, {timeout: 60000}); assert.match(await text(page, "beginNote"), /沒有載入成功/); assert.equal(await label(), "進入駕駛艙"); await everythingFits(page, false, "note");
+    await page.unroute("**/src/begin-state-logic.mjs*"); await press(page, choice + "runway]"); assert.equal(await visible(page, "beginNote"), false); assert.match(await page.locator("#manualModal .lead").textContent(), /跑道 10/);
+    await eventually(page, () => document.querySelector("[data-lamp=ExtPwrBtn] em").textContent === ""); // the picture shows the lamps of that aircraft
+    await press(page, "#enterButton"); await eventually(page, () => document.getElementById("manualModal").hidden);
+    assert.equal(await text(page, "enginesReadout"), "2/2 慢車"); await eventually(page, () => /等待起飛許可/.test(document.querySelector(".depart strong")?.textContent)); assert.equal(await visible(page, "coach"), false, "the guide is over");
+    await set(page, "light", "DomeLtSwtch", 1); await page.waitForTimeout(2600); assert.equal((await kept()).state.departure.stage, "askTakeoff");
+    // There is a flight now, and it is not given up without a question. Whoever chooses anew is asked anew.
+    await reload(page); assert.match(await text(page, "resumeWhat"), /2 具引擎慢車/); await press(page, choice + "boarded]"); assert.equal(await label(), "從登機完成開始"); await everythingFits(page, true, "begin");
+    await page.locator("#enterButton").dblclick(); assert.ok(await visible(page, "manualModal"), "a double tap does not answer the question"); assert.equal(await label(), "放棄，從登機完成開始"); await everythingFits(page, true, "ask");
+    await press(page, choice + "push]"); assert.equal(await label(), "從準備後推開始"); assert.match(await text(page, "resumeWhen"), /^上次離開/); await press(page, choice + "boarded]"); await press(page, "#enterButton");
+    assert.equal((await kept()).state.departure.stage, "askTakeoff", "still there"); await page.waitForTimeout(500); await press(page, "#enterButton"); await eventually(page, () => document.getElementById("manualModal").hidden);
+    assert.match(await text(page, "coachCount"), /^\d+\/\d+$/); assert.ok(await visible(page, "coach"), "the guide goes on"); assert.equal(await text(page, "apuReadout"), "AVAIL"); await page.waitForTimeout(2600); assert.equal((await kept()).state.departure.stage, "parked");
+    // From the cockpit: the cold aircraft with one press as before, another one after a question that goes away by itself.
+    const restart = "#restartChoice [data-begin="; await system(page, "guide"); assert.equal(await text(page, "resetButton"), "重設為冷艙"); await press(page, restart + "push]"); assert.equal(await text(page, "resetButton"), "重設到準備後推");
+    await press(page, "#resetButton"); assert.equal(await text(page, "resetButton"), "確定重新開始"); assert.equal(await text(page, "powerReadout"), "AC POWER"); await page.waitForTimeout(6300); assert.equal(await text(page, "resetButton"), "重設到準備後推");
+    await press(page, "#resetButton"); await press(page, "#resetButton"); await eventually(page, () => /已從準備後推/.test(document.getElementById("targetInfo").textContent)); await eventually(page, () => /停在 88/.test(document.querySelector(".depart strong")?.textContent));
+    assert.equal(await page.locator(".depart .solid").textContent(), "開始後推"); if (pictures) await page.screenshot({path: `${pictures}/restart.png`});
+    await press(page, restart + "cold]"); await press(page, "#resetButton"); assert.equal(await text(page, "powerReadout"), "OFF"); assert.equal(await text(page, "coachCount"), "1/18"); await page.waitForTimeout(300); assert.equal(await kept(), null);
     await page.close();
   },
   async back() {
