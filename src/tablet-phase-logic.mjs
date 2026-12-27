@@ -7,7 +7,7 @@
 import {hasAc, hasDc} from "./electrical-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {crewAtStand} from "./ground-logic.mjs";
-import {sheetIsNew} from "./loadsheet-logic.mjs";
+import {sheetIsNew, sheetWaits} from "./loadsheet-logic.mjs";
 
 /** page: id of a page in tablet-logic.mjs; part: number of its part. The tests look both up. */
 const phase = (title, page, part = 0) => Object.freeze({title, page, part});
@@ -59,7 +59,7 @@ export function phaseOf(s, before = "", rest = initialRest()) {
   const wasRunning = before === "running" || before === "shutdown";
   if (wasRunning && !starting(s) && !s.ground.services.clearance && !preparing(s, rest)) return "shutdown";
   if (starting(s) || running(s) || s.ground.startClearance || s.ground.services.clearance) return "start";
-  if (sheetIsNew(s) && s.engineMode !== 1 && !s.beacon) return "loadsheet"; // the vehicles have gone early: it still waits
+  if (sheetIsNew(s) && sheetWaits(s) && s.engineMode !== 1 && !s.beacon) return "loadsheet"; // the vehicles have gone early: it still waits, until it is accepted
   if (!hasAc(s)) return "cold"; // also with a switch turned: nothing follows from it yet
   return s.engineMode === 1 || s.beacon ? "start" : "power";
 }

@@ -91,6 +91,11 @@ test("the tablet turns to it also when the stairs have gone, and from it to the 
   operateTablet(s, {show: "loadsheet"}); assert.equal(s.tablet.chosen, false, "a look is no choice"); assert.equal(s.tablet.on, true);
   call(s, "clearance"); until(s, x => x.ground.startClearance); assert.deepEqual([s.tablet.phase, s.tablet.page, s.tablet.part], ["start", "departure", 0]);
 });
+test("once accepted, a sheet whose vehicles have gone early no longer keeps the tablet from its next page", () => {
+  const s = loading(); until(s, x => x.load.aboard.passengers >= 40); call(s, "boarding"); until(s, x => !x.ground.services.boarding); call(s, "stairs");
+  until(s, x => sheetWaits(x) && !Object.keys(x.ground.services).some(id => id !== "power")); advance(s, 60); assert.equal(s.tablet.phase, "loadsheet", "it still waits");
+  operateTablet(s, touchRow(s, 4)); advance(s, 1); assert.deepEqual([s.tablet.phase, s.tablet.page, s.tablet.part, s.tablet.chosen], ["power", "checklist", 0, false]);
+});
 test("a look at it by the button is no choice of a page, whatever the tablet showed before", () => {
   const s = loaded(); operateTablet(s, {wake: true}); operateTablet(s, {page: "weather", title: "天氣"}); assert.equal(s.tablet.chosen, true);
   operateTablet(s, {show: "loadsheet"}); assert.deepEqual([s.tablet.on, s.tablet.page, s.tablet.part, s.tablet.chosen], [true, "departure", 1, false]);
