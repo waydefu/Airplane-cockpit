@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The walk-round on the page: a small button that offers it while the guide waits, and the card that goes with the pictures. Where the walk stops is in
 // walk-views.mjs, what is said there in walk-logic.mjs. It only looks: nothing on the aircraft changes, and it can be left at any stop and taken up again.
+import {isOutside} from "./views-outside.mjs";
 import {STOP_COUNT, nameAt, stopOf, stopText, viewAt} from "./walk-logic.mjs";
 
 const LOOK_MS = 200; // how often it is looked whether the picture has got there; the first one has to be downloaded
@@ -25,7 +26,7 @@ export async function createWalk({getState, page, deck}) {
   await loadLooks();
   const place = document.getElementById("timeBox");
   let at = 0, begun = false, finished = false, flight = null; // the stop, once it has begun; the user has left the last stop; the aircraft all this belongs to
-  let from = null, going = null, offered = false, fled = false; // from: where the user was before; going: {view, left} until the picture gets there
+  let going = null, offered = false, fled = false; // going: {view, left} until the picture gets there
   const offer = Object.assign(document.createElement("button"), {type: "button", id: "walkOffer", className: "wait-chip walk-offer", hidden: true});
   offer.addEventListener("click", start);
   const card = Object.assign(document.createElement("div"), {id: "walkCard", className: "card walk-card", hidden: true});
@@ -50,6 +51,8 @@ export async function createWalk({getState, page, deck}) {
     }
     render();
   }
+  /** Something else has a button that is due: then that one is the main button, not one of the walk. */
+  const isDue = () => [...deck.querySelectorAll("#coachGo,#departBar .solid")].some(button => button.offsetHeight);
   /** The picture follows when it is ready; nobody tells. */
   function watch() {
     if (!going) return;
@@ -58,16 +61,16 @@ export async function createWalk({getState, page, deck}) {
   }
   function start() {
     if (finished) {at = 0; finished = false;}
-    const {view, panel} = page.now();
-    if (stopOf(view) < 0) from = view; // an outside view too: from there it began
-    if (panel) page.close();
+    if (page.now().panel) page.close();
     goTo(at);
     next.focus({preventScroll: true});
   }
   function goBack() {
+    const {view} = page.now();
     going = null;
-    page.go(from || "captain");
-    from = null;
+    // The button of the page knows the seat, also when the walk began from another outside view. Who has not left yet stays.
+    if (isOutside(view)) document.getElementById("placeButton").click();
+    else page.go(view);
     render();
   }
   function putLines(now) {
@@ -101,7 +104,9 @@ export async function createWalk({getState, page, deck}) {
     put(none, "這裡沒有做：" + text.none);
     before.hidden = at === 0;
     next.hidden = at === LAST;
-    leave.className = at === LAST ? "solid" : "quiet";
+    const main = isDue() ? "quiet" : "solid";
+    next.className = main;
+    leave.className = at === LAST ? main : "quiet";
     next.setAttribute("aria-label", "下一站" + (at < LAST ? "：" + nameAt(at + 1) : ""));
   }
   return {

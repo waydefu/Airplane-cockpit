@@ -26,4 +26,4 @@
   .walk-now li{line-height:1.4}
 }
 /* On its side there is the whole height for the card, so the last stop shows its list without scrolling. */
-@media(min-aspect-ratio:1/1) and (max-height:520px){.walk-now{max-height:calc(100dvh - 190px)}}
+@media(min-aspect-ratio:1/1) and (max-height:520px){.walk-now{max-height:calc(100dvh - 166px)}.walk-now li{line-height:1.4}}
