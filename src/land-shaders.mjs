@@ -17,8 +17,8 @@ const f=x=>x.toFixed(6);
  * buffer. The errors of large triangles are smaller than both.
  */
 export const under=level=>`gl_Position.z+=(${level})*(gl_Position.w*4e-6-projectionMatrix[3][2]*5e-3);`;
-/** Steps below the picture of the ground, which is at 0; concrete lies one deeper than asphalt. */
-export const DEPTH=Object.freeze({paint:"1.",asphalt:"2.",field:"5.",land:"6."});
+/** Steps below the picture of the ground, which is at 0; concrete lies one deeper than asphalt. The sea lies below all land, everywhere. */
+export const DEPTH=Object.freeze({paint:"1.",asphalt:"2.",field:"5.",land:"6.",sea:"8."});
 /** Positions are metres from the eye, so that nothing trembles far away from the airport: only the camera's direction is used. */
 const PLACE=/*glsl*/`${FAR_DEPTH}
 vec4 seen(vec3 fromEye){
@@ -81,7 +81,7 @@ void main(){
   else if(uFlat.w>0.)y=mix(min(y,uFlat.z)-2.5*(1.-smoothstep(660.,720.,r)),y,smoothstep(940.,1100.,r));
   vRel=vec3(at.x,uAnchor.y+uGroundY+y-sunk(at)-skirt*(aTile.z*.012+3.),at.y);
   vFog=airOver(vRel);
-  gl_Position=seen(vRel);if(field>0.)${under(DEPTH.land+"*field")}
+  gl_Position=seen(vRel);if(field>0.){${under(DEPTH.land+"*field")}gl_Position.z=min(gl_Position.z,gl_Position.w*.999985);} // not beyond the range, and before the sea
 }`;
 export const LAND_FS=/*glsl*/`${SCENERY_PARS}${SHIP_LIGHT}${WATER}
 precision highp sampler2DArray;
@@ -152,7 +152,10 @@ void main(){
   // A little lower than the sea of the tiles, which then always covers it.
   vRel=vec3(position.x,uAnchor.y+uGroundY-far*far*${f(1/(2*SIGHT_RADIUS)*1e6)}*1e-6-3.-far*.0004,position.z);
   vAt=uSeaPattern+vec2(dot(position.xz,uEast),dot(position.xz,uSouth))*${f(1/PERIOD)};
-  vFog=airOver(vRel);gl_Position=seen(vRel);
+  // Not farDepth(): a camera with a short range, that of the aircraft, which haze.mjs uses, has one depth for all beyond 2 km, and the sea came out before the land.
+  // It lies behind the farthest hills (END in farDepth) and the airport, and before the sky (.999995).
+  vFog=airOver(vRel);gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*vRel,1.);${under(DEPTH.sea)}
+  gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);
 }`;
 export const SEA_FS=/*glsl*/`${SCENERY_PARS}${WATER}
 varying vec3 vRel,vFog;varying vec2 vAt;

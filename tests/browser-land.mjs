@@ -155,6 +155,22 @@ async function drawing(){
     return {holes,held:T.env.ground.held,early,error:gl.getError(),other:other/now.length*4};
   });
   console.log(again);assert.equal(again.holes,0);assert.ok(again.held>20);assert.deepEqual([again.early,again.error],[0,0]);assert.ok(again.other<.03,"another picture after a lost context: "+again.other);assert.equal(asked,before,"fetched again");
+  // The sea lies below all land. At the airport the land is written into the depth buffer lower than it is, so that the pavement covers it: seen from
+  // 2000 ft it then lay behind the sea, and the airport was a pale blue rectangle; the air behind the engines showed the sea as well. These views show land only: without the sea they must be the same.
+  const flooded=await page.evaluate(async()=>{
+    const {createPavement}=await import(new URL("src/pavement.mjs",document.baseURI));await T.env.pave({createPavement});
+    const sea=T.env.scene.getObjectByName("env:sea"),gl=T.renderer.getContext(),result=[];
+    const take=()=>{T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    // The range of the camera of the world, that of the aircraft, with which the picture for the hot air behind the engines is taken (haze.mjs), and one that begins farther away.
+    for(const [near,far] of [[1,60000],[.1,2000],[15,60000]])for(const [along,height,bearing,down] of [[1362,12,272,30],[1000,150,92,35],[1000,610,92,60],[6000,610,272,32],[9000,914,272,32],[9000,610,182,32]]){
+      if(height<near)continue;
+      T.camera.near=1;T.camera.far=60000;T.camera.updateProjectionMatrix();T.look(along,height,bearing,down);T.step(.05);await T.until(()=>T.env.ground.settled,"the ground from above");T.step(0);T.camera.near=near;T.camera.far=far;T.camera.updateProjectionMatrix(); // which tiles: chosen for the usual range
+      const shown=sea.visible;sea.visible=true;const one=take();sea.visible=false;const other=take();sea.visible=shown;
+      let n=0;for(let i=0;i<one.length;i+=4)if(one[i]!==other[i]||one[i+1]!==other[i+1]||one[i+2]!==other[i+2])n++;result.push([near,along,height,n]);
+    }
+    T.camera.near=1;T.camera.far=60000;T.camera.updateProjectionMatrix();return result;
+  });
+  console.log("covered by the sea",flooded);for(const [near,along,height,points] of flooded)assert.equal(points,0,`the sea lies over the land, ${height} m above ${along}, near ${near}`);
   await page.evaluate(()=>T.env.dispose());await page.close();
 }
 /** The coarsest file comes last and another one fails: the hills are drawn, not the pictures of them, and the failure is told. */
