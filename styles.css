@@ -235,7 +235,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .encoder .steps{margin-top:8px}
 
 /* ---- pages of the case ---- */
-.row{display:flex;gap:8px}
+.row{display:flex;gap:8px}@media(max-width:340px){.row .quiet{padding:0 1px}}
 .slider{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:var(--t-text);margin-top:6px}
 .slider output{font-weight:700;font-size:var(--t-figure);line-height:1.2}
 /* A fader: its groove is light up to where it stands. --at (0 to 1) comes from showRange() in panel-slide.mjs. */
