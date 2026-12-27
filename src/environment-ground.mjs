@@ -26,8 +26,11 @@ function rubber(pattern){
 export function createGround({make,add,runs,pattern,forget,uniforms:given,stub}){
   const uniforms={uColor:{value:stub.grey},uLight:{value:stub.lit},uNight:{value:stub.black},uMirror:{value:stub.none},uRubber:{value:rubber(pattern)},uHalfPicture:{value:new THREE.Vector2(1,1)},...given,
     uOpenSun:{value:new THREE.Vector3(...KEY_HOURS.map(h=>sunPosition(h).direction[1]))}};
+  // The errors of the depth of the disc's large triangles grow with the slope of the ground in the picture: at a flat angle lines lost points to it. Their depth is
+  // moved by a share of that slope, a quarter of a point of the picture at every angle and distance: so what stands on a line still covers it, but for that quarter.
+  const flat={polygonOffset:true,polygonOffsetFactor:-.25,polygonOffsetUnits:0};
   /** [disc, lines], each {dry, wet}, for the flight deck or, with OUTSIDE, for the outside views. */
-  const materials=(own,defines)=>[[{},{}],[{MARKS:1},{transparent:true,depthWrite:false}]].map(([more,options])=>{
+  const materials=(own,defines)=>[[{},{}],[{MARKS:1},{transparent:true,depthWrite:false,...flat}]].map(([more,options])=>{
     const of=wet=>make(GROUND_VS,GROUND_FS,own,{side:THREE.DoubleSide,...options,defines:{...defines,...more,...wet}});return {dry:of({}),wet:of({WET:1})};});
   const inside=materials(uniforms,{});let outside=null,open=false,wet=false;
   const disc=runs(groundDisc(),inside[0].dry,1,"ground",{size:4*SECTOR,most:2,spare:8*SECTOR}),lines=add(linesGeometry(),inside[1].dry,1.25,"apron-marks");

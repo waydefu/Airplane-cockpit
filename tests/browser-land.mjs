@@ -155,6 +155,39 @@ async function drawing(){
     return {holes,held:T.env.ground.held,early,error:gl.getError(),other:other/now.length*4};
   });
   console.log(again);assert.equal(again.holes,0);assert.ok(again.held>20);assert.deepEqual([again.early,again.error],[0,0]);assert.ok(again.other<.03,"another picture after a lost context: "+again.other);assert.equal(asked,before,"fetched again");
+  // The lines of the apron lie in one plane with the picture of the ground. Seen at a flat angle some of their points were lost to it, and a line some way off became dashes.
+  // What stands on a line covers it, but for the lowest row of its points: a low black block, like a chock.
+  const painted=await page.evaluate(async()=>{
+    const {toScene}=await import(new URL("src/scene-frame-logic.mjs",document.baseURI)),{STAND:{groundY}}=await import(new URL("src/environment-logic.mjs",document.baseURI)),{THREE,env,camera,renderer}=T,lines=env.scene.getObjectByName("env:apron-marks"),gl=renderer.getContext(),W=960,H=540,result=[];
+    const place=(u,v,h)=>{const [x,z]=toScene(u,v,[0,0]);return [x,groundY+h,z];},clear=renderer.getClearColor(new THREE.Color()).getHex(),was=camera.clone(),only=/^env:(ground|apron-marks|pavement|paint|field)/;
+    const block=new THREE.Mesh(new THREE.BoxGeometry(.5,.16,.5),new THREE.MeshBasicMaterial({color:0x000000}));block.visible=false;
+    renderer.setSize(W,H);renderer.setClearColor(0);camera.aspect=W/H;camera.updateProjectionMatrix();
+    const take=()=>{renderer.clear();renderer.render(env.scene,camera);const a=new Uint8Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    const apart=(a,b,i)=>Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);
+    for(const [height,away,bearing] of [[1.7,60,4.7],[1.7,60,0],[1.7,60,1.6],[1.7,60,3.1],[1.7,120,2],[2.5,40,.8],[5,130,1.6],[5,250,0],[5,250,4.7],[20,100,1]]){
+      camera.position.set(...place(1392+away*Math.cos(bearing),276+away*Math.sin(bearing),height));camera.lookAt(...place(1392,276,0));camera.updateMatrixWorld();T.step(.05);T.step(0);
+      const others=env.scene.children.filter(o=>o.visible&&!only.test(o.name));for(const o of others)o.visible=false;
+      lines.visible=false;const bare=take();lines.visible=true;lines.material.depthTest=false;const free=take();lines.material.depthTest=true;const now=take();let points=0,lost=0;
+      for(let i=0;i<bare.length;i+=4)if(apart(free,bare,i)>6){points++;if(apart(now,bare,i)<3)lost++;}
+      for(const o of others)o.visible=true;result.push({height,away,bearing,points,lost});
+    }
+    // The blocks stand on points of the lines, found in the lines themselves.
+    env.scene.add(block);const at=lines.geometry.getAttribute("position"),through=[];
+    for(const [height,away] of [[1.7,8],[1.7,25],[5,12],[5,60],[12,25]])for(let k=0;k<6;k++){
+      const n=Math.floor((k+.5)/6*at.count),x=at.getX(n),z=at.getY(n),turn=k*1.1;block.position.set(x,groundY+.08,z);
+      camera.position.set(x+away*Math.cos(turn),groundY+height,z+away*Math.sin(turn));camera.lookAt(x,groundY,z);camera.updateMatrixWorld();T.step(.05);T.step(0);
+      const others=env.scene.children.filter(o=>o.visible&&o!==block&&!only.test(o.name));for(const o of others)o.visible=false;
+      lines.visible=false;const bare=take();block.visible=true;const covered=take();lines.visible=true;const now=take();block.visible=false;const line=take();
+      let points=0,shown=0,behind=0;const on=i=>apart(covered,bare,i)>6;
+      for(let i=W*4;i<bare.length;i+=4)if(on(i)){points++;if(apart(line,bare,i)>6)behind++;if(on(i-W*4)&&apart(now,covered,i)>3)shown++;} // the first row that is read is the lowest one
+      for(const o of others)o.visible=true;through.push({height,away,points,behind,shown});
+    }
+    env.scene.remove(block);block.geometry.dispose();block.material.dispose();renderer.setSize(320,200);renderer.setClearColor(clear);camera.copy(was);camera.updateMatrixWorld();T.step(0);return {result,through};
+  });
+  console.log("lines of the apron",painted);
+  for(const {height,away,points,lost} of painted.result){assert.ok(points>50,"no lines to be seen");assert.equal(lost,0,`${lost} of ${points} points of the lines are lost to the ground, ${height} m high, ${away} m away`);}
+  assert.ok(painted.through.reduce((sum,t)=>sum+t.behind,0)>300,"no line behind the blocks");
+  for(const {height,away,points,shown} of painted.through)assert.equal(shown,0,`a line shows through what stands on it: ${shown} of ${points} points, ${height} m high, ${away} m away`);
   // The sea lies below all land. At the airport the land is written into the depth buffer lower than it is, so that the pavement covers it: seen from
   // 2000 ft it then lay behind the sea, and the airport was a pale blue rectangle; the air behind the engines showed the sea as well. These views show land only: without the sea they must be the same.
   const flooded=await page.evaluate(async()=>{
