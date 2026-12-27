@@ -39,6 +39,15 @@ test("without the report nobody asks for the runway, and it always comes, also a
     if (said) {s.departure.stoppedByUser = false; until(flight, atStage("askLineUp"), 20);} else {assert.ok(openNeeds(s).some(({text}) => /座艙長/.test(text))); assert.match(departureView(s).detail, /座艙長/); wait(flight, 1); assert.equal(s.departure.stage, "holding");}
   }
 });
+test("opened again after the runway was asked for, the report counts as given: it is not said after the clearance, and only the call to the cabin comes", () => {
+  for (const stage of ["askLineUp", "liningUp"]) for (const older of [false, true]) {
+    const flight = taxiing(), {s} = flight; until(flight, atStage(stage), 900); const raw = JSON.parse(JSON.stringify(s)); if (older) delete raw.departure.cabin;
+    restoreDeparture(s, raw); assert.equal(s.departure.stage, stage); assert.ok(s.departure.cabin >= 0, stage + " without its report"); assert.doesNotMatch(saidNow(s), /座艙長/);
+    s.departure.stoppedByUser = false; const {heard, hear} = listen(s); until(flight, atStage("lineUp"), 400, hear); const order = heard.map(({id}) => id);
+    assert.ok(!order.includes("crew-cabin-ready")); assert.ok(order.includes("crew-liningup-1"));
+    restoreDeparture(s, JSON.parse(JSON.stringify(s))); assert.ok(s.departure.cabin >= 0, "on the runway too");
+  }
+});
 test("in the taxiing too a flight that is opened again hears it once more", () => {
   const flight = taxiing(), {s} = flight; wait(flight, 20); restoreDeparture(s, JSON.parse(JSON.stringify(s))); s.departure.stoppedByUser = false; wait(flight, 55); assert.equal(s.departure.cabin, -1); wait(flight, 10); assert.ok(s.departure.cabin >= 0);
   until(flight, atStage("lineUp"), 900);

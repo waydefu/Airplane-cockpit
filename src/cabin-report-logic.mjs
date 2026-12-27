@@ -2,12 +2,13 @@
 // The cabin before the take-off: on the way to the runway the purser reports that it is ready, and the captain answers. Without the
 // report nobody asks for the runway. Pure rules. 示意: our own words and seconds; what the cabin crew does meanwhile is not shown.
 //
-// It is not saved: in a flight that is opened again the report comes once more, on the way or, at the latest, at the holding point.
+// It is not saved: in a flight that is opened again on the way or at the holding point the report comes once more. Later than that
+// the runway has been asked for, which nobody does without the report: it counts as given. After the clearance it would come too late.
 import {CABIN_REPORT} from "./departure-texts.mjs";
 
 const TAXIED = 60, AT_HOLDING = 3;         // seconds of taxiing after which the cabin is ready, and at the holding point at the latest
 const ANSWERS = 3.5, OVER = 8;             // seconds after the report
-export const NOT_REPORTED = -1;
+export const NOT_REPORTED = -1, REPORTED_BEFORE = OVER;
 
 /** s.departure.cabin: seconds since the report, or NOT_REPORTED. */
 export const cabinReported = s => s.departure.cabin >= 0;

@@ -7,6 +7,7 @@
 // left the stand once: no take-off begins by itself after a visit.
 //
 // Where the user has steered, the place beside the line and the choice are kept too, if the aircraft could stand there.
+import {REPORTED_BEFORE} from "./cabin-report-logic.mjs";
 import {STAGES, initialDeparture, stageSeconds, stopReason, waitOnRunway} from "./departure-logic.mjs";
 import {answersWithLight, crewLightsOff, crewNear} from "./lights-order-logic.mjs";
 import {haltAircraft, initialMotion, placeBesideLine, routeGoal, standingAt, steerByHand} from "./motion-logic.mjs";
@@ -47,6 +48,7 @@ export function restoreDeparture(s, raw, dropped = []) {
   s.departure = initialDeparture();
   if (index <= 0) return crewNear(s) ? crewLightsOff(s) : "";
   const {id, goal} = STAGES[index], [from, to] = legOf(index);
+  if (index > STAGES.findIndex(stage => stage.id === "holding")) s.departure.cabin = REPORTED_BEFORE;
   if (FLOWN.includes(id)) {
     const flown = record(motion.plan).flaps, flaps = ["takeoff", "over"].includes(id) && TAKEOFF_FLAPS.includes(flown) ? flown : s.flapLever;
     waitOnRunway(s, flaps);
