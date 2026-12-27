@@ -130,9 +130,6 @@ void main(){
 }`;
 
 /** A sky without clouds, until the pictures of sky.mjs have come. */
-export const SKY_VS=/*glsl*/`
-varying vec3 vDir;
-void main(){vDir=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.999995,p.w);}`;
 export const SKY_FS=/*glsl*/`${SCENERY_PARS}
 varying vec3 vDir;
 void main(){

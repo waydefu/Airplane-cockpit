@@ -22,7 +22,9 @@ import {createRain} from "./rain.mjs";
 import {createGrain} from "./ground-grain.mjs";
 import {placeStand} from "./stand-logic.mjs";
 import {createWandLamps} from "./wand-lamps-logic.mjs";
-import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_VS,SKY_FS} from "./environment-shaders.mjs";
+import {GROUND_VS,GROUND_FS,PANO_VS,PANO_FS,NEAR_VS,NEAR_FS,SKY_FS} from "./environment-shaders.mjs";
+import {SKY_VS} from "./sky-shaders.mjs";
+import {everywhere} from "./sky-shapes.mjs";
 
 const {RAD,PANO,STAND,clamp,smooth}=L,lerp=(a,b,t)=>a+(b-a)*t;
 /** The one switch: real ground and sea (land.mjs), or the three pictures of the horizon that take over when it cannot be had. */
@@ -71,7 +73,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   const ground=runs(groundDisc(),groundDry,1,"ground",{size:4*SECTOR,most:2,spare:8*SECTOR});
 
   // ---- the sky: a plain one until the clouds of sky.mjs have come
-  const plainSky=add(new THREE.BoxGeometry(2,2,2),make(SKY_VS,SKY_FS,{},{side:THREE.BackSide,depthWrite:false}),2,"plain-sky");plainSky.frustumCulled=false;
+  const plainSky=add(everywhere(),make(SKY_VS,SKY_FS,{},{depthWrite:false}),2,"plain-sky");plainSky.frustumCulled=false;
   const uPictured=v1(0); // 1 when the pictures of sky.mjs are drawn, 0 for the plain sky
   const sky=createSky({renderer,put,pictures,progress,tier,pixelSize:extra.uPix,compile:onGroup,onLight:()=>relight(),onChange(){pending=true;}});
   const moonAt=L.directionFromBearing(L.MOON.bearing,L.MOON.elevation),toWorld=(e,n)=>{const w=L.enuToWorld(e,n,0);return [w[0],w[2]];};

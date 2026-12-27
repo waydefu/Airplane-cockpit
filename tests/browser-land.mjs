@@ -69,6 +69,20 @@ async function drawing(){
   assert.ok(flight.early>0,"everything was there before the flight began");assert.equal(flight.both,false,"pictures of the horizon in front of the real hills");assert.equal(flight.panorama,false);
   assert.ok(flight.triangles<=50000,String(flight.triangles));assert.equal(flight.ground.problem,null);assert.ok(flight.ground.held<=flight.ground.layers);
   assert.ok(flight.ground.bytes<22.5e6&&flight.ground.memory<10.5e6,"memory: "+flight.ground.bytes+" and "+flight.ground.memory);
+  // The sky lies behind everything, whichever way the camera looks. In these directions a corner of a box around the eye lies exactly beside the eye: with such a
+  // box the sky was drawn over ground, aircraft and vehicles alike, one white sheet. The picture shows ground only: without the sky it must be the same.
+  const covered=await page.evaluate(async()=>{
+    await T.until(()=>T.env.sky.state,"the clouds",30000);const was=T.camera.clone();T.look(1362,9,92,30);T.step(.05);
+    const result=[],{x,y,z}=T.camera.position,gl=T.renderer.getContext(),all=T.env.scene.children.filter(o=>/^env:(plain-)?sky/.test(o.name)),shown=all.map(o=>o.visible);
+    const take=()=>{T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    for(const name of ["env:plain-sky",all.find((o,i)=>shown[i]&&o.name!=="env:plain-sky").name])for(const [a,b,c] of [[2,-3,5],[5,-3,2],[1,-3,2],[2,-3,1],[3,-4,7],[3,-5,2]])for(const [e,s] of [[1,1],[1,-1],[-1,1],[-1,-1]]){
+      T.camera.lookAt(x+a*e,y+b,z+c*s);T.camera.updateMatrixWorld();
+      for(const o of all)o.visible=o.name===name;const one=take();for(const o of all)o.visible=false;const other=take();
+      let n=0;for(let i=0;i<one.length;i+=4)if(one[i]!==other[i]||one[i+2]!==other[i+2])n++;if(n)result.push([name,a*e,b,c*s,n]);
+    }
+    all.forEach((o,i)=>{o.visible=shown[i];});T.camera.copy(was);T.camera.updateMatrixWorld();T.step(0);return result;
+  });
+  console.log("covered by the sky",covered);assert.deepEqual(covered,[],"the sky lies over the ground");
   // Another picture quality keeps the ground, and a jump of the camera brings the ground of the new place while the eye stands still.
   const change=await page.evaluate(async()=>{
     const result={bare:[],shown:[]},{chooseTiles,createCatalogue}=await import(new URL("src/land-tiles-logic.mjs",document.baseURI)),{LAND_TIERS,LAYERS}=await import(new URL("src/land-mesh-logic.mjs",document.baseURI));
