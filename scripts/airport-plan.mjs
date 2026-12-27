@@ -50,15 +50,8 @@ export const LANES = from("chart", [
   {id: "E1", width: 23, line: [[2039, 34], [2088, 57], [2122, 76], [2183, 111], [2246, 148], [2275, 168]]},
   {id: "E east", width: 23, line: [[1760, 320], [1953, 263], [2399, 130], [2447, 116], [2486, 108], [2561, 108], [2580, 99], [2590, 80], [2591, 34]]}
 ]);
-/** Concrete of apron 2 and of the stands for helicopters, up to the middle of CC and W. */
-export const APRON_2 = Object.freeze([[608.6, 232], [697.6, 226], [700, 206.3], [692.9, 206.3], [692.9, 179.3], [719.9, 179.3],
-  [719.9, 206.3], [713, 206.3], [728, 223], [768, 221], [766, 182], [896.6, 172], [930, 171], [1073, 171],
-  [1216, 160], [1234, 186], [1239, 234], [1267, 428], [812.9, 456.5], [790, 448], [643, 366], [600, 325], [593, 275]].map(Object.freeze));
-/** Grass within apron 3, north of E, to both sides of the road that crosses it. That it is grass is 示意. */
-export const ISLANDS = from("chart", [
-  {id: "west of the link", outline: [[1540, 302], [1605, 302], [1611, 309], [1621, 343], [1560, 362], [1546, 352], [1540, 340]]},
-  {id: "east of the link", outline: [[1622, 303], [1686, 303], [1689, 323], [1636, 340]]}
-]);
+// The concrete of apron 2 and the grass within apron 3: the page draws them as well.
+export {APRON_2, ISLANDS} from "../src/apron-ground-logic.mjs";
 
 /** Roads that none of our vehicles uses, [u, v] along the middle. */
 export const ROADS_BESIDE = from("plan 2016", [

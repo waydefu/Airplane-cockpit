@@ -3,14 +3,17 @@
 // nothing of the baked airport in the way.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {HOLDING_POSITION,OBSTACLES,OUR_STAND,POINTS,RUNWAY,STANDS,TAXIWAY_WIDTH} from "../src/airport-logic.mjs";
+import {HOLDING_POSITION,OBSTACLES,OUR_STAND,POINTS,ROADS,RUNWAY,STANDS,TAXIWAY_WIDTH} from "../src/airport-logic.mjs";
 import {OUTER_WHEEL,OUTLINE,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
 import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
-import {BAKED_GROUND,LAMPS,PAINT,SLOPE,layoutPavement,pavementMesh,roomAt} from "../src/pavement-logic.mjs";
+import {BAKED_GROUND,LAMPS,PAINT,SLOPE,drawnGround,layoutPavement,pavementMesh,roomAt} from "../src/pavement-logic.mjs";
 import {BLUE,GREEN,joinLamps} from "../src/pavement-place-logic.mjs";
+import {APRON_2,ISLANDS,ISLAND_MASTS} from "../src/apron-ground-logic.mjs";
+import {MASTS} from "../scripts/build-terrain.mjs";
+import {runwayToScene} from "../src/environment-logic.mjs";
 import {SCENE_ORIGIN,clearance,fromScene,solidPoints} from "./baked-airport-kit.mjs";
 
-const layout=layoutPavement(),mesh=pavementMesh(layout),route=buildRoute();
+const layout=layoutPavement(),ground=drawnGround(layout),mesh=pavementMesh(layout),route=buildRoute();
 const near=(actual,wanted,within,what="")=>assert.ok(Math.abs(actual-wanted)<=within,what+" "+actual+" instead of "+wanted);
 const threes=a=>Array.from({length:a.length/3},(_,i)=>[a[3*i],a[3*i+1],a[3*i+2]]);
 const toLine=(p,points)=>Math.min(...points.slice(1).map((b,i)=>{
@@ -72,6 +75,31 @@ test("the nose wheel follows the painted line",()=>{
     assert.ok(nose[1]<.1||toLine(nose,layout.centres[0])<.1,"at "+route.s[i]);
   }
 });
+test("what is drawn holds the whole pavement, and nothing was left out that would leave a hole",()=>{
+  for(const {id,faces} of layout.areas)for(const [a,b,c] of faces)for(let i=1;i<12;i++)for(let j=1;i+j<12;j++){
+    const [u,v]=[0,1].map(k=>(a[k]*i+b[k]*j+c[k]*(12-i-j))/12);
+    assert.ok(roomAt(ground,u,v)>-1e-3||roomAt(ground,u+.01,v+.01)>0,"nothing drawn under "+id+" at "+u+", "+v);
+  }
+  assert.ok(ground.edge.every(line=>line.closed));assert.equal(ground.edge.length,layout.edge.length+ISLANDS.length+ISLAND_MASTS.length);
+});
+test("the vehicles drive on concrete: no road leaves it, and it holds what the chart shows as apron 2",()=>{
+  // The road north of stand 41 lies up to .7 m over the chart's edge of the apron, that over E 1.6 m over an island: less than either drawing is good to.
+  for(const {id,width,line} of Object.values(ROADS))for(let i=1;i<line.length;i++){
+    const [[a,b],[c,d]]=[line[i-1],line[i]],long=Math.hypot(c-a,d-b);
+    for(let s=0;s<=long;s++)for(const [side,least] of [[0,2],[-width/2,-1.7],[width/2,-1.7]]){
+      const u=a+(c-a)*s/long-(d-b)/long*side,v=b+(d-b)*s/long+(c-a)/long*side;
+      if(v<480)assert.ok(roomAt(ground,u,v)>least,id+" at "+u+", "+v+" is on the grass"); // beyond lie the pictures of the town and no lawn
+    }
+  }
+  for(const [i,[u,v]] of APRON_2.entries())if(i<2||i>7)assert.ok(roomAt(ground,u,v)>-1.1,"corner "+i+" of apron 2");
+});
+test("every mast of the aprons stands on a paved foot",()=>{
+  // MASTS is in the frame of the baked pictures, turned against the runway.
+  const table=(u,v)=>runwayToScene([u,v]),zero=table(0,0),along=table(1,0).map((x,k)=>x-zero[k]),across=table(0,1).map((x,k)=>x-zero[k]),on=(p,way)=>(p[0]-zero[0])*way[0]+(p[1]-zero[1])*way[1];
+  const masts=MASTS.map(p=>[on(p,along),on(p,across)]),near=masts.filter(([,v])=>v<480);assert.ok(near.length>=5);
+  for(const [u,v] of near)assert.ok(roomAt(ground,u,v)>1.8,"the mast at "+u+", "+v+" stands in the grass");
+  for(const mast of ISLAND_MASTS)assert.ok(masts.some(([u,v])=>Math.hypot(u-mast[0],v-mast[1])<.01),"no mast stands at "+mast);
+});
 test("the mesh is small, faces up, and ends in a slope of 4 m",()=>{
   const arrays=[...Object.values(mesh.surface),...Object.values(mesh.paint),mesh.lamps.position];
   const bytes=arrays.reduce((sum,a)=>sum+a.byteLength,0),triangles=(mesh.surface.index.length+mesh.paint.index.length)/3;
@@ -84,12 +112,12 @@ test("the mesh is small, faces up, and ends in a slope of 4 m",()=>{
     assert.ok(up>0,"face looks down at "+a);
     if(a[1]===0&&b[1]===0&&c[1]===0)level++;else slope++;
   }
-  assert.equal(slope,2*layout.edge.reduce((sum,line)=>sum+line.points.length,0),"a slope along every edge");
+  assert.equal(slope,2*ground.edge.reduce((sum,line)=>sum+line.points.length,0),"a slope along every edge");
   assert.ok(level>100);
   for(const [u,height,v] of points){
     assert.ok(height===0||height===-SLOPE.drop);
     // At outer corners its own corner lies farther out, so that both sides are 4 m wide.
-    const wide=-roomAt(layout,u,v);
+    const wide=-roomAt(ground,u,v);
     if(height)assert.ok(wide>SLOPE.width-.02&&wide<=SLOPE.width*Math.SQRT2+.02,"the slope is "+wide+" m wide at "+u+", "+v);
   }
   const {position,index}=mesh.paint;

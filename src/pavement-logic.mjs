@@ -9,6 +9,7 @@
 // Lengths, widths and the points of the centre lines are published (eAIP). The outlines marked "chart" are measured on the
 // CAA aerodrome chart, good to about 3 m. The size of the figures and of the thin lines is 示意.
 import {parkedAt, pointOf} from "./aircraft-size-logic.mjs";
+import {APRON_SHAPES} from "./apron-ground-logic.mjs";
 import {HOLDING_POSITION, OUR_STAND, POINTS, RUNWAY, TAXIWAY_WIDTH} from "./airport-logic.mjs";
 import {FIGURES} from "./painted-figures-logic.mjs";
 import {MAIN_X} from "./scene-frame-logic.mjs";
@@ -62,6 +63,8 @@ const SHAPES = [
   // 示意: how far the concrete in front of the terminal reaches. It lies under W and apron 3, and ends under the terminal.
   {id: "aprons 1 and 2", apron: true, middle: [1290, 480], rim: [[996, 446], [1267, 428], [1330, 405], [1450, 395], [1541, 375], [1541, 532], [996, 532]]}
 ];
+/** These lie wholly under other concrete by now. They still say where a taxiway ends and its lamps stand, but nobody needs to draw them. */
+const UNDER = ["corner N1/CC N1 CC", "corner W/CC CC W", "corner of W and CC"];
 /** Where a taxiway borders on aprons and taxiways that are not here, or goes on as one: no painted edge and no lamps, chart. */
 const OPEN = [
   {id: "WH", rim: [[485, 235], [655, 235], [640, 362], [485, 252]]},
@@ -209,11 +212,20 @@ export function layoutPavement() {
   };
 }
 
+/**
+ * What is drawn, {areas, edge}: the pavement of layoutPavement() and the concrete beside it, where our aircraft has no business. It is a table of its
+ * own, because the rules for rolling by hand and what they count as solid end at `areas`.
+ */
+export function drawnGround({areas}) {
+  const all = [...areas.filter(a => !UNDER.includes(a.id)), ...APRON_SHAPES.map(shape)];
+  return {areas: all, edge: border(all)};
+}
+
 function toSegment(p, a, b) {
   const way = minus(b, a), t = Math.max(0, Math.min(1, ((p[0] - a[0]) * way[0] + (p[1] - a[1]) * way[1]) / (way[0] ** 2 + way[1] ** 2)));
   return length(p, move(a, way, t));
 }
-/** Metres from a point to the edge of the pavement: positive on it, negative beside it. */
+/** Metres from a point to the edge of the pavement, or of what is drawn: positive on it, negative beside it. */
 export function roomAt(layout, u, v) {
   let least = Infinity;
   for (const {points, closed} of layout.edge)
@@ -287,13 +299,13 @@ const inPieces = (points, closed) => points.flatMap((p, i) => {
 });
 
 /**
- * Everything for the picture. Positions are [u, height, v], three.js style with y up; every face looks up.
+ * Everything for the picture; ground: see drawnGround(). Positions are [u, height, v], three.js style with y up; every face looks up.
  * surface  the pavement, level at 0, and the slope around it, whose outer edge has the height -SLOPE.drop
  * paint    to be drawn over it, positions only [u, v]. line: way to the outside of the line (u, v, 127 = 1), half width with the sign of the side in
  *          units of 5 cm, PAINT. With these the drawing can widen a line that is thinner than a pixel, and fade it instead.
  * lamps    the first `blue` stand beside the edges, the others are green and lie in the centre lines
  */
-export function pavementMesh(layout) {
+export function pavementMesh(layout, ground = drawnGround(layout)) {
   const surface = {position: [], index: []}, paint = {position: [], line: [], index: []};
   const corners = new Map();
   const corner = ([u, v], height) => {
@@ -302,9 +314,9 @@ export function pavementMesh(layout) {
     return corners.get(key);
   };
   // From above, u to the right and v downwards: a face that turns to the right there has to be turned round to look up.
-  for (const {faces} of layout.areas) for (const [a, b, c] of faces)
+  for (const {faces} of ground.areas) for (const [a, b, c] of faces)
     surface.index.push(corner(a, 0), corner(c, 0), corner(b, 0));
-  for (const {points, closed} of layout.edge) {
+  for (const {points, closed} of ground.edge) {
     const low = shifted(points, -SLOPE.width, closed);
     for (let i = closed ? 0 : 1; i < points.length; i++) {
       const k = (i || points.length) - 1, a = corner(points[k], 0), b = corner(points[i], 0);
