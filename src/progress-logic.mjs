@@ -13,6 +13,7 @@ export function timeText(seconds){
   const half=Math.round(seconds/30)/2;return "約 "+Math.floor(half)+(half%1?" 分半":" 分鐘");
 }
 
+const ARRIVED="已下載，處理中";
 const value=x=>typeof x==="function"?x():x;
 export function createProgress(){
   const parts=new Map(),problems=new Map();let changed=()=>{};
@@ -69,11 +70,12 @@ export function statusText(progress,{trouble=null,seconds=null}={}){
   else if(offered.length){text=[...new Set(offered.map(p=>p.why))].map(why=>names(offered.filter(p=>p.why===why))+why).join("，")+"，重新載入 3D 畫面即可套用";action="apply";}
   if(loading.length){
     const sizes=progress.awaited(),is=ids=>loading.some(p=>ids.includes(p.id)),asked=loading.filter(p=>ASKED.includes(p.id)),outside=is(["outside"]);
-    const arrived=outside&&(!sizes||sizes.received>=sizes.total); // or not begun: its program comes first
+    const arrived=!!sizes&&sizes.total>0&&sizes.received>=sizes.total;
     // The aircraft goes ahead of everything. Its crew does not hold up the view, so what else is missing is said as well.
     const what=outside?names(asked):!is(PICTURES)?names(loading):text?"其餘":[names(asked),is(SCENERY)?"機場與清晰圖片":"清晰圖片"].filter(Boolean).join("、");
     rest=trouble?{text:trouble+"。會自動繼續",numbers:""}
-      :arrived?{text:"正在準備"+names(asked),numbers:""}
+      :outside&&(arrived||!sizes)?{text:"正在準備"+names(asked),numbers:""} // without sizes it has not begun: its program comes first
+      :arrived?{text:what+ARRIVED,numbers:""}
       :{text:what+"下載中",
         numbers:sizes?mb(sizes.received)+"／"+mb(sizes.total)+" MB"+(seconds!==null?"，"+timeText(seconds):""):""};
   }
@@ -84,6 +86,6 @@ export function statusText(progress,{trouble=null,seconds=null}={}){
 export function partText(p){
   if(p.state==="failed")return "失敗："+p.reason;
   if(p.state==="waiting")return p.why+"，尚未套用";
-  if(p.state==="loading"){const total=value(p.total),got=value(p.received);if(p.id==="code")return "下載中 "+got+"／"+total+" 個檔案";return !total?"下載中":got<total?"下載中 "+mb(got)+"／"+mb(total)+" MB":"已下載，處理中";}
+  if(p.state==="loading"){const total=value(p.total),got=value(p.received);if(p.id==="code")return "下載中 "+got+"／"+total+" 個檔案";return !total?"下載中":got<total?"下載中 "+mb(got)+"／"+mb(total)+" MB":ARRIVED;}
   return p.note||"正常";
 }

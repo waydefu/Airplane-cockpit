@@ -7,7 +7,8 @@ import fs from "node:fs";
 import {CONTROLS,CONTROL_GROUPS,controlById,controlsOfGroup} from "../src/controls.mjs";
 import {KINDS} from "../src/controls-kit.mjs";
 import {initialState,operate,selectPosition} from "../src/sim.mjs";
-import {HAPTICS,axisFor,rotationInto} from "../src/feedback-logic.mjs";
+import {axisFor,rotationInto} from "../src/feedback-logic.mjs";
+import {FEEL_OF_KIND,patternOf} from "../src/haptics-logic.mjs";
 import {IR_POSITIONS} from "../src/inertial-logic.mjs";
 import {NAME,SHAPES,clockwise,dialPlaces,shapeOf,trackRow} from "../src/panel-shapes-logic.mjs";
 
@@ -34,7 +35,7 @@ test("what each control is on the aircraft",()=>{
 });
 test("every kind has a shape and a haptic, and only push buttons and EMER EXIT LT have a lamp",()=>{
   assert.deepEqual(Object.keys(SHAPES).sort(),Object.keys(KINDS).sort());
-  for(const kind of Object.keys(KINDS))assert.ok(HAPTICS[kind],kind);
+  for(const kind of Object.keys(KINDS))assert.ok(patternOf(FEEL_OF_KIND[kind],"middle"),kind);
   for(const c of CONTROLS){
     assert.ok(shapeOf(c),c.id);
     // The OFF light of EMER EXIT LT is a square of its own beside the switch.

@@ -149,7 +149,8 @@ try{
     const page=await open(LAYOUTS[layout]);
     await page.addInitScript(watch,[HORIZON,LAND]);
     await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:10,toolsRest:false})));
-    await page.goto(url+"?depart&at=push60",{waitUntil:"domcontentloaded",timeout:30000});
+    await page.goto(url+"?depart&at=push60",{waitUntil:"domcontentloaded",timeout:30000});await page.waitForFunction(()=>document.querySelector("#panelHint").textContent,null,{timeout:90000});
+    assert.equal(await page.locator("#beginRow").isVisible(),false,"the address says where it begins, nothing else is offered");
     await page.locator("#enterButton").click();
     await expectReady(page);
     assert.match(await panel(page),/開發中的離場畫面：/);

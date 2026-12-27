@@ -24,6 +24,13 @@ test("the small status names what is coming, what failed, and what can be done",
   p.done("surfaces");assert.equal(statusText(p),null);
   p.fail("controls",new Error("x"));assert.equal(statusText(p).action,null);p.clear();assert.deepEqual(p.list,[]);
 });
+test("what has arrived in full is not called on its way, also while something is still done with it",()=>{
+  const p=createProgress();p.start("sharp",{total:4e6,received:4e6});p.start("airport",{total:2e6,received:2e6});
+  assert.deepEqual(statusText(p,{seconds:0}),{text:"機場與清晰圖片已下載，處理中",numbers:"",action:null});assert.equal(partText(p.get("sharp")),"已下載，處理中","the same words as in the list");
+  p.fail("airport",new Error("x"),()=>{});assert.equal(statusText(p).text,"沒有載入成功：機場與停放的飛機。其餘已下載，處理中");
+  p.start("clouds");assert.equal(statusText(p).text,"沒有載入成功：機場與停放的飛機。其餘下載中","the size is not known yet");
+  assert.match(statusText(p,{trouble:"沒有網路"}).text,/沒有網路。會自動繼續$/);
+});
 test("the aircraft goes first, its crew and the apron do not hide that the airport is still on its way",()=>{
   const p=createProgress();p.start("airport",{total:4e6,received:1e6});p.start("outside",{total:4e6,received:1e6});p.start("crew",{total:1e6,received:0});p.start("apron",{total:1e6,received:0});
   assert.deepEqual(statusText(p),{text:"機外的飛機、地勤人員與車輛下載中",numbers:"1.0／5.0 MB",action:null});

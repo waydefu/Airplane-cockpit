@@ -67,6 +67,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .segment .is-current,.tabs [aria-selected=true]{background:linear-gradient(var(--plate-hi),var(--plate));color:var(--engraved);font-weight:700;box-shadow:var(--raised)}
 .choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 .choices button{min-height:46px}
+.choices:has(>:nth-child(6)){grid-auto-flow:row;grid-template-columns:repeat(4,1fr);gap:2px} /* in one row the names would touch */
 
 /* Nothing in here may enlarge the page: the 3D view fills it, and there two fingers mean something else. The pages before
    and beside it (.gate) can be enlarged. */
@@ -234,7 +235,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .encoder .steps{margin-top:8px}
 
 /* ---- pages of the case ---- */
-.row{display:flex;gap:8px}
+.row{display:flex;gap:8px}@media(max-width:340px){.row .quiet{padding:0 1px}}
 .slider{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:var(--t-text);margin-top:6px}
 .slider output{font-weight:700;font-size:var(--t-figure);line-height:1.2}
 /* A fader: its groove is light up to where it stands. --at (0 to 1) comes from showRange() in panel-slide.mjs. */
@@ -355,11 +356,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .notes:has(.grip-bar:not([hidden])) .waits:not(.is-fast,.is-limited,.is-alone,.is-open){display:none}
 .notes:has(.grip-bar:not([hidden])) .waits:not(.is-open){order:-1}
 /* Around the control in the 3D cockpit that the guide points to (guide-mark.mjs). */
-/* Four corners, a pale line with a dark rim. They come in once for a new step (is-arriving), then stand still. */
+/* Four corners, a pale line with a dark rim, both heavier than the white outline that the panel has around every button. They come in once for a new step (is-arriving), then stand still. */
 .guide-mark{position:absolute;left:0;top:0;pointer-events:none}
-.guide-mark:before,.guide-mark:after{content:"";position:absolute;--ends:#000 var(--corner),transparent 0 calc(100% - var(--corner)),#000 0;--corner:clamp(12px,30%,20px);--corners:linear-gradient(var(--ends)),linear-gradient(90deg,var(--ends));-webkit-mask-image:var(--corners);mask-image:var(--corners);-webkit-mask-composite:source-in;mask-composite:intersect}
-.guide-mark:before{inset:-1px;border:4px solid rgb(9 14 18/.62);border-radius:10px;--corner:clamp(14px,30%,22px)}
-.guide-mark:after{inset:0;border:2px solid var(--mark);border-radius:9px}
+.guide-mark:before,.guide-mark:after{content:"";position:absolute;--ends:#000 var(--corner),transparent 0 calc(100% - var(--corner)),#000 0;--corner:clamp(14px,34%,24px);--corners:linear-gradient(var(--ends)),linear-gradient(90deg,var(--ends));-webkit-mask-image:var(--corners);mask-image:var(--corners);-webkit-mask-composite:source-in;mask-composite:intersect}
+.guide-mark:before{inset:-2px;border:7px solid rgb(9 14 18/.8);border-radius:11px;--corner:clamp(18px,36%,28px)}
+.guide-mark:after{inset:0;border:3px solid var(--mark);border-radius:9px}
 .guide-mark.is-arriving:before,.guide-mark.is-arriving:after{animation:approach .5s cubic-bezier(.2,.7,.3,1)}
 .deck.is-clean .guide-mark{display:none}
 /* The control selected in the 3D cockpit (src/grip-panel.mjs): a bar above the strip of the guide, which keeps its place.
@@ -441,14 +442,23 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .gate .list{margin-top:18px}
 .gate-foot{padding:14px calc(22px + var(--safe-r)) calc(14px + var(--safe-b)) calc(22px + var(--safe-l));width:min(100%,680px);margin:0 auto;display:grid;gap:4px}
 .gate-foot p{font-size:var(--t-note);color:var(--soft);margin-top:4px;text-align:center}
-/* The offer to go on with the last flight: the likelier of the two buttons is the filled one and comes first. */
+/* A name and in the same row its choices: where the flight begins, how strong the phone vibrates. */
+.pick{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;font-size:var(--t-text);color:var(--soft)}
+.pick .choices button,#beginRow #beginChoice button{min-height:48px;padding:0 2px}.sheet .pick{margin-top:8px}.gate-foot .pick{margin-bottom:8px}.gate-foot .begin-note{color:var(--amber)}
+/* The offer to go on with the last flight: the likelier of the two buttons is the filled one. Which one it is and what they say can change under a finger, so
+   both are of one size and keep their places; only the text above them grows. */
 .gate-foot.has-offer{gap:10px}.gate-foot .resume{font-size:var(--t-text);line-height:1.5}.gate-foot .resume p{margin:0;text-align:left;font-size:var(--t-text)}
-.gate-foot.has-offer .quiet{order:1;min-height:48px;font-size:15px}.gate-foot.has-offer>p{order:2;margin:0}
+.gate-foot.has-offer :is(.solid,.quiet){min-height:50px;font-size:16px}.gate-foot.has-offer :is(.pick,p){margin:0}
 /* Whoever comes back knows how to look around, and finds it again under 操作指南. What this page is stays in sight. */
 @media(max-aspect-ratio:1/1) and (max-height:700px),(min-aspect-ratio:1/1) and (min-height:521px) and (max-height:900px){.gate:has(.has-offer) .gate-hero{--korry:58px;height:112px}.gate:has(.has-offer) .gate-hero .plate{padding-bottom:4px}}
+/* A low upright screen has no room for three rows: the two ways to go on stand side by side. */
+@media(max-aspect-ratio:1/1) and (max-height:650px){
+  .gate-foot.has-offer{grid-template-columns:1fr 1fr;gap:8px}.gate-foot.has-offer :is(.resume,.pick,.begin-note),.gate-foot.has-offer>p{grid-column:1/-1}
+  .gate-foot.has-offer :is(.solid,.quiet){padding:0 8px;min-height:52px;font-size:15px;line-height:1.3;word-break:keep-all}
+}
 @media(max-aspect-ratio:1/1) and (max-height:600px){.gate:has(.has-offer) .gate-hero{display:none}}
 @media(max-aspect-ratio:1/1) and (max-height:600px){.gate-body:has(~.has-offer){--end:12px;padding-top:calc(10px + var(--safe-t))}.gate:has(.has-offer) h1{font-size:25px}}
-@media(max-height:380px),(min-height:521px) and (max-height:760px),(max-aspect-ratio:1/1) and (max-height:900px){.gate:has(.has-offer) .moves{display:none}.gate:has(.has-offer) .truth{margin-top:12px}}
+@media(max-height:430px),(min-height:521px) and (max-height:830px),(max-aspect-ratio:1/1) and (max-height:900px){.gate:has(.has-offer) .moves{display:none}.gate:has(.has-offer) .truth{margin-top:12px}}
 .noscript{position:fixed;inset:0 0 auto;padding:14px;background:#7a2d24;z-index:20}.noscript.waiting{background:var(--sheet-bg)}.noscript .quiet{margin-left:12px;padding:0 20px}
 /* The dock keeps its place: ui.mjs measures it to know where the free part of the picture is, also on a phone that is turned meanwhile. */
 .deck.is-clean .dock{visibility:hidden}
@@ -553,10 +563,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .gate-hero em{font-size:15px}.gate-hero .korry>span{font-size:12px}
   .gate-hero .plate{grid-template-columns:repeat(4,84px)!important;justify-content:end;margin-right:calc(-30px + var(--safe-r));background:radial-gradient(circle at calc(100% - 132px) 45%,rgb(110 180 135/.07),transparent 80px),linear-gradient(var(--plate-hi),var(--plate))}
   .gate h1{font-size:26px}.gate .lead{font-size:15px;margin-top:6px;max-width:min(27em,100% - 250px)}.moves{margin-top:12px;gap:5px;font-size:14px}.moves svg{width:20px;height:20px}.gate .truth{margin-top:10px;font-size:14px}
-  .gate-foot{grid-template-columns:auto 1fr;align-items:center;gap:18px;width:min(100%,820px);padding-top:8px;padding-bottom:calc(8px + var(--safe-b))}
-  .gate-foot p{margin:0;text-align:left}
-  .gate-foot.has-offer{grid-template-columns:1fr auto auto;gap:6px 12px}.gate-foot .resume{line-height:1.35}
-  .gate-foot.has-offer button{white-space:nowrap}.gate-foot.has-offer .solid{order:1}.gate-foot.has-offer .quiet{padding:0 18px}.gate-foot.has-offer>p{grid-column:1/-1}
+  .gate-foot{grid-template-columns:1fr auto;align-items:center;gap:8px 18px;width:min(100%,820px);padding-top:8px;padding-bottom:calc(8px + var(--safe-b))}
+  .gate-foot p{margin:0;text-align:left}.gate-foot .pick{margin:0}.gate-foot>p{grid-column:1/-1}.gate-foot:not(:has(.pick:not([hidden]))){grid-template-columns:auto 1fr;gap:18px}.gate-foot:not(:has(.pick:not([hidden])))>p{grid-column:auto}
+  .gate-foot.has-offer{gap:6px 12px}.gate-foot .resume{line-height:1.35}
+  @media(max-width:600px){.gate:has(.has-offer) :is(h1,.lead,.truth){margin-top:4px}.gate-body:has(~.has-offer){padding-top:calc(8px + var(--safe-t))}.gate:has(.has-offer) h1{font-size:22px}.gate-foot.has-offer{gap:4px 12px;padding-top:4px;padding-bottom:calc(6px + var(--safe-b))}}
+  .gate-foot.has-offer{grid-template-columns:minmax(0,1fr) 172px;grid-auto-flow:dense}.gate-foot.has-offer>div{grid-column:1}.gate-foot.has-offer .begin-note{order:-1}.gate-foot.has-offer :is(.solid,.quiet){grid-column:2;align-self:end;padding:0 4px;white-space:nowrap}
 }
 /* ---- the card about a part of the aircraft on a phone: it stays below the part that was tapped, or beside it ---- */
 @media(max-aspect-ratio:1/1),(max-height:520px){
