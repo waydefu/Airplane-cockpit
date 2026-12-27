@@ -164,7 +164,7 @@ const parts={
     // A vehicle in the danger area.
     await call(page,"loadForward");await skip(page,3);
     assert.match(await set(page,"eng","Rcutoff"),/未淨空.*前貨艙裝載機/);
-    await call(page,"clearance");await until(page,async()=>/已許可/.test(await rowOf(page,"clearance").textContent()),"clearance");
+    await call(page,"clearance");await until(page,async()=>/已淨空/.test(await rowOf(page,"clearance").textContent()),"clearance");
     // Flaps without hydraulic pressure stay where they are; the electric pump moves them on.
     assert.match(await set(page,"hyd","FlapsLever",1),/不會動/);
     await skip(page,20);const flaps=()=>stateOf(page,"FlapsLever");

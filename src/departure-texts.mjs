@@ -21,7 +21,9 @@ export const STAGE_TEXT = Object.freeze({
   brakesOff: "輪擋已拿走：請放開停留煞車",
   brakesReleased: "停留煞車已放開，準備後推",
   coupling: "航機拖車接上鼻輪",
-  pushback: "後推中，可以啟動引擎",
+  pushback: "後推中，可以準備啟動引擎",
+  pushbackAsks: "後推中，等耳機員回報",
+  pushbackStarting: "後推中，引擎啟動中",
   pushbackRunning: "後推中，兩具引擎運轉中",
   pushed: "後推完成：請設定停留煞車",
   pushedStart: "後推完成：請啟動引擎",
@@ -67,7 +69,6 @@ export const BUTTONS = Object.freeze({
  */
 const RELEASE = "輪擋已拿走，請確認放開停留煞車";
 export const CREW = Object.freeze({
-  clearing: [[0, "機長", "可以，請關艙門"]],
   cabinReady: [[0, "座艙長", "艙門已預位，客艙準備好"], [5, "機長", "收到"]],
   coupling: [[0, "耳機員", "請確認停留煞車已設定"], [4, "機長", "停留煞車已設定"]],
   // The tower is still speaking when this begins.
@@ -75,11 +76,28 @@ export const CREW = Object.freeze({
   chocks: [[0, "耳機員", "可以拿走輪擋嗎？"], [3.5, "機長", "可以，我先不放煞車"], [32, "耳機員", RELEASE]],
   brakesOff: [[.25, "機長", "停留煞車已放開"]],
   pushed: [[0, "耳機員", "後推完成，請設定停留煞車"]],
-  uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"], [59.5, "機長", "謝謝，我們會看手勢"]]
+  uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"], [59.5, "機長", "謝謝，我們會看手勢"]],
+  // The permission to line up is read back first.
+  liningUp: [[9, "機長", "客艙組員，請就位準備起飛"]]
 });
 
-/** What the purser asks at the stand, and what the captain answers while it is too early. */
-export const PURSER = Object.freeze({mayBoard: "客艙準備好了，可以登機嗎？", mayClose: "旅客到齊，人數相符，可以關艙門嗎？", standBy: "請稍等，好了我通知你"});
+/** The cabin before the take-off, see cabin-report-logic.mjs, and who is to be called next, see handover-logic.mjs. */
+export const CABIN_REPORT = Object.freeze({ready: "客艙準備好起飛了", answer: "收到"});
+export const HANDOVER_TEXT = Object.freeze({toTower: "地面席：「請聯絡松山塔台」", toApproach: "塔台：「請聯絡台北近場台」"});
+/** Nobody says these: the headset person beside the nose, as seen from the cockpit, and the answer of the captain. */
+export const PIN_TEXT = "耳機員舉起插銷，比可以走；機長用滑行燈閃一下回應（示意）";
+export const WALKS_AWAY = "耳機員走開後，再請求滑行";
+/** Before each engine start, see start-talk-logic.mjs. */
+export const START_ASK = number => number + " 號引擎可以啟動嗎？", START_CLEAR = number => number + " 號引擎四周淨空，可以啟動";
+export const START_TALK = Object.freeze({
+  hint: "把 ENG MODE 轉到 IGN/START，機長就會問耳機員能不能啟動",
+  allowed: number => "後推中，可以啟動 " + number + " 號引擎",
+  ask: number => "機長：「" + START_ASK(number) + "」", clear: number => "耳機員：「" + START_CLEAR(number) + "」",
+  early: number => "耳機員正在看 " + number + " 號引擎四周", notYet: number => "耳機員還沒有回報 " + number + " 號引擎四周淨空"
+});
+
+/** What the purser asks at the stand, and what the captain answers: yes, or while it is too early. */
+export const PURSER = Object.freeze({mayBoard: "客艙準備好了，可以登機嗎？", mayClose: "旅客到齊，人數相符，可以關艙門嗎？", close: "座艙長，可以關艙門了", standBy: "請稍等，好了我通知你"});
 
 /** What is missing before it can go on. */
 export const NEED_TEXT = Object.freeze({
@@ -131,6 +149,7 @@ export const NEED_TEXT = Object.freeze({
     air: () => "等待引氣的壓力",
     mode: () => "請把 ENG MODE 轉到 IGN/START"
   }),
+  cabin: "等座艙長報告客艙準備好",
   brake: "請設定停留煞車",
   goOn: "要繼續，請放開停留煞車",
   release: "耳機員：「" + RELEASE + "」",
@@ -149,7 +168,7 @@ export const NEED_TEXT = Object.freeze({
   covers: "蓋子還沒關上",
   cable: "外部電源線還沒有拔除",
   crew: "地勤車輛還在飛機旁",
-  clearance: "地勤還沒有確認引擎周圍淨空"
+  clearance: "地勤還沒有確認飛機四周淨空"
 });
 
 /** Why the aircraft has to stop on its way; `who` stops is added by stopText(). */

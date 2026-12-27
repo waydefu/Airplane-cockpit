@@ -17,6 +17,9 @@ const {flightData}=await import("../src/flight-data-logic.mjs");
 const {magneticHeading,STAND}=await import("../src/environment-logic.mjs");
 const {initialState}=await import("../src/sim.mjs");
 const {PLACES,aircraftAt,createFollower,readyAircraft,systemStep}=await import("../src/depart-script-logic.mjs");
+const {parkedAirframe,writeAirframe}=await import("../src/airframe-logic.mjs");
+const {noseLegDown}=await import("../src/exterior-lights-logic.mjs");
+const {createMotion}=await import("../src/aircraft-logic.mjs");
 const {joinLamps,placePavement}=await import("../src/pavement-place-logic.mjs");
 const {BAKED_GROUND,LONGEST,layoutPavement,roomAt}=await import("../src/pavement-logic.mjs");
 const {startDeparture}=await import("../src/departure-logic.mjs");
@@ -110,6 +113,14 @@ test("every place of the way is reached by leaving from the stand",()=>{
   near(m("lineUp").v,0,.01,"on the centre line");assert.equal(m("lineUp").groundSpeed,0);assert.ok(m("roll100").airspeed>95*KNOT&&m("roll100").height===0);
   assert.ok(m("rotate").pitch>.13&&m("rotate").height<30);near(m("ft500").height,152.4,.2,"m");near(m("ft2000").height,609.6,.2,"m");
   assert.equal(aircraftAt("nowhere",{ready:structuredClone(ready)}),null);near(aircraftAt("700",{ready:structuredClone(ready)}).motion.way,700,.2,"way");
+});
+test("the parts seen outside belong to the place already before the first picture writes them",()=>{
+  for(const [id,s] of there)assert.deepEqual(s.airframe,writeAirframe(parkedAirframe(),s,Infinity),id);
+  const high=there.get("ft2000"),drawn=createMotion();
+  assert.deepEqual([high.motion.gear,...high.airframe.gear],[0,0,0,0]);assert.equal(noseLegDown(high),false,"its lamps are dark");
+  drawn.setState(there.get("stand"));drawn.update(1);drawn.setState(high);drawn.update(1);
+  assert.deepEqual(drawn.shut,[1,1,1],"the doors of the gear are shut");
+  assert.deepEqual(there.get("taxi").airframe.gear,[1,1,1]);assert.ok(there.get("taxi").airframe.wheelSpeed[0]>0);
 });
 test("boarding can be looked at from any second, after the fuel and with the stairs there",()=>{
   const s=aircraftAt("boarding:90",{ready:structuredClone(ready)});

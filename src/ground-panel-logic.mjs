@@ -3,7 +3,7 @@
 import {ACCESS, isAccess} from "./access-logic.mjs";
 import {DOORS} from "./doors-logic.mjs";
 import {leavingText, serviceById} from "./ground-services.mjs";
-import {PASSENGER_KG, BAG_KG, LOADS, amountText, bagsAboard, isLoading, mostOf} from "./load-logic.mjs";
+import {PASSENGER_KG, BAG_KG, amountText, bagsAboard, isLoading, leastOf, mostOf} from "./load-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
 import {PURSER_ASKS, asksToBoard, countText} from "./turnaround-logic.mjs";
 
@@ -11,7 +11,7 @@ import {PURSER_ASKS, asksToBoard, countText} from "./turnaround-logic.mjs";
 export function serviceStatus(s, id) {
   const service = serviceById(id),
     stay = s.ground.services[id];
-  if (id === "clearance" && s.ground.startClearance && !stay) return {text: "已許可啟動引擎", action: "", tone: "green"};
+  if (id === "clearance" && s.ground.startClearance && !stay) return {text: "飛機四周已淨空", action: "", tone: "green"};
   if (id === "boarding" && !stay && asksToBoard(s)) return {text: PURSER_ASKS, action: "可以登機", tone: "amber"};
   if (!stay) return {text: service.help, action: service.stays && id === "power" ? "接上" : "呼叫", tone: ""};
   if (stay.phase === "waiting") return {text: stay.wait || "準備中", action: stay.next === "leaving" ? "" : "取消", tone: "amber"};
@@ -33,7 +33,7 @@ const SLACK = 1e-6; // many small steps
 /** {text, value, less, more} of one amount: value is what the user has chosen, text what is there. less, more: whether a press on − or ＋ changes something. */
 export function amountStatus(s, id) {
   const now = s.load.wanted[id], busy = isLoading(s, id), [there, note] = AMOUNT_NOTE[id](s);
-  return {text: there + "，" + (busy ? "作業中" : note), value: amountText(id, now), less: !busy && now > LOADS[id].least, more: !busy && now < mostOf(s, id)};
+  return {text: there + "，" + (busy ? "作業中" : note), value: amountText(id, now), less: !busy && now > leastOf(s, id), more: !busy && now < mostOf(s, id)};
 }
 
 /** The same for a door or a cover (access-logic.mjs). null for a cover away from the stand: nobody can open it, and the gear moves its own doors. */

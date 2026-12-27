@@ -6,6 +6,7 @@
 // Nobody is between the nose wheel and a tractor that moves, nobody steps over the bar (FAA AC 00-65; Bristol Airport
 // BRS-OSI-GO-017). There is one watcher at each wing tip, and the pin is shown on the side of the captain. Places are 示意.
 import {OUTLINE, WHEELBASE} from "./aircraft-size-logic.mjs";
+import {crewLeaves} from "./tug-crew-leaves-logic.mjs";
 import {makePath, travelled, within} from "./ground-path-logic.mjs";
 import {poseAt} from "./tow-route-logic.mjs";
 import {wrap} from "./tug-drive-logic.mjs";
@@ -96,27 +97,27 @@ const UNCOUPLING_DUTIES = {
   rightWatcher: duty(RIGHT_TIP, 180, [0, 82, 90, [30, -17], [50, -7], [60, 9], [63, SAFE]])
 };
 const WAITING_DUTIES = everybody(UNCOUPLING_DUTIES, stays);
-// The crew in the cockpit has seen the pin and asks for the taxi clearance: now the last one goes too.
-/** Seconds of "askTaxi" until the last one is out of the way. */
-export const AWAY = 9.2;
+// The captain has seen the pin and answered with the taxi light: now the last one goes too, and only then the taxi clearance is asked for.
+/** Seconds of "afterStart" until the last one is out of the way, and until he has turned round there: it lasts at least as long. */
+export const AWAY = 9.2, SETTLED = AWAY + TURN_SECONDS;
 const CLEARING_DUTIES = {...WAITING_DUTIES, headset: duty(WAVES, 120, [0, AWAY, 90, [WAVES[0], SAFE]])};
 const TAXI_DUTIES = {...WAITING_DUTIES, headset: stays(CLEARING_DUTIES.headset)};
-/** Duties by stage beside a tractor with a tow bar; in every later stage those of "taxi". */
+/** Duties by stage beside a tractor with a tow bar; in every later stage those of "taxi", until they leave: see tug-crew-leaves-logic.mjs. */
 export const BAR_CREW = Object.freeze({
   parked: READY_DUTIES, clearing: READY_DUTIES, cabinReady: READY_DUTIES, coupling: COUPLING_DUTIES,
   askPushback: PUSH_DUTIES, confirmPush: PUSH_DUTIES, chocks: CHOCK_DUTIES, brakesOff: PUSH_DUTIES,
-  pushback: PUSH_DUTIES, pushed: PUSH_DUTIES, uncoupling: UNCOUPLING_DUTIES, afterStart: WAITING_DUTIES, askTaxi: CLEARING_DUTIES,
+  pushback: PUSH_DUTIES, pushed: PUSH_DUTIES, uncoupling: UNCOUPLING_DUTIES, afterStart: CLEARING_DUTIES,
   taxi: TAXI_DUTIES
 });
 /** Whether the headset person works at the nose, or will at once: from the button of the departure until he has walked away. */
-export const headsetNear = (stage, seconds) => stage === "askTaxi" ? seconds < AWAY : !["parked", "taxi"].includes(stage) && Object.hasOwn(BAR_CREW, stage);
+export const headsetNear = (stage, seconds) => stage === "afterStart" ? seconds < AWAY : !["parked", "taxi"].includes(stage) && Object.hasOwn(BAR_CREW, stage);
 /** The people that placeCrew() of a plan knows. */
 export const TUG_CREW = Object.freeze(Object.keys(COUPLING_DUTIES));
 /**
  * What placeCrew() writes into. walked: metres in this stage, for the steps; in the push-back those of the aircraft. walking:
- * whether the person walks now.
+ * whether the person walks now. gone: nobody is there any more.
  */
-export const newPersonPlace = () => ({u: 0, v: 0, heading: 0, walked: 0, walking: false});
+export const newPersonPlace = () => ({u: 0, v: 0, heading: 0, walked: 0, walking: false, gone: false});
 
 const spot = [0, 0, 0], pose = {};
 function turned(from, to, seconds) {
@@ -140,11 +141,19 @@ function onDuty({place, facing, walks}, seconds, out) {
   }
 }
 /**
- * placeCrew() of a plan of tug-logic.mjs, for a route and the duties beside its kind of tractor. It places one person of
+ * placeCrew() of a plan of tug-logic.mjs, for a route with its speeds and the duties beside its kind of tractor. It places one person of
  * TUG_CREW. stage, seconds: of s.departure; way, groundSpeed: of s.motion; out: see newPersonPlace(). During the push-back
  * everybody walks along with the aircraft and stands when it stands. Makes no list or object.
  */
-export const crewBeside = (route, duties) => (who, stage, seconds, way, groundSpeed, out) => {
+export function crewBeside({route, limits}, duties) {
+  const place = beside(route, duties), ends = who => {
+    const {u, v, heading} = place(who, "taxi", Infinity, route.pushEnd, 0, newPersonPlace());
+    return [u, v, heading];
+  };
+  const leaves = crewLeaves(route, limits, Object.fromEntries(TUG_CREW.map(who => [who, ends(who)])));
+  return (who, stage, seconds, way, groundSpeed, out) => leaves(who, way, groundSpeed, out) ? out : place(who, stage, seconds, way, groundSpeed, out);
+}
+const beside = (route, duties) => (who, stage, seconds, way, groundSpeed, out) => {
   onDuty((duties[stage] ?? duties.taxi)[who], seconds, out);
   poseAt(route, Math.min(way, route.pushEnd), pose);      // the aircraft leaves without them
   const ahead = spot[0], right = spot[1], c = cos(pose.heading), s = sin(pose.heading);

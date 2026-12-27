@@ -50,7 +50,7 @@ export function finishedText(s, id) {
     const i = id === "engine1" ? 0 : 1;
     return engineRunning(s, i) ? NAMES[id] + "好了" : s.engines[i].phase === "off" && !s.engines[i].fault ? NAMES[id] + "已停" : "";
   }
-  if (id === "clearance") return s.ground.startClearance ? "可以開車了" : "";
+  if (id === "clearance") return s.ground.startClearance ? "四周淨空了" : "";
   const service = serviceById(id), stay = service && s.ground.services[id];
   if (!service) return "";
   if (!stay && id === "boarding") return s.load.aboard.passengers > 0 ? service.texts.done : "旅客登機已取消";

@@ -25,10 +25,6 @@ export function toCall(s) {
 /** The purser asks whether the passengers may come: the stairs are there, and nobody has answered yet. */
 export const asksToBoard = s => s.ground.services.stairs?.phase === "active" && toCall(s).includes("boarding");
 export const PURSER_ASKS = "座艙長：「" + PURSER.mayBoard + "」";
-/** Everybody has come and sits: the purser asks whether the doors may be shut. */
-export const seated = s => s.load.aboard.passengers > 0 && !!s.load.ended.boarding && !s.ground.services.boarding;
-export const PURSER_CLOSES = "座艙長：「" + PURSER.mayClose + "」";
-export const asksToClose = s => s.departure.stage === "parked" && seated(s);
 /** Those who still bring something, the slowest first. The passengers who have come in count until they sit. */
 export const atWork = s => LOADING.filter(id => s.ground.services[id] && (id === "boarding" && s.ground.services[id].docked || !s.load.ended[id]))
   .map(id => [id, secondsLeft(s, serviceById(id), s.ground.services[id])]).sort((a, b) => b[1] - a[1]).map(([id]) => id);

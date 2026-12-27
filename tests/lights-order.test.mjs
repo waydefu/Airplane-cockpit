@@ -17,10 +17,15 @@ import {LIGHTS,crewLightsOff,crewNear} from "../src/lights-order-logic.mjs";
 import {emergencyExitLights,exitSigns,noSmokingSign,seatBeltSign,signsSet} from "../src/signs-logic.mjs";
 import {initialState,operate,requestService,selectPosition} from "../src/sim.mjs";
 import {CHECKLIST_PAGE} from "../src/tablet-checklist-logic.mjs";
-import {AWAY,headsetNear} from "../src/tug-crew-logic.mjs";
+import {NOSE_OVERHANG,WHEELBASE} from "../src/aircraft-size-logic.mjs";
+import {departureView,saidNow} from "../src/departure-view-logic.mjs";
+import {OUR_STAND} from "../src/airport-logic.mjs";
+import {AWAY,headsetNear,newPersonPlace} from "../src/tug-crew-logic.mjs";
+import {UNCOUPLING,tugPlan} from "../src/tug-logic.mjs";
 import {onGroundPower,press,run} from "./aircraft-kit.mjs";
 import {atStage,readyToLeave,readyWithApu,until,wait} from "./motion-kit.mjs";
 
+const {placeCrew:placeTugCrew}=tugPlan(OUR_STAND);
 const NEAR=["clearing","cabinReady","coupling","askPushback","confirmPush","chocks","brakesOff","pushback","pushed","uncoupling","afterStart"];
 /** Every light that dazzles: [control, the positions in which it shines, the brightest one in which it does not]. */
 const DAZZLING=[["NoseLtSwtch",[1,2],0],["TurnoffLtSwtch",[1],0],["LandingLtSwtch",[2],1],["LandingLtRSwtch",[2],1],["StrobeLtSwtch",[2],1]];
@@ -49,9 +54,23 @@ test("nothing that dazzles can be switched on from the start of the departure un
     for(const id of HARMLESS){const now=at(s,id),other=now?0:1;selectPosition(s,id,other);assert.equal(at(s,id),other,id);selectPosition(s,id,now);}
   });
   assert.deepEqual([...seen],NEAR);
-  flight.user=null;assert.match(selectPosition(s,"NoseLtSwtch",1),/耳機員.*眼睛/);
-  until(flight,()=>s.departure.seconds>=AWAY,20);assert.equal(s.departure.stage,"askTaxi");
+  flight.user=null;assert.equal(headsetNear("askTaxi",0),false,"he has gone before anybody asks to taxi");
   assert.match(selectPosition(s,"NoseLtSwtch",1),/→ TAXI$/);assert.equal(at(s,"NoseLtSwtch"),1);
+});
+test("the captain answers the pin and the thumb with one flash of the taxi light, and only then the headset person goes",()=>{
+  const flight=readyWithApu(),{s}=flight,lit=[];startDeparture(s);until(flight,atStage("uncoupling"),900);
+  until(flight,atStage("askTaxi"),300,()=>{
+    const {stage,seconds}=s.departure,on=s.exteriorLights.nose===1,man=placeTugCrew("headset",stage,seconds,s.motion.way,0,newPersonPlace());
+    if(on){lit.push(seconds);assert.equal(stage,"uncoupling");assert.ok(!man.walking&&seconds>=UNCOUPLING.wave[0]&&seconds<UNCOUPLING.wave[1]);assert.match(departureView(s).detail+saidNow(s),/滑行燈.*示意/);assert.match(selectPosition(s,"NoseLtSwtch",2),/先不要開/);}
+    if(stage==="uncoupling"&&seconds>=UNCOUPLING.wave[0]&&man.walking)assert.fail("goes at "+seconds);
+    if(stage==="afterStart"&&seconds<AWAY-.5&&seconds>.5)assert.ok(man.walking);
+  });
+  assert.ok(lit.length>=4&&lit.at(-1)-lit[0]<2,"once: "+lit);assert.equal(s.exteriorLights.nose,0);assert.equal(headsetNear(s.departure.stage,s.departure.seconds),false);
+  const [ahead,left]=[23.7-(WHEELBASE+NOSE_OVERHANG),15];assert.ok(Math.atan2(left,ahead)>60*Math.PI/180,"he stands far beside the beam");
+});
+test("a flight that is opened again during the flash names no light, and flashes again",()=>{
+  const flight=readyWithApu(),{s}=flight;startDeparture(s);until(flight,()=>s.exteriorLights.nose===1,900);
+  assert.equal(restoreDeparture(s,JSON.parse(JSON.stringify(s))),"");assert.equal(s.exteriorLights.nose,0);wait(flight,.5);assert.equal(s.exteriorLights.nose,1);until(flight,atStage("askTaxi"),200);assert.equal(s.exteriorLights.nose,0);
 });
 test("a plain tap on a refused position turns back instead of asking for the same again",()=>{
   const flight=readyToLeave(),{s}=flight;startDeparture(s);
@@ -76,7 +95,7 @@ test("the departure asks for each light at its moment, and nothing comes on by i
   wait(flight,30);assert.equal(s.departure.stage,"confirmPush","without the beacon nothing goes on");assert.deepEqual(asked(s),["BeaconLtSwtch"]);assert.match(stageText(s),/地面淨空/);goOn();
   until(flight,atStage("brakesOff"),60);wait(flight,30);assert.deepEqual([s.departure.stage,s.departure.chocks],["brakesOff",false]);assert.deepEqual(asked(s),["ParkBrk"]);goOn();
   until(flight,atStage("pushed"),900);goOn();until(flight,atStage("afterStart"),100);
-  goOn();until(flight,atStage("askTaxi"),10);assert.deepEqual(asked(s),[],"nobody asks for a light before the clearance");
+  goOn();until(flight,atStage("askTaxi"),12);assert.deepEqual(asked(s),[],"nobody asks for a light before the clearance");
   wait(flight,30);assert.equal(s.departure.stage,"askTaxi");assert.match(stageText(s),/收到滑行許可/);
   assert.deepEqual(asked(s),["NoseLtSwtch","TurnoffLtSwtch"]);goOn();wait(flight,.5);assert.equal(s.departure.stage,"taxi");assert.equal(at(s,"NoseLtSwtch"),1);
   until(flight,atStage("askLineUp"),600);assert.deepEqual(asked(s),[]);wait(flight,30);
@@ -165,8 +184,9 @@ test("a refusal says what makes the headset person walk away",()=>{
   const flight=readyToLeave(),{s}=flight;startDeparture(s);
   for(const stage of ["pushback","uncoupling"]){until(flight,atStage(stage),900);assert.equal(openNeeds(s).length,0);assert.match(selectPosition(s,"NoseLtSwtch",1),/等後推與拆拖車做完，他就會走開/,stage);}
   until(flight,atStage("afterStart"),900);flight.user=null;
-  s.flapLever=0;assert.match(selectPosition(s,"NoseLtSwtch",1),/先完成離場列的項目/);
-  s.flapLever=1;until(flight,atStage("askTaxi"),60);assert.match(selectPosition(s,"NoseLtSwtch",1),/正在走開/);
+  s.flapLever=0;assert.match(selectPosition(s,"NoseLtSwtch",1),/正在走開/);wait(flight,AWAY+.25);assert.equal(s.departure.stage,"afterStart");
+  assert.match(selectPosition(s,"NoseLtSwtch",1),/→ TAXI$/,"he has gone, although the list is not done");selectPosition(s,"NoseLtSwtch",0);
+  s.flapLever=1;until(flight,atStage("askTaxi"),60);
 });
 test("whoever is put back to the stand, or goes on with a save, hears which lights went out",()=>{
   const flight=readyToLeave(),{s}=flight;assert.equal(returnToStand(s),"回到 88 號停機位","nothing was on");

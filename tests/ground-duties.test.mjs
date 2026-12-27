@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {advance, initialState, requestService} from "../src/sim.mjs";
-import {CARRIERS, LAST_BAGS, bagsOf, inHands, loadingSeconds, onBelt} from "../src/bag-work-logic.mjs";
+import {CARRIERS, LAST_BAGS, bagsOf, carry, inHands, loadingSeconds, onBelt} from "../src/bag-work-logic.mjs";
 import {CREW, placePerson} from "../src/ground-crew-logic.mjs";
 import {CHOCKED, DUTIES} from "../src/ground-duties-logic.mjs";
 import {createEase, createShare} from "../src/ground-ease-logic.mjs";
@@ -82,6 +82,12 @@ test("bags are carried one by one, in time with the number on board", () => {
       assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > .5, `${first} and ${second} at ${t.toFixed(1)}: ${Math.hypot(a.x - b.x, a.z - b.z).toFixed(2)}`);
     }
   }
+});
+test("whoever carries is back where the next round begins when it begins", () => {
+  for (const [service, crew] of Object.entries(CARRIERS)) crew.forEach((who, i) => {
+    const round = crew.length * BAG_SECONDS, at = seconds => {const out = {}; assert.ok(carry(service, who, i * BAG_SECONDS + seconds, 40, 1.75, out)); return out;}, ends = at(round * 3 - 1e-9), begins = at(round * 3 + 1e-9);
+    assert.ok(Math.hypot(ends.x - begins.x, ends.z - begins.z) < 1e-7, `${who}: ${Math.hypot(ends.x - begins.x, ends.z - begins.z)} m`);
+  });
 });
 test("over a whole turnaround nobody leaps, spins, walks through a vehicle or stands about", () => {
   const s = initialState(); s.externalPower = true; advance(s, .25); const shown = createShown(); for (const id of ALL) requestService(s, id);
