@@ -1,0 +1,74 @@
+{
+ "package": "three@0.186.1",
+ "origin": "https://registry.npmjs.org/three/-/three-0.186.1.tgz",
+ "integrity": "sha512-blFeqb49wRCSGUGj7gtpfnSGHy2lwDk94RhUmS1c/hTby70kvChbWpkJ4Pm1390LqzzvTmzgXKHPEafJwCb8jA==",
+ "tool": "terser 5.48.0",
+ "files": {
+  "three.core.min.js": {
+   "bytes": 389300,
+   "sha256": "e26d11434991675135cad063007b6307ba7a03f5073a99394ab4932e0b37978d",
+   "from": "build/three.core.js",
+   "fromSha256": "9edde002b066a9a05676a6127f67735b62baf399bdea529f2f7e31657da769e6"
+  },
+  "jsm/loaders/GLTFLoader.js": {
+   "bytes": 45473,
+   "sha256": "d4e263f787a419c14e30276b33578d4d03c05fa9c893157fe11a46bc8e48dad0",
+   "from": "examples/jsm/loaders/GLTFLoader.js",
+   "fromSha256": "131c0f78c01d19368ae495caa65b3adaa10487810a36a05bb5901b769a35ac16"
+  },
+  "jsm/loaders/KTX2Loader.js": {
+   "bytes": 16738,
+   "sha256": "575af19161991940e9b625f5cfc14a1784f3c159f094b568cc3e45742921fb51",
+   "from": "examples/jsm/loaders/KTX2Loader.js",
+   "fromSha256": "3a3233ce3409443076d3414b78832e1405fcfac5ecb34d367365fd0781127d6c"
+  },
+  "jsm/libs/meshopt_decoder.module.js": {
+   "bytes": 26796,
+   "sha256": "1f3ccadf0a09c385e97bcca8e0474a03f861a28436a7ba7ceaa6fc2dda43536f",
+   "from": "examples/jsm/libs/meshopt_decoder.module.js",
+   "fromSha256": "d428e73a000057c6c94bfcedc3412d0c2dc14ca8800e88553aab05113ad2bf19"
+  },
+  "jsm/utils/BufferGeometryUtils.js": {
+   "bytes": 13604,
+   "sha256": "75d5604df020fccd1a8ab387dad30678f760fb0fbadb74022606daded181084b",
+   "from": "examples/jsm/utils/BufferGeometryUtils.js",
+   "fromSha256": "9fb63427ce6641fa14fd0baff9cc4d1b5f9c3d85fd084bf2e90e803c44ec1797"
+  },
+  "jsm/utils/SkeletonUtils.js": {
+   "bytes": 4252,
+   "sha256": "6c422c3d869c25c0f28534960afdbe786e551e0f0a064c459758d1f502bbcde5",
+   "from": "examples/jsm/utils/SkeletonUtils.js",
+   "fromSha256": "b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f"
+  },
+  "jsm/utils/WorkerPool.js": {
+   "bytes": 1181,
+   "sha256": "e4f0831e6f5297a8e2891631f138225fce7a9f78aef6bb1db348abd162af8e57",
+   "from": "examples/jsm/utils/WorkerPool.js",
+   "fromSha256": "5ac7095fd566bc9ae48376055fd66edf27cb9ebbf9e1269dc206bfd4933ae9eb"
+  },
+  "jsm/libs/ktx-parse.module.js": {
+   "bytes": 20074,
+   "sha256": "47ff521c5ed717bc020dcc3ae910093035ce07bffdd74a4d0db9948039c52614",
+   "from": "examples/jsm/libs/ktx-parse.module.js",
+   "fromSha256": "f40c491f6c44dde511268121f778a0050e73b1a15fd844c1ae2c78c73213eafc"
+  },
+  "jsm/libs/zstddec.module.js": {
+   "bytes": 39894,
+   "sha256": "b56e483b1f6c74bcdbf613ebfd19e5061e33e0646f933e1b5dbb6be5cdee0081",
+   "from": "examples/jsm/libs/zstddec.module.js",
+   "fromSha256": "5cbf818e842628a4464e748594a6deae18ceddda3c2f541e7b3a0ff5fc7611e2"
+  },
+  "jsm/math/ColorSpaces.js": {
+   "bytes": 1641,
+   "sha256": "3d41375de181a6eedcb17d275ee6474760db3696f1e25d2a32d069c3ffb0bbd4",
+   "from": "examples/jsm/math/ColorSpaces.js",
+   "fromSha256": "cc35c01c793cd17ccded7bc8142abffd3ce0d60dd6de8d5d216983bd05aee262"
+  },
+  "jsm/controls/OrbitControls.js": {
+   "bytes": 19763,
+   "sha256": "ff5f026e92425084a9d7ad647e5886e16b68e9f2bd0eced874787be04e1b5352",
+   "from": "examples/jsm/controls/OrbitControls.js",
+   "fromSha256": "3d79d07ecb686b4e5d93232eedab255331c1beef711e13164eaa1f68655a5f2b"
+  }
+ }
+}
