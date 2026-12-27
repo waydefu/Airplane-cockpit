@@ -99,7 +99,7 @@ export function clampOutside(p,vehicles=[],lowest=LOWEST,hull=HULL){
       }
     }
     if(p[1]<lowest){p[1]=lowest;free=false;}
-    for(const box of vehicles)if(leaveVehicle(p,box,{hull}))free=false;
+    for(const box of vehicles)if(leaveVehicle(p,box,{beside:vehicles,hull}))free=false;
     const far=Math.hypot(p[0]-CENTRE[0],p[1]-CENTRE[1],p[2]-CENTRE[2]);
     if(far>REACH+1e-6){for(let i=0;i<3;i++)p[i]=CENTRE[i]+(p[i]-CENTRE[i])*REACH/far;free=false;}
     if(free)break;
