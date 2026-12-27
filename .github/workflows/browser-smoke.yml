@@ -13,8 +13,11 @@ jobs:
         include:
           - name: views
             parts: fallback,desktop,twilight,scenery,mobile,landscape
+          # Bad connections: in one piece they take a slow machine longer than the twenty minutes of this job.
           - name: network
-            parts: network
+            parts: network:drops,network:offline,network:lists,network:damaged,network:update,network:weather,network:missing,network:modules,network:slow,network:sound
+          - name: network-outside
+            parts: network:outside,network:outside-faults,network:outside-program,network:crew,network:lost,network:apply
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
