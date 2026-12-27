@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import {TABLET, TABLETS} from "../src/tablet-logic.mjs";
 import {initialRest} from "../src/tablet-phase-logic.mjs";
-import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, expectReady, modelPoint, open, press, pressTool, sheet, skip, stateOf, system, text, url, view, tabOf} from "./browser-kit.mjs";
+import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, enterCold as cold, expectReady, modelPoint, open, press, pressTool, sheet, skip, stateOf, system, text, url, view, tabOf} from "./browser-kit.mjs";
 
 const layout = LAYOUTS[process.env.SMOKE_LAYOUT || "phone"], pictures = process.env.SMOKE_PICTURES;
 const visible = (page, id) => page.locator("#" + id).isVisible(), eventually = (page, run, arg) => page.waitForFunction(run, arg, {timeout: 8000, polling: 50});
@@ -34,11 +34,6 @@ async function visit({model = false} = {}) {
   return page;
 }
 const ready = page => page.waitForFunction(() => document.querySelector("#panelHint").textContent);
-/** With a flight to go on with, the first press only asks; a second one that comes at once is taken for a double tap. */
-const cold = async page => {
-  await ready(page); const asks = await visible(page, "resumeButton"); await press(page, "#enterButton");
-  if (asks) { assert.match(await text(page, "resumeWhen"), /放棄上次的飛行/); await page.waitForTimeout(500); await press(page, "#enterButton"); }
-};
 async function reload(page) { await page.reload({waitUntil: "domcontentloaded"}); await ready(page); }
 async function set(page, tab, id, position) { await system(page, tab); await press(page, controlIn(id, position)); }
 const close = async page => { if (await visible(page, "sidePanel")) await press(page, "#sheetClose"); };

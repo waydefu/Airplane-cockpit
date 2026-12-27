@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {startServer} from "./net-server.mjs";
 import fs from "node:fs";
 import {PARTS} from "../src/code.mjs";
-import {stateOf,keepTools,sheet,risen} from "./browser-kit.mjs";
+import {stateOf,keepTools,sheet,risen,enterCold} from "./browser-kit.mjs";
 const ASSET=/\.(glb|bin|ktx2|gz|land|avif|webp|sky)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$|assets\/sky\//;
 const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 const text=(page,id)=>page.locator("#"+id).textContent();
@@ -31,7 +31,7 @@ export function networkParts(browser){
     page.on("request",r=>(r.resourceType()==="script"?page.scripts:page.fetched).add(r.url()));
     try{await run(page,server,context);assert.equal(errors.length,expected,errors.join());}finally{await context.close();await server.close();}
   }
-  async function enter(page,server){await page.goto(server.url,{waitUntil:"domcontentloaded"});await page.locator("#enterButton").tap();}
+  async function enter(page,server){await page.goto(server.url,{waitUntil:"domcontentloaded"});await enterCold(page);}
   /** Opens the diagnostics and returns them as {name: state}. */
   async function diagnostics(page){
     if(await page.locator(".dock [data-sheet=settings]").getAttribute("aria-expanded")!=="true")await sheet(page,"settings");

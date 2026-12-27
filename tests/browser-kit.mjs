@@ -45,6 +45,12 @@ export async function enter(options,{coach=false,tier="low",rest=false,routes}={
   await page.locator("#enterButton").click();
   return page;
 }
+/** Into the cockpit from the cold aircraft. With a flight to go on with, the first press only asks; one that comes at once after it is taken for a double tap. */
+export async function enterCold(page){
+  await page.waitForFunction(()=>document.querySelector("#panelHint").textContent,null,{timeout:90000});
+  const asks=await page.locator("#resumeButton").isVisible();await press(page,"#enterButton");
+  if(asks){await page.waitForFunction(()=>/放棄上次的飛行/.test(document.querySelector("#resumeWhen").textContent));await page.waitForTimeout(500);await press(page,"#enterButton");}
+}
 /** For a page that opens as for a new visitor: only that the tools beside the picture stay, see enter(). */
 export const keepTools=page=>page.addInitScript(()=>{if(!localStorage.getItem("a320-settings-v1"))localStorage.setItem("a320-settings-v1",JSON.stringify({toolsRest:false}));});
 /**
