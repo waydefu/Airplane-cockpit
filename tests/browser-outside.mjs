@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {outsideViews} from "../src/views-outside.mjs";
 import {standRefusal} from "../src/departure-logic.mjs";
 import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,part,text,skip,outsidePoint,fingers,open,url,countDraws,comesToRest} from "./browser-kit.mjs";
+import {broken} from "./phone-rules.mjs";
 
 const MAX_DRAWS=130,MAX_TRIANGLES=450000;
 const AIRCRAFT="**/public/assets/aircraft/aircraft.glb",CREW="**/public/assets/ground/ground.glb",EQUIPMENT="**/public/assets/aircraft/equipment.glb";
@@ -84,6 +85,25 @@ async function expectEngineInSight(options,{width,height}){
   assert.ok(seen.key[1]>=44&&seen.key[0]>=seen.card-30,"the button of the card at "+label);
   // Nothing opens once the aircraft is about to leave; the press is answered all the same.
   await page.locator("#partAction").click();assert.equal(await text(page,"targetInfo"),standRefusal({departure:{stage:"leaving"}}));await page.close();
+}
+/** The walk-round, begun from the picker: the picture and the card go from stop to stop, it can be left and taken up again, and a panel comes first. */
+async function expectWalk(page,layout,touch){
+  const card=page.locator("#walkCard"),next=card.locator(".solid:visible"),stands=(at,name)=>page.waitForFunction(([at,name])=>{
+    const c=document.querySelector("#walkCard");return c&&!c.hidden&&c.querySelector(".walk-head").textContent===name+at+"／12"&&!/^正在走過去/.test(c.querySelector(".walk-looks").textContent);
+  },[at,name],{timeout:60000});
+  await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.locator("#walkButton").click();
+  await stands(1,"機鼻");assert.equal(await page.locator("#sidePanel").isVisible(),false,"the panel has made way");
+  await next.click();await stands(2,"前起落架");await next.click();await stands(3,"右前機身");
+  assert.match(await card.innerText(),/前貨艙門/);if(touch)assert.equal((await broken(page,{middle:1})).join("\n"),"","the card of the walk");
+  await card.getByRole("button",{name:"上一站",exact:true}).click();await stands(2,"前起落架");
+  await card.getByRole("button",{name:"回座艙",exact:true}).click();await page.waitForFunction(()=>document.querySelector("#placeButton").textContent!=="回座艙");
+  assert.equal(await card.isVisible(),false);await page.locator("#placeButton").click();await isOutside(page);await stands(2,"前起落架");
+  await sheet(page,"systems");assert.equal(await card.isVisible(),false,"a panel comes first");await page.locator("#sheetClose").click();await stands(2,"前起落架");
+  for(let at=3;at<=12;at++){await next.click();await page.waitForFunction(at=>document.querySelector(".walk-head span").textContent===at+"／12",at);if(at!==4&&at!==12)continue;
+    await page.waitForTimeout(3000);const {draws,triangles}=await counts(page);console.log(" ",layout,"walk, stop",at,draws,"draws",triangles,"triangles");assert.ok(draws<=MAX_DRAWS&&triangles<=MAX_TRIANGLES);}
+  if(touch)assert.equal((await broken(page,{middle:1})).join("\n"),"","the last card of the walk");
+  await next.click();await page.waitForFunction(()=>document.querySelector("#placeButton").textContent!=="回座艙");assert.equal(await card.isVisible(),false,"the walk is over");
+  await outsideView(page,"outTail");await isOutside(page);
 }
 const tap=async(page,touch,x,y)=>touch?page.touchscreen.tap(x,y):page.mouse.click(x,y);
 /**
@@ -167,6 +187,7 @@ try{
     await page.waitForTimeout(500);await page.evaluate(()=>lost.restoreContext());await page.waitForTimeout(500);
     await expectReady(page);await isOutside(page);await outsideView(page,"outTail");await page.waitForTimeout(3000);
     const again=await counts(page);console.log(" ",layout,"after the restart",again.draws,"draws",again.triangles,"triangles");assert.ok(again.triangles>150000,"something is missing after the restart: "+again.triangles);
+    await expectWalk(page,layout,touch);
     await sheet(page,"ground");
     // Straight back in, with the cockpit working.
     await page.locator("#sheetClose").click();await page.locator("#placeButton").click();
