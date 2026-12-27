@@ -7,7 +7,7 @@ import {surfaceOf} from "../scripts/aircraft/model.mjs";
 import fs from "node:fs";
 import {wear} from "../scripts/aircraft/wear.mjs";
 import {RIVETED} from "../src/aircraft-parts.mjs";
-import {BODY,LIP,RIVET,RIVETS,WING} from "../src/outside-rivets-logic.mjs";
+import {BODY,FILM,LIP,RIVET,RIVETS,WING} from "../src/outside-rivets-logic.mjs";
 import {PAINT} from "../src/outside-shine-logic.mjs";
 import {COWL} from "../src/access-parts.mjs";
 
@@ -53,6 +53,11 @@ test("rivets cost no reading of a picture, and nothing at the qualities below th
   assert.match(read("src/outside-material.mjs"),/if\(shine>1\.5\)\{vec3 step_=fwidth\(s\);if\(riveted>0&&coat>\.5\)base\.rgb\*=1\.-rivets\(/);
   assert.match(read("src/outside-material.mjs"),/#ifdef RIVETS\n\$\{RIVETS\}\n#endif/,"nor are they compiled there");assert.match(read("src/aircraft.mjs"),/rivets:!!map&&tier==="high"/);
   assert.ok(RIVET.to<=.05&&RIVET.from<RIVET.to&&RIVET.to<BODY.beside[1]/2,"gone before two rows share a pixel");
+});
+test("on wings and lips heads and fine lines are gone where a pixel is wider than 2.5 mm, and what takes over is wider and fainter",()=>{
+  // Measured in the close view of the wing, 3 mm to a pixel: with them the picture jumped 1.24 times as much as without, limit 1.10.
+  assert.ok(RIVET.near[0]<RIVET.near[1]&&RIVET.near[1]<=.0025);assert.ok(RIVET.wide>2*RIVET.grime&&RIVET.faint<RIVET.soil);
+  assert.ok(FILM.broad*3<=FILM.lines&&FILM.soft<=.2);assert.ok(RIVET.wide<WING.stringers/2,"two rows do not touch");
 });
 test("a clean aircraft of a few years: marks stay faint, and lie where dirt gathers",()=>{
   const worn=(object,p,n)=>{const out=[166,171,176],t=patch(object,p,n);wear(t,p,n,out);return (513-out[0]-out[1]-out[2])/3;},mean=(object,x0,x1,y,z0,z1,n)=>{let s=0,most=0,k=0;for(let i=0;i<40;i++)for(let j=0;j<40;j++){const w=worn(object,[x0+(x1-x0)*i/39,y,z0+(z1-z0)*j/39],n);s+=w;k++;most=Math.max(most,w);}return {mean:s/k,most};};
