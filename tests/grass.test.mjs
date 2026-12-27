@@ -46,5 +46,6 @@ test("pavement and real ground ask with the same place: metres along and across 
 });
 test("at the cheapest quality, and far away, nothing of the pattern is read", () => {
   const text = read("grass.mjs"), inside = text.slice(text.indexOf("if(near>0.){"), text.indexOf("// Mown in lanes"));
-  assert.equal(text.split("(uTurf,").length, 3); assert.equal(inside.split("textureLod(uTurf,").length, 3); // two looks, with the size chosen here assert.match(text, /near=uFine>\.5\?/);
+  assert.equal(text.split("(uTurf,").length, 3); assert.equal(inside.split("textureLod(uTurf,").length, 3); // two looks, with the size chosen here
+  assert.match(text, /near=uFine>\.5\?/);
 });
