@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What a phone does to the page: it is closed and opened again, the "back" button, the screen that goes dark, and the
 // long frame-rate test, which must keep that from happening.
-//   SMOKE_LAYOUT=desktop|phone (default: phone)   SMOKE_PARTS=save,back,screen,frames,cockpit,hands (default: all)
+//   SMOKE_LAYOUT=desktop|phone (default: phone)   SMOKE_PARTS=save,begin,settings,back,screen,frames,cockpit,hands (default: all)
 //   SMOKE_PICTURES=folder: also saves the start screen in every size
 // All but "frames", "cockpit" and "hands" run without the 3D view, whose model never arrives: nothing here depends on it, and it is quicker.
 import assert from "node:assert/strict";
 import {TABLET, TABLETS} from "../src/tablet-logic.mjs";
+import {HAPTIC_LEVELS, patternOf} from "../src/haptics-logic.mjs";
 import {initialRest} from "../src/tablet-phase-logic.mjs";
-import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, expectReady, modelPoint, open, press, pressTool, sheet, skip, stateOf, system, text, url, view, tabOf} from "./browser-kit.mjs";
+import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, enterCold as cold, expectReady, modelPoint, open, part, press, pressTool, sheet, skip, stateOf, system, text, url, view, tabOf} from "./browser-kit.mjs";
 
 const layout = LAYOUTS[process.env.SMOKE_LAYOUT || "phone"], pictures = process.env.SMOKE_PICTURES;
 const visible = (page, id) => page.locator("#" + id).isVisible(), eventually = (page, run, arg) => page.waitForFunction(run, arg, {timeout: 8000, polling: 50});
@@ -34,14 +35,13 @@ async function visit({model = false} = {}) {
   return page;
 }
 const ready = page => page.waitForFunction(() => document.querySelector("#panelHint").textContent);
-const cold = async page => { await ready(page); await press(page, "#enterButton"); };
 async function reload(page) { await page.reload({waitUntil: "domcontentloaded"}); await ready(page); }
 async function set(page, tab, id, position) { await system(page, tab); await press(page, controlIn(id, position)); }
 const close = async page => { if (await visible(page, "sidePanel")) await press(page, "#sheetClose"); };
 
 /** The start screen on phones of many sizes, upright and lying, with the bars of the browser: no text lies on another, and all of it can be read. */
 const SIZES = [[393, 851], [393, 727], [412, 732], [360, 740], [390, 664], [375, 667], [360, 640], [360, 612], [375, 553], [320, 568], [851, 393], [915, 412], [851, 337], [844, 340], [800, 360], [740, 320], [667, 375], [568, 320], [1280, 800], [1366, 650], [1920, 1080]];
-async function everythingFits(page, offer) {
+async function everythingFits(page, offer, name = offer ? "offer" : "first") {
   for (const [width, height] of SIZES) {
     await page.setViewportSize({width, height});
     const seen = await page.evaluate(() => {
@@ -56,9 +56,22 @@ async function everythingFits(page, offer) {
     const where = width + "x" + height + (offer ? " with the offer " : " ") + JSON.stringify(seen);
     assert.ok(seen.first >= 0 && seen.last <= 1 && seen.gap >= -1 && seen.foot <= 1 && seen.wide <= 0 && !seen.overlaps, where);
     if (offer) assert.ok(seen.inSight, "what this page is not has to be in sight: " + where);
-    if (pictures) await page.screenshot({path: `${pictures}/start-${offer ? "offer" : "first"}-${width}x${height}.png`});
+    if (pictures) await page.screenshot({path: `${pictures}/start-${name}-${width}x${height}.png`});
   }
   await page.setViewportSize(layout.viewport);
+}
+
+/** The places of all buttons at the foot of the start screen, at every size. With the Tab key one comes from each to one below it or on its right. */
+async function places(page) {
+  const all = {};
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({width, height});
+    const seen = all[width + "x" + height] = await page.evaluate(() => [...document.querySelectorAll("#manualModal .gate-foot button")].map(el => [el, el.getBoundingClientRect()]).filter(([, {height}]) => height)
+      .map(([el, {left, top, right, bottom}]) => [el.id || el.dataset.begin, ...[left, top, right, bottom].map(Math.round)]));
+    seen.slice(1).forEach(([id, left, top], i) => { const [before, , , right, bottom] = seen[i]; assert.ok(top >= bottom - 1 || left >= right - 1, `${width}x${height}: ${id} comes after ${before}`); });
+  }
+  await page.setViewportSize(layout.viewport);
+  return all;
 }
 
 const parts = {
@@ -97,6 +110,75 @@ const parts = {
       assert.equal(await visible(page, "resumeButton"), false, rubbish);
     }
     assert.ok(!page.asked.some(address => address.includes("share/")), "the preview picture belongs to other sites");
+    await page.close();
+  },
+  // A flight that begins further on: from the start screen, with a flight there already, without a connection, and from the cockpit.
+  async begin() {
+    const page = await visit(), choice = "#beginChoice [data-begin=", label = () => text(page, "enterButton"), asksFor = name => page.asked.some(address => address.includes(name));
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("a320-save")));
+    await ready(page); assert.equal(await page.locator(choice + "cold]").getAttribute("aria-pressed"), "true"); assert.ok(!asksFor("begin-state-logic"), "only who wants it fetches it");
+    for (const box of await page.locator("#beginChoice button").all()) { const {width, height} = await box.boundingBox(); assert.ok(width >= 44 && height >= 44, width + "x" + height); }
+    // It cannot be fetched: that is said, and the cold aircraft is still there to be chosen.
+    const file = "**/src/begin-state-logic.mjs*", isTold = () => page.waitForFunction(() => !document.getElementById("beginNote").hidden, null, {timeout: 60000}), first = await places(page);
+    await page.route(file, route => route.abort()); await press(page, choice + "runway]"); await press(page, "#enterButton");
+    await isTold(); assert.deepEqual(await places(page), first, "the note moves nothing"); assert.match(await text(page, "beginNote"), /沒有載入成功/); assert.equal(await label(), "進入駕駛艙"); await everythingFits(page, false, "note");
+    await page.unroute(file); await press(page, choice + "runway]"); assert.equal(await visible(page, "beginNote"), false); assert.match(await page.locator("#manualModal .lead").textContent(), /跑道 10/);
+    await eventually(page, () => document.querySelector("[data-lamp=ExtPwrBtn] em").textContent === ""); // the picture shows the lamps of that aircraft
+    await press(page, "#enterButton"); await eventually(page, () => document.getElementById("manualModal").hidden);
+    assert.equal(await text(page, "enginesReadout"), "2/2 慢車"); await eventually(page, () => /等待起飛許可/.test(document.querySelector(".depart strong")?.textContent)); assert.equal(await visible(page, "coach"), false, "the guide is over");
+    await set(page, "light", "DomeLtSwtch", 1); await page.waitForTimeout(2600); assert.equal((await kept()).state.departure.stage, "askTakeoff");
+    // Neither another choice nor the question moves anything that can be tapped, whether the flight is old or not.
+    for (const days of [3, 0]) {
+      await page.evaluate(at => { const save = JSON.parse(localStorage.getItem("a320-save")); addEventListener("pagehide", () => localStorage.setItem("a320-save", JSON.stringify({...save, at}))); }, Date.now() - days * 864e5); await reload(page);
+      assert.equal(await page.locator("#enterButton").getAttribute("class"), days ? "solid" : "quiet"); const there = await places(page);
+      await press(page, choice + "push]"); assert.deepEqual(await places(page), there, "another choice, " + days); await press(page, "#enterButton"); assert.match(await label(), /^放棄/); assert.deepEqual(await places(page), there, "the question, " + days);
+    }
+    // The note that a beginning has not come moves nothing either.
+    await page.route(file, route => route.abort()); await reload(page); await press(page, choice + "push]"); const before = await places(page);
+    await press(page, "#enterButton"); await page.waitForTimeout(500); await press(page, "#enterButton"); await isTold(); assert.deepEqual(await places(page), before, "the note above the offer"); await page.unroute(file);
+    // There is a flight now, and it is not given up without a question. Whoever chooses anew is asked anew.
+    await reload(page); assert.match(await text(page, "resumeWhat"), /2 具引擎慢車/); await press(page, choice + "boarded]"); assert.equal(await label(), "從登機完成開始"); await everythingFits(page, true, "begin");
+    // A key that is held down repeats itself: that is one press, and does not answer the question. Pressed again it does.
+    const hold = async id => { await page.locator(id).focus(); for (let i = 0; i < 25; i++) { await page.keyboard.down("Enter"); await page.waitForTimeout(40); } await page.keyboard.up("Enter"); };
+    await hold("#enterButton"); assert.ok(await visible(page, "manualModal"), "a held key does not answer the question"); assert.equal(await label(), "放棄，從登機完成開始"); await press(page, choice + "boarded]"); assert.equal(await label(), "從登機完成開始");
+    await page.locator("#enterButton").dblclick(); assert.ok(await visible(page, "manualModal"), "a double tap does not answer the question"); assert.equal(await label(), "放棄，從登機完成開始"); await everythingFits(page, true, "ask");
+    await press(page, choice + "push]"); assert.equal(await label(), "從準備後推開始"); assert.match(await text(page, "resumeWhen"), /^上次離開/); await press(page, choice + "boarded]"); await press(page, "#enterButton");
+    assert.equal((await kept()).state.departure.stage, "askTakeoff", "still there"); await page.waitForTimeout(500); await press(page, "#enterButton"); await eventually(page, () => document.getElementById("manualModal").hidden);
+    assert.match(await text(page, "coachCount"), /^\d+\/\d+$/); assert.ok(await visible(page, "coach"), "the guide goes on"); assert.equal(await text(page, "apuReadout"), "AVAIL"); await page.waitForTimeout(2600); assert.equal((await kept()).state.departure.stage, "parked");
+    // From the cockpit: the cold aircraft with one press as before, another one after a question that goes away by itself.
+    const restart = "#restartChoice [data-begin="; await system(page, "guide"); assert.equal(await text(page, "resetButton"), "重設為冷艙"); await press(page, restart + "push]"); assert.equal(await text(page, "resetButton"), "跳到準備後推");
+    await press(page, "#resetButton"); assert.equal(await text(page, "resetButton"), "確定重新開始"); assert.equal(await text(page, "powerReadout"), "AC POWER"); await page.waitForTimeout(6300); assert.equal(await text(page, "resetButton"), "跳到準備後推");
+    const lines = () => page.locator("#resetButton").evaluate(el => { const words = document.createRange(); words.selectNodeContents(el); return new Set([...words.getClientRects()].map(({top}) => Math.round(top))).size; });
+    if (await page.evaluate(() => matchMedia("(max-aspect-ratio:1/1)").matches)) for (const width of [390, 360, 320]) { await page.setViewportSize({width, height: 740}); assert.equal(await lines(), 1, "it does not break inside a word, " + width); }
+    await page.setViewportSize(layout.viewport);
+    await page.locator("#resetButton").dblclick(); assert.equal(await text(page, "resetButton"), "確定重新開始", "a double tap does not answer here either"); assert.equal((await kept()).state.departure.stage, "parked");
+    await press(page, restart + "push]"); assert.equal(await text(page, "resetButton"), "跳到準備後推"); await hold("#resetButton"); assert.equal(await text(page, "resetButton"), "確定重新開始", "nor does a held key"); assert.equal((await kept()).state.departure.stage, "parked");
+    await page.locator("#resetButton").press("Enter"); await eventually(page, () => /已從準備後推/.test(document.getElementById("targetInfo").textContent)); await eventually(page, () => /停在 88/.test(document.querySelector(".depart strong")?.textContent));
+    assert.equal(await page.locator(".depart .solid").textContent(), "開始後推"); if (pictures) await page.screenshot({path: `${pictures}/restart.png`});
+    await press(page, restart + "cold]"); await press(page, "#resetButton"); assert.equal(await text(page, "powerReadout"), "OFF"); assert.equal(await text(page, "coachCount"), "1/18"); await page.waitForTimeout(300); assert.equal(await kept(), null);
+    await page.close();
+  },
+  // How strong the phone vibrates: the old switch is carried over, a choice is felt at once and kept; a browser that cannot do it says so.
+  async settings() {
+    const page = await visit(), chosen = () => page.locator("#hapticChoice .is-current").textContent(), felt = () => page.evaluate(() => window.felt.splice(0));
+    const open = async () => { await cold(page); await part(page, "settings", "touch"); };
+    await page.addInitScript(() => { window.felt = []; Object.defineProperty(Navigator.prototype, "vibrate", {configurable: true, value: pattern => { window.felt.push(pattern); return true; }}); });
+    await page.evaluate(() => localStorage.setItem("a320-settings-v1", JSON.stringify({haptic: false}))); await reload(page); await open(); assert.equal(await chosen(), "關"); assert.equal(await visible(page, "hapticNone"), false);
+    const [strong, off] = [HAPTIC_LEVELS.at(-1).id, HAPTIC_LEVELS[0].id]; await press(page, `[data-haptic=${strong}]`); assert.deepEqual(await felt(), [patternOf("push", strong)], "it is felt when it is chosen");
+    await page.waitForTimeout(150); await press(page, `[data-haptic=${off}]`); assert.deepEqual(await felt(), []); await press(page, "[data-haptic=light]"); await reload(page); await open(); assert.equal(await chosen(), "輕", "kept");
+    if (pictures) await page.screenshot({path: `${pictures}/settings.png`});
+    // On the runway the altitude cannot be chosen any more. However long it is asked for, one press is told once, and the next one again.
+    await reload(page); await press(page, "#beginChoice [data-begin=runway]"); await press(page, "#enterButton"); await eventually(page, () => document.getElementById("manualModal").hidden); await system(page, "fcu"); await page.waitForTimeout(500);
+    await page.evaluate(() => { window.told = 0; new MutationObserver(() => { window.told++; }).observe(document.getElementById("targetInfo"), {childList: true}); }); await felt();
+    const plus = page.locator("[data-adjust=altitude]").last(), knob = page.locator(controlIn("alt-sel"));
+    const once = async what => { await page.waitForTimeout(300); assert.deepEqual([await felt(), await page.evaluate(() => window.told)], [[patternOf("refused", "light")], 1], what); await page.evaluate(() => { window.told = 0; }); };
+    await plus.hover(); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up(); await once("held down"); await plus.click(); await once("pressed again");
+    const {x, y, width, height} = await knob.boundingBox(); await page.mouse.move(x + width / 2, y + height / 2); await page.mouse.down(); for (let up = 0; up <= 90; up += 6) { await page.mouse.move(x + width / 2, y + height / 2 - up); await page.waitForTimeout(40); } await page.mouse.up(); await once("turned with the finger");
+    // Choosing a control is felt as well, and what comes right after it is not lost.
+    await page.evaluate(async () => { const {vibrate} = await import(new URL("./src/haptics.mjs", location.href)); vibrate("detent"); document.querySelector("[data-adjust=altitude]").click(); });
+    await page.waitForTimeout(300); assert.deepEqual(await felt(), [patternOf("detent", "light"), patternOf("refused", "light")]);
+    await page.addInitScript(() => { delete Navigator.prototype.vibrate; }); await reload(page); await open(); assert.equal(await visible(page, "hapticRow"), false); assert.match(await text(page, "hapticNone"), /iPhone/);
+    if (pictures) await page.screenshot({path: `${pictures}/settings-none.png`});
     await page.close();
   },
   async back() {

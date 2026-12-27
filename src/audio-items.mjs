@@ -8,6 +8,7 @@ import {yellowPumpRunning,bluePumpRunning} from "./hydraulic-logic.mjs";
 import {flapsMoving,slatsMoving} from "./flight-controls-logic.mjs";
 import {IDLE_N1,IDLE_N2,LIGHT_OFF_N2} from "./engine-logic.mjs";
 import {interpolate} from "./rates-logic.mjs";
+import {flapMoves} from "./apu-cycle-logic.mjs";
 import {CRANK_HZ,DING_HZ,GROWL_HZ,LEAP} from "./audio-beds.mjs";
 import {bladeNoise,buzzSaw,fanWhine,tailPipe,thrustHum,thrustRoar,tyreNoise,windNoise} from "./audio-moving-logic.mjs";
 
@@ -55,8 +56,6 @@ export function apuStartLayers(starting,n){
   if(!starting)return {motor:OFF,light:OFF};
   return {motor:{level:n<.5?clamp(.5+n*2):clamp(1-(n-.5)*4),rate:.25+1.5*n},light:{level:n<.14?0:clamp((n-.14)*8)*clamp(1-(n-.3)*1.6),rate:.9+.5*n}};
 }
-/** The START button is on and the intake flap opens: nothing turns yet. */
-const apuFlapOpening=s=>s.apuN===0&&(s.apu.phase==="waiting"||s.apu.phase==="starting");
 const apuStart=s=>apuStartLayers(s.apu.phase==="starting",s.apuN/100);
 const packs=s=>packFlowing(s,0)+packFlowing(s,1);
 
@@ -114,8 +113,8 @@ export const ITEMS=Object.freeze({
   "apu-start":{now:{loops:{
     apuMotor:{sample:"apuMotor",gain:.07,place:[2,1.4],from:"apu",hear:s=>apuStart(s).motor},
     apuLight:{sample:"burner",gain:.09,place:[2,1.1],from:"apu",hear:s=>apuStart(s).light},
-    // The motor of the intake flap: that it is heard is only known from a simulator, its pitch is a guess.
-    apuFlap:{sample:"flapMotor",gain:.035,place:[2,1],from:"apu",fade:[.4,.4],runUp:[.5,.4],hear:s=>on(apuFlapOpening(s),.72)}}},before:{}},
+    // The motor of the intake flap, opening and closing: that it is heard is only known from a simulator, its pitch is a guess.
+    apuFlap:{sample:"flapMotor",gain:.035,place:[2,1],from:"apu",fade:[.4,.4],runUp:[.5,.4],hear:s=>on(flapMoves(s.apu),.72)}}},before:{}},
   "apu-run":{ // the running APU is not a loop of this table: its run-up is scheduled in one go by audio.mjs
     now:{samples:{apu:{file:"apu.mp3",loopStart:.149977,loopEnd:2.871066,long:18}},
       loops:{apuAir:{sample:"airflow",gain:.07,place:[2,1.1],from:"apu",fade:[1,.8],hear:s=>on(apuBleedOpen(s),1.5)}}},
