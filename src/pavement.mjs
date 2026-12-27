@@ -13,7 +13,7 @@ import {SENT_BACK, SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {TURF_ON} from "./grass.mjs";
 import {PAVING} from "./ground-grain.mjs";
 import {WET_SHINE} from "./ground-wet.mjs";
-import {RUBBER_ON} from "./rubber-logic.mjs";
+import {MAP, RUBBER_ON} from "./rubber-logic.mjs";
 import {PAINT, SLOPE} from "./pavement-logic.mjs";
 import {placePavement} from "./pavement-place-logic.mjs";
 import {TURN} from "./scene-frame-logic.mjs";
@@ -105,7 +105,8 @@ void main(){
     vec3 rough=alb/n;Paving o=paving(vPos.xz,vAt,1.-step(.5,vApron),vec3(fine,broad,wide));lean=o.lean;pave(rough,sheen_,o,-d/dist,sunny,flood,1.-step(.5,vApron));
     alb=mix(rough,alb,slope);sheen_*=1.-slope;
   }
-  float film=rubberOn(vPos.xz);if(vApron>.5)alb=mix(alb,RUBBER,film*(1.-slope)); // on the runway it is above
+  // On the runway the rubber is above, and beyond the map there is none.
+  if(vApron>.5&&vAt.x<${f(MAP.u + MAP.width * MAP.metres)}){float film=rubberOn(vPos.xz);alb=mix(alb,RUBBER,film*(1.-slope));}
   gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4),sheen_),1.);${FINISH}
 }`;
 // A line thinner than a pixel would flicker: it gets the width of a pixel and is as much paler instead.
