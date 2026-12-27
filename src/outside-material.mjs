@@ -10,6 +10,7 @@ import {FLOOD_LIGHT} from "./environment-outside.mjs";
 import {SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {SHINE} from "./outside-shine.mjs";
 import {PAINT,UNDERNEATH} from "./outside-shine-logic.mjs";
+import {RIVETS} from "./outside-rivets-logic.mjs";
 
 const v3=(x=0,y=0,z=0)=>({value:new THREE.Vector3(x,y,z)}),number=(x=0)=>({value:x});
 
@@ -136,6 +137,9 @@ float highlight(vec3 n,vec3 v,vec3 l,float rough){
 #ifdef SHINE
 ${SHINE}
 #endif
+#ifdef RIVETS
+${RIVETS}
+#endif
 SPECIAL_PARS
 void main(){
   lampColor=floodColor*vFlood;groundColor=groundSky+groundLamp*vFlood;vec3 daylight=groundSky;bool shiny=false;
@@ -152,6 +156,7 @@ void main(){
   float open=1.,rough=roughness,metal=metalness;
   #ifdef SURFACE
   rough=vSurface.x;metal=vSurface.y;open=vSurface.z;
+  int riveted=int(metal*255.+.5);if(metal<.022)metal=0.; // paint: see RIVETED
   #endif
   #ifdef OCCLUSION_MAP
   open*=texture2D(occlusionMap,vUv).r;
@@ -182,6 +187,9 @@ void main(){
     // Skin on frames. The lip and the cowls of the engines and the wings have none, so the medium quality saves it there.
     vec3 s=(uBeamFrame*vec4(vWorld,1.)).xyz;float px=length(fwidth(vWorld));
     if(shine>1.5||coat>.5&&abs(s.z)<3.&&px<.25){vec3 g=waves(s,px)*mat3(uBeamFrame);bent=normalize(n+g-n*dot(g,n));}
+    #ifdef RIVETS
+    if(shine>1.5){vec3 step_=fwidth(s);if(riveted>0&&coat>.5)base.rgb*=1.-rivets(riveted,s,n.y,step_)*vec3(.9,1.,1.1);}
+    #endif
     spread=2.*bend;rough=sqrt(sqrt(min(rough*rough*rough*rough+.25*bend*bend,1.))); // where the surface turns within a pixel its highlight is wider, or it would glitter
   }
   #endif
@@ -240,6 +248,7 @@ void main(){
  * roughness, metalness, tint: used where there is no surface attribute or map.
  * glass: false, or the share of the background it hides (0 to 1); such a material is drawn last.
  * shine: true for paint and metal that show their surroundings, see outside-shine.mjs.
+ * rivets: with surface and shine, rows of rivets at the highest quality, see outside-rivets-logic.mjs; without it they are not even compiled.
  * InstancedMesh and BatchedMesh are recognised by three.js, nothing has to be set for them.
  * vertex: {uniforms, pars, begin}: GLSL put before main() and right after `transformed` and `objectNormal` are read,
  *   for example to blend poses. Give the shadow material the same object.
@@ -247,7 +256,7 @@ void main(){
  *   statement that may replace the colour `c` before haze is added, see cockpit-glass.mjs.
  */
 export function createOutsideMaterial({map=null,occlusion=false,surface=false,gearShut=null,lamps=null,spots=null,roughness=.6,metalness=0,tint=0xffffff,
-  glass=false,shine=false,doubleSided=false,vertexColors=false,vertex=null,special=null}={},uniforms){
+  glass=false,shine=false,rivets=false,doubleSided=false,vertexColors=false,vertex=null,special=null}={},uniforms){
   const defines={},own={roughness:number(roughness),metalness:number(metalness),tint:{value:new THREE.Color(tint)}};
   if(map){defines.MAP=1;own.map={value:map};}
   if(occlusion==="alpha")defines.OCCLUSION_ALPHA=1;
@@ -255,6 +264,7 @@ export function createOutsideMaterial({map=null,occlusion=false,surface=false,ge
   else if(occlusion){defines.OCCLUSION_MAP=1;own.occlusionMap={value:occlusion};}
   if(surface)defines.SURFACE=1;
   if(shine)defines.SHINE=1;
+  if(rivets)defines.RIVETS=1;
   if(gearShut){defines.GEAR_DOORS=1;own.gearShut={value:gearShut};}
   if(surface&&lamps?.length){defines.LAMPS=lamps.length;own.lamps={value:lamps};}
   if(spots){defines.SPOTS=spots.from.length;own.spotFrom={value:spots.from};own.spotTo={value:spots.to};own.spotColor={value:spots.color};own.spotCone={value:spots.cone};own.spotsOn=spots.on;}

@@ -186,6 +186,8 @@ const fitted=part=>({...fitHinge(part.id,part.pivot,part.axis),...(part.to&&{to:
 const noted=part=>part.text+(part.moves||[]).map(id=>moveOf(id).note).join("");
 /** Metres: the file of the model holds positions as whole multiples of this, counted from the hinge of a part. */
 export const FILE_STEP=.0008;
+/** Kinds of skin with rows of rivets, or with nothing but a film of dirt, see outside-rivets-logic.mjs: the model has them in the byte for metalness, as paint is no metal. Up to 5. */
+export const RIVETED=Object.freeze({none:0,body:1,wing:2,lip:3,film:4});
 /** Hinges on that grid as well: the edges of a door and of the skin around it then get the same places, and no light shows between. */
 const onGrid=part=>({...part,pivot:part.pivot.map(x=>+(Math.round(x/FILE_STEP)*FILE_STEP).toFixed(4))});
 export const AIRCRAFT_PARTS=Object.freeze(PARTS.map(part=>Object.freeze(onGrid({...part,text:noted(part),...(part.fitted?{}:fitted(part))}))));

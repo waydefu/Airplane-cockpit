@@ -76,7 +76,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
   function createBatch(key,map){
     const glass=key==="glass",clear=key==="clear",material=createOutsideMaterial({
       map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass||clear?null:lights.spots,special:glass?withCabinWindows(deck.special,LAMP.cabin):null,
-      tint:new THREE.Color().setScalar(glass?GLASS_TINT:1),glass:clear&&CLEAR,shine:!glass&&!clear
+      tint:new THREE.Color().setScalar(glass?GLASS_TINT:1),glass:clear&&CLEAR,shine:!glass&&!clear,rivets:!!map&&tier==="high"
     },uniforms);
     if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
     const batch=new THREE.BatchedMesh(0,0,0,material);
@@ -166,7 +166,12 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
     relight(){lights.relight();deck.relight(seenFromOutside(darkness(uniforms)));},
     /** toScene: matrix from the frame of the aircraft, in which it was built, to the scene. */
     place(toScene){object.matrix.copy(toScene);object.matrixWorldNeedsUpdate=true;lights.place(toScene);},
-    setTier(id){tier=id;deck.setTier(id);for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));},
+    setTier(id){
+      tier=id;deck.setTier(id);
+      // Once compiled the rows stay: on a lower quality the shader passes them by, and a new program would make a pause.
+      if(id==="high")for(const {material} of batches)if(material.defines.MAP&&!material.defines.RIVETS){material.defines.RIVETS=1;material.needsUpdate=true;}
+      for(const t of textures)setAnisotropy(renderer,t,Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[id]));
+    },
     pick(raycaster){
       const hits=[];for(const b of batches)b.raycast(raycaster,hits);
       if(!hits.length)return null;

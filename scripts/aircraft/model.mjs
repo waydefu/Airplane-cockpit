@@ -2,7 +2,7 @@
 // From the upstream model to the triangles this project shows: which objects, the gear pressed down by the weight of the
 // aircraft, what can never be seen, and what each surface is made of.
 import path from "node:path";
-import {AIRCRAFT_PARTS,FLAPS_FULL,SLATS_FULL,partOfObject,placesOf} from "../../src/aircraft-parts.mjs";
+import {AIRCRAFT_PARTS,FLAPS_FULL,RIVETED,SLATS_FULL,partOfObject,placesOf} from "../../src/aircraft-parts.mjs";
 import {STRUTS,linksOf} from "../../src/aircraft-gear.mjs";
 import {add,moved,turnedAbout} from "../../src/aircraft-linkage-logic.mjs";
 import {parkedAirframe,travelTo} from "../../src/aircraft-moves-logic.mjs";
@@ -14,8 +14,9 @@ import {COWL} from "../../src/access-parts.mjs";
 import {LAMP} from "../../src/aircraft-lamps.mjs";
 import {readAc3d,triangulate} from "./ac3d.mjs";
 import {areaOf,cutAt} from "./atlas.mjs";
-import {DISC,FAN,deepInEngine,guideVanes,isVane} from "./engine.mjs";
+import {DISC,FAN,deepInEngine,guideVanes,isLining,isVane} from "./engine.mjs";
 import {fit} from "../../src/aircraft-fit.mjs";
+import {fairingDistance} from "./fairing.mjs";
 import {windowFrames,wipers} from "./nose.mjs";
 import {roundOff} from "./round.mjs";
 import {roundTyres,splitSlats} from "./parts.mjs";
@@ -251,8 +252,7 @@ export function surfaceOf(t){
   if(COVERS.test(name))return make(.04,0);
   if(t.look?.finish)return make(...t.look.finish);
   if(t.colour.finish)return make(...t.colour.finish);
-  const [,cy,cz]=COWL.centres[t.corners[0].p[2]<0?1:0],q=t.corners[0];
-  if(/^EngineLEAP[LR]$/.test(name)&&q.p[0]<FAN[0]+.1&&q.n[1]*(q.p[1]-cy)+q.n[2]*(q.p[2]-cz)<0)return make(.62,0); // sound-absorbing lining of the inlet
+  if(isLining(t))return make(.62,0);
   if(/^Intake/.test(name))return make(.22,.95); // polished inlet lip
   if(/^Exhaust/.test(name))return make(.42,.85);
   if(partOfObject(name)?.disc)return make(DISC.roughness,DISC.metalness);
@@ -261,7 +261,16 @@ export function surfaceOf(t){
   if(t.texture==="Static-Elements.png"||/\.Inner$/.test(name))return make(.7,.1);
   if(/^Slat/.test(name))return make(.34,.55); // bare metal noses
   if(!t.texture)return make(.4,.6);
-  return make(.33,0); // gloss paint
+  return make(.33,rivetedAs(t)/255); // gloss paint
+}
+/** Which rows of rivets a painted triangle has. Composite parts have none, nor has the fin. */
+function rivetedAs({object,texture,corners}){
+  const p=[0,1,2].map(k=>(corners[0].p[k]+corners[1].p[k]+corners[2].p[k])/3);
+  if(object==="Wings")return RIVETED.wing;
+  if(/^(Flap|Spoiler|Aileron|Hstabs|Elevator)/.test(object))return RIVETED.film;
+  if(/^EngineLEAP[LR]$/.test(object)&&p[0]<COWL.front)return RIVETED.lip;
+  if(object==="Fuselage"&&texture==="Fuse-Main.png"&&p[1]<2.1&&fairingDistance(p)>0||/^Cargo\d$/.test(object))return RIVETED.body;
+  return RIVETED.none;
 }
 
 /** Where long parts are cut, across which axis, so that their pieces fit on a sheet and leave little space unused. */
