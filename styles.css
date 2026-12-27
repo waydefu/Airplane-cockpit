@@ -356,11 +356,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .notes:has(.grip-bar:not([hidden])) .waits:not(.is-fast,.is-limited,.is-alone,.is-open){display:none}
 .notes:has(.grip-bar:not([hidden])) .waits:not(.is-open){order:-1}
 /* Around the control in the 3D cockpit that the guide points to (guide-mark.mjs). */
-/* Four corners, a pale line with a dark rim. They come in once for a new step (is-arriving), then stand still. */
+/* Four corners, a pale line with a dark rim, both heavier than the white outline that the panel has around every button. They come in once for a new step (is-arriving), then stand still. */
 .guide-mark{position:absolute;left:0;top:0;pointer-events:none}
-.guide-mark:before,.guide-mark:after{content:"";position:absolute;--ends:#000 var(--corner),transparent 0 calc(100% - var(--corner)),#000 0;--corner:clamp(12px,30%,20px);--corners:linear-gradient(var(--ends)),linear-gradient(90deg,var(--ends));-webkit-mask-image:var(--corners);mask-image:var(--corners);-webkit-mask-composite:source-in;mask-composite:intersect}
-.guide-mark:before{inset:-1px;border:4px solid rgb(9 14 18/.62);border-radius:10px;--corner:clamp(14px,30%,22px)}
-.guide-mark:after{inset:0;border:2px solid var(--mark);border-radius:9px}
+.guide-mark:before,.guide-mark:after{content:"";position:absolute;--ends:#000 var(--corner),transparent 0 calc(100% - var(--corner)),#000 0;--corner:clamp(14px,34%,24px);--corners:linear-gradient(var(--ends)),linear-gradient(90deg,var(--ends));-webkit-mask-image:var(--corners);mask-image:var(--corners);-webkit-mask-composite:source-in;mask-composite:intersect}
+.guide-mark:before{inset:-2px;border:7px solid rgb(9 14 18/.8);border-radius:11px;--corner:clamp(18px,36%,28px)}
+.guide-mark:after{inset:0;border:3px solid var(--mark);border-radius:9px}
 .guide-mark.is-arriving:before,.guide-mark.is-arriving:after{animation:approach .5s cubic-bezier(.2,.7,.3,1)}
 .deck.is-clean .guide-mark{display:none}
 /* The control selected in the 3D cockpit (src/grip-panel.mjs): a bar above the strip of the guide, which keeps its place.
