@@ -4,7 +4,7 @@
 // departure-texts.mjs, that of the checklists from checklist-read-logic.mjs, so nothing is written twice.
 // scripts/build-atc.mjs --set crew renders the voices from here; crew-talk-logic.mjs decides when each is heard.
 import {CHECKLISTS, COMPLETE} from "./checklist-read-logic.mjs";
-import {CREW, PURSER, START_ASK, START_CLEAR} from "./departure-texts.mjs";
+import {CABIN_REPORT, CREW, PURSER, START_ASK, START_CLEAR} from "./departure-texts.mjs";
 
 export const CREW_NOTICE = "合成語音，示意；對話自撰，不是任何航空公司或製造商的用語。";
 export const CREW_FILE = "crew.json";
@@ -26,7 +26,8 @@ const ENGLISH = Object.freeze({
   chocks: ["Cockpit, ground. May we remove the chocks?", "Yes, go ahead. I will keep the brake set.", "Chocks removed. Confirm brakes released."],
   brakesOff: ["Brakes released."],
   pushed: ["Push-back complete. Set parking brake."],
-  uncoupling: ["Parking brake set. Clear to disconnect.", "Tow bar disconnected. Look for the signal on your left.", "Thank you. We will look for your signal."]
+  uncoupling: ["Parking brake set. Clear to disconnect.", "Tow bar disconnected. Look for the signal on your left.", "Thank you. We will look for your signal."],
+  liningUp: ["Cabin crew, seats for take-off."]
 });
 /** In the order of the departure: {stage, from: seconds in the stage, line}. */
 export const STAGE_CALLS = Object.freeze(Object.entries(ENGLISH).flatMap(([stage, said]) =>
@@ -41,6 +42,10 @@ export const CABIN_CALLS = Object.freeze({
   close: line("cabin-close", "captain", "Purser, you may close the doors now.", PURSER.close)
 });
 
+/** On the way to the runway, see cabin-report-logic.mjs: the purser, and the captain with the same words as at the stand. */
+export const CABIN_READY = Object.freeze([
+  line("cabin-ready", "purser", "Cabin is ready for take-off.", CABIN_REPORT.ready), STAGE_CALLS.find(({line: {id}}) => id === "cabinready-2").line
+]);
 /** Before each engine start in the push-back, by the index of the engine; start-talk-logic.mjs says when. */
 export const START_CALLS = Object.freeze(["one", "two"].map((word, i) => Object.freeze({
   ask: line("start-ask-" + (i + 1), "captain", `May we start engine ${word}?`, START_ASK(i + 1)),
@@ -52,6 +57,7 @@ export const BRAKE_SET = STAGE_CALLS.find(({line: {id}}) => id === "coupling-2")
 
 /** In the take-off, by the ids of CALLS in takeoff-program-logic.mjs. */
 export const TAKEOFF_CALLS = Object.freeze({
+  thrustSet: [line("fly-thrust", "first", "Thrust set.", "推力已設定")],
   hundred: [line("fly-hundred", "first", "One hundred knots.", "一百節")],
   v1: [line("fly-v1", "first", "V1.", "V1")],
   rotate: [line("fly-rotate", "first", "Rotate.", "抬輪")],
@@ -76,6 +82,6 @@ export const CHECK_DONE = line("check-complete", "first", "Checklist complete.",
 
 /** Every line once. */
 export const CREW_LINES = Object.freeze([...new Map([
-  ...Object.values(CABIN_CALLS), ...STAGE_CALLS.map(call => call.line), ...START_CALLS.flatMap(({ask, clear}) => [ask, clear]), ...Object.values(TAKEOFF_CALLS).flat(),
+  ...Object.values(CABIN_CALLS), ...STAGE_CALLS.map(call => call.line), ...CABIN_READY, ...START_CALLS.flatMap(({ask, clear}) => [ask, clear]), ...Object.values(TAKEOFF_CALLS).flat(),
   ...Object.values(CHECK_CALLS).flatMap(({title, items}) => [title, ...items.flatMap(({ask, answer}) => [ask, answer])]), CHECK_DONE
 ].map(one => [one.id, one])).values()]);

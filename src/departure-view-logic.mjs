@@ -5,7 +5,9 @@
 import {checkView} from "./checklist-read-logic.mjs";
 import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
 import {heldByBrake, openNeeds, stageText, startLeft, underWay} from "./departure-logic.mjs";
-import {BUTTONS, CREW, NEED_TEXT, NOTES, PIN_TEXT, START_TALK, WALKS_AWAY} from "./departure-texts.mjs";
+import {BUTTONS, CREW, HANDOVER_TEXT, NEED_TEXT, NOTES, PIN_TEXT, START_TALK, WALKS_AWAY} from "./departure-texts.mjs";
+import {cabinReportText} from "./cabin-report-logic.mjs";
+import {handoverShown} from "./handover-logic.mjs";
 import {CAPTAIN_AGREES, PURSER_CLOSES, agreedToClose, asksToClose} from "./cabin-door-logic.mjs";
 import {startAllowed, startTalkText} from "./start-talk-logic.mjs";
 import {canReject, inTakeoff} from "./motion-logic.mjs";
@@ -37,7 +39,8 @@ export function movementText(s) {
 export function saidNow(s, longest = Infinity) {
   const {stage, seconds} = s.departure;
   if (agreedToClose(s)) return CAPTAIN_AGREES;
-  if (startTalkText(s)) return startTalkText(s);
+  const talk = startTalkText(s) || cabinReportText(s) || HANDOVER_TEXT[handoverShown(s)];
+  if (talk) return talk;
   if (stage === "uncoupling" && seconds >= UNCOUPLING.wave[0] && seconds < UNCOUPLING.wave[1]) return PIN_TEXT;
   const said = CREW[stage]?.findLast(([from]) => seconds >= from && seconds < from + longest);
   return said ? said[1] + "：「" + said[2] + "」" : "";

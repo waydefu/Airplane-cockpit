@@ -75,9 +75,14 @@ export const CREW = Object.freeze({
   chocks: [[0, "耳機員", "可以拿走輪擋嗎？"], [3.5, "機長", "可以，我先不放煞車"], [32, "耳機員", RELEASE]],
   brakesOff: [[.25, "機長", "停留煞車已放開"]],
   pushed: [[0, "耳機員", "後推完成，請設定停留煞車"]],
-  uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"], [59.5, "機長", "謝謝，我們會看手勢"]]
+  uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"], [59.5, "機長", "謝謝，我們會看手勢"]],
+  // The permission to line up is read back first.
+  liningUp: [[9, "機長", "客艙組員，請就位準備起飛"]]
 });
 
+/** The cabin before the take-off, see cabin-report-logic.mjs, and who is to be called next, see handover-logic.mjs. */
+export const CABIN_REPORT = Object.freeze({ready: "客艙準備好起飛了", answer: "收到"});
+export const HANDOVER_TEXT = Object.freeze({toTower: "地面席：「請聯絡松山塔台」", toApproach: "塔台：「請聯絡台北近場台」"});
 /** Nobody says these: the headset person beside the nose, as seen from the cockpit, and the answer of the captain. */
 export const PIN_TEXT = "耳機員舉起插銷，比可以走；機長用滑行燈閃一下回應（示意）";
 export const WALKS_AWAY = "耳機員走開後，再請求滑行";
@@ -143,6 +148,7 @@ export const NEED_TEXT = Object.freeze({
     air: () => "等待引氣的壓力",
     mode: () => "請把 ENG MODE 轉到 IGN/START"
   }),
+  cabin: "等座艙長報告客艙準備好",
   brake: "請設定停留煞車",
   goOn: "要繼續，請放開停留煞車",
   release: "耳機員：「" + RELEASE + "」",

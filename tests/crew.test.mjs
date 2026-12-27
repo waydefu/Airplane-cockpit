@@ -79,8 +79,8 @@ test("whatever the purser and the headset person ask on the way, the captain ans
 test("on the way each line is heard once, in order, when it is so", () => {
   const flight = readyWithApu(), {s} = flight, {heard, hear} = listener(s); startDeparture(s);
   until(flight, atStage("over"), 1800, hear);
-  const all = heard.map(({id}) => id).filter(id => id !== "crew-check"), ids = all.filter(id => !id.startsWith("crew-start-"));
-  // The words before the engine starts come when the user wants to start: see start-talk.test.mjs.
+  const all = heard.map(({id}) => id).filter(id => id !== "crew-check"), ids = all.filter(id => !id.startsWith("crew-start-") && id !== "crew-cabin-ready");
+  // The words before the engine starts come when the user wants to start: see start-talk.test.mjs; the report of the purser on the way: see cabin-report.test.mjs.
   assert.deepEqual(all.slice(all.indexOf("crew-brakesoff-1") + 1, all.indexOf("crew-pushed-1")), ["crew-start-ask", "crew-start-clear", "crew-start-ask", "crew-start-clear"]);
   assert.deepEqual(ids.slice(0, STAGE_CALLS.length), STAGE_CALLS.map(({line}) => "crew-" + line.id));
   for (const {id, stage} of heard) {
@@ -95,8 +95,8 @@ test("on the way each line is heard once, in order, when it is so", () => {
 });
 test("speeds are those of the aircraft: a take-off that is given up calls nothing more", () => {
   const flight = readyWithApu(), {s} = flight; startDeparture(s); until(flight, atStage("takeoff"), 1800);
-  const {heard, hear} = listener(s); until(flight, () => heard.length, 120, hear); assert.equal(heard[0].id, "crew-fly-hundred");
-  rejectTakeoff(s); until(flight, atStage("over"), 200, hear); assert.deepEqual(heard.map(({id}) => id), ["crew-fly-hundred"]);
+  const {heard, hear} = listener(s); until(flight, () => heard.length > 1, 120, hear); assert.deepEqual(heard.map(({id}) => id), ["crew-fly-thrustSet", "crew-fly-hundred"]);
+  rejectTakeoff(s); until(flight, atStage("over"), 200, hear); assert.deepEqual(heard.map(({id}) => id), ["crew-fly-thrustSet", "crew-fly-hundred"]);
 });
 test("nobody is talked over; what is too late, jumped over or opened again is not said", () => {
   const s = boardAll(onGroundPower()), talk = createCrewTalk(), at = (stage, seconds) => Object.assign(s.departure, {stage, seconds}), next = free => talk.next(s, {free})?.id ?? null;

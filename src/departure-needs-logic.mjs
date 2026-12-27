@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What the departure waits for: each open point with the words for it and the control that settles it, and the lists of them by
 // moment. Pure rules. Which stage asks for which list is in departure-logic.mjs, the words are in departure-texts.mjs.
+import {cabinReported} from "./cabin-report-logic.mjs";
 import {FOOT} from "./air-logic.mjs";
 import {apuTooFast} from "./apu-logic.mjs";
 import {accessClosed, accessOpenText} from "./access-logic.mjs";
@@ -66,6 +67,7 @@ export const NEEDS = {
   fuelToLeave: need(s => totalFuel(s) < FUEL_TO_LEAVE, NEED_TEXT.fuelToLeave),
   fuel: need(s => totalFuel(s) < LEAST_FUEL, NEED_TEXT.fuel),
   engines: [1, 0].map(i => need(s => !engineRunning(s, i), s => startText(s, i), s => startStep(s, i).control, s => startStep(s, i).position)),
+  cabin: need(s => !cabinReported(s), NEED_TEXT.cabin),
   brake: need(s => !s.parkingBrake, NEED_TEXT.brake, "ParkBrk", 1),
   release: need(s => s.parkingBrake, NEED_TEXT.release, "ParkBrk", 0),
   // The start needs these three: they come after it.
@@ -103,6 +105,8 @@ export const TO_CONNECT = [NEEDS.brake, ...TO_PUSH];
 // In the order of the usual flow after the engine start.
 export const AFTER_START = [NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu], TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, ...AFTER_START, NEEDS.flaps];
 export const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.covers, ...STILL_ON];
+/** At the holding point the cabin has to be ready too. */
+export const TO_LINE_UP = [...TO_FLY, NEEDS.cabin];
 export const now = (s, value) => typeof value === "function" ? value(s) : value;
 export const missing = (s, list) => list.filter(item => item.open(s))
   .map(({text, control, position}) => ({text: now(s, text), control: now(s, control), position: now(s, position)}));

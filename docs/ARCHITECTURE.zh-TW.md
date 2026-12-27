@@ -277,6 +277,8 @@
 | `chatter-logic.mjs`、`chatter.mjs` | 隨機對話與機組廣播：何時可以來、選哪一段、何時要停；選項、說明卡與播放 |
 | `chatter-scripts.mjs`、`chatter-radio.mjs`、`chatter-cabin.mjs` | 角色、標示與全部段落；報導引述的真實通話；自撰的機組廣播 |
 | `airport-logic.mjs`、`aircraft-size-logic.mjs`、`tow-route-logic.mjs` | 松山的位置表；飛機尺寸與轉彎半徑；後推與滑行的路線、速度上限 |
+| `cabin-report-logic.mjs` | 滑行中座艙長報告客艙準備好、機長回應；沒有報告就不請求進跑道；存檔不留，重開再報告一次 |
+| `handover-logic.mjs` | 什麼時候換到下一個管制席位：快到等待點時換塔台，離地 1,000 呎換近場台；不念頻率 |
 | `start-talk-logic.mjs` | 推出時每具引擎啟動前的問答：機長問、耳機員看引擎後回答；不等就啟動時的提醒；存檔不留，重開再問一次 |
 | `tug-crew-leaves-logic.mjs` | 飛機滑走之後的耳機員與兩位翼尖人員：看著它走遠、走回停機位、看不見了就離開；只依飛機走過的距離 |
 | `tug-drive-logic.mjs`、`tug-logic.mjs`、`tug-crew-logic.mjs` | 航機拖車與拖桿的尺寸、互相牽引的規則、每一段路；每個機位一份計畫 `tugPlan(機位)`，依階段、秒數與已走的距離算出兩者的位置；耳機員與兩位翼尖人員的走位（網頁尚未使用） |
@@ -567,6 +569,7 @@
 
 - 每一句只寫一次：離場列也會顯示的中文在 `departure-texts.mjs` 的 `CREW` 與 `PURSER`，英文在 `crew-calls.mjs`，檢查單的項目在 `checklist-read-logic.mjs`。改了英文要重錄：`node scripts/build-atc.mjs --set crew --only 句子代號`。
 - 有人問，機長就要在幾秒內回答，不能等使用者。後推路上的回答寫在 `CREW` 同一階段；停機位上由 `boardsLater()` 決定先回「請稍等」：還沒加完油就跟問題連成同一段（字幕不會中斷），否則安靜 12 秒後才回，使用者先按了就不說。關艙門也一樣有先後：按「淨空」或「開始後推」就是回答座艙長，話先說完，8 秒後才關門、請走登機梯（`cabin-door-logic.mjs`）；旅客還在上機就按的，等他們坐好、座艙長問過才算。
+- 不屬於某一階段開頭的話，記在 `s.departure` 裡自己的欄位，不另加階段，也不存檔：`start`（每具引擎啟動前的問答）與 `cabin`（座艙長的報告）。重新載入後再說一次，不會卡住。
 - 起飛喊話跟著飛機實際的空速與高度，判斷用 `takeoff-program-logic.mjs` 的 `callsBetween()`，不看時間表。這幾段先抓好，不等網路；說話時引擎聲最多只降約 10 分貝。
 - 太晚就不補：同一階段過 12 秒、下一階段過 6 秒，起飛時過 3 秒。快轉、跳段、重新載入都不補說。
 - 檢查單不擋任何事：沒有人回答，離場照樣往下走。離場還缺東西時，先說缺什麼，檢查單讓開。

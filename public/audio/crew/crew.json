@@ -511,6 +511,33 @@
    "bytes": 3924,
    "sha256": "9d666a31b514b16520bf307ff73a4051b12f2f06415271d9b512881804eecce5",
    "text": "27d7d68884993b37"
+  },
+  "liningup-1": {
+   "duration": 1.961,
+   "cues": [
+    0
+   ],
+   "bytes": 6336,
+   "sha256": "69c83ea050e9a1c9e3aa47497a0f4172f3a7fab9308b5c8133874a5092f4be4e",
+   "text": "34ff77ed42bb9dc7"
+  },
+  "cabin-ready": {
+   "duration": 1.618,
+   "cues": [
+    0
+   ],
+   "bytes": 3564,
+   "sha256": "2777dfcd30aabf032fe634e491da9e324b8a4f4c5bd7b5859eaf23f216e5a39b",
+   "text": "4e823a7d0f95e5f0"
+  },
+  "fly-thrust": {
+   "duration": 0.711,
+   "cues": [
+    0
+   ],
+   "bytes": 2556,
+   "sha256": "87c6de9af128cb24d36a012820843b6a68c4943b336adc2d0d5df7c3ca883ac0",
+   "text": "e0292f16cfd67885"
   }
  }
 }

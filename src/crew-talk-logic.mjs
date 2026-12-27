@@ -2,12 +2,13 @@
 // When the crew, the purser and the headset person are heard: with what the aircraft really does, its own speed and height in the take-off.
 // Pure rules; crew-calls.mjs has the words. What comes too late to be true is left out; nobody talks over another voice.
 import {airAt} from "./air-logic.mjs";
-import {BRAKE_SET, CABIN_CALLS, CHECK_CALLS, CHECK_DONE, STAGE_CALLS, START_CALLS, TAKEOFF_CALLS} from "./crew-calls.mjs";
+import {BRAKE_SET, CABIN_CALLS, CABIN_READY, CHECK_CALLS, CHECK_DONE, STAGE_CALLS, START_CALLS, TAKEOFF_CALLS} from "./crew-calls.mjs";
 import {checkNow} from "./checklist-read-logic.mjs";
 import {STAGES, openNeeds} from "./departure-logic.mjs";
 import {inTakeoff} from "./motion-logic.mjs";
 import {callsBetween, heard} from "./takeoff-program-logic.mjs";
 import {agreedToClose, answerComes, asksToClose} from "./cabin-door-logic.mjs";
+import {cabinReportText, cabinReported} from "./cabin-report-logic.mjs";
 import {startTalk} from "./start-talk-logic.mjs";
 import {asksToBoard, fuelToCome} from "./turnaround-logic.mjs";
 
@@ -40,7 +41,7 @@ function checkLines(was, now, left) {
  * background stays, where the engines have to be heard. ahead(state): the lines to fetch before they are needed.
  */
 export function createCrewTalk() {
-  let was = null, moment = -1, stand = {}, agreed = false, start = {}, brake = false, check = null, before = null, queue = [], said = null;
+  let was = null, moment = -1, stand = {}, agreed = false, start = {}, reported = false, brake = false, check = null, before = null, queue = [], said = null;
   const add = (id, lines, holds, more) => queue.push({id: "crew-" + id, lines, holds, ...more});
   function atStand(s, seconds) {
     const waited = asksToBoard(s) ? (stand.waited || 0) + seconds : 0;
@@ -65,6 +66,12 @@ export function createCrewTalk() {
       if (talk === "clear") add("start-clear", [START_CALLS[engine].clear], about);
     }
     start = {talk, engine};
+  }
+  /** The purser reports that the cabin is ready for the take-off. */
+  function cabin(s) {
+    const now = cabinReported(s);
+    if (now && !reported) add("cabin-ready", CABIN_READY, t => cabinReportText(t) !== "");
+    reported = now;
   }
   function onTheWay(s) {
     const now = lastMoment(s);
@@ -94,11 +101,11 @@ export function createCrewTalk() {
   return {
     next(s, {free, seconds = 0}) {
       if (s !== was) {            // another flight, or one that is opened again: what lies behind it is not said
-        was = s; queue = []; said = null; before = null; check = checkNow(s); moment = lastMoment(s); brake = brakeWaits(s); agreed = agreedToClose(s); start = {talk: startTalk(s), engine: s.departure.start.engine};
+        was = s; queue = []; said = null; before = null; check = checkNow(s); moment = lastMoment(s); brake = brakeWaits(s); agreed = agreedToClose(s); start = {talk: startTalk(s), engine: s.departure.start.engine}; reported = cabinReported(s);
         stand = {board: false, called: !!s.ground.services.boarding, close: false};
       }
       if (stageAt(s) === 0) atStand(s, free ? seconds : 0); else stand = {};
-      agree(s); onTheWay(s); engines(s); checklists(s); flying(s);
+      agree(s); onTheWay(s); engines(s); cabin(s); checklists(s); flying(s);
       queue = queue.filter(({holds}) => holds(s));
       if (!free || !queue.length) return null;
       said = queue.shift();

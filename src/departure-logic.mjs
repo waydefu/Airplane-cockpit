@@ -10,8 +10,9 @@
 // s.departure, see initialDeparture(). The times of the tractor come from tug-logic.mjs, the others are 示意.
 import {FOOT} from "./air-logic.mjs";
 import {accessFoundText} from "./access-logic.mjs";
+import {NOT_REPORTED, advanceCabinReport} from "./cabin-report-logic.mjs";
 import {DOORS, DOOR_IDS} from "./doors-logic.mjs";
-import {AFTER_START, NEEDS, TO_CONNECT, TO_FLY, TO_LEAVE, TO_PUSH, TO_TAXI, cableAtNose, lights, missing, now} from "./departure-needs-logic.mjs";
+import {AFTER_START, NEEDS, TO_CONNECT, TO_FLY, TO_LEAVE, TO_LINE_UP, TO_PUSH, TO_TAXI, cableAtNose, lights, missing, now} from "./departure-needs-logic.mjs";
 import {ANSWERS, BUTTONS, CLEARED_TEXT, END_TEXT, HELD_TEXT, LOCKED, STAGE_TEXT, START_TALK, STOP_TEXT, afterStartText, lineUpText,
   stopText, stoppedByUserText, stoppedText} from "./departure-texts.mjs";
 import {OUR_STAND, RUNWAY} from "./airport-logic.mjs";
@@ -42,6 +43,7 @@ export const initialDeparture = () => ({
   stoppedByUser: false,                        // on the way: waits until the user lets it go on
   byHand: false,                               // the user wants to steer on the way to the runway, see taxi-control-logic.mjs
   check: null,                                 // what has been read, see checklist-read-logic.mjs
+  cabin: NOT_REPORTED,                         // seconds since the purser has reported that the cabin is ready, see cabin-report-logic.mjs; not saved
   start: initialStartTalk(),                   // the words before an engine is started in the push-back, see start-talk-logic.mjs; not saved
   held: false,                                 // no take-off by itself, the runway is only reached
   conditions: {...WEATHER.clear}               // for the plan of the take-off, see setWeather()
@@ -135,7 +137,7 @@ export const STAGES = Object.freeze([
   },
   {id: "askTaxi", radio: "taxi", seconds: REPLY_SECONDS, needs: [...TO_TAXI, ...lights("taxi", REPLY_SECONDS)]},
   {id: "taxi", goal: "hold", enter: releaseBrake},
-  {id: "holding", needs: TO_FLY},
+  {id: "holding", needs: TO_LINE_UP},
   {id: "askLineUp", radio: "lineUp", seconds: REPLY_SECONDS, needs: [...TO_FLY, ...lights("runway", REPLY_SECONDS)]},
   {id: "liningUp", goal: "lineUp"},
   {
@@ -214,6 +216,7 @@ const following = stage => STAGES[indexOf(stage.id) + 1].id;
 export function advanceDeparture(s, seconds) {
   const d = s.departure, stage = stageOf(s);
   advanceStartTalk(s, seconds);
+  advanceCabinReport(s, seconds);
   if (stage.button && !stage.auto || stage.id === "over") return "";
   stage.during?.(s);
   haltAircraft(s, stopReason(s) !== "");
