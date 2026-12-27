@@ -1,39 +1,34 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The way from the stand into the climb as one table of stages: what has to be ready, who does what, what is said on the
 // radio, how long it takes and what comes next. Pure rules. motion-logic.mjs moves the aircraft, this module only tells it
-// how far it may go. The words are in departure-texts.mjs, how fast time may run is in departure-time-logic.mjs.
+// how far it may go. What each stage waits for is in departure-needs-logic.mjs, the words are in departure-texts.mjs, how
+// fast time may run is in departure-time-logic.mjs.
 //
 // The user starts the push-back, the engines and does the steps after them; the aircraft then taxies to the runway and
 // begins the take-off by itself, unless it is held.
 //
 // s.departure, see initialDeparture(). The times of the tractor come from tug-logic.mjs, the others are 示意.
 import {FOOT} from "./air-logic.mjs";
-import {apuTooFast} from "./apu-logic.mjs";
-import {accessClosed, accessFoundText, accessOpenText} from "./access-logic.mjs";
-import {DOORS, DOOR_IDS, doorsClosed} from "./doors-logic.mjs";
-import {ANSWERS, BUTTONS, CLEARED_TEXT, END_TEXT, HELD_TEXT, LOCKED, NEED_TEXT, STAGE_TEXT, STOP_TEXT, afterStartText, lineUpText,
+import {accessFoundText} from "./access-logic.mjs";
+import {NOT_REPORTED, advanceCabinReport} from "./cabin-report-logic.mjs";
+import {DOORS, DOOR_IDS} from "./doors-logic.mjs";
+import {AFTER_START, NEEDS, TO_CONNECT, TO_FLY, TO_LEAVE, TO_LINE_UP, TO_PUSH, TO_TAXI, cableAtNose, lights, missing, now} from "./departure-needs-logic.mjs";
+import {ANSWERS, BUTTONS, CLEARED_TEXT, END_TEXT, HELD_TEXT, LOCKED, STAGE_TEXT, START_TALK, STOP_TEXT, afterStartText, lineUpText,
   stopText, stoppedByUserText, stoppedText} from "./departure-texts.mjs";
 import {OUR_STAND, RUNWAY} from "./airport-logic.mjs";
-import {busSource, generatorOnline, hasDc, ownPower} from "./electrical-logic.mjs";
-import {startStep} from "./engine-help-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
-import {flapsInPlace, flapsWaitFor, settleSurfaces, slatsInPlace, spoilersWaitFor} from "./flight-controls-logic.mjs";
+import {settleSurfaces} from "./flight-controls-logic.mjs";
 import {flightModes} from "./flight-data-logic.mjs";
-import {totalFuel} from "./fuel-logic.mjs";
 import {crewAtStand, requestService} from "./ground-logic.mjs";
-import {pumpOff} from "./hydraulic-logic.mjs";
-import {inertialLeft} from "./inertial-cycle-logic.mjs";
-import {IR_NAV, irAligning, irNavigates} from "./inertial-logic.mjs";
-import {DAZZLING, LIGHTS, crewLightsOff, isLit, isMissing, lightsAt, waitsForFuel} from "./lights-order-logic.mjs";
+import {crewLightsOff, flashTaxiLight} from "./lights-order-logic.mjs";
 import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion, placeOnRunway, steerByHand, stopTakeoff} from "./motion-logic.mjs";
 import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
 import {PRESETS, ceiling} from "./sky-logic.mjs";
-import {END_HEIGHT, TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
-import {countdown} from "./timing-logic.mjs";
-import {CHOCKS_OFF, CHOCK_SECONDS} from "./tug-crew-logic.mjs";
+import {advanceStartTalk, initialStartTalk, startAllowed, startTalk} from "./start-talk-logic.mjs";
+import {END_HEIGHT, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
+import {CHOCKS_OFF, CHOCK_SECONDS, SETTLED} from "./tug-crew-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
-import {countText, noStairs} from "./turnaround-logic.mjs";
 
 const REPLY_SECONDS = 10;                      // 示意: until the tower has answered and the crew has read back
 const COUNTDOWN = 10;                          // decided by the user: from "everything is ready" on the runway to the roll
@@ -41,8 +36,6 @@ const CABIN_SECONDS = 10;                      // 示意: the purser reports; th
 const CLEAR_SECONDS = 16;                      // 示意: the captain passes the permission on, the headset person looks round and answers
 const RELEASE_SECONDS = 3;                     // 示意: from the released parking brake to the push
 const SETTLE_SECONDS = 5;                      // after the push-back, before anybody asks for the parking brake, 示意
-const LEAST_FUEL = 1000;                       // kg, 示意: about three times what the way into the climb burns
-const FUEL_TO_LEAVE = 1500;                    // kg, 示意: the way to the runway burns about 140 of it, waiting 10 a minute
 
 export const initialDeparture = () => ({
   stage: "parked", seconds: 0,                 // in this stage; at the line-up: since everything is ready
@@ -50,6 +43,8 @@ export const initialDeparture = () => ({
   stoppedByUser: false,                        // on the way: waits until the user lets it go on
   byHand: false,                               // the user wants to steer on the way to the runway, see taxi-control-logic.mjs
   check: null,                                 // what has been read, see checklist-read-logic.mjs
+  cabin: NOT_REPORTED,                         // seconds since the purser has reported that the cabin is ready, see cabin-report-logic.mjs; not saved
+  start: initialStartTalk(),                   // the words before an engine is started in the push-back, see start-talk-logic.mjs; not saved
   held: false,                                 // no take-off by itself, the runway is only reached
   conditions: {...WEATHER.clear}               // for the plan of the take-off, see setWeather()
 });
@@ -67,73 +62,7 @@ export function setWeather(departure, id) {
   return true;
 }
 
-// ---- what is needed ----
-// open(s) says whether it is missing; text and control (with its position) say what the user can do about it. All three
-// may be functions of the state. Without a control there is only waiting.
-/** Those who have come in are waited for; for those still outside the stairs count. */
-const boardingText = s => s.ground.services.boarding?.docked ? NEED_TEXT.boarding(countText(s, "boarding")) : noStairs(s) ? NEED_TEXT.boardingStuck : NEED_TEXT.boardingSoon;
-const need = (open, text, control, position) => Object.freeze({open, text, control, position});
-const cableAtNose = s => s.externalConnected || Boolean(s.ground.services.power);
-const POWER_CONTROL = {battery: "BatteryBtn1", master: "APUMasterBtn", start: "APUStartBtn", apuGenerator: "APUGenBtn", busTie: "BusTieBtn"};
-/** Number of the first running engine that gives no power, or 0. */
-const generatorOff = s => [0, 1].findIndex(i => engineRunning(s, i) && !generatorOnline(s, i)) + 1;
-/** The next thing on the way to own power without an engine, a key of NEED_TEXT.power. */
-function powerStep(s) {
-  if (s.apuAvailable) return s.apuGenerator ? "busTie" : "apuGenerator";
-  if (!hasDc(s)) return "battery";
-  return !s.apuMaster ? "master" : s.apuStarting ? "starting" : apuTooFast(s) ? "tooFast" : "start";
-}
-const powerText = s => generatorOff(s) ? NEED_TEXT.power.generator(generatorOff(s)) : NEED_TEXT.power[powerStep(s)];
-const powerControl = s => generatorOff(s) ? "Gen" + generatorOff(s) + "Btn" : POWER_CONTROL[powerStep(s)];
-const PUMPS = {green: "GreenEngPump2", yellow: "YellowEngPump", blue: "BlueElecPump"};
-/** The blue pump is an electric one: without AC BUS 1 no waiting helps, only this control. */
-const busForBlue = (s, waiting) => waiting.includes("blue") && busSource(s, 0) === "" ? generatorOff(s) === 1 ? "Gen1Btn" : "BusTieBtn" : undefined;
-/** Something that is stuck without pressure: a pump that is off is the reason the user can do something about. */
-const pressureText = (s, waiting, moving, pump, pressure) => !waiting.length ? moving : pumpOff(s, waiting) ? pump : pressure;
-const startText = (s, i) => {
-  const {id, number} = startStep(s, i), why = NEED_TEXT.start[id](number);
-  return id === "starting" && number === i + 1 ? why : NEED_TEXT.engine(i + 1, why);
-};
-const bothRun = s => engineRunning(s, 0) && engineRunning(s, 1);
-const NEEDS = {
-  power: need(s => !ownPower(s), powerText, powerControl),
-  external: need(s => s.externalPower, NEED_TEXT.external, "ExtPwrBtn"),
-  // All three units have to be aligned before the aircraft moves: movement would start the alignment again.
-  irs: [1, 2, 3].flatMap(n => [
-    need(s => s.ir[n - 1] !== IR_NAV, NEED_TEXT.irsKnob(n), "IR" + n + "ModeKnb", IR_NAV),
-    need(s => s.ir[n - 1] === IR_NAV && !irNavigates(s, n - 1),
-      s => irAligning(s, n - 1) ? NEED_TEXT.irsAligning(n, countdown(inertialLeft(s.inertial[n - 1]))) : NEED_TEXT.irsNoPower(n))
-  ]),
-  // Above the end of the climb, and before the push-back: from then on the target is held.
-  altitude: need(s => s.altitude * FOOT <= END_HEIGHT, NEED_TEXT.altitude, "alt-sel"),
-  // Everything else leaves when it is asked to; people who are on the stairs are waited for.
-  boarding: need(s => Boolean(s.ground.services.boarding), boardingText),
-  fuelToLeave: need(s => totalFuel(s) < FUEL_TO_LEAVE, NEED_TEXT.fuelToLeave),
-  fuel: need(s => totalFuel(s) < LEAST_FUEL, NEED_TEXT.fuel),
-  engines: [1, 0].map(i => need(s => !engineRunning(s, i), s => startText(s, i), s => startStep(s, i).control, s => startStep(s, i).position)),
-  brake: need(s => !s.parkingBrake, NEED_TEXT.brake, "ParkBrk", 1),
-  release: need(s => s.parkingBrake, NEED_TEXT.release, "ParkBrk", 0),
-  // The start needs these three: they come after it.
-  modeNorm: need(s => bothRun(s) && s.engineMode !== 0, NEED_TEXT.modeNorm, "eng_mode", 1),
-  bleed: need(s => bothRun(s) && s.apuBleed, NEED_TEXT.bleed, "APUBleedBtn"),
-  apu: need(s => bothRun(s) && s.apuMaster, NEED_TEXT.apu, "APUMasterBtn"),
-  flaps: need(s => !TAKEOFF_FLAPS.includes(s.flapLever), NEED_TEXT.flaps, "FlapsLever", 1),
-  flapsMoving: need(s => !flapsInPlace(s) || !slatsInPlace(s),
-    s => pressureText(s, flapsWaitFor(s), NEED_TEXT.flapsMoving, NEED_TEXT.flapsPump, NEED_TEXT.flapsPressure), s => PUMPS[pumpOff(s, flapsWaitFor(s))]),
-  speedBrake: need(s => s.speedBrakeLever !== 0, NEED_TEXT.speedBrake, "SpdBrk", 0),
-  spoilers: need(s => s.speedBrakeLever === 0 && s.spoilers.some(degrees => degrees > 0),
-    s => pressureText(s, spoilersWaitFor(s), NEED_TEXT.spoilersMoving, NEED_TEXT.spoilersPump, NEED_TEXT.spoilersPressure(busForBlue(s, spoilersWaitFor(s)))),
-    s => PUMPS[pumpOff(s, spoilersWaitFor(s))] ?? busForBlue(s, spoilersWaitFor(s))),
-  doors: need(s => !doorsClosed(s), NEED_TEXT.doors),
-  covers: need(s => !accessClosed(s), s => accessOpenText(s) || NEED_TEXT.covers),
-  cable: need(s => cableAtNose(s), NEED_TEXT.cable),
-  crew: need(s => crewAtStand(s) !== "", NEED_TEXT.crew),
-  clearance: need(s => !s.ground.startClearance, NEED_TEXT.clearance)
-};
-/** The lights of one moment, see lights-order-logic.mjs. after: seconds of the stage until the tower has answered. */
-const lightNeed = (row, after = 0) =>
-  need(s => s.departure.seconds >= after && isMissing(row, s) && !waitsForFuel(row, s), NEED_TEXT.lights[row.at + row.id], row.id, row.want);
-const lights = (moment, after) => lightsAt(moment).map(row => lightNeed(row, after));
+// ---- lights and the plan ----
 /** The stage, and the second of it, in which the clearance for these lights has come. */
 const CLEARED = {clear: ["confirmPush", CLEAR_SECONDS], runway: ["askLineUp", REPLY_SECONDS], takeoff: ["lineUp", 0]};
 export function lightsDue(s, moment) {
@@ -141,24 +70,6 @@ export function lightsDue(s, moment) {
   const [stage, second] = CLEARED[moment], ahead = indexOf(s.departure.stage) - indexOf(stage);
   return ahead > 0 || ahead === 0 && s.departure.seconds >= second;
 }
-/** What was switched on earlier and may have been switched off again. Whatever is turned further for the take-off is asked for only there. */
-const STILL_ON = LIGHTS.filter(({at, id}) => ["stand", "push", "clear", "taxi"].includes(at) && !lightsAt("takeoff").some(row => row.id === id)).map(row => lightNeed(row));
-/** What was tried on the stand and dazzles the crew that comes now. */
-const DARK = DAZZLING.map(row => need(s => isLit(row, s), NEED_TEXT.dark[row.id], row.id, row.dark));
-const SET_UP = [NEEDS.power, NEEDS.external, ...lights("stand"), ...NEEDS.irs, ...lights("push"), NEEDS.altitude];
-const TO_LEAVE = [...SET_UP, NEEDS.boarding, NEEDS.fuelToLeave, ...DARK];
-// Until the tractor pushes, everything can still be put right on the stand. The fuel is asked for once: it burns meanwhile.
-const TO_PUSH = [...SET_UP, NEEDS.cable, NEEDS.crew, NEEDS.doors, NEEDS.covers, NEEDS.clearance];
-// The parking brake is confirmed before the tractor is secured to the nose gear: Changi, ground operations safety manual, 6.4.3,
-// items 8 and 9. That the tractor does not even set out without it is our own choice, 示意. It stays set until the chocks are away.
-const TO_CONNECT = [NEEDS.brake, ...TO_PUSH];
-// In the order of the usual flow after the engine start.
-const AFTER_START = [NEEDS.modeNorm, NEEDS.bleed, NEEDS.apu], TO_TAXI = [NEEDS.brake, ...NEEDS.engines, NEEDS.power, ...AFTER_START, NEEDS.flaps];
-const TO_FLY = [...NEEDS.engines, NEEDS.power, ...NEEDS.irs, NEEDS.fuel, NEEDS.flaps, NEEDS.flapsMoving, NEEDS.speedBrake, NEEDS.spoilers, NEEDS.doors, NEEDS.covers, ...STILL_ON];
-const now = (s, value) => typeof value === "function" ? value(s) : value;
-const missing = (s, list) => list.filter(item => item.open(s))
-  .map(({text, control, position}) => ({text: now(s, text), control: now(s, control), position: now(s, position)}));
-
 /**
  * {plan, refusal}: what the take-off would set out with now, see takeoffPlan(), or null and why there is none. The displays
  * read it before the roll; from then on it is the plan that is flown.
@@ -215,12 +126,18 @@ export const STAGES = Object.freeze([
   {id: "pushback", goal: "pushEnd"},
   // The tractor holds the aircraft until its own brake does.
   {id: "pushed", seconds: SETTLE_SECONDS, needs: [NEEDS.brake, ...NEEDS.engines]},
-  {id: "uncoupling", seconds: () => tugPlan(OUR_STAND).seconds.uncoupling, needs: [NEEDS.brake], enter: s => {s.departure.tug = "leaving";}},
-  {id: "afterStart", needs: TO_TAXI, enter: s => {s.departure.tug = "away";}},
-  // The lights come after the answer: by then the headset person has walked away.
+  {id: "uncoupling", seconds: () => tugPlan(OUR_STAND).seconds.uncoupling, during: flashTaxiLight, needs: [NEEDS.brake], enter: s => {s.departure.tug = "leaving";}},
+  // Meanwhile the headset person walks away: nobody asks to taxi before that.
+  {
+    id: "afterStart", seconds: SETTLED, needs: TO_TAXI,
+    enter: s => {
+      s.departure.tug = "away";
+      flashTaxiLight(s);
+    }
+  },
   {id: "askTaxi", radio: "taxi", seconds: REPLY_SECONDS, needs: [...TO_TAXI, ...lights("taxi", REPLY_SECONDS)]},
   {id: "taxi", goal: "hold", enter: releaseBrake},
-  {id: "holding", needs: TO_FLY},
+  {id: "holding", needs: TO_LINE_UP},
   {id: "askLineUp", radio: "lineUp", seconds: REPLY_SECONDS, needs: [...TO_FLY, ...lights("runway", REPLY_SECONDS)]},
   {id: "liningUp", goal: "lineUp"},
   {
@@ -271,6 +188,9 @@ export function stageText(s) {
   const {stage, seconds, held} = s.departure, both = engineRunning(s, 0) && engineRunning(s, 1), stopped = stopReason(s);
   if (stopped) return stopped;
   if (stage === "pushback" && both) return STAGE_TEXT.pushbackRunning;
+  if (stage === "pushback" && startAllowed(s)) return START_TALK.allowed(startAllowed(s));
+  if (stage === "pushback" && startTalk(s) === "asks") return STAGE_TEXT.pushbackAsks;
+  if (stage === "pushback" && (engineStarting(s, 0) || engineStarting(s, 1))) return STAGE_TEXT.pushbackStarting;
   if (stage === "pushed" && s.parkingBrake)
     return both ? STAGE_TEXT.pushedReady : engineStarting(s, 0) || engineStarting(s, 1) ? STAGE_TEXT.pushedWaiting : STAGE_TEXT.pushedStart;
   if (stage === "brakesOff" && !s.parkingBrake) return STAGE_TEXT.brakesReleased;
@@ -296,6 +216,8 @@ const following = stage => STAGES[indexOf(stage.id) + 1].id;
 /** Lets time pass in the steps of the systems. Returns the sentence that belongs to a new stage or to a take-off that is held, or "". */
 export function advanceDeparture(s, seconds) {
   const d = s.departure, stage = stageOf(s);
+  advanceStartTalk(s, seconds);
+  advanceCabinReport(s, seconds);
   if (stage.button && !stage.auto || stage.id === "over") return "";
   stage.during?.(s);
   haltAircraft(s, stopReason(s) !== "");

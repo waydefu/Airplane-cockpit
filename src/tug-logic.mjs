@@ -11,7 +11,7 @@
 import {tugKindOf} from "./airport-logic.mjs";
 import {travelled, within} from "./ground-path-logic.mjs";
 import {TIMES} from "./timing-logic.mjs";
-import {poseAt} from "./tow-route-logic.mjs";
+import {ourRoute, poseAt} from "./tow-route-logic.mjs";
 import {BAR_CREW, crewBeside} from "./tug-crew-logic.mjs";
 import {BAR_ROOM, CREEP, TUG, TUG_SPEEDS, column, driven, lasts, pinOf, tugWays} from "./tug-drive-logic.mjs";
 
@@ -19,7 +19,7 @@ const {cos, sin} = Math;
 
 /** What happens to the bar, as [from, to] in seconds of the stage. The people of tug-crew-logic.mjs work to these times. */
 export const COUPLING = Object.freeze({pushOn: [19, 25], creep: 44.5, pinIn: 53, wheelsUp: [54, 56]});
-export const UNCOUPLING = Object.freeze({wheelsDown: [5, 7], pinOut: 9, pullOff: [22, 27], hooked: 43.2, clear: 75.5, wave: [75.5, 83]});
+export const UNCOUPLING = Object.freeze({wheelsDown: [5, 7], pinOut: 9, pullOff: [22, 27], hooked: 43.2, clear: 75.5, wave: [75.5, 83], answer: [79.5, 81]});
 /** The tractor leaves while the aircraft, far away by then, covers these metres of its route: at most about 9 km/h. 示意 */
 const LEAVES = [105, 260];               // after the end of the push-back
 /** While the tractor lets go and waits, it and its people are in front of the aircraft: up to these metres of the route, 示意. */
@@ -146,7 +146,7 @@ function barPlan(stand) {
       out.rearSteer = -out.steer;
       return out;
     },
-    placeCrew: crewBeside(ways.route, BAR_CREW)
+    placeCrew: crewBeside(ourRoute(), BAR_CREW)
   });
 }
 

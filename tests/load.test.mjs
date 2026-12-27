@@ -94,6 +94,22 @@ test("nobody boards without stairs or beside a running engine", () => {
   const s = ready(); assert.match(requestService(s, "boarding"), /請先呼叫登機梯/); assert.equal(s.ground.services.boarding, undefined);
   requestService(s, "stairs"); s.engines[0].phase = "idle"; s.engines[0].n1 = 19; s.engines[0].n2 = 60; assert.match(requestService(s, "boarding"), /引擎運轉中/);
 });
+test("nobody and nothing that is on board already can be chosen away", () => {
+  const s = boardAll(initialState()); assert.match(changeLoad(s, "passengers", -1), /最少 144 人.*已經有 144 人/); assert.equal(s.load.wanted.passengers, 144); assert.equal(amountStatus(s, "passengers").less, false);
+  changeLoad(s, "passengers", 1); assert.equal(amountStatus(s, "passengers").less, true); changeLoad(s, "passengers", -1); assert.equal(s.load.wanted.passengers, 144);
+  // Each hold keeps what it has: after 62 bags in front none can be taken from the share of the front.
+  for (const [load, aboard, least] of [["bags", {bagsForward: 62, bagsAft: 0}, 144], ["bags", {bagsForward: 0, bagsAft: 41}, 72], ["passengers", {passengers: 36}, 36], ["passengers", {passengers: 37}, 48], ["trolleys", {trolleys: 3}, 3], ["fuel", {fuel: 2300}, 2500]]) {
+    const some = initialState(); Object.assign(some.load.aboard, aboard); for (let i = 0; i < 60; i++) changeLoad(some, load, -1);
+    assert.equal(some.load.wanted[load], least, load + " " + JSON.stringify(aboard)); for (const id of Object.keys(TASKS)) assert.ok(TASKS[id].load !== load || TASKS[id].open(some) >= 0);
+  }
+  // An older page may have kept less than is on board: that is said, and one press puts it right.
+  const old = boardAll(initialState()); old.load.wanted.passengers = 132; assert.match(changeLoad(old, "passengers", -1), /最少 144 人/); assert.equal(old.load.wanted.passengers, 144);
+});
+test("those who are still coming in after an early end count too: the number waits for them", () => {
+  const s = board(ready()); run(s, x => x.load.aboard.passengers >= 30); requestService(s, "boarding"); assert.match(changeLoad(s, "passengers", -1), /還在路上/); assert.equal(amountStatus(s, "passengers").less, false);
+  run(s, x => x.ground.services.boarding.next === "leaving" || x.ground.services.boarding.phase === "leaving"); for (let i = 0; i < 30; i++) changeLoad(s, "passengers", -1);
+  run(s, gone("boarding")); assert.equal(s.load.wanted.passengers, s.load.aboard.passengers);
+});
 test("half a load is kept over a reload, and one from an older page still opens", () => {
   const s = board(ready()); run(s, x => x.load.aboard.passengers >= 50); changeLoad(s, "bags", 1);
   const kept = () => JSON.parse(JSON.stringify(s)), {state, dropped} = restoreState(kept()); assert.deepEqual(dropped, []);

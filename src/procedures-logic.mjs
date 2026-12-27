@@ -4,6 +4,7 @@
 // vehicle that only waits for the user is not a procedure. Neither is the standby instrument finding the horizon: it takes
 // 90 seconds and nobody waits for it.
 import {ACCESS_IDS, accessChanging, accessSeconds} from "./access-logic.mjs";
+import {agreedIn} from "./cabin-door-logic.mjs";
 import {apuProcesses} from "./apu-cycle-logic.mjs";
 import {departureProcedures} from "./departure-time-logic.mjs";
 import {DOOR_IDS, cargoPumpNeeded, doorSeconds, doorsChanging} from "./doors-logic.mjs";
@@ -18,8 +19,10 @@ import {inertialLeft, inertialProgress} from "./inertial-cycle-logic.mjs";
 const settled = (service, stay) => service.stays && stay.phase === "active" && stay.progress >= 1;
 /** Doors and covers that move, or that get pressure for it: the pump of the cargo doors takes some seconds. */
 const doorsMove = s => doorsChanging(s) || accessChanging(s) || cargoPumpNeeded(s) && hasAc(s);
+/** The purser and the captain speak about the doors. */
+const beingAgreed = (s, service, stay) => service.clearsStand && stay.next === "arriving" && !s.ground.services.boarding && agreedIn(s, stay) > 0;
 /** A vehicle that waits for a door or for another one that is moving goes on by itself; for anything else it needs the user. */
-const working = (s, service, stay) => !!stay && !settled(service, stay) && (stay.phase !== "waiting" || !heldBy(s, service, stay) || doorsMove(s) ||
+const working = (s, service, stay) => !!stay && !settled(service, stay) && (stay.phase !== "waiting" || !heldBy(s, service, stay) || doorsMove(s) || beingAgreed(s, service, stay) ||
   SERVICES.some(({id}) => ["arriving", "leaving"].includes(s.ground.services[id]?.phase)));
 
 /**
@@ -61,7 +64,7 @@ export function runningProcedures(s) {
   for (const service of SERVICES) {
     const stay = s.ground.services[service.id];
     if (!working(s, service, stay)) continue;
-    const left = secondsLeft(s, service, stay) + (stay.next === "arriving" && service.clearsStand ? standClearIn(s) : 0);
+    const left = secondsLeft(s, service, stay) + (stay.next === "arriving" && service.clearsStand ? agreedIn(s, stay) + standClearIn(s) : 0);
     add(service.id, "地勤「" + service.label + "」進行中", left, Math.max(0, 1 - left / wholeVisit(service, stay)));
   }
   if (doorsMove(s)) add("doors", "艙門移動中");

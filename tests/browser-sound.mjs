@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Browser regression for the sound, as numbers: nobody can listen here. With the browser's own compressor and decoder it checks that
-// the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, how far speech lowers the background, that a
+// the loudest possible moment does not overdrive, that ordinary sound and a voice pass unchanged, that rain is not dull, how far speech lowers the background, that a
 // voice is understood beside a running engine, that no change of view is sudden or has a hole in it, that an engine start and the PTU
 // are heard and startle nobody, that a take-off swells without a jump, that doors and views are heard, that the APU is not lost in the wind outside, and that preparing the long loops never stops the page for long.
 // SMOKE_LAYOUT=desktop|phone|landscape: the page of the last part, a phone if left out.
@@ -90,6 +90,16 @@ try{
   assert.ok(same.peak>.03&&same.peak<.4);
   for(const part of ["gain","quietest","loudest"])assert.ok(Math.abs(db(same[part]))<.1,"the limiter changes ordinary sound: "+part+" "+db(same[part])); // nobody hears a tenth of a decibel
   assert.ok(same.worst<same.peak*.012);
+
+  // ---- rain is drops, not a rumble ----
+  // The middle of its power, from how fast the wave changes, with everything else silent. The version that users heard as dull had 1262 Hz.
+  const rain=await inPage(async({bench,createAudio,samples,sim,baseUrl,rms})=>{
+    const {channels:[d]}=await bench.record({createAudio,baseUrl,seconds:8,begin:a=>{a.setVolume("cockpit",0);a.setWeather("rain");a.sync(sim.initialState());},
+      ready:a=>{for(const name of Object.keys(samples.LOOPS))if(name!=="rain")a.setLoop(name,false);}});
+    const from=96000,change=d.slice(from,-1).map((v,i)=>d[from+i+1]-v);
+    return Math.asin(rms(change,0,change.length)/rms(d,from,d.length)/2)*48000/Math.PI;
+  });
+  console.log("rain in the flight deck: the middle of its power is at "+rain.toFixed(0)+" Hz");assert.ok(rain>2500&&rain<5000,"rain is dull or hisses: "+rain);
 
   // ---- so does a voice, with every volume control at its highest ----
   const voices=await inPage(async({bench,createAudio,sim,baseUrl,rms})=>{

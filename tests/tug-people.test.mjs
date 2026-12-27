@@ -14,7 +14,7 @@ import {TAKEN_OVER, TUG_PEOPLE, placeTugPerson} from "../src/tug-people-logic.mj
 const {pushEnd} = ourRoute().route, {seconds} = tugPlan(OUR_STAND);
 /** Every moment of the push-back in steps of a tenth of a second. */
 function* moments() {
-  const rows = [["cabinReady", 10, () => 0, 0], ["coupling", seconds.coupling, () => 0, 0], ["askPushback", 10, () => 0, 0], ["confirmPush", 6, () => 0, 0], ["chocks", CHOCK_SECONDS, () => 0, 0], ["brakesOff", 3, () => 0, 0], ["pushback", pushEnd / 1.2, t => t * 1.2, 1.2], ["uncoupling", seconds.uncoupling, () => pushEnd, 0], ["askTaxi", 10, () => pushEnd, 0]];
+  const rows = [["cabinReady", 10, () => 0, 0], ["coupling", seconds.coupling, () => 0, 0], ["askPushback", 10, () => 0, 0], ["confirmPush", 6, () => 0, 0], ["chocks", CHOCK_SECONDS, () => 0, 0], ["brakesOff", 3, () => 0, 0], ["pushback", pushEnd / 1.2, t => t * 1.2, 1.2], ["uncoupling", seconds.uncoupling, () => pushEnd, 0], ["afterStart", 10, () => pushEnd, 0], ["askTaxi", 10, () => pushEnd, 0]];
   for (const [stage, length, way, speed] of rows) for (let t = 0; t <= length; t += .1) yield {stage, seconds: t, way: Math.min(pushEnd, way(t)), speed};
 }
 test("three of the crew take over without a jump, walk at a human pace and show only poses that exist", () => {

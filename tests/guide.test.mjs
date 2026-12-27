@@ -59,7 +59,7 @@ test("ENG MASTER names the first point that is still open",()=>{
   const started=prepare=>{const s=withApuBleed();selectPosition(s,"eng_mode",2);prepare(s);return press(s,"Rcutoff")[0];};
   assert.match(started(s=>{operateDoor(s,"L4");run(s,10);}),/注意：左後登機門還開著/);
   assert.match(started(s=>{requestService(s,"stairs");run(s,10);}),/注意：登機梯還在飛機旁/);
-  assert.match(started(()=>{}),/注意：地勤尚未確認/);
+  assert.match(started(()=>{}),/注意：地勤還沒有確認/);
   assert.match(started(clearToStart),/注意：防撞燈還沒打開/);
   assert.match(started(s=>{clearToStart(s);press(s,"BeaconLtSwtch","ParkBrk");}),/注意：停留煞車已放開/);
   assert.doesNotMatch(started(s=>{clearToStart(s);press(s,"BeaconLtSwtch");}),/注意/);

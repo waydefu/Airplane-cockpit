@@ -135,12 +135,12 @@ export async function renderBed(name,Offline,rest=async()=>{}){
         const o=ctx.createOscillator();o.frequency.value=Math.round(frequency*spec.seconds)/spec.seconds;o.start();sway(chain(o,out,level).gain,5,level*.2);
       }
     }else if(name==="rain"){
-      // Water on glass and skin: a soft bed, and drops of many sizes; big drops are rarer and deeper.
+      // Water on glass and skin: a quiet bed, and single crisp drops of many sizes; big drops are rarer and deeper. 示意, chosen by ear by the user.
       const white=noise();await rest();
-      const g=chain(white,out,.32,["highpass",260,.5],["lowpass",1100,.4],["lowpass",4200,.5]);sway(g.gain,2,.03);
-      for(const [perSecond,frequency,Q,level] of [[210,2100,1.6,1.6],[80,1050,2,2.3],[26,470,2.4,3.7]]){
+      const g=chain(white,out,.105,["highpass",900,.5],["lowpass",5200,.4],["lowpass",9000,.5]);sway(g.gain,2,.03);
+      for(const [perSecond,frequency,Q,level] of [[150,4300,1.2,1.45],[75,2700,1.6,2.45],[30,1600,2.1,3.4],[9,850,2.4,3.5]]){
         const drops=ctx.createBuffer(1,length,RATE),d=drops.getChannelData(0),rnd=random(seed+perSecond);
-        for(let i=0;i<length;i+=1+Math.floor(-Math.log(1-rnd())*RATE/perSecond))d[i]=(rnd()<.5?-1:1)*(.15+.9*rnd()**3);
+        for(let i=0;i<length;i+=1+Math.floor(-Math.log(1-rnd())*RATE/perSecond))d[i]=(rnd()<.5?-1:1)*Math.min(.62,.15+.9*rnd()**3); // the few biggest would stand out like knocks
         chain(play(drops),out,level,["bandpass",frequency,Q]);
       }
     }else if(name==="apuMotor"){          // electric starter motor: gear whine, at rate 1 for full speed

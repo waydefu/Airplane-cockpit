@@ -23,6 +23,11 @@ test("nothing solid is ever touched, whatever the hands do, and there is always 
   }
   assert.ok(met.size>=2,[...met].join());
 });
+test("on the grass nothing solid is touched either: here it came over the edge towards the way of the vehicles",()=>{
+  const flight=byHand(600,{u:1533.03,v:421.72,heading:.952,speed:8.36}),{s}=flight;askByHand(s,{steer:-.526,power:.8});let least=99,grass=false;
+  wait(flight,12,x=>{grass||=x.motion.trouble==="grass";least=Math.min(least,clearance(x.motion,solidsNow(x.motion.furthest),20).metres);});
+  assert.ok(grass,"it was on the grass");assert.equal(s.motion.groundSpeed,0);assert.ok(least>=.49,least+" m");
+});
 test("straight at a parked aircraft: it stops in front of it, and gets away by steering or by a tow",()=>{
   const flight=byHand(300,{u:1306,v:200,heading:Math.PI/2}),{s}=flight;askByHand(s,{power:1});until(flight,x=>x.motion.trouble!=="",60);until(flight,x=>x.motion.groundSpeed===0,20);
   const {metres}=clearance(s.motion,solidsNow(s.motion.furthest));assert.equal(s.motion.trouble,"aircraft");assert.ok(metres>=.5&&metres<4,metres+"");

@@ -5,11 +5,16 @@
 import {checkView} from "./checklist-read-logic.mjs";
 import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
 import {heldByBrake, openNeeds, stageText, startLeft, underWay} from "./departure-logic.mjs";
-import {BUTTONS, CREW, NEED_TEXT, NOTES} from "./departure-texts.mjs";
-import {PURSER_CLOSES, asksToClose} from "./turnaround-logic.mjs";
+import {BUTTONS, CREW, HANDOVER_TEXT, NEED_TEXT, NOTES, PIN_TEXT, START_TALK, WALKS_AWAY} from "./departure-texts.mjs";
+import {cabinReportText} from "./cabin-report-logic.mjs";
+import {handoverShown} from "./handover-logic.mjs";
+import {CAPTAIN_AGREES, PURSER_CLOSES, agreedToClose, asksToClose} from "./cabin-door-logic.mjs";
+import {startAllowed, startTalkText} from "./start-talk-logic.mjs";
 import {canReject, inTakeoff} from "./motion-logic.mjs";
+import {engineOffered} from "./engine-logic.mjs";
 import {steersByHand} from "./taxi-control-logic.mjs";
 import {NOTE_HAND, OVERRAN} from "./taxi-texts.mjs";
+import {UNCOUPLING} from "./tug-logic.mjs";
 import {handView, switchKey, whoSteers} from "./taxi-view-logic.mjs";
 
 const HERE = "帶我去", JUST = 6; // seconds for which what somebody has said stays before the checklist goes on
@@ -31,7 +36,12 @@ export function movementText(s) {
 }
 
 /** What was said last in this stage, "耳機員：…", or "". */
-export function saidNow({departure: {stage, seconds}}, longest = Infinity) {
+export function saidNow(s, longest = Infinity) {
+  const {stage, seconds} = s.departure;
+  if (agreedToClose(s)) return CAPTAIN_AGREES;
+  const talk = startTalkText(s) || cabinReportText(s) || HANDOVER_TEXT[handoverShown(s)];
+  if (talk) return talk;
+  if (stage === "uncoupling" && seconds >= UNCOUPLING.wave[0] && seconds < UNCOUPLING.wave[1]) return PIN_TEXT;
   const said = CREW[stage]?.findLast(([from]) => seconds >= from && seconds < from + longest);
   return said ? said[1] + "：「" + said[2] + "」" : "";
 }
@@ -53,7 +63,9 @@ const listFirst = (s, {asked}) => s.departure.stage === "afterStart" && !asked &
 function stageView(s) {
   const {stage, held, stoppedByUser} = s.departure, open = openNeeds(s), moves = underWay(s);
   const missing = open.find(({control}) => control) || null, first = open[0];
-  const view = {title: stageText(s), detail: first?.text || saidNow(s), note: steersByHand(s) ? NOTE_HAND : NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
+  const talk = missing?.control === "ParkBrk" ? "" : startTalkText(s); // the line belongs to the title and the button
+  const detail = talk || first?.text || (stage === "afterStart" ? WALKS_AWAY : saidNow(s));
+  const view = {title: stageText(s), detail, note: steersByHand(s) ? NOTE_HAND : NOTES[NOTE[stage]] || "", moving: movementText(s), who: whoSteers(s), main: null, second: null, third: null, more: [], need: null};
   const stand = button("stand"), choice = switchKey(s), chosen = s.departure.byHand;
   if (choice && !chosen) view.third = choice;
   /** Everything that is folded away now. standing: the aircraft may be taken back. The list grows upwards: what may come and go is on top. */
@@ -62,6 +74,7 @@ function stageView(s) {
   if (stage === "takeoff") return {...view, main: canReject(s) ? button("reject") : null};
   if (moves) {
     const pushes = stage === "pushback";
+    if (pushes && !view.detail && !startAllowed(s) && engineOffered(s) >= 0 && s.engineMode !== 1) view.detail = START_TALK.hint;
     view.main = stoppedByUser ? button(pushes ? "resumePush" : "resumeTaxi") : button("halt");
     const {groundSpeed, halted, trouble} = s.motion, still = groundSpeed === 0;
     if (steersByHand(s)) {
@@ -72,11 +85,11 @@ function stageView(s) {
     else if (heldByBrake(s)) Object.assign(view, {need: {control: "ParkBrk", position: 0}, main: button("go", HERE), detail: NEED_TEXT.goOn});
     return fold(halted || trouble && still);
   }
-  if (missing) Object.assign(view, {need: {control: missing.control, position: missing.position}, main: button("go", HERE), detail: missing.text});
+  if (missing) Object.assign(view, {need: {control: missing.control, position: missing.position}, main: button("go", HERE), detail: talk || missing.text});
   else if (stage === "uncoupling" && !open.length && startLeft(s).length) {
     const [{control, position, text}] = startLeft(s);
     Object.assign(view, {need: {control, position}, main: button("go", HERE), detail: saidNow(s, JUST) || text});
-  } else if (stage === "parked" && !open.length) Object.assign(view, {main: button("parked")}, asksToClose(s) && {detail: PURSER_CLOSES});
+  } else if (stage === "parked" && !open.length) Object.assign(view, {main: button("parked")}, {detail: asksToClose(s) ? PURSER_CLOSES : saidNow(s)});
   else if (stage === "lineUp" && !open.length) view.main = held ? button("lineUp") : button("hold");
   else if (s.motion.overran && steersByHand(s)) view.detail = OVERRAN;
   if (stage === "lineUp" && !held && !open.length) view.second = button("lineUp");

@@ -29,8 +29,8 @@ test("the place of a control: closed, on another page, and on its own tab",()=>{
   for(const id of ["BatteryBtn1","BatteryBtn2","ExtPwrBtn"])operate(s,id);
   assert.equal(words(nextStep(s),CLOSED),"撥 NAV & LOGO 到 1 頂板");operate(s,"NavLogoLtSwtch");
   assert.equal(words(nextStep(s),CLOSED),"轉 IR 1 到 NAV 頂板");
-  const crew={service:"clearance",label:"淨空並許可開車"};
-  assert.equal(words(crew,{page:"ground",part:"services"}),"按 淨空並許可開車 就在這一頁");assert.equal(words(crew,{page:"ground",part:"doors"}),"按 淨空並許可開車 「地勤」面板");
+  const crew={service:"clearance",label:"關艙門並淨空"};
+  assert.equal(words(crew,{page:"ground",part:"services"}),"按 關艙門並淨空 就在這一頁");assert.equal(words(crew,{page:"ground",part:"doors"}),"按 關艙門並淨空 「地勤」面板");
 });
 test("every step says what to press by the name on the panel, where it is and why, and fits the strip",()=>{
   walk((s,step)=>{

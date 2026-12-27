@@ -28,9 +28,9 @@ export const PARTS=Object.freeze({
     bag-work-logic duty-logic ground-assemble ground-duties-logic ground-ease-logic ground-glow ground-lamps-logic ground-tools ground-tools-logic haze haze-logic
     outside-contact outside-contact-logic outside-shine lamp-stars lamp-stars-logic lamp-sight-logic lamp-sight-data`),
   sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic loudness-logic audio-moving-logic"),
-  radio:modules("radio atc crew-calls crew-talk-logic tower tower-calls tower-logic weather-logic flight-plan-logic speech-player speech-logic"),
+  radio:modules("radio atc crew-calls crew-talk-logic tower tower-calls tower-logic handover-logic weather-logic flight-plan-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),
-  departure:modules("departure-bar departure-view-logic taxi-view-logic taxi-panel taxi-map pavement tug tug-model"),
+  departure:modules("departure-bar departure-view-logic handover-logic taxi-view-logic taxi-panel taxi-map pavement tug tug-model"),
   depart:modules("depart depart-script-logic")
 });
 const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./radio.mjs"),

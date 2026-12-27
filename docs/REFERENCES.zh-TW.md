@@ -648,6 +648,7 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 | 頻閃燈 | 會影響別人時不在滑行中開；進跑道時打開 | 同上 | 【確認】 |
 | 落地燈 | 收到起飛許可、開始滾行時打開 | 同上；[飛行員討論](https://www.pprune.org/tech-log/552985-a320-lights-takeoff-sequence.html) | 【確認】，NOSE T.O 的時機只有討論 |
 | 滑行燈等地勤走開 | 會照到推車駕駛的眼睛；看到淨空手勢才開 | 同上討論；[Airbus Safety First](https://safetyfirst.airbus.com/safe-ground-operations-with-engines-running/)：有塔台許可後還要等地勤手勢 | 手勢【確認】，眼睛只有討論 |
+| 看到插銷與「可以走」的手勢後，機長要回應，地勤才離開 | 要有回應；用什麼方式各公司不同。這裡選滑行燈閃一下 | 要回應：[SKYbrary](https://skybrary.aero/articles/pushback) 等公開資料的搜尋摘要；用燈回應：查過，沒有找到公開文件（2026-12-27） | 閃燈與秒數為示意 |
 | RWY TURN OFF 在滑行前開 | 一家航空公司的做法 | 同上討論 | 示意 |
 | NAV & LOGO 有電就開、標誌燈的條件、STROBE AUTO、起落架收起後熄滅 | 開關的規則 | [FlyByWire EXT LT](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/ext-lt/)（模擬器文件） | 非官方 |
 | 三個標示平常的位置、加完油後才開 SEAT BELTS | SEAT BELTS 在 ON，加油完成前不開；NO SMOKING 在 AUTO；EMER EXIT LT 在 ARM | [FlyByWire 新手指南](https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-beginner-guide/starting-the-aircraft/)（模擬器文件） | 非官方 |
