@@ -66,11 +66,11 @@ export function skyState(weather,elevation,eye,fields,above=false){
 }
 export const sameSky=(a,b)=>!!a&&!!b&&a.field===b.field&&a.light===b.light&&a.mood===b.mood&&a.bare===b.bare&&a.scale===b.scale;
 
-/** What the weather does to the colours of the closed layer. */
+/** What the weather does to the colours of the closed layer. noon: how much brighter than calculated it is shown once the sun is high, see noonLight(). */
 export const MOOD=Object.freeze({
-  clear:Object.freeze({light:1,forms:1,grey:0}),cloudy:Object.freeze({light:1,forms:1,grey:0}),
-  rain:Object.freeze({light:.68,forms:.9,grey:.4}),
-  fog:Object.freeze({light:.92,forms:0,grey:.55}) // no form from the ground
+  clear:Object.freeze({light:1,forms:1,grey:0}),cloudy:Object.freeze({light:1,forms:1,grey:0,noon:1.5}),
+  rain:Object.freeze({light:.68,noon:1.35,forms:.9,grey:.4}),
+  fog:Object.freeze({light:.92,noon:1.35,forms:0,grey:.55}) // no form from the ground
 });
 
 // ---- colours: files FIELD+HEIGHT.sky, one for each of some heights of the sun
@@ -127,12 +127,15 @@ export function forFilm(want){
   for(let i=0;i<30;i++){const k=Math.sqrt(lo*hi);if(luma(filmed(want.map(x=>x*k)),0)<y)lo=k;else hi=k;}
   return want.map(x=>x*Math.sqrt(lo*hi));
 }
+/** From this brightness of the average cloud, reached with the sun 3 degrees high, to this one, at 30 degrees, `noon` of the mood comes in: evening and night stay as calculated. */
+const NOON=Object.freeze({from:.22,to:.30});
+const noonLight=(p,q,t,{light,noon=1})=>noon===1?light:light*(1+(noon-1)*smooth(NOON.from,NOON.to,luma(averageCloud(p,q,t),0)));
 /**
  * Colours for the graphics card: RGBA rows, each table with its edge rows doubled. pairs: {a, b, t} with .data of readColours().
  * mood: see MOOD. thicker: how much of the layer the eye cannot see as forms.
  */
 export function paintColours({a,b,t},mood,out=new Float32Array(TABLE.size*(TABLE.size+2)*TABLE.tables*4)){
-  const S=TABLE.size,p=a.data.colours,q=b.data.colours,{light,forms,grey}=mood;let mean=null;
+  const S=TABLE.size,p=a.data.colours,q=b.data.colours,{forms,grey}=mood,light=noonLight(p,q,t,mood);let mean=null;
   if(forms<1)mean=averageCloud(p,q,t);
   for(let k=0;k<TABLE.tables;k++)for(let r=0;r<S+2;r++){
     const y=clamp(r-1,0,S-1);
@@ -151,10 +154,10 @@ export function paintColours({a,b,t},mood,out=new Float32Array(TABLE.size*(TABLE
 }
 /** The light of the air in all directions for the rest of the scenery: size x size, RGBA, laid out as skyAt() reads it. film: see developBetween(). */
 export function paintAir({a,b,t},mood,size,out=new Float32Array(size*size*4),film=null){
-  const N=TABLE.air,p=a.data.air,q=b.data.air,at=(x,y,c)=>{const i=(y*N+x)*3+c;return p[i]+(q[i]-p[i])*t;};let mean=null;
+  const N=TABLE.air,p=a.data.air,q=b.data.air,at=(x,y,c)=>{const i=(y*N+x)*3+c;return p[i]+(q[i]-p[i])*t;},light=noonLight(a.data.colours,b.data.colours,t,mood);let mean=null;
   if(mood.forms<1){mean=[0,0,0];for(let y=2;y<24;y+=3)for(let x=0;x<N;x+=4)for(let c=0;c<3;c++)mean[c]+=at(x,y,c)/64;}
   if(mood.forms===0&&film){ // in fog the air is the sky: both must come out the same on the screen
-    const c=averageCloud(a.data.colours,b.data.colours,t),l=luma(c,0),one=forFilm(developedLight(c.map(x=>(x+(l-x)*mood.grey)*.89*mood.light),film));
+    const c=averageCloud(a.data.colours,b.data.colours,t),l=luma(c,0),one=forFilm(developedLight(c.map(x=>(x+(l-x)*mood.grey)*.89*light),film));
     for(let i=0;i<size*size;i++)out.set([...one,1],i*4);
     return out;
   }
@@ -163,7 +166,7 @@ export function paintAir({a,b,t},mood,size,out=new Float32Array(size*size*4),fil
     for(let c=0;c<3;c++)out[o+c]=(at(x,y,c)*(1-f)+at(x+1,y,c)*f)*(1-g)+(at(x,y+1,c)*(1-f)+at(x+1,y+1,c)*f)*g;
     if(mean)for(let c=0;c<3;c++)out[o+c]=out[o+c]*mood.forms+mean[c]*(1-mood.forms);
     if(mood.grey){const l=luma(out,o);for(let c=0;c<3;c++)out[o+c]+=(l-out[o+c])*mood.grey;}
-    for(let c=0;c<3;c++)out[o+c]*=mood.light;
+    for(let c=0;c<3;c++)out[o+c]*=light;
     out[o+3]=1;
   }
   return out;
