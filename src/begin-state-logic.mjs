@@ -7,7 +7,7 @@ import {BEGINNINGS, COLD} from "./begin-list-logic.mjs";
 import {answerCheck, checkNow} from "./checklist-read-logic.mjs";
 import {MOTION_STEP, SYSTEM_STEP, newClock, skip} from "./clock-logic.mjs";
 import {controlById} from "./controls.mjs";
-import {advanceDeparture, heldText, openNeeds, setWeather, startDeparture, startLeft, underWay} from "./departure-logic.mjs";
+import {advanceDeparture, heldText, openNeeds, setWeather, stageText, startDeparture, startLeft, underWay} from "./departure-logic.mjs";
 import {positionsOf} from "./grip-logic.mjs";
 import {nextStep} from "./guide.mjs";
 import {advanceMotion, arrivedAt, onStand} from "./motion-logic.mjs";
@@ -89,7 +89,7 @@ export function createBeginning(id, {weather = "clear"} = {}) {
         // In steps of the movement, so that nothing moves on once it is there.
         for (let t = 0; t < SYSTEM_STEP && !there; t += MOTION_STEP) skip(clock, MOTION_STEP, steps);
         gone += SYSTEM_STEP;
-        if (gone > LONGEST) throw Error("the flight does not get to: " + id + " " + s.departure.stage + " " + (nextStep(s)?.text || openNeeds(s)[0]?.text));
+        if (gone > LONGEST) throw Object.assign(Error("the flight does not get to: " + id), {stuckAt: nextStep(s)?.text || openNeeds(s)[0]?.text || stageText(s)}); // see failText()
       }
       return there;
     }

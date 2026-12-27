@@ -16,10 +16,10 @@ const {fromScene,sceneYaw,toScene}=await import("../src/scene-frame-logic.mjs");
 const {flightData}=await import("../src/flight-data-logic.mjs");
 const {magneticHeading,STAND}=await import("../src/environment-logic.mjs");
 const {initialState}=await import("../src/sim.mjs");
-const {PLACES,aircraftAt,createFollower,readyAircraft,systemStep}=await import("../src/depart-script-logic.mjs");
+const {PLACES,aircraftAt,createFollower,readyAircraft,missedText,systemStep}=await import("../src/depart-script-logic.mjs");
 const {joinLamps,placePavement}=await import("../src/pavement-place-logic.mjs");
 const {BAKED_GROUND,LONGEST,layoutPavement,roomAt}=await import("../src/pavement-logic.mjs");
-const {startDeparture}=await import("../src/departure-logic.mjs");
+const {setWeather,startDeparture}=await import("../src/departure-logic.mjs");
 const {isMoving,needsFrames}=await import("../src/departure-time-logic.mjs");
 const {advanceMotion}=await import("../src/motion-logic.mjs");
 const {createRunner}=await import("../src/runner.mjs");
@@ -109,7 +109,14 @@ test("every place of the way is reached by leaving from the stand",()=>{
   assert.equal(m("turn").phase,"taxiing");assert.ok(Math.abs(m("turn").noseWheel)>.15,"in a turn");assert.ok(m("hold").v>60&&m("hold").groundSpeed===0);
   near(m("lineUp").v,0,.01,"on the centre line");assert.equal(m("lineUp").groundSpeed,0);assert.ok(m("roll100").airspeed>95*KNOT&&m("roll100").height===0);
   assert.ok(m("rotate").pitch>.13&&m("rotate").height<30);near(m("ft500").height,152.4,.2,"m");near(m("ft2000").height,609.6,.2,"m");
-  assert.equal(aircraftAt("nowhere",{ready:structuredClone(ready)}),null);near(aircraftAt("700",{ready:structuredClone(ready)}).motion.way,700,.2,"way");
+  assert.equal(aircraftAt("nowhere",{ready:structuredClone(ready),missed:()=>assert.fail("nothing flew")}),null);near(aircraftAt("700",{ready:structuredClone(ready)}).motion.way,700,.2,"way");
+});
+test("a place that the flight does not get to says why, and that is not that there is no such place",()=>{
+  for(const [weather,id] of [["fog","ft500"],["fog","ft2000"],["rain","ft2000"]]){
+    let ended=null;const prepare=s=>setWeather(s.departure,weather);
+    assert.equal(aircraftAt(id,{ready:structuredClone(ready),prepare,missed:s=>{ended=s;}}),null);assert.match(missedText(id,ended),/^到不了「[\d,]+ 呎」：進入雲中/,weather);
+  }
+  assert.equal(missedText("nowhere",null),"沒有「nowhere」這個位置");assert.match(missedText("800:9",{...initialState()}),/^到不了「800:9」：./);
 });
 test("boarding can be looked at from any second, after the fuel and with the stairs there",()=>{
   const s=aircraftAt("boarding:90",{ready:structuredClone(ready)});

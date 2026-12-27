@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {BEGINNINGS, COLD, beginText, beginningById, restartText} from "../src/begin-list-logic.mjs";
+import {BEGINNINGS, COLD, NOT_THERE, beginText, beginningById, failText, restartText} from "../src/begin-list-logic.mjs";
 import {MADE, createBeginning} from "../src/begin-state-logic.mjs";
 import {CHECKLISTS, checkNow} from "../src/checklist-read-logic.mjs";
 import {MOTION_STEP, SYSTEM_STEP, newClock, skip} from "../src/clock-logic.mjs";
@@ -75,6 +75,11 @@ test("from the runway no take-off begins before the user has done something; the
   const idle = at("runway"); wait(idle, 180); assert.ok(!inTakeoff(idle) && idle.motion.groundSpeed === 0 && idle.departure.stage === "lineUp"); assert.ok(openNeeds(idle).length > 0);
   const s = at("runway"); wait(s, 60, now => { const need = openNeeds(now).find(({control}) => control); if (need) selectPosition(now, need.control, need.position); });
   assert.ok(inTakeoff(s) && s.motion.groundSpeed > 20, s.departure.stage);
+});
+test("a beginning that is not reached says what it waits for, and that this is no question of the network", () => {
+  const stuck = createBeginning("boarded"); Object.defineProperty(stuck.state.batteries, 0, {get: () => false, set() {}}); // a button that does nothing
+  assert.throws(() => stuck.run(), error => { assert.match(failText(error), /^到不了這個起點，卡在「.+」。可以先選「冷艙」。$/); return true; });
+  assert.equal(failText(Error("404")), NOT_THERE);
 });
 test("every weather can be begun in", () => {
   for (const weather of [...Object.keys(PRESETS), "fog"]) assert.equal(make("runway", {weather}).departure.conditions.id, weather);

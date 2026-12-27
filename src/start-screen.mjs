@@ -5,7 +5,7 @@ import {qs} from "./ui.mjs";
 import {nextStep} from "./guide.mjs";
 import {legend} from "./controls.mjs";
 import {createBeginChoice} from "./begin-choice.mjs";
-import {COLD, LOSS, NOT_THERE, PREPARING, beginText, beginningById} from "./begin-list-logic.mjs";
+import {COLD, LOSS, PREPARING, beginText, beginningById, failText} from "./begin-list-logic.mjs";
 import {isCold, isRecent, whatText, whenText} from "./state-save-logic.mjs";
 
 const LEAD = "飛機還是你上次離開時的樣子。可以接著做，或選一個起點重新開始。";
@@ -87,7 +87,7 @@ export function createStartScreen({saved, coach, load, getWeather, onBegin, onRe
         console.warn("起點沒有準備好", error);
         lock(false);
         enterButton.textContent = label;
-        tell(NOT_THERE);
+        tell(failText(error));
       }
     },
     /** The start screen turns into the guide that can be opened again: there is no choice any more. */
