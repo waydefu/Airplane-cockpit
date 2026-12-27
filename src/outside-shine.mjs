@@ -7,8 +7,9 @@ import * as THREE from "three";
 import {APRON_PATCH,CONCRETE_TINT,STAND} from "./environment-logic.mjs";
 import {MIRROR} from "./environment-mirror.mjs";
 import {SHINE_AGAIN,SHINE_SIZE,SKY_SHINE,groundTone} from "./outside-shine-logic.mjs";
+import {fromScene} from "./scene-frame-logic.mjs";
 
-const f=x=>x.toFixed(4),G=STAND.groundY,{x:PX,z:PZ,width:PW,depth:PD}=APRON_PATCH;
+const f=x=>x.toFixed(4),G=STAND.groundY,at=[0,0],{x:PX,z:PZ,width:PW,depth:PD}=APRON_PATCH;
 
 /** GLSL for outside-material.mjs, after its other functions. */
 export const SHINE=/*glsl*/`${SKY_SHINE}
@@ -81,7 +82,7 @@ export function createShine({renderer,mirror,uniforms,tier}){
     /** Time that has passed: the clouds drift. */
     pass(dt){age+=dt;},
     /** The aircraft has moved. */
-    place(toScene){const m=toScene.elements;uniforms.groundTone.value=groundTone(Math.hypot(m[12],m[14]));},
+    place(toScene){const m=toScene.elements;uniforms.groundTone.value=groundTone(fromScene(m[12],m[14],at)[1]);},
     /** Before a picture is drawn. True if the small one has been drawn anew. */
     draw(){
       if(!able||!size||!(stale&&age>=SHINE_AGAIN.light||age>=SHINE_AGAIN.clouds))return false;

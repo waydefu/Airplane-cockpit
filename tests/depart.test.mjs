@@ -195,6 +195,18 @@ test("no corner is shared between concrete and asphalt, and none of the slope is
     if([0,1,2].some(k=>position[3*index[i+k]+1]<STAND.groundY-.1))assert.equal(kinds[0],0);
   }
 });
+test("the taxiways are concrete as measured from above, only the runway is asphalt, and the colour goes on where the ground picture ends",()=>{
+  const {surface:{position,index,apron}}=placePavement(),at=[0,0];let runway=0,taxiway=0;
+  for(let i=0;i<index.length;i+=3){
+    const corners=[0,1,2].map(k=>index[i+k]);if(corners.some(k=>position[3*k+1]<STAND.groundY-.01))continue; // the slope
+    const v=corners.reduce((sum,k)=>sum+fromScene(position[3*k],position[3*k+2],at)[1]/3,0),concrete=apron[corners[0]]>0;
+    if(Math.abs(v)<30){assert.ok(!concrete,"runway "+v);runway++;}else{assert.ok(concrete,"taxiway "+v);taxiway++;}
+  }
+  assert.ok(runway>20&&taxiway>100);
+  // Sentinel-2: taxiway W .205 .197 .170, the apron before the terminal .226 .212 .181 (docs/REFERENCES.zh-TW.md).
+  const [,...rgb]=/vApron>\.5\)alb=vec3\((\.\d+),(\.\d+),(\.\d+)\)/.exec(fs.readFileSync(new URL("../src/pavement.mjs",import.meta.url),"utf8")).map(Number);
+  rgb.forEach((c,i)=>assert.ok(c>[.205,.197,.170][i]-.002&&c<[.226,.212,.181][i]+.002,"channel "+i+": "+c));
+});
 test("the airport file has no taxiway lamps of its own, and ours lie in the taxiways",()=>{
   const data=gunzipSync(fs.readFileSync(new URL("../public/assets/rcss/airport.bin.gz",import.meta.url))),size=data.readUInt32LE(4),{buffers}=JSON.parse(data.subarray(8,8+size));
   const view=(name,Type)=>{const {offset,length}=buffers[name],from=data.byteOffset+8+size+offset;return new Type(data.buffer.slice(from,from+length*Type.BYTES_PER_ELEMENT));};

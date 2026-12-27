@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {PAINT,POLISHED,SHINE_AGAIN,SHINE_SIZE,TUBE_FROM,groundTone} from "../src/outside-shine-logic.mjs";
+import {OUR_STAND,POINTS} from "../src/airport-logic.mjs";
 import {GLARE,GRAIN,crackPattern,stonePattern} from "../src/ground-grain-logic.mjs";
 
 const read=name=>fs.readFileSync(new URL("../"+name,import.meta.url),"utf8"),random=q=>()=>(q=q*16807%2147483647)/2147483647;
@@ -35,8 +36,8 @@ test("paint is recognised by the value that the model writes, and no metal of th
   assert.ok(TUBE_FROM>.25,"the axle of a main leg is about 0.2 m thick");
 });
 test("the belly shows pale concrete on the stand and dark asphalt on the runway",()=>{
-  assert.equal(groundTone(0),1);assert.ok(groundTone(500)<.5);
-  let last=1;for(let d=0;d<300;d+=5){const t=groundTone(d);assert.ok(t<=last);last=t;}
+  assert.equal(groundTone(OUR_STAND.v),1);assert.equal(groundTone(POINTS.N1.v),1);assert.ok(groundTone(0)<.5);
+  let last=0;for(let v=0;v<300;v+=5){const t=groundTone(v);assert.ok(t>=last&&t===groundTone(-v));last=t;}
 });
 test("far away the patterns average to nothing: neither lighter nor darker, no direction, and few cracks",()=>{
   const stones=stonePattern(GRAIN.stones,random(5)),cracks=crackPattern(GRAIN.lines,random(77));

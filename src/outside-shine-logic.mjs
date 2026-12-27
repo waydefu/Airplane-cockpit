@@ -6,9 +6,9 @@ import {smooth} from "./environment-logic.mjs";
 export const SHINE_SIZE=Object.freeze({low:0,medium:128,high:256});
 /** Seconds after which it is drawn anew: at the earliest while the light changes, and for clouds that drift. */
 export const SHINE_AGAIN=Object.freeze({light:.1,clouds:2});
-/** The apron is concrete, taxiways and the runway are asphalt: how bright the ground is next to the apron, this many metres from the stand. */
-const ASPHALT=.36,FROM=90,TO=150;
-export const groundTone=metres=>1-(1-ASPHALT)*smooth(FROM,TO,metres);
+/** Aprons and taxiways are concrete, the runway is asphalt: how bright the ground is next to the apron, this many metres beside the centre line of the runway. */
+const ASPHALT=.36,FROM=25,TO=45;
+export const groundTone=metres=>ASPHALT+(1-ASPHALT)*smooth(FROM,TO,Math.abs(metres));
 /**
  * Gloss paint. The model has one roughness for it, that of an old coat; `was` finds it again. rough: a coat in service, 示意 (new paint is
  * smoother still, 60 degree gloss 90); mirrored: share it sends back head-on: a clear coat has .04 to .05, and more is taken so that it shows beside white in the range of a screen. wider: how much
