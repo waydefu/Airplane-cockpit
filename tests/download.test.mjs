@@ -221,3 +221,24 @@ test("a page that is busy for long does not mistake its own delay for a slow sto
   await new Promise(r=>setTimeout(r,5));for(const end=Date.now()+700;Date.now()<end;); // building the cockpit; the answer comes meanwhile, behind the timer
   await got;assert.equal(store.problem,null);assert.equal((await store.parts("f","h")).length,1);
 });
+test("a small file with a second address is asked for there at once when the first refuses it, sends something else or is silent",async()=>{
+  const list=new TextEncoder().encode('{"x":1}'),sum=createHash("sha256").update(list).digest("hex");fs.writeFileSync(path.join(root,"a/other.json"),list);
+  for(const fault of [403,503,"stall",{bytes:Buffer.from("<html>login</html>")}])await withServer({fault:({path:p})=>p.endsWith("list.json")?fault:null},async server=>{
+    const d=createDownloads({store:none(),...quick}),from=[],first=new URL("a/list.json",server.url).href,second=new URL("a/other.json",server.url).href;
+    const get=()=>d.fetchBytes(first,{others:[second],sha256:sum,cameFrom:url=>from.push(url)});
+    assert.equal(Buffer.from(await get()).toString(),'{"x":1}');assert.deepEqual(from,[second]);
+    assert.ok(server.log.filter(e=>e.path.endsWith("list.json")).length<=2,"no pauses for an address that has a stand-in");
+  });
+});
+test("both addresses are tried again while one of them may still come back",async()=>{
+  // One says no for good, the other only for now.
+  await withServer({fault:({path:p,count})=>p.endsWith("list.json")?404:count<2?503:null},async server=>{
+    const d=createDownloads({store:none(),...quick}),from=[],second=new URL("a/other.json",server.url).href;
+    assert.equal((await d.fetchBytes(new URL("a/list.json",server.url).href,{others:[second],cameFrom:url=>from.push(url)})).length,7);assert.deepEqual(from,[second]);
+  });
+  await withServer({fault:()=>403},async server=>{
+    const d=createDownloads({store:none(),...quick});
+    await assert.rejects(d.fetchBytes(new URL("a/list.json",server.url).href,{others:[new URL("a/other.json",server.url).href]}),/伺服器回應 403/);
+    assert.equal(server.log.length,2,"refused by both: nothing to wait for");
+  });
+});

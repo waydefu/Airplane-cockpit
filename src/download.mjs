@@ -239,17 +239,27 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
     const file=openFile(url,{bytes,sha256,what,name}),silent=onProgress?file.listen(onProgress):null;
     try{const data=await file.whole({priority,signal});file.release();return data;}finally{silent?.();}
   }
-  /** Small files of unknown size, into and out of the browser's own cache. sha256: checked, and fetched anew once if wrong. */
-  async function fetchBytes(url,{signal,cache,size=32*1024,priority=PRIORITY.code,sha256}={}){
-    const href=absolute(url);
-    const bytes=await persist(async()=>{
+  /**
+   * Small files of unknown size, into and out of the browser's own cache. sha256: checked, and fetched anew once if wrong.
+   * others: further addresses of the same file, each asked at once when the one before fails. cameFrom(address) is told which one it was.
+   */
+  async function fetchBytes(url,{signal,cache,size=32*1024,priority=PRIORITY.code,sha256,others=[],cameFrom=()=>{}}={}){
+    async function get(href,cache){
       const done=await enter(size,priority,signal),chunks=[];
       try{await request(href,{signal,cache,idle:done},()=>true,chunk=>chunks.push(chunk));}finally{done();}
-      return new Uint8Array(await new Blob(chunks).arrayBuffer());
+      const bytes=new Uint8Array(await new Blob(chunks).arrayBuffer());
+      if(await matches(bytes,sha256))return bytes;
+      if(cache==="reload")throw new DownloadError("內容與已審核版本不符（"+fileName(href)+"）",{damaged:true});
+      return get(href,"reload");
+    }
+    return persist(async()=>{
+      let worth=null; // of all failures the one after which another try may help
+      for(const href of [url,...others].map(absolute)){
+        try{const bytes=await get(href,cache);cameFrom(href);return bytes;}
+        catch(error){if(signal?.aborted||!(error instanceof DownloadError))throw error;if(!worth||worth.final)worth=error;}
+      }
+      throw worth;
     },signal);
-    if(await matches(bytes,sha256))return bytes;
-    if(cache==="reload")throw new DownloadError("內容與已審核版本不符（"+fileName(href)+"）",{damaged:true});
-    return fetchBytes(url,{signal,cache:"reload",size,priority,sha256});
   }
   /** The same for a file that a 3D view needs again when it is built once more: it is kept in the browser store as well. */
   async function fetchKept(url,options){
