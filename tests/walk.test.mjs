@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {ACCESS_IDS, operateAccess} from "../src/access-logic.mjs";
+import {createBeginning} from "../src/begin-state-logic.mjs";
 import {DOOR_IDS} from "../src/doors-logic.mjs";
 import {CREW, placePerson} from "../src/ground-crew-logic.mjs";
 import {placeVehicle, VEHICLE_IDS, VEHICLES} from "../src/ground-layout.mjs";
@@ -185,4 +186,14 @@ test("during a whole preparation the lines agree with the state, and the walk is
   assert.equal(hasTime(s, ""), false, "a button is due");
   requestService(s, "stairs");
   assert.equal(hasTime(s, "fuelling"), false, "that does not run");
+});
+test("a flight that begins further on is told as it is there, and at the runway the walk is not offered", () => {
+  const at = id => {const one = createBeginning(id); assert.ok(one.run()); return one.state;};
+  const boarded = at("boarded"), push = at("push"), runway = at("runway");
+  assert.deepEqual([linesAt(boarded, "walkNose")["左前登機門"], linesAt(boarded, "walkNose")["登機梯"]], ["開著!", "靠著機門!"]);
+  assert.match(stopText(boarded, STOP_COUNT - 1).looks, /還要關好或離開/);
+  assert.match(stopText(push, STOP_COUNT - 1).looks, /門和蓋子都關著，車輛都離開了/);
+  assert.deepEqual(linesAt(push, "walkNoseGear"), {鼻輪輪擋: "前後都在", 外部電源線: "沒有接"});
+  for (const {id} of runningProcedures(runway)) assert.equal(hasTime(runway, id), false, id);
+  assert.equal(hasTime(runway, "clearance"), false);
 });

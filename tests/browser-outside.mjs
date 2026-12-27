@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import {outsideViews} from "../src/views-outside.mjs";
 import {standRefusal} from "../src/departure-logic.mjs";
-import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,part,text,skip,outsidePoint,fingers,open,url,countDraws,comesToRest} from "./browser-kit.mjs";
+import {browser,errors,LAYOUTS,wantedLayouts,enter,expectReady,settled,sheet,system,part,text,skip,outsidePoint,fingers,open,url,countDraws,comesToRest} from "./browser-kit.mjs";
 import {broken} from "./phone-rules.mjs";
 
 const MAX_DRAWS=130,MAX_TRIANGLES=450000;
@@ -105,6 +105,29 @@ async function expectWalk(page,layout,touch){
   await next.click();await page.waitForFunction(()=>document.querySelector("#placeButton").textContent!=="回座艙");assert.equal(await card.isVisible(),false,"the walk is over");
   await outsideView(page,"outTail");await isOutside(page);
 }
+/**
+ * The walk belongs to the stand. A flight that begins further on: at the runway there is none, and who begins again from a stop is not left there.
+ * Elsewhere the card tells what is there now, and gives way to the button that is due.
+ */
+async function expectWalkFrom(options,layout){
+  const page=await open(options),card=page.locator("#walkCard"),line=(what,how)=>page.waitForFunction(([what,how])=>[...document.querySelectorAll("#walkCard:not([hidden]) li:not([hidden])")].some(li=>li.children[0].textContent===what&&li.children[1].textContent===how),[what,how],{timeout:60000});
+  await page.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"low",coach:false,marksSeen:true,time:12,toolsRest:false})));
+  await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});await page.locator("#beginChoice [data-begin=runway]").click();await page.locator("#enterButton").click();await expectReady(page);
+  const again=async(id,label)=>{
+    await system(page,"guide");await page.locator(`#restartChoice [data-begin=${id}]`).click();await page.locator("#resetButton").click();await page.waitForTimeout(500);await page.locator("#resetButton").click();
+    await page.waitForFunction(label=>document.querySelector("#targetInfo").textContent==="已從"+label+"重新開始",label,{timeout:90000});await page.locator("#sheetClose").click();
+  };
+  const offersWalk=async()=>{await sheet(page,"views");await page.locator('[data-place="outside"]').click();await page.waitForTimeout(400);return page.locator("#walkButton").isVisible();};
+  assert.equal(await offersWalk(),false,"at the runway");await page.locator("#sheetClose").click();
+  await again("boarded","登機完成");assert.equal(await offersWalk(),true,"with everybody on board");await page.locator("#walkButton").click();await isOutside(page);
+  await line("左前登機門","開著");await line("登機梯","靠著機門");
+  await again("push","準備後推");await line("左前登機門","關著");assert.doesNotMatch(await card.innerText(),/登機梯/);
+  await page.locator("#departBar").getByRole("button",{name:"開始後推",exact:true}).waitFor({state:"visible",timeout:30000});await page.waitForTimeout(600);
+  assert.equal(await card.locator(".solid:visible").count(),0,"one main button, the one that is due");assert.match(await card.innerText(),/下一站/);
+  await again("runway","跑道頭");await page.waitForFunction(()=>document.querySelector("#walkCard").hidden);
+  await page.waitForFunction(()=>document.querySelector('[data-view="outFrontLeft"]').classList.contains("is-current"),null,{timeout:30000});assert.equal(await offersWalk(),false,"at the runway again");
+  console.log(" ",layout,"walk after beginning at each place");await page.close();
+}
 const tap=async(page,touch,x,y)=>touch?page.touchscreen.tap(x,y):page.mouse.click(x,y);
 /**
  * Taps along a line until a card names something that matches. The picture still glides after a panel was closed, on a busy
@@ -199,6 +222,7 @@ try{
     const inside=await counts(page);console.log(" ",layout,"captain",inside.draws,"draws",inside.triangles,"triangles");
     await expectStill(page,"inside");
     await page.screenshot({path:"a320-outside-"+layout+".png"});await page.close();
+    await expectWalkFrom(options,layout);
     if(touch)for(const size of width<height?[{width,height},{width:360,height:640}]:[{width,height}])await expectEngineInSight(options,size);
     console.log(layout,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
   }
