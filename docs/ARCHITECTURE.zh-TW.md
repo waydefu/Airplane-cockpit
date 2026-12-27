@@ -28,7 +28,7 @@
 所有程式與素材都走同一條路，不另外寫第二套：
 
 - `download.mjs` 只有一個佇列。次序在 `download-logic.mjs` 的 `PRIORITY`：程式、開啟座艙所需、使用者剛要求的（機外視角、塔台示範）、最粗的地面、窗外場景與音效、機外才看得到的停機坪近景、清晰圖片、其餘。使用者剛要求的還在下載時，較不急的不會同時開始。它負責重試、續傳、雜湊與瀏覽器儲存。
-- `code.mjs` 的 `PARTS` 列出每一批程式檔。匯入前先下載完，失敗才有機會重試。只有機外才用到的模組放在 `outside`，不會拖慢座艙；隨機對話放在 `chatter`，等其他檔案都到了才開始。`tests/code.test.mjs` 會核對清單。
+- `code.mjs` 的 `PARTS` 列出每一批程式檔。匯入前先下載完，失敗才有機會重試。只有機外才用到的模組放在 `outside`，不會拖慢座艙；隨機對話放在 `chatter`，等其他檔案都到了才開始；繞機檢查放在 `walk`，等得夠久才下載。`tests/code.test.mjs` 會核對清單。
 - three.js 有兩部分。核心與附加模組在 `public/vendor/`，由 `scripts/build-three.mjs` 製作。繪圖程式與貼圖解碼器因授權不由本站散布（見 LICENSE-REVIEW）：`library-hosts.mjs` 先問 cdn.jsdelivr.net，失敗就立刻問 unpkg.com，兩邊核對同一組雜湊；都失敗才照一般規則重試並在畫面說明。匯入失敗無法換來源，所以繪圖程式要先由 `code.mjs` 下載並匯入，`three.mjs` 再轉交。
 - 圖片先小後大由 `small-pictures.mjs` 與 `textures.mjs` 處理。機外的飛機與地勤整份下載，因為使用者正在等。
 - 每一部分以 `progress.start()`、`done()`、`fail(…, 重試函式)` 回報。左上角的狀態列與「診斷」清單都由 `loading.mjs` 依此顯示；新增一部分時，在 `progress-logic.mjs` 的 `LABELS` 加名稱即可。重試函式收到 `true` 表示網路恢復後的自動重試：只能補下載，不能換視角。
@@ -309,6 +309,8 @@
 | `motion-logic.mjs`、`departure-logic.mjs`、`departure-needs-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；每個階段還缺什麼、按哪個開關解決；這些階段給使用者看的文字 |
 | `ground-tug.mjs`、`tug-people-logic.mjs` | 機外畫面裡的後推：拖車、三個人、影子與耳機線怎麼平順地跟著離場狀態；這三個人是誰、怎麼走過來、身體做什麼 |
 | `tug.mjs`、`tug-model.mjs` | 畫航機拖車與拖桿；它們的外形，全部在網頁裡用程式做出來，沒有下載檔。需要時才下載 |
+| `waiting.mjs` | 引導只剩等待時可以做的事：什麼時候提出來（還要等 60 秒以上）、下載「繞機」那一部分、「機外」面板裡的按鈕、上次走到哪一站（隨飛行一起存）。沒有一件是非做不可的 |
+| `walk.mjs`、`walk-logic.mjs`、`walk-views.mjs` | 繞機檢查：卡片與按鈕；每一站看什麼、現在實際怎麼樣；十二站的鏡頭。直拿手機時，畫面會往上移，橫拿時往左移，讓那一站看的東西不被卡片蓋住（`liftFor()`、`asideFor()`）。前兩個需要時才下載，版面在 `public/walk.css` |
 | `departure-lead.mjs` | 離場列的「帶我去」：帶到缺的開關、按完後回到原本的視角（使用者接著做別的事就不回），開關被離場列蓋住時把畫面移開 |
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
 | `departure-bar.mjs`、`departure-view-logic.mjs` | 離場列（在引導列的位置）；它寫什麼、有哪些按鈕、哪些收在「⋯」裡。手機的工具收起時變小，但缺什麼與「示範程式操作」一直看得到。需要時才下載 |
@@ -750,7 +752,7 @@ node tests/browser-smoke.mjs
 SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每一個控制器
 node tests/browser-touch.mjs                                            # 真正的觸控：滑動、捲動、兩指、引導列、各頁是否放得下、手機版面的規則
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
-SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
+SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗；SMOKE_PARTS=views 或 walk（繞機）只跑一半
 node tests/browser-time.mjs                                             # 小倒數：放得下、按得到、倍率與限制
 SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、起點、返回鍵、螢幕亮著、長時間幀率測試
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播

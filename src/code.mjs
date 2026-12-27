@@ -7,7 +7,7 @@ import {outsideFiles,importRenderer} from "./library-hosts.mjs";
 const modules=text=>Object.freeze(text.trim().split(/\s+/).map(name=>name+".mjs"));
 /**
  * What each part needs beyond the page itself; the outside views, the departure and depart, for developers, also build on the cockpit,
- * chatter on radio. The first one is imported.
+ * chatter on radio, the walk-round only on the page. The first one is imported.
  * tests/code.test.mjs compares these lists with the source.
  */
 export const PARTS=Object.freeze({
@@ -32,11 +32,13 @@ export const PARTS=Object.freeze({
   radio:modules("radio atc crew-calls crew-talk-logic tower tower-calls tower-logic handover-logic weather-logic flight-plan-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),
   departure:modules("departure-bar departure-view-logic handover-logic taxi-view-logic taxi-panel taxi-map pavement tug tug-model"),
+  walk:modules("walk walk-logic"),
   begin:modules("begin-state-logic"),
   depart:modules("depart depart-script-logic")
 });
 const ENTRY={cockpit:()=>import("./viewer.mjs"),outside:()=>import("./outside.mjs"),sound:()=>import("./audio.mjs"),radio:()=>import("./radio.mjs"),
-  chatter:()=>import("./chatter.mjs"),departure:()=>import("./departure-bar.mjs"),begin:()=>import("./begin-state-logic.mjs"),depart:()=>import("./depart.mjs")};
+  chatter:()=>import("./chatter.mjs"),departure:()=>import("./departure-bar.mjs"),walk:()=>import("./walk.mjs"),begin:()=>import("./begin-state-logic.mjs"),
+  depart:()=>import("./depart.mjs")};
 // What the loaders of three.js import, in public/vendor. library-hosts.mjs has the files that come from elsewhere.
 export const LIBRARY=["loaders/GLTFLoader.js","loaders/KTX2Loader.js","libs/meshopt_decoder.module.js","utils/BufferGeometryUtils.js","utils/SkeletonUtils.js",
   "utils/WorkerPool.js","libs/ktx-parse.module.js","libs/zstddec.module.js","math/ColorSpaces.js","controls/OrbitControls.js"];

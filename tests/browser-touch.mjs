@@ -331,8 +331,11 @@ const parts={
     const at=STEPS.findIndex(step=>step.id==="APUStartBtn"),page=await enter(options(SIZES.phone),{coach:true}),ring=page.locator(".guide-mark");await startAt(page,at);await expectReady(page);await allThere(page);
     await go(page);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);await page.touchscreen.tap(...await middle(ring));
     await waitsFor(page,/^(旅客登機|APU)$/);assert.equal(await ring.isVisible(),false,"there is nothing to press");
+    // Passengers take a quarter of an hour: there is something to do meanwhile. It goes away when a button is due.
+    const offer=page.locator("#walkOffer");await offer.waitFor({state:"visible",timeout:20000});assert.match(await offer.textContent(),/繞機檢查/);
+    await arrived(page);assert.equal((await broken(page)).join("\n"),"","the countdown and the offer");
     for(let i=0;i<60&&!await page.locator("#timeBox.leads-on").isVisible();i++)await skip(page,15);
-    await page.locator("#timeBox.leads-on").waitFor({timeout:5000});assert.equal(await visible(page,"#coach"),false);assert.equal(await ring.isVisible(),false);
+    await page.locator("#timeBox.leads-on").waitFor({timeout:5000});assert.equal(await visible(page,"#coach"),false);assert.equal(await ring.isVisible(),false);assert.equal(await offer.isVisible(),false,"a button is due");
     await nextWords(page,/^接通 APU 引氣/);await page.waitForTimeout(700);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);
     await page.touchscreen.tap(...await middle(ring));await waitWords(page,/^完成：/);
     await page.close();
