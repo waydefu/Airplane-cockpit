@@ -38,13 +38,14 @@ export function boardAll(s) {
 }
 
 export const bagsAboard = s => s.load.aboard.bagsForward + s.load.aboard.bagsAft;
-const payload = (passengers, bags) => passengers * PASSENGER_KG + bags * BAG_KG;
-export const USUAL_PAYLOAD_KG = payload(LOADS.passengers.usual, LOADS.bags.usual);
+/** kg: so many people and bags. */
+export const payloadOf = (passengers, bags) => passengers * PASSENGER_KG + bags * BAG_KG;
+export const USUAL_PAYLOAD_KG = payloadOf(LOADS.passengers.usual, LOADS.bags.usual);
 /** kg: people and bags that are really on board. */
-export const payloadKg = s => payload(s.load.aboard.passengers, bagsAboard(s));
+export const payloadKg = s => payloadOf(s.load.aboard.passengers, bagsAboard(s));
 
 /** kg the aircraft will weigh once all that is chosen has come in, without the fuel that is still to come. */
-const comesTo = s => EMPTY_KG + payload(Math.max(s.load.wanted.passengers, s.load.aboard.passengers), Math.max(s.load.wanted.bags, bagsAboard(s))) + totalFuel(s);
+const comesTo = s => EMPTY_KG + payloadOf(Math.max(s.load.wanted.passengers, s.load.aboard.passengers), Math.max(s.load.wanted.bags, bagsAboard(s))) + totalFuel(s);
 const fuelMissing = s => Math.max(0, s.load.wanted.fuel - s.load.aboard.fuel);
 const fuelToCome = s => s.load.ended.fuelling && !s.load.again.fuelling ? 0 : fuelMissing(s);
 const FULL_KG = TANK_CAPACITY_KG.reduce((sum, limit) => sum + limit, 0);

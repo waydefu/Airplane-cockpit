@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Register of the tablet's pages, and the picture as a whole: what it shows, whether that has changed, painting, touching.
-// To add a page: a module with {id, on, title, parts: [names], note, rows(s, part)} and one entry here. on: false takes a
+// To add a page: a module with {id, on, title, parts: [names], note, notes: [of a part, or nothing], rows(s, part)} and one entry here. on: false takes a
 // page away; without any page, TABLETS_ON in tablet-rules-logic.mjs has to be false as well. At most ROWS rows fit on a part; see tablet-kit-logic.mjs for the fields of a row.
 import {darkAt} from "./lighting-logic.mjs";
 import {FLIGHT_PAGE} from "./tablet-flight-logic.mjs";
@@ -39,7 +39,7 @@ export function tabletView(s, pages = PAGES, onBroken = () => {}) {
   const count = page.parts.length > 1 ? "（" + (part + 1) + "／" + page.parts.length + "）" : "";
   return {
     on: true, time, dark: darkAt(time), tabs: pages.map(({id, title}) => ({id, title, current: id === page.id, now: id === now && (id !== page.id || s.tablet.chosen)})),
-    title: page.parts[part] + count, note: page.note, part, titles: page.parts, rows: rowsOf(page, s, part, onBroken)
+    title: page.parts[part] + count, note: page.notes?.[part] || page.note, part, titles: page.parts, rows: rowsOf(page, s, part, onBroken)
   };
 }
 /** Paints a view on a canvas of `width` pixels. trace: a list that gets every text with its colour. */

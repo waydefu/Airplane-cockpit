@@ -17,6 +17,8 @@ const MIN_PSI = 1500;                           // same working pressure as the 
 export const cargoPumpNeeded = s =>
   s.doors.cargoFwd !== s.doorTargets.cargoFwd || s.doors.cargoAft !== s.doorTargets.cargoAft;
 export const doorsClosed = s => DOOR_IDS.every(id => s.doors[id] === 0);
+/** These are shut, and nobody opens them. */
+export const doorsShut = (s, ids) => ids.every(id => s.doors[id] === 0 && s.doorTargets[id] === 0);
 const doorMoving = (s, id) => s.doors[id] !== s.doorTargets[id] && (!DOORS[id].hydraulic || s.hydraulics.psi.yellow >= MIN_PSI);
 
 /** "" or why this door stays shut. Whoever wants to open a door asks here: the user and the ground services. */

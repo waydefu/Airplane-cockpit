@@ -6,6 +6,7 @@
 // The tablet turns to the page of a phase when that phase begins, once, also while it is dark. A page or part that the user
 // has chosen stays, whatever happens. It follows the phases again when the user goes to the page of the present phase, which
 // has a dot on its tab, or puts the tablet to sleep: opened again it shows what is of use now.
+import {acceptLoadsheet} from "./loadsheet-logic.mjs";
 import {partDone} from "./tablet-checklist-logic.mjs";
 import {PHASES, initialRest, phaseOf, restNow} from "./tablet-phase-logic.mjs";
 
@@ -23,13 +24,14 @@ function follow(t) {
 }
 
 /**
- * touch: {wake} | {sleep} | {page: id, title} | {part: index, of: id of the page on the glass, title}. That page may be another
+ * touch: {wake} | {sleep} | {accept}: the load sheet | {page: id, title} | {part: index, of: id of the page on the glass, title}. That page may be another
  * one than t.page, which can name a page that is no longer there. Returns the sentence shown to the user.
  */
 export function touchTablet(s, touch) {
   const t = s.tablet, now = PHASES[t.phase];
   if (touch.wake) { t.on = true; if (!t.chosen) follow(t); return "平板已開啟（示意內容，不是航空公司的軟體）"; }
   if (touch.sleep) { t.on = false; follow(t); return "平板已關閉"; }
+  if (touch.accept) return acceptLoadsheet(s);
   if (touch.page === now.page) follow(t);
   else if (touch.page !== undefined) Object.assign(t, {page: touch.page, part: 0, chosen: true});
   if (touch.part !== undefined) {
