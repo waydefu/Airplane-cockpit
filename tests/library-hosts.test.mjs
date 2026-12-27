@@ -40,5 +40,6 @@ test("the decoder is taken from the source that answered",async t=>{
   globalThis.fetch=async url=>{asked.push(new URL(url).host);return new Response("",{status:403});};
   await assert.rejects(fetchDecoder(),/伺服器回應 403/);
   assert.deepEqual([...new Set(asked)].sort(),["cdn.jsdelivr.net","unpkg.com"]);
-  assert.equal(new URL(decoderAddress("basis_transcoder.js")).host,"cdn.jsdelivr.net","nothing came: as before");
+  const own="http://x/"+folder+"jsm/libs/basis/basis_transcoder.wasm"; // as KTX2Loader asks for it
+  assert.equal(new URL(decoderAddress(own)).host,"cdn.jsdelivr.net","nothing came: as before");assert.equal(decoderAddress("blob:x/y"),"blob:x/y");
 });

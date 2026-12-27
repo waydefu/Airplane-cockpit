@@ -15,8 +15,8 @@ const addressOf=file=>came.get(file)||HOSTS[0]+file;
 const entry=file=>({url:addressOf(file),others:HOSTS.map(host=>host+file).filter(url=>url!==addressOf(file)),sha256:SHA256[file],cameFrom:url=>came.set(file,url)});
 export const outsideFiles=()=>Object.keys(SHA256).map(entry);
 
-/** Where the decoder of the pictures is, by the name its loader uses. */
-export const decoderAddress=name=>addressOf(DECODER.find(file=>file.endsWith("/"+name)));
+/** Where a file of the decoder of the pictures is; its loader looks for it beside itself, where this site has none. */
+export function decoderAddress(url){const file=DECODER.find(f=>f.split("/").pop()===url.split("/").pop());return file?addressOf(file):url;}
 /** The decoder itself: program and WebAssembly. */
 export const fetchDecoder=()=>Promise.all(DECODER.map(file=>{const {url,...about}=entry(file);return fetchBytes(url,about);}));
 
