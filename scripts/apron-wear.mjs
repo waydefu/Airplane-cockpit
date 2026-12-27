@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// What use leaves on the concrete, for scripts/build-terrain.mjs: slabs poured in lanes, joints, small repairs, rubber along the lines,
+// What use leaves on the concrete, for scripts/build-terrain.mjs: slabs poured in lanes, joints, small repairs,
 // the tracks of the vehicles, and drops of oil and fuel where aircraft and vehicles stand.
 //
 // Where they stand and drive is not chosen here: wheels and stands are published, the vehicles have the places that src/ground-layout.mjs
@@ -10,7 +10,7 @@ import {makePath} from "../src/ground-path-logic.mjs";
 import {MAIN_X} from "../src/scene-frame-logic.mjs";
 
 const clamp=x=>x<0?0:x>1?1:x,smooth=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x);},RAD=Math.PI/180;
-export const RUBBER=Object.freeze([.046,.0437,.0373]),OIL=Object.freeze([.030,.0275,.0225]);
+export const OIL=Object.freeze([.030,.0275,.0225]);
 /** Metres: slab, and the grid is that of APRON_SLAB. The paver goes along the runway, so lanes lie beside each other across it. */
 const noseX=MAIN_X-WHEELBASE;
 
@@ -38,17 +38,6 @@ export function slabAt(a,b,size,{hash,vnoise,fbm},out){
   if(corner<.07){const r=(.07+1.2*corner)*rag;if(ex*(.6+6*corner)<r&&ey<r)out.tar=Math.max(out.tar,.42+.2*vnoise(a*9,b*9,50));}
   if(spot<.10){const off=Math.abs(x-size*(.2+6*spot));if(off<(.16+2*spot)*rag&&ey<(.06+.7*spot)*rag)out.tar=Math.max(out.tar,.45+.2*vnoise(a*9,b*9,51));}
   return out;
-}
-
-/**
- * Rubber and dirt along a line that aircraft follow. side: metres beside it, along: metres on it, seed: another one for each line.
- * Not every aircraft rolls on the same track, and each leaves thin streaks: so it is widest and darkest under the main wheels.
- */
-export function filmAt(side,along,seed,{fbm}){
-  const wander=(fbm(along*.021,seed,2,52)-.5)*.9,t=side-wander*.5,off=Math.abs(t),main=(off-TRACK/2)/.62,nose=t/.40;
-  if(off>6.5)return 0;
-  const streak=smooth(.30,.72,fbm(along*.035+seed,t*4.6,3,53)),often=.45+.9*fbm(along*.09,seed+t*.4,3,54);
-  return clamp((.46*Math.exp(-main*main)*(.4+.9*streak)+.30*Math.exp(-nose*nose)*(.5+.7*streak)+.06*Math.exp(-off*off/14))*often);
 }
 
 /** Tracks of cars on a road, `off` metres from its middle. Each side has its lane, half the road wide. */

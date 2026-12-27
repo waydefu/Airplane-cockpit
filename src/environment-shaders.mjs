@@ -4,11 +4,12 @@
 // as soon as the aircraft has left its stand: until then the eye is always near the origin, for which the pictures were made.
 import * as L from "./environment-logic.mjs";
 import {TRACK} from "./aircraft-size-logic.mjs";
-import {LOOK,MARKS_REACH,PAINTS,PICTURE_NORTH,RUBBER_REACH} from "./painted-lines-logic.mjs";
+import {LOOK,MARKS_REACH,PAINTS,PICTURE_NORTH} from "./painted-lines-logic.mjs";
 import {DEPTH,under} from "./depth-steps.mjs";
 import * as D from "./glass-drops-logic.mjs";
 import {AIRCRAFT_MIRROR,CAR_LIGHT,FLOOD_LIGHT,MIRROR_COLUMN,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outside.mjs";
 import {PAVING} from "./ground-grain.mjs";
+import {RUBBER_ON} from "./rubber-logic.mjs";
 import {WET_SHINE} from "./ground-wet.mjs";
 import {TURN} from "./scene-frame-logic.mjs";
 import {SHIP_LIGHT} from "./ship-light-logic.mjs";
@@ -37,16 +38,14 @@ export const FINISH=/*glsl*/`
 export const GROUND_VS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vPos,vFog;uniform float uReach;
 #ifdef MARKS
-attribute vec4 mark;attribute vec2 place;uniform vec2 uHalfPicture;varying vec3 vMark;
+attribute vec4 mark;attribute float row;uniform vec2 uHalfPicture;varying vec3 vMark;
 #endif
 void main(){
   #ifdef MARKS
-  vUv=place;vPos=vec3(position.x,${f(GROUND)},position.y);float across=mark.z;
-  if(mark.w<${f(LOOK.rubber-.5)}){ // a line of paint
-    vec4 at=projectionMatrix*viewMatrix*vec4(vPos,1.),to=projectionMatrix*viewMatrix*vec4(mark.x,0.,mark.y,0.);
-    float w=max(at.w,1.),pixels=length((to.xy*w-at.xy*to.w)*uHalfPicture)/(w*w); // of one metre across the line
-    if(at.w>0.){float more=min(1.2/max(pixels,1e-3),4.);vPos.xz+=mark.xy*more;across+=sign(across)*more;}
-  }
+  vUv=vec2(0.,row);vPos=vec3(position.x,${f(GROUND)},position.y);float across=mark.z;
+  vec4 at=projectionMatrix*viewMatrix*vec4(vPos,1.),to=projectionMatrix*viewMatrix*vec4(mark.x,0.,mark.y,0.);
+  float w=max(at.w,1.),pixels=length((to.xy*w-at.xy*to.w)*uHalfPicture)/(w*w); // of one metre across the line
+  if(at.w>0.){float more=min(1.2/max(pixels,1e-3),4.);vPos.xz+=mark.xy*more;across+=sign(across)*more;}
   vMark=vec3(across,mark.w,abs(mark.z));
   #else
   vUv=uv;vPos=position;float r=length(position.xz),north=dot(position.xz,vec2(${f(-Math.sin(TURN))},${f(-Math.cos(TURN))}));
@@ -57,7 +56,7 @@ void main(){
   ${under(DEPTH.marks)}
   #endif
 }`;
-/** What the lines on the apron are: how much of the pixel is paint, or rubber beside them. As worn() and filmAt() in the scripts have it. */
+/** How much of the pixel is paint. */
 const MARKS=/*glsl*/`
 varying vec3 vMark; // metres beside the middle of the line, LOOK, half its width
 float dice(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -68,13 +67,7 @@ float ofPaint(vec2 p){
   float flaked=smoothstep(.64,.68,.75*(.35*grit(p*4.3)+.35*grit(p*11.1+7.3)+.3*grit(p*27.+vec2(3.1,1.7)))+.25*grit(p*.5)); // some 7 % of it, in small pieces
   return covers*mix(.9*mix(.96,.04,flaked)*(.88+.12*grit(p*31.)),.77,far);
 }
-/** along: metres before the flight deck of the stand. The main wheels stop far behind it, the nose wheel just before it. */
-float ofRubber(vec2 p,float along){
-  float t=vMark.x-.45*(grit(vec2(along*.021,p.x*.03))-.5),off=(abs(t)-${f(TRACK/2)})/.62,own=p.x*.05;
-  float streak=smoothstep(.3,.72,.6*grit(vec2(along*.035+own,t*4.6))+.4*grit(vec2(along*.07+own,t*9.3+5.))),often=.45+.9*grit(vec2(along*.09,t*.4+own));
-  float much=.46*exp(-off*off)*(.4+.9*streak)*(1.-smoothstep(-15.5,-12.,along))+.30*exp(-t*t*6.25)*(.5+.7*streak)+.06*exp(-t*t/14.)*(1.-smoothstep(4.5,${f(RUBBER_REACH)},abs(vMark.x)));
-  return clamp(much*often,0.,1.)*(1.-smoothstep(-4.,-1.5,along));
-}`;
+`;
 export const GROUND_FS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vPos,vFog;uniform sampler2D uColor,uLight,uNight,uMirror;uniform float uLevelSun,uAway,uReach;uniform vec3 uOpenSun;${FLOOD_LIGHT}${SHIP_LIGHT}${CAR_LIGHT}
 #if defined(WET)||defined(MARKS)
@@ -90,14 +83,13 @@ ${WET_SHINE}
 #endif
 #ifdef MARKS
 ${MARKS}
+#else
+${RUBBER_ON}
 #endif
 void main(){
   vec3 sheen_=vec3(0.);vec2 lean=vec2(0.);float covers=1.,column=vUv.x;
   #ifdef MARKS
   vec2 spot=-vec2(dot(vPos.xz,vec2(${f(Math.cos(TURN))},${f(-Math.sin(TURN))})),dot(vPos.xz,vec2(${f(Math.sin(TURN))},${f(Math.cos(TURN))})));
-  if(vMark.y>${f(LOOK.rubber-.5)}){ // it only takes light away: what is left of the pixel is about the root of what is left of the light
-    covers=1.-pow(1.-.8*ofRubber(spot,vUv.x)*clamp((vMark.y-${f(LOOK.rubber)})/.8,0.,1.),.46);gl_FragColor=vec4(0.,0.,0.,covers*exp(-uBeta.y*distance(vPos,cameraPosition)));return;
-  }
   int look=int(vMark.y+.5);covers=ofPaint(spot);if(covers<.004)discard;
   vec2 at=vec2(mirrorColumn(vPos.xz),vUv.y);vec4 a=vec4(0.,0.,0.,textureLod(uColor,at,1.).a*.75),l=textureLod(uLight,at,0.);
   vec3 n=mix(textureLod(uNight,at,0.).rgb,floodLight(vPos.xz)/1.6,toPavement(vPos.xz,uReach));
@@ -109,6 +101,10 @@ void main(){
   a.rgb=mix(vec3(grey),a.rgb,max(smoothstep(.12,.3,hue),1.-smoothstep(.06,.14,a.a)));
   #endif
   ${OUTSIDE_SURFACE}
+  #ifndef MARKS
+  // The picture has the rubber beside the lines only where it is made for far away.
+  a.rgb=mix(a.rgb,RUBBER/vec3(${L.CONCRETE_TINT.map(x=>f(x))}),rubberOn(vPos.xz)*(1.-smoothstep(${f(MARKS_REACH-1)},${f(MARKS_REACH+1)},length(vPos.xz))));
+  #endif
   vec3 d=vPos-cameraPosition;float dist=length(d);
   vec3 alb=a.rgb*vec3(${L.CONCRETE_TINT.map(x=>f(x))})*(1.-.50*uWet);
   vec3 c=alb*(uSun*(dot(l.rgb,uKey)*uLevelSun)+uAmb*l.a+n*(1.6*uLamp)+shipLight(vPos,vec3(0.,1.,0.))+carLight(vPos,vec3(0.,1.,0.)))+sheen_;

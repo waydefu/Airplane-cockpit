@@ -34,7 +34,9 @@ import * as RCSS from "../src/airport-logic.mjs";
 import * as PLAN from "./airport-plan.mjs";
 import * as AROUND from "./surroundings.mjs";
 import {buildSurroundings,motorwayLamps} from "./surroundings-mesh.mjs";
-import {OIL,RUBBER,createWear,filmAt,roadFilm,slabAt} from "./apron-wear.mjs";
+import {OIL,createWear,roadFilm,slabAt} from "./apron-wear.mjs";
+import {fbm,hash,vnoise} from "../src/noise-logic.mjs";
+import {REACH,RUBBER,filmAt} from "../src/rubber-logic.mjs";
 import {paintOut} from "./aircraft/marks.mjs";
 import {noseWheelOf} from "../src/aircraft-size-logic.mjs";
 import {LEAD_TURN,PAINTS,N1_B,OUTLINE_FROM,OUTLINE_TO,PICTURE_NORTH,REMOTE,alongLine,drawnAsShapes,laneAt,outlineHalf,placed} from "../src/painted-lines-logic.mjs";
@@ -53,10 +55,6 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const mix3=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
 
 // ------------------------------------------------------------------ noise
-const hash=(x,y,s=0)=>{let h=Math.imul(x|0,374761393)+Math.imul(y|0,668265263)+Math.imul(s|0,1274126177)|0;h=Math.imul(h^h>>>13,1274126177);h^=h>>>16;return (h>>>0)/4294967296;};
-const vnoise=(x,y,s=0)=>{const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,u=a*a*(3-2*a),v=b*b*(3-2*b);
-  return lerp(lerp(hash(i,j,s),hash(i+1,j,s),u),lerp(hash(i,j+1,s),hash(i+1,j+1,s),u),v);};
-const fbm=(x,y,o=4,s=0)=>{let f=0,w=.5,t=0;for(let i=0;i<o;i++){f+=w*vnoise(x,y,s+i*17);t+=w;x=x*2.03+13.7;y=y*2.03-7.1;w*=.5;}return f/t;};
 function rng(seed){let a=seed|0;return ()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
 /** Distance to the nearest jittered cell centre and that cell's hash. */
 const cell={d:0,h:0,dx:0,dy:0};
@@ -334,7 +332,7 @@ export function groundInPicture(a,b){
   const shapes=drawnAsShapes(a,b);groundAt(a,b,shapes);if(!shapes||b<PICTURE_NORTH||g.w<.08)return;
   const T=L.CONCRETE_TINT,y=(g.r/T[0]+g.g/T[1]+g.b/T[2])/3;g.r=y*T[0];g.g=y*T[1];g.b=y*T[2];
 }
-/** shapes: without the lines of stands and roads, and without the rubber along those to the stands. */
+/** shapes: without the lines of stands and roads, and without the rubber along any line: src/rubber-logic.mjs has it. */
 export function groundAt(a,b,shapes=false){
   const u=a+A0,v=b+B0,au=Math.abs(u),av=Math.abs(v),half=1302.5;
   // --- runway
@@ -358,8 +356,8 @@ export function groundAt(a,b,shapes=false){
   if(!apron&&!road&&edge>=5)return groundBeside(a,b);
   if(!apron&&edge>0)asphalt(a,b,road?.085:.058);else concrete(a,b);
   // --- taxiway lines
-  let yl=td<.09?1:0,film=td<6.5?filmAt(way.side,way.along,3,noise):0,oil=0;
-  for(const [i,l] of LINES.entries()){const [side,along]=beside(l.P,a,b);if(side<.12&&side>-.12)yl=1;if(side<6.5&&side>-6.5)film=Math.max(film,filmAt(side,along,11+7*i,noise));}
+  let yl=td<.09?1:0,film=!shapes&&td<REACH?filmAt(way.side,way.along,3):0,oil=0;
+  for(const [i,l] of LINES.entries()){const [side,along]=beside(l.P,a,b);if(side<.12&&side>-.12)yl=1;if(!shapes)film=Math.max(film,filmAt(side,along,11+7*i));}
   if(!apron&&edge>-.42&&edge<.42&&Math.abs(edge)>.12)yl=1;
   if(yl)paint(YEL,worn(a,b,.9));
   if(apron){
@@ -370,9 +368,9 @@ export function groundAt(a,b,shapes=false){
       const dx=a-s.a,dy=b-s.b;if(dx*dx+dy*dy>17000)continue;const ch=Math.cos(s.h),sh=Math.sin(s.h),F=dx*ch+dy*sh,R=-dx*sh+dy*ch,ar=Math.abs(R);
       // The curve from the taxilane; aircraft come from the west.
       const x=R*Math.sign(s.h),y=F+s.lead;if(!shapes&&y<=0&&y>-LEAD_TURN&&x>-1&&x<LEAD_TURN){const side=LEAD_TURN-Math.hypot(LEAD_TURN-x,y);
-        film=Math.max(film,filmAt(side*Math.sign(s.h),-s.lead-LEAD_TURN*Math.atan2(-y,LEAD_TURN-x),s.seed,noise));if(Math.abs(side)<.12)paint(YEL,worn(a,b,.92));}
+        film=Math.max(film,filmAt(side*Math.sign(s.h),-s.lead-LEAD_TURN*Math.atan2(-y,LEAD_TURN-x),s.seed));if(Math.abs(side)<.12)paint(YEL,worn(a,b,.92));}
       // Rubber up to where the wheels stop, and what lies on the stand.
-      if(!shapes&&F<-1.5&&F>-s.lead)film=Math.max(film,filmAt(R,F,s.seed,noise)*smooth(-1.5,-4,F)*lerp(smooth(2,.7,ar),1,smooth(-12,-15.5,F)));
+      if(!shapes&&F<-1.5&&F>-s.lead)film=Math.max(film,filmAt(R,F,s.seed,F));
       const mark=wearOf(s)(-F,-R,spots);film+=mark.film*(1-film);oil=Math.max(oil,mark.oil);if(shapes)continue;
       let line=0;
       if(ar<.12&&F<2&&F>-s.lead)line=1;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 import {FIGURES} from "../src/painted-figures-logic.mjs";
-import {HALF, LANE_E, LOOK, MARKS_REACH, N1_B, PICTURE_NORTH, REMOTE, apronMarks, drawnAsShapes, laneAt, marksMesh} from "../src/painted-lines-logic.mjs";
+import {FARTHEST, HALF, LANE_E, LOOK, MARKS_REACH, N1_B, PICTURE_NORTH, REMOTE, apronMarks, drawnAsShapes, laneAt, leadIns, marksMesh} from "../src/painted-lines-logic.mjs";
 import {APRON_SLAB, CONCRETE_TINT, groundRings, runwayToScene} from "../src/environment-logic.mjs";
 import {toScene} from "../src/scene-frame-logic.mjs";
 import {parkedAt, pointOf, TRACK, WHEELBASE} from "../src/aircraft-size-logic.mjs";
@@ -13,7 +13,7 @@ import {g, groundAt, groundInPicture} from "../scripts/build-terrain.mjs";
 const all = (a, b) => {groundAt(a, b); return {...g};}, picture = (a, b) => {groundInPicture(a, b); return {...g};};
 const isYellow = c => c.r > .2 && c.b < .5 * c.r && c.g > .5 * c.r, isRed = c => c.r > .15 && c.g < .5 * c.r, isWhite = c => c.b > .40;
 const kinds = {[LOOK.yellow]: isYellow, [LOOK.red]: isRed, [LOOK.white]: isWhite};
-const marks = apronMarks(), painted = marks.filter(m => m.look !== LOOK.rubber);
+const marks = apronMarks(), painted = marks;
 const toPiece = ([a, b], [x, y], [X, Y]) => {
   const t = Math.max(0, Math.min(1, ((a - x) * (X - x) + (b - y) * (Y - y)) / ((X - x) ** 2 + (Y - y) ** 2 || 1)));
   return Math.hypot(a - x - (X - x) * t, b - y - (Y - y) * t);
@@ -34,8 +34,9 @@ test("the pictures of the ground leave out what is drawn as shapes, and have no 
     }
   }
   assert.ok(paint > 200, "the calculated ground has the lines there: " + paint);
-  // Beyond the shapes the picture stays as it was, and so do grass and taxiway.
-  for (const p of [[-140, 80], [150, 40], [0, -92.4], [0, -108], [-60, -104]]) assert.deepEqual(picture(...p), all(...p));
+  // Beyond the shapes the picture stays as it was, and so does the grass. On the taxiway only the rubber is missing: src/rubber-logic.mjs has it.
+  for (const p of [[-140, 80], [150, 40], [0, -108], [-60, -104]]) assert.deepEqual(picture(...p), all(...p));
+  assert.ok(picture(0, -92.4).b > all(0, -92.4).b);
 });
 test("each shape lies where the calculated ground has the same line, and every line there has its shape", () => {
   for (const look of [LOOK.yellow, LOOK.red, LOOK.white]) {
@@ -53,7 +54,8 @@ test("each shape lies where the calculated ground has the same line, and every l
   }
 });
 test("lines begin and end where the picture takes over, and lead to where the aircraft stops", () => {
-  for (const {line, half, look} of marks) for (const p of line) assert.ok(Math.hypot(...p) <= MARKS_REACH + 1e-6, look + " " + half);
+  for (const {line, half, look} of marks) for (const p of line)
+    assert.ok(Math.hypot(...p) <= (look === LOOK.yellow && half === HALF.lead ? FARTHEST : MARKS_REACH) + 1e-6, look + " " + half); // the ways to the stands go on, see below
   for (const stand of Object.values(STANDS)) {
     const [u, v] = pointOf(parkedAt(stand), 15.34), nose = runwayToScene([u, v]);
     assert.ok(toShape(nose, LOOK.yellow) < 0, stand.id);
@@ -82,11 +84,10 @@ test("the shapes are few, small and lie on the ground plane of the scene", () =>
   const rings = groundRings(96), first = marks[0], at = runwayToScene([1300, 290.35]), out = toScene(1300, 290.35, [0, 0]);
   assert.ok(Math.abs(Math.hypot(...at) - Math.hypot(...out)) < 1e-6 && first.look === LOOK.white);
   for (let i = 0; i < n; i++) {
-    const r = Math.hypot(mesh.position[2 * i], mesh.position[2 * i + 1]), v = mesh.place[2 * i + 1] * 96, k = Math.min(95, Math.floor(v));
+    const r = Math.hypot(mesh.position[2 * i], mesh.position[2 * i + 1]), v = mesh.row[i] * 96, k = Math.min(95, Math.floor(v));
     assert.ok(Math.abs(rings[k] + (rings[k + 1] - rings[k]) * (v - k) - Math.max(r, 2.2)) < .01 * r + .01, `${i}: ${r}`);
     assert.ok(Math.hypot(mesh.mark[4 * i], mesh.mark[4 * i + 1]) < 2.2, "no spikes at corners");
   }
-  assert.ok(marks.some(m => m.look === LOOK.rubber && m.half > TRACK / 2 + .9));
 });
 test("there is a figure for each digit of a stand, within its box", () => {
   for (const no of Object.keys(STANDS)) for (const digit of no) {
@@ -115,4 +116,14 @@ test("the paint flakes off in small pieces: no metre of a line is lost, and from
   }
   assert.ok(sum > .03 && sum < .12, "share of the paint that is gone: " + sum); assert.ok(gone < 45, "of 3000 metres mostly gone: " + gone);
   assert.ok(Math.abs(.9 * (.96 - .92 * sum) * .94 - far) < .03, "from close as from far: " + .9 * (.96 - .92 * sum) * .94);
+});
+
+test("the yellow line to each stand goes on to the taxiway, also beyond the picture", () => {
+  const [A, B] = runwayToScene([0, 0]); let beyond = 0;
+  for (const {line} of leadIns()) for (const [u, v] of line) {
+    const p = [u + A, v + B];
+    if (!drawnAsShapes(...p)) beyond++;
+    assert.ok(toShape(p, LOOK.yellow) < 0, "no line at " + p); assert.ok(Math.hypot(...p) < FARTHEST - 6);
+  }
+  assert.ok(beyond, "all of it lies in the picture");
 });

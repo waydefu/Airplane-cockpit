@@ -25,6 +25,11 @@ test("with lines, rubber and oil the stand keeps the colour it had, within three
   // The pictures before the wear had this average over the same square; they followed the colours read from Sentinel-2.
   colour(15, 0, 60, .37).forEach((v, i) => assert.ok(Math.abs(v / [.2186, .2042, .1767][i] - 1) < .03, "channel " + i + ": " + v.toFixed(4)));
 });
+test("beside the measured colour of the apron (docs/REFERENCES.zh-TW.md): a few hundredths darker over the stand, a tenth in its middle", () => {
+  const measured = [.226, .212, .181], off = side => colour(15, 0, side, side / 160).map((v, i) => v / measured[i] - 1);
+  for (const v of off(60)) assert.ok(v > -.045 && v < .01, "60 m: " + v);
+  for (const v of off(30)) assert.ok(v > -.13 && v < -.05, "30 m: " + v);
+});
 test("it is darker where something stands: power unit, main wheels, engines, fuel truck", () => {
   const plain = bright(15, 0, 60, .37), [x, z] = VEHICLES.gpu.path.at(-1), truck = VEHICLES.fuelTruck.path.at(-1);
   assert.ok(bright(x, z, 2) < .85 * plain, "power unit " + bright(x, z, 2));

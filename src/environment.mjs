@@ -68,7 +68,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   };
 
   // ---- ground: the picture made for the eye on the stand
-  const ground=createGround({make:(...x)=>keep(make(...x)),add,runs,forget(m){owned.delete(m);m.dispose();},stub,uniforms:{uLevelSun:extra.uLevelSun,uAway:extra.uAway,uReach:extra.uReach,uToShip:extra.uToShip}});
+  const pattern=(data,w,h,format)=>{const t=new THREE.DataTexture(data,w,h,format);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;textures.add(t);return t;};
+  const ground=createGround({make:(...x)=>keep(make(...x)),add,runs,pattern,forget(m){owned.delete(m);m.dispose();},stub,uniforms:{uLevelSun:extra.uLevelSun,uAway:extra.uAway,uReach:extra.uReach,uToShip:extra.uToShip}});
   let apron=null,apronBusy=false;
 
   // ---- the sky: a plain one until the clouds of sky.mjs have come
@@ -146,12 +147,11 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     void group("apron",[["apron"]],([picture])=>{apron.show(picture);pictures.levels.add("outside",sourceOf("apron.ktx2"),[{textures:[picture]}]);},{again:fetchApron,priority:PRIORITY.near,whole:true}).then(done=>{apronBusy=done;});
   }
 
-  const pattern=(data,w,h,format)=>{const t=new THREE.DataTexture(data,w,h,format);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;textures.add(t);return t;};
   const random=q=>()=>(q=q*16807%2147483647)/2147483647,rain=createRain({make,add,put,keep,pattern,random,extra,ship}),stones=createGrain({pattern,random,tier});
   /** module: pavement.mjs. As soon as its shaders are ready it is the ground of the airport. For good: a parked aircraft stands on it as well as on the picture. */
   async function pave(module){
     if(pavement||disposed)return;
-    pavement=module.createPavement({make,add,pattern,random,levelSun:extra.uLevelSun,ship,stones:stones.uniforms});pavement.setOutside(outsideUniforms);
+    pavement=module.createPavement({make,add,pattern,random,levelSun:extra.uLevelSun,ship,stones:{...stones.uniforms,uRubber:ground.uniforms.uRubber}});pavement.setOutside(outsideUniforms);
     await onGroup();if(disposed)return;
     paved.level=true;extra.uReach.value=PICTURE_FROM;pavement.show();pending=true;
   }

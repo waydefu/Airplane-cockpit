@@ -61,7 +61,7 @@
    "width": 8192,
    "height": 1024,
    "format": "ETC1S",
-   "bytes": 1246094,
+   "bytes": 1240326,
    "gpuBytes": 11184912
   },
   "ground-light": {
@@ -152,7 +152,7 @@
   "city-color.ktx2": 213852,
   "city-light.ktx2": 233663,
   "city-night.ktx2": 181178,
-  "ground-color.ktx2": 1246094,
+  "ground-color.ktx2": 1240326,
   "ground-light.ktx2": 740520,
   "ground-night.ktx2": 63639,
   "mirror.ktx2": 29594,
@@ -170,7 +170,7 @@
   "city-color.ktx2": "ba7e134ad0b31b361100b19810c4afb95cccaa409dc5090a6d6d3f58a4949947",
   "city-light.ktx2": "ab42930061d41834f7862da0ac4f7b250755002f19657a4261fff0b787d9acbb",
   "city-night.ktx2": "4a56731d43aee2e4173fbfb3d3b934ad7afa3da74760b5ae92cf23742fded5b0",
-  "ground-color.ktx2": "503623d44a8a258a9df9d01d33b9b76eb80dc2e40df8f68e9a81de5cb53218c6",
+  "ground-color.ktx2": "31ebd802cb2c9eeb600df9aa94f2bcd4baa2a824dca04efc13d102919107a61a",
   "ground-light.ktx2": "3d45e0b5072c55ebd09285b89c7ea983b0b0f9cf7afdbcece52bb6f2fce6aa57",
   "ground-night.ktx2": "542b6479f823b4e12b23abcae45943de1f72710997af6b64c2c38dc42e1dfa71",
   "mirror.ktx2": "9f31f7d82a322bde85b269fde081fd5fdcfe4676ba29246c0dac7296733b2875",
@@ -178,6 +178,6 @@
   "pano-light.ktx2": "e2292eca28680775e0f1dbae087fade22ef4fed025dc4144b520ffe626098484",
   "pano-night.ktx2": "94a4c28f319256dcaa25f00415604e44efe81c1a79d995e9cc4ccdb4e45c75fa"
  },
- "downloadBytes": 6877735,
+ "downloadBytes": 6871967,
  "textureBytes": 58374640
 }

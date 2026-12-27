@@ -12,7 +12,8 @@ import {RUNWAY} from "./airport-logic.mjs";
 import {SENT_BACK, SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {PAVING} from "./ground-grain.mjs";
 import {WET_SHINE} from "./ground-wet.mjs";
-import {CENTRE_LINE, PAINT, SLOPE} from "./pavement-logic.mjs";
+import {RUBBER_ON} from "./rubber-logic.mjs";
+import {PAINT, SLOPE} from "./pavement-logic.mjs";
 import {placePavement} from "./pavement-place-logic.mjs";
 import {TURN} from "./scene-frame-logic.mjs";
 
@@ -67,7 +68,7 @@ vec3 lit(vec3 alb,vec3 light,vec3 d,float dist,float pud,vec3 sheen_){
 const SURFACE_VS = /*glsl*/`${SCENERY_PARS}${AT}
 attribute float apron;varying vec3 vPos;varying vec2 vAt;varying float vApron;
 void main(){vPos=position;vAt=runwayFrame(position.xz);vApron=apron;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);${under(DEPTH.asphalt+"+apron")}}`;
-const SURFACE_FS = /*glsl*/`${SCENERY_PARS}${LIT}
+const SURFACE_FS = /*glsl*/`${SCENERY_PARS}${LIT}${RUBBER_ON}
 varying vec3 vPos;varying vec2 vAt;varying float vApron;
 void main(){
   vec3 d=vPos-cameraPosition;float dist=length(d);
@@ -94,6 +95,7 @@ void main(){
     vec3 rough=alb/n;Paving o=paving(vPos.xz,vAt,1.-step(.5,vApron),vec3(fine,broad,wide));lean=o.lean;pave(rough,sheen_,o,-d/dist,sunny,flood,1.-step(.5,vApron));
     alb=mix(rough,alb,slope);sheen_*=1.-slope;
   }
+  float film=rubberOn(vPos.xz);if(vApron>.5)alb=mix(alb,RUBBER,film*(1.-slope)); // on the runway it is above
   gl_FragColor=vec4(lit(alb,light,d,dist,(1.-slope)*smoothstep(.45,.72,broad*.6+wide*.4),sheen_),1.);${FINISH}
 }`;
 // A line thinner than a pixel would flicker: it gets the width of a pixel and is as much paler instead.
@@ -106,25 +108,16 @@ void main(){
   vec4 c=projectionMatrix*viewMatrix*vec4(p,1.),e=projectionMatrix*viewMatrix*vec4(way.x,0.,way.y,0.);
   float w=max(c.w,1.),pixels=length((e.xy*w-c.xy*e.w)*uHalfPicture)/(w*w)*halfWidth; // half the width of the line
   float wider=c.w>0.?clamp(.6/max(pixels,1e-4),1.,60.):1.;
-  bool centre=abs(line.w-1.)<.5&&abs(line.z)<${f(CENTRE_LINE.half * 20 + .5)};if(centre)wider=${f(CENTRE_LINE.rubber / CENTRE_LINE.half)}; // the rubber beside it
   p.xz+=way*(halfWidth*(wider-1.));
-  vPos=p;vAt=runwayFrame(p.xz);vSide=side;vPale=wider;vLine=vec3(centre?${f(CENTRE_LINE.rubber)}:0.,pixels,line.w);
+  vPos=p;vAt=runwayFrame(p.xz);vSide=side;vPale=wider;vLine=vec3(halfWidth,pixels,line.w);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);${under(DEPTH.paint)}
 }`;
 const PAINT_FS = /*glsl*/`${SCENERY_PARS}${LIT}
 varying vec3 vPos;varying vec2 vAt;varying vec3 vLine;varying float vSide,vPale;
 void main(){
-  vec3 d=vPos-cameraPosition;float dist=length(d),n=texture2D(uGrain,vAt*.31).r,broad=texture2D(uGrain,vAt*.021+.3).r,a=(.72+.4*n);
+  vec3 d=vPos-cameraPosition;float dist=length(d),n=texture2D(uGrain,vAt*.31).r,broad=texture2D(uGrain,vAt*.021+.3).r,a=(.72+.4*n)/vPale;
   if(vLine.z>${f(PAINT.doubleYellow - .5)})a*=mix(.67,step(1./3.,abs(vSide)),clamp(vLine.y-1.,0.,1.));
   vec3 alb=vLine.z>${f(PAINT.yellow - .5)}?vec3(.62,.40,.045):vec3(.60,.60,.57);
-  if(vLine.x>0.){ // a centre line: how much of the pixel it covers, and the rubber beside it as filmAt() in scripts/apron-wear.mjs has it
-    const float h=${f(CENTRE_LINE.half)};float side=vSide*vLine.x,w=max(fwidth(side),.004);a*=max(min(side+.5*w,h)-max(side-.5*w,-h),0.)/w;
-    float way=vAt.x+vAt.y,at=side+.5-texture2D(uGrain,vec2(way*.0009,.4)).r,off=(abs(at)-3.8)/.62;
-    float streak=smoothstep(.3,.7,texture2D(uGrain,vec2(way*.0017,at*.19)).r),often=.5+texture2D(uGrain,vec2(way*.004,at*.012+.6)).r;
-    float film=(.40*exp(-off*off)*(.4+.9*streak)+.30*exp(-at*at*6.)*(.5+.7*streak)+.05*exp(-at*at/14.))*often*(1.-smoothstep(4.2,5.,abs(side)));
-    if(a+film<.004)discard;
-    alb=mix(vec3(.046,.0437,.0373),alb,a/(a+film));a+=film*(1.-a);
-  }else a/=vPale;
   sentBack=${f(SENT_BACK)};
   gl_FragColor=vec4(lit(alb,levelLight(vPos.xz)+floodLight(vPos.xz)*uLamp+lampsAround(vPos,vAt,dist),d,dist,smoothstep(.45,.72,broad*.6+n*.4),vec3(0.)),1.);${FINISH}
   gl_FragColor.a=min(a,1.);
@@ -167,7 +160,7 @@ const geometryOf = (attributes, index) => {
 
 /**
  * make, add, pattern: how environment.mjs builds a material, a mesh in its scene and a texture that repeats. levelSun: its
- * uniform. random(seed) returns a generator. ship: see viewer-pose.mjs. stones: uniforms of ground-grain.mjs.
+ * uniform. random(seed) returns a generator. ship: see viewer-pose.mjs. stones: uniforms of ground-grain.mjs, and the map of the rubber.
  */
 export function createPavement({make, add, pattern, random, levelSun, ship, stones}) {
   const size = 256, {surface, paint, lamps} = placePavement(), {position, index} = disc(24, 48);

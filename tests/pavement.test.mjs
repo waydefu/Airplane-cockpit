@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {HOLDING_POSITION,OBSTACLES,OUR_STAND,POINTS,RUNWAY,STANDS,TAXIWAY_WIDTH} from "../src/airport-logic.mjs";
 import {OUTER_WHEEL,OUTLINE,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
 import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
-import {BAKED_GROUND,CENTRE_LINE,LAMPS,PAINT,SLOPE,layoutPavement,pavementMesh,roomAt} from "../src/pavement-logic.mjs";
+import {BAKED_GROUND,LAMPS,PAINT,SLOPE,layoutPavement,pavementMesh,roomAt} from "../src/pavement-logic.mjs";
 import {BLUE,GREEN,joinLamps} from "../src/pavement-place-logic.mjs";
 import {SCENE_ORIGIN,clearance,fromScene,solidPoints} from "./baked-airport-kit.mjs";
 
@@ -130,12 +130,6 @@ test("every painted line is drawn: two triangles for each piece, and yellow alon
     // The outside is on the left, the double line on the inside.
     assert.ok(paintedAt((a[0]+b[0])/2-(b[1]-a[1])/long*.25,(a[1]+b[1])/2+(b[0]-a[0])/long*.25).includes(PAINT.doubleYellow),"no edge line at "+a);
   }
-});
-test("only the lines that a nose wheel follows are as narrow as CENTRE_LINE: beside them the rubber is drawn, wider than the main wheels",()=>{
-  const narrow=paintTriangles.filter(t=>Math.abs(paint[t[0]].half)<CENTRE_LINE.half+.02),middle=t=>[0,1].map(k=>t.reduce((sum,i)=>sum+paint[i].at[k]/3,0));
-  assert.ok(narrow.length>100&&narrow.every(t=>paint[t[0]].look===PAINT.yellow));
-  for(const t of narrow)assert.ok(Math.min(...layout.centres.map(line=>toLine(middle(t),line)))<.1,"no centre line at "+middle(t));
-  assert.ok(CENTRE_LINE.rubber>OUTER_WHEEL+.3&&CENTRE_LINE.rubber<TAXIWAY_WIDTH.W/2);
 });
 test("the holding marking has its solid lines on the side of the taxiway",()=>{
   const {from,to}=HOLDING_POSITION,long=Math.hypot(to[0]-from[0],to[1]-from[1]);

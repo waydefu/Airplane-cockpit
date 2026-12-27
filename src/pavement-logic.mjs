@@ -28,8 +28,8 @@ export const LAMPS = Object.freeze({
 });
 /** What a painted line looks like: its colour, or two yellow lines with a gap of a third between them. */
 export const PAINT = Object.freeze({white: 0, yellow: 1, doubleYellow: 2});
-/** Half the width of the lines that a nose wheel follows, the narrowest of all: by that pavement.mjs knows them, and draws the rubber beside them, `rubber` metres to each side. */
-export const CENTRE_LINE = Object.freeze({half: .1, rubber: 5});
+/** Half the width of the lines that a nose wheel follows, the narrowest of all. rubber-logic.mjs has the rubber beside them. */
+const CENTRE_LINE = .1;
 
 const HALF_RUNWAY = RUNWAY.width / 2;
 const at = (id, radius = 0) => [POINTS[id].u, POINTS[id].v, radius];
@@ -114,6 +114,9 @@ function arc(a, p, b, radius) {
 /** A line through [u, v, radius] with its corners rounded. */
 const rounded = points => points.flatMap((p, i) =>
   p[2] && i && i < points.length - 1 ? arc(points[i - 1], p, points[i + 1], p[2]) : [[p[0], p[1]]]);
+
+/** The lines that nose wheels follow, [[[u, v]]]. */
+export const centreLines = () => CENTRE_LINES.map(rounded);
 
 /** For each point the way to its right, longer in corners, so that a shifted line keeps its distance. */
 export function sideways(path, closed) {
@@ -202,7 +205,7 @@ export function layoutPavement() {
   const areas = [runway, ...taxiways];
   return {
     areas, edge: border(areas), marked: border(taxiways.filter(a => !a.apron), [runway, ...OPEN.map(shape)]),
-    centres: CENTRE_LINES.map(rounded)
+    centres: centreLines()
   };
 }
 
@@ -326,7 +329,7 @@ export function pavementMesh(layout) {
     }
   };
   for (const line of runwayPaint()) draw(line);
-  for (const line of layout.centres) draw([line, CENTRE_LINE.half, PAINT.yellow]);
+  for (const line of layout.centres) draw([line, CENTRE_LINE, PAINT.yellow]);
   for (const {points, closed} of layout.marked) draw([shifted(points, .25, closed), .25, PAINT.doubleYellow, closed]);
   for (const place of HOLDING) holdingPaint(place).forEach(line => draw(line));
 
