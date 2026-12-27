@@ -3,7 +3,7 @@
 import {ACCESS, isAccess} from "./access-logic.mjs";
 import {DOORS} from "./doors-logic.mjs";
 import {leavingText, serviceById} from "./ground-services.mjs";
-import {PASSENGER_KG, BAG_KG, LOADS, amountText, bagsAboard, isLoading, mostOf} from "./load-logic.mjs";
+import {PASSENGER_KG, BAG_KG, amountText, bagsAboard, isLoading, leastOf, mostOf} from "./load-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
 import {PURSER_ASKS, asksToBoard, countText} from "./turnaround-logic.mjs";
 
@@ -33,7 +33,7 @@ const SLACK = 1e-6; // many small steps
 /** {text, value, less, more} of one amount: value is what the user has chosen, text what is there. less, more: whether a press on − or ＋ changes something. */
 export function amountStatus(s, id) {
   const now = s.load.wanted[id], busy = isLoading(s, id), [there, note] = AMOUNT_NOTE[id](s);
-  return {text: there + "，" + (busy ? "作業中" : note), value: amountText(id, now), less: !busy && now > LOADS[id].least, more: !busy && now < mostOf(s, id)};
+  return {text: there + "，" + (busy ? "作業中" : note), value: amountText(id, now), less: !busy && now > leastOf(s, id), more: !busy && now < mostOf(s, id)};
 }
 
 /** The same for a door or a cover (access-logic.mjs). null for a cover away from the stand: nobody can open it, and the gear moves its own doors. */
