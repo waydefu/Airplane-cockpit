@@ -4,12 +4,11 @@
 import {qs} from "./ui.mjs";
 import {nextStep} from "./guide.mjs";
 import {legend} from "./controls.mjs";
-import {createBeginChoice} from "./begin-choice.mjs";
+import {DOUBLE_MS, createBeginChoice} from "./begin-choice.mjs";
 import {COLD, LOSS, PREPARING, beginText, beginningById, failText} from "./begin-list-logic.mjs";
 import {isCold, isRecent, whatText, whenText} from "./state-save-logic.mjs";
 
 const LEAD = "飛機還是你上次離開時的樣子。可以接著做，或選一個起點重新開始。";
-const DOUBLE_MS = 400; // the second tap of two quick ones does not answer the question that the first has raised
 
 /**
  * saved: the last flight, see openSave(), or null. coach: the guide is switched on. load, getWeather: see createBeginChoice().

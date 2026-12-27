@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Beginning again from inside the cockpit, on the page of the guide: the same choice as on the start screen beside the button.
-import {createBeginChoice} from "./begin-choice.mjs";
+import {DOUBLE_MS, createBeginChoice} from "./begin-choice.mjs";
 import {COLD, PREPARING, RESTART, failText, restartText} from "./begin-list-logic.mjs";
 import {isCold} from "./state-save-logic.mjs";
 import {qs, toast} from "./ui.mjs";
@@ -10,7 +10,7 @@ const ASK_MS = 6000; // so long a second press means yes
 /** getState(): the present aircraft. load, getWeather: see createBeginChoice(). onRestart(flight): {state, guideDone, endSeen}, or null for the cold aircraft. */
 export function bindRestart({getState, load, getWeather, onRestart}) {
   const button = qs("resetButton"), choice = createBeginChoice({holder: qs("restartChoice"), load, getWeather, onChoose: name});
-  let asked = 0; // the timer while the question is open
+  let asked = 0, askedAt = 0; // the timer while the question is open, and since when it is
   function name() {
     clearTimeout(asked);
     asked = 0;
@@ -26,10 +26,12 @@ export function bindRestart({getState, load, getWeather, onRestart}) {
     // The cold aircraft stays away from the storage until something is done with it. This one flies at once and takes the place of the present flight.
     if (!asked && !isCold(getState())) {
       asked = setTimeout(name, ASK_MS);
+      askedAt = performance.now();
       button.textContent = RESTART.yes;
       toast(RESTART.ask);
       return;
     }
+    if (asked && performance.now() - askedAt < DOUBLE_MS) return;
     name();
     button.textContent = PREPARING;
     button.disabled = true;

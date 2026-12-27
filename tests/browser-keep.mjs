@@ -122,7 +122,8 @@ const parts = {
     // From the cockpit: the cold aircraft with one press as before, another one after a question that goes away by itself.
     const restart = "#restartChoice [data-begin="; await system(page, "guide"); assert.equal(await text(page, "resetButton"), "重設為冷艙"); await press(page, restart + "push]"); assert.equal(await text(page, "resetButton"), "重設到準備後推");
     await press(page, "#resetButton"); assert.equal(await text(page, "resetButton"), "確定重新開始"); assert.equal(await text(page, "powerReadout"), "AC POWER"); await page.waitForTimeout(6300); assert.equal(await text(page, "resetButton"), "重設到準備後推");
-    await press(page, "#resetButton"); await press(page, "#resetButton"); await eventually(page, () => /已從準備後推/.test(document.getElementById("targetInfo").textContent)); await eventually(page, () => /停在 88/.test(document.querySelector(".depart strong")?.textContent));
+    await page.locator("#resetButton").dblclick(); assert.equal(await text(page, "resetButton"), "確定重新開始", "a double tap does not answer here either"); assert.equal((await kept()).state.departure.stage, "parked");
+    await page.waitForTimeout(500); await press(page, "#resetButton"); await eventually(page, () => /已從準備後推/.test(document.getElementById("targetInfo").textContent)); await eventually(page, () => /停在 88/.test(document.querySelector(".depart strong")?.textContent));
     assert.equal(await page.locator(".depart .solid").textContent(), "開始後推"); if (pictures) await page.screenshot({path: `${pictures}/restart.png`});
     await press(page, restart + "cold]"); await press(page, "#resetButton"); assert.equal(await text(page, "powerReadout"), "OFF"); assert.equal(await text(page, "coachCount"), "1/18"); await page.waitForTimeout(300); assert.equal(await kept(), null);
     await page.close();
