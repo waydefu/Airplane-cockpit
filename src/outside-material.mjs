@@ -24,6 +24,7 @@ export function createOutsideUniforms(){
     shine:number(),shineMap:{value:null},groundAlbedo:v3(.2,.2,.2),groundTone:number(1),uApron:{value:null},uApronOn:number(), // see outside-shine.mjs; shine 0: the plain gradient
     shadowMap:{value:null},shadowMatrix:{value:new THREE.Matrix4()},
     shadowTexel:number(.03), // size of one shadow map texel in metres, 0 without a map
+    soft:number(), // how much of the daylight has no direction, see cloudShade(): for the shade on the ground
     longer:number(1), // how much longer clouds make the exposure, for darkness() in lamp-stars-logic.mjs; no shader reads it
     shadowFromLamp:number()  // 0: the map belongs to the sun, 1: to the first floodlight
   };
@@ -33,7 +34,7 @@ const FIELDS={sunDirection:"sunDirection",sunColor:"sunColor",skyColor:"skyColor
 export function applyOutsideLight(uniforms,light){
   for(const [name,uniform] of Object.entries(FIELDS)){const v=light[name];if(v)uniforms[uniform].value.set(v[0],v[1],v[2]);}
   uniforms.floodColor.value.multiplyScalar(light.night);
-  uniforms.night.value=light.night;uniforms.wet.value=light.wet;uniforms.longer.value=light.longer??1;
+  uniforms.night.value=light.night;uniforms.wet.value=light.wet;uniforms.longer.value=light.longer??1;uniforms.soft.value=light.soft??0;
 }
 
 // Where a vertex stands in the world; the shadow pass of moving parts uses the same lines.

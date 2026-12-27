@@ -234,6 +234,8 @@ export function exposureFor(hours,weather="clear"){
   const base=e>0?lerp(.235,.128,smooth(0,38,e)):lerp(.60,.235,smooth(-7,0,e));
   return base*lerp(1,1.45,w.overcast*smooth(-4,6,e))*longerUnderCloud(w.overcast,e);
 }
+/** How much of the daylight comes from a closed layer, without a direction: 0 in the sun and at night, 1 on an overcast day. Then things have a soft shade below them and no shadow beside them. */
+export const cloudShade=(overcast,elevation)=>smooth(.1,.7,overcast)*smooth(0,15,elevation);
 /** Moon used for the night view: position and phase are illustrative, not an ephemeris. */
 export const MOON=Object.freeze({bearing:158,elevation:13.5,phase:.82});
 
