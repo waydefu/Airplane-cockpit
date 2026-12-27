@@ -7,7 +7,8 @@ import {ENCODER_BY_TARGET,controlById} from "../src/controls.mjs";
 import {CONTROL_MOTION,FCU_PARTS,GLYPHS,KNOWN_LAMPS,SEGMENTS,ownerOf,axisFor,rotationInto,approach,encoderTurn,
   lampOn,fcuDigits,digitPositions,writeDigitUvs,isLampUv,splitLampTriangles,lampLevels} from "../src/feedback-logic.mjs";
 import {DEFAULTS,sanitize} from "../src/ui.mjs";
-import {HAPTIC_GAP,HAPTIC_LEVELS,feelOf,levelFrom,patternOf} from "../src/haptics-logic.mjs";
+import {HAPTIC_LEVELS,feelOf,levelFrom,patternOf} from "../src/haptics-logic.mjs";
+import {setHapticLevel,vibrate} from "../src/haptics.mjs";
 
 const metaUrl=new URL("../public/assets/a320/cockpit.opt.json",import.meta.url);
 const near=(a,b,e=1e-6)=>assert.ok(Math.abs(a-b)<=e,a+" ≉ "+b);
@@ -106,17 +107,26 @@ test("lighting needs power, is weaker by day and accepts a UI override",()=>{
   near(night.panel,.6);assert.ok(day.panel<night.panel);assert.equal(lampLevels(s,{isNight:true,panel:.2}).panel,.2);
 });
 test("haptic patterns are short; unavailable functions feel different",()=>{
-  const levels=HAPTIC_LEVELS.slice(1).map(({id})=>id),sum=pattern=>[].concat(pattern).reduce((a,b)=>a+b);
+  const levels=HAPTIC_LEVELS.slice(1).map(({id})=>id),pulses=pattern=>[].concat(pattern).filter((_,i)=>i%2===0),sum=pattern=>[].concat(pattern).reduce((a,b)=>a+b);
   assert.equal(feelOf("BatteryBtn1"),"push");assert.equal(feelOf("ap1"),"refused");assert.equal(feelOf("nope"),null);
-  assert.equal(feelOf("eng_mode"),"detent");assert.equal(feelOf("Eng1ManStartBtn"),"refused","it has a guard in the real aircraft");
-  for(const level of levels)for(const id of Object.keys(CONTROL_LABELS))assert.ok(sum(patternOf(feelOf(id),level))<=60,level+" "+id);
+  assert.equal(feelOf("eng_mode"),"detent");
+  assert.equal(feelOf("Eng1ManStartBtn"),"refused","it has a guard in the real aircraft");
   for(const level of levels){
-    assert.ok(patternOf("push",level)-patternOf("detent",level)>=6,level);assert.equal(patternOf("refused",level).length,3,"two knocks");
-    for(const feel of ["push","detent"])assert.ok(patternOf(feel,level)<=50&&HAPTIC_GAP-patternOf(feel,level)>=40,"a pause that can be felt between two detents");
+    for(const feel of ["push","detent"])assert.ok(sum(patternOf(feel,level))<=60,"one short pulse: "+level+" "+feel);
+    assert.ok(sum(patternOf("refused",level))<=110,"two knocks and a pause: "+level);assert.equal(patternOf("refused",level).length,3);
+    for(const feel of ["push","detent","refused"])for(const pulse of pulses(patternOf(feel,level)))assert.ok(pulse>=30,"a phone in the hand needs some 30 ms: "+level+" "+feel);
+    assert.ok(patternOf("push",level)/patternOf("detent",level)>=1.25,"a button feels longer than a detent: "+level);
   }
-  assert.ok(patternOf("push","middle")>=30&&patternOf("detent","middle")>=30,"a phone in the hand needs some 30 ms");
   for(const feel of ["push","detent"])for(const [weak,strong] of [["light","middle"],["middle","strong"]])assert.ok(patternOf(feel,strong)-patternOf(feel,weak)>=6,feel+" "+strong);
   assert.equal(patternOf("push","off"),null);assert.equal(patternOf(null,"middle"),null);
+});
+test("a vibration is never cut short by the next one, and a pause that can be felt lies between two",t=>{
+  const felt=[];let now=1e6;t.mock.method(performance,"now",()=>now);navigator.vibrate=pattern=>felt.push([now,pattern]);t.after(()=>{delete navigator.vibrate;setHapticLevel("off");});
+  for(const {id} of HAPTIC_LEVELS.slice(1))for(const feel of ["refused","push","detent"]){
+    setHapticLevel(id);now+=1000;felt.length=0;vibrate(feel);
+    for(let i=0;i<400&&felt.length<2;i++){now++;vibrate("detent");}
+    const [[start,pattern],[next]]=felt,pause=next-start-[].concat(pattern).reduce((a,b)=>a+b);assert.ok(pause>=40&&pause<=60,id+" "+feel+": "+pause);
+  }
 });
 test("the strength of the vibration: what was on or off before the choice came is carried over",()=>{
   assert.equal(DEFAULTS.haptic,"middle");assert.deepEqual(HAPTIC_LEVELS.map(({label})=>label),["關","輕","中","強"]);

@@ -7,18 +7,19 @@ import {controlById} from "./controls.mjs";
 export const HAPTIC_LEVELS = Object.freeze([["off", "關"], ["light", "輕"], ["middle", "中"], ["strong", "強"]].map(([id, label]) => Object.freeze({id, label})));
 /**
  * push: a button. detent: anything that goes from one place to the next, and choosing a control. refused: two knocks, for what does not
- * move, is held at the moment, or has a guard in the real aircraft. Motors need some 30 ms to be felt; all of one press stays within 60 ms.
+ * move, is held at the moment, or has a guard in the real aircraft. A phone in the hand needs some 30 ms to be felt, so no pulse is shorter.
  */
 const FEELS = Object.freeze({
-  light: {push: 30, detent: 24, refused: [18, 24, 18]},
-  middle: {push: 40, detent: 30, refused: [20, 20, 20]},
-  strong: {push: 50, detent: 40, refused: [23, 14, 23]}
+  light: {push: 40, detent: 30, refused: [30, 40, 30]},
+  middle: {push: 50, detent: 37, refused: [33, 40, 33]},
+  strong: {push: 60, detent: 45, refused: [35, 40, 35]}
 });
-export const HAPTIC_GAP = 90; // the least time between two, else a fast slide blurs into one long one
+export const HAPTIC_PAUSE = 50; // after each one, else a fast slide blurs into one long one; a new one would also cut the last one short
 export const FEEL_OF_KIND = Object.freeze({button: "push", switch: "detent", knob: "detent", dimmer: "detent", encoder: "detent", lever: "detent", handle: "detent"});
 
 /** The pattern of push, detent or refused; null: none. */
 export const patternOf = (feel, level) => FEELS[level]?.[feel] ?? null;
+export const lengthOf = pattern => Array.isArray(pattern) ? pattern.reduce((sum, ms) => sum + ms) : pattern;
 /** What moving this control feels like, or null. */
 export function feelOf(id) {
   const motion = controlById(id)?.motion;
