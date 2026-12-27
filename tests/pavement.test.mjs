@@ -187,6 +187,51 @@ test("blue lamps stand beside the taxiways, green ones lie in the centre lines",
     assert.ok(blue.every(q=>Math.hypot(q[0]-u,q[2]-v)>5),"no wheel runs over a lamp");
   }
 });
+test("no edge line and no blue lamp runs across open concrete, wherever a taxiway passes a drawn apron",()=>{
+  // Over the whole airport: the lines as they are laid out, the paint and the lamps as they are drawn. The lines are half a metre wide.
+  const within=1.5,wrong=[];let long=0;
+  const look=(what,u,v)=>{const room=roomAt(ground,u,v);if(room>within)wrong.push(what+" "+u.toFixed(0)+", "+v.toFixed(0)+": "+room.toFixed(1)+" m inside");};
+  for(const {points,closed} of layout.marked)for(let i=closed?0:1;i<points.length;i++){
+    const a=points.at(i-1),b=points[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1]))||1;long+=n;
+    for(let k=0;k<=n;k++)look("line",a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n);
+  }
+  for(const {at,look:kind} of paint)if(kind===PAINT.doubleYellow)look("paint",...at);
+  for(const [u,,v] of blue)look("lamp",u,v);
+  assert.deepEqual(wrong,[]);
+  assert.ok(long>1900,long+" m of line"); // that none is missing: next test
+});
+/** Every half metre of the sides of the taxiways where grass begins, as drawn: place and direction, one after another. */
+const grassSides=(()=>{
+  const facesOf=(areas,yes)=>areas.filter(a=>yes===(!a.apron&&a.id!=="runway")).flatMap(a=>a.faces),out=[];
+  const taxiway=facesOf(layout.areas,true),other=facesOf(ground.areas,false);
+  for(const {points,closed} of ground.edge)for(let i=closed?0:1;i<points.length;i++){
+    const a=points.at(i-1),b=points[i],long=Math.hypot(b[0]-a[0],b[1]-a[1]),du=(b[0]-a[0])/long,dv=(b[1]-a[1])/long;
+    for(let s=.25;s<long;s+=.5){
+      const at=[a[0]+du*s,a[1]+dv*s],near=[.1,-.1].map(x=>[at[0]-dv*x,at[1]+du*x]).find(p=>taxiway.some(face=>inside(face,p)));
+      if(near&&!other.some(face=>inside(face,near)))out.push([...at,Math.atan2(dv,du)]);
+    }
+  }
+  return out;
+})();
+test("every side of a taxiway that borders grass has its blue lamps at the usual distance, so none is missing",()=>{
+  // Chart: here the taxiway goes on, or WH and apron 1 join it. They are not drawn, so there are no lamps although we show grass.
+  const open={"apron 1":[[925,462.5],[972,459]],"N1 to the east":[[1560,168],[1560,193]],WH:[[494,250.5],[600,321]]},seen=new Set();
+  const {apart,turn,out}=LAMPS.blue,dark=[];
+  // Between two lamps nobody is farther from the next one than half their distance. In a bend they stand closer: `since` the last
+  // lamp counts the way in distances and the turn in what one lamp may turn, and there it is time for the next at 1.
+  let since=0,last=null;
+  for(const [u,v,way] of grassSides){
+    const next=Math.min(...blue.map(q=>Math.hypot(q[0]-u,q[2]-v))),step=last?Math.hypot(u-last[0],v-last[1]):Infinity;
+    const name=Object.keys(open).find(n=>toLine([u,v],open[n])<5);
+    since=name||step>2||next<out+1?0:since+step/apart+Math.abs(Math.atan2(Math.sin(way-last[2]),Math.cos(way-last[2])))/turn;
+    last=[u,v,way];
+    if(next<=apart/2+1&&since<=1.1)continue;
+    if(name)seen.add(name);else dark.push(u.toFixed(0)+", "+v.toFixed(0));
+  }
+  assert.deepEqual(dark,[],"grass beside a taxiway without a lamp");
+  assert.deepEqual([...seen].sort(),Object.keys(open).sort(),"no exception that is not needed");
+  assert.ok(grassSides.length>4400,grassSides.length/2+" m of side");
+});
 test("the circle of the baked ground picture lies around our flight deck, and all stands inside it",()=>{
   const [u,v]=pointOf(parkedAt(OUR_STAND),15.34);
   near(BAKED_GROUND.u,u,1e-9);near(BAKED_GROUND.v,v,1e-9);

@@ -65,14 +65,10 @@ const SHAPES = [
 ];
 /** These lie wholly under other concrete by now. They still say where a taxiway ends and its lamps stand, but nobody needs to draw them. */
 const UNDER = ["corner N1/CC N1 CC", "corner W/CC CC W", "corner of W and CC"];
-/** Where a taxiway borders on aprons and taxiways that are not here, or goes on as one: no painted edge and no lamps, chart. */
+/** Where a taxiway borders on taxiways that are not here, or goes on as one: no painted edge and no lamps, chart. Beside a drawn apron it has none either. */
 const OPEN = [
   {id: "WH", rim: [[485, 235], [655, 235], [640, 362], [485, 252]]},
-  {id: "N2 and apron 2", rim: [[775, 405], [1210, 405], [1210, 430], [830, 456], [775, 437]]},
-  {id: "N2 from CC", rim: [[1215, 215], [1232, 215], [1235, 255], [1215, 255]]},
   {id: "apron 1", rim: [[925, 455], [1330, 428], [1330, 470], [925, 470]]},
-  {id: "E", rim: [[1290, 400], [1340, 400], [1340, 445], [1290, 445]]},
-  {id: "apron 3 beside N1", rim: [[1262, 190], [1600, 190], [1600, 230], [1262, 230]]},
   {id: "N1 to the east", rim: [[1555, 160], [1570, 160], [1570, 210], [1555, 210]]}
 ];
 
@@ -207,7 +203,7 @@ export function layoutPavement() {
   const taxiways = [...RIBBONS.map(ribbon), ...FILLETS.map(fillet), ...SHAPES.map(shape)];
   const areas = [runway, ...taxiways];
   return {
-    areas, edge: border(areas), marked: border(taxiways.filter(a => !a.apron), [runway, ...OPEN.map(shape)]),
+    areas, edge: border(areas), marked: border(taxiways.filter(a => !a.apron), [runway, ...[...OPEN, ...APRON_SHAPES].map(shape), ...taxiways.filter(a => a.apron)]),
     centres: centreLines()
   };
 }
