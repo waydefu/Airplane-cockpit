@@ -117,9 +117,9 @@ void main(){
     vec4 d=texture2D(uRelief,pattern);vec2 sun=uSunDir.xz/max(uSunDir.y,.22);
     vec2 aside=vec2(dot(sun,uEast),dot(sun,uSouth));float level=length(aside);aside*=min(1.,1.6/max(level,.001));
     // The airfield is mown grass wherever no pavement is drawn and no trees stand. Its colour is all its own: pavement.mjs goes on with the same one.
-    float mown=(1.-town)*rest;float copy_=copyFor(dFdx(pattern),dFdy(pattern));vec2 qx=dFdx(q),qy=dFdy(q);
+    float mown=(1.-town)*rest;vec2 qx=dFdx(q),qy=dFdy(q);float copy_=copyFor(dFdx(pattern),dFdy(pattern));
     // What is neither trees nor houses is 128 in a byte, a little more than a half: less than two percent of either is none.
-    // On open grass nothing throws a shadow, and it has a finer pattern of its own: these two looks are saved there, which pays for those of the grass.
+    // On open grass nothing throws a shadow, and it has a finer pattern of its own: these two looks are saved there, which pays for those of the grass; at night the one for the lamps of the town is.
     float leaves=d.r-.38,shadow=0.;
     if(uSunDir.y>0.&&trees+houses>.02){vec4 e=textureLod(uRelief,pattern+aside*${f(5/PERIOD)},copy_+${f(Math.log2(SIZE)+1.7)});shadow=clamp((e.r-d.r)*1.5,0.,1.)*trees+clamp((e.g-d.g)*4.5,0.,1.)*houses;}
     // Close to the ground the pattern is too coarse as well: the same picture once more, seven times smaller.
@@ -136,7 +136,8 @@ void main(){
     light=mix(light,max(0.,(dot(n,uSunDir)+.12)/1.12),trees*.7);light+=houses*.22*(1.-uSunDir.y)*step(0.,uSunDir.y);
     c=a*(uSun*(light*(1.-.72*shadow))+uAmb*(sky*(1.-.55*shadow))+shipLight(vRel+cameraPosition,n));
     if(uLamp>0.){
-      vec3 lamps=texture2D(uLamps,pattern,-.7).rgb;
+      // Nobody lives on the airfield: no look for the lamps of the town there. (The place is known on both sides of the branch, so the card still finds the size.)
+      vec3 lamps=vec3(0.);if(houses+town>0.)lamps=texture2D(uLamps,pattern,-.7).rgb;
       lamps*=vec3(1.,.74,.46)*max(vPattern.z,.25); // not every quarter is lit alike
       c+=(lamps*(3.2*houses+.5*rest*town*(1.-trees))+(a*.9+.010)*vec3(1.,.66,.34)*(.10*houses))*uLamp;
       if(town<1.)c+=a*floodLight(vRel.xz+cameraPosition.xz)*(uLamp*(1.-town)); // as on the pavement, or the grass would go dark along a line
