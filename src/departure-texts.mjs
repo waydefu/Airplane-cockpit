@@ -23,6 +23,7 @@ export const STAGE_TEXT = Object.freeze({
   coupling: "航機拖車接上鼻輪",
   pushback: "後推中，可以準備啟動引擎",
   pushbackAsks: "後推中，等耳機員回報",
+  pushbackStarting: "後推中，引擎啟動中",
   pushbackRunning: "後推中，兩具引擎運轉中",
   pushed: "後推完成：請設定停留煞車",
   pushedStart: "後推完成：請啟動引擎",

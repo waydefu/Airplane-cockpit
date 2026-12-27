@@ -190,6 +190,7 @@ export function stageText(s) {
   if (stage === "pushback" && both) return STAGE_TEXT.pushbackRunning;
   if (stage === "pushback" && startAllowed(s)) return START_TALK.allowed(startAllowed(s));
   if (stage === "pushback" && startTalk(s) === "asks") return STAGE_TEXT.pushbackAsks;
+  if (stage === "pushback" && (engineStarting(s, 0) || engineStarting(s, 1))) return STAGE_TEXT.pushbackStarting;
   if (stage === "pushed" && s.parkingBrake)
     return both ? STAGE_TEXT.pushedReady : engineStarting(s, 0) || engineStarting(s, 1) ? STAGE_TEXT.pushedWaiting : STAGE_TEXT.pushedStart;
   if (stage === "brakesOff" && !s.parkingBrake) return STAGE_TEXT.brakesReleased;

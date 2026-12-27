@@ -32,7 +32,7 @@ test("before engine 2 and before engine 1 the captain asks, and the headset pers
   selectPosition(s, "eng_mode", START); go(1); assert.deepEqual(starts(heard), ["start-ask-2"]); assert.match(departureView(s).detail, /^機長：「2 號/); assert.match(stageText(s), /等耳機員/);
   go(ANSWERS); assert.deepEqual(starts(heard), ["start-ask-2", "start-clear-2"]); assert.match(departureView(s).detail, /^耳機員：「2 號/); assert.equal(startAllowed(s), 2); assert.match(stageText(s), /可以啟動 2 號/);
   operate(s, MASTER[1]); assert.ok(engineStarting(s, 1)); assert.doesNotMatch(s.last, /注意/);
-  until(flight, () => engineRunning(s, 1), 200, hear); assert.equal(starts(heard).length, 2, "not before engine 2 is stable");
+  go(8); assert.equal(stageText(s), "後推中，引擎啟動中"); until(flight, () => engineRunning(s, 1), 200, hear); assert.equal(starts(heard).length, 2, "not before engine 2 is stable");
   go(ANSWERS + 1); assert.deepEqual(starts(heard), ["start-ask-2", "start-clear-2", "start-ask-1", "start-clear-1"]); operate(s, MASTER[0]); assert.doesNotMatch(s.last, /注意/);
   until(flight, () => engineRunning(s, 0), 200, hear); go(20); assert.equal(starts(heard).length, 4, "each once"); assert.equal(shown.filter(line => /號引擎/.test(line)).length, 4, "the bar shows all of it, for whoever hears nothing");
 });
