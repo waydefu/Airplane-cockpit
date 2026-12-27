@@ -219,7 +219,7 @@ test("what the crew says fits what is so: by stage, in order, and nothing is rep
     if(/機長.*已放開/.test(detail))assert.equal(s.parkingBrake,false);
     if(/已預位/.test(detail))assert.ok(Object.values(s.doors).every(d=>d===0));
   });
-  assert.deepEqual(heard.map(text=>text.split("：")[0]),["座艙長","機長","耳機員","機長","副機長","機長","耳機員","耳機員","機長","機長"]);
+  assert.deepEqual(heard.map(text=>text.split("：")[0]),["座艙長","機長","耳機員","機長","副機長","機長","耳機員","耳機員","機長","機長","機長","耳機員","機長","耳機員"],"at the end those before each engine start");
 });
 test("a door, the stairs or the cable that comes back only delays the departure, and it says what it waits for",()=>{
   const disturb={
@@ -260,7 +260,7 @@ test("the engines are started during the push-back while the tractor holds the a
   assert.equal(heldByTractor(s),false);untilPush(flight);wait(flight,3);
   assert.equal(heldByTractor(s),true);assert.equal(s.parkingBrake,false);
   assert.equal(openStartCheck(s),undefined,"the tractor takes the place of the parking brake");
-  selectPosition(s,"eng_mode",2);assert.doesNotMatch(operate(s,"Rcutoff"),/注意/);
+  selectPosition(s,"eng_mode",2);wait(flight,5);assert.doesNotMatch(operate(s,"Rcutoff"),/注意/); // after the answer, see start-talk.test.mjs
   until(flight,s2=>engineRunning(s2,1),70);operate(s,"Lcutoff");
   until(flight,s2=>engineRunning(s2,0)&&engineRunning(s2,1),70,()=>{assert.equal(stopReason(s),"");});
   assert.ok(["pushback","pushed"].includes(s.departure.stage));

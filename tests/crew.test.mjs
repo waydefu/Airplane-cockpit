@@ -79,7 +79,9 @@ test("whatever the purser and the headset person ask on the way, the captain ans
 test("on the way each line is heard once, in order, when it is so", () => {
   const flight = readyWithApu(), {s} = flight, {heard, hear} = listener(s); startDeparture(s);
   until(flight, atStage("over"), 1800, hear);
-  const ids = heard.map(({id}) => id).filter(id => id !== "crew-check");
+  const all = heard.map(({id}) => id).filter(id => id !== "crew-check"), ids = all.filter(id => !id.startsWith("crew-start-"));
+  // The words before the engine starts come when the user wants to start: see start-talk.test.mjs.
+  assert.deepEqual(all.slice(all.indexOf("crew-brakesoff-1") + 1, all.indexOf("crew-pushed-1")), ["crew-start-ask", "crew-start-clear", "crew-start-ask", "crew-start-clear"]);
   assert.deepEqual(ids.slice(0, STAGE_CALLS.length), STAGE_CALLS.map(({line}) => "crew-" + line.id));
   for (const {id, stage} of heard) {
     const call = STAGE_CALLS.find(({line}) => "crew-" + line.id === id);

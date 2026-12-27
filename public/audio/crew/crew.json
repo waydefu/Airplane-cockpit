@@ -475,6 +475,42 @@
    "bytes": 6768,
    "sha256": "983b1ec7934c9471494b48bc6fc6c96834a7a1913f9f89e857cc4fb2d578958f",
    "text": "1e6ee850648adac8"
+  },
+  "start-ask-1": {
+   "duration": 1.454,
+   "cues": [
+    0
+   ],
+   "bytes": 4824,
+   "sha256": "f91fb338710bcd8e4d49128093fe41b215f27916de3de237ba85bf661b4e8c7e",
+   "text": "28a1caef6e121cd8"
+  },
+  "start-clear-1": {
+   "duration": 1.571,
+   "cues": [
+    0
+   ],
+   "bytes": 3492,
+   "sha256": "f2599252bec6b27ae14e0c494e15f4465eae1dbbed6d51857a0e73825d4cb69a",
+   "text": "8892e01da12d9fb0"
+  },
+  "start-ask-2": {
+   "duration": 1.443,
+   "cues": [
+    0
+   ],
+   "bytes": 4824,
+   "sha256": "b5c32b1ea29229fb1be8d7bce0b16d45d8eedb053ee59d3c9655917885c4b412",
+   "text": "7f0d8499d2eee075"
+  },
+  "start-clear-2": {
+   "duration": 1.771,
+   "cues": [
+    0
+   ],
+   "bytes": 3924,
+   "sha256": "9d666a31b514b16520bf307ff73a4051b12f2f06415271d9b512881804eecce5",
+   "text": "27d7d68884993b37"
   }
  }
 }

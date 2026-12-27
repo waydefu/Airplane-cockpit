@@ -60,6 +60,8 @@ export const runningText = n1 => n1 > IDLE_N1 + 1 ? "N1 " + Math.round(n1) + "%"
 /** Turning or about to turn: nobody may be near it. */
 export const engineTurning = (s, i) => s.engines[i].phase !== "off";
 export const engineStarting = (s, i) => s.engines[i].phase === "motoring" || s.engines[i].phase === "lit";
+/** Which engine comes next, in START_ORDER; -1 while one is starting and when both run. */
+export const engineOffered = s => engineStarting(s, 0) || engineStarting(s, 1) ? -1 : START_ORDER.find(i => !engineRunning(s, i)) ?? -1;
 /** The engine computer has power, so its values can be shown. */
 export const fadecPowered = (s, i) => s.engines[i].n2 > RESTART_MAX_N2 ||
   hasDc(s) && (s.engineMode !== 0 || s.engineMasters[i] || engineTurning(s, i));

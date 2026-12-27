@@ -21,7 +21,8 @@ export const STAGE_TEXT = Object.freeze({
   brakesOff: "輪擋已拿走：請放開停留煞車",
   brakesReleased: "停留煞車已放開，準備後推",
   coupling: "航機拖車接上鼻輪",
-  pushback: "後推中，可以啟動引擎",
+  pushback: "後推中，可以準備啟動引擎",
+  pushbackAsks: "後推中，等耳機員回報",
   pushbackRunning: "後推中，兩具引擎運轉中",
   pushed: "後推完成：請設定停留煞車",
   pushedStart: "後推完成：請啟動引擎",
@@ -75,6 +76,15 @@ export const CREW = Object.freeze({
   brakesOff: [[.25, "機長", "停留煞車已放開"]],
   pushed: [[0, "耳機員", "後推完成，請設定停留煞車"]],
   uncoupling: [[0, "機長", "停留煞車已設定，可以拆拖桿"], [55, "耳機員", "航機拖車已脫離，看左邊的手勢"], [59.5, "機長", "謝謝，我們會看手勢"]]
+});
+
+/** Before each engine start, see start-talk-logic.mjs. */
+export const START_ASK = number => number + " 號引擎可以啟動嗎？", START_CLEAR = number => number + " 號引擎四周淨空，可以啟動";
+export const START_TALK = Object.freeze({
+  hint: "把 ENG MODE 轉到 IGN/START，機長就會問耳機員能不能啟動",
+  allowed: number => "後推中，可以啟動 " + number + " 號引擎",
+  ask: number => "機長：「" + START_ASK(number) + "」", clear: number => "耳機員：「" + START_CLEAR(number) + "」",
+  early: number => "耳機員正在看 " + number + " 號引擎四周", notYet: number => "耳機員還沒有回報 " + number + " 號引擎四周淨空"
 });
 
 /** What the purser asks at the stand, and what the captain answers: yes, or while it is too early. */

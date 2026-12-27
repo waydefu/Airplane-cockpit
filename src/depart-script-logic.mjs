@@ -7,6 +7,7 @@ import {SYSTEM_STEP, newClock, skip} from "./clock-logic.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {advanceDeparture, openNeeds, startDeparture} from "./departure-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
+import {startAllowed} from "./start-talk-logic.mjs";
 import {IR_NAV, irNavigates} from "./inertial-logic.mjs";
 import {lightsAt} from "./lights-order-logic.mjs";
 import {boardAll} from "./load-logic.mjs";
@@ -49,7 +50,7 @@ export function createFollower() {
     if ((rest -= seconds) > 0 || !ACTS_IN.includes(stage)) return;
     if (["pushback", "pushed"].includes(stage) && open !== undefined) {
       if (s.engineMode !== 1) act(s, "eng_mode", 2);
-      else if (!engineStarting(s, open)) act(s, open ? "Rcutoff" : "Lcutoff");
+      else if (!engineStarting(s, open) && startAllowed(s)) act(s, open ? "Rcutoff" : "Lcutoff");
       else if (stage === "pushed" && !s.parkingBrake) act(s, "ParkBrk", 1);
       return;
     }

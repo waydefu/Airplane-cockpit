@@ -12,7 +12,7 @@ import {FOOT} from "./air-logic.mjs";
 import {accessFoundText} from "./access-logic.mjs";
 import {DOORS, DOOR_IDS} from "./doors-logic.mjs";
 import {AFTER_START, NEEDS, TO_CONNECT, TO_FLY, TO_LEAVE, TO_PUSH, TO_TAXI, cableAtNose, lights, missing, now} from "./departure-needs-logic.mjs";
-import {ANSWERS, BUTTONS, CLEARED_TEXT, END_TEXT, HELD_TEXT, LOCKED, STAGE_TEXT, STOP_TEXT, afterStartText, lineUpText,
+import {ANSWERS, BUTTONS, CLEARED_TEXT, END_TEXT, HELD_TEXT, LOCKED, STAGE_TEXT, START_TALK, STOP_TEXT, afterStartText, lineUpText,
   stopText, stoppedByUserText, stoppedText} from "./departure-texts.mjs";
 import {OUR_STAND, RUNWAY} from "./airport-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
@@ -24,6 +24,7 @@ import {crewLightsOff} from "./lights-order-logic.mjs";
 import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion, placeOnRunway, steerByHand, stopTakeoff} from "./motion-logic.mjs";
 import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
 import {PRESETS, ceiling} from "./sky-logic.mjs";
+import {advanceStartTalk, initialStartTalk, startAllowed, startTalk} from "./start-talk-logic.mjs";
 import {END_HEIGHT, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
 import {CHOCKS_OFF, CHOCK_SECONDS} from "./tug-crew-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
@@ -41,6 +42,7 @@ export const initialDeparture = () => ({
   stoppedByUser: false,                        // on the way: waits until the user lets it go on
   byHand: false,                               // the user wants to steer on the way to the runway, see taxi-control-logic.mjs
   check: null,                                 // what has been read, see checklist-read-logic.mjs
+  start: initialStartTalk(),                   // the words before an engine is started in the push-back, see start-talk-logic.mjs; not saved
   held: false,                                 // no take-off by itself, the runway is only reached
   conditions: {...WEATHER.clear}               // for the plan of the take-off, see setWeather()
 });
@@ -178,6 +180,8 @@ export function stageText(s) {
   const {stage, seconds, held} = s.departure, both = engineRunning(s, 0) && engineRunning(s, 1), stopped = stopReason(s);
   if (stopped) return stopped;
   if (stage === "pushback" && both) return STAGE_TEXT.pushbackRunning;
+  if (stage === "pushback" && startAllowed(s)) return START_TALK.allowed(startAllowed(s));
+  if (stage === "pushback" && startTalk(s) === "asks") return STAGE_TEXT.pushbackAsks;
   if (stage === "pushed" && s.parkingBrake)
     return both ? STAGE_TEXT.pushedReady : engineStarting(s, 0) || engineStarting(s, 1) ? STAGE_TEXT.pushedWaiting : STAGE_TEXT.pushedStart;
   if (stage === "brakesOff" && !s.parkingBrake) return STAGE_TEXT.brakesReleased;
@@ -203,6 +207,7 @@ const following = stage => STAGES[indexOf(stage.id) + 1].id;
 /** Lets time pass in the steps of the systems. Returns the sentence that belongs to a new stage or to a take-off that is held, or "". */
 export function advanceDeparture(s, seconds) {
   const d = s.departure, stage = stageOf(s);
+  advanceStartTalk(s, seconds);
   if (stage.button && !stage.auto || stage.id === "over") return "";
   stage.during?.(s);
   haltAircraft(s, stopReason(s) !== "");

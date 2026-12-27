@@ -4,7 +4,7 @@
 // departure-texts.mjs, that of the checklists from checklist-read-logic.mjs, so nothing is written twice.
 // scripts/build-atc.mjs --set crew renders the voices from here; crew-talk-logic.mjs decides when each is heard.
 import {CHECKLISTS, COMPLETE} from "./checklist-read-logic.mjs";
-import {CREW, PURSER} from "./departure-texts.mjs";
+import {CREW, PURSER, START_ASK, START_CLEAR} from "./departure-texts.mjs";
 
 export const CREW_NOTICE = "合成語音，示意；對話自撰，不是任何航空公司或製造商的用語。";
 export const CREW_FILE = "crew.json";
@@ -41,6 +41,12 @@ export const CABIN_CALLS = Object.freeze({
   close: line("cabin-close", "captain", "Purser, you may close the doors now.", PURSER.close)
 });
 
+/** Before each engine start in the push-back, by the index of the engine; start-talk-logic.mjs says when. */
+export const START_CALLS = Object.freeze(["one", "two"].map((word, i) => Object.freeze({
+  ask: line("start-ask-" + (i + 1), "captain", `May we start engine ${word}?`, START_ASK(i + 1)),
+  clear: line("start-clear-" + (i + 1), "headset", `Clear to start engine ${word}.`, START_CLEAR(i + 1))
+})));
+
 /** After the push-back, while the engines still keep everybody waiting: the brake is answered for at once. */
 export const BRAKE_SET = STAGE_CALLS.find(({line: {id}}) => id === "coupling-2").line;
 
@@ -70,6 +76,6 @@ export const CHECK_DONE = line("check-complete", "first", "Checklist complete.",
 
 /** Every line once. */
 export const CREW_LINES = Object.freeze([...new Map([
-  ...Object.values(CABIN_CALLS), ...STAGE_CALLS.map(call => call.line), ...Object.values(TAKEOFF_CALLS).flat(),
+  ...Object.values(CABIN_CALLS), ...STAGE_CALLS.map(call => call.line), ...START_CALLS.flatMap(({ask, clear}) => [ask, clear]), ...Object.values(TAKEOFF_CALLS).flat(),
   ...Object.values(CHECK_CALLS).flatMap(({title, items}) => [title, ...items.flatMap(({ask, answer}) => [ask, answer])]), CHECK_DONE
 ].map(one => [one.id, one])).values()]);

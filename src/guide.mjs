@@ -30,7 +30,7 @@ const crewShare = (s, id) => { const stay = s.ground.services[id]; return stay &
 
 /** The same reason whether it is a step or something to put right on the way, see start-checks-logic.mjs. */
 const REASONS = Object.freeze({
-  clearance: "門和蓋子都關好、人和車都離開，才能後推。引擎等推出去再啟動。"
+  clearance: "門都關好、車都離開才能後推；引擎推出時才啟動。"
 });
 
 const CALL_REASONS = Object.freeze({
