@@ -84,6 +84,23 @@ test("in the twilight the lamps rule until the sky has become as bright, and go 
   for(let h=6.5;h<=17.5;h+=.25)assert.equal(L.lampsOnGround(h,.2),0,"day, "+h);
   let last=1;for(let h=4.3;h<6;h+=1/60){const now=L.lampsOnGround(h,sky);assert.ok(now<=last+1e-9&&last-now<.1,"no jump at "+h);last=now;}
 });
+test("under clouds the picture is exposed longer, as a camera does, and only by day",()=>{
+  // Measured on the picture: the apron under clouds has to come near the one in the sun (L 55 to 65 against 55).
+  for(const h of [9,11,14]){
+    const clear=L.exposureFor(h);for(const w of ["few","scattered"])assert.equal(L.exposureFor(h,w),clear,w);
+    assert.ok(L.exposureFor(h,"broken")<clear*1.1,"half a sky of clouds is still a day with sun");
+    assert.ok(L.exposureFor(h,"cloudy")>clear*2.1,"cloudy at "+h);assert.ok(L.exposureFor(h,"cloudy")<clear*3,"not so long that white paint loses its form");
+  }
+  for(const h of [21.5,0,3])for(const w of Object.keys(L.WEATHERS))assert.equal(L.exposureFor(h,w),L.exposureFor(h),"night, "+w);
+  for(const w of ["cloudy","rain","fog"]){let last=L.exposureFor(4,w);for(let h=4;h<21;h+=1/60){const now=L.exposureFor(h,w);assert.ok(Math.abs(now/last-1)<.04,w+" jumps at "+h);last=now;}}
+});
+test("while the sun is low the clouds change the exposure as before, or the flight deck, which is measured against it, would go dark",()=>{
+  for(const w of ["cloudy","rain","fog"]){
+    const o=L.WEATHERS[w].overcast;for(const el of [-8,0,3,5])assert.equal(L.longerUnderCloud(o,el),1,w+" at "+el);
+    assert.ok(L.longerUnderCloud(o,40)>1.7);let last=1;for(let el=0;el<=90;el++){const now=L.longerUnderCloud(o,el);assert.ok(now>=last);last=now;}
+  }
+  for(const el of [0,20,80])assert.equal(L.longerUnderCloud(0,el),1,"no clouds");
+});
 test("panorama packing is continuous and reversible",()=>{
   for(let r=-179;r<180;r+=.7){const u=L.panoU(r);assert.ok(u>=0&&u<1);near(((L.panoRel(u)-r+540)%360)-180,0,1e-6);}
   assert.ok((L.panoU(20)-L.panoU(19))>4*(L.panoU(170)-L.panoU(169)));
