@@ -3,7 +3,7 @@
 // SMOKE_PARTS=fallback,desktop,twilight,scenery,mobile,landscape,network runs a subset; default is all of them, one after another.
 // network:slow and so on run one case of tests/browser-network.mjs.
 import assert from "node:assert/strict";
-import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,part,system,view,modelPoint,keepTools,risen} from "./browser-kit.mjs";
+import {browser,errors,url,phase,text,stateOf,press,open,expectReady,sheet,part,system,view,modelPoint,keepTools,risen,withoutPicture} from "./browser-kit.mjs";
 import {networkParts} from "./browser-network.mjs";
 const wantedParts=process.env.SMOKE_PARTS?.split(",");
 const MODEL="**/public/assets/a320/cockpit*.glb";
@@ -87,7 +87,7 @@ const parts={
   // CDN failure must not prevent manual dismissal or fallback controls.
   async fallback(){
     const page=await browser.newPage({viewport:{width:1280,height:800}});
-    await page.route("https://cdn.jsdelivr.net/**",route=>route.abort());
+    await withoutPicture(page);
     await page.goto(url,{waitUntil:"domcontentloaded"});
     await press(page,"#enterButton");
     // Every file is tried again for about half a minute; meanwhile the page says so.

@@ -30,6 +30,8 @@ export const LAYOUTS={
 };
 /** The layouts a test runs in: SMOKE_LAYOUT=desktop|phone|landscape, or `usual`. */
 export const wantedLayouts=(usual=["desktop","phone"])=>process.env.SMOKE_LAYOUT?[process.env.SMOKE_LAYOUT]:usual;
+/** For a page without the 3D picture: three.js cannot be completed, see src/library-hosts.mjs. */
+export const withoutPicture=page=>page.route(/^https:\/\/(cdn\.jsdelivr\.net|unpkg\.com)\//,route=>route.abort());
 /**
  * Opens the page and enters the cockpit, at the cheapest quality level unless told otherwise. rest: the tools beside the
  * picture are put away after a while, as for a new visitor; browser-touch.mjs tests that. Elsewhere they stay, so that no
