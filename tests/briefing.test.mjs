@@ -77,6 +77,7 @@ test("it counts its own pages, a turned page is named, and the last row of the l
   const s = boarding(); assert.deepEqual(read(s).map(({title}) => title), ["起飛簡報：今天（1／3）", "起飛簡報：怎麼起飛（2／3）", "起飛簡報：萬一（3／3）"]);
   look(s); assert.equal(operateTablet(s, next(s)), "平板：起飛簡報：怎麼起飛"); operateTablet(s, next(s)); const view = page(s), {label, touch} = view.rows.at(-1);
   assert.deepEqual([label, touch], ["看完了", {finish: true}]); assert.equal(view.rows.length, 5);
+  assert.equal(s.briefing.seen, false); assert.equal(operateTablet(s, touch), ""); assert.equal(s.briefing.seen, true, "read to its end, also by who has only turned the head to the tablet");
   operateTablet(s, {part: 0, of: "departure", title: "起飛計畫"}); assert.equal(page(s).title, "起飛計畫（1／2）");
 });
 test("the altitude is called what it is, the one that is set on the FCU", () => {

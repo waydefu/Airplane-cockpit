@@ -72,6 +72,8 @@ export function createViewerCamera({canvas,near,far,grab=false,mayMove,onChange,
     get goal(){return transition.active?wanted:pose;},
     /** The picture turns by itself, too fast to press what is shown. */
     get moving(){return transition.active||look.speed>MOVING_PX;},
+    /** On the way to the goal. */
+    get turning(){return transition.active;},
     /** A press or the wheel: what moves by itself stands still. */
     halt(){finish();look.stop();},
     turnTo:target=>turnTo(target),

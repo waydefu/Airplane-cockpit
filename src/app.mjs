@@ -70,7 +70,7 @@ const isSmall=matchMedia("(max-aspect-ratio:1/1),(max-height:520px)");
 // The control selected in the 3D cockpit: the bar and the finger on the control do the same.
 const grip=createGripPanel({slot:qs("gripSlot"),onTurn:turnSelected,onPosition:(id,index)=>choose(id,index,grip.say),onClose:()=>viewer?.select(null),onBack:()=>away.back()||viewer?.goBack()});
 const away=createLookAway({now:()=>place==="outside"?outsideView:seat,go(id){sheet.close();return setView(id,{isLook:true});},say:toast,offer:on=>grip.offerBack(on?{x:0,y:0}:null)});
-const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,onResized:step=>void showMarked(step)});
+const mark=createGuideMark({deck:qs("simulator"),canvas:qs("world"),getState:()=>state,getPose:()=>viewer?.goal,getSelected:()=>selected,isBusy:()=>!!viewer?.inHand,isTurning:()=>!!viewer?.turning,onResized:step=>void showMarked(step)});
 const sheet=createSheet({onChange:sheetChanged,isWhole:()=>settings.toolsRest&&isSmall.matches});
 const steps=createStepList({sheet,getState:()=>state,getStep:()=>due});
 const timeControl=createTimeControl({getState:()=>state,isSpeaking:()=>sounds.speaking,isOutside:()=>place==="outside",onPassed:timePassed,onChange:refresh,
@@ -188,7 +188,7 @@ function guideTo({id,view,service}){
 }
 /** A tablet in the cockpit was touched, see viewer-screens.mjs. */
 function useTablet({touch,go,title}){
-  if(touch?.finish){if(!away.back())void setView(seat==="tabletRight"?"firstOfficer":"captain");} // read to the end: the same as the key 退回, or the seat beside it
+  if(touch?.finish){change(()=>operateTablet(state,touch));if(!away.back())void setView({tablet:"captain",tabletRight:"firstOfficer"}[seat]||seat);} // read to the end: the same as the key 退回, or the seat beside it
   else if(go){guideTo(go);toast("平板："+title);}else inform(()=>operateTablet(state,touch));
 }
 /** In a view that is there for reading, the interface makes room: styles.css .is-reading. */

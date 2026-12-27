@@ -467,6 +467,22 @@ const parts={
     await page.close();
   },
   side:()=>parts.cockpit("side"),
+  // A press while the picture turns only stops it. So the ring may not come before the picture stands, also on a phone that draws slowly.
+  async early(){
+    const page=await enter(options(SIZES.phone),{coach:true});await expectReady(page);await allThere(page);await goOn(page);
+    await page.evaluate(()=>{
+      const ring=document.querySelector(".guide-mark"),canvas=document.querySelector("#world");
+      const press=()=>{
+        if(ring.hidden)return;
+        seen.disconnect();const {left,top,width,height}=ring.getBoundingClientRect(),at={clientX:left+width/2,clientY:top+height/2,pointerId:77,pointerType:"touch",isPrimary:true,button:0,bubbles:true,cancelable:true};
+        for(const type of ["pointerdown","pointerup"])canvas.dispatchEvent(new PointerEvent(type,at));
+      },seen=new MutationObserver(press);
+      const draw=requestAnimationFrame;window.requestAnimationFrame=next=>setTimeout(()=>draw(next),400);
+      seen.observe(ring,{attributes:true});document.querySelector("#coachGo").click();
+    });
+    await page.waitForFunction(()=>/完成：BAT 1/.test(document.querySelector("#coachText").textContent),null,{timeout:10000,polling:50}).catch(async()=>assert.fail("the first press on the ring did nothing: "+await text(page,"targetInfo")));
+    await page.close();
+  },
   // A new visitor: what nobody uses is put away, one button brings it back, and the guide shows a control in the very middle.
   async rest(){
     for(const name of ["phone","side"]){

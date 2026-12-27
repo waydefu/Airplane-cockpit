@@ -6,6 +6,7 @@
 // The tablet turns to the page of a phase when that phase begins, once, also while it is dark. A page or part that the user
 // has chosen stays, whatever happens. It follows the phases again when the user goes to the page of the present phase, which
 // has a dot on its tab, or puts the tablet to sleep: opened again it shows what is of use now.
+import {lookAtBriefing} from "./briefing-logic.mjs";
 import {acceptLoadsheet} from "./loadsheet-logic.mjs";
 import {partDone} from "./tablet-checklist-logic.mjs";
 import {PHASES, initialRest, phaseOf, restNow} from "./tablet-phase-logic.mjs";
@@ -40,7 +41,8 @@ function endLook(t) {
 /**
  * touch: {wake} | {sleep} | {accept}: the load sheet | {page: id, title} | {part: index, of: id of the page on the glass, title}. That page may be another
  * one than t.page, which can name a page that is no longer there. {look: {page, part, title}}: a button of the site leads there, which is no choice of a
- * page | {leave}: the user has gone away from the tablet again. {finish} changes nothing here: the page leads the user away, see useTablet() in app.mjs. Returns the sentence shown to the user.
+ * page | {leave}: the user has gone away from the tablet again. {finish}: the briefing has been read to its end; the page then leads
+ * the user away, see useTablet() in app.mjs. Returns the sentence shown to the user.
  */
 export function touchTablet(s, touch) {
   const t = s.tablet, now = PHASES[t.phase];
@@ -52,6 +54,7 @@ export function touchTablet(s, touch) {
     return "平板：" + title;
   }
   if (touch.leave) { endLook(t); return ""; }
+  if (touch.finish) { lookAtBriefing(s); return ""; }
   if (touch.accept) return acceptLoadsheet(s);
   if (touch.page === now.page) follow(t);
   else if (touch.page !== undefined) choose(t, touch.page, 0, true);
