@@ -2,7 +2,7 @@
 // The walk-round on the page: a small button that offers it while the guide waits, and the card that goes with the pictures. Where the walk stops is in
 // walk-views.mjs, what is said there in walk-logic.mjs. It only looks: nothing on the aircraft changes, and it can be left at any stop and taken up again.
 import {isOutside} from "./views-outside.mjs";
-import {STOP_COUNT, liftFor, nameAt, stopOf, stopText, viewAt} from "./walk-logic.mjs";
+import {STOP_COUNT, asideFor, liftFor, nameAt, stopOf, stopText, viewAt} from "./walk-logic.mjs";
 
 const LAST = STOP_COUNT - 1;
 const DONE = "done"; // instead of a stop: the whole walk is
@@ -29,7 +29,7 @@ export async function createWalk({getState, page, deck, from}) {
   await loadLooks();
   const place = document.getElementById("timeBox");
   let at = Math.max(0, stopOf(from)), begun = !!from, finished = from === DONE, flight = getState(); // the stop, once it has begun; the user has left the last stop; the aircraft all this belongs to
-  let going = null, failed = null, offered = false, fled = false, covers = 0; // going: {view, left} until the picture gets there; failed: the same, it does not
+  let going = null, failed = null, offered = false, fled = false, covers = [0, 0]; // going: {view, left} until the picture gets there; failed: the same, it does not
   const offer = Object.assign(document.createElement("button"), {type: "button", id: "walkOffer", className: "wait-chip walk-offer", hidden: true});
   offer.addEventListener("click", start);
   const card = Object.assign(document.createElement("div"), {id: "walkCard", className: "card walk-card", hidden: true});
@@ -84,14 +84,15 @@ export async function createWalk({getState, page, deck, from}) {
     });
     for (const row of rows.slice(now.length)) row.item.hidden = true;
   }
-  /** Only at a stop, and where the card is as wide as the page: beside it there is room enough. */
+  /** [right, bottom] in CSS pixels, only at a stop: the flight deck stays where it is. */
   const covered = () => {
-    const box = deck.getBoundingClientRect(), {top, height} = card.getBoundingClientRect();
-    return !height || box.width > box.height || stopOf(page.now().view) < 0 ? 0 : Math.round(liftFor(top - box.top, box.height));
+    const box = deck.getBoundingClientRect(), {left, top, height} = card.getBoundingClientRect();
+    if (!height || stopOf(page.now().view) < 0) return [0, 0];
+    return box.width > box.height ? [Math.round(asideFor(left - box.left, box.width, box.height)), 0] : [0, Math.round(liftFor(top - box.top, box.height))];
   };
   function render() {
     show();
-    if (covered() !== covers) page.frame();
+    if (covered().some((px, i) => px !== covers[i])) page.frame();
   }
   function show() {
     const s = getState(), {view, panel} = page.now(), parked = s.departure.stage === "parked", stop = stopOf(view);
@@ -132,7 +133,8 @@ export async function createWalk({getState, page, deck, from}) {
     /** What the interface covers, see insets() in ui.mjs, with what the card takes. */
     room(insets) {
       covers = covered();
-      return covers > insets.bottom ? {...insets, bottom: covers} : insets;
+      const [right, bottom] = covers;
+      return {...insets, right: Math.max(right, insets.right), bottom: Math.max(bottom, insets.bottom)};
     },
     /** offered: there is time for it now, see waiting.mjs. */
     update(now) {({offered} = now); render();}

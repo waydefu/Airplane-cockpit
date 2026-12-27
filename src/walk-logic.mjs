@@ -124,6 +124,11 @@ export const nameAt = at => WALK[at].title;
 export const CARD_AT = -.32, ROOM_TO = .3;
 /** How much of the bottom, in CSS pixels, the picture has to leave free so that CARD_AT comes to the top of the card. top: of the card in the picture, height: of the picture. */
 export const liftFor = (top, height) => Math.max(0, Math.min((1 - ROOM_TO) * height, (1 - CARD_AT) * height - 2 * top));
+/**
+ * The same for a phone on its side, where the card stands at the right: pixels of the right that are not the picture's, so that the subject comes to
+ * the middle of the rest. The rest stays wider than high, or the pose for an upright phone would be taken. left: of the card. In the corner at the left it hides nothing.
+ */
+export const asideFor = (left, width, height) => left < width / 3 ? 0 : Math.max(0, Math.min(width - left, width - 1.05 * height));
 
 const CREWS = [["登機梯", "stairs"], ["旅客", "boarding"], ["前貨艙的車", "loadForward"], ["後貨艙的車", "loadAft"], ["空廚車", "catering"], ["加油車", "fuelling"]];
 /** What still has to change before the aircraft may leave, also what no stop shows: one line for each kind. */

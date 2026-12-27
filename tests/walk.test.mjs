@@ -16,7 +16,7 @@ import {adjustFcu, advance, initialState, operate, operateDoor, requestService, 
 import {isOutside, outsideViews, writeOutsidePose} from "../src/views-outside.mjs";
 import {views} from "../src/views.mjs";
 import {hasTime} from "../src/waiting.mjs";
-import {CARD_AT, liftFor, ROOM_TO, STOP_COUNT, stopOf, stopText, viewAt} from "../src/walk-logic.mjs";
+import {asideFor, CARD_AT, liftFor, ROOM_TO, STOP_COUNT, stopOf, stopText, viewAt} from "../src/walk-logic.mjs";
 import {WALK} from "../src/walk-views.mjs";
 
 const SHAPES = [[393, 851], [360, 640], [851, 393], [1280, 800]];
@@ -153,6 +153,18 @@ test("on an upright phone the picture is lifted until the subject stands above t
     assert.ok(ROOM_TO + moved <= 1.001, `${top} of ${height}: the highest of the subject is off the page`);
   }
   assert.equal(liftFor(800, 851), 0, "nothing in the way");
+});
+test("on a phone on its side what a stop is about stands beside the card", () => {
+  for (const [width, height, left] of [[851, 393, 478], [915, 412, 520], [740, 360, 400], [851, 330, 478]]) {
+    const aside = asideFor(left, width, height), aspect = (width - aside) / height;
+    assert.ok(aspect > 1, "the pose for an upright phone");
+    for (const view of WALK) for (const point of SUBJECTS[view.id]) {
+      if (view.id === "walkWhole") continue; // as large as the picture
+      const x = (seen(fitPose(view, aspect, []), width / height, point)[0] + 1) * width / 2 - aside / 2;
+      assert.ok(x > 0 && x < left, `${view.id} ${width}x${height}: ${point} at ${x.toFixed(0)}, the card begins at ${left}`);
+    }
+  }
+  assert.equal(asideFor(10, 1280, 800), 0, "in the corner of a large screen");
 });
 const linesAt = (s, id) => Object.fromEntries(stopText(s, stopOf(id)).now.map(({what, how, open}) => [what, open ? how + "!" : how]));
 test("each stop says one or two short sentences and what is there now", () => {
