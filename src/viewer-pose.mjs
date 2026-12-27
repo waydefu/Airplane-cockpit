@@ -87,6 +87,7 @@ export function createViewerPose({far, canvas, getState, runner, isStill = () =>
       world.position.copy(far.position).applyMatrix4(inside ? ship.toScene : follow.toScene);
       world.quaternion.multiplyQuaternions(inside ? turn : follow.turn, far.quaternion);
       world.fov = far.fov;
+      world.near = far.near; world.far = far.far; // haze.mjs makes another matrix of them
       world.projectionMatrix.copy(far.projectionMatrix);
       world.projectionMatrixInverse.copy(far.projectionMatrixInverse);
       world.updateMatrixWorld();

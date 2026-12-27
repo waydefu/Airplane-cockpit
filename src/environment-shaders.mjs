@@ -3,10 +3,15 @@
 // materials from them; OUTSIDE marks what only the ground of the outside views has (environment-outside.mjs). uAway is 1
 // as soon as the aircraft has left its stand: until then the eye is always near the origin, for which the pictures were made.
 import * as L from "./environment-logic.mjs";
+import {TRACK} from "./aircraft-size-logic.mjs";
+import {LOOK,MARKS_REACH,PAINTS,PICTURE_NORTH} from "./painted-lines-logic.mjs";
+import {DEPTH,under} from "./depth-steps.mjs";
 import * as D from "./glass-drops-logic.mjs";
 import {AIRCRAFT_MIRROR,CAR_LIGHT,FLOOD_LIGHT,MIRROR_COLUMN,OUTSIDE_PARS,OUTSIDE_SURFACE} from "./environment-outside.mjs";
 import {PAVING} from "./ground-grain.mjs";
+import {RUBBER_ON} from "./rubber-logic.mjs";
 import {WET_SHINE} from "./ground-wet.mjs";
+import {TURN} from "./scene-frame-logic.mjs";
 import {SHIP_LIGHT} from "./ship-light-logic.mjs";
 
 const {RAD,STAND}=L,GROUND=STAND.groundY,EYE=GROUND+STAND.eyeHeight;
@@ -26,33 +31,92 @@ export const FINISH=/*glsl*/`
 #include <tonemapping_fragment>
 #include <colorspace_fragment>`;
 
-/** uReach: metres from the stand to where the picture ends. Rings farther away lie together at its edge. */
+/**
+ * uReach: metres from the stand to where the picture ends; towards taxiway N1 sooner. Rings farther away lie together at its edge.
+ * With MARKS it draws the lines on the apron instead, see painted-lines-logic.mjs: never thinner than a pixel, and paler instead.
+ */
 export const GROUND_VS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vPos,vFog;uniform float uReach;
-void main(){vUv=uv;vPos=position;float r=length(position.xz);if(r>uReach)vPos.xz*=uReach/r;vec3 d=vPos-cameraPosition;vFog=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);}`;
+#ifdef MARKS
+attribute vec4 mark;attribute float row;uniform vec2 uHalfPicture;varying vec3 vMark;
+#endif
+void main(){
+  #ifdef MARKS
+  vUv=vec2(0.,row);vPos=vec3(position.x,${f(GROUND)},position.y);float across=mark.z;
+  vec4 at=projectionMatrix*viewMatrix*vec4(vPos,1.),to=projectionMatrix*viewMatrix*vec4(mark.x,0.,mark.y,0.);
+  float w=max(at.w,1.),pixels=length((to.xy*w-at.xy*to.w)*uHalfPicture)/(w*w); // of one metre across the line
+  if(at.w>0.){float more=min(1.2/max(pixels,1e-3),4.);vPos.xz+=mark.xy*more;across+=sign(across)*more;}
+  vMark=vec3(across,mark.w,abs(mark.z));
+  #else
+  vUv=uv;vPos=position;float r=length(position.xz),north=dot(position.xz,vec2(${f(-Math.sin(TURN))},${f(-Math.cos(TURN))}));
+  r=max(r/uReach,north*${f(MARKS_REACH/PICTURE_NORTH)}/uReach);if(r>1.)vPos.xz/=r;
+  #endif
+  vec3 d=vPos-cameraPosition;vFog=skyAt(normalize(vec3(d.x,length(d.xz)*.035,d.z)));gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);
+  #ifdef MARKS
+  ${under(DEPTH.marks)}
+  #endif
+}`;
+/** How much of the pixel is paint. */
+const MARKS=/*glsl*/`
+varying vec3 vMark; // metres beside the middle of the line, LOOK, half its width
+float dice(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float grit(vec2 p){vec2 i=floor(p),q=p-i;q*=q*(3.-2.*q);return mix(mix(dice(i),dice(i+vec2(1.,0.)),q.x),mix(dice(i+vec2(0.,1.)),dice(i+1.),q.x),q.y);}
+float ofPaint(vec2 p){
+  float w=max(fwidth(vMark.x),.002),covers=max(min(vMark.x+.5*w,vMark.z)-max(vMark.x-.5*w,-vMark.z),0.)/w;
+  float far=smoothstep(.05,.2,max(fwidth(p.x),fwidth(p.y)));if(covers<=0.||far>=1.)return covers*.77;
+  float flaked=smoothstep(.64,.68,.75*(.35*grit(p*4.3)+.35*grit(p*11.1+7.3)+.3*grit(p*27.+vec2(3.1,1.7)))+.25*grit(p*.5)); // some 7 % of it, in small pieces
+  return covers*mix(.9*mix(.96,.04,flaked)*(.88+.12*grit(p*31.)),.77,far);
+}
+`;
 export const GROUND_FS=/*glsl*/`${SCENERY_PARS}
 varying vec2 vUv;varying vec3 vPos,vFog;uniform sampler2D uColor,uLight,uNight,uMirror;uniform float uLevelSun,uAway,uReach;uniform vec3 uOpenSun;${FLOOD_LIGHT}${SHIP_LIGHT}${CAR_LIGHT}
-#ifdef WET
+#if defined(WET)||defined(MARKS)
 ${MIRROR_COLUMN}
 #endif
 ${OUTSIDE_PARS}
 #ifdef OUTSIDE
+#define WORN_PICTURE
 ${PAVING}
 #ifdef WET
 ${WET_SHINE}
 #endif
 #endif
+#ifdef MARKS
+${MARKS}
+#else
+${RUBBER_ON}
+#endif
 void main(){
-  vec3 sheen_=vec3(0.);vec2 lean=vec2(0.);vec4 a=texture2D(uColor,vUv),l=texture2D(uLight,vUv);vec3 n=mix(texture2D(uNight,vUv).rgb,floodLight(vPos.xz)/1.6,toPavement(vPos.xz,uReach));${OUTSIDE_SURFACE}
+  vec3 sheen_=vec3(0.);vec2 lean=vec2(0.);float covers=1.,column=vUv.x;
+  #ifdef MARKS
+  vec2 spot=-vec2(dot(vPos.xz,vec2(${f(Math.cos(TURN))},${f(-Math.sin(TURN))})),dot(vPos.xz,vec2(${f(Math.sin(TURN))},${f(Math.cos(TURN))})));
+  int look=int(vMark.y+.5);covers=ofPaint(spot);if(covers<.004)discard;
+  vec2 at=vec2(mirrorColumn(vPos.xz),vUv.y);vec4 a=vec4(0.,0.,0.,textureLod(uColor,at,1.).a*.75),l=textureLod(uLight,at,0.);
+  vec3 n=mix(textureLod(uNight,at,0.).rgb,floodLight(vPos.xz)/1.6,toPavement(vPos.xz,uReach));
+  a.rgb=(look==${LOOK.white}?vec3(${PAINTS.white.map(x=>f(x))}):look==${LOOK.yellow}?vec3(${PAINTS.yellow.map(x=>f(x))}):vec3(${PAINTS.red.map(x=>f(x))}))/vec3(${L.CONCRETE_TINT.map(x=>f(x))});
+  #else
+  vec4 a=texture2D(uColor,vUv),l=texture2D(uLight,vUv);vec3 n=mix(texture2D(uNight,vUv).rgb,floodLight(vPos.xz)/1.6,toPavement(vPos.xz,uReach));
+  // Concrete has no hue of its own here: what little there is comes from blocks of the compressed picture that share their colours with a line.
+  float grey=dot(a.rgb,vec3(1./3.)),hue=max(max(abs(a.r-grey),abs(a.g-grey)),abs(a.b-grey))/max(grey,.01);
+  a.rgb=mix(vec3(grey),a.rgb,max(smoothstep(.12,.3,hue),1.-smoothstep(.06,.14,a.a)));
+  #endif
+  ${OUTSIDE_SURFACE}
+  #ifndef MARKS
+  // The picture has the rubber beside the lines only where it is made for far away.
+  a.rgb=mix(a.rgb,RUBBER/vec3(${L.CONCRETE_TINT.map(x=>f(x))}),rubberOn(vPos.xz)*(1.-smoothstep(${f(MARKS_REACH-1)},${f(MARKS_REACH+1)},length(vPos.xz))));
+  #endif
   vec3 d=vPos-cameraPosition;float dist=length(d);
   vec3 alb=a.rgb*vec3(${L.CONCRETE_TINT.map(x=>f(x))})*(1.-.50*uWet);
   vec3 c=alb*(uSun*(dot(l.rgb,uKey)*uLevelSun)+uAmb*l.a+n*(1.6*uLamp)+shipLight(vPos,vec3(0.,1.,0.))+carLight(vPos,vec3(0.,1.,0.)))+sheen_;
   #ifdef WET
   float up=max(-d.y/dist,.004),fr=.02+.98*pow(1.-up,5.);
-  float pud=smoothstep(.30,.62,a.a);
+  float pud=smoothstep(.30,.62,a.a),plain=.1,edge=toPavement(vPos.xz,uReach);
+  #ifdef OUTSIDE
+  if(uFine>.5)plain=smoothstep(.45,.72,blots.y*.6+blots.z*.4);
+  #endif
+  pud=mix(pud,plain,edge); // the puddles of the pavement, as pavement.mjs has them, so that the picture ends without a line
   // A blurred, slightly broken reflection of the baked surroundings: wet concrete, not a mirror.
   vec2 q=vPos.xz*.9;float rip=sin(q.x*1.7+sin(q.y*2.3))*sin(q.y*1.9+sin(q.x*1.3));
-  float column=vUv.x;
   #ifdef OUTSIDE
   column=mirrorColumn(d.xz);
   #else
@@ -74,7 +138,7 @@ void main(){
   #endif
   c+=refl*(fr*uWet*mix(much,mix(.62,.88,step(.17,much)),pud)*step(.08,a.a));
   #endif
-  gl_FragColor=vec4(fogged(c,vFog,dist),1.);${FINISH}
+  gl_FragColor=vec4(fogged(c,vFog,dist),covers);${FINISH}
 }`;
 
 export const PANO_VS=/*glsl*/`${SCENERY_PARS}
@@ -130,9 +194,6 @@ void main(){
 }`;
 
 /** A sky without clouds, until the pictures of sky.mjs have come. */
-export const SKY_VS=/*glsl*/`
-varying vec3 vDir;
-void main(){vDir=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.999995,p.w);}`;
 export const SKY_FS=/*glsl*/`${SCENERY_PARS}
 varying vec3 vDir;
 void main(){

@@ -35,7 +35,7 @@ function smallFaces(position, apron, index) {
 }
 
 /**
- * surface {position [x, y, z], apron: 1 for the concrete of the aprons, index}: areas lie over each other at one height, and
+ * surface {position [x, y, z], apron: 1 for concrete, that is all but the runway, index}: areas lie over each other at one height, and
  * a corner that two kinds of them share is there twice. paint {position [x, z], line, index}, see pavementMesh().
  */
 export function placePavement(layout = layoutPavement()) {
@@ -44,7 +44,7 @@ export function placePavement(layout = layoutPavement()) {
   let k = 0;
   const twins = new Map(), used = new Set();
   // The faces of the areas come first, in this order; then the slope, which has the colour of grass.
-  const ranges = layout.areas.map(area => ({concrete: !!area.apron, from: k, to: k += 3 * area.faces.length}));
+  const ranges = layout.areas.map(area => ({concrete: area.id !== "runway", from: k, to: k += 3 * area.faces.length}));
   for (const {concrete, from, to} of ranges) if (!concrete) for (let i = from; i < to; i++) used.add(index[i]);
   for (let i = k; i < index.length; i++) used.add(index[i]);
   for (const {concrete, from, to} of ranges) if (concrete) for (let i = from; i < to; i++) {
