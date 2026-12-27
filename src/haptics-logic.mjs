@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// What a control feels like under the finger: the patterns of the vibration, in milliseconds on (and off, and on again), and
+// how strong the user wants them. A page cannot say how hard a motor pushes, only for how long.
+import {controlById} from "./controls.mjs";
+
+/** The choice in the settings. The first one is none. */
+export const HAPTIC_LEVELS = Object.freeze([["off", "關"], ["light", "輕"], ["middle", "中"], ["strong", "強"]].map(([id, label]) => Object.freeze({id, label})));
+/**
+ * push: a button. detent: anything that goes from one place to the next, and choosing a control. refused: two knocks, for what does not
+ * move, is held at the moment, or has a guard in the real aircraft. Motors need some 30 ms to be felt; all of one press stays within 60 ms.
+ */
+const FEELS = Object.freeze({
+  light: {push: 30, detent: 24, refused: [18, 24, 18]},
+  middle: {push: 40, detent: 30, refused: [20, 20, 20]},
+  strong: {push: 50, detent: 40, refused: [23, 14, 23]}
+});
+export const HAPTIC_GAP = 90; // the least time between two, else a fast slide blurs into one long one
+export const FEEL_OF_KIND = Object.freeze({button: "push", switch: "detent", knob: "detent", dimmer: "detent", encoder: "detent", lever: "detent", handle: "detent"});
+
+/** The pattern of push, detent or refused; null: none. */
+export const patternOf = (feel, level) => FEELS[level]?.[feel] ?? null;
+/** What moving this control feels like, or null. */
+export function feelOf(id) {
+  const motion = controlById(id)?.motion;
+  return !motion ? null : motion.denied || motion.cover ? "refused" : FEEL_OF_KIND[motion.kind];
+}
+/** What has been stored: a level, or true and false from the time when there was only on and off. */
+export const levelFrom = (stored, usual) => stored === false ? HAPTIC_LEVELS[0].id : HAPTIC_LEVELS.some(({id}) => id === stored) ? stored : usual;

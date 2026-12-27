@@ -30,6 +30,7 @@ import {createStartScreen} from "./start-screen.mjs";
 import {bindRestart} from "./restart.mjs";
 import {runningProcedures} from "./procedures-logic.mjs";
 import {bindBenchmark} from "./bench-panel.mjs";
+import {vibrate} from "./haptics.mjs";
 import {bindSettings} from "./settings-panel.mjs";
 import {createAwake} from "./awake.mjs";
 import {bindFullscreen} from "./fullscreen.mjs";
@@ -137,7 +138,7 @@ function timePassed({changed,said}){
   if(said)toast(said);
 }
 function move(name,dir,run,tell=message=>toast(answerOf(controlById(name)?.label||name,message))){
-  const held=departure.held(name);if(held){tell(held);return;}
+  const held=departure.held(name);if(held){vibrate("refused");tell(held);return;}
   pressed=name;sounds.audio?.press?.(name);viewer?.press?.(name,dir);
   tell(change(run));
 }
@@ -154,7 +155,7 @@ function turnSelected(name,steps){
 /** One level up or down, as far as the end stop. */
 const turn=(name,step)=>{const {position,positions}=controlById(name),to=position(state)+step;if(positions[to])choose(name,to);};
 function adjust(target,delta){
-  const {id}=ENCODER_BY_TARGET[target],held=departure.held(id);if(held){toast("FCU："+held);return;}
+  const {id}=ENCODER_BY_TARGET[target],held=departure.held(id);if(held){vibrate("refused");toast("FCU："+held);return;}
   sounds.audio?.press?.(id);viewer?.press?.(id,Math.sign(delta));
   toast("FCU："+change(()=>adjustFcu(state,target,delta)));
 }
@@ -294,7 +295,7 @@ async function openCockpit(){
   await departure.open();
   viewer=createViewer({canvas:qs("world"),getState:()=>state,act,notify:toast,loadState:loading.state,progress,importOutside:()=>importPart("outside"),getView:()=>seat,settings,
     onFrame:showStats,onPlace:placeChanged,onPart:showPart,onScreen:useTablet,onGrip,askView:id=>void setView(id),onRestored:contextBack,runner:timeControl.runner});
-  frame();viewer.setHaptics?.(settings.haptic);
+  frame();
   viewer.setTier?.(settings.tier);viewer.setTime?.(settings.time);viewer.setWeather?.(settings.weather);
   await viewer.load();
   if(!settings.marksSeen){settings.marksSeen=true;saveSettings(settings);}

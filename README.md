@@ -52,7 +52,8 @@
 | interaction.mjs | 辨認手指下的 3D 控制器 |
 | pointer.mjs、gesture-logic.mjs、grip*.mjs、aim-logic.mjs、markers.mjs | 每根手指的用途；選取後的滑動與操作列；太擠時拉近 |
 | displays.mjs、displays-logic.mjs | 航電畫面 |
-| feedback.mjs、feedback-logic.mjs | 按鍵動畫、燈號、背光、震動 |
+| feedback.mjs、feedback-logic.mjs | 按鍵動畫、燈號、背光 |
+| haptics.mjs、haptics-logic.mjs | 手機震動與它的強度 |
 | materials.mjs、materials-logic.mjs | 座艙材質、預先計算的陰影、依太陽位置更新的日光 |
 | environment*.mjs | 窗外場景、時間與天氣 |
 | sky*.mjs | 天空、雲與它們帶來的光 |

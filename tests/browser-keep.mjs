@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What a phone does to the page: it is closed and opened again, the "back" button, the screen that goes dark, and the
 // long frame-rate test, which must keep that from happening.
-//   SMOKE_LAYOUT=desktop|phone (default: phone)   SMOKE_PARTS=save,begin,back,screen,frames,cockpit,hands (default: all)
+//   SMOKE_LAYOUT=desktop|phone (default: phone)   SMOKE_PARTS=save,begin,settings,back,screen,frames,cockpit,hands (default: all)
 //   SMOKE_PICTURES=folder: also saves the start screen in every size
 // All but "frames", "cockpit" and "hands" run without the 3D view, whose model never arrives: nothing here depends on it, and it is quicker.
 import assert from "node:assert/strict";
 import {TABLET, TABLETS} from "../src/tablet-logic.mjs";
+import {HAPTIC_LEVELS, patternOf} from "../src/haptics-logic.mjs";
 import {initialRest} from "../src/tablet-phase-logic.mjs";
-import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, enterCold as cold, expectReady, modelPoint, open, press, pressTool, sheet, skip, stateOf, system, text, url, view, tabOf} from "./browser-kit.mjs";
+import {arrived, browser, deckPoint, errors, LAYOUTS, controlIn, enterCold as cold, expectReady, modelPoint, open, part, press, pressTool, sheet, skip, stateOf, system, text, url, view, tabOf} from "./browser-kit.mjs";
 
 const layout = LAYOUTS[process.env.SMOKE_LAYOUT || "phone"], pictures = process.env.SMOKE_PICTURES;
 const visible = (page, id) => page.locator("#" + id).isVisible(), eventually = (page, run, arg) => page.waitForFunction(run, arg, {timeout: 8000, polling: 50});
@@ -124,6 +125,19 @@ const parts = {
     await press(page, "#resetButton"); await press(page, "#resetButton"); await eventually(page, () => /已從準備後推/.test(document.getElementById("targetInfo").textContent)); await eventually(page, () => /停在 88/.test(document.querySelector(".depart strong")?.textContent));
     assert.equal(await page.locator(".depart .solid").textContent(), "開始後推"); if (pictures) await page.screenshot({path: `${pictures}/restart.png`});
     await press(page, restart + "cold]"); await press(page, "#resetButton"); assert.equal(await text(page, "powerReadout"), "OFF"); assert.equal(await text(page, "coachCount"), "1/18"); await page.waitForTimeout(300); assert.equal(await kept(), null);
+    await page.close();
+  },
+  // How strong the phone vibrates: the old switch is carried over, a choice is felt at once and kept; a browser that cannot do it says so.
+  async settings() {
+    const page = await visit(), chosen = () => page.locator("#hapticChoice .is-current").textContent(), felt = () => page.evaluate(() => window.felt.splice(0));
+    const open = async () => { await ready(page); await press(page, "#enterButton"); await part(page, "settings", "touch"); };
+    await page.addInitScript(() => { window.felt = []; Object.defineProperty(Navigator.prototype, "vibrate", {configurable: true, value: pattern => { window.felt.push(pattern); return true; }}); });
+    await page.evaluate(() => localStorage.setItem("a320-settings-v1", JSON.stringify({haptic: false}))); await reload(page); await open(); assert.equal(await chosen(), "關"); assert.equal(await visible(page, "hapticNone"), false);
+    const [strong, off] = [HAPTIC_LEVELS.at(-1).id, HAPTIC_LEVELS[0].id]; await press(page, `[data-haptic=${strong}]`); assert.deepEqual(await felt(), [patternOf("push", strong)], "it is felt when it is chosen");
+    await page.waitForTimeout(150); await press(page, `[data-haptic=${off}]`); assert.deepEqual(await felt(), []); await press(page, "[data-haptic=light]"); await reload(page); await open(); assert.equal(await chosen(), "輕", "kept");
+    if (pictures) await page.screenshot({path: `${pictures}/settings.png`});
+    await page.addInitScript(() => { delete Navigator.prototype.vibrate; }); await reload(page); await open(); assert.equal(await visible(page, "hapticRow"), false); assert.match(await text(page, "hapticNone"), /iPhone/);
+    if (pictures) await page.screenshot({path: `${pictures}/settings-none.png`});
     await page.close();
   },
   async back() {
