@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The views from outside: loading on first use, downloads that fail, every view, the name of what is tapped, a door,
 // a ground service, a lost and restored GPU, and the way back in. Prints the draw counts against the budget in docs/ARCHITECTURE.zh-TW.md.
-//   SMOKE_LAYOUT=desktop|phone (default: both)
+// In two pieces: "views", and "walk", the walk-round.
+//   SMOKE_LAYOUT=desktop|phone (default: both) SMOKE_PARTS=views,walk (default: both)
 import assert from "node:assert/strict";
 import {outsideViews} from "../src/views-outside.mjs";
 import {standRefusal} from "../src/departure-logic.mjs";
@@ -157,8 +158,15 @@ async function find(page,touch,pattern,places,seconds=30){
   }while(Date.now()<end);
   assert.fail("nothing named "+pattern+", only "+[...new Set(seen)]);
 }
+const parts=process.env.SMOKE_PARTS?.split(",")||["views","walk"];
 try{
-  for(const layout of wantedLayouts()){
+  for(const layout of parts.includes("walk")?wantedLayouts():[]){
+    const options=LAYOUTS[layout],begun=Date.now(),page=await enter(options,{routes:countDraws});await expectReady(page);
+    await sheet(page,"ground");await page.locator('[data-service="catering"]').click();await skip(page,60);await page.locator("#sheetClose").click(); // with a truck beside the aircraft
+    await expectWalk(page,layout,!!options.hasTouch);await page.close();
+    await expectWalkFrom(options,layout);console.log(layout,"walk passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
+  }
+  for(const layout of parts.includes("views")?wantedLayouts():[]){
     const options=LAYOUTS[layout],touch=!!options.hasTouch,{width,height}=options.viewport,begun=Date.now();
     const page=await enter(options,{routes:countDraws});await expectReady(page);
     // Nothing of the outside may be downloaded before it is asked for.
@@ -229,7 +237,6 @@ try{
     await page.waitForTimeout(500);await page.evaluate(()=>lost.restoreContext());await page.waitForTimeout(500);
     await expectReady(page);await isOutside(page);await outsideView(page,"outTail");await page.waitForTimeout(3000);
     const again=await counts(page);console.log(" ",layout,"after the restart",again.draws,"draws",again.triangles,"triangles");assert.ok(again.triangles>150000,"something is missing after the restart: "+again.triangles);
-    await expectWalk(page,layout,touch);
     await sheet(page,"ground");
     // Straight back in, with the cockpit working.
     await page.locator("#sheetClose").click();await page.locator("#placeButton").click();
@@ -241,11 +248,10 @@ try{
     const inside=await counts(page);console.log(" ",layout,"captain",inside.draws,"draws",inside.triangles,"triangles");
     await expectStill(page,"inside");
     await page.screenshot({path:"a320-outside-"+layout+".png"});await page.close();
-    await expectWalkFrom(options,layout);
     if(touch)for(const size of width<height?[{width,height},{width:360,height:640}]:[{width,height}])await expectEngineInSight(options,size);
-    console.log(layout,"passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
+    console.log(layout,"views passed in",((Date.now()-begun)/1000).toFixed(1)+" s");
   }
-  // The refused aircraft is reported by the page itself, once in each layout.
+  // The refused aircraft is reported by the page itself, once in each layout of "views".
   assert.deepEqual(errors.filter(e=>!/機外視角無法使用/.test(e)),[],"browser page errors");
-  assert.equal(errors.length,wantedLayouts().length);
+  assert.equal(errors.length,parts.includes("views")?wantedLayouts().length:0);
 }finally{await browser.close();}

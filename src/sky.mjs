@@ -7,7 +7,7 @@ import * as THREE from "three";
 import {openFile,readList,DownloadError,PRIORITY} from "./download.mjs";
 import {soon} from "./small-pictures.mjs";
 import * as S from "./sky-logic.mjs";
-import {box,sheet,starField} from "./sky-shapes.mjs";
+import {everywhere,sheet,starField} from "./sky-shapes.mjs";
 import {COLOUR_SIZE,TILE_KM,SKY_VS,SKY_FS,STAR_VS,STAR_FS,TOP_VS,TOP_FS,INSIDE_VS,INSIDE_FS} from "./sky-shaders.mjs";
 
 const EPS=1e-3,JUMP=.5; // km: farther than this within one picture nobody flies
@@ -38,7 +38,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     uTile:v1(none),uTiled:v1(),uKm:v1(1/TILE_KM),uMean:v1(.5),uSide:v1(1),uAt:{value:new THREE.Vector2()},uMoon:v1(),uMoonDir:v3(),uMoonX:v3(),uMoonY:v3(),uStars:v1(),uCity:v3(),uPix:pixelSize
   };
   const topU={...u,uSlab:v4(),uShown:v1()},insideU={...u,uSlab:v4(),uShown:v1()};
-  const cube=keep(box()),shaders=new Map();
+  const whole=keep(everywhere()),shaders=new Map();
   let files=null,signal,tierNow=tier,disposed=false,moving=true;
   let now={weather:"clear",elevation:45,toSun:[0,1,0]},across=[1,0],eye=.005,place=[0,0],placeBefore=null,speed=0,above=false;
   let shown=null,next=null,fade=null,wanted=null,busy=false,tile=null,tiled=0,asked=false,wind=0,waiting=0;
@@ -48,9 +48,9 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
   function shader(defines){
     const key=defines.join("-");
     if(!shaders.has(key)){
-      const material=keep(new THREE.ShaderMaterial({vertexShader:SKY_VS,fragmentShader:SKY_FS,uniforms:u,side:THREE.BackSide,depthWrite:false,
+      const material=keep(new THREE.ShaderMaterial({vertexShader:SKY_VS,fragmentShader:SKY_FS,uniforms:u,depthWrite:false,
         defines:Object.fromEntries(defines.map(d=>[d,1]))}));
-      const mesh=put(new THREE.Mesh(cube,material),2,"sky"+(key&&"-"+key.toLowerCase()));mesh.frustumCulled=false;mesh.visible=false;
+      const mesh=put(new THREE.Mesh(whole,material),2,"sky"+(key&&"-"+key.toLowerCase()));mesh.frustumCulled=false;mesh.visible=false;
       const entry={mesh,ready:false};shaders.set(key,entry);
       entry.compiled=Promise.resolve(compile()).catch(()=>{}).then(()=>{entry.ready=true;onChange();});
     }
@@ -75,7 +75,7 @@ export function createSky({renderer,put,pictures,progress,tier="phone",pixelSize
     if(top)return;
     const make=(vertexShader,fragmentShader,uniforms,more)=>keep(new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms,transparent:true,depthWrite:false,...more}));
     top=put(new THREE.Mesh(keep(sheet()),make(TOP_VS,TOP_FS,topU)),2.6,"clouds-below");
-    inside=put(new THREE.Mesh(cube,make(INSIDE_VS,INSIDE_FS,insideU,{side:THREE.BackSide,depthTest:false})),6.5,"clouds-around");
+    inside=put(new THREE.Mesh(whole,make(INSIDE_VS,INSIDE_FS,insideU,{depthTest:false})),6.5,"clouds-around");
     for(const part of [top,inside]){part.frustumCulled=false;part.visible=false;}
     void compile();
   }

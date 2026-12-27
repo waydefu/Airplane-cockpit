@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The shapes the sky is drawn on: a box around the eye, a round sheet for the layer of clouds seen from above, the stars.
+// The shapes the sky is drawn on: a triangle over the whole picture, a round sheet for the layer of clouds seen from above, the stars.
 import * as THREE from "three";
 
-/** Sides of a box around the eye: every pixel gets its exact direction from the corners. */
-export const box=()=>new THREE.BoxGeometry(2,2,2);
+/** One triangle that covers the whole picture, for EVERYWHERE in sky-shaders.mjs. */
+export function everywhere(){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));return g;}
 /** A round sheet around the eye whose rings grow with the distance, seen from above only. */
 export function sheet(from=.02,to=420,rings=46,sides=64){
   const p=[],index=[];

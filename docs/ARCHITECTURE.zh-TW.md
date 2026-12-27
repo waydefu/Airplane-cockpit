@@ -91,6 +91,7 @@
 - 每片雲有三組光：從下方（太陽低於 2.6°）、從側面、從高處（14° 以上），由 `lightFor` 選擇；檔案寫在 `public/assets/sky/sky.json`。晴朗以外每種天氣都有兩到三層，各自移動：少雲、疏雲、多雲後面有卷雲，陰天與下雨後面是密閉的高層；疏雲、多雲、陰天、下雨前面再加低處的碎雲（`front`）。疏雲與多雲的卷雲不寫進報告：第三層要遮住天空八分之五以上才報。
 - 圖是圓的：正中央是天頂，圓周是地平線，所以頭頂不會擠成一點，也沒有接縫。
 - 場景的光也來自同一份表：霧與遠山的顏色、天光與陽光的色調、玻璃與水面的反射。太陽高時亮度沿用 `environment-logic.mjs` 的計算；太陽低時，天空的圖顯影得比較亮，地面、座艙與窗燈的亮度跟著它走。
+- 陰天、雨和霧的白天，畫面照相機的做法曝光較久：多出來的倍數是 `environment-logic.mjs` 的 `longerUnderCloud()`，太陽 5 度以下不作用、24 度以上全開；太陽低時座艙的光是跟著曝光算的，提早開會讓座艙變暗。天空自己提亮多少是 `sky-logic.mjs` 裡 `MOOD` 的 `noon`。燈看不看得見（`darkFor()`）要先除掉這個倍數，否則雨霧天的飛機燈會消失。朝下、被遮住的面依 `outside-shine-logic.mjs` 的 `UNDERNEATH` 拿回一部分地面反射的日光，各種天氣都有。沒有太陽的白天，東西旁邊沒有影子，底下的柔和陰影由 `outside-contact-logic.mjs` 的 `CLOUDY` 決定，和夜晚用同一組形狀；晴天不畫。座艙白天的窗光是 `materials-logic.mjs` 的 `LIGHT.day`，天亮後才開始加，深夜沿用原來的數字。
 - 天空的著色器直接輸出最後的顏色，不經過 three.js 的色調映射。其他物件仍用 ACES，所以表裡另有一份換算過的顏色給它們用；改曝光時兩邊要一起看。
 - 先用小圖，再換清晰圖；換天氣或時刻時交叉淡入（使用者選的 3 秒、時間自然經過的 60 秒、減少動態效果時 1.2 秒）。一次最多留兩片雲。淡入時兩片雲用同一個混合後的陽光與天光，同一個畫面不會有兩種顏色的雲；只有高度差很多的雲受光才不同。
 - 飄動：雲跟著風走，走到一片圖的盡頭之前，換成同一片雲的鏡像。風向與風速在 `CLOUD_WIND`。
@@ -209,7 +210,10 @@
 | `sun-lid-logic.mjs` | 只給日光計算看的遮板，補上模型沒有封起來的地方 |
 | `rain.mjs` | 雨：眼睛四周的雨絲、地上的水花、擋風玻璃的水珠；第一次下雨才做 |
 | `glass-drops-logic.mjs` | 擋風玻璃上的水有多大（公釐）：雨滴攤開後的寬度、多寬會滑下、靜止水珠的圖；細水痕的尺寸 |
-| `environment-logic.mjs`、`environment.mjs`、`environment-shaders.mjs` | 太陽、天氣等計算；窗外場景；它的著色器 |
+| `environment-logic.mjs`、`environment.mjs`、`environment-shaders.mjs`、`environment-shapes.mjs` | 太陽、天氣等計算；窗外場景；它的著色器；貼著地面圖與地平線圖的形狀 |
+| `painted-lines-logic.mjs`、`painted-figures-logic.mjs`、`environment-ground.mjs` | 3 號停機坪的標線，做成形狀，走到哪裡看都清楚；地上的數字 0 到 9；畫停機位四周的地面圖與這些標線，乾濕、機內外各一種材質 |
+| `rubber-logic.mjs`、`noise-logic.mjs` | 滑行道與引導線旁的胎痕：開啟時算出一張 2048×608 的小圖，地面圖與鋪面各讀一次，所以跨過交界也連續，交會處不會加倍變黑；產生圖片的程式和瀏覽器共用的雜訊 |
+| `depth-steps.mjs` | 機場裡同一平面上的東西誰蓋住誰：圖、鋪面、標線、陸地、海面的深度順序（GLSL） |
 | `sky-logic.mjs`、`sky.mjs`、`sky-shaders.mjs`、`sky-shapes.mjs` | 天空：每種天氣的雲量、雲種與雲底（通播的文字也由此而來）、哪個時刻用哪一組光、顏色表的混合、風；下載、替換與繪製；它的著色器；畫天空用的形狀 |
 | `region-logic.mjs`、`ground-height-logic.mjs` | 經緯度、區域公尺與機場公尺之間的換算，地球曲率；某一點的地面高度，機場內只用公布的標高 |
 | `draw-runs-logic.mjs`、`draw-runs.mjs` | 大型網格（機場、停放的飛機、國道、機坪）只畫鏡頭看得到的索引區段，並盡量併成一次繪製；鏡頭每次改變都重算 |
@@ -224,7 +228,7 @@
 | `outside-contact-logic.mjs`、`outside-contact.mjs` | 夜裡輪胎、輪擋、三角錐、樓梯腳、機腹與引擎下的軟影：位置與濃度；畫出來 |
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
 | `outside-shine-logic.mjs`、`outside-shine.mjs` | 漆面與金屬映出四周：天空小圖的大小與多久重畫、漆與鍍鉻的數值；畫那張小圖，算反射光線落在地面哪裡 |
-| `ground-grain-logic.mjs`、`ground-grain.mjs`、`ground-wet.mjs` | 用程式算出石粒與裂縫兩張小圖；水泥與柏油的顆粒、板塊深淺、修補、油漬與粗糙面的反光；機外畫面裡濕地面的倒影 |
+| `ground-grain-logic.mjs`、`ground-grain.mjs`、`ground-wet.mjs` | 用程式算出石粒與裂縫兩張小圖；水泥與柏油的顆粒、板塊深淺、接縫、修補、油漬與粗糙面的反光（`WORN_PICTURE`：下面已有烘焙的使用痕跡，自己就少加）；機外畫面裡濕地面的倒影 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
 | `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場畫面：起點、「接著上次」與放棄前的詢問 |
 | `begin-list-logic.mjs`、`begin-state-logic.mjs` | 飛行可以從哪裡開始與它的用詞；照規則把飛機做到那裡，選了冷艙以外的起點才下載 |
@@ -651,9 +655,9 @@
 - 三個座標：場景固定；座艙、手指、標記與兩個既有鏡頭都在飛機座標；`viewer-pose.mjs` 的第三個鏡頭等於「飛機姿態 × 遠鏡頭」，只用來畫窗外。只設定它的位置與方向，不直接寫矩陣。
 - 每張畫面的次序：`runner.frame()` → 機外活動部件 → 兩步之間的姿態 → 鏡頭 → 窗外看得到什麼 → 顯示器（移動時每張畫面最多重畫一個）→ 陽光 → 繪製。飛機換了位置（`runner.jumps` 變大）時，不與之前的位置混合。
 - 屬於飛機、卻和窗外一起畫的東西（玻璃上的雨）使用飛機座標的矩陣，離原點幾公里也不會抖動。著色器裡的差異由 `uAway`、`uReach`、`uToShip` 這幾個值控制，停在機位時和原本相同。
-- 一塊地只有一個主人：烘焙的地面圖只在它依 88 號停機位製作時才畫，而且只畫 `BAKED_GROUND` 圓內；其餘是 `pavement.mjs` 的鋪面。鋪面外是真實地面（`land.mjs`）；機場範圍內它放平並低 0.5 公尺。
+- 一塊地只有一個主人：烘焙的地面圖只在它依 88 號停機位製作時才畫，而且只畫 `BAKED_GROUND` 圓內、`PICTURE_NORTH` 以南；其餘是 `pavement.mjs` 的鋪面。地面圖是給停機位上的眼睛看的，離開後近看就糊，所以圓內停機位與機頭前道路的標線不在圖裡（`groundInPicture()`），由 `painted-lines-logic.mjs` 的形狀畫；飛機旁那張清楚的機坪圖也一樣。`groundAt()` 仍算得出整片地面，測試用它比對位置。圖裡的混凝土只有深淺、沒有色調，壓縮後才不會出現色塊。停機位的使用痕跡在 `scripts/apron-wear.mjs`，畫進地面圖；滑行道與引導線旁的胎痕只在 `rubber-logic.mjs` 的 `filmAt()`：算成一張圖，地面圖（圓內）與鋪面都讀它，圓外的地面圖由產生程式用同一個函式畫進去。鋪面外是真實地面（`land.mjs`）；機場範圍內它放平並低 0.5 公尺。
 - 真實地面只列出看得到的塊。鏡頭轉動**或前進**都要重列：起飛滑跑時方向不變，只看轉動會在跑道旁留下一個洞。
-- 標線、瀝青、混凝土與烘焙的地面在同一平面上，深度依次往後推一小段（眼睛高度的千分之幾），否則會互相穿透。面的邊長不超過 160 公尺，太長的面在近處深度不準，標線會時有時無。
+- 標線、瀝青、混凝土與烘焙的地面在同一平面上，深度依次往後推一小段（眼睛高度的千分之幾），否則會互相穿透。真實地面在機場範圍內也往後推，所以海面推得比它更後面（`DEPTH.sea`）。面的邊長不超過 160 公尺，太長的面在近處深度不準，標線會時有時無。
 - 天黑時，飛機自己的燈照亮範圍內的一切：機坪圖、鋪面、標線、草地、建築、行駛的車輛、停放的飛機、人員、地勤車輛、飛機自己與雨絲。全部呼叫同一個 `shipLight(p, n)`（`ship-light-logic.mjs`），`p` 是場景座標、`n` 是表面方向。新的材質要接就把 `SHIP_LIGHT` 放進著色器一次；用 `environment.mjs` 的 `make()` 建的已經有它的 uniform。
 - 光束固定在飛機座標，著色器先把那一點換進飛機座標，所以抬頭、傾斜、離地不必另外寫。強度照真燈的 cd 與距離平方，立著的東西比平地亮得多；眼睛能同時看清很亮與很暗的東西，畫面不能，所以加上去之前先壓縮（`RESPONSE`，示意）。地面反光照到機鼻下方是 `BOUNCE`，也是示意：它留在地面裡、不跟著機頭抬起，不照水平的地面，離地約 12 公尺就沒有了。JS 版是 `lightAt()`，和著色器算同一件事，測試用它；改一邊就要改另一邊。天色多暗只有一個數（`createShipLight()` 的 `dark`），飛機的燈與座艙看到的指揮棒共用。柏油與標線會把低角度的光送回燈的方向，眼睛就在那裡，所以比混凝土多亮 `SENT_BACK` 倍（示意）。沒有做：別的東西擋住這些光（車後沒有影子）、雲與霧裡的光柱、遠處全景圖上的建築。燈的位置取自模型；真機的燈朝下幾度沒有來源，1.2° 到 4° 是示意。
 - 機身的反光（中、高畫質）：天空、雲與天際線畫成一張 128 或 256 像素的圓形小圖，光線改變或每 2 秒才重畫一次；整個場景**不會**再畫第二次。地面不在小圖裡，由每個像素算反射光線落在機坪哪一點，再查陰影與機坪圖，所以機腹映出的影子與標線在正確的位置。小圖在 `outside.beforePicture()` 裡畫，自己組畫面的人（例如拍影片）要先呼叫它。
@@ -720,7 +724,7 @@
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`access-parts.mjs`、`service-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `src/lamp-sight-data.mjs` | `node scripts/bake-lamp-sight.mjs`（約半分鐘，只需要 meshoptimizer） | 重做 `aircraft.glb` 之後，或改變 `aircraft-stars-logic.mjs` 的燈位；測試會提醒 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
-| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做 |
+| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做。停機坪的使用痕跡在 `scripts/apron-wear.mjs`，車輛停的位置讀 `src/ground-layout.mjs`；那裡的路線改了，就重做 `--only apron,ground` 並更新 `verify-assets.sh` 的雜湊 |
 | `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |
 | `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效；空調聲由 `scripts/synth-aircond.mjs` 計算，沒有錄音 |
@@ -748,7 +752,7 @@ node tests/browser-smoke.mjs
 SMOKE_LAYOUT=desktop SMOKE_SHARD=1/4 node tests/browser-controls.mjs   # 點每一個控制器
 node tests/browser-touch.mjs                                            # 真正的觸控：滑動、捲動、兩指、引導列、各頁是否放得下、手機版面的規則
 SMOKE_LAYOUT=phone node tests/browser-story.mjs                         # 從冷艙到兩具引擎運轉再停車，以及常見錯誤
-SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗
+SMOKE_LAYOUT=phone node tests/browser-outside.mjs                       # 機外視角、部件名稱、下載失敗；SMOKE_PARTS=views 或 walk（繞機）只跑一半
 node tests/browser-time.mjs                                             # 小倒數：放得下、按得到、倍率與限制
 SMOKE_LAYOUT=phone node tests/browser-keep.mjs                          # 接著上次、起點、返回鍵、螢幕亮著、長時間幀率測試
 SMOKE_LAYOUT=phone node tests/browser-chatter.mjs                       # 隨機對話與機組廣播

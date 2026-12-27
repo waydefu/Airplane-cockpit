@@ -2,9 +2,11 @@
 // What the scenery does for the outside views: the apron around the aircraft in detail with live shadows, and the
 // light of the scene as plain numbers for everything that src/outside-material.mjs draws.
 import * as THREE from "three";
+import {MARKS_REACH,PICTURE_NORTH} from "./painted-lines-logic.mjs";
 import * as L from "./environment-logic.mjs";
 import {bounceFrom,darkFor} from "./ship-light-logic.mjs";
 import {VEHICLES} from "./traffic-logic.mjs";
+import {JOINTS} from "./ground-grain-logic.mjs";
 
 const f=x=>x.toFixed(4),{x:PX,z:PZ,width:PW,depth:PD}=L.APRON_PATCH;
 // The baked ground light contains the shadow of our own aircraft, standing still at three sun positions. Around the
@@ -12,7 +14,7 @@ const f=x=>x.toFixed(4),{x:PX,z:PZ,width:PW,depth:PD}=L.APRON_PATCH;
 const CENTRE=[15,0],OPEN_FROM=52,OPEN_TO=66,EDGE=4;
 // Concrete slabs as scripts/build-terrain.mjs paints them, in metres along and beside the runway. Beyond the sharp
 // picture their joints and grain are drawn by the shader, because the ground picture is made for the cockpit's eye point.
-const SLAB=L.APRON_SLAB,CONCRETE=[215,438].map(v=>v-L.STAND.right),TURN=(L.STAND.trueHeadingDeg-L.STAND.runwayBearing)*L.RAD;
+const CONCRETE=[215,438].map(v=>v-L.STAND.right),TURN=(L.STAND.trueHeadingDeg-L.STAND.runwayBearing)*L.RAD;
 /** What dims the floodlit ground picture's colour to its brightness: its dark tones are compressed into coloured blocks. */
 const NIGHT_TINT=[1.07,.97,.80];
 
@@ -40,13 +42,15 @@ float meetsAircraft(vec3 p,vec3 r){
   ofTail=t<0.?0.:smoothstep(-soft,soft,min(min(q.x-28.6-.88*(q.y-2.),35.2-q.x),min(q.y-1.5,7.9-q.y)));metUp/=metAll;h=max(h,ofTail);ofTail=ofTail*ofTail/(ofTail*ofTail+metAll);return h;
 }`;
 
+/** How much longer this light is exposed because of the clouds, see longerUnderCloud(): lamps are measured against the day, not against the picture of it. */
+const heightOf=uSunDir=>Math.asin(Math.min(1,uSunDir.value.y))*180/Math.PI,longerThen=(uOver,uSunDir)=>L.longerUnderCloud(uOver.value,heightOf(uSunDir));
 /** The uniforms of SHIP_LIGHT in ship-light-logic.mjs, one set for all that is drawn. dark: 0 to 1, for every lamp that is off by
  * day. relight(): after the light of the scenery, shared, has changed; follow(): before every picture. */
 export function createShipLight(ship){
   const uniforms={uBeamFrame:{value:ship.toShip},uBeams:{value:new THREE.Vector4()},uBounce:{value:new THREE.Vector4()},uBeacon:{value:0}},dark={value:0},bounce=[0,0,0,0];
   return {
     uniforms,dark,
-    relight({uAmb,uSun}){dark.value=darkFor(uAmb.value.y+uSun.value.y);},
+    relight({uAmb,uSun,uOver,uSunDir}){dark.value=darkFor((uAmb.value.y+uSun.value.y)/longerThen(uOver,uSunDir));},
     follow(){const on=uniforms.uBeams.value.copy(ship.beams).multiplyScalar(dark.value);uniforms.uBounce.value.fromArray(bounceFrom(ship.toScene.elements,on,bounce));}
   };
 }
@@ -70,7 +74,10 @@ vec3 floodLight(vec2 p){
   float front=length(max(vec2(abs(r.x-${f(FRONT[0])})-${f(FRONT[1])},${f(FRONT[2])}-r.y),0.));
   return vec3(.25,.225,.19)*min(.35*near+exp(-front/110.)*(1.-smoothstep(200.,400.,front)),1.5);
 }
-float toPavement(vec2 p,float reach){return smoothstep(.7*reach,.97*reach,length(p))*(1.-smoothstep(400.,500.,reach));}`;
+float toPavement(vec2 p,float reach){
+  float north=dot(p,vec2(${f(Math.sin(TURN))},${f(Math.cos(TURN))}))*${f(-MARKS_REACH/PICTURE_NORTH)};
+  return smoothstep(.7*reach,.97*reach,max(length(p),north))*(1.-smoothstep(400.,500.,reach));
+}`;
 /**
  * GLSL: the headlights of the vehicles on the service roads at p with the normal n, on the ground and on whatever stands in their way. Reach and strength:
  * 示意, and the lamps shine from higher up than they are, else the ground gets nothing beside a wall.
@@ -114,8 +121,8 @@ float mirrorsAircraft(vec3 p,vec3 r){return meetsAircraft((uToShip*vec4(p,1.)).x
 /** GLSL for the ground shader when OUTSIDE is defined: parameters, surface and light, wet reflection. */
 export const OUTSIDE_PARS=/*glsl*/`
 #ifdef OUTSIDE
-uniform sampler2D uApron,uGrain;uniform float uApronOn,uFine;${LIVE_SHADOW}
-/** Brightness of the concrete next to its average: grain in three sizes and the joints between the slabs. */
+uniform sampler2D uApron,uGrain;uniform float uApronOn,uFine;${LIVE_SHADOW}${JOINTS}
+/** Brightness of the concrete next to its average: grain in three sizes, and the joints where paving() does not draw them. */
 vec2 apronFrame(vec2 xz){return -vec2(${f(Math.cos(TURN))}*xz.x-(${f(Math.sin(TURN))})*xz.y,${f(Math.sin(TURN))}*xz.x+${f(Math.cos(TURN))}*xz.y);}
 vec3 blots=vec3(.5); // what concrete() has read last; the third, over 160 m, is read only for the grain
 float concrete(vec2 xz){
@@ -123,11 +130,9 @@ float concrete(vec2 xz){
   float on=smoothstep(${f(CONCRETE[0])},${f(CONCRETE[0]+1)},p.y)*(1.-smoothstep(${f(CONCRETE[1]-2)},${f(CONCRETE[1]-1)},p.y));
   blots=vec3(texture2D(uGrain,p*.21+.37).r,texture2D(uGrain,p*.043+.11).r,.5);
   float grain=.225;if(uFine<.5||uFine>1.5)grain=texture2D(uGrain,p*.9).r*.45; // at the medium quality the stones stand for it
-  grain+=blots.x*.75+blots.y*.8; // average 1
-  vec2 cell=fract(p/${f(SLAB)})*${f(SLAB)},width=fwidth(p);cell=min(cell,${f(SLAB)}-cell);
-  // A joint thinner than a pixel becomes a paler line of one pixel, and fades once whole slabs shrink to pixels.
-  vec2 joint=(1.-smoothstep(vec2(.02),vec2(.05)+width,cell))*.07/(.07+width);
-  return mix(1.,grain*(1.-.65*max(joint.x,joint.y)),on);
+  grain=1.+.45*(grain+blots.x*.75+blots.y*.8-1.); // stains and wear are in the picture, this is only for what it is too coarse
+  if(uFine<.5)grain*=1.-.6*joints(p,fwidth(p));
+  return mix(1.,grain,on);
 }
 #endif`;
 export const OUTSIDE_SURFACE=/*glsl*/`
@@ -135,7 +140,10 @@ export const OUTSIDE_SURFACE=/*glsl*/`
   #ifdef OUTSIDE
   vec2 place=(vPos.xz-vec2(${f(PX)},${f(PZ)}))/vec2(${f(PW)},${f(PD)}),rim=min(place,1.-place)*vec2(${f(PW)},${f(PD)});
   float inside=smoothstep(0.,${f(EDGE)},min(rim.x,rim.y))*uApronOn;vec4 near=texture2D(uApron,place);
-  a.rgb=mix(a.rgb*concrete(vPos.xz),near.rgb,inside);
+  a.rgb*=concrete(vPos.xz);
+  #ifndef MARKS
+  a.rgb=mix(a.rgb,near.rgb,inside); // the lines are in neither picture
+  #endif
   n=mix(n,dot(n,vec3(.2126,.7152,.0722))*vec3(${NIGHT_TINT.map(f)}),open);
   l=mix(l,vec4(uOpenSun,1.),open);l.a*=mix(1.,near.a,inside);l.rgb*=sunReaches(vPos);n*=lampReaches(vPos);
   if(uFine>.5)blots.z=texture2D(uGrain,apronFrame(vPos.xz)*.0061+.77).r;
@@ -187,13 +195,13 @@ export const LAMP_WAY=Object.freeze(LAMP_DIRECTIONS[0].map(x=>x/Math.hypot(...LA
 const FLOOD=[1.1,.99,.81],FLOOD_ON_APRON=.233,APRON_COLOUR=[.217,.203,.176];
 /** Fills one reused object: arrays of three numbers and plain numbers. `sky` is the table that skyAt() reads. */
 export function createOutsideLight(){
-  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],groundLamp:[0,0,0],groundAlbedo:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
+  const light={sunDirection:[0,1,0],sunColor:[0,0,0],skyColor:[0,0,0],groundColor:[0,0,0],groundLamp:[0,0,0],groundAlbedo:[0,0,0],lampColor:FLOOD.slice(),night:0,wet:0,longer:1,soft:0,haze:[0,0,0],fogColor:[0,0,0],rain:0,overcast:0};
   const row=Math.round(Math.sqrt(.035/(Math.PI/2))*(L.SKY_H-1));
   return (shared,sky,levelSun,weather)=>{
     const {uSun,uAmb,uSunDir,uBeta,uLamp,uWet}=shared;
     uSunDir.value.toArray(light.sunDirection);uSun.value.toArray(light.sunColor);uAmb.value.toArray(light.skyColor);uBeta.value.toArray(light.haze);
     const level=Math.max(0,light.sunDirection[1])*levelSun;
-    light.night=uLamp.value;light.wet=uWet.value;light.rain=weather.rain;light.overcast=weather.overcast;
+    light.night=uLamp.value;light.wet=uWet.value;light.rain=weather.rain;light.overcast=weather.overcast;light.longer=longerThen(shared.uOver,uSunDir);light.soft=L.cloudShade(weather.overcast,heightOf(uSunDir));
     for(let c=0;c<3;c++){
       let horizon=0;for(let i=0;i<L.SKY_W;i++)horizon+=sky[(row*L.SKY_W+i)*4+c]/L.SKY_W;
       light.fogColor[c]=horizon;
