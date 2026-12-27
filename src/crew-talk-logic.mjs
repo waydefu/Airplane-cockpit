@@ -26,6 +26,7 @@ const isFresh = (s, {at, from}) => {
 const boardsLater = (s, waited) => asksToBoard(s) && (fuelToCome(s) || waited > PATIENCE);
 /** The brake is set, but the engines still hold up what follows. */
 const brakeWaits = s => s.departure.stage === "pushed" && s.parkingBrake && openNeeds(s).length > 0;
+const ASKS_TO_CLOSE = "crew-may-close";
 const FLYING = Object.values(TAKEOFF_CALLS).flat();
 
 /** What is said when a list goes on from `was` to `now`, both as checkNow() returns them. */
@@ -55,7 +56,10 @@ export function createCrewTalk() {
   /** The answer to the purser, at the stand or with the button that begins the departure. */
   function agree(s) {
     const now = agreedToClose(s);
-    if (now && !agreed) add("close", [CABIN_CALLS.close], agreedToClose);
+    if (now && !agreed) { // a question that could not be said yet comes with it
+      const asked = !queue.some(({id}) => id === ASKS_TO_CLOSE);
+      add("close", asked ? [CABIN_CALLS.close] : [CABIN_CALLS.mayClose, CABIN_CALLS.close], agreedToClose, {first: true});
+    }
     agreed = now;
   }
   /** Before an engine is started in the push-back. When it turns already nobody asks any more. */
@@ -109,9 +113,11 @@ export function createCrewTalk() {
       queue = queue.filter(({holds}) => holds(s));
       if (!free || !queue.length) return null;
       said = queue.shift();
-      const {holds, reads, ...item} = said;
+      const {holds, reads, first, ...item} = said;
       return item;
     },
+    /** Something is due that has to be heard before the crew goes on. */
+    get waits() {return queue.some(({first}) => first);},
     again() {if (said) queue.unshift(said); said = null;},
     ahead: s => s.departure.stage === "askTakeoff" || s.departure.stage === "lineUp" ? FLYING : []
   };

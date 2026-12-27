@@ -11,6 +11,8 @@ import {PURSER} from "./departure-texts.mjs";
 const CABIN_DOORS = ["L1", "R1", "L4", "R4"].filter(id => DOORS[id]);
 /** Seconds, 示意: the question; then the answer and the way from the interphone to the door. */
 const ASKS = 5, SHUTS = 13;
+/** Seconds, 示意: so long the purser waits for words that cannot be said yet; the clearance on the radio takes 26. Then she shuts the doors all the same. */
+const PATIENT = 40;
 
 export const isCabinDoor = id => CABIN_DOORS.includes(id);
 /** Everybody has come and sits. */
@@ -30,8 +32,10 @@ export const agreedToClose = s => {
 export const asksToClose = s => s.departure.stage === "parked" && seated(s) && cabinOpen(s) && !agreedToClose(s);
 /** She gets it by itself in a moment: the user has given it before she could ask. */
 export const answerComes = s => !!preparing(s);
-export const PURSER_CLOSES = "座艙長：「" + PURSER.mayClose + "」", CAPTAIN_AGREES = "機長：「" + PURSER.close + "」";
+export const PURSER_CLOSES = "座艙長：「" + PURSER.mayClose + "」", CAPTAIN_AGREES = "機長：「" + PURSER.close + "」", CLOSES = "等待座艙長關上艙門";
 
+/** The voices tell it: the captain's answer is due, but somebody else is speaking. In quiet, in fast time or on a hidden page nobody has to be waited for. It is not saved. */
+export function answerWaits(s, waits) {const stay = preparing(s); if (stay) stay.unsaid = waits;}
 /** The clearance is asked for: does what is still open in the cabin need words? Sets when they begin. */
 export function beginClosing(s, stay) {
   stay.progress = cabinOpen(s) ? from(s) : 1;
@@ -45,8 +49,12 @@ export function whileAgreeing(s, stay, seconds) {
   if (stay.progress >= 1) return "";
   if (s.ground.services.boarding) return "等待旅客坐好";
   if (stay.progress < ASKS / SHUTS && !seated(s)) stay.progress = ASKS / SHUTS; // nobody has come: nobody asks
+  if (stay.unsaid && stay.progress >= ASKS / SHUTS && (stay.patience ??= PATIENT) > 0) {
+    stay.patience -= seconds;
+    return CLOSES;
+  }
   stay.progress = Math.min(1, stay.progress + seconds / SHUTS);
-  return stay.progress >= 1 ? "" : stay.progress < ASKS / SHUTS ? PURSER_CLOSES : "等待座艙長關上艙門";
+  return stay.progress >= 1 ? "" : stay.progress < ASKS / SHUTS ? PURSER_CLOSES : CLOSES;
 }
 /** Seconds until the doors begin to shut. */
 export const agreedIn = (s, stay) => cabinOpen(s) ? (1 - stay.progress) * SHUTS : 0;

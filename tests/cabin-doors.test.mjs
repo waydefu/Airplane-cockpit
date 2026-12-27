@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createCrewTalk} from "../src/crew-talk-logic.mjs";
+import {createTower} from "../src/tower.mjs";
 import {advanceDeparture, startDeparture} from "../src/departure-logic.mjs";
 import {departureView, saidNow} from "../src/departure-view-logic.mjs";
 import {nextStep} from "../src/guide.mjs";
@@ -65,4 +66,28 @@ test("without anybody on board nobody asks, without an open door nobody speaks, 
 });
 test("a cargo door and a vehicle need no word of the purser", () => {
   const s = boarded(); operateDoor(s, "cargoFwd"); run(s, 60); assert.ok(s.doors.cargoFwd > .9); requestService(s, "clearance"); run(s, .25); assert.equal(s.doorTargets.cargoFwd, 0); assert.equal(s.doorTargets.L1, 1);
+});
+test("without an open door the purser has nothing to ask, whatever is pressed next", () => {
+  const {s} = readyWithApu(); assert.equal(s.doorTargets.L1, 0); assert.equal(asksToClose(s), false); assert.doesNotMatch(departureView(s).detail, /艙門/); startDeparture(s); assert.equal(asksToClose(s), false);
+});
+/** The page with its one player, which somebody else holds from `from` to `to`, seconds; a line of the crew takes `line` seconds. */
+function page(s, {from, to, pressed, seconds = 90, line = 2.5, hurry = false, hidden = false}) {
+  let now = 0, until = 0; const order = [], once = id => order.includes(id) || order.push(id);
+  const player = {get playing() {return now < until ? "crew" : now >= from && now < to ? "another" : null;}, play({lines}) {assert.equal(this.playing, null, "nobody talks over another voice"); order.push(...lines.map(({id}) => id)); until = now + lines.length * line;}};
+  const tower = createTower({player}); tower.tick(s, hurry, hidden, .25);
+  for (; now < seconds; now += .25) {
+    if (now === pressed) requestService(s, "clearance"); if (s.doorTargets.L1 === 0) once("door"); if (!s.ground.services.stairs || s.ground.services.stairs.phase === "leaving") once("stairs");
+    advance(s, .25); advanceDeparture(s, .25); tower.tick(s, hurry, hidden, .25);
+  }
+  return order;
+}
+test("while another voice is heard the doors wait for the captain's answer, and for a question that could not be said yet", () => {
+  after(page(boarded(), {from: 10, to: 37, pressed: 11}), "cabin-may-close", "cabin-close", "door", "stairs"); // as long as the clearance on the radio
+  const both = page(boarded(), {from: 0, to: 12, pressed: 2}); after(both, "cabin-may-close", "cabin-close", "door", "stairs"); assert.ok(!both.includes("cabin-stand-by"), "nobody is asked for patience any more");
+});
+test("nobody waits for words for ever: a player that is never free, fast time and a hidden page shut the doors as well", () => {
+  after(page(boarded(), {from: 10, to: Infinity, pressed: 11}), "cabin-may-close", "door", "stairs");
+  for (const how of [{hurry: true}, {hidden: true}]) {const s = boarded(); page(s, {from: 0, to: Infinity, pressed: 1, seconds: 15, ...how}); assert.equal(s.doorTargets.L1, 0, "without any delay");}
+  const s = boarded(); page(s, {from: 0, to: Infinity, pressed: 1, seconds: 15}); assert.equal(s.doorTargets.L1, 1); assert.match(saidNow(s), /機長：「.*關艙門/, "who hears nothing reads it");
+  const {state} = restoreState(JSON.parse(JSON.stringify(s))); run(state, 15); assert.equal(state.doorTargets.L1, 0, "opened again, nobody speaks");
 });
