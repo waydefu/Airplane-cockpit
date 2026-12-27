@@ -22,6 +22,7 @@ import {picturesOf} from "./picture-levels.mjs";
 const FOLDER=new URL("../public/assets/aircraft/",import.meta.url);
 const CLEAR=.05; // share of what is behind it that the clear cover of a wing tip lamp hides
 const ANISOTROPY={low:2,medium:4,high:8};
+const MOST=256; // instances in one batch, for the texture with their places at rest
 /** Attribute names in our material, by their names in the file. */
 const ATTRIBUTES={position:"position",normal:"normal",uv:"uv",_surface:"surface"};
 
@@ -72,15 +73,17 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
   const matrix=new THREE.Matrix4(),places=createPlaces(),gearShut=new THREE.Vector3(),eye=new THREE.Vector3(),spot=[0,0,0];
   let ready=false,disposed=false,bytes=0,scale=1,equipment=null,arrived=0; // arrived: updates left in which new parts count as moving, so that the shadow is drawn anew
 
+  /** One pixel for each instance of a batch, see restPlaces in outside-material.mjs. */
+  const createPlacesAtRest=()=>{const t=new THREE.DataTexture(new Float32Array(4*MOST),MOST,1,THREE.RGBAFormat,THREE.FloatType);t.needsUpdate=true;return t;};
   /** An empty batch for everything of the main file that shares a picture. */
   function createBatch(key,map){
-    const glass=key==="glass",clear=key==="clear",material=createOutsideMaterial({
+    const glass=key==="glass",clear=key==="clear",rest=map&&createPlacesAtRest(),material=createOutsideMaterial({
       map,occlusion:map?"alpha":false,surface:true,gearShut:map?gearShut:null,lamps:lights.lamps,spots:glass||clear?null:lights.spots,special:glass?withCabinWindows(deck.special,LAMP.cabin):null,
-      tint:new THREE.Color().setScalar(glass?GLASS_TINT:1),glass:clear&&CLEAR,shine:!glass&&!clear,rivets:!!map&&tier==="high"
+      tint:new THREE.Color().setScalar(glass?GLASS_TINT:1),glass:clear&&CLEAR,shine:!glass&&!clear,restPlaces:rest,rivets:tier==="high"
     },uniforms);
     if(map){map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),ANISOTROPY[tier]);pixelsOnGpu(map);textures.push(map);}
     const batch=new THREE.BatchedMesh(0,0,0,material);
-    batch.name="aircraft:"+key;batch.sortObjects=false;batch.castShadow=!clear;batch.userData={shadowMaterial:shadow,entries:[],vertices:0,indices:0};
+    batch.name="aircraft:"+key;batch.sortObjects=false;batch.castShadow=!clear;batch.userData={shadowMaterial:shadow,rest,entries:[],vertices:0,indices:0};
     batches.push(batch);object.add(batch);return batch;
   }
   /** Puts the parts of a file into the batches. meta: of the main file; null for the equipment, which joins them later without a draw call of its own. */
@@ -106,6 +109,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
       list.forEach(({name,mesh})=>{
         const geometry=shapes.get(mesh.geometry).id,id=batch.addInstance(geometry),part=motion.parts.find(p=>p.id===name);
         scale=mesh.matrixWorld.elements[0];batch.setMatrixAt(id,mesh.matrixWorld);
+        if(size.rest){if(id>=MOST)throw new Error("too many parts");size.rest.image.data.set([...mesh.matrixWorld.elements.slice(12,15),scale],4*id);size.rest.needsUpdate=true;}
         batch.userData.entries[id]={part,ranges:part?null:meta?.ranges[key],start:batch.getGeometryRangeAt(geometry).start/3};
         if(part){if(!instances.has(part))instances.set(part,[]);instances.get(part).push({mesh:batch,id});}
       });
@@ -182,7 +186,7 @@ export function createAircraft({renderer,tier="medium",uniforms,pictures,mirror,
     },
     dispose(){
       disposed=true;ready=false;pictures.levels.remove(textures);equipment?.dispose();
-      for(const b of batches){b.dispose();b.material.dispose();object.remove(b);}
+      for(const b of batches){b.dispose();b.material.dispose();b.userData.rest?.dispose();object.remove(b);}
       for(const t of textures)t.dispose();
       lights.dispose();shadow.dispose();batches.length=textures.length=0;instances.clear();
     }
