@@ -367,6 +367,11 @@ const parts={
     // From two places in a row the way back is still the first one; a view chosen by hand ends it.
     await look("APU");await look("慣導");assert.equal(await view(),"captain");await page.goBack();await page.waitForTimeout(700);assert.equal(await view(),from);
     await look("APU");await sheet(page,"views");await page.locator('[data-view="overhead"]').tap();await page.waitForTimeout(500);assert.equal(await back.isVisible(),false);
+    await page.close();
+  },
+  // What there is to read on the tablet while the guide waits. It has a job of its own in the workflow: three aircraft are got ready for it.
+  async tablet(){
+    const page=await enter(options(SIZES.phone),{coach:true}),back=page.locator(".grip-back"),view=()=>page.locator("#viewMap .is-current").getAttribute("data-view");
     // The last load sheet comes while the last passengers sit down: one small button leads to the tablet, and the way back is the same.
     await startAt(page,"sheet");await expectReady(page);await allThere(page);const paper=page.locator("#tabletOffer"),walk=page.locator("#walkOffer"),go=id=>page.evaluate(id=>document.querySelector(`#viewMap [data-view="${id}"]`).click(),id);
     const kept=()=>page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state;}),sizes=[SIZES.barred,SIZES.side,SIZES.phone];

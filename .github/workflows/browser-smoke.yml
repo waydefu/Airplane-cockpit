@@ -79,8 +79,13 @@ jobs:
       fail-fast: false
       matrix:
         layout: [desktop, phone]
-        test: [browser-outside, browser-chatter, browser-screens, browser-keep, browser-lean]
+        test: [browser-chatter, browser-screens, browser-keep, browser-lean]
         include:
+          # With the walk-round it takes a slow machine a quarter of an hour in one piece.
+          - {layout: desktop, test: browser-outside, parts: views}
+          - {layout: desktop, test: browser-outside, parts: walk}
+          - {layout: phone, test: browser-outside, parts: views}
+          - {layout: phone, test: browser-outside, parts: walk}
           # The whole guide twice, by hand and in fast time, takes a slow machine a quarter of an hour: one each.
           # On the desktop "fast" and "mistakes" take up to seven minutes each: alone as well.
           - {layout: desktop, test: browser-story, parts: "guide,real"}
@@ -102,6 +107,7 @@ jobs:
           # Each a quarter of an hour in one piece, the limit of this job. tests/workflows.test.mjs sees to it that no part is left out.
           - {layout: phone, test: browser-touch, parts: "slide,scroll,range,zoom,fit,stack,strip,clear,stand,slow,end,waiting,look,jump,cockpit,crew"} # has its own phones, upright and on their side
           - {layout: phone, test: browser-touch, parts: "side,rest,low,hand,handSide,card,rules"}
+          - {layout: phone, test: browser-touch, parts: "tablet"}
           - {layout: desktop, test: browser-sound} # numbers only, the same in every layout
           - {layout: phone, test: browser-haze} # has its own layout
           - {layout: phone, test: browser-depart, parts: "way,said,crew"} # the developer switch ?depart

@@ -60,10 +60,19 @@ vec3 developed(vec3 c){
   c=exposed(c);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c))+(grain(gl_FragCoord.xy)-.5)/255.;
 }`;
 
+/**
+ * GLSL: vec3 everywhere(float depth): for the triangle of sky-shapes.mjs, which covers the picture at one depth, -1 to 1; the direction of the ray, in
+ * the world. Not a box around the eye: with a corner exactly beside the eye the depth of its sides came out wrong, and the sky hid the ground.
+ */
+const EVERYWHERE=/*glsl*/`
+vec3 everywhere(float depth){
+  gl_Position=vec4(position.xy,depth,1.);
+  vec2 p=(position.xy+vec2(projectionMatrix[2][0],projectionMatrix[2][1]))/vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+  return vec3(p,-1.)*mat3(viewMatrix); // the matrix turns only: from this side it turns back
+}`;
 /** Lies at the end of the depth range, behind everything else. */
-export const SKY_VS=/*glsl*/`
-varying vec3 vDir;
-void main(){vDir=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,p.w*.999995,p.w);}`;
+export const SKY_VS=/*glsl*/`varying vec3 vDir;${EVERYWHERE}
+void main(){vDir=everywhere(.999995);}`;
 
 /** LAYER clouds of the low layer. HIGH far above the ground. FRONT single low clouds before it. FADE a second set of pictures comes up while the first thins out. TILE pieces for flight. NIGHT moon. */
 const LOOKS=/*glsl*/`
@@ -257,7 +266,8 @@ void main(){
   gl_FragColor=vec4(developed(c),o*uShown);
 }`;
 /** Inside: cloud between the eye and everything farther than a wing. Four looks along the ray, each into the same heads as from above, so the shreds fly past. */
-export const INSIDE_VS=/*glsl*/`varying vec3 vDir,vWay;void main(){vDir=position;vWay=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=vec4(p.xy,0.,p.w);}`;
+export const INSIDE_VS=/*glsl*/`varying vec3 vDir,vWay;${EVERYWHERE}
+void main(){vDir=vWay=everywhere(0.);}`;
 export const INSIDE_FS=/*glsl*/`${PARS}varying vec3 vDir;${NEAR}
 void main(){
   vec3 d=normalize(vDir);vec2 f=flat_(d,uTurn,uSide);float K=uKm,eye=uFilm.w,through=1.,seen=0.,light=0.,s=.12;

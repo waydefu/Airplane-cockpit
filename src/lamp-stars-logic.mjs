@@ -10,7 +10,7 @@ const step=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2
  * How dark it is, 0 to 1, from the light of the outside views: lamps outshine what is around them well before the floodlights of the airport go on.
  * uniforms: see createOutsideUniforms().
  */
-export const darkness=({skyColor,sunColor})=>darkFor(skyColor.value.y+sunColor.value.y);
+export const darkness=({skyColor,sunColor,longer})=>darkFor((skyColor.value.y+sunColor.value.y)/longer.value);
 /** The width that counts: a picture on a phone held upright is narrow, but not so far away. */
 export const widthFor=(width,height)=>Math.min(1.33*Math.sqrt(width*height),1.35*width);
 

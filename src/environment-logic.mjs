@@ -222,12 +222,20 @@ export function computeSky(hours,data,{haze=7e-6}={}){
   return {sun,sunColor:ts.map(x=>x*E),ambient:amb.map(x=>x/weight*Math.PI),horizon:hor};
 }
 export const luma=c=>c[0]*.2126+c[1]*.7152+c[2]*.0722;
+/**
+ * How much longer than usual a camera exposes under a closed layer once the sun is high, or the apron and white paint would be the grey of the
+ * evening; 1 without clouds. While the sun is low the picture of the sky decides how bright the scene is, and the flight deck is measured against that.
+ */
+const CLOUD_LONGER=1.08;
+export const longerUnderCloud=(overcast,elevation)=>1+CLOUD_LONGER*overcast*smooth(5,24,elevation);
 /** Eye/camera adaptation: bright enough at dusk, still dark at night. */
 export function exposureFor(hours,weather="clear"){
   const e=sunPosition(hours).elevation,w=typeof weather==="string"?weatherParams(weather):weather;
   const base=e>0?lerp(.235,.128,smooth(0,38,e)):lerp(.60,.235,smooth(-7,0,e));
-  return base*lerp(1,1.45,w.overcast*smooth(-4,6,e));
+  return base*lerp(1,1.45,w.overcast*smooth(-4,6,e))*longerUnderCloud(w.overcast,e);
 }
+/** How much of the daylight comes from a closed layer, without a direction: 0 in the sun and at night, 1 on an overcast day. Then things have a soft shade below them and no shadow beside them. */
+export const cloudShade=(overcast,elevation)=>smooth(.1,.7,overcast)*smooth(0,15,elevation);
 /** Moon used for the night view: position and phase are illustrative, not an ephemeris. */
 export const MOON=Object.freeze({bearing:158,elevation:13.5,phase:.82});
 

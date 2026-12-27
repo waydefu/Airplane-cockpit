@@ -9,6 +9,7 @@
 //         "示意"        our own choice. Heights and looks of all buildings are 示意, and so is what is not named here
 // Not for navigation.
 import {OBSTACLES, POINTS, toRunwayFrame} from "../src/airport-logic.mjs";
+import {LANE_E} from "../src/painted-lines-logic.mjs";
 
 const RAD = Math.PI / 180;
 const from = (source, rows) => Object.freeze(rows.map(row => Object.freeze({...row, source})));
@@ -41,7 +42,7 @@ export const HELIPAD = Object.freeze({u: 706.4, v: 192.8, width: 27, source: "ch
 
 /** Centre lines beside those of our own way: only a line on the concrete, or, with a width (示意), a taxiway of its own. */
 export const LANES = from("chart", [
-  {id: "E", line: [at("W/CC"), [1308.6, 425], [1433.6, 415], [1454.6, 411], [1638.6, 357], [1760, 320]]},
+  {id: "E", line: LANE_E},
   {id: "N2", line: [at("N2/CC"), [1207.6, 236], [971.6, 252], [838, 261.6], [818, 267], [806, 279], [802.6, 294], [806.6, 359], [811.6, 425], [817, 443], [835.6, 458]]},
   {id: "WH", width: 23, line: [[640, 363], [611, 340], [597, 313], [592.6, 275], [600.6, 203], [612, 164], [638.6, 124], [667, 101], [740, 60], [785, 34]]},
   {id: "CC north", width: 23, line: [at("N1/CC"), [1233, 132], [1232.7, 34]]},

@@ -69,6 +69,20 @@ async function drawing(){
   assert.ok(flight.early>0,"everything was there before the flight began");assert.equal(flight.both,false,"pictures of the horizon in front of the real hills");assert.equal(flight.panorama,false);
   assert.ok(flight.triangles<=50000,String(flight.triangles));assert.equal(flight.ground.problem,null);assert.ok(flight.ground.held<=flight.ground.layers);
   assert.ok(flight.ground.bytes<22.5e6&&flight.ground.memory<10.5e6,"memory: "+flight.ground.bytes+" and "+flight.ground.memory);
+  // The sky lies behind everything, whichever way the camera looks. In these directions a corner of a box around the eye lies exactly beside the eye: with such a
+  // box the sky was drawn over ground, aircraft and vehicles alike, one white sheet. The picture shows ground only: without the sky it must be the same.
+  const covered=await page.evaluate(async()=>{
+    await T.until(()=>T.env.sky.state,"the clouds",30000);const was=T.camera.clone();T.look(1362,9,92,30);T.step(.05);
+    const result=[],{x,y,z}=T.camera.position,gl=T.renderer.getContext(),all=T.env.scene.children.filter(o=>/^env:(plain-)?sky/.test(o.name)),shown=all.map(o=>o.visible);
+    const take=()=>{T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    for(const name of ["env:plain-sky",all.find((o,i)=>shown[i]&&o.name!=="env:plain-sky").name])for(const [a,b,c] of [[2,-3,5],[5,-3,2],[1,-3,2],[2,-3,1],[3,-4,7],[3,-5,2]])for(const [e,s] of [[1,1],[1,-1],[-1,1],[-1,-1]]){
+      T.camera.lookAt(x+a*e,y+b,z+c*s);T.camera.updateMatrixWorld();
+      for(const o of all)o.visible=o.name===name;const one=take();for(const o of all)o.visible=false;const other=take();
+      let n=0;for(let i=0;i<one.length;i+=4)if(one[i]!==other[i]||one[i+2]!==other[i+2])n++;if(n)result.push([name,a*e,b,c*s,n]);
+    }
+    all.forEach((o,i)=>{o.visible=shown[i];});T.camera.copy(was);T.camera.updateMatrixWorld();T.step(0);return result;
+  });
+  console.log("covered by the sky",covered);assert.deepEqual(covered,[],"the sky lies over the ground");
   // Another picture quality keeps the ground, and a jump of the camera brings the ground of the new place while the eye stands still.
   const change=await page.evaluate(async()=>{
     const result={bare:[],shown:[]},{chooseTiles,createCatalogue}=await import(new URL("src/land-tiles-logic.mjs",document.baseURI)),{LAND_TIERS,LAYERS}=await import(new URL("src/land-mesh-logic.mjs",document.baseURI));
@@ -141,6 +155,72 @@ async function drawing(){
     return {holes,held:T.env.ground.held,early,error:gl.getError(),other:other/now.length*4};
   });
   console.log(again);assert.equal(again.holes,0);assert.ok(again.held>20);assert.deepEqual([again.early,again.error],[0,0]);assert.ok(again.other<.03,"another picture after a lost context: "+again.other);assert.equal(asked,before,"fetched again");
+  // The lines of the apron lie in one plane with the picture of the ground. Seen at a flat angle some of their points were lost to it, and a line some way off became dashes.
+  // What stands on a line covers it, but for the lowest row of its points: a low black block, like a chock.
+  const painted=await page.evaluate(async()=>{
+    const {toScene}=await import(new URL("src/scene-frame-logic.mjs",document.baseURI)),{STAND:{groundY}}=await import(new URL("src/environment-logic.mjs",document.baseURI)),{THREE,env,camera,renderer}=T,lines=env.scene.getObjectByName("env:apron-marks"),gl=renderer.getContext(),W=960,H=540,result=[];
+    const place=(u,v,h)=>{const [x,z]=toScene(u,v,[0,0]);return [x,groundY+h,z];},clear=renderer.getClearColor(new THREE.Color()).getHex(),was=camera.clone(),only=/^env:(ground|apron-marks|pavement|paint|field)/;
+    const block=new THREE.Mesh(new THREE.BoxGeometry(.5,.16,.5),new THREE.MeshBasicMaterial({color:0x000000}));block.visible=false;
+    renderer.setSize(W,H);renderer.setClearColor(0);camera.aspect=W/H;camera.updateProjectionMatrix();
+    const take=()=>{renderer.clear();renderer.render(env.scene,camera);const a=new Uint8Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    const apart=(a,b,i)=>Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);
+    for(const [height,away,bearing] of [[1.7,60,4.7],[1.7,60,0],[1.7,60,1.6],[1.7,60,3.1],[1.7,120,2],[2.5,40,.8],[5,130,1.6],[5,250,0],[5,250,4.7],[20,100,1]]){
+      camera.position.set(...place(1392+away*Math.cos(bearing),276+away*Math.sin(bearing),height));camera.lookAt(...place(1392,276,0));camera.updateMatrixWorld();T.step(.05);T.step(0);
+      const others=env.scene.children.filter(o=>o.visible&&!only.test(o.name));for(const o of others)o.visible=false;
+      lines.visible=false;const bare=take();lines.visible=true;lines.material.depthTest=false;const free=take();lines.material.depthTest=true;const now=take();let points=0,lost=0;
+      for(let i=0;i<bare.length;i+=4)if(apart(free,bare,i)>6){points++;if(apart(now,bare,i)<3)lost++;}
+      for(const o of others)o.visible=true;result.push({height,away,bearing,points,lost});
+    }
+    // The blocks stand on points of the lines, found in the lines themselves.
+    env.scene.add(block);const at=lines.geometry.getAttribute("position"),through=[];
+    for(const [height,away] of [[1.7,8],[1.7,25],[5,12],[5,60],[12,25]])for(let k=0;k<6;k++){
+      const n=Math.floor((k+.5)/6*at.count),x=at.getX(n),z=at.getY(n),turn=k*1.1;block.position.set(x,groundY+.08,z);
+      camera.position.set(x+away*Math.cos(turn),groundY+height,z+away*Math.sin(turn));camera.lookAt(x,groundY,z);camera.updateMatrixWorld();T.step(.05);T.step(0);
+      const others=env.scene.children.filter(o=>o.visible&&o!==block&&!only.test(o.name));for(const o of others)o.visible=false;
+      lines.visible=false;const bare=take();block.visible=true;const covered=take();lines.visible=true;const now=take();block.visible=false;const line=take();
+      let points=0,shown=0,behind=0;const on=i=>apart(covered,bare,i)>6;
+      for(let i=W*4;i<bare.length;i+=4)if(on(i)){points++;if(apart(line,bare,i)>6)behind++;if(on(i-W*4)&&apart(now,covered,i)>3)shown++;} // the first row that is read is the lowest one
+      for(const o of others)o.visible=true;through.push({height,away,points,behind,shown});
+    }
+    env.scene.remove(block);block.geometry.dispose();block.material.dispose();renderer.setSize(320,200);renderer.setClearColor(clear);camera.copy(was);camera.updateMatrixWorld();T.step(0);return {result,through};
+  });
+  console.log("lines of the apron",painted);
+  for(const {height,away,points,lost} of painted.result){assert.ok(points>50,"no lines to be seen");assert.equal(lost,0,`${lost} of ${points} points of the lines are lost to the ground, ${height} m high, ${away} m away`);}
+  assert.ok(painted.through.reduce((sum,t)=>sum+t.behind,0)>300,"no line behind the blocks");
+  for(const {height,away,points,shown} of painted.through)assert.equal(shown,0,`a line shows through what stands on it: ${shown} of ${points} points, ${height} m high, ${away} m away`);
+  // The sea lies below all land. At the airport the land is written into the depth buffer lower than it is, so that the pavement covers it: seen from
+  // 2000 ft it then lay behind the sea, and the airport was a pale blue rectangle; the air behind the engines showed the sea as well. These views show land only: without the sea they must be the same.
+  const flooded=await page.evaluate(async()=>{
+    const {createPavement}=await import(new URL("src/pavement.mjs",document.baseURI));await T.env.pave({createPavement});
+    const sea=T.env.scene.getObjectByName("env:sea"),gl=T.renderer.getContext(),result=[];
+    const take=()=>{T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    // The range of the camera of the world, a short one like that of the aircraft, and one that begins farther away.
+    for(const [near,far] of [[1,60000],[.1,2000],[15,60000]])for(const [along,height,bearing,down] of [[1362,12,272,30],[1000,150,92,35],[1000,610,92,60],[6000,610,272,32],[9000,914,272,32],[9000,610,182,32]]){
+      if(height<near)continue;
+      T.camera.near=1;T.camera.far=60000;T.camera.updateProjectionMatrix();T.look(along,height,bearing,down);T.step(.05);await T.until(()=>T.env.ground.settled,"the ground from above");T.step(0);T.camera.near=near;T.camera.far=far;T.camera.updateProjectionMatrix(); // which tiles: chosen for the usual range
+      const shown=sea.visible;sea.visible=true;const one=take();sea.visible=false;const other=take();sea.visible=shown;
+      let n=0;for(let i=0;i<one.length;i+=4)if(one[i]!==other[i]||one[i+1]!==other[i+1]||one[i+2]!==other[i+2])n++;result.push([near,along,height,n]);
+    }
+    T.camera.near=1;T.camera.far=60000;T.camera.updateProjectionMatrix();return result;
+  });
+  console.log("covered by the sea",flooded);for(const [near,along,height,points] of flooded)assert.equal(points,0,`the sea lies over the land, ${height} m above ${along}, near ${near}`);
+  // The picture for the hot air begins some 30 m away, and ends where the camera of the world ends (haze.mjs reads both from that camera). Looking near the horizon,
+  // where sea can be seen as well, it may show none where the usual picture has land. With a camera that ends at 2 km it did.
+  const near=await page.evaluate(async()=>{
+    const {createViewerPose}=await import(new URL("src/viewer-pose.mjs",document.baseURI)),far=T.camera.clone(),motion={u:0,v:0,height:0,heading:92,pitch:0,roll:0,phase:"parked"};
+    const pose=createViewerPose({far,canvas:{height:200},getState:()=>({motion}),runner:null});pose.look(false);
+    const world=[pose.camera.near,pose.camera.far],sea=T.env.scene.getObjectByName("env:sea"),gl=T.renderer.getContext(),result=[];
+    const take=()=>{T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    const range=(from,to)=>{T.camera.near=from;T.camera.far=to;T.camera.updateProjectionMatrix();},shows=()=>{sea.visible=true;const one=take();sea.visible=false;const other=take();return one.map((v,i)=>+(v!==other[i]));};
+    for(const [along,height,bearing,down] of [[1000,305,92,4],[1000,305,182,2],[6000,610,272,5],[9000,914,182,8]]){
+      range(1,60000);T.look(along,height,bearing,down);T.step(.05);await T.until(()=>T.env.ground.settled,"the ground near the horizon");T.step(0);const was=sea.visible,usual=shows(),row=[along,height,bearing];
+      for(const end of [world[1],2000]){range(30,end);const now=shows();let n=0;for(let i=0;i<now.length;i+=4)if((now[i]||now[i+1]||now[i+2])&&!(usual[i]||usual[i+1]||usual[i+2]))n++;row.push(n);}
+      sea.visible=was;result.push(row);
+    }
+    range(1,60000);return {world,result};
+  });
+  console.log("sea over the land near the horizon, usual range and one of 2 km",near);assert.deepEqual(near.world,[1,60000],"the camera of the world does not know its range");
+  assert.ok(near.result.some(r=>r[4]>300),"the test does not see it");for(const [along,height,bearing,points] of near.result)assert.ok(points<=20,`the sea lies over the land, ${height} m above ${along} towards ${bearing}: ${points} points`);
   await page.evaluate(()=>T.env.dispose());await page.close();
 }
 /** The coarsest file comes last and another one fails: the hills are drawn, not the pictures of them, and the failure is told. */
