@@ -67,6 +67,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .segment .is-current,.tabs [aria-selected=true]{background:linear-gradient(var(--plate-hi),var(--plate));color:var(--engraved);font-weight:700;box-shadow:var(--raised)}
 .choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 .choices button{min-height:46px}
+.choices:has(>:nth-child(6)){grid-auto-flow:row;grid-template-columns:repeat(4,1fr);gap:2px} /* in one row the names would touch */
 
 /* Nothing in here may enlarge the page: the 3D view fills it, and there two fingers mean something else. The pages before
    and beside it (.gate) can be enlarged. */
