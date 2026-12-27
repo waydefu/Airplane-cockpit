@@ -18,7 +18,7 @@ const CONTENT=(()=>{const {files}=read("rcss/manifest.json"),size=name=>fs.statS
   return size("cockpit.opt.glb")+size("cockpit.surface.bin.gz")+size("surface-detail.bin.gz")+Object.entries(files).filter(([name])=>!/^(apron|pano-)/.test(name)).reduce((sum,[,bytes])=>sum+bytes,0);})();
 const ONLY_OUTSIDE={test:path=>/assets\/(aircraft|ground)\/|apron/.test(path)||PARTS.outside.some(name=>path==="src/"+name)};
 /** Modules of the page itself: the browser fetches them before any program runs; index.html tells when one is missing. */
-const ownModule=path=>/src\/[a-z-]+\.mjs(\?|$)/.test(path)&&!path.endsWith("/three.mjs")&&!Object.values(PARTS).flat().includes(path.split("/").pop().split("?")[0]);
+const ownModule=path=>/src\/[a-z-]+\.mjs(\?|$)/.test(path)&&!/\/three\.mjs(\?|$)/.test(path)&&!Object.values(PARTS).flat().includes(path.split("/").pop().split("?")[0]);
 /** Files of the real ground that were asked for; which ones depends on where the eye is. */
 const groundBytes=server=>[...new Set(server.log.map(e=>e.path).filter(path=>path.endsWith(".land")))].reduce((sum,path)=>sum+fs.statSync(new URL("../"+path,import.meta.url)).size,0);
 /** The same for the sky: which files depends on hour and weather. */

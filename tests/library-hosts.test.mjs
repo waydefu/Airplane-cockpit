@@ -11,7 +11,7 @@ const map=JSON.parse(read("index.html").toString().match(/<script type="importma
 const folder="public/vendor/three-"+VERSION+"/",about=JSON.parse(read(folder+"three.json"));
 
 test("three.js comes from this site, in one version",()=>{
-  assert.equal(map.three,"./src/three.mjs");assert.equal(map["three/core"],"./"+folder+"three.core.min.js");assert.equal(map["three/addons/"],"./"+folder+"jsm/");
+  assert.equal(map.three,"./src/three.mjs?three="+VERSION);assert.equal(map["three/core"],"./"+folder+"three.core.min.js");assert.equal(map["three/addons/"],"./"+folder+"jsm/");
   assert.equal(about.package,"three@"+VERSION);
   assert.deepEqual(Object.keys(about.files).sort(),["three.core.min.js",...LIBRARY.map(f=>"jsm/"+f)].sort());
   for(const [name,f] of Object.entries(about.files)){const data=read(folder+name);assert.equal(data.length,f.bytes,name);assert.equal(sha(data),f.sha256,name);}
@@ -52,8 +52,8 @@ test("the checksums belong to this version of three.js",()=>{
 });
 test("the page that starts to use this asks for the changed modules at a new address",()=>{
   // For ten minutes after a release a browser may still hold the old ones, which look for three.js where this site has none.
-  for(const name of ["code","download","download-logic","textures","land-store"])assert.equal(map["./src/"+name+".mjs"],"./src/"+name+".mjs?three="+VERSION);
-  assert.equal(Object.keys(map).length,10);
+  for(const name of ["code","download","download-logic","textures","land-store","library-hosts","three"])assert.equal(map["./src/"+name+".mjs"],"./src/"+name+".mjs?three="+VERSION);
+  assert.equal(Object.keys(map).length,12);
 });
 test("the host that worked is asked first on the next visit",async t=>{
   const kept=new Map(),storage={getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,v)};
