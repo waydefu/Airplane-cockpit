@@ -37,6 +37,7 @@ ${MIRROR_COLUMN}
 #endif
 ${OUTSIDE_PARS}
 #ifdef OUTSIDE
+#define WORN_PICTURE
 ${PAVING}
 #ifdef WET
 ${WET_SHINE}

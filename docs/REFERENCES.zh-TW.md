@@ -682,6 +682,17 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 | 房屋高度 | 各區一般 5–23 m，較高的一成 8–30 m | GHS-BUILT-H R2023A，並以 151936 抽樣核對新市區。單棟房屋的位置與外觀為示意 |
 | 地面顏色（線性反射率，紅綠藍） | 航廈前停機坪 .226 .212 .181；其他機坪 .194 .185 .163；W 滑行道 .205 .197 .170；跑道 .072 .072 .067；河水 .055 .072 .062 | Sentinel-2 2020、2021 年度合成圖量得；草地扣掉藍色的霧 |
 | 混凝土板塊 | 5 m 見方 | 示意：查不到松山機場公布的尺寸 |
+| 滑行道的鋪面 | 和停機坪一樣是混凝土，紅綠藍 .224 .210 .180，介於停機坪與 W 滑行道的量測值之間；只有跑道是瀝青 | 依上面的量測：W 滑行道比跑道亮約三倍 |
+| 停機坪的使用痕跡 | 一條條深淺不同的板塊、換過的板塊、填縫、胎痕、引擎與起落架下的油漬、磨損的標線；平均顏色與量測值差 3% 以內 | 位置依本專案飛機與車輛停的地方；多少與多深是**示意**，對照下列照片的樣子 |
+
+停機坪的樣子對照過這些照片（2026-12-27）。只用眼睛看，沒有放進儲存庫，也沒有當貼圖：
+
+| 照片（Wikimedia Commons） | 作者、授權、拍攝日期 | 看什麼 |
+| --- | --- | --- |
+| [Songshan Airport Scene](https://commons.wikimedia.org/wiki/File:Songshan_Airport_Scene.JPG) | KCS，CC BY-SA 4.0，2013-07-26 | 松山的停機坪：板塊深淺、接縫旁的深色痕跡、轉彎的胎痕 |
+| [Airport Apron at CDG](https://commons.wikimedia.org/wiki/File:Airport_Apron_at_CDG.jpg) | DiscoA340，CC BY-SA 4.0，2022-08-01 | 填縫的粗細、淡淡的胎痕 |
+| [Flughafen Dresden Abfertigung](https://commons.wikimedia.org/wiki/File:Flughafen_Dresden_Abfertigung.jpg) | Crashy，公有領域，2007-04-06 | 標線的磨損、輪胎停的地方變深 |
+| [Jet bridge marking](https://commons.wikimedia.org/wiki/File:Jet_bridge_marking.jpg) | 384，CC BY-SA 4.0，2007-08-12 | 濕的停機位 |
 
 署名（政府資料開放授權條款要求逐字列出）：
 

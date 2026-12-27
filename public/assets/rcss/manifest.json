@@ -61,7 +61,7 @@
    "width": 8192,
    "height": 1024,
    "format": "ETC1S",
-   "bytes": 1547585,
+   "bytes": 1397738,
    "gpuBytes": 11184912
   },
   "ground-light": {
@@ -117,7 +117,7 @@
    "width": 2048,
    "height": 2048,
    "format": "ETC1S",
-   "bytes": 749864,
+   "bytes": 545757,
    "gpuBytes": 5592432
   },
   "city-color": {
@@ -148,11 +148,11 @@
   "airport-color.ktx2": 322258,
   "airport-night.ktx2": 73877,
   "airport.bin.gz": 1091053,
-  "apron.ktx2": 749864,
+  "apron.ktx2": 545757,
   "city-color.ktx2": 213852,
   "city-light.ktx2": 233663,
   "city-night.ktx2": 181178,
-  "ground-color.ktx2": 1547585,
+  "ground-color.ktx2": 1397738,
   "ground-light.ktx2": 740520,
   "ground-night.ktx2": 63639,
   "mirror.ktx2": 29594,
@@ -166,11 +166,11 @@
   "airport-color.ktx2": "4c91671ce01cfd43fd7a3d3c8b3b12a3501d51bdb1f40ffbb187c28e847561f1",
   "airport-night.ktx2": "d2d09e888583641f869d102c432052dc526a60bf53396491e865dec66111b705",
   "airport.bin.gz": "b5c9855758211b07c48a68a3d0152064b9fd3bfb6a366e0e1e9a21bdcc045bf2",
-  "apron.ktx2": "afffc103717277302ddc56f6bde534c3e9f9ad7ee40736f4d480b21f388bb26b",
+  "apron.ktx2": "6b854c5e9a4193b51197cb89136f5f94822784b63c56fa8a9db231ae3ff19bae",
   "city-color.ktx2": "ba7e134ad0b31b361100b19810c4afb95cccaa409dc5090a6d6d3f58a4949947",
   "city-light.ktx2": "ab42930061d41834f7862da0ac4f7b250755002f19657a4261fff0b787d9acbb",
   "city-night.ktx2": "4a56731d43aee2e4173fbfb3d3b934ad7afa3da74760b5ae92cf23742fded5b0",
-  "ground-color.ktx2": "51258733b8f0c93a216530ac19b78fba631ef8136718d5ddf2b80ee61c55494b",
+  "ground-color.ktx2": "b41d6685e8b74b18f8df9d379d62db2fec2c79aed4c5c98947c65307d2245ac7",
   "ground-light.ktx2": "3d45e0b5072c55ebd09285b89c7ea983b0b0f9cf7afdbcece52bb6f2fce6aa57",
   "ground-night.ktx2": "542b6479f823b4e12b23abcae45943de1f72710997af6b64c2c38dc42e1dfa71",
   "mirror.ktx2": "9f31f7d82a322bde85b269fde081fd5fdcfe4676ba29246c0dac7296733b2875",
@@ -178,6 +178,6 @@
   "pano-light.ktx2": "e2292eca28680775e0f1dbae087fade22ef4fed025dc4144b520ffe626098484",
   "pano-night.ktx2": "94a4c28f319256dcaa25f00415604e44efe81c1a79d995e9cc4ccdb4e45c75fa"
  },
- "downloadBytes": 7440137,
+ "downloadBytes": 7086183,
  "textureBytes": 58374640
 }

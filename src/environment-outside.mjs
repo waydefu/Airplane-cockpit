@@ -5,6 +5,7 @@ import * as THREE from "three";
 import * as L from "./environment-logic.mjs";
 import {bounceFrom,darkFor} from "./ship-light-logic.mjs";
 import {VEHICLES} from "./traffic-logic.mjs";
+import {JOINTS} from "./ground-grain-logic.mjs";
 
 const f=x=>x.toFixed(4),{x:PX,z:PZ,width:PW,depth:PD}=L.APRON_PATCH;
 // The baked ground light contains the shadow of our own aircraft, standing still at three sun positions. Around the
@@ -12,7 +13,7 @@ const f=x=>x.toFixed(4),{x:PX,z:PZ,width:PW,depth:PD}=L.APRON_PATCH;
 const CENTRE=[15,0],OPEN_FROM=52,OPEN_TO=66,EDGE=4;
 // Concrete slabs as scripts/build-terrain.mjs paints them, in metres along and beside the runway. Beyond the sharp
 // picture their joints and grain are drawn by the shader, because the ground picture is made for the cockpit's eye point.
-const SLAB=L.APRON_SLAB,CONCRETE=[215,438].map(v=>v-L.STAND.right),TURN=(L.STAND.trueHeadingDeg-L.STAND.runwayBearing)*L.RAD;
+const CONCRETE=[215,438].map(v=>v-L.STAND.right),TURN=(L.STAND.trueHeadingDeg-L.STAND.runwayBearing)*L.RAD;
 /** What dims the floodlit ground picture's colour to its brightness: its dark tones are compressed into coloured blocks. */
 const NIGHT_TINT=[1.07,.97,.80];
 
@@ -114,8 +115,8 @@ float mirrorsAircraft(vec3 p,vec3 r){return meetsAircraft((uToShip*vec4(p,1.)).x
 /** GLSL for the ground shader when OUTSIDE is defined: parameters, surface and light, wet reflection. */
 export const OUTSIDE_PARS=/*glsl*/`
 #ifdef OUTSIDE
-uniform sampler2D uApron,uGrain;uniform float uApronOn,uFine;${LIVE_SHADOW}
-/** Brightness of the concrete next to its average: grain in three sizes and the joints between the slabs. */
+uniform sampler2D uApron,uGrain;uniform float uApronOn,uFine;${LIVE_SHADOW}${JOINTS}
+/** Brightness of the concrete next to its average: grain in three sizes, and the joints where paving() does not draw them. */
 vec2 apronFrame(vec2 xz){return -vec2(${f(Math.cos(TURN))}*xz.x-(${f(Math.sin(TURN))})*xz.y,${f(Math.sin(TURN))}*xz.x+${f(Math.cos(TURN))}*xz.y);}
 vec3 blots=vec3(.5); // what concrete() has read last; the third, over 160 m, is read only for the grain
 float concrete(vec2 xz){
@@ -123,11 +124,9 @@ float concrete(vec2 xz){
   float on=smoothstep(${f(CONCRETE[0])},${f(CONCRETE[0]+1)},p.y)*(1.-smoothstep(${f(CONCRETE[1]-2)},${f(CONCRETE[1]-1)},p.y));
   blots=vec3(texture2D(uGrain,p*.21+.37).r,texture2D(uGrain,p*.043+.11).r,.5);
   float grain=.225;if(uFine<.5||uFine>1.5)grain=texture2D(uGrain,p*.9).r*.45; // at the medium quality the stones stand for it
-  grain+=blots.x*.75+blots.y*.8; // average 1
-  vec2 cell=fract(p/${f(SLAB)})*${f(SLAB)},width=fwidth(p);cell=min(cell,${f(SLAB)}-cell);
-  // A joint thinner than a pixel becomes a paler line of one pixel, and fades once whole slabs shrink to pixels.
-  vec2 joint=(1.-smoothstep(vec2(.02),vec2(.05)+width,cell))*.07/(.07+width);
-  return mix(1.,grain*(1.-.65*max(joint.x,joint.y)),on);
+  grain=1.+.45*(grain+blots.x*.75+blots.y*.8-1.); // stains and wear are in the picture, this is only for what it is too coarse
+  if(uFine<.5)grain*=1.-.6*joints(p,fwidth(p));
+  return mix(1.,grain,on);
 }
 #endif`;
 export const OUTSIDE_SURFACE=/*glsl*/`
