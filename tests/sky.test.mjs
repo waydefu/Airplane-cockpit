@@ -78,6 +78,17 @@ test("fog has no forms, rain is darker and greyer than clouds",()=>{
   S.filmed([...air.slice(0,3)]).forEach((x,c)=>near(x,level[c],.03,"fog"));
   const at=(k,x,y)=>fog[((k*66+y+1)*64+x)*4];assert.equal(at(2,9,20),0);assert.equal(at(3,9,20),0);near(at(1,3,20),at(1,50,20),1e-6);
 });
+test("a closed layer is bright at noon and as dark as before in the evening and at night",()=>{
+  const nodes=list.fields.grey.nodes,plain={...S.MOOD.cloudy,noon:1},of=i=>({a:colours("grey",i),b:colours("grey",i),t:0});
+  const mean=(i,mood)=>{const {gamma,keep,film}=nodes[i],d=S.paintColours(of(i),mood),c=[0,1,2].map(k=>d[(20+1)*256+32*4+k]*1+d[((66+20+1)*64+32)*4+k]);return S.developedLight(c,{gamma,keep,film})[1];};
+  nodes.forEach(({el},i)=>{
+    const more=mean(i,S.MOOD.cloudy)/mean(i,plain);
+    if(el<=1.3)near(more,1,.02,"at "+el);else assert.ok(more>=1,"at "+el);
+    if(el>=45)assert.ok(more>1.15,"at "+el+": "+more);
+  });
+  // The light of the air belongs to the same sky.
+  const sum=a=>a.reduce((s,x,i)=>i%4<3?s+x:s,0);near(sum(S.paintAir(of(14),S.MOOD.cloudy,8))/sum(S.paintAir(of(14),plain,8)),S.MOOD.cloudy.noon,.02);
+});
 test("clouds move with the wind the radio reports, and never farther than their pictures allow",()=>{
   const [e,n]=S.windWay(10,S.CLOUD_WIND.low);near(e,-.07,1e-9);near(n,0,1e-9);
   assert.deepEqual(S.inPicture([1,0],[1,0],1),[1,0]);assert.deepEqual(S.inPicture([0,1],[1,0],-1),[0,-1]);

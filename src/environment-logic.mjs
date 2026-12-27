@@ -222,11 +222,13 @@ export function computeSky(hours,data,{haze=7e-6}={}){
   return {sun,sunColor:ts.map(x=>x*E),ambient:amb.map(x=>x/weight*Math.PI),horizon:hor};
 }
 export const luma=c=>c[0]*.2126+c[1]*.7152+c[2]*.0722;
+/** Under a closed layer a camera exposes that much longer than in the sun, or the apron and white paint would be the grey of the evening. */
+const CLOUD_EXPOSURE=2.9;
 /** Eye/camera adaptation: bright enough at dusk, still dark at night. */
 export function exposureFor(hours,weather="clear"){
   const e=sunPosition(hours).elevation,w=typeof weather==="string"?weatherParams(weather):weather;
   const base=e>0?lerp(.235,.128,smooth(0,38,e)):lerp(.60,.235,smooth(-7,0,e));
-  return base*lerp(1,1.45,w.overcast*smooth(-4,6,e));
+  return base*lerp(1,CLOUD_EXPOSURE,w.overcast*smooth(-4,6,e));
 }
 /** Moon used for the night view: position and phase are illustrative, not an ephemeris. */
 export const MOON=Object.freeze({bearing:158,elevation:13.5,phase:.82});

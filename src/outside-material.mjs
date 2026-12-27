@@ -9,7 +9,7 @@ import * as THREE from "three";
 import {FLOOD_LIGHT} from "./environment-outside.mjs";
 import {SHIP_LIGHT} from "./ship-light-logic.mjs";
 import {SHINE} from "./outside-shine.mjs";
-import {PAINT} from "./outside-shine-logic.mjs";
+import {PAINT,UNDERNEATH} from "./outside-shine-logic.mjs";
 
 const v3=(x=0,y=0,z=0)=>({value:new THREE.Vector3(x,y,z)}),number=(x=0)=>({value:x});
 
@@ -187,7 +187,7 @@ void main(){
   float shade=lightReaches(),sunlit=mix(shade,1.,shadowFromLamp),lamplit=mix(1.,shade,shadowFromLamp);
   float nl=max(dot(n,sunDirection),0.);
   vec3 lamp=lampColor*((max(dot(n,lampDirection),0.)*lamplit*.6+max(dot(n,lampDirection2),0.)*.35)*mix(open,1.,.35)+.10*open);
-  vec3 lit=sunColor*(nl*sunlit)+mix(groundColor,skyColor,n.y*.5+.5)*open+lamp+shipLight(vWorld,n)*mix(open,1.,.4);
+  vec3 lit=sunColor*(nl*sunlit)+mix(groundColor,skyColor,n.y*.5+.5)*open+groundSky*((.5-.5*n.y)*(1.-open)*${UNDERNEATH.toFixed(3)})+lamp+shipLight(vWorld,n)*mix(open,1.,.4);
   #ifdef SPOTS
   if(spotsOn)for(int i=0;i<SPOTS;i++){
     // Brightness falls with distance and towards the edge of the cone; spotColor is what arrives one metre away.

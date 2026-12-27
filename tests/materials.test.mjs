@@ -64,6 +64,20 @@ test("light: follows day, night and lamps without surprises",()=>{
   assert.equal(Math.hypot(...M.computeLight({sunDirection:[3,4,0]}).direction),1);
   const out=M.createLight();assert.equal(M.computeLight({},out),out,"must reuse its result");
 });
+const lumaOf=c=>c[0]*.2126+c[1]*.7152+c[2]*.0722;
+test("light: by day the windows give the panels more light and depth, at night nothing is different",()=>{
+  const by=(skyIntensity,night)=>M.computeLight({sunDirection:[-.07,1,-.04],sunIntensity:night?.05:.16,skyColor:[.72,.84,1],groundColor:[.34,.33,.31],skyIntensity,night});
+  const day=by(2.25,false),dark=by(.22,true),plain=M.computeLight({sunDirection:[-.07,1,-.04],sunIntensity:.05,skyColor:[1,1,1],groundColor:[0,0,0],skyIntensity:.22,night:true});
+  assert.ok(day.sky[1]>1.6&&day.sky[1]<3,"sky "+day.sky[1]);assert.ok(day.toe>.05,"dark corners stay dark while the rest gets brighter: "+day.toe);
+  assert.ok(Math.abs(plain.sky[1]-.22*.65)<1e-9,"what the night sky gives");assert.ok(dark.toe<.019*.5);
+  // The toe takes light away. At no hour may it take more than the windows have gained, even in the darkest corner, where that is the gain squared.
+  const {day:more,...LIGHT}=M.LIGHT,level=l=>lumaOf(l.sky);
+  for(let q=.25;q<=2.5;q+=.05){
+    const now=by(q,false);let was;M.LIGHT.day=LIGHT;try{was=by(q,false);}finally{M.LIGHT.day=more;}
+    assert.ok(now.toe<=was.toe*(level(now)/level(was))**2*1.03,"darker than before at "+q.toFixed(2));
+  }
+  const dome=M.computeLight({skyIntensity:.22,sunIntensity:0,night:true,dome:1});assert.ok(Math.abs(dome.toe-.019)<1e-9,"the dome light at night keeps its curve");
+});
 test("light: never starts black, so a missing environment.mjs cannot hide the flight deck",()=>{
   const l=M.computeLight({});for(const k of ["sky","ground","sun","cabin","room"])assert.ok(l[k].every(x=>x>.02),k);
   const code=fs.readFileSync(new URL("../src/materials.mjs",import.meta.url),"utf8");
