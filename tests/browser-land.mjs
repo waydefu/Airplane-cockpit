@@ -161,7 +161,7 @@ async function drawing(){
     const {createPavement}=await import(new URL("src/pavement.mjs",document.baseURI));await T.env.pave({createPavement});
     const sea=T.env.scene.getObjectByName("env:sea"),gl=T.renderer.getContext(),result=[];
     const take=()=>{T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
-    // The range of the camera of the world, that of the aircraft, with which the picture for the hot air behind the engines is taken (haze.mjs), and one that begins farther away.
+    // The range of the camera of the world, a short one like that of the aircraft, and one that begins farther away.
     for(const [near,far] of [[1,60000],[.1,2000],[15,60000]])for(const [along,height,bearing,down] of [[1362,12,272,30],[1000,150,92,35],[1000,610,92,60],[6000,610,272,32],[9000,914,272,32],[9000,610,182,32]]){
       if(height<near)continue;
       T.camera.near=1;T.camera.far=60000;T.camera.updateProjectionMatrix();T.look(along,height,bearing,down);T.step(.05);await T.until(()=>T.env.ground.settled,"the ground from above");T.step(0);T.camera.near=near;T.camera.far=far;T.camera.updateProjectionMatrix(); // which tiles: chosen for the usual range
@@ -171,6 +171,23 @@ async function drawing(){
     T.camera.near=1;T.camera.far=60000;T.camera.updateProjectionMatrix();return result;
   });
   console.log("covered by the sea",flooded);for(const [near,along,height,points] of flooded)assert.equal(points,0,`the sea lies over the land, ${height} m above ${along}, near ${near}`);
+  // The picture for the hot air begins some 30 m away, and ends where the camera of the world ends (haze.mjs reads both from that camera). Looking near the horizon,
+  // where sea can be seen as well, it may show none where the usual picture has land. With a camera that ends at 2 km it did.
+  const near=await page.evaluate(async()=>{
+    const {createViewerPose}=await import(new URL("src/viewer-pose.mjs",document.baseURI)),far=T.camera.clone(),motion={u:0,v:0,height:0,heading:92,pitch:0,roll:0,phase:"parked"};
+    const pose=createViewerPose({far,canvas:{height:200},getState:()=>({motion}),runner:null});pose.look(false);
+    const world=[pose.camera.near,pose.camera.far],sea=T.env.scene.getObjectByName("env:sea"),gl=T.renderer.getContext(),result=[];
+    const take=()=>{T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    const range=(from,to)=>{T.camera.near=from;T.camera.far=to;T.camera.updateProjectionMatrix();},shows=()=>{sea.visible=true;const one=take();sea.visible=false;const other=take();return one.map((v,i)=>+(v!==other[i]));};
+    for(const [along,height,bearing,down] of [[1000,305,92,4],[1000,305,182,2],[6000,610,272,5],[9000,914,182,8]]){
+      range(1,60000);T.look(along,height,bearing,down);T.step(.05);await T.until(()=>T.env.ground.settled,"the ground near the horizon");T.step(0);const was=sea.visible,usual=shows(),row=[along,height,bearing];
+      for(const end of [world[1],2000]){range(30,end);const now=shows();let n=0;for(let i=0;i<now.length;i+=4)if((now[i]||now[i+1]||now[i+2])&&!(usual[i]||usual[i+1]||usual[i+2]))n++;row.push(n);}
+      sea.visible=was;result.push(row);
+    }
+    range(1,60000);return {world,result};
+  });
+  console.log("sea over the land near the horizon, usual range and one of 2 km",near);assert.deepEqual(near.world,[1,60000],"the camera of the world does not know its range");
+  assert.ok(near.result.some(r=>r[4]>300),"the test does not see it");for(const [along,height,bearing,points] of near.result)assert.ok(points<=20,`the sea lies over the land, ${height} m above ${along} towards ${bearing}: ${points} points`);
   await page.evaluate(()=>T.env.dispose());await page.close();
 }
 /** The coarsest file comes last and another one fails: the hills are drawn, not the pictures of them, and the failure is told. */

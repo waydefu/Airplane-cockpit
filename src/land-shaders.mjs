@@ -144,7 +144,8 @@ void main(){
   // A little lower than the sea of the tiles, which then always covers it.
   vRel=vec3(position.x,uAnchor.y+uGroundY-far*far*${f(1/(2*SIGHT_RADIUS)*1e6)}*1e-6-3.-far*.0004,position.z);
   vAt=uSeaPattern+vec2(dot(position.xz,uEast),dot(position.xz,uSouth))*${f(1/PERIOD)};
-  // Not farDepth(): a camera with a short range, that of the aircraft, which haze.mjs uses, has one depth for all beyond 2 km, and the sea came out before the land.
+  // Not farDepth(): that and the depth of the land at the airport (depth-steps.mjs) do not go together, and the sea came out before the land.
+  // Only for a camera that sees as far as the land goes: one that ends at 2 km has one depth for all beyond, and the order there is chance.
   // It lies behind the farthest hills (END in farDepth) and the airport, and before the sky (.999995).
   vFog=airOver(vRel);gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*vRel,1.);${under(DEPTH.sea)}
   gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);
