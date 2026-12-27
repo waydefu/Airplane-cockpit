@@ -29,7 +29,7 @@
 
 - `download.mjs` 只有一個佇列。次序在 `download-logic.mjs` 的 `PRIORITY`：程式、開啟座艙所需、使用者剛要求的（機外視角、塔台示範）、最粗的地面、窗外場景與音效、機外才看得到的停機坪近景、清晰圖片、其餘。使用者剛要求的還在下載時，較不急的不會同時開始。它負責重試、續傳、雜湊與瀏覽器儲存。
 - `code.mjs` 的 `PARTS` 列出每一批程式檔。匯入前先下載完，失敗才有機會重試。只有機外才用到的模組放在 `outside`，不會拖慢座艙；隨機對話放在 `chatter`，等其他檔案都到了才開始；繞機檢查放在 `walk`，等得夠久才下載。`tests/code.test.mjs` 會核對清單。
-- three.js 有兩部分。核心與附加模組在 `public/vendor/`，由 `scripts/build-three.mjs` 製作。繪圖程式與貼圖解碼器因授權不由本站散布（見 LICENSE-REVIEW）：`library-hosts.mjs` 先問 cdn.jsdelivr.net，失敗就立刻問 unpkg.com，兩邊核對同一組雜湊；都失敗才照一般規則重試並在畫面說明。匯入失敗無法換來源，所以繪圖程式要先由 `code.mjs` 下載並匯入，`three.mjs` 再轉交。
+- three.js 有兩部分。核心與附加模組在 `public/vendor/`，由 `scripts/build-three.mjs` 製作。繪圖程式與貼圖解碼器因授權不由本站散布（見 LICENSE-REVIEW）：`library-hosts.mjs` 先問 cdn.jsdelivr.net，失敗就立刻問 unpkg.com，兩邊核對同一組雜湊；都失敗才照一般規則重試並在畫面說明。匯入失敗無法換來源，所以 `code.mjs` 先下載並單獨匯入繪圖程式，再交給 `three.mjs`；在那之前只有核心能用，離場流程就是這樣，它可能比座艙先載入。
 - 圖片先小後大由 `small-pictures.mjs` 與 `textures.mjs` 處理。機外的飛機與地勤整份下載，因為使用者正在等。
 - 每一部分以 `progress.start()`、`done()`、`fail(…, 重試函式)` 回報。左上角的狀態列與「診斷」清單都由 `loading.mjs` 依此顯示；新增一部分時，在 `progress-logic.mjs` 的 `LABELS` 加名稱即可。重試函式收到 `true` 表示網路恢復後的自動重試：只能補下載，不能換視角。
 - 使用者想看的機外視角只記在 `app.mjs` 的 `wish`。下載中斷、3D 畫面重建、GPU 中斷或換新網頁之後，都從那裡接著做；選座艙視角或確定失敗才會清除。
@@ -241,7 +241,7 @@
 | `fullscreen.mjs` | 全螢幕按鈕；從主畫面圖示打開時不留手機的狀態列 |
 | `layers-logic.mjs`、`layers.mjs` | 返回鍵與瀏覽紀錄的計算；接到瀏覽器與各層 |
 | `code.mjs` | 每一批程式檔的清單；先下載、可重試，再匯入 |
-| `library-hosts.mjs`、`three.mjs` | three.js 之中本站不散布的三個檔：兩個來源、雜湊、哪一個來源有回應；網頁裡 `three` 這個名稱的內容：本站的核心加上已匯入的繪圖程式 |
+| `library-hosts.mjs`、`three.mjs` | three.js 之中本站不散布的三個檔：兩個來源、雜湊、哪一個來源有回應；網頁裡 `three` 這個名稱的內容：本站的核心，繪圖程式到了再補上 |
 | `cockpit-model.mjs`、`small-pictures.mjs` | 座艙模型的下載次序；先取小圖、之後換清晰圖的切法 |
 | `ktx2-logic.mjs`、`model-pack-logic.mjs`、`textures.mjs` | 圖片檔與模型檔的結構；把壓縮的外形還原成一般 GLB；解碼、上傳與換成清晰圖片，也負責讀入 GLB |
 | `viewer-backdrop.mjs` | 後牆外的深色外殼，補上艙門旁的縫，畫不畫窗外時看起來都一樣 |

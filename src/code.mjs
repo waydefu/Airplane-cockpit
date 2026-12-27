@@ -46,7 +46,10 @@ export const LIBRARY=["loaders/GLTFLoader.js","loaders/KTX2Loader.js","libs/mesh
 const LISTS={cockpit:["a320/cockpit.opt.json","a320/cockpit.surface.json","a320/surface-detail.json","rcss/manifest.json","sky/sky.json"],
   outside:["aircraft/aircraft.json","ground/ground.json"]};
 
-const libraryFiles=()=>[...["three","three/core",...LIBRARY.map(f=>"three/addons/"+f)].map(name=>({url:import.meta.resolve(name)})),...outsideFiles()];
+const files=names=>names.map(name=>({url:import.meta.resolve(name)}));
+/** What a part needs of three.js. The departure may be wanted before the cockpit is there, and also without a 3D picture. */
+const LIBRARY_FOR={cockpit:()=>[...files(["three","three/core",...LIBRARY.map(f=>"three/addons/"+f)]),...outsideFiles()],
+  departure:()=>files(["three","three/core","three/addons/utils/BufferGeometryUtils.js"])};
 /** Resolves when all files are in the browser's cache. fresh: replace what is there, because it could not be used. */
 async function fetchCode({files,lists,fresh,onProgress}){
   let done=0;onProgress(0,files.length);
@@ -67,7 +70,7 @@ const imported=new Map();
 export async function importCode(part,{fresh=false,onProgress=()=>{}}={}){
   if(imported.has(part))return imported.get(part);
   const own=PARTS[part].map(f=>({url:new URL("./"+f,import.meta.url).href}));
-  await fetchCode({files:part==="cockpit"?[...libraryFiles(),...own]:own,lists:LISTS[part]||[],fresh,onProgress});
+  await fetchCode({files:[...LIBRARY_FOR[part]?.()||[],...own],lists:LISTS[part]||[],fresh,onProgress});
   try{if(part==="cockpit")await importRenderer();imported.set(part,await ENTRY[part]());return imported.get(part);}
   catch(error){throw Object.assign(new Error("程式無法啟動（"+error.message+"）"),{needsNewPage:true});}
 }

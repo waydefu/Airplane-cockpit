@@ -20,6 +20,5 @@ export function decoderAddress(url){const file=DECODER.find(f=>f.split("/").pop(
 /** The decoder itself: program and WebAssembly. */
 export const fetchDecoder=()=>Promise.all(DECODER.map(file=>{const {url,...about}=entry(file);return fetchBytes(url,about);}));
 
-/** The part of three.js that draws, for three.mjs. It is there before anything imports "three": code.mjs sees to that. */
-export let renderer=null;
-export async function importRenderer(){renderer||=await import(addressOf(RENDERER));}
+/** Completes what "three" means on this page, see three.mjs. code.mjs calls it before anything that draws is imported. */
+export async function importRenderer(){(await import("three")).complete(await import(addressOf(RENDERER)));}

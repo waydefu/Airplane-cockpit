@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {createHash} from "node:crypto";
-import {LIBRARY} from "../src/code.mjs";
+import {registerHooks} from "node:module";
+import {LIBRARY,PARTS} from "../src/code.mjs";
 import {VERSION,decoderAddress,fetchDecoder,outsideFiles} from "../src/library-hosts.mjs";
 const root=new URL("../",import.meta.url),read=name=>fs.readFileSync(new URL(name,root)),sha=data=>createHash("sha256").update(data).digest("hex");
 const map=JSON.parse(read("index.html").toString().match(/<script type="importmap">([^]*?)<\/script>/)[1]).imports;
@@ -42,4 +43,19 @@ test("the decoder is taken from the source that answered",async t=>{
   assert.deepEqual([...new Set(asked)].sort(),["cdn.jsdelivr.net","unpkg.com"]);
   const own="http://x/"+folder+"jsm/libs/basis/basis_transcoder.wasm"; // as KTX2Loader asks for it
   assert.equal(new URL(decoderAddress(own)).host,"cdn.jsdelivr.net","nothing came: as before");assert.equal(decoderAddress("blob:x/y"),"blob:x/y");
+});
+test("the core can be used before the part that draws is there, and every name of three.js exists afterwards",async()=>{
+  registerHooks({resolve:(name,context,next)=>name==="three/core"?{url:new URL(folder+"three.core.min.js",root).href,format:"module",shortCircuit:true}:next(name,context)});
+  const three=await import("../src/three.mjs"),core=await import("three/core");
+  assert.equal(new three.Vector3(1,2,3).length(),new core.Vector3(1,2,3).length());assert.equal(three.WebGLRenderer,undefined);
+  const late=Object.keys(three).filter(name=>name!=="complete"&&!(name in core)),renderer=Object.fromEntries(late.map(name=>[name,{}]));
+  three.complete(renderer);for(const name of late)assert.equal(three[name],renderer[name],name);
+  // Only what is imported after the part that draws may use it: the cockpit, and what builds on the finished view.
+  const names=f=>{const text=read("src/"+f).toString();
+    return [...[...text.matchAll(/^import \{([^}]*)\} from "three"/gm)].flatMap(m=>m[1].split(",").map(n=>n.trim().split(" ")[0])),...[...text.matchAll(/\bTHREE\.([A-Za-z]\w*)/g)].map(m=>m[1])];};
+  assert.ok(names("tug-model.mjs").includes("BufferGeometry")&&names("viewer.mjs").includes("WebGLRenderer"));
+  for(const [part,list] of Object.entries(PARTS))for(const f of list)for(const name of names(f)){
+    assert.ok(name in three,f+" imports "+name+", which src/three.mjs does not have");
+    if(!["cockpit","outside"].includes(part))assert.ok(name in core,f+" may be imported before "+name+" is there");
+  }
 });
