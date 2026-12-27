@@ -1,7 +1,8 @@
 /* Airplane-cockpit: the walk-round (src/walk.mjs) — GPL-2.0-only. Fetched together with it.
    The materials and sizes are the variables of styles.css; the card is a .card like the one of a part that was tapped. */
 .walk-offer{order:1;pointer-events:auto;justify-self:start;color:var(--act);font-weight:700}
-.walk-offer[hidden],#partCard:not([hidden])~.walk-card{display:none}
+/* One small button at a time: the load sheet has just come, the walk can wait. */
+#sheetOffer:not([hidden])~#walkOffer,.walk-offer[hidden],#partCard:not([hidden])~.walk-card,.notes:has(.walk-card:not([hidden])) #sheetOffer{display:none}
 .notes:has(.grip-bar:not([hidden])) .walk-offer,.deck.is-clean .walk-offer,.is-reading:not(.sheet-open) .walk-offer{display:none}
 .walk-card{order:1}
 .walk-card p,.walk-card ul{margin:0}

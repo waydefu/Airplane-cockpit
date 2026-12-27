@@ -10,7 +10,7 @@ import {isMoving, needsFrames, timeStops} from "./departure-time-logic.mjs";
 import {ownPower} from "./electrical-logic.mjs";
 import {advanceMotion} from "./motion-logic.mjs";
 import {poseOf} from "./pose-logic.mjs";
-import {advance, needsTick} from "./sim.mjs";
+import {advance, needsTick, operateTablet} from "./sim.mjs";
 import {askByHand, chooseHand, chooseProgram, steersByHand, towBack} from "./taxi-control-logic.mjs";
 import {ourRoute} from "./tow-route-logic.mjs";
 import {roadHeld} from "./tug-logic.mjs";
@@ -36,7 +36,8 @@ export function createDeparture({time, getState, importPart, change, notify, onR
       return stage || told;
     }
   });
-  const waiting = createWaiting({time, getState, importPart, page, deck: bar.deck});
+  const waiting = createWaiting({time, getState, importPart, page, deck: bar.deck,
+    touch: touch => change(() => operateTablet(getState(), touch)), hasPicture: () => !!getViewer()});
   const lead = createLead(page), listen = (type, act) => document.addEventListener(type, act, {capture: true, passive: true});
   // Before the page itself acts on it, so the press that does the last thing does not count.
   listen("pointerdown", e => {if (e.isPrimary) lead.lifted(); lead.touched(); lead.down(e.pointerId);});

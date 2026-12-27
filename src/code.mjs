@@ -30,7 +30,7 @@ export const PARTS=Object.freeze({
   radio:modules("radio atc crew-calls crew-talk-logic tower tower-calls tower-logic handover-logic weather-logic flight-plan-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),
   departure:modules("departure-bar departure-view-logic handover-logic taxi-view-logic taxi-panel taxi-map pavement tug tug-model"),
-  walk:modules("walk walk-logic"),
+  walk:modules("walk walk-logic loadsheet-offer"),
   begin:modules("begin-state-logic"),
   depart:modules("depart depart-script-logic")
 });

@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {STEPS} from "../src/guide.mjs";
-import {arrived,browser,risen,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn,foldGuide} from "./browser-kit.mjs";
+import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
+import {arrived,browser,deckPoint,risen,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn,foldGuide} from "./browser-kit.mjs";
 import {broken} from "./phone-rules.mjs";
 
 // The last three are phones on which the browser keeps its address bar.
@@ -45,15 +46,16 @@ const waitsFor=async(page,pattern)=>{
   assert.equal(await free(page,"#waitChip"),true,"the countdown is covered");
 };
 
-/** Opens the page again with the aircraft as it is when the guide asks for the step with this index. */
+/** Opens the page again with the aircraft as it is when the guide asks for the step with this index; "sheet": when the last load sheet has just come. */
 const startAt=async(page,index)=>{
   await page.evaluate(async n=>{
+    const {sheetWaits}=await import("./src/loadsheet-logic.mjs");
     const S=await import("./src/sim.mjs"),{nextStep}=await import("./src/guide.mjs"),s=S.initialState();
-    for(let i=0,step;i<4000&&(step=nextStep(s))&&(step.index!==n||step.waiting);i++)
+    for(let i=0,step;i<4000&&(step=nextStep(s))&&(n==="sheet"?!sheetWaits(s):step.index!==n||step.waiting);i++)
       if(step.waiting)S.advance(s,1);else if(step.id==="alt-sel")S.adjustFcu(s,"altitude",5000-s.altitude);else if(step.service)S.requestService(s,step.service);else if(step.position!==undefined)S.selectPosition(s,step.id,step.position);else S.operate(s,step.id,1);
     sessionStorage.setItem("a320-reload-v1",JSON.stringify((await import("./src/state-save-logic.mjs")).packSave({state:s,guideDone:false,endSeen:false,seat:"captain",outside:null},Date.now())));setTimeout(()=>location.reload()); // after the answer to this call: with the page the answer would be lost
   },index);
-  await page.waitForFunction(n=>document.querySelector("#coachCount")?.textContent.startsWith(n+1+"/"),index);
+  if(index!=="sheet")await page.waitForFunction(n=>document.querySelector("#coachCount")?.textContent.startsWith(n+1+"/"),index);
 };
 
 /** A control with several positions, tapped in the 3D view: its bar opens, sets the position and is put away again. */
@@ -352,6 +354,18 @@ const parts={
     // From two places in a row the way back is still the first one; a view chosen by hand ends it.
     await look("APU");await look("慣導");assert.equal(await view(),"captain");await page.goBack();await page.waitForTimeout(700);assert.equal(await view(),from);
     await look("APU");await sheet(page,"views");await page.locator('[data-view="overhead"]').tap();await page.waitForTimeout(500);assert.equal(await back.isVisible(),false);
+    // The last load sheet comes while the last passengers sit down: one small button leads to the tablet, a touch there accepts it, and the way back is the same.
+    await startAt(page,"sheet");await expectReady(page);await allThere(page);const paper=page.locator("#sheetOffer");
+    const kept=()=>page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state;});
+    for(const [name,size] of Object.entries({phone:SIZES.phone,barred:SIZES.barred,side:SIZES.side})){
+      await turn(page,size);await paper.waitFor({state:"visible",timeout:20000});await arrived(page);assert.equal(await page.locator("#walkOffer").isVisible(),false,"one at a time");
+      assert.equal(await visible(page,"#coach"),false,"nothing is due");assert.equal((await broken(page)).join("\n"),"",name);
+      await paper.tap();await back.waitFor({state:"visible",timeout:30000});await page.waitForTimeout(700);assert.equal(await view(),"tablet");assert.equal(await paper.isVisible(),false,"it is here");
+      const [a,b,,d]=TABLETS[0].corners,row=await deckPoint(page,"tablet",a.map((v,i)=>v+(b[i]-v)*.8+(d[i]-v)*713/TABLET[1]));assert.equal(row.hit,"world",name+": something lies over the row");
+      if(name!=="side"){await back.tap();await page.waitForTimeout(700);assert.equal(await view(),"captain");assert.equal((await kept()).loadsheet.by,"","reading it is not accepting it");continue;}
+      await page.touchscreen.tap(row.x,row.y);await page.waitForTimeout(500);const {tablet,loadsheet}=await kept();assert.deepEqual([tablet.page,tablet.part,loadsheet.by,loadsheet.passengers],["departure",1,"captain",144]);
+      await back.tap();await page.waitForTimeout(700);assert.equal(await paper.isVisible(),false,"done");
+    }
     await page.close();
   },
   // 跳到下一個: one press shows the next step and leads there, exactly as 帶我去; without a press nothing moves.
