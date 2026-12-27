@@ -174,6 +174,9 @@ const parts = {
     const once = async what => { await page.waitForTimeout(300); assert.deepEqual([await felt(), await page.evaluate(() => window.told)], [[patternOf("refused", "light")], 1], what); await page.evaluate(() => { window.told = 0; }); };
     await plus.hover(); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up(); await once("held down"); await plus.click(); await once("pressed again");
     const {x, y, width, height} = await knob.boundingBox(); await page.mouse.move(x + width / 2, y + height / 2); await page.mouse.down(); for (let up = 0; up <= 90; up += 6) { await page.mouse.move(x + width / 2, y + height / 2 - up); await page.waitForTimeout(40); } await page.mouse.up(); await once("turned with the finger");
+    // Choosing a control is felt as well, and what comes right after it is not lost.
+    await page.evaluate(async () => { const {vibrate} = await import(new URL("./src/haptics.mjs", location.href)); vibrate("detent"); document.querySelector("[data-adjust=altitude]").click(); });
+    await page.waitForTimeout(300); assert.deepEqual(await felt(), [patternOf("detent", "light"), patternOf("refused", "light")]);
     await page.addInitScript(() => { delete Navigator.prototype.vibrate; }); await reload(page); await open(); assert.equal(await visible(page, "hapticRow"), false); assert.match(await text(page, "hapticNone"), /iPhone/);
     if (pictures) await page.screenshot({path: `${pictures}/settings-none.png`});
     await page.close();

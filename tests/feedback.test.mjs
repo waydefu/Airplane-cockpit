@@ -128,6 +128,16 @@ test("a vibration is never cut short by the next one, and a pause that can be fe
     const [[start,pattern],[next]]=felt,pause=next-start-[].concat(pattern).reduce((a,b)=>a+b);assert.ok(pause>=40&&pause<=60,id+" "+feel+": "+pause);
   }
 });
+test("a refusal that comes right after another vibration is felt after it, and only once",t=>{
+  const felt=[];let now=2e6;t.mock.timers.enable({apis:["setTimeout"]});t.mock.method(performance,"now",()=>now);navigator.vibrate=pattern=>felt.push([now,pattern]);t.after(()=>{delete navigator.vibrate;setHapticLevel("off");});
+  const pass=ms=>{for(let i=0;i<ms;i++){now++;t.mock.timers.tick(1);}};
+  for(const {id} of HAPTIC_LEVELS.slice(1))for(const after of [1,40,80]){
+    setHapticLevel(id);pass(1000);felt.length=0;vibrate("detent");const start=now;pass(after);vibrate("refused");vibrate("refused");vibrate("detent");pass(1000);
+    assert.deepEqual(felt.map(([,pattern])=>pattern),[patternOf("detent",id),patternOf("refused",id)],id+" "+after);
+    const pause=felt[1][0]-start-patternOf("detent",id);assert.ok(pause>=40&&pause<=60,"not cut short, and soon: "+pause);
+  }
+  setHapticLevel("light");pass(1000);felt.length=0;vibrate("detent");vibrate("refused");setHapticLevel("off");pass(1000);assert.equal(felt.length,1,"switched off meanwhile");
+});
 test("the strength of the vibration: what was on or off before the choice came is carried over",()=>{
   assert.equal(DEFAULTS.haptic,"middle");assert.deepEqual(HAPTIC_LEVELS.map(({label})=>label),["關","輕","中","強"]);
   for(const [stored,level] of [[true,"middle"],[false,"off"],["light","light"],["strong","strong"],["off","off"],[undefined,"middle"],["loud","middle"],[3,"middle"]])
