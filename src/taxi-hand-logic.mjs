@@ -122,7 +122,7 @@ export function markWay(m, from) {
   return spot;
 }
 
-/** As roll(), but never closer to anything solid than a hand's breadth, whatever a look ahead has missed: false if it had to stop instead. */
+/** As roll(), for whatever brakes because of some trouble, on the grass as well, but never closer to anything solid than a hand's breadth, whatever a look ahead has missed: false if it had to stop instead. */
 export function rollClear(m, metres, speed, wet, solids) {
   Object.assign(before, {u: m.u, v: m.v, heading: m.heading});
   m.slides = roll(m, metres, speed, wet);
@@ -164,7 +164,7 @@ export function handStep(s, m, {from, onRunway, wet}, seconds) {
   const pedal = max(stuck ? HARD : stop ? GENTLE : 0, hand.brake), power = stop || hand.brake ? 0 : hand.power * MOST_SHARE;
   let speed = rollingSpeed(s, m, power, pedal, (legs < 3 ? GRASS : 0) + (m.slides ? SCRUB : 0), seconds, wet);
   if (speed > 0) {
-    if (!near) m.slides = roll(m, speed * seconds, speed, wet);
+    if (!near && !m.trouble) m.slides = roll(m, speed * seconds, speed, wet);
     else if (!rollClear(m, speed * seconds, speed, wet, solids)) speed = 0;
   } else m.slides = false;
   afterRoll(m, speed, seconds);
