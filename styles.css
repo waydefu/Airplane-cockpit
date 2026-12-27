@@ -445,16 +445,15 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 /* A name and in the same row its choices: where the flight begins, how strong the phone vibrates. */
 .pick{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;font-size:var(--t-text);color:var(--soft)}
 .pick .choices button,#beginRow #beginChoice button{min-height:48px;padding:0 2px}.sheet .pick{margin-top:8px}.gate-foot .pick{margin-bottom:8px}.gate-foot .begin-note{color:var(--amber)}
-/* The offer to go on with the last flight: the likelier of the two buttons is the filled one and comes first. */
+/* The offer to go on with the last flight: the likelier of the two buttons is the filled one. Which one it is and what they say can change under a finger, so
+   both are of one size and keep their places; only the text above them grows. */
 .gate-foot.has-offer{gap:10px}.gate-foot .resume{font-size:var(--t-text);line-height:1.5}.gate-foot .resume p{margin:0;text-align:left;font-size:var(--t-text)}
-.gate-foot.has-offer .quiet{order:2;min-height:48px;font-size:15px}.gate-foot.has-offer>p{order:3;margin:0}
-.gate-foot.has-offer .pick{margin:0}.gate-foot.has-offer:has(#enterButton.quiet) .pick{order:1}
+.gate-foot.has-offer :is(.solid,.quiet){min-height:50px;font-size:16px}.gate-foot.has-offer :is(.pick,p){margin:0}
 /* Whoever comes back knows how to look around, and finds it again under 操作指南. What this page is stays in sight. */
 @media(max-aspect-ratio:1/1) and (max-height:700px),(min-aspect-ratio:1/1) and (min-height:521px) and (max-height:900px){.gate:has(.has-offer) .gate-hero{--korry:58px;height:112px}.gate:has(.has-offer) .gate-hero .plate{padding-bottom:4px}}
 /* A low upright screen has no room for three rows: the two ways to go on stand side by side. */
 @media(max-aspect-ratio:1/1) and (max-height:650px){
   .gate-foot.has-offer{grid-template-columns:1fr 1fr;gap:8px}.gate-foot.has-offer :is(.resume,.pick,.begin-note),.gate-foot.has-offer>p{grid-column:1/-1}
-  .gate-foot.has-offer:has(#enterButton.quiet) .pick,.gate-foot.has-offer :is(.solid,.quiet){order:0}.gate-foot.has-offer #enterButton{order:1}.gate-foot.has-offer #resumeButton{order:1}
   .gate-foot.has-offer :is(.solid,.quiet){padding:0 8px;min-height:52px;font-size:15px;line-height:1.3;text-wrap:balance}
 }
 @media(max-aspect-ratio:1/1) and (max-height:600px){.gate:has(.has-offer) .gate-hero{display:none}}
@@ -568,7 +567,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
   .gate-foot p{margin:0;text-align:left}.gate-foot .pick{margin:0}.gate-foot>p{grid-column:1/-1}.gate-foot:not(:has(.pick:not([hidden]))){grid-template-columns:auto 1fr;gap:18px}.gate-foot:not(:has(.pick:not([hidden])))>p{grid-column:auto}
   .gate-foot.has-offer{gap:6px 12px}.gate-foot .resume{line-height:1.35}
   @media(max-width:600px){.gate:has(.has-offer) :is(h1,.lead,.truth){margin-top:4px}.gate-body:has(~.has-offer){padding-top:calc(8px + var(--safe-t))}.gate:has(.has-offer) h1{font-size:22px}.gate-foot.has-offer{gap:4px 12px;padding-top:4px;padding-bottom:calc(6px + var(--safe-b))}}
-  .gate-foot.has-offer button{white-space:nowrap}.gate-foot.has-offer .quiet{padding:0 18px}.gate-foot.has-offer :is(.solid,.quiet),.gate-foot.has-offer:has(#enterButton.quiet) .pick{order:0}
+  .gate-foot.has-offer{grid-template-columns:minmax(0,1fr) 172px;grid-auto-flow:dense}.gate-foot.has-offer>div{grid-column:1}.gate-foot.has-offer :is(.solid,.quiet){grid-column:2;align-self:end;padding:0 4px;white-space:nowrap}
 }
 /* ---- the card about a part of the aircraft on a phone: it stays below the part that was tapped, or beside it ---- */
 @media(max-aspect-ratio:1/1),(max-height:520px){

@@ -61,6 +61,19 @@ async function everythingFits(page, offer, name = offer ? "offer" : "first") {
   await page.setViewportSize(layout.viewport);
 }
 
+/** The places of all buttons at the foot of the start screen, at every size. With the Tab key one comes from each to one below it or on its right. */
+async function places(page) {
+  const all = {};
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({width, height});
+    const seen = all[width + "x" + height] = await page.evaluate(() => [...document.querySelectorAll("#manualModal .gate-foot button")].map(el => [el, el.getBoundingClientRect()]).filter(([, {height}]) => height)
+      .map(([el, {left, top, right, bottom}]) => [el.id || el.dataset.begin, ...[left, top, right, bottom].map(Math.round)]));
+    seen.slice(1).forEach(([id, left, top], i) => { const [before, , , right, bottom] = seen[i]; assert.ok(top >= bottom - 1 || left >= right - 1, `${width}x${height}: ${id} comes after ${before}`); });
+  }
+  await page.setViewportSize(layout.viewport);
+  return all;
+}
+
 const parts = {
   async save() {
     const page = await visit(); await ready(page);
@@ -113,6 +126,12 @@ const parts = {
     await press(page, "#enterButton"); await eventually(page, () => document.getElementById("manualModal").hidden);
     assert.equal(await text(page, "enginesReadout"), "2/2 慢車"); await eventually(page, () => /等待起飛許可/.test(document.querySelector(".depart strong")?.textContent)); assert.equal(await visible(page, "coach"), false, "the guide is over");
     await set(page, "light", "DomeLtSwtch", 1); await page.waitForTimeout(2600); assert.equal((await kept()).state.departure.stage, "askTakeoff");
+    // Neither another choice nor the question moves anything that can be tapped, whether the flight is old or not.
+    for (const days of [3, 0]) {
+      await page.evaluate(at => { const save = JSON.parse(localStorage.getItem("a320-save")); addEventListener("pagehide", () => localStorage.setItem("a320-save", JSON.stringify({...save, at}))); }, Date.now() - days * 864e5); await reload(page);
+      assert.equal(await page.locator("#enterButton").getAttribute("class"), days ? "solid" : "quiet"); const there = await places(page);
+      await press(page, choice + "push]"); assert.deepEqual(await places(page), there, "another choice, " + days); await press(page, "#enterButton"); assert.match(await label(), /^放棄/); assert.deepEqual(await places(page), there, "the question, " + days);
+    }
     // There is a flight now, and it is not given up without a question. Whoever chooses anew is asked anew.
     await reload(page); assert.match(await text(page, "resumeWhat"), /2 具引擎慢車/); await press(page, choice + "boarded]"); assert.equal(await label(), "從登機完成開始"); await everythingFits(page, true, "begin");
     await page.locator("#enterButton").dblclick(); assert.ok(await visible(page, "manualModal"), "a double tap does not answer the question"); assert.equal(await label(), "放棄，從登機完成開始"); await everythingFits(page, true, "ask");

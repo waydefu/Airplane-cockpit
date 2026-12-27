@@ -22,7 +22,7 @@ export const beginText = id => "從" + beginningById(id).from + "開始";
 export const RESTART = {yes: "確定重新開始", ask: "目前的飛行會不見，再按一次就重新開始", done: id => "已從" + beginningById(id).from + "重新開始"};
 export const restartText = id => id === COLD ? "重設為冷艙" : "重設到" + beginningById(id).from;
 /** Before a saved flight is given up. when: whenText() of state-save-logic.mjs. */
-export const LOSS = {title: "要放棄上次的飛行嗎？", text: when => "上次離開：" + when + "。重新開始後，那次的進度就找不回來。", yes: id => "放棄，" + beginText(id)};
+export const LOSS = {title: "要放棄上次的飛行嗎？", text: when => "上次離開：" + when + "。重新開始就找不回那次的進度。", yes: id => "放棄，" + beginText(id)};
 export const PREPARING = "正在準備飛機…", NOT_THERE = "這個起點沒有載入成功，請確認網路後再按一次。也可以選「冷艙」。";
 /** Why there is no aircraft: the program has not come, or the rules do not get there. */
 export const failText = error => error?.stuckAt ? "到不了這個起點，卡在「" + error.stuckAt + "」。可以先選「冷艙」。" : NOT_THERE;

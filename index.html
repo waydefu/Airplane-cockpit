@@ -256,10 +256,10 @@
     <div class="gate-foot">
       <!-- Filled by src/start-screen.mjs when there is a flight to go on with. -->
       <div id="resumeOffer" class="resume" aria-live="polite" hidden><strong id="resumeWhen"></strong><p id="resumeWhat"></p></div>
-      <button id="resumeButton" class="solid" type="button" hidden>接著上次</button>
+      <p id="beginNote" class="begin-note" role="status" hidden></p>
       <!-- The buttons are built by src/begin-choice.mjs. -->
       <div id="beginRow" class="pick"><span id="beginLabel">起點</span><div id="beginChoice" class="choices" role="group" aria-label="從哪裡開始"></div></div>
-      <p id="beginNote" class="begin-note" role="status" hidden></p>
+      <button id="resumeButton" class="solid" type="button" hidden>接著上次</button>
       <button id="enterButton" class="solid" type="button">進入駕駛艙</button>
       <p>首次需下載約 <b id="downloadSize">21</b> MB，建議使用 Wi-Fi。進入後會播放聲音。第一次看機外再下載約 <b id="outsideSize">5</b> MB。</p>
     </div>
