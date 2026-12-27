@@ -4,7 +4,7 @@
 import {qs} from "./ui.mjs";
 import {nextStep} from "./guide.mjs";
 import {legend} from "./controls.mjs";
-import {DOUBLE_MS, createBeginChoice} from "./begin-choice.mjs";
+import {DOUBLE_MS, createBeginChoice, pressOnce} from "./begin-choice.mjs";
 import {COLD, LOSS, PREPARING, beginText, beginningById, failText} from "./begin-list-logic.mjs";
 import {isCold, isRecent, whatText, whenText} from "./state-save-logic.mjs";
 
@@ -63,6 +63,7 @@ export function createStartScreen({saved, coach, load, getWeather, onBegin, onRe
     enterButton.textContent = LOSS.yes(choice.chosen);
     rank(resume);
   }
+  pressOnce(enterButton);
   if (offers) {
     qs("resumeOffer").hidden = resume.hidden = false;
     foot.classList.add("has-offer");

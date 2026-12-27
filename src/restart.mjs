@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Beginning again from inside the cockpit, on the page of the guide: the same choice as on the start screen beside the button.
-import {DOUBLE_MS, createBeginChoice} from "./begin-choice.mjs";
+import {DOUBLE_MS, createBeginChoice, pressOnce} from "./begin-choice.mjs";
 import {COLD, RESTART, failText, restartText} from "./begin-list-logic.mjs";
 import {isCold} from "./state-save-logic.mjs";
 import {qs, toast} from "./ui.mjs";
@@ -16,6 +16,7 @@ export function bindRestart({getState, load, getWeather, onRestart}) {
     asked = 0;
     button.textContent = restartText(choice.chosen);
   }
+  pressOnce(button);
   button.addEventListener("click", async () => {
     const id = choice.chosen;
     if (id === COLD) {

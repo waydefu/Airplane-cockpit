@@ -138,6 +138,9 @@ const parts = {
     await press(page, "#enterButton"); await page.waitForTimeout(500); await press(page, "#enterButton"); await isTold(); assert.deepEqual(await places(page), before, "the note above the offer"); await page.unroute(file);
     // There is a flight now, and it is not given up without a question. Whoever chooses anew is asked anew.
     await reload(page); assert.match(await text(page, "resumeWhat"), /2 具引擎慢車/); await press(page, choice + "boarded]"); assert.equal(await label(), "從登機完成開始"); await everythingFits(page, true, "begin");
+    // A key that is held down repeats itself: that is one press, and does not answer the question. Pressed again it does.
+    const hold = async id => { await page.locator(id).focus(); for (let i = 0; i < 25; i++) { await page.keyboard.down("Enter"); await page.waitForTimeout(40); } await page.keyboard.up("Enter"); };
+    await hold("#enterButton"); assert.ok(await visible(page, "manualModal"), "a held key does not answer the question"); assert.equal(await label(), "放棄，從登機完成開始"); await press(page, choice + "boarded]"); assert.equal(await label(), "從登機完成開始");
     await page.locator("#enterButton").dblclick(); assert.ok(await visible(page, "manualModal"), "a double tap does not answer the question"); assert.equal(await label(), "放棄，從登機完成開始"); await everythingFits(page, true, "ask");
     await press(page, choice + "push]"); assert.equal(await label(), "從準備後推開始"); assert.match(await text(page, "resumeWhen"), /^上次離開/); await press(page, choice + "boarded]"); await press(page, "#enterButton");
     assert.equal((await kept()).state.departure.stage, "askTakeoff", "still there"); await page.waitForTimeout(500); await press(page, "#enterButton"); await eventually(page, () => document.getElementById("manualModal").hidden);
@@ -149,7 +152,8 @@ const parts = {
     if (await page.evaluate(() => matchMedia("(max-aspect-ratio:1/1)").matches)) for (const width of [390, 360, 320]) { await page.setViewportSize({width, height: 740}); assert.equal(await lines(), 1, "it does not break inside a word, " + width); }
     await page.setViewportSize(layout.viewport);
     await page.locator("#resetButton").dblclick(); assert.equal(await text(page, "resetButton"), "確定重新開始", "a double tap does not answer here either"); assert.equal((await kept()).state.departure.stage, "parked");
-    await page.waitForTimeout(500); await press(page, "#resetButton"); await eventually(page, () => /已從準備後推/.test(document.getElementById("targetInfo").textContent)); await eventually(page, () => /停在 88/.test(document.querySelector(".depart strong")?.textContent));
+    await press(page, restart + "push]"); assert.equal(await text(page, "resetButton"), "跳到準備後推"); await hold("#resetButton"); assert.equal(await text(page, "resetButton"), "確定重新開始", "nor does a held key"); assert.equal((await kept()).state.departure.stage, "parked");
+    await page.locator("#resetButton").press("Enter"); await eventually(page, () => /已從準備後推/.test(document.getElementById("targetInfo").textContent)); await eventually(page, () => /停在 88/.test(document.querySelector(".depart strong")?.textContent));
     assert.equal(await page.locator(".depart .solid").textContent(), "開始後推"); if (pictures) await page.screenshot({path: `${pictures}/restart.png`});
     await press(page, restart + "cold]"); await press(page, "#resetButton"); assert.equal(await text(page, "powerReadout"), "OFF"); assert.equal(await text(page, "coachCount"), "1/18"); await page.waitForTimeout(300); assert.equal(await kept(), null);
     await page.close();

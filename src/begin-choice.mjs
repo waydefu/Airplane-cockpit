@@ -7,6 +7,8 @@ import {BEGINNINGS, COLD, beginningById} from "./begin-list-logic.mjs";
 
 /** The second tap of two quick ones does not answer the question that the first has raised. */
 export const DOUBLE_MS = 400;
+/** Nor does an Enter that is held down: the browser would press the button again and again. */
+export const pressOnce = button => button.addEventListener("keydown", e => { if (e.repeat && e.key === "Enter") e.preventDefault(); });
 const SLICE_MS = 8; // of work at a time, so that the page goes on answering and the picture moving
 const rest = () => new Promise(done => setTimeout(done));
 
