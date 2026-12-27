@@ -13,8 +13,8 @@
    "cues": [
     0
    ],
-   "bytes": 11196,
-   "sha256": "f1be9df501353660bac56d13ab341754ab6f04b0481fb4dc818bbae39fa69696",
+   "bytes": 7524,
+   "sha256": "0b3c5875486e77c2cc6bc2f974fd6144584c94ffdb577c4b7d6e7139bf3f0337",
    "text": "07dae647d8cc1ad6"
   },
   "cabin-board": {
@@ -31,8 +31,8 @@
    "cues": [
     0
    ],
-   "bytes": 12708,
-   "sha256": "2a64e5f4f04145bbac4126b54b82a8f4388eb2f095b761cf1fd310649c7163f8",
+   "bytes": 8532,
+   "sha256": "b9fc21c69d6810821498e2ee3ce1332069c44a85939e7647eb2983c6efa596e6",
    "text": "571f4a5b889f6aba"
   },
   "clearing-1": {
@@ -49,8 +49,8 @@
    "cues": [
     0
    ],
-   "bytes": 7308,
-   "sha256": "5fcd6a44906ec3a7e595db8dfc5aac3b2c3624a30468e4b431ae1e1e31d9b58a",
+   "bytes": 4932,
+   "sha256": "64e1021dcb1596e7b99cd58813faee10b2ff50636b1c4bf2759a166a55fe56cc",
    "text": "bc3028ac2e324301"
   },
   "cabinready-2": {
@@ -67,8 +67,8 @@
    "cues": [
     0
    ],
-   "bytes": 10224,
-   "sha256": "ca638074fbaa853aae2f8565a4c6fe924339ba4c36d5c85be0b58e1265051982",
+   "bytes": 6876,
+   "sha256": "bc5e1f4c89569c5d5e3e61054d882d3a1c153d2442cf624110af6787cf8750cf",
    "text": "38871496c33ea219"
   },
   "coupling-2": {
@@ -94,8 +94,8 @@
    "cues": [
     0
    ],
-   "bytes": 6660,
-   "sha256": "919d0c53c54160abdaa4c5694b7e2b361850405a915fb25c5eea74b97169602a",
+   "bytes": 4500,
+   "sha256": "c1a4a45781bed83c7c303a6cd63f7d3e89149d01acb590186ee2b3d8ae49465b",
    "text": "4c98c00f55475b97"
   },
   "chocks-1": {
@@ -103,8 +103,8 @@
    "cues": [
     0
    ],
-   "bytes": 10332,
-   "sha256": "b45f60d953bfc0244dd4d560b46771ee0735ccd472ff5388c4e8d172acff6235",
+   "bytes": 6948,
+   "sha256": "663f9c94fa4874f2f9e89f0b1440173f50caaeea44085c7e5f7948c41f1f311b",
    "text": "822e14b514cd60dc"
   },
   "chocks-2": {
@@ -130,8 +130,8 @@
    "cues": [
     0
    ],
-   "bytes": 8496,
-   "sha256": "a3b97ad679f767fdb550f1d79b3b73e78b73fbbebbb215a4a82c6790a85f0785",
+   "bytes": 5724,
+   "sha256": "92e69969884a91a81bb240248b6997da63e731d88e4da97249cbcc1ac5b2c2a2",
    "text": "28993781cdd4e7c4"
   },
   "uncoupling-1": {
@@ -148,8 +148,8 @@
    "cues": [
     0
    ],
-   "bytes": 11844,
-   "sha256": "5b9aee01fea0ea5ae7ef6afedefb4c793491c72217df9a61633fcfbc870c4811",
+   "bytes": 7956,
+   "sha256": "a10684d2454a0139611ef1877a0ebffc6b3948dd25ad4b582203e746ce9e4753",
    "text": "022db3cea5d5173a"
   },
   "fly-hundred": {
@@ -463,8 +463,8 @@
    "cues": [
     0
    ],
-   "bytes": 10008,
-   "sha256": "e6c7e59c7b84d5ff6157ac0756402c35e971cd7ed8a6c224423899f5454df771",
+   "bytes": 6732,
+   "sha256": "d4833d83b388fc5dd51e80943b3faf269b98e10768505138070af8ef76b30163",
    "text": "cdcc6adac6067b05"
   },
   "uncoupling-3": {
