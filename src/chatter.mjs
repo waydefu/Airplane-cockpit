@@ -48,7 +48,8 @@ export function createChatter({holder,settings,save,player,getAudio,getFacts,not
     choices.append(button);
   }
   now.type="button";now.id="chatterNow";status.id="chatterStatus";card.id="chatterCard";card.hidden=true;
-  now.addEventListener("click",()=>{if(current){player.stop();return;}ask();});
+  // A piece may have ended since the last tick: then this is a wish for the next one.
+  now.addEventListener("click",()=>{if(current&&player.playing===current.id){player.stop();return;}ask();});
   const row=element("div","","chatter-now");row.append(status,now);
   holder.replaceChildren(choices,row,card);
   markChoice("chatter",settings.chatter);
