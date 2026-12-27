@@ -2,17 +2,17 @@
 // Tablet page 離場: what our own take-off program sets out with. The numbers are those that the demonstration really flies;
 // they are no performance calculation, and the page says so. What is not known is XX. As long as no button starts the
 // departure, the page says that too.
-// Its second part is the last load sheet: before it comes, what it waits for; then the paper itself, never what was only chosen.
+// Its last parts are the take-off briefing, see tablet-briefing-logic.mjs. Its second part is the last load sheet: before it comes, what it waits for; then the paper itself, never what was only chosen.
 import {plannedTakeoff} from "./departure-logic.mjs";
 import {shownPlan, thrustLimit} from "./displays-ewd-logic.mjs";
 import {RUNWAY} from "./airport-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
 import {EMPTY_KG, GREATEST_KG, bagsAboard, isShort} from "./load-logic.mjs";
 import {EACH_KG, sheetNeeds, sheetWeights} from "./loadsheet-logic.mjs";
+import {BRIEFING_PARTS, RATING} from "./tablet-briefing-logic.mjs";
 import {tons} from "./tablet-kit-logic.mjs";
 import {TAKEOFF_FLAPS, aircraftMass} from "./takeoff-speeds-logic.mjs";
 
-const RATING = {FLX: "FLX 減推力", TOGA: "TOGA 全推力", CLB: "CLB 爬升推力"};
 const flapLever = {id: "FlapsLever"};
 
 function planRows(s) {
@@ -53,7 +53,8 @@ function sheetRows(s) {
 }
 const PARTS = [
   {title: "起飛計畫", rows: planRows},
-  {title: "最後載重表", rows: s => s.loadsheet.out ? sheetRows(s) : comingRows(s), note: "人、行李、空機的重量是示意，沒有算重心"}
+  {title: "最後載重表", rows: s => s.loadsheet.out ? sheetRows(s) : comingRows(s), note: "人、行李、空機的重量是示意，沒有算重心"},
+  ...BRIEFING_PARTS
 ];
 
 export const DEPARTURE_PAGE = {

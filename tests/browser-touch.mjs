@@ -53,6 +53,7 @@ const startAt=async(page,index)=>{
     const S=await import("./src/sim.mjs"),{nextStep}=await import("./src/guide.mjs"),s=S.initialState();
     for(let i=0,step;i<4000&&(step=nextStep(s))&&(typeof n==="string"?!sheetWaits(s):step.index!==n||step.waiting);i++)
       if(step.waiting)S.advance(s,1);else if(step.id==="alt-sel")S.adjustFcu(s,"altitude",5000-s.altitude);else if(step.service)S.requestService(s,step.service);else if(step.position!==undefined)S.selectPosition(s,step.id,step.position);else S.operate(s,step.id,1);
+    if(typeof n==="string")s.briefing.seen=true; // offered before, see waiting()
     if(n==="still")S.operate(s,"APUMasterBtn",1);
     if(n==="still")for(let i=0;i<2000&&S.needsTick(s);i++)S.advance(s,1);
     sessionStorage.setItem("a320-reload-v1",JSON.stringify((await import("./src/state-save-logic.mjs")).packSave({state:s,guideDone:false,endSeen:false,seat:"captain",outside:null},Date.now())));setTimeout(()=>location.reload()); // after the answer to this call: with the page the answer would be lost
@@ -335,8 +336,18 @@ const parts={
     const at=STEPS.findIndex(step=>step.id==="APUStartBtn"),page=await enter(options(SIZES.phone),{coach:true}),ring=page.locator(".guide-mark");await startAt(page,at);await expectReady(page);await allThere(page);
     await go(page);await ring.waitFor({state:"visible",timeout:5000});await page.waitForTimeout(300);await page.touchscreen.tap(...await middle(ring));
     await waitsFor(page,/^(旅客登機|APU)$/);assert.equal(await ring.isVisible(),false,"there is nothing to press");
-    // Passengers take a quarter of an hour: there is something to do meanwhile. It goes away when a button is due.
-    const offer=page.locator("#walkOffer");await offer.waitFor({state:"visible",timeout:20000});assert.match(await offer.textContent(),/繞機檢查/);
+    // Passengers take a quarter of an hour: there is something to do meanwhile. First the briefing on the tablet, three pages, each a touch further.
+    const offer=page.locator("#walkOffer"),paper=page.locator("#tabletOffer"),back=page.locator(".grip-back"),tablet=()=>page.evaluate(()=>{dispatchEvent(new Event("pagehide"));const s=JSON.parse(localStorage.getItem("a320-save")).state;return [s.tablet.page,s.tablet.part,s.tablet.chosen,s.briefing.seen];});
+    await paper.waitFor({state:"visible",timeout:20000});assert.match(await paper.textContent(),/起飛簡報/);assert.equal(await offer.isVisible(),false,"one at a time");
+    for(const size of [SIZES.barred,SIZES.side,SIZES.phone]){await turn(page,size);await arrived(page);assert.equal((await broken(page)).join("\n"),"",String(size));}
+    await paper.tap();await back.waitFor({state:"visible",timeout:30000});await arrived(page);await page.waitForTimeout(700);assert.deepEqual(await tablet(),["departure",2,false,true]);
+    for(const part of [3,4]){
+      const [a,b,,d]=TABLETS[0].corners,row=await deckPoint(page,"tablet",a.map((v,i)=>v+(b[i]-v)*.8+(d[i]-v)*713/TABLET[1]));assert.equal(row.hit,"world","something lies over the way to the next page");
+      await page.touchscreen.tap(row.x,row.y);await page.waitForTimeout(500);assert.deepEqual(await tablet(),["departure",part,false,true]);
+    }
+    await back.tap();await page.waitForTimeout(900);assert.deepEqual((await tablet()).slice(0,3),["ground",3,false],"the tablet is where it was");assert.equal(await paper.isVisible(),false,"it has been read");
+    // Then the walk-round. It goes away when a button is due.
+    await offer.waitFor({state:"visible",timeout:20000});assert.match(await offer.textContent(),/繞機檢查/);
     await arrived(page);assert.equal((await broken(page)).join("\n"),"","the countdown and the offer");
     for(let i=0;i<60&&!await page.locator("#timeBox.leads-on").isVisible();i++)await skip(page,15);
     await page.locator("#timeBox.leads-on").waitFor({timeout:5000});assert.equal(await visible(page,"#coach"),false);assert.equal(await ring.isVisible(),false);assert.equal(await offer.isVisible(),false,"a button is due");
@@ -357,7 +368,7 @@ const parts={
     await look("APU");await look("慣導");assert.equal(await view(),"captain");await page.goBack();await page.waitForTimeout(700);assert.equal(await view(),from);
     await look("APU");await sheet(page,"views");await page.locator('[data-view="overhead"]').tap();await page.waitForTimeout(500);assert.equal(await back.isVisible(),false);
     // The last load sheet comes while the last passengers sit down: one small button leads to the tablet, and the way back is the same.
-    await startAt(page,"sheet");await expectReady(page);await allThere(page);const paper=page.locator("#sheetOffer"),walk=page.locator("#walkOffer"),go=id=>page.evaluate(id=>document.querySelector(`#viewMap [data-view="${id}"]`).click(),id);
+    await startAt(page,"sheet");await expectReady(page);await allThere(page);const paper=page.locator("#tabletOffer"),walk=page.locator("#walkOffer"),go=id=>page.evaluate(id=>document.querySelector(`#viewMap [data-view="${id}"]`).click(),id);
     const kept=()=>page.evaluate(()=>{dispatchEvent(new Event("pagehide"));return JSON.parse(localStorage.getItem("a320-save")).state;}),sizes=[SIZES.barred,SIZES.side,SIZES.phone];
     for(const size of sizes){
       await turn(page,size);await paper.waitFor({state:"visible",timeout:20000});await arrived(page);assert.equal(await walk.isVisible(),false,"one at a time");
@@ -373,7 +384,7 @@ const parts={
     {const {tablet,loadsheet}=await kept();assert.deepEqual([tablet.page,tablet.part,loadsheet.by,loadsheet.passengers],["departure",1,"captain",144]);}
     // To look at it does not stop a wait that is being passed quickly.
     await startAt(page,"sheet");await expectReady(page);await allThere(page);await paper.waitFor({state:"visible",timeout:20000});await page.locator("#waitChip").tap();await page.waitForTimeout(450);
-    assert.equal(await page.evaluate(()=>{[...document.querySelectorAll("#waitRows button")].find(b=>b.textContent==="等到完成"&&!b.hidden).click();document.querySelector("#sheetOffer").click();return document.querySelector("#timeBox").classList.contains("is-fast");}),true,"still fast");
+    assert.equal(await page.evaluate(()=>{[...document.querySelectorAll("#waitRows button")].find(b=>b.textContent==="等到完成"&&!b.hidden).click();document.querySelector("#tabletOffer").click();return document.querySelector("#timeBox").classList.contains("is-fast");}),true,"still fast");
     await page.locator("#timeBox.leads-on").waitFor({state:"attached",timeout:20000});assert.equal(await view(),"tablet");
     // Without the guide, and with nothing on the move that would bring the page up to date: whoever saw only the dark tablet is still offered it.
     await startAt(page,"still");await expectReady(page);await allThere(page);await sheet(page,"settings");await page.locator("#coachToggle").evaluate(e=>e.click());await page.locator("#sheetClose").tap();

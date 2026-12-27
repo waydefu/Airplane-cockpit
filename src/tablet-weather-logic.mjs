@@ -4,15 +4,16 @@
 import {NO_DATA} from "./tablet-kit-logic.mjs";
 import {AMOUNTS, KINDS, runwayWind, visibilityText, weatherReport} from "./weather-logic.mjs";
 
-const feet = n => n.toLocaleString("en-US") + " 呎", degrees = n => String(n).padStart(3, "0");
-const LOW_VISIBILITY = 5000; // m: below it the value is amber. Our own choice, near the usual limit for flying by sight
+const feet = n => n.toLocaleString("en-US") + " 呎";
+export const degrees = n => String(n).padStart(3, "0");
+export const LOW_VISIBILITY = 5000; // m: below it the value is amber. Our own choice, near the usual limit for flying by sight
 
-function distance(metres) {
+export function distance(metres) {
   const {number, unit, more} = visibilityText(metres);
   return number.toLocaleString("en-US") + (unit === "km" ? " 公里" : " 公尺") + (more ? "以上" : "");
 }
 /** The clouds in one line: the lowest, and the layer that counts as the ceiling. */
-function cloudText({cavok, layers, ceiling, fogTop}) {
+export function cloudText({cavok, layers, ceiling, fogTop}) {
   if (fogTop !== null) return "霧遮住天空";
   if (cavok) return "只有很高的薄雲";
   const lowest = "最低 " + feet(layers[0].feet);
@@ -30,15 +31,19 @@ function now(r) {
     {label: "氣壓 QNH", value: r.qnh + " hPa", mark: {kind: "pressure"}}
   ];
 }
+/** The wind of the report, along and across runway 10. */
+export function runwayWindText(wind) {
+  const {head, cross} = runwayWind(wind);
+  return (head < 0 ? "順風 " : "逆風 ") + Math.abs(head) + " 節" + (cross ? "，側風 " + cross + " 節" : "");
+}
 /** From the top down, as they lie in the sky; the runway is below them. */
 function layersAndRunway(r, wet) {
-  const {head, cross} = runwayWind(r.wind);
   const layers = [...r.layers].reverse().map(({amount, kind, feet: base}) =>
     ({label: AMOUNTS[amount].zh + " " + amount, value: KINDS[kind] + "，雲底 " + feet(base), mark: {kind: "cover", eighths: AMOUNTS[amount].eighths}}));
   if (r.fogTop !== null) layers.push({label: "霧", value: "從地面到約 " + feet(r.fogTop), tone: "amber", mark: {kind: "fog"}});
   return [
     ...layers,
-    {label: "跑道 10", value: (wet ? "濕，" : "乾，") + (head < 0 ? "順風 " : "逆風 ") + Math.abs(head) + " 節" + (cross ? "，側風 " + cross + " 節" : ""), mark: {kind: "runway"}}
+    {label: "跑道 10", value: (wet ? "濕，" : "乾，") + runwayWindText(r.wind), mark: {kind: "runway"}}
   ];
 }
 
