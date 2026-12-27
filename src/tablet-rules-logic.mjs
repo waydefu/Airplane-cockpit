@@ -40,7 +40,7 @@ function endLook(t) {
 /**
  * touch: {wake} | {sleep} | {accept}: the load sheet | {page: id, title} | {part: index, of: id of the page on the glass, title}. That page may be another
  * one than t.page, which can name a page that is no longer there. {look: {page, part, title}}: a button of the site leads there, which is no choice of a
- * page | {leave}: the user has gone away from the tablet again. Returns the sentence shown to the user.
+ * page | {leave}: the user has gone away from the tablet again. {finish} changes nothing here: the page leads the user away, see useTablet() in app.mjs. Returns the sentence shown to the user.
  */
 export function touchTablet(s, touch) {
   const t = s.tablet, now = PHASES[t.phase];

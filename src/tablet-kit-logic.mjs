@@ -50,7 +50,7 @@ export function touchAt(view, x, y) {
     if (view.titles[part] !== undefined && inside(place, x, y)) return {part, of: view.tabs.find(tab => tab.current)?.id, title: view.titles[part]};
   }
   const row = view.rows.slice(0, ROWS).find((_, i) => inside(rowAt(i), x, y));
-  if (row?.touch) return {...row.touch, title: row.label};
+  if (row?.touch) return {title: row.label, ...row.touch};
   return row?.go ? {go: row.go, title: row.label} : null;
 }
 

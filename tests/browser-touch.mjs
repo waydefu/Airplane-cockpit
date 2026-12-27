@@ -370,7 +370,10 @@ const parts={
     for(const size of sizes){await turn(page,size);await arrived(page);assert.equal((await broken(page)).join("\n"),"",String(size));assert.equal(await walk.isVisible(),false,"one at a time");}
     const before=await shown();await paper.tap();await back.waitFor({state:"visible",timeout:30000});await arrived(page);await page.waitForTimeout(700);assert.deepEqual(await shown(),["departure",2,false]);assert.equal((await kept()).briefing.seen,true);
     for(const part of [3,4]){const row=await lastRow();assert.equal(row.hit,"world","something lies over the way to the next page");await page.touchscreen.tap(row.x,row.y);await page.waitForTimeout(500);assert.deepEqual(await shown(),["departure",part,false]);}
-    await back.tap();await page.waitForTimeout(900);assert.deepEqual(await shown(),before,"the tablet is where it was");assert.deepEqual([await paper.isVisible(),await walk.isVisible()],[false,true]);
+    const seat=await view(),end=await lastRow();assert.equal(seat,"tablet");assert.equal(end.hit,"world");await page.touchscreen.tap(end.x,end.y);await back.waitFor({state:"hidden",timeout:20000}); // the last row of the last page does what 退回 does
+    await page.waitForTimeout(900);assert.equal(await view(),"captain");assert.deepEqual(await shown(),before,"the tablet is where it was");assert.deepEqual([await paper.isVisible(),await walk.isVisible()],[false,true]);
+    // Who has come without the button has no key 退回: that row leads to the seat beside the tablet.
+    await page.evaluate(()=>document.querySelector('#viewMap [data-view="tablet"]').click());await arrived(page);await page.waitForTimeout(500);assert.equal(await view(),"tablet");
     // The last load sheet comes while the last passengers sit down: one small button leads to the tablet, and the way back is the same.
     await startAt(page,"sheet");await expectReady(page);await allThere(page);const go=id=>page.evaluate(id=>document.querySelector(`#viewMap [data-view="${id}"]`).click(),id);
     for(const size of sizes){

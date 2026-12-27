@@ -125,3 +125,9 @@ export const TASKS = Object.freeze({
   catering: {load: "trolleys", each: TIMES.cateringTrolley.value, open: s => Math.max(0, s.load.wanted.trolleys - s.load.aboard.trolleys), ...counted("trolleys")},
   fuelling: {load: "fuel", each: 1 / KG_PER_SECOND, open: s => Math.min(fuelMissing(s), roomForFuel(s), roomInTanks(s)), ...counted("fuel")}
 });
+
+/** Its crew brings what is still missing: it is there or will be called, and nobody has sent it away. */
+const willBring = (s, one) => !!s.load.again[one] || !s.load.ended[one] && !(s.ground.services[one] && isOver(s, one));
+const toCome = (s, id) => Object.keys(TASKS).filter(one => TASKS[one].load === id && willBring(s, one)).reduce((sum, one) => sum + TASKS[one].open(s), 0);
+/** kg that are planned and not on board yet: {payload, fuel}. */
+export const kgToCome = s => ({payload: payloadOf(toCome(s, "passengers"), toCome(s, "bags")), fuel: toCome(s, "fuel")});

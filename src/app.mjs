@@ -187,7 +187,10 @@ function guideTo({id,view,service}){
   refresh();
 }
 /** A tablet in the cockpit was touched, see viewer-screens.mjs. */
-function useTablet({touch,go,title}){if(go){guideTo(go);toast("平板："+title);}else inform(()=>operateTablet(state,touch));}
+function useTablet({touch,go,title}){
+  if(touch?.finish){if(!away.back())void setView(seat==="tabletRight"?"firstOfficer":"captain");} // read to the end: the same as the key 退回, or the seat beside it
+  else if(go){guideTo(go);toast("平板："+title);}else inform(()=>operateTablet(state,touch));
+}
 /** In a view that is there for reading, the interface makes room: styles.css .is-reading. */
 function makeRoom(){qs("simulator").classList.toggle("is-reading",place==="inside"&&!!views[seat].across);}
 // ---- the guide ----

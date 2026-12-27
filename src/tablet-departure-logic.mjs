@@ -56,9 +56,11 @@ const PARTS = [
   {title: "最後載重表", rows: s => s.loadsheet.out ? sheetRows(s) : comingRows(s), note: "人、行李、空機的重量是示意，沒有算重心"},
   ...BRIEFING_PARTS
 ];
+const OWN = PARTS.length - BRIEFING_PARTS.length;
 
 export const DEPARTURE_PAGE = {
   id: "departure", on: true, title: "離場", parts: PARTS.map(part => part.title),
   note: "後推到爬升為示範。計畫值示意，非性能計算", notes: PARTS.map(part => part.note),
+  counts: PARTS.map((_, i) => i < OWN ? [i + 1, OWN] : [i - OWN + 1, BRIEFING_PARTS.length]), // the briefing is a thing of its own
   rows: (s, part) => PARTS[part].rows(s)
 };
