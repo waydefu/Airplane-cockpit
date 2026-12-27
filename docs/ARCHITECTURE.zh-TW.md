@@ -170,6 +170,7 @@
 | `tools-rest.mjs` | 手機上沒在用的工具先收起來，留一個鈕叫回來 |
 | `look-hints-logic.mjs`、`look-away.mjs` | 清單裡的「去看」：每件進行中的事從哪個視角看、看什麼；過去，再用「退回」回來 |
 | `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾、何時讓開；顯示引導列 |
+| `step-list.mjs` | 引導的全部步驟那一頁：打開、打勾，再回到原本的面板 |
 | `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框 |
 | `time-control.mjs`、`time-view-logic.mjs` | 網頁的時間：擁有 `runner`；倍率怎麼說、何時出現 |
 | `waits-logic.mjs`、`wait-chip.mjs` | 正在等什麼、排在第幾、好了怎麼說；角落的小倒數與它展開的清單，變綠時響一次提示音 |
