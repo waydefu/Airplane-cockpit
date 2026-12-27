@@ -90,7 +90,7 @@ const PARTS = [
     {label: "啟動用空氣", done: s => s.bleedPsi.every(psi => psi === SUPPLY_PSI), now: s => s.bleedPsi.map(Math.round).join("／") + " PSI", wait: s => s.apuStarting ? "APU 啟動" : "",
       go: s => ({id: s.apuAvailable ? "APUBleedBtn" : s.apuMaster ? "APUStartBtn" : "APUMasterBtn"})},
     {id: "doors", label: "艙門", done: s => doorsClosed(s) && accessClosed(s), now: s => !doorsClosed(s) ? "有艙門未關" : accessClosed(s) ? "全部關閉" : "有蓋子未關", go: () => ({service: true})},
-    {label: "引擎周圍", done: s => s.ground.startClearance, now: s => s.ground.startClearance ? "已許可啟動" : "尚未許可", go: () => ({service: true})},
+    {label: "飛機四周", done: s => s.ground.startClearance, now: s => s.ground.startClearance ? "已淨空" : "尚未確認", go: () => ({service: true})},
     {label: "防撞燈", done: s => s.beacon, now: s => onOff(s.beacon), wait: s => s.beacon || lightsDue(s, "clear") ? "" : "地面淨空", go: () => ({id: "BeaconLtSwtch"})}
   ]},
   {title: "啟動引擎之後", items: [

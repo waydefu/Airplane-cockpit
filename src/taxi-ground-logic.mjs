@@ -86,9 +86,9 @@ const place = newTugPlace("bar"), person = newPersonPlace();
 /** The tractor and the people of the push-back when the aircraft has gone `way` metres: first beside it, then where they stay. */
 function tugPieces(way) {
   const plan = tugPlan(OUR_STAND), {u, v, heading, bar} = plan.place("taxi", 0, way, place), front = [u + 3 * Math.cos(heading), v + 3 * Math.sin(heading)];
-  return [{a: front, b: [bar.u, bar.v], radius: TUG_ROOM, what: "tug"}, ...TUG_CREW.map(who => {
+  return [{a: front, b: [bar.u, bar.v], radius: TUG_ROOM, what: "tug"}, ...TUG_CREW.flatMap(who => {
     plan.placeCrew(who, "taxi", Infinity, way, 0, person);
-    return {a: [person.u, person.v], b: [person.u, person.v], radius: PERSON_ROOM, what: "people"};
+    return person.gone ? [] : {a: [person.u, person.v], b: [person.u, person.v], radius: PERSON_ROOM, what: "people"};
   })];
 }
 const latest = {way: NaN, own: [], all: []}; // only so that nothing is worked out twice

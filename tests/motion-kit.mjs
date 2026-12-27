@@ -11,6 +11,7 @@ import {selectFlaps} from "../src/flight-controls-logic.mjs";
 import {irNavigates} from "../src/inertial-logic.mjs";
 import {boardAll} from "../src/load-logic.mjs";
 import {lightsAt} from "../src/lights-order-logic.mjs";
+import {startAllowed} from "../src/start-talk-logic.mjs";
 import {advanceMotion,beginTakeoff,initialMotion,placeOnRunway} from "../src/motion-logic.mjs";
 import {MASS_WITHOUT_FUEL,aircraftMass,takeoffPlan} from "../src/takeoff-speeds-logic.mjs";
 import {ALIGNED,IR_KNOBS,press,run,withApuBleed,withBothEngines} from "./aircraft-kit.mjs";
@@ -54,7 +55,7 @@ export function untilPush(flight,most=500,each){
 }
 
 /**
- * Somebody who follows what is asked for: the engines in the push-back, then every open point that names a control. One
+ * Somebody who follows what is asked for: the engines in the push-back, each after the answer, then every open point that names a control. One
  * action at most every `pause` seconds; what has been done is noted in `did`.
  */
 export function follower({pause=4,starts=true}={}){
@@ -66,7 +67,7 @@ export function follower({pause=4,starts=true}={}){
     if(starts&&["pushback","pushed"].includes(stage)&&!(engineRunning(s,0)&&engineRunning(s,1))){
       if(s.engineMode!==1)return act(s,"eng_mode",2);
       const next=[1,0].find(i=>!engineRunning(s,i));
-      if(engineStarting(s,next))return stage==="pushed"&&!s.parkingBrake?act(s,"ParkBrk",1):undefined;
+      if(engineStarting(s,next)||!startAllowed(s))return stage==="pushed"&&!s.parkingBrake?act(s,"ParkBrk",1):undefined;
       return act(s,next?"Rcutoff":"Lcutoff");
     }
     const open=openNeeds(s).find(({control})=>control);

@@ -30,8 +30,8 @@ export const CALLS = Object.freeze({
   pushback: {ask: [
     line("pushback-1", "pilot", `Songshan Ground, ${US}, stand 88, request push-back and start-up.`, `松山地面，${US}，88 號停機位，請求後推與開車。`)
   ], answer: [
-    line("pushback-2", "ground", `${US}, Songshan Ground, push-back and start-up approved.`, `${US}，松山地面，核准後推與開車。`),
-    line("pushback-3", "pilot", `Push-back and start-up approved, ${US}.`, `核准後推與開車，${US}。`, READS_BACK)
+    line("pushback-2", "ground", `${US}, push-back and start-up approved, facing west.`, `${US}，核准後推與開車，機頭朝西。`),
+    line("pushback-3", "pilot", `Push-back and start-up approved, facing west, ${US}.`, `核准後推與開車，機頭朝西，${US}。`, READS_BACK)
   ]},
   taxi: {ask: [
     line("taxi-1", "pilot", `Songshan Ground, ${US}, request taxi.`, `松山地面，${US}，請求滑行。`)
@@ -42,7 +42,7 @@ export const CALLS = Object.freeze({
   lineUp: {ask: [
     line("lineup-1", "pilot", `Songshan Tower, ${US}, holding point runway 10, ready for departure.`, `松山塔台，${US}，在跑道 10 等待點，準備好離場。`)
   ], answer: [
-    line("lineup-2", "tower", `${US}, Songshan Tower, runway 10, line up and wait.`, `${US}，松山塔台，跑道 10，進跑道等待。`),
+    line("lineup-2", "tower", `${US}, runway 10, line up and wait.`, `${US}，跑道 10，進跑道等待。`),
     line("lineup-3", "pilot", `Runway 10, lining up and waiting, ${US}.`, `跑道 10，進跑道等待，${US}。`, READS_BACK)
   ]},
   takeoff: {ask: [], answer: [
@@ -50,4 +50,15 @@ export const CALLS = Object.freeze({
     line("takeoff-2", "pilot", `Runway 10, cleared for take-off, ${US}.`, `跑道 10，許可起飛，${US}。`, READS_BACK)
   ]}
 });
-export const TOWER_LINES = Object.freeze(Object.values(CALLS).flatMap(({ask, answer}) => [...ask, ...answer]));
+/** The same for being handed on, which no stage of the departure waits for: see handover-logic.mjs. The real call names a frequency too; here nobody does. */
+export const HANDOVERS = Object.freeze({
+  toTower: {ask: [], answer: [
+    line("totower-1", "ground", `${US}, contact Songshan Tower.`, `${US}，請聯絡松山塔台。`),
+    line("totower-2", "pilot", `Songshan Tower, ${US}.`, `松山塔台，${US}。`, READS_BACK)
+  ]},
+  toApproach: {ask: [], answer: [
+    line("toapproach-1", "tower", `${US}, contact Taipei Approach.`, `${US}，請聯絡台北近場台。`),
+    line("toapproach-2", "pilot", `Taipei Approach, ${US}.`, `台北近場台，${US}。`, READS_BACK)
+  ]}
+});
+export const TOWER_LINES = Object.freeze([...Object.values(CALLS), ...Object.values(HANDOVERS)].flatMap(({ask, answer}) => [...ask, ...answer]));

@@ -62,24 +62,38 @@ export function mostOf(s, id) {
   const allowed = s.load.wanted[id] + Math.floor(room / kg / step) * step;
   return Math.max(least, Math.min(most, allowed));
 }
+/** Told to end, but those who are on their way still come in: how many are on board is only known afterwards. */
+const stillComing = (s, id) => Object.keys(TASKS).some(one => {const stay = s.ground.services[one]; return TASKS[one].load === id && stay?.phase === "active" && stay.next !== "leaving";});
+/** The least that may be chosen now: the limit of the table, or more where so much is on board already. Each hold keeps what it has. */
+export function leastOf(s, id) {
+  if (stillComing(s, id)) return s.load.wanted[id];
+  const {least, most, step} = LOADS[id], {passengers, bagsForward, bagsAft, trolleys, fuel} = s.load.aboard;
+  const holds = {passengers: n => n >= passengers, bags: n => forward(n) >= bagsForward && n - forward(n) >= bagsAft, trolleys: n => n >= trolleys, fuel: n => n >= fuel}[id];
+  let allowed = least;
+  while (allowed < most && !holds(allowed)) allowed += step;
+  return allowed;
+}
 /** This visit brings nothing more: the crew leaves, or has been told to. */
 const isOver = (s, one) => {const stay = s.ground.services[one]; return s.load.ended[one] || stay.cancel || stay.phase === "leaving" || stay.next === "leaving";};
 /** The crew is at work with this number, so it stays as it is. */
 export const isLoading = (s, id) => Object.keys(TASKS).some(one => TASKS[one].load === id && s.ground.services[one] && !isOver(s, one));
 /** One press on + or -. Returns the sentence shown to the user. */
 export function changeLoad(s, id, direction) {
-  const {label, unit, least, step} = LOADS[id], now = s.load.wanted[id], most = mostOf(s, id);
+  const {label, unit, step} = LOADS[id], now = s.load.wanted[id], most = mostOf(s, id), least = leastOf(s, id);
   if (isLoading(s, id)) return label + "：地勤已經照 " + amountText(id, now) + "在做，做完才能改";
+  if (direction < 0 && stillComing(s, id)) return label + "：最後一批還在路上，都到了才能減少";
   const next = Math.min(Math.max(now + direction * step, least), Math.max(most, least));
   if (direction > 0 && next <= now) return label + (now >= LOADS[id].most ? "：最多 " : "：再多就超過最大起飛重量，最多 ") + now.toLocaleString("en-US") + " " + unit;
-  if (direction < 0 && next >= now) return label + "：最少 " + now + " " + unit;
   s.load.wanted[id] = next;
+  if (direction < 0 && next >= now) return label + "：最少 " + amountText(id, next) + (least > LOADS[id].least ? "，" + THERE[id] + amountText(id, aboardOf(s, id)) : "");
   if (direction > 0) for (const task of Object.keys(TASKS)) if (TASKS[task].load === id && TASKS[task].open(s) > 0) {
     if (s.ground.services[task]) s.load.again[task] = true;
     else delete s.load.ended[task];
   }
   return label + " → " + amountText(id, next);
 }
+const THERE = {passengers: "機上已經有 ", bags: "已經裝了 ", trolleys: "已經換了 ", fuel: "已經加了 "};
+const aboardOf = (s, id) => id === "bags" ? bagsAboard(s) : s.load.aboard[id];
 export const amountText = (id, amount) => Math.floor(amount).toLocaleString("en-US") + " " + LOADS[id].unit;
 
 const PER_BAG = BAG_KG / TIMES.bulkLoadRate.value * 60;   // s

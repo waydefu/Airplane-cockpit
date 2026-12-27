@@ -43,6 +43,8 @@ headset:{...VOICES.tower,speed:1.05,pitch:1.07}
 };
 // In the flight deck: the first officer beside us; the headset person and the purser on the interphone, a little narrower, without hiss.
 const COLOUR={captain:[110,7000],pilot:[110,7000],delivery:[220,5000],headset:[260,4200]};
+/** On the interphone the band is narrow already: 16 kbit/s are enough, as on the radio. The others are beside us. */
+const NEAR_BITRATE={headset:"16k",delivery:"16k"};
 const NEAR_TAIL=.12; // seconds of silence, so that the coder does not cut the last sound
 // Radio colour per role: audio band in Hz, noise floor in dBFS, squelch tail or not.
 const RADIO={
@@ -153,7 +155,7 @@ const raw=join(work,"line.f32"),wav=join(work,"line.wav"),mp3=join(work,id+".mp3
 writeFileSync(raw,Buffer.from(samples.buffer));
 ffmpeg("-f","f32le","-ar",String(RATE),"-ac","1","-i",raw,wav);
 if(dry)copyFileSync(wav,join(dry,id+".wav"));
-if(near)colour(wav,mp3,COLOUR[key],speakers[key].pitch,bitrate);else radio(wav,mp3,RADIO[key],duration,bitrate);
+if(near)colour(wav,mp3,COLOUR[key],speakers[key].pitch,NEAR_BITRATE[key]||bitrate);else radio(wav,mp3,RADIO[key],duration,bitrate);
 const data=readFileSync(mp3);
 clips[id]={duration:round(seconds(mp3)),cues:starts.map((v,i)=>i?round(v):0),bytes:data.length,sha256:hash("sha256",data),text:textHash(line)};
 console.log(id.padEnd(16),clips[id].duration.toFixed(2)+" s",data.length+" B");

@@ -11,9 +11,9 @@ export const START_CHECKS = Object.freeze([
   {
     open: s => {
       const door = DOOR_IDS.find(id => s.doors[id] > 0), crew = crewAtStand(s);
-      return door ? DOORS[door].name + "還開著" : accessOpenText(s) ? accessOpenText(s) : crew ? crew + "還在飛機旁" : s.ground.startClearance ? "" : "地勤尚未確認引擎周圍淨空";
+      return door ? DOORS[door].name + "還開著" : accessOpenText(s) ? accessOpenText(s) : crew ? crew + "還在飛機旁" : s.ground.startClearance ? "" : "地勤還沒有確認飛機四周淨空";
     },
-    fix: {service: "clearance", text: "請地勤確認引擎周圍淨空，等指揮員許可開車"}
+    fix: {service: "clearance", text: "請地勤確認飛機四周淨空，車輛都離開"}
   },
   {open: s => s.beacon ? "" : "防撞燈還沒打開", fix: {id: "BeaconLtSwtch", position: 1, text: "打開防撞燈，提醒地面人員引擎即將啟動"}},
   // In the push-back the tractor holds the aircraft, with the parking brake released.

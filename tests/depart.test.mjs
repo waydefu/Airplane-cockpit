@@ -17,6 +17,9 @@ const {flightData}=await import("../src/flight-data-logic.mjs");
 const {magneticHeading,STAND}=await import("../src/environment-logic.mjs");
 const {initialState}=await import("../src/sim.mjs");
 const {PLACES,aircraftAt,createFollower,readyAircraft,missedText,systemStep}=await import("../src/depart-script-logic.mjs");
+const {parkedAirframe,writeAirframe}=await import("../src/airframe-logic.mjs");
+const {noseLegDown}=await import("../src/exterior-lights-logic.mjs");
+const {createMotion}=await import("../src/aircraft-logic.mjs");
 const {joinLamps,placePavement}=await import("../src/pavement-place-logic.mjs");
 const {BAKED_GROUND,LONGEST,layoutPavement,roomAt}=await import("../src/pavement-logic.mjs");
 const {setWeather,startDeparture}=await import("../src/departure-logic.mjs");
@@ -117,6 +120,14 @@ test("a place that the flight does not get to says why, and that is not that the
     assert.equal(aircraftAt(id,{ready:structuredClone(ready),prepare,missed:s=>{ended=s;}}),null);assert.match(missedText(id,ended),/^到不了「[\d,]+ 呎」：進入雲中/,weather);
   }
   assert.equal(missedText("nowhere",null),"沒有「nowhere」這個位置");assert.match(missedText("800:9",{...initialState()}),/^到不了「800:9」：./);
+});
+test("the parts seen outside belong to the place already before the first picture writes them",()=>{
+  for(const [id,s] of there)assert.deepEqual(s.airframe,writeAirframe(parkedAirframe(),s,Infinity),id);
+  const high=there.get("ft2000"),drawn=createMotion();
+  assert.deepEqual([high.motion.gear,...high.airframe.gear],[0,0,0,0]);assert.equal(noseLegDown(high),false,"its lamps are dark");
+  drawn.setState(there.get("stand"));drawn.update(1);drawn.setState(high);drawn.update(1);
+  assert.deepEqual(drawn.shut,[1,1,1],"the doors of the gear are shut");
+  assert.deepEqual(there.get("taxi").airframe.gear,[1,1,1]);assert.ok(there.get("taxi").airframe.wheelSpeed[0]>0);
 });
 test("boarding can be looked at from any second, after the fuel and with the stairs there",()=>{
   const s=aircraftAt("boarding:90",{ready:structuredClone(ready)});

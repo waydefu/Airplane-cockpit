@@ -2,6 +2,7 @@
 // Lets the crew and the tower be heard on the speech player of the page. When: tower-logic.mjs and crew-talk-logic.mjs;
 // what: tower-calls.mjs and crew-calls.mjs.
 import {CREW_FILE, CREW_ROLES} from "./crew-calls.mjs";
+import {answerWaits} from "./cabin-door-logic.mjs";
 import {createCrewTalk} from "./crew-talk-logic.mjs";
 import {TOWER_FILE, TOWER_ROLES} from "./tower-calls.mjs";
 import {createTowerTalk} from "./tower-logic.mjs";
@@ -12,8 +13,8 @@ const audio = name => new URL("../public/audio/" + name + "/", import.meta.url).
 export function createTower({player, towerUrl = audio("tower"), crewUrl = audio("crew")}) {
   const set = {bus: "atc", heading: HEADING};
   // Whoever is nearer to the user first: a speed that is called in the take-off cannot wait.
-  const voices = [
-    {talk: createCrewTalk(), set: {...set, baseUrl: crewUrl, manifestFile: CREW_FILE, roles: CREW_ROLES}},
+  const crew = createCrewTalk(), voices = [
+    {talk: crew, set: {...set, baseUrl: crewUrl, manifestFile: CREW_FILE, roles: CREW_ROLES}},
     {talk: createTowerTalk(), set: {...set, baseUrl: towerUrl, manifestFile: TOWER_FILE, roles: TOWER_ROLES}}
   ];
   let speaker = null;
@@ -33,6 +34,7 @@ export function createTower({player, towerUrl = audio("tower"), crewUrl = audio(
         free = false; speaker = voice;
         player.play(item, {...voice.set, least: item.least});
       }
+      answerWaits(state, crew.waits && !inHurry && !isHidden);
     }
   };
 }

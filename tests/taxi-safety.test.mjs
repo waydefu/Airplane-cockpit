@@ -57,16 +57,17 @@ test("everything that is drawn at the stand we have left is solid: vehicles, peo
   const stand=parkedAt(OUR_STAND),here=(x,z)=>pointOf(stand,MAIN_X-x,-z),plan=tugPlan(OUR_STAND),things=[];
   for(const id of VEHICLE_IDS)if(id!=="tug"){const {x,z}=placeVehicle(id,null,{});things.push([id,...here(x,z)]);}
   CREW.forEach(({id},i)=>{if(TAKEN_OVER.includes(id))return;const p={};placePerson(i,first.s,0,p);if(p.visible)things.push([id,...here(p.x,p.z)]);});
-  for(const who of TUG_CREW){const p=newPersonPlace();plan.placeCrew(who,"taxi",300,1000,0,p);things.push([who,p.u,p.v]);}
+  for(const who of TUG_CREW){const p=newPersonPlace();plan.placeCrew(who,"taxi",300,450,0,p);assert.ok(!p.gone);things.push([who,p.u,p.v]);}
   const tug=plan.place("taxi",0,1000,newTugPlace("bar"));things.push(["tractor",tug.u,tug.v],["bar",tug.bar.u,tug.bar.v]);
   assert.ok(things.length>=20);
-  for(const way of [450,1000,HOLD])for(const [id,u,v] of things)assert.ok(clearance({u,v:v-1,heading:0},solidsNow(way)).metres<=0,id+" at "+way);
+  // The people of the push-back go away in the end, see tug-crew-leaves-logic.mjs.
+  for(const way of [450,1000,HOLD])for(const [id,u,v] of things)if(way===450||!TUG_CREW.includes(id))assert.ok(clearance({u,v:v-1,heading:0},solidsNow(way)).metres<=0,id+" at "+way);
 });
 test("back to the stand we came from: stopped before the people and the tractor that wait there, not through them",()=>{
-  const plan=tugPlan(OUR_STAND),tug=plan.place("taxi",0,1000,newTugPlace("bar")),man=newPersonPlace();plan.placeCrew("rightWatcher","taxi",300,1000,0,man);
+  const plan=tugPlan(OUR_STAND),tug=plan.place("taxi",0,1000,newTugPlace("bar")),man=newPersonPlace();plan.placeCrew("rightWatcher","taxi",300,330,0,man);
   // Towards the person along the taxiway, the wing would take him; towards the tractor from the other side, behind the people.
-  for(const [from,[u,v],what] of [[[1330,man.v-12,0],[man.u,man.v],"people"],[[1440,233,Math.PI],[tug.bar.u,tug.bar.v],"tug"]]){
-    const flight=at(...from),{s}=flight;s.motion.furthest=1000;assert.equal(legsOnPavement(s.motion),3);askByHand(s,{power:.8});
+  for(const [from,[u,v],what,furthest] of [[[1330,man.v-12,0],[man.u,man.v],"people",330],[[1440,233,Math.PI],[tug.bar.u,tug.bar.v],"tug",1000]]){
+    const flight=at(...from),{s}=flight;s.motion.furthest=furthest;assert.equal(legsOnPavement(s.motion),3);askByHand(s,{power:.8});
     wait(flight,60);assert.equal(s.motion.trouble,what);assert.equal(s.motion.groundSpeed,0);assert.ok(clearance({...s.motion},[{a:[u,v],b:[u,v],radius:0,what}],9).metres>1);assert.match(departureView(s).title,/推機人員|航機拖車/);
   }
 });

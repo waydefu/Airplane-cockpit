@@ -129,7 +129,7 @@ try{
     assert.equal(await stand.locator(".is-next").count(),0,"the last thing is done, nothing is marked");await isBack(stand,"on the stand");await stand.close();
 
     // A refusal at the switch goes when its reason has gone. Time stands still until then: the headset person walks away within seconds.
-    const early=await start(LAYOUTS[layout],"askTaxi:0",true);await view(early,"overhead");await early.waitForTimeout(900);const nose=await modelPoint(early,"overhead","NoseLtSwtch");
+    const early=await start(LAYOUTS[layout],"afterStart:0",true);await view(early,"overhead");await early.waitForTimeout(900);const nose=await modelPoint(early,"overhead","NoseLtSwtch");
     const note=early.locator(".grip-bar p");await grab(early,nose,"NOSE");await early.waitForTimeout(450);await early.locator(".grip-keys").getByRole("button",{name:"TAXI"}).click();
     assert.match(await note.textContent(),/先不要開/);await runs(early);await early.waitForFunction(()=>!/先不要開/.test(document.querySelector(".grip-bar p").textContent),null,{timeout:40000});await early.close();
 

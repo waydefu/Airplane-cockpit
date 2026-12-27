@@ -9,6 +9,7 @@
 //          amount: how many this visit brings, see load-logic.mjs; 0 for a service that brings nothing to count;
 //          brought: how many of them had come in when it was sent away or done, not rounded}
 import {ACCESS, ACCESS_IDS, accessOpenText, accessWaitText, closeAccess, isAccess, operateAccess} from "./access-logic.mjs";
+import {beginClosing, isCabinDoor, stillOpen, whileAgreeing} from "./cabin-door-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
 import {DOORS, DOOR_IDS, operateDoor} from "./doors-logic.mjs";
 import {engineTurning} from "./engine-logic.mjs";
@@ -72,15 +73,22 @@ function lastOnes(s, service, stay) {
   return service.texts.last;
 }
 
+/** Everybody leaves at once but the stairs: they stay until the purser has shut the door, see cabin-door-logic.mjs. */
 function clearStand(s) {
   s.load.again = {};
   for (const other of SERVICES) {
     const stay = s.ground.services[other.id];
-    if (stay && other.zone !== "nose" && other.id !== "clearance") sendAway(s, other, stay);
+    if (stay && other.zone !== "nose" && other.id !== "clearance" && !(other.id === "stairs" && s.doorTargets.L1 > 0)) sendAway(s, other, stay);
   }
   // A door with a vehicle at it is closed by that service, once the way is free.
-  for (const id of DOOR_IDS) if (!serviceAtDoor(s, id)) s.doorTargets[id] = 0;
+  for (const id of DOOR_IDS) if (!serviceAtDoor(s, id) && !isCabinDoor(id)) s.doorTargets[id] = 0;
   closeAccess(s, id => !!serviceAtCover(s, id));
+}
+/** The captain has agreed: the doors of the cabin, and then the stairs. */
+function closeCabin(s) {
+  const {stairs} = s.ground.services;
+  if (stairs && stairs.next !== "leaving" && stairs.phase !== "leaving" && !stairs.cancel) sendAway(s, serviceById("stairs"), stairs);
+  for (const id of DOOR_IDS) if (!serviceAtDoor(s, id) && isCabinDoor(id)) s.doorTargets[id] = 0;
 }
 
 /** The service that works at this door now, or undefined. */
@@ -125,15 +133,15 @@ export function requestService(s, id) {
   const stay = s.ground.services[id], dazzled = service.zone === "nose" || service.clearsStand && !stay ? noseRefusal(s) : "";
   if (dazzled) return dazzled;
   if (stay) return sendAway(s, service, stay);
-  const reason = service.clearsStand && s.ground.startClearance ? "引擎周圍已淨空，可以啟動引擎" : refusal(s, service);
+  const reason = service.clearsStand && s.ground.startClearance ? "飛機四周已經淨空" : refusal(s, service);
   if (reason) return reason;
   const amount = TASKS[id]?.open(s) ?? 0;
   if (TASKS[id] && amount <= 0) return service.complete;
   if (TASKS[id]) delete s.load.ended[id];
   endClearance(s);
   if (service.clearsStand) clearStand(s);
-  s.ground.services[id] = Object.assign(visit("waiting"), {next: "arriving", amount});
-  return service.clearsStand ? "請所有車輛離開，準備確認淨空" : service.texts.arriving + (service.note?.(s) || "");
+  const called = s.ground.services[id] = Object.assign(visit("waiting"), {next: "arriving", amount});
+  return service.clearsStand ? beginClosing(s, called) || "請所有車輛離開，準備確認淨空" : service.texts.arriving + (service.note?.(s) || "");
 }
 
 /** "" or the name of a crew whose vehicle is at the stand; the one at the nose may stay. */
@@ -228,6 +236,11 @@ const settled = (service, stay) => service.stays && stay.phase === "active" && s
 function step(s, service, stay, seconds) {
   if (settled(service, stay)) return "";
   if (stay.phase === "waiting") {
+    if (service.clearsStand && stay.next === "arriving" && !stay.cancel) {
+      const agreeing = whileAgreeing(s, stay, seconds);
+      if (agreeing) {stay.wait = agreeing; return "";}
+      closeCabin(s);
+    }
     if (stay.cancel && stay.next !== "leaving") return startLeaving(s, service, stay);
     return whatHolds(s, service, stay) ? "" : follow(s, service, stay);
   }
@@ -245,7 +258,7 @@ function step(s, service, stay, seconds) {
 /** Lets time pass. Returns the last sentence worth showing, or "". */
 export function advanceGround(s, seconds) {
   let message = "";
-  if ((s.ground.startClearance || s.ground.services.clearance) && (coverWanted(s) || DOOR_IDS.some(id => s.doorTargets[id] > 0 && !serviceAtDoor(s, id)))) {
+  if ((s.ground.startClearance || s.ground.services.clearance) && (coverWanted(s) || DOOR_IDS.some(id => s.doorTargets[id] > 0 && !serviceAtDoor(s, id) && !stillOpen(s, id)))) {
     message = coverWanted(s) ? "蓋子打開了，淨空許可取消" : "艙門打開了，淨空許可取消";
     endClearance(s);
   }
@@ -253,9 +266,9 @@ export function advanceGround(s, seconds) {
     const stay = s.ground.services[service.id];
     if (stay) message = step(s, service, stay, seconds) || message;
   }
-  // The clearance belongs to one start: it ends when the engines run down again.
+  // The clearance belongs to one start: it ends when the engines run down again. On the tow bar nobody can ask for another: there the headset person answers for each start.
   if (
-    s.ground.startClearance &&
+    s.ground.startClearance && s.departure?.tug !== "attached" &&
     s.engines.some(e => e.phase === "stopping") &&
     s.engines.every(e => e.phase === "stopping" || e.phase === "off")
   )

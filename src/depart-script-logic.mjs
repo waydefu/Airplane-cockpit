@@ -3,10 +3,12 @@
 // places on the way where it can be put. Pure rules. An aircraft is never put anywhere by hand: it gets there by flying the
 // departure from the stand, only without pictures, so that every place has the speeds, engines and lights that belong to it.
 import {FOOT, KNOT, REPORTED, airAt, indicated} from "./air-logic.mjs";
+import {writeAirframe} from "./airframe-logic.mjs";
 import {SYSTEM_STEP, newClock, skip} from "./clock-logic.mjs";
 import {PUMP_BUTTONS} from "./controls-fuel.mjs";
 import {advanceDeparture, endText, openNeeds, stageText, startDeparture} from "./departure-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
+import {startAllowed} from "./start-talk-logic.mjs";
 import {IR_NAV, irNavigates} from "./inertial-logic.mjs";
 import {lightsAt} from "./lights-order-logic.mjs";
 import {boardAll} from "./load-logic.mjs";
@@ -49,7 +51,7 @@ export function createFollower() {
     if ((rest -= seconds) > 0 || !ACTS_IN.includes(stage)) return;
     if (["pushback", "pushed"].includes(stage) && open !== undefined) {
       if (s.engineMode !== 1) act(s, "eng_mode", 2);
-      else if (!engineStarting(s, open)) act(s, open ? "Rcutoff" : "Lcutoff");
+      else if (!engineStarting(s, open) && startAllowed(s)) act(s, open ? "Rcutoff" : "Lcutoff");
       else if (stage === "pushed" && !s.parkingBrake) act(s, "ParkBrk", 1);
       return;
     }
@@ -128,9 +130,12 @@ export function aircraftAt(id, {ready = readyAircraft(), user = createFollower()
   prepare(ready);
   if (place.reached(ready) || metres === 0) return ready;
   startDeparture(ready);
-  if (pass(ready, place.reached, {user})) return ready;
-  missed(ready);
-  return null;
+  if (!pass(ready, place.reached, {user})) {
+    missed(ready);
+    return null;
+  }
+  writeAirframe(ready.airframe, ready, Infinity); // as with the first picture, so that whoever asks before it, or without any, gets the same
+  return ready;
 }
 /** Why aircraftAt() has given nothing. s: what missed() was given, or null. */
 export function missedText(id, s) {

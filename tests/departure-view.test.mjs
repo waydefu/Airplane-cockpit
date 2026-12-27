@@ -80,7 +80,7 @@ test("who does what the bar says finds every item of the three lists as it shoul
 });
 test("while an engine starts the bar waits, and leads nowhere",()=>{
   const flight=readyWithApu(),{s}=flight;flight.user=null;startDeparture(s);untilPush(flight);until(flight,atStage("pushed"),400);
-  selectPosition(s,"ParkBrk",1);selectPosition(s,"eng_mode",2);operate(s,"Rcutoff");wait(flight,5);
+  selectPosition(s,"ParkBrk",1);selectPosition(s,"eng_mode",2);operate(s,"Rcutoff");wait(flight,11); // the words of the headset person first, see start-talk.test.mjs
   assert.ok(engineStarting(s,1));assert.equal(departureView(s).need,null);assert.match(departureView(s).detail,/2 號引擎啟動中/);
   assert.deepEqual(openNeeds(s).map(n=>n.control),[undefined,undefined]);
 });

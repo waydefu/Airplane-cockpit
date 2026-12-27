@@ -3,20 +3,25 @@
 // and nobody talks over another voice. Pure rules; tower-calls.mjs has the words, departure-logic.mjs the stages.
 import {STAGES, stageSeconds} from "./departure-logic.mjs";
 import {hasAc} from "./electrical-logic.mjs";
-import {CALLS} from "./tower-calls.mjs";
-import {seated} from "./turnaround-logic.mjs";
+import {handover} from "./handover-logic.mjs";
+import {CALLS, HANDOVERS} from "./tower-calls.mjs";
+import {seated} from "./cabin-door-logic.mjs";
 
 const FRESH_SECONDS = 15;    // an answer that could not be said this long after the next stage began is left out
 const RADIO = STAGES.map(({radio}, at) => ({radio, at})).filter(({radio}) => radio);
+/** The exchange that the aircraft is handed on with, after that of the taxiing and that of the take-off. */
+const handedOnAfter = radio => [["taxi", "toTower", "taxi"], ["takeoff", "toApproach", "takeoff"]].filter(([after]) => after === radio)
+  .map(([, call, stage]) => ({id: call, call, part: "answer", at: STAGES.findIndex(({id}) => id === stage)}));
 /** Every moment in its order: [{id, call, part, at}]; at: the stage it belongs to. The first is nothing at all. */
 const MOMENTS = [{id: ""}, {id: "delivery", call: "delivery", part: "answer", at: 0},
-  ...RADIO.flatMap(({radio, at}) => ["ask", "answer"].map(part => ({id: radio + "-" + part, call: radio, part, at})))];
+  ...RADIO.flatMap(({radio, at}) => [...["ask", "answer"].map(part => ({id: radio + "-" + part, call: radio, part, at})), ...handedOnAfter(radio)])];
 const stageAt = s => STAGES.findIndex(({id}) => id === s.departure.stage);
 
 /** The number of the last moment that has come. The clearance is asked for once the passengers are on board and sit, or with the push-back. */
 function momentAt(s) {
-  const stage = stageAt(s), last = RADIO.findLast(({at}) => at <= stage);
+  const stage = stageAt(s), next = handover(s), last = RADIO.findLast(({at}) => at <= stage);
   if (!last) return hasAc(s) && seated(s) || stage > 0 ? 1 : 0;
+  if (next) return MOMENTS.findIndex(({id}) => id === next);
   const waits = last.at === stage && s.departure.seconds < stageSeconds(s);
   return MOMENTS.findIndex(({id}) => id === last.radio + (waits ? "-ask" : "-answer"));
 }
@@ -49,7 +54,7 @@ export function createTowerTalk() {
       last = now;
       if (due && !isFresh(s, due)) due = null;
       if (!due || !free) return null;
-      const {id, call, part} = due, lines = CALLS[call][part];
+      const {id, call, part} = due, lines = (CALLS[call] || HANDOVERS[call])[part];
       said = due;
       due = null;
       return lines.length ? {id: "tower-" + id, lines} : null;

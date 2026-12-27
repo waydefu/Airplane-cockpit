@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {BEGINNINGS, COLD, NOT_THERE, beginText, beginningById, failText, restartText} from "../src/begin-list-logic.mjs";
 import {MADE, createBeginning} from "../src/begin-state-logic.mjs";
+import {parkedAirframe, writeAirframe} from "../src/airframe-logic.mjs";
+import {seated} from "../src/cabin-door-logic.mjs";
+import {cabinReported} from "../src/cabin-report-logic.mjs";
 import {CHECKLISTS, checkNow} from "../src/checklist-read-logic.mjs";
 import {MOTION_STEP, SYSTEM_STEP, newClock, skip} from "../src/clock-logic.mjs";
 import {createCrewTalk} from "../src/crew-talk-logic.mjs";
@@ -22,7 +25,7 @@ import {advance, initialState, selectPosition} from "../src/sim.mjs";
 import {packSave, restoreState} from "../src/state-save-logic.mjs";
 import {partDone} from "../src/tablet-checklist-logic.mjs";
 import {createTowerTalk} from "../src/tower-logic.mjs";
-import {atWork, seated, toCall} from "../src/turnaround-logic.mjs";
+import {atWork, toCall} from "../src/turnaround-logic.mjs";
 
 const make = (id, options) => { const one = createBeginning(id, options); assert.equal(one.run(), true); return one.state; };
 const there = Object.fromEntries(MADE.map(id => [id, make(id)])), at = id => structuredClone(there[id]);
@@ -88,11 +91,24 @@ test("what is past is not said again, and what comes is", () => {
   const first = (create, s) => create().next(s, {free: true, seconds: .25})?.id ?? null;
   for (const id of MADE) assert.equal(first(createTowerTalk, at(id)), null, id + ": the clearance was given before");
   assert.equal(first(createCrewTalk, at("runway")), null);
-  // The question about the doors is open as long as the departure says so: see asksToClose() of turnaround-logic.mjs.
+  // The question about the doors is open as long as the departure says so: see asksToClose() of cabin-door-logic.mjs. Ready for the push-back they are shut, and nobody asks.
   assert.equal(first(createCrewTalk, at("boarded")), "crew-may-close");
-  assert.ok([null, "crew-may-close"].includes(first(createCrewTalk, at("push"))));
+  assert.equal(first(createCrewTalk, at("push")), null);
   const s = at("runway"), tower = createTowerTalk(), heard = []; wait(s, 30, now => { const item = tower.next(now, {free: true}); if (item) heard.push(item.id); });
   assert.deepEqual(heard, ["tower-takeoff-answer"], "the clearance for the take-off, once");
+});
+test("nobody speaks at the stand before the push-back is asked for", () => {
+  const s = at("push"), talks = [createCrewTalk(), createTowerTalk()], heard = [];
+  wait(s, 60, now => { for (const talk of talks) { const item = talk.next(now, {free: true, seconds: SYSTEM_STEP}); if (item) heard.push(item.id); } });
+  assert.deepEqual(heard, []);
+});
+test("no engine is started before the headset person has answered, and the cabin has reported ready", () => {
+  const one = createBeginning("runway"), asked = new Set(); let early = 0;
+  while (!one.run((left => () => left-- > 0)(1))) { const {start} = one.state.departure; if (start.engine >= 0) asked.add(start.engine); early += start.early; }
+  assert.deepEqual([...asked], [1, 0]); assert.equal(early, 0); assert.ok(cabinReported(one.state));
+});
+test("the parts seen outside belong to the beginning before the first picture writes them", () => {
+  for (const id of MADE) assert.deepEqual(there[id].airframe, writeAirframe(parkedAirframe(), there[id], Infinity), id);
 });
 test("a flight that was begun further on can be kept: nothing of it is dropped", () => {
   for (const id of MADE) {

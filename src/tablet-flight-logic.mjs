@@ -10,13 +10,14 @@ import {CHECKLIST_PAGE} from "./tablet-checklist-logic.mjs";
 import {NO_DATA, tons} from "./tablet-kit-logic.mjs";
 import {PHASES} from "./tablet-phase-logic.mjs";
 
-const ACTION = /^(?:請|把|打開|關閉|接|啟動|確認|先)/;
+const ACTION = /^(?:按|請|把|打開|關閉|接|啟動|確認|先)/;
 /**
  * The clause that says what to do, or the first one: without the reason, and without a countdown that would paint the tablet
  * all the time. 請 stays before 地勤: without it the sentence would say that they have done it.
+ * Of a question only the answer to it is left.
  */
 export function shortly(sentence) {
-  const clauses = sentence.split(/[，。：]/).filter(Boolean);
+  const clauses = sentence.replace(/^.*？」(?=按)/, "").split(/[，。：]/).filter(Boolean);
   return (clauses.find(clause => ACTION.test(clause)) || clauses[0]).replace(/（.*?）/g, "").replace(/^請(?!地勤)/, "");
 }
 /** For something that goes on by itself; some of these sentences begin with the same word. */

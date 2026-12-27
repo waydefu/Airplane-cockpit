@@ -41,7 +41,7 @@ export const accessOpenText = phrase((name, rat) => name + (rat ? "還沒收回"
 export const accessWaitText = phrase((name, rat) => "等待" + name + (rat ? "收回" : "關上"));
 export const accessFoundText = phrase((name, rat) => name + (rat ? "放下了" : "打開了"));
 /** What helps, for whoever is refused because of it. */
-export const ACCESS_ADVICE = "到機外點它關上，或請地勤「淨空並許可開車」";
+export const ACCESS_ADVICE = "到機外點它關上，或請地勤「關艙門並淨空」";
 /** A fan cowl of this engine is not closed: what the sensors at its latches tell the flight deck. */
 export const cowlOpen = (s, i) => s.access.at["cowl" + (i + 1) + "L"] > 0 || s.access.at["cowl" + (i + 1) + "R"] > 0;
 

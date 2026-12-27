@@ -55,22 +55,22 @@
    "text": "1aade73b0121f999"
   },
   "pushback-2": {
-   "duration": 5.583,
+   "duration": 5.01,
    "cues": [
     0
    ],
-   "bytes": 11556,
-   "sha256": "6acd67ba506a564453900fef0c68f6e5eeadee0aa9eb60bfba1bc8db9a6ab804",
-   "text": "d01c9321b9c13cb1"
+   "bytes": 10404,
+   "sha256": "eb8bacb82b24be43dd61c917259d317c8c41cec5ea309d03df73f69730f7410e",
+   "text": "6c8911a81960dd54"
   },
   "pushback-3": {
-   "duration": 3.792,
+   "duration": 4.767,
    "cues": [
     0
    ],
-   "bytes": 7956,
-   "sha256": "bb0517a7be6e03f231d9b0135b5a60f58ef62759d6f4d7fee23e988e23897220",
-   "text": "8f8af1e27d8a2c0e"
+   "bytes": 9900,
+   "sha256": "c9d971b78f3e47f703913bd8563b1673b37bcc6df040099332723731d348d19d",
+   "text": "94d258499fa6c416"
   },
   "taxi-1": {
    "duration": 4.218,
@@ -109,13 +109,13 @@
    "text": "d9db7470201c7140"
   },
   "lineup-2": {
-   "duration": 6.459,
+   "duration": 4.449,
    "cues": [
     0
    ],
-   "bytes": 13284,
-   "sha256": "b4071da7e723c24de8989aa90c41ecdf86ee5dd1c65a4d4ae29b218ebe9e9d2e",
-   "text": "a22eb9d7d87ab10e"
+   "bytes": 9252,
+   "sha256": "7e53bd83381d286c7da00a7933d3fb5ba7684035b574adf03a1c9e4705ddf4b2",
+   "text": "8eb43b4b40455bac"
   },
   "lineup-3": {
    "duration": 4.397,
@@ -143,6 +143,42 @@
    "bytes": 9036,
    "sha256": "c60710fdb675429a609da1da1972d738ca314d34f5e93f8570b7ac23368e0805",
    "text": "23b3b39ce15558e6"
+  },
+  "totower-1": {
+   "duration": 4.203,
+   "cues": [
+    0
+   ],
+   "bytes": 8748,
+   "sha256": "4a5a20271ff750831a2eb348a4ae631f98cc540bdd0af807c2529906ca0316ba",
+   "text": "62c647eeade53394"
+  },
+  "totower-2": {
+   "duration": 3.048,
+   "cues": [
+    0
+   ],
+   "bytes": 6444,
+   "sha256": "7f2ad3020ea3e082be0f0a0ee66167256c64a1d446c0476dfef0c92d0cff39bc",
+   "text": "657de54bf307b7ea"
+  },
+  "toapproach-1": {
+   "duration": 4.147,
+   "cues": [
+    0
+   ],
+   "bytes": 8676,
+   "sha256": "6a9175280000cf1bbae1c5782f856d0e59d63673f1a05d9c5289d2ccf96610a8",
+   "text": "50f23465076f425b"
+  },
+  "toapproach-2": {
+   "duration": 3.081,
+   "cues": [
+    0
+   ],
+   "bytes": 6516,
+   "sha256": "d991a44ddb6fc20835ca28e30cf0a641f01dc010dff90ab7ea9c17dec77eaadc",
+   "text": "e9930b076cb7efea"
   }
  }
 }

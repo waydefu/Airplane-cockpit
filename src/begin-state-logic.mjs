@@ -4,6 +4,8 @@
 // crews, the fuel and what has been read are as if the user had done it, and a step that is new in the guide or in the
 // departure is taken in by itself. It is worked out in small pieces, because a phone has to stay awake meanwhile.
 import {BEGINNINGS, COLD} from "./begin-list-logic.mjs";
+import {writeAirframe} from "./airframe-logic.mjs";
+import {seated} from "./cabin-door-logic.mjs";
 import {answerCheck, checkNow} from "./checklist-read-logic.mjs";
 import {MOTION_STEP, SYSTEM_STEP, newClock, skip} from "./clock-logic.mjs";
 import {controlById} from "./controls.mjs";
@@ -12,7 +14,8 @@ import {positionsOf} from "./grip-logic.mjs";
 import {nextStep} from "./guide.mjs";
 import {advanceMotion, arrivedAt, onStand} from "./motion-logic.mjs";
 import {advance, initialState, operate, requestService, selectPosition, turnControl} from "./sim.mjs";
-import {atWork, seated, toCall} from "./turnaround-logic.mjs";
+import {startedEarly} from "./start-talk-logic.mjs";
+import {atWork, toCall} from "./turnaround-logic.mjs";
 
 const PAUSE = 4;               // s between two actions, 示意
 const KNOB_STEPS = 4;          // at a knob without fixed positions: 1,000 to 5,000 ft, the example of the guide
@@ -44,11 +47,16 @@ function onTheStand(s) {
   } else if (off && s.batteries.every(Boolean)) press(s, off);
   else if (mayPush(s)) startDeparture(s);
 }
+/** The headset person has not answered yet for the engine of this control. */
+const tooEarly = (s, id) => {
+  const engine = ["Lcutoff", "Rcutoff"].indexOf(id);
+  return engine >= 0 && startedEarly(s, engine) !== "";
+};
 /** On the way: the list that is read, if it is right so, and what is still missing. */
 function onTheWay(s) {
   const now = checkNow(s), item = now?.list.items[now.at];
   if (item?.done(s)) { answerCheck(s); return; }
-  const missing = [...openNeeds(s), ...startLeft(s)].find(({control}) => control);
+  const missing = [...openNeeds(s), ...startLeft(s)].find(({control}) => control && !tooEarly(s, control));
   if (missing) press(s, missing.control, missing.position);
 }
 /** Somebody who does one thing every few seconds. */
@@ -91,6 +99,7 @@ export function createBeginning(id, {weather = "clear"} = {}) {
         gone += SYSTEM_STEP;
         if (gone > LONGEST) throw Object.assign(Error("the flight does not get to: " + id), {stuckAt: nextStep(s)?.text || openNeeds(s)[0]?.text || stageText(s)}); // see failText()
       }
+      if (there) writeAirframe(s.airframe, s, Infinity); // the parts seen outside, as with the first picture
       return there;
     }
   };

@@ -13,7 +13,7 @@ import {CONES,ENGINE,VEHICLES,VEHICLE_IDS,inDangerArea,placeVehicle} from "../sr
 import {BUS} from "../src/passenger-logic.mjs";
 import {isReserved,newReservation,ownReservation} from "../src/reservation-logic.mjs";
 import {ourRoute,poseAt} from "../src/tow-route-logic.mjs";
-import {CLEAR_OF_TAXI,TUG_CREW,newPersonPlace} from "../src/tug-crew-logic.mjs";
+import {SETTLED,CLEAR_OF_TAXI,TUG_CREW,newPersonPlace} from "../src/tug-crew-logic.mjs";
 import {BAR_ROOM,CREEP,TUG,buildWay,tugWays,wrap} from "../src/tug-drive-logic.mjs";
 import {COUPLING,UNCOUPLING,newTugPlace as newPlaceOf,tugDrives,tugPlan} from "../src/tug-logic.mjs";
 import {TAKEN_OVER} from "../src/tug-people-logic.mjs";
@@ -40,6 +40,7 @@ function* moments(step=.1){
   for(const id of JOINED)yield* timed(id,seconds(id),0);
   yield* driven("pushback",0,pushEnd,.25,step);
   yield* timed("uncoupling",UNCOUPLE,pushEnd);
+  yield* timed("afterStart",SETTLED,pushEnd);
   yield* timed("askTaxi",ASK,pushEnd);
   yield* driven("taxi",pushEnd,pushEnd+320,.3,step);
 }

@@ -8,6 +8,7 @@ import {GPU_PANEL, HEADSET_WAITS} from "./ground-duties-logic.mjs";
 import {MARSHALLER} from "./marshaller-logic.mjs";
 import {P as pose, walkPose} from "./person-pose-logic.mjs";
 import {travelled, within} from "./ground-path-logic.mjs";
+import {ANSWERS, SIGNALLED} from "./start-talk-logic.mjs";
 import {newPersonPlace} from "./tug-crew-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
 
@@ -26,6 +27,11 @@ const HANDS = {
   },
   leftWatcher: {chocks: [[13.8, 18.4, "reach"]]}, rightWatcher: {chocks: [[13.8, 18.4, "reach"]]}
 };
+/** Seconds after the captain's question in which the headset person looks at the engine, and then gives the signal of the marshaller:
+ * the raised left arm points to engine 2, seen from the nose, the right one to engine 1. A number of fingers cannot be drawn on these hands. */
+const LOOKS_AT = [.6, SIGNALLED], POINTS = [ANSWERS - .5, SIGNALLED], BEATS = 3.2;
+/** How far he turns away from the tail, degrees: engine 2 is behind the nose wheel for him, engine 1 beside him. */
+const TOWARDS = [11, -48];
 /** Seconds in which the arms go up or down. */
 const RAISING = .5;
 const wears = id => CREW.find(member => member.id === id);
@@ -39,8 +45,26 @@ export const TUG_PEOPLE = Object.freeze([
 /** Those of CREW who do something else from this stage on. */
 export const TAKEN_OVER = Object.freeze(TUG_PEOPLE.map(({was}) => was));
 
+/** Looks at the engine that is asked about and points to it; one that was started early he only looks at. While he walks along he goes on looking where he goes. */
+function startSignal({engine, asked, early}, {walking, walked}, height, out) {
+  const share = ([from, to]) => travelled(Math.min(1, Math.max(0, Math.min(asked - from, to - asked)) / RAISING)), first = engine === 1 ? pose.circle0 : pose.across0;
+  if (walking) {
+    walkPose(out, walked, height);
+    if (early) return;
+    out.arms = first;
+    out.armed = share(POINTS);
+    return;
+  }
+  out.heading += TOWARDS[engine] * share(LOOKS_AT);
+  const up = share(POINTS), beat = (asked - POINTS[0]) * BEATS, step = Math.floor(beat);
+  if (early || up <= 0) return;
+  out.a = up < 1 ? pose.stand : first + step % 4;
+  out.b = up < 1 ? first + step % 4 : first + (step + 1) % 4;
+  out.mix = up < 1 ? up : beat - step;
+}
 const place = newPersonPlace(), spot = [0, 0, 0];
-/** As placePerson(). now: {stage, seconds, way, speed} of the departure as it is shown; turning: an engine does, so nobody walks behind it to the main wheels. */
+/** As placePerson(). now: {stage, seconds, way, speed} of the departure as it is shown; turning: an engine does, so nobody walks behind it to the main wheels;
+ * engine, asked, early: which one is asked about, or -1, for how long, and whether it was started before the answer. */
 export function placeTugPerson(index, now, clock, out) {
   const {id, was, height} = TUG_PEOPLE[index], {seconds} = now;
   const stage = now.stage === "chocks" && now.turning && id !== "headset" ? "confirmPush" : now.stage;
@@ -50,9 +74,11 @@ export function placeTugPerson(index, now, clock, out) {
   out.z = spot[1];
   out.y = 0;
   out.heading = 180 - spot[2] / RAD; // the frame of the stand looks to the tail
-  out.visible = true;
+  out.visible = !place.gone;
   out.a = out.b = pose.stand;
   out.mix = 0;
+  out.arms = -1;
+  out.armed = 0;
   if (stage === "cabinReady") {
     const [x, z, heading] = STOOD[was], share = travelled(within(seconds, COMES)), dx = out.x - x, dz = out.z - z;
     if (share < 1) {
@@ -61,7 +87,8 @@ export function placeTugPerson(index, now, clock, out) {
       out.heading = share > 0 ? Math.atan2(dz, dx) / RAD : heading;
       if (share > 0) walkPose(out, Math.hypot(dx, dz) * share, height);
     }
-  } else if (place.walking) walkPose(out, place.walked, height);
+  } else if (id === "headset" && now.engine >= 0 && now.asked < SIGNALLED) startSignal(now, place, height, out);
+  else if (place.walking) walkPose(out, place.walked, height);
   else {
     const doing = HANDS[id]?.[stage]?.find(([from, to]) => seconds >= from && seconds < to);
     if (doing) {
