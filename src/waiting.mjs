@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Something to do while the guide has nothing but a wait: offers it, and fetches it once it could be wanted. Nothing here is ever needed to go on.
+// So far this is the walk-round (walk.mjs, part "walk" of code.mjs). It can also be begun from the list of the outside views.
+import {runningProcedures} from "./procedures-logic.mjs";
+import {qs, toast} from "./ui.mjs";
+
+const LEAST_SECONDS = 60;   // for less nobody goes for a walk, 示意
+const AGAIN_MS = 10000;     // after a failed download
+
+/** The guide waits, for so long that there is time for something else. wanted: the procedure that it waits for, or "". */
+export function hasTime(s, wanted) {
+  if (!wanted || s.departure.stage !== "parked") return false;
+  const one = runningProcedures(s).find(({id}) => id === wanted);
+  return !!one && (one.left === null || one.left >= LEAST_SECONDS);
+}
+
+/** time: see time-control.mjs. importPart(name): see code.mjs. page: how this page goes somewhere, see departure-lead.mjs. deck: the element around the picture. */
+export function createWaiting({time, getState, importPart, page, deck}) {
+  const button = Object.assign(document.createElement("button"), {type: "button", id: "walkButton", textContent: "繞機檢查：沿著飛機走一圈"});
+  button.style.gridColumn = "1/-1";
+  qs("outsideMap").append(button);
+  let walk = null, asked = -Infinity, wished = false; // wished: the user has asked for it before it was there
+  async function fetchWalk() {
+    if (performance.now() - asked < AGAIN_MS) return;
+    asked = Infinity;
+    try {
+      walk = await (await importPart("walk")).createWalk({getState, page, deck});
+      update();
+      if (wished) walk.start();
+    } catch (error) {
+      console.warn("繞機檢查無法載入", error);
+      if (wished) toast("繞機檢查沒有載入。請確認網路，再按一次");
+      asked = performance.now();
+    }
+    wished = false;
+  }
+  function begin() {
+    if (walk) {walk.start(); return;}
+    wished = true;
+    if (asked !== Infinity) asked = -Infinity; // the user does not have to wait for the next try
+    void fetchWalk();
+  }
+  button.addEventListener("click", begin);
+  /** Called whenever something may have changed. */
+  function update() {
+    const s = getState(), offered = hasTime(s, time.wanted);
+    button.hidden = s.departure.stage !== "parked";
+    if (walk) walk.update({offered});
+    else if (offered) void fetchWalk();
+  }
+  return {update};
+}

@@ -14,6 +14,7 @@ import {advance, needsTick} from "./sim.mjs";
 import {askByHand, chooseHand, chooseProgram, steersByHand, towBack} from "./taxi-control-logic.mjs";
 import {ourRoute} from "./tow-route-logic.mjs";
 import {roadHeld} from "./tug-logic.mjs";
+import {createWaiting} from "./waiting.mjs";
 
 const ENDED = "ended", AGAIN_MS = 10000; // after a failed download
 /** What each button does. After a jump nothing is mixed with the place before. */
@@ -35,6 +36,7 @@ export function createDeparture({time, getState, importPart, change, notify, onR
       return stage || told;
     }
   });
+  const waiting = createWaiting({time, getState, importPart, page, deck: bar.deck});
   const lead = createLead(page), listen = (type, act) => document.addEventListener(type, act, {capture: true, passive: true});
   // Before the page itself acts on it, so the press that does the last thing does not count.
   listen("pointerdown", e => {if (e.isPrimary) lead.lifted(); lead.touched(); lead.down(e.pointerId);});
@@ -76,6 +78,7 @@ export function createDeparture({time, getState, importPart, change, notify, onR
     const s = getState(), away = s.departure.stage !== "parked", due = isDue(guide);
     guided = guide;
     if (!timeStops(s)) clock.resume(ENDED);
+    waiting.update();
     getViewer()?.leave(away && view ? view.scenery : null, away && roadHeld(s.departure.stage, Math.max(s.motion.way, s.motion.furthest), ourRoute().route));
     // The last steps of the guide need the power of the aircraft: the bar is fetched meanwhile, so that it is there when they are done.
     if (!view && (due || ownPower(s))) {void fetchPart(); return;}
