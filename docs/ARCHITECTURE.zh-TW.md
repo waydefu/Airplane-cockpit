@@ -29,6 +29,7 @@
 
 - `download.mjs` 只有一個佇列。次序在 `download-logic.mjs` 的 `PRIORITY`：程式、開啟座艙所需、使用者剛要求的（機外視角、塔台示範）、最粗的地面、窗外場景與音效、機外才看得到的停機坪近景、清晰圖片、其餘。使用者剛要求的還在下載時，較不急的不會同時開始。它負責重試、續傳、雜湊與瀏覽器儲存。
 - `code.mjs` 的 `PARTS` 列出每一批程式檔。匯入前先下載完，失敗才有機會重試。只有機外才用到的模組放在 `outside`，不會拖慢座艙；隨機對話放在 `chatter`，等其他檔案都到了才開始。`tests/code.test.mjs` 會核對清單。
+- three.js 有兩部分。核心與附加模組在 `public/vendor/`，由 `scripts/build-three.mjs` 製作。繪圖程式與貼圖解碼器因授權不由本站散布（見 LICENSE-REVIEW）：`library-hosts.mjs` 先問 cdn.jsdelivr.net，失敗就立刻問 unpkg.com，兩邊核對同一組雜湊；都失敗才照一般規則重試並在畫面說明。匯入失敗無法換來源，所以繪圖程式要先由 `code.mjs` 下載並匯入，`three.mjs` 再轉交。
 - 圖片先小後大由 `small-pictures.mjs` 與 `textures.mjs` 處理。機外的飛機與地勤整份下載，因為使用者正在等。
 - 每一部分以 `progress.start()`、`done()`、`fail(…, 重試函式)` 回報。左上角的狀態列與「診斷」清單都由 `loading.mjs` 依此顯示；新增一部分時，在 `progress-logic.mjs` 的 `LABELS` 加名稱即可。重試函式收到 `true` 表示網路恢復後的自動重試：只能補下載，不能換視角。
 - 使用者想看的機外視角只記在 `app.mjs` 的 `wish`。下載中斷、3D 畫面重建、GPU 中斷或換新網頁之後，都從那裡接著做；選座艙視角或確定失敗才會清除。
@@ -240,6 +241,7 @@
 | `fullscreen.mjs` | 全螢幕按鈕；從主畫面圖示打開時不留手機的狀態列 |
 | `layers-logic.mjs`、`layers.mjs` | 返回鍵與瀏覽紀錄的計算；接到瀏覽器與各層 |
 | `code.mjs` | 每一批程式檔的清單；先下載、可重試，再匯入 |
+| `library-hosts.mjs`、`three.mjs` | three.js 之中本站不散布的三個檔：兩個來源、雜湊、哪一個來源有回應；網頁裡 `three` 這個名稱的內容：本站的核心加上已匯入的繪圖程式 |
 | `cockpit-model.mjs`、`small-pictures.mjs` | 座艙模型的下載次序；先取小圖、之後換清晰圖的切法 |
 | `ktx2-logic.mjs`、`model-pack-logic.mjs`、`textures.mjs` | 圖片檔與模型檔的結構；把壓縮的外形還原成一般 GLB；解碼、上傳與換成清晰圖片，也負責讀入 GLB |
 | `viewer-backdrop.mjs` | 後牆外的深色外殼，補上艙門旁的縫，畫不畫窗外時看起來都一樣 |
@@ -668,7 +670,7 @@
 
 - 上傳後，網頁不再保留貼圖與固定頂點（`gpu-only.mjs`）。新模組不得在第一次繪製之後讀取它們；會改寫的頂點要標成 `DynamicDrawUsage`，就會保留。瀏覽器不能儲存檔案時，兩份都留著。
 - 因此繪圖環境遺失後不能就地恢復：`viewer.mjs` 以 `onRestored(true)` 通知，`app.mjs` 用儲存的檔案重建座艙。重建途中沒有 3D 畫面在聽，所以由 `graphics-watch.mjs` 回應遺失並在恢復後再試；它不回應，瀏覽器就永遠不還繪圖環境。
-- 重建不得需要網路：匯入過的程式不再下載（`code.mjs`），清單留在 `download.mjs`（發現檔案是別的版本時全部重讀），其餘檔案要經 `openFile()`、`download()` 或 `fetchKept()` 存在瀏覽器；開啟座艙所需的檔案不要只用 `fetchBytes()`。例外有兩個：貼圖解碼器來自 CDN，靠瀏覽器快取（一年有效）；材質細節的 worker 取不到程式時，改在頁面裡計算。
+- 重建不得需要網路：匯入過的程式不再下載（`code.mjs`），清單留在 `download.mjs`（發現檔案是別的版本時全部重讀），其餘檔案要經 `openFile()`、`download()` 或 `fetchKept()` 存在瀏覽器；開啟座艙所需的檔案不要只用 `fetchBytes()`。例外有兩個：貼圖解碼器來自 CDN（`library-hosts.mjs` 記住有回應的來源），靠瀏覽器快取（一年有效）；材質細節的 worker 取不到程式時，改在頁面裡計算。
 - 不要用 `needsUpdate` 改各向異性，那會重傳整張圖；用 `setAnisotropy()`。
 - 沒有窗戶在畫面裡就不畫窗外。窗戶形狀寫在 `outlook-logic.mjs`；換座艙模型時要核對，寧可多畫也不可少畫。
 - 會自己動的東西，只有在看得到而且動了至少半個像素時才要求重畫（`ambient-logic.mjs`）。新增會閃的燈，著色器與 `glow()` 要一起改。
@@ -722,6 +724,7 @@
 | `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做。停機坪的使用痕跡在 `scripts/apron-wear.mjs`，車輛停的位置讀 `src/ground-layout.mjs`；那裡的路線改了，就重做 `--only apron,ground` 並更新 `verify-assets.sh` 的雜湊 |
 | `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |
 | `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |
+| `public/vendor/three-*/` | `node scripts/build-three.mjs three-版本.tgz`（terser） | 更新 three.js。版本、雜湊與匯入表在 `build-three.mjs`、`library-hosts.mjs`、`index.html`、`verify-assets.sh`，`NOTICE.txt` 要重新核對；測試會提醒 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效；空調聲由 `scripts/synth-aircond.mjs` 計算，沒有錄音 |
 | `public/audio/atc/*` | `node scripts/build-atc.mjs` | 改變塔台示範台詞。`--set tower` 是流程中的塔台，`--set crew` 是機組、座艙長與耳機員 |
 | `public/audio/chatter/*` | `node scripts/build-chatter.mjs` | 改變隨機對話或機組廣播；念法寫在 `scripts/chatter-speech.mjs`。`--only` 可只重做一段 |
