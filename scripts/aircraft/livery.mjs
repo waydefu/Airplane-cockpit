@@ -4,7 +4,7 @@
 // fuselage and wings is coloured like a factory primer; where it is, only the ratio to its surroundings is kept.
 import path from "node:path";
 import {partOfObject} from "../../src/aircraft-parts.mjs";
-import {DISC,FAN} from "./engine.mjs";
+import {DISC,FAN,isLining} from "./engine.mjs";
 import {cowlSeams,createSeams,distanceTo,outline} from "./seams.mjs";
 import {wear} from "./wear.mjs";
 import {fairingLines} from "./fairing.mjs";
@@ -125,6 +125,8 @@ function stickers(placards,skin){
   };
 }
 
+/** The joints of an aircraft in service hold dirt: darker than upstream. Its grain of less than 3.5 percent goes: nobody sees it, but it costs download. */
+const soiled=(lines,more)=>Math.abs(lines-1)<.035?1:lines**more;
 const STRIP=[150,152,154]; // metal strips on the radome that lead lightning past the radar
 /** Returns colour(triangle, p, n, uv, texel, out): sRGB 0 to 255 for one point of the skin. strips: see pieces.mjs. */
 export function createPainter({skins,triangles,placards,windows,strips=[]}){
@@ -144,7 +146,7 @@ export function createPainter({skins,triangles,placards,windows,strips=[]}){
         const white=Math.min(...c)>225||LOGOS.some(r=>inside(u,v,r));
         if(white)for(let k=0;k<3;k++)out[k]=WHITE[k];
         if(/^Intake/.test(t.object))for(let k=0;k<3;k++)out[k]=ALUMINIUM[k]; // upstream paints a reflection on the polished lip
-        if(/^EngineLEAP/.test(t.object)&&p[0]<FAN[0]+.06&&n[1]*(p[1]-FAN[1])+n[2]*(p[2]-Math.sign(p[2])*FAN[2])<0)blend(out,LINER,.7); // pale lining in front of the fan, near black upstream
+        if(isLining(t))blend(out,LINER,.7); // pale lining in front of the fan, near black upstream
         const hot=/^Exhaust|\.Inner$/.test(t.object)&&HOT.find(([r])=>inside(u,v,r));
         if(hot)for(let k=0;k<3;k++)out[k]=hot[1][k];else if(/^Exhaust/.test(t.object)){const grey=(c[0]+c[1]+c[2])/3;for(let k=0;k<3;k++)out[k]=grey*[1.03,1,.96][k];}
         if(partOfObject(t.object)?.disc)for(let k=0;k<3;k++)out[k]*=DISC.paint;
@@ -170,7 +172,7 @@ export function createPainter({skins,triangles,placards,windows,strips=[]}){
     const red=clamp((c[0]-Math.max(c[1],c[2])-70)/90);
     if(BODY.test(t.object)||t.object==="Fuselage"){
       bodyColour(p,n,out,aa);
-      let keep=mix(1,lines,.85);
+      let keep=mix(1,soiled(lines,1),.85);
       if(t.object==="Fuselage"&&p[1]>.2&&p[1]<1&&p[0]>3.4&&p[0]<29.5){
         // Cabin windows are drawn here, sharper than the upstream picture; the glass itself is geometry.
         let d=1e9,near=null;
@@ -193,7 +195,7 @@ export function createPainter({skins,triangles,placards,windows,strips=[]}){
       if(Math.max(...t.colour)-Math.min(...t.colour)>.3)for(let k=0;k<3;k++)out[k]=40+190*t.colour[k];
     }else if(primer){
       const base=n[1]>-.2?WING_TOP:WING_UNDER;
-      for(let k=0;k<3;k++)out[k]=base[k]*mix(1,lines,.9);
+      for(let k=0;k<3;k++)out[k]=base[k]*mix(1,soiled(lines,1.8),.9);
       blend(out,RED,red);
     }else for(let k=0;k<3;k++)out[k]=c[k]*.82; // grey parts keep the upstream drawing
     wear(t,p,n,out);

@@ -208,6 +208,19 @@
 
 重建方法：`node scripts/build-ground.mjs`，工具為 meshoptimizer 1.3.0、sharp 0.35.6、KTX-Software 4.4.0。
 
+## 2026-12-28 機外模型的蒙皮，待人工複核
+
+來源檔沒有改動，也沒有加入新的來源、套件或授權。照片只用來比較外觀，沒有放進儲存庫，也沒有任何一部分成為素材；照片的作者與授權在 `docs/REFERENCES.zh-TW.md`。
+
+| 檔案 | 改變的內容 |
+| --- | --- |
+| aircraft.glb／.json | 由同一份 FlightGear 原始檔重建：進氣口內壁整圈都是內襯（原本每隔一個三角形是漆面），排水口、鉸鏈與油箱蓋後面加上淡淡的使用痕跡，每個頂點多記一個編號，說明那塊蒙皮有沒有鉚釘。仍是 GPL-2.0，用同一種壓縮格式。 |
+| equipment.glb | 用同樣的步驟重做，內容逐位元相同。 |
+| src/lamp-sight-data.mjs | 燈光被機身擋住的表，由新的模型重算。 |
+| src/outside-rivets-logic.mjs | 本專案自行撰寫，GPL-2.0-only：鉚釘與細條紋由著色器算出，不是圖片。 |
+
+修改聲明 `public/assets/aircraft/NOTICE.txt` 不變，它寫的「使用痕跡」與「進氣口」已包含以上各項。重建方法：`node scripts/rebuild-models.mjs outside hashes`，工具與版本不變。
+
 ## three.js 核心裡註明的出處
 
 2026-12-27 依 three.core.js 0.186.1 自己的註解逐項查原處。「用到」是指本站的程式或 three.js 的繪圖程式與附加模組會不會執行到。

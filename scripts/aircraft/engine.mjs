@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What this project adds to the engines of the upstream model, which are open behind the fan: a closed ring of guide
 // vanes in the fan duct. Also how light the inside of an engine is. All by eye (示意), not CFM data.
+import {COWL} from "../../src/access-parts.mjs";
 import {partOfObject} from "../../src/aircraft-parts.mjs";
 
 /** Middle of the left fan: metres aft, up, left. */
 export const FAN=partOfObject("FanLEAPL").pivot;
 const FRONT=FAN[0]+.98,REAR=FAN[0]+1.24; // metres aft: behind the struts the upstream model has there, before its duct
 const INSIDE=.2,OUTSIDE=.995,VANES=40;
+/** Sound-absorbing lining in front of the fan: every face of the inside that begins before its end, so that the last ring is of one kind. */
+export function isLining({object,corners}){
+  if(!/^EngineLEAP[LR]$/.test(object)||Math.min(...corners.map(c=>c.p[0]))>=FAN[0]+.1)return false;
+  const [{p,n}]=corners,[,y,z]=COWL.centres[p[2]<0?1:0];return n[1]*(p[1]-y)+n[2]*(p[2]-z)<0;
+}
 const GREY=Object.assign([.40,.41,.42],{material:"vane"});
 export const isVane=object=>object.startsWith("GuideVanes");
 export const deepInEngine=object=>isVane(object)||/LEAP.*\.Inner$/.test(object);

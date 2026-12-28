@@ -4,7 +4,7 @@
 // freely: there only the numbers count. src/model-pack-logic.mjs is the format in which glb.mjs writes the file.
 import fs from "node:fs";
 import {createHash} from "node:crypto";
-import {AIRCRAFT_PARTS,writePartPose} from "../../src/aircraft-parts.mjs";
+import {AIRCRAFT_PARTS,RIVETED,writePartPose} from "../../src/aircraft-parts.mjs";
 import {LAMPS} from "../../src/aircraft-lamps.mjs";
 import {MOTION,POSES} from "./model.mjs";
 
@@ -12,7 +12,7 @@ const SCRIPTS=["build-aircraft","bake-aircraft","raytrace","aircraft/ac3d","airc
 export function modelInputs(){
   const parts=AIRCRAFT_PARTS.map(p=>[p.id,p.with,p.pivot,p.axis,Object.values(POSES).map(state=>writePartPose(p,state,MOTION,{}))]);
   const texts=[...SCRIPTS,...SHAPES].map(name=>fs.readFileSync(new URL("../"+name+".mjs",import.meta.url),"utf8"));
-  return createHash("sha256").update(JSON.stringify([parts,LAMPS,texts])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([parts,LAMPS,RIVETED,texts])).digest("hex");
 }
 // What gives the upstream model its published dimensions, and the shapes of our own.
 const SHAPES=["aircraft/dimensions","aircraft/nose","aircraft/parts","aircraft/round","aircraft/shapes","aircraft/cowls","aircraft/accessories","aircraft/hatches","aircraft/mend","aircraft/seals","aircraft/seams","aircraft/wear","aircraft/wells",

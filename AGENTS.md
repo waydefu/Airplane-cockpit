@@ -22,7 +22,7 @@ A320neo 網頁駕駛艙，繁體中文指南；非認證航空訓練工具。
 - 眼睛位置固定在飛機座標，座艙內視角只能轉頭，不得穿出機艙；機外視角不得穿過機身、地面或車輛。
 - `*-logic.mjs`、`controls*.mjs`、`sim.mjs` 不得依賴 three 或 DOM，以便用 node 測試。
 - 大型素材一律經 `download.mjs` 取得，不得直接 fetch；要能重試，失敗時畫面要說明，診斷清單要有一行。
-- 新增 `viewer.mjs` 會用到的模組要列入 `code.mjs`；更新 three.js 時，`index.html` 的四處版本與 `code.mjs` 的解碼器雜湊一起改。
+- 新增 `viewer.mjs` 會用到的模組要列入 `code.mjs`；更新 three.js 時，用 `scripts/build-three.mjs` 重做 `public/vendor/`，並一起改 `index.html` 的匯入表、`library-hosts.mjs` 的版本與雜湊、`verify-assets.sh`；重新核對 `NOTICE.txt` 與每個檔的授權。
 
 ## 授權
 
