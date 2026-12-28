@@ -269,7 +269,8 @@
 | `briefing-logic.mjs`、`tablet-briefing-logic.mjs` | 起飛簡報：什麼時候值得提、看過了沒有；平板上三頁的內容，只寫現在是真的、或註明是計畫的（`expectedTakeoff()`），而且是這個網站做得到的 |
 | `tablet-offer.mjs` | 平板上有東西可以看時的一個小按鈕（最後載重表、起飛簡報）：一次一件，帶到平板，看過就讓位給繞機檢查；和繞機檢查一起下載 |
 | `turnaround-logic.mjs` | 整個上機作業：還有誰沒叫、還在等誰、各做到幾分之幾；引導、平板與離場共用 |
-| `boarding-logic.mjs`、`passenger-logic.mjs`、`passenger-body.mjs`、`passengers.mjs` | 旅客一批一批下車的時刻；登機的旅客與接駁車：每位在哪裡、什麼姿勢、穿什麼（純規則）；低多邊形外形（純數字）；一次繪製畫出全部旅客 |
+| `boarding-logic.mjs`、`passenger-logic.mjs`、`passenger-body.mjs`、`passengers.mjs` | 旅客一批一批下車的時刻；登機的旅客：每位在哪裡、什麼姿勢、穿什麼（純規則）；低多邊形外形（純數字）；一次繪製畫出全部旅客 |
+| `bus-logic.mjs`、`bus.mjs` | 接駁車：停在哪裡、車門怎麼開、哪些燈亮、車上地板多高（純規則）；用 `bus.glb` 畫出來，不管幾台都是車身一次、玻璃一次繪製 |
 | `marshaller-logic.mjs`、`person-pose-logic.mjs` | 地面指揮員的位置與手勢；人員共用的姿勢表、走路與上樓梯的步伐。座艙也用到，所以自成模組 |
 | `wand-lamps-logic.mjs` | 從座位上看到的指揮棒：只有光，和機場的點燈一起畫 |
 | `ground-crew-logic.mjs`、`ground-path-logic.mjs`、`ground-shown-logic.mjs` | 人員的位置與姿勢；行進路線；兩次狀態更新之間的補間 |
@@ -728,7 +729,8 @@
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`access-parts.mjs`、`service-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `src/lamp-sight-data.mjs` | `node scripts/bake-lamp-sight.mjs`（約半分鐘，只需要 meshoptimizer） | 重做 `aircraft.glb` 之後，或改變 `aircraft-stars-logic.mjs` 的燈位；測試會提醒 |
-| `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
+| `public/assets/ground/ground.*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
+| `public/assets/ground/bus.*` | `node scripts/build-bus.mjs` | 改變接駁車外形；`scripts/ground/atlas.mjs` 有改時也要，因為它用 `ground.glb` 的貼圖 |
 | `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（建築、車道）在 `scripts/airport-plan.mjs`，網頁也要用的 2 號停機坪與圍籬在 `src/` 的兩個小檔；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做。停機坪的使用痕跡在 `scripts/apron-wear.mjs`，車輛停的位置讀 `src/ground-layout.mjs`；那裡的路線改了，就重做 `--only apron,ground` 並更新 `verify-assets.sh` 的雜湊 |
 | `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |
 | `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |

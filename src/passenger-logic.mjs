@@ -6,6 +6,7 @@
 // They get off in groups, walk over side by side and join the queue on the stairs, see boarding-logic.mjs. Everybody comes in PASSENGER_SECONDS
 // after the one before; then the queue moves up by one place, one after the other. "Left to go" is the way that still lies before somebody, in metres.
 import {BOARDING_LEAD, MOST_ON_THE_WAY, inAt, outAt, peopleOut} from "./boarding-logic.mjs";
+import {BUS, floorAt} from "./bus-logic.mjs";
 import {VEHICLES} from "./ground-layout.mjs";
 import {makePath, travelled} from "./ground-path-logic.mjs";
 import {serviceById} from "./ground-services.mjs";
@@ -14,9 +15,6 @@ import {PASSENGER_SECONDS} from "./load-logic.mjs";
 import {P, climbPose, easeInto, hold, walkPose} from "./person-pose-logic.mjs";
 
 const SERVICE = serviceById("boarding"), [AT_DOOR_X, STAIRS_Z] = VEHICLES.stairs.path.at(-1);
-/** The bus waits left of the stand for as long as the aircraft is there. Middle, length, width, height; heading 0 = facing aft. */
-export const BUS = Object.freeze({x: .4, z: 30, heading: 0, raise: 0, size: Object.freeze([12.6, 2.9, 3]), doors: Object.freeze([3.4, -2.8])}); // doors: metres ahead of the middle
-export const BUS_THING = Object.freeze({name: "接駁車", text: "載旅客從航廈到停機位。旅客在登機梯靠妥、機門打開之後才下車。"});
 export const PASSENGER = Object.freeze({name: "旅客", text: "一批一批下接駁車，走上登機梯排隊。每分鐘約十二人走進機門。"});
 
 /** The steps as they are modelled, STAIRS_STEPS in scripts/ground/vehicles-at-doors.mjs: metres, `top` ahead of the middle of the vehicle. */
@@ -134,6 +132,7 @@ export function placePassenger(index, s, out) {
   const lane = (person % 2 ? -1 : 1) * apart + looks.lane * .25 * Math.min(1, left / 3), side = (out.heading + 90) * Math.PI / 180;
   out.x += Math.cos(side) * lane;
   out.z += Math.sin(side) * lane;
+  if (left >= STAIRS_LENGTH) out.y = floorAt(out.z);
   out.lift = Math.min(1, Math.max(0, (STAIRS_LENGTH + 1 - left) / .8));
   const pace = (leftToGo(person, seconds - LOOKS_BACK) - left) / LOOKS_BACK, waits = waitsAs(person, looks.bag);
   if (pace < .02) hold(out, waits);

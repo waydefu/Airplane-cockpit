@@ -9,11 +9,12 @@ import {SERVICES, serviceById} from "../src/ground-services.mjs";
 import {phaseSeconds} from "../src/ground-time-logic.mjs";
 import {PASSENGER_SECONDS} from "../src/load-logic.mjs";
 import {GROUP, inAt, outAt, peopleOut} from "../src/boarding-logic.mjs";
-import {BUS, PALETTE, PASSENGERS_SHOWN, STAIRS_LENGTH, STEPS, bodyHeight, busOpen, leftInQueue, leftToGo, looksOf, placeInQueue, placePassenger} from "../src/passenger-logic.mjs";
+import {BUS, floorAt} from "../src/bus-logic.mjs";
+import {PALETTE, PASSENGERS_SHOWN, STAIRS_LENGTH, STEPS, bodyHeight, busOpen, leftInQueue, leftToGo, looksOf, placeInQueue, placePassenger} from "../src/passenger-logic.mjs";
 import {P, POSES, STEP_RISE, STEP_RUN} from "../src/person-pose-logic.mjs";
 import {B, REST} from "../scripts/ground/people.mjs";
 import {STAIRS_STEPS, stairs} from "../scripts/ground/vehicles-at-doors.mjs";
-import {BONE, JOINT, KIND, PART, busBody, passengerBody} from "../src/passenger-body.mjs";
+import {BONE, JOINT, KIND, PART, passengerBody} from "../src/passenger-body.mjs";
 
 const RAD = Math.PI / 180, service = serviceById("boarding");
 const state = (amount = 144) => {
@@ -106,7 +107,7 @@ test("the bus is out of the way of every vehicle and of the aircraft", () => {
 test("they go up evenly to the door, and nobody ever goes back", () => {
   const {at} = state();
   for (let t = 40; t < 170; t += .1) for (const p of seenAt(at(t))) {
-    if (p.z > 10.2) assert.equal(p.y, 0); else if (p.z < 9.6) assert.ok(p.y > 0 && p.y <= 3.42);
+    if (p.z > 10.2) assert.equal(p.y, floorAt(p.z), "on the apron, or still on the floor of the bus"); else if (p.z < 9.6) assert.ok(p.y > 0 && p.y <= 3.42);
     if (p.z < 3) assert.ok(APRON_Y + p.y > -1);
   }
   for (const person of [0, 1, 7, 12, 23, 40]) for (let t = outAt(person), before = 99; t < inAt(person) + .1; t += .1) {const left = leftToGo(person, t); assert.ok(left <= before + 1e-9, person + " at " + t); before = left;}
@@ -157,8 +158,8 @@ test("the body hangs on the bones of the ground crew", () => {
   for (const [name, at] of Object.entries(JOINT)) assert.deepEqual(at, REST[name + "R"], name);
 });
 test("the shapes are whole and small enough for a phone", () => {
-  const person = passengerBody(), bus = busBody(BUS);
-  for (const [name, shape, most] of [["person", person, 700], ["bus", bus, 400]]) {
+  const person = passengerBody();
+  for (const [name, shape, most] of [["person", person, 700]]) {
     const points = shape.position.length / 3;
     assert.ok(shape.position.every(Number.isFinite) && shape.normal.every(Number.isFinite), name);
     assert.equal(shape.normal.length, shape.position.length); assert.ok(Math.max(...shape.index) < points);

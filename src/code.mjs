@@ -25,7 +25,7 @@ export const PARTS=Object.freeze({
   outside:modules(`outside access-parts service-parts outside-material outside-shadow aircraft aircraft-fit aircraft-gear aircraft-linkage-logic aircraft-moves-logic
     aircraft-equipment aircraft-lamps aircraft-lights aircraft-logic aircraft-names aircraft-stars-logic cabin-windows cabin-windows-logic cockpit-glass cockpit-glass-logic environment-mirror
     aircraft-parts ground ground-cables ground-crew-logic ground-layout ground-lines ground-people
-    ground-pick passengers passenger-body passenger-logic ground-shown-logic ground-stars ground-tug ground-vehicles tug-people-logic
+    ground-pick bus bus-logic passengers passenger-body passenger-logic ground-shown-logic ground-stars ground-tug ground-vehicles tug-people-logic
     bag-work-logic duty-logic ground-assemble ground-duties-logic ground-ease-logic ground-glow ground-lamps-logic ground-tools ground-tools-logic haze haze-logic
     outside-contact outside-contact-logic outside-shine lamp-stars lamp-stars-logic lamp-sight-logic lamp-sight-data`),
   sound:modules("audio audio-samples audio-items audio-prepare audio-texture audio-beds audio-synth audio-mixer mix-logic loudness-logic audio-moving-logic"),
@@ -50,7 +50,7 @@ export const SHA256={"libs/basis/basis_transcoder.js":"8478b5b6d6b74e7d3082b89f6
   "libs/basis/basis_transcoder.wasm":"6cf17dc889352c42e9acf8897107978d127005fe3386c36a0e3845e27967630a"};
 // Lists the part asks for first. Fetched along with the code they cost no extra round trip.
 const LISTS={cockpit:["a320/cockpit.opt.json","a320/cockpit.surface.json","a320/surface-detail.json","rcss/manifest.json","sky/sky.json"],
-  outside:["aircraft/aircraft.json","ground/ground.json"]};
+  outside:["aircraft/aircraft.json","ground/ground.json","ground/bus.json"]};
 
 function libraryFiles(){
   const three=import.meta.resolve("three"),addons=import.meta.resolve("three/addons/");

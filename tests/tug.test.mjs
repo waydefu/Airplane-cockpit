@@ -10,7 +10,7 @@ import {haltTaxi,resumeTaxi,startDeparture,STAGES} from "../src/departure-logic.
 import {restoreDeparture} from "../src/departure-save-logic.mjs";
 import {CREW,placePerson} from "../src/ground-crew-logic.mjs";
 import {CONES,ENGINE,VEHICLES,VEHICLE_IDS,inDangerArea,placeVehicle} from "../src/ground-layout.mjs";
-import {BUS} from "../src/passenger-logic.mjs";
+import {BUS} from "../src/bus-logic.mjs";
 import {isReserved,newReservation,ownReservation} from "../src/reservation-logic.mjs";
 import {ourRoute,poseAt} from "../src/tow-route-logic.mjs";
 import {SETTLED,CLEAR_OF_TAXI,TUG_CREW,newPersonPlace} from "../src/tug-crew-logic.mjs";

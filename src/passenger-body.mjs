@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The shapes of a passenger, with a trolley case and a backpack, and of the bus. Original work, made of few faces, because many people are seen
+// The shapes of a passenger, with a trolley case and a backpack. Original work, made of few faces, because many people are seen
 // at once from some distance. Pure numbers, no three.js. The body hangs on the bones and moves with the poses of the ground crew
 // (scripts/ground/people.mjs); tests/passengers.test.mjs compares BONE and the joints below with that file.
 // Frame: facing +x, +y up, +z to the right; metres.
@@ -80,68 +80,5 @@ export function passengerBody() {
   box([-.1, .6, .085], [-.085, .98, .1], shoes, KIND.trolley, [0]);
   box([-.105, .97, -.1], [-.08, .995, .1], shoes, KIND.trolley, [0]);
   box([-.29, 1.0, -.14], [-.12, 1.43, .14], bag, KIND.backpack, [B.chest]);
-  return out;
-}
-
-const WHITE = [.86, .87, .86], BAND = [.18, .42, .6], GLASS = [.03, .04, .05], BLACK = [.03, .03, .03];
-const GREY = [.35, .36, .37], AMBER = [.8, .4, .05], RED = [.5, .04, .03], LAMP = [.9, .9, .85];
-/** The bus of BUS in passenger-logic.mjs, standing at the origin: {position, normal, color, surface, index, doors: as much of index as is there while the doors are open}. surface: roughness, metalness, lamp (1: the light inside), openness. */
-export function busBody({size: [length, width, height], doors}) {
-  const out = {position: [], normal: [], color: [], surface: [], index: []}, L = length / 2, W = width / 2;
-  const quad = (corners, n, colour, rough, open = 1) => { // through glass the light inside is seen
-    const first = out.position.length / 3;
-    corners.forEach((p, i) => {
-      out.position.push(...p); out.normal.push(...n); out.color.push(...colour);
-      out.surface.push(rough, 0, colour === GLASS ? 1 : 0, Array.isArray(open) ? open[i] : open);
-    });
-    out.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-  };
-  /** A rectangle on a wall. side: 1 right, -1 left. */
-  const onSide = (side, x0, x1, y0, y1, colour, rough = .35, out_ = 0, open = 1) =>
-    quad((side > 0 ? [[x0, y0], [x0, y1], [x1, y1], [x1, y0]] : [[x1, y0], [x1, y1], [x0, y1], [x0, y0]])
-      .map(([x, y]) => [x, y, side * (W + out_)]).reverse(), [0, 0, side], colour, rough, open);
-  const onEnd = (end, z0, z1, y0, y1, colour, rough = .35, out_ = 0) =>
-    quad((end > 0 ? [[z0, y0], [z0, y1], [z1, y1], [z1, y0]] : [[z1, y0], [z1, y1], [z0, y1], [z0, y0]])
-      .map(([z, y]) => [end * (L + out_), y, z]), [end, 0, 0], colour, rough);
-  const FLOOR = .32, SILL = 1.15, HEAD = 2.5;
-  for (const side of [1, -1]) {
-    onSide(side, -L, L, FLOOR, SILL, WHITE, .35, 0, [.55, .95, .95, .55]);
-    onSide(side, -L, L, SILL, height, WHITE);
-    onSide(side, -L, L, .82, 1.0, BAND, .35, .004);
-    for (let x = -L + .35; x < L - .5; x += 1.5) {
-      onSide(side, x, Math.min(L - .3, x + 1.38), SILL + .04, HEAD, GLASS, .08, .006);
-      for (const seat of [.14, .82]) if (x + seat + .42 < L - .3) onSide(side, x + seat, x + seat + .42, SILL + .04, SILL + .46, BLACK, .5, .009); // seats, dark against the light inside
-    }
-    for (const x of [-4.7, 5.2]) for (let k = 0; k < 12; k++) { // wheels: a dark arch and the tyre in it
-      const a = k / 12 * Math.PI * 2, b = (k + 1) / 12 * Math.PI * 2, r = .48, disc = (radius, colour, away) => {
-        const points = [[x, r], [x + Math.cos(a) * radius, r + Math.sin(a) * radius], [x + Math.cos(b) * radius, r + Math.sin(b) * radius]]
-          .map(([u, v]) => [u, Math.max(0, v), side * (W + away)]);
-        if (side < 0) points.reverse();
-        quad([...points, points[2]], [0, 0, side], colour, .8, .8);
-      };
-      disc(.47, BLACK, .012); disc(.24, GREY, .018);
-    }
-  }
-  // On the side of the aircraft are the doors; while people get off they are open: one looks inside, with their leaves beside them.
-  for (const x of doors) {
-    onSide(-1, x - .68, x + .68, FLOOR + .06, HEAD, GLASS, .9, .02, .4);
-    onSide(-1, x - .03, x + .03, FLOOR + .06, HEAD, BLACK, .5, .024); // the pole between the leaves
-    for (const leaf of [-1, 1]) onSide(-1, x + leaf * .98 - .3, x + leaf * .98 + .3, FLOOR + .06, HEAD, GLASS, .1, .05);
-  }
-  for (const end of [1, -1]) {
-    onEnd(end, -W, W, FLOOR, height, WHITE);
-    onEnd(end, -W + .12, W - .12, 1.1, 2.55, GLASS, .08, .006);
-    onEnd(end, -W + .15, -W + .5, .6, .78, end > 0 ? LAMP : RED, .2, .008);
-    onEnd(end, W - .5, W - .15, .6, .78, end > 0 ? LAMP : RED, .2, .008);
-    onEnd(end, -.5, .5, 2.66, 2.86, end > 0 ? AMBER : GREY, .4, .008);
-  }
-  quad([[-L, height, -W], [-L, height, W], [L, height, W], [L, height, -W]], [0, 1, 0], WHITE, .5);
-  quad([[-3, height + .18, -.8], [-3, height + .18, .8], [1.5, height + .18, .8], [1.5, height + .18, -.8]], [0, 1, 0], GREY, .6);
-  out.doors = out.index.length; // what follows is only there while they are shut
-  for (const x of doors) {
-    onSide(-1, x - 1.32, x - .68, FLOOR + .06, HEAD, WHITE, .35, .06);
-    onSide(-1, x + .68, x + 1.32, FLOOR + .06, HEAD, WHITE, .35, .06);
-    for (const leaf of [-1, 1]) onSide(-1, x + leaf * .34 - .31, x + leaf * .34 + .31, FLOOR + .06, HEAD, GLASS, .1, .055);
-  }
   return out;
 }

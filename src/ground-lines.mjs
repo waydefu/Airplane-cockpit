@@ -89,8 +89,11 @@ export function createCables(count, uniforms) {
   };
 }
 
-/** Soft shade below every vehicle and person: where a body stands close to the apron, little sky light gets in. sizes: [length, width] of the vehicles. */
-export function createShade(people, uniforms, sizes = VEHICLE_IDS.map(id => VEHICLES[id].size)) {
+/**
+ * Soft shade below every vehicle and person: where a body stands close to the apron, little sky light gets in. sizes: [length, width] of the vehicles.
+ * throws(i): metres of height of a vehicle whose shadow in the sun is drawn here as well, as that of a box, because it stands beyond the shadow map; else 0.
+ */
+export function createShade(people, uniforms, sizes = VEHICLE_IDS.map(id => VEHICLES[id].size), throws = () => 0) {
   const count = sizes.length + people,
     geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3));
@@ -102,21 +105,28 @@ export function createShade(people, uniforms, sizes = VEHICLE_IDS.map(id => VEHI
     return a;
   };
   const place = make("place", 3),
-    size = make("size", 4); // x, z, heading; half length, half width, softness, strength
+    size = make("size", 4), // x, z, heading; half length, half width, softness, strength
+    tall = make("tall", 1);
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(8, APRON_Y, 0), 55);
   const material = new THREE.ShaderMaterial({
-    uniforms: {haze: uniforms.haze, soft: uniforms.soft},
+    uniforms: {haze: uniforms.haze, soft: uniforms.soft, sunDirection: uniforms.sunDirection, sunColor: uniforms.sunColor, skyColor: uniforms.skyColor},
     transparent: true,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
-    vertexShader: `attribute vec3 place;attribute vec4 size;uniform float soft;varying vec2 vAt;varying vec4 vSize;varying vec3 vWorld;
-      void main(){float wide=soft*${CLOUDY.wider.toFixed(3)};vSize=size+vec4(wide*.7,wide*.7,wide,step(.01,size.w)*soft*${CLOUDY.deeper.toFixed(3)});vAt=position.xz*(vSize.xy+vSize.z);float h=cos(place.z),i=sin(place.z);
+    vertexShader: `attribute vec3 place;attribute vec4 size;attribute float tall;uniform float soft;uniform vec3 sunDirection;varying vec2 vAt;varying vec4 vSize;varying vec3 vWorld;varying vec2 vThrown;
+      void main(){float wide=soft*${CLOUDY.wider.toFixed(3)};vSize=size+vec4(wide*.7,wide*.7,wide,step(.01,size.w)*soft*${CLOUDY.deeper.toFixed(3)});float h=cos(place.z),i=sin(place.z);
+        vec2 thrown=-sunDirection.xz*step(.01,size.w)*tall/max(sunDirection.y,.12);vThrown=vec2(h*thrown.x+i*thrown.y,h*thrown.y-i*thrown.x);
+        vAt=position.xz*(vSize.xy+vSize.z+abs(vThrown)*.5)+vThrown*.5;
         vWorld=vec3(place.x+h*vAt.x-i*vAt.y,${(APRON_Y + 0.012).toFixed(3)},place.y+i*vAt.x+h*vAt.y);gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,
-    fragmentShader: `uniform vec3 haze;varying vec2 vAt;varying vec4 vSize;varying vec3 vWorld;
+    fragmentShader: `uniform vec3 haze,sunDirection,sunColor,skyColor;varying vec2 vAt,vThrown;varying vec4 vSize;varying vec3 vWorld;
+      // The box moved along the way of the light: how long the way back to the sun leads through it.
+      float shadow(){vec2 way=vThrown+vec2(1e-4),a=(vAt-vSize.xy)/way,b=(vAt+vSize.xy)/way,from=min(a,b),to=max(a,b);
+        float inside=min(min(to.x,to.y),1.)-max(max(from.x,from.y),0.),sun=sunColor.g*max(sunDirection.y,0.);
+        return smoothstep(0.,.25/max(length(vThrown),.25),inside)*sun/(sun+skyColor.g+1e-4);}
       void main(){vec2 q=abs(vAt)-vSize.xy+vSize.z;float d=length(max(q,0.))+min(max(q.x,q.y),0.);
-        float a=(1.-smoothstep(0.,2.*vSize.z,d))*vSize.w*exp(-distance(cameraPosition,vWorld)*haze.g);if(a<.004)discard;gl_FragColor=vec4(0.,0.,0.,a);}`
+        float a=(1.-smoothstep(0.,2.*vSize.z,d))*vSize.w;if(dot(vThrown,vThrown)>1e-6)a=1.-(1.-a)*(1.-shadow());a*=exp(-distance(cameraPosition,vWorld)*haze.g);if(a<.004)discard;gl_FragColor=vec4(0.,0.,0.,a);}`
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "ground:shade";
@@ -125,6 +135,7 @@ export function createShade(people, uniforms, sizes = VEHICLE_IDS.map(id => VEHI
   mesh.frustumCulled = false; // the tractor leaves the stand
   sizes.forEach(([length, width], i) => {
     size.setXYZW(i, length / 2 - 0.1, width / 2 - 0.05, 0.5, 0.62);
+    tall.setX(i, throws(i));
   });
   for (let i = sizes.length; i < count; i++) size.setXYZW(i, 0.12, 0.16, 0.22, 0.55);
   return {

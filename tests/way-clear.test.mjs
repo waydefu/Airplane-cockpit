@@ -9,7 +9,7 @@ import {routeGoal, standingAt} from "../src/motion-logic.mjs";
 import {HULL} from "../src/outside-logic.mjs";
 import {poseMatrix, poseOf} from "../src/pose-logic.mjs";
 import {runwayPose, STAND} from "../src/environment-logic.mjs";
-import {BUS} from "../src/passenger-logic.mjs";
+import {BUS} from "../src/bus-logic.mjs";
 import {VEHICLES, WAY} from "../src/traffic-logic.mjs";
 
 const packed = gunzipSync(fs.readFileSync(new URL("../public/assets/rcss/airport.bin.gz", import.meta.url)));

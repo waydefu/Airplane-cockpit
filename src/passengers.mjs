@@ -1,40 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Draws the passengers with one draw call, whatever their number, and the bus with another one. One body, instanced: the poses come from the
+// Draws the passengers with one draw call, whatever their number; their bus is in bus.mjs. One body, instanced: the poses come from the
 // table of the ground crew, clothes, height and baggage from passenger-logic.mjs. The people do not go into the shadow map, which only
 // follows in steps: below their feet lies the soft shade of ground-lines.mjs.
 import * as THREE from "three";
-import {createOutsideMaterial, createShadowMaterial} from "./outside-material.mjs";
+import {createOutsideMaterial} from "./outside-material.mjs";
 import {APRON_Y} from "./ground-layout.mjs";
-import {darkness} from "./lamp-stars-logic.mjs";
-import {busBody, passengerBody} from "./passenger-body.mjs";
-import {BUS, PALETTE, PASSENGERS_SHOWN, busOpen, placePassenger} from "./passenger-logic.mjs";
+import {passengerBody} from "./passenger-body.mjs";
+import {PALETTE, PASSENGERS_SHOWN, placePassenger} from "./passenger-logic.mjs";
 import {P as POSE} from "./person-pose-logic.mjs";
 
 const RAD = Math.PI / 180, SEEN_RADIUS = 1.2;
 const linear = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
 const PARTS = Object.values(PALETTE), FIRST = PARTS.map((_, i) => PARTS.slice(0, i).reduce((sum, colours) => sum + colours.length, 0));
 const SHOES = PARTS.flat().length; // one colour for all
-
-function bus(uniforms) {
-  const {position, normal, color, surface, index, doors} = busBody(BUS), geometry = new THREE.BufferGeometry();
-  const put = (name, values, size) => geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
-  put("position", position, 3); put("normal", normal, 3); put("color", color.map(linear), 3); put("surface", surface, 4);
-  put("uv", new Array(position.length / 3 * 2).fill(0), 2);
-  geometry.setIndex(index);
-  const inside = new THREE.Vector3(), mesh = new THREE.Mesh(geometry, createOutsideMaterial({surface: true, vertexColors: true, lamps: [inside]}, uniforms));
-  mesh.name = "ground:bus";
-  mesh.position.set(BUS.x, APRON_Y, BUS.z);
-  mesh.rotation.y = -BUS.heading * RAD;
-  mesh.updateMatrix();
-  mesh.matrixAutoUpdate = false;
-  mesh.castShadow = true;
-  mesh.userData.shadowMaterial = createShadowMaterial();
-  mesh.userData.open = open => geometry.setDrawRange(0, open ? doors : index.length); // the shut leaves come last
-  mesh.userData.open(false);
-  // The glass itself is nearly black, so what shines through it is many times brighter.
-  mesh.userData.light = dark => inside.set(80, 52, 27).multiplyScalar(dark);
-  return mesh;
-}
 
 /** table: the texture with the poses, see ground-people.mjs. */
 export function createPassengers({table, uniforms}) {
@@ -80,31 +58,19 @@ export function createPassengers({table, uniforms}) {
   };
   const material = createOutsideMaterial({surface: true, vertexColors: true, vertex}, uniforms);
   material.vertexShader = material.vertexShader.replace("vUv=uv;", "vUv=uv;vColor.rgb*=worn();");
-  const mesh = new THREE.Mesh(geometry, material), vehicle = bus(uniforms), object = new THREE.Group();
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "ground:passengers";
-  mesh.matrixAutoUpdate = object.matrixAutoUpdate = false;
+  mesh.matrixAutoUpdate = false;
   mesh.visible = false;
-  object.name = "ground:boarding";
-  object.add(mesh, vehicle);
   const spots = Array.from({length: count}, () => ({x: 0, y: 0, z: 0, heading: 0, visible: false, a: 0, b: 0, mix: 0, lift: 0, person: -1, looks: {colours: []}}));
-  let seen = false, open = false, dark = 0;
+  let seen = false;
   const differs = (a, at, value, by) => {const other = Math.abs(a[at] - value) > by; if (other) a[at] = value; return other;};
   return {
-    object, spots,
-    /** What a camera must stay out of. */
-    box: {place: BUS, size: BUS.size, raisedBy: 0},
+    object: mesh, spots,
     /** True when somebody moved; `seen` tells afterwards whether that was in view of `outlook`. */
     update(shown, outlook) {
       let changed = false, any = false;
       seen = false;
-      if (open !== busOpen(shown.ground.services.boarding)) {
-        vehicle.userData.open(open = !open);
-        changed = seen = true;
-      }
-      if (dark !== darkness(uniforms)) {
-        vehicle.userData.light(dark = darkness(uniforms));
-        changed = seen = true;
-      }
       for (let i = 0; i < count; i++) {
         const spot = placePassenger(i, shown, spots[i]), o = i * 4, {looks} = spot, tall = spot.visible ? looks.height : 0;
         any ||= spot.visible;
@@ -127,11 +93,8 @@ export function createPassengers({table, uniforms}) {
     },
     get seen() {return seen;},
     dispose() {
-      for (const one of [mesh, vehicle]) {
-        one.geometry.dispose();
-        one.material.dispose();
-        one.userData.shadowMaterial?.dispose();
-      }
+      geometry.dispose();
+      material.dispose();
     }
   };
 }

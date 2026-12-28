@@ -3,7 +3,8 @@
 import * as THREE from "three";
 import {APRON_Y, CHOCKS, CONES, CONES_TAKEN_AWAY, VEHICLES, VEHICLE_IDS} from "./ground-layout.mjs";
 import {CREW} from "./ground-crew-logic.mjs";
-import {BUS, BUS_THING, PASSENGER} from "./passenger-logic.mjs";
+import {BUS, BUS_THING} from "./bus-logic.mjs";
+import {PASSENGER} from "./passenger-logic.mjs";
 
 const CONE = {name: "三角錐", text: "圍出翼尖、引擎和機尾的安全範圍，車輛不可越過。"};
 const CHOCK = {name: "輪擋", text: "擋在輪胎前後，飛機停好後才不會滑動。"};
