@@ -204,6 +204,33 @@ async function drawing(){
     T.camera.near=1;T.camera.far=60000;T.camera.updateProjectionMatrix();return result;
   });
   console.log("covered by the sea",flooded);for(const [near,along,height,points] of flooded)assert.equal(points,0,`the sea lies over the land, ${height} m above ${along}, near ${near}`);
+  // Where the grass beside the pavement ends, the land goes on, and no line may show it. There the pavement is taken away and the same points are looked at again: what
+  // comes to light half a metre lower is the land. Only the outermost points of the strip count; farther in it is worn, and is meant to look different.
+  const joins=await page.evaluate(async()=>{
+    const {toScene}=await import(new URL("src/scene-frame-logic.mjs",document.baseURI)),{STAND}=await import(new URL("src/environment-logic.mjs",document.baseURI));
+    const gl=T.renderer.getContext(),mine=o=>/^env:pavement/.test(o.name),result=[],clear=T.renderer.getClearColor(new T.THREE.Color()).clone();T.renderer.setClearColor(0xff00ff);
+    const take=()=>{T.renderer.clear();T.renderer.render(T.env.scene,T.camera);const a=new Uint8Array(320*200*4);gl.readPixels(0,0,320,200,gl.RGBA,gl.UNSIGNED_BYTE,a);return a;};
+    /** The same picture with only these things in it. */
+    const only=keep=>{const off=T.env.scene.children.filter(o=>o.visible&&!keep(o));for(const o of off)o.visible=false;const a=take();for(const o of off)o.visible=true;return a;};
+    for(const [tier,time,weather] of [["medium",11,"clear"],["medium",11,"rain"],["medium",22,"clear"],["low",11,"clear"],["medium",11,"fog"],["medium",22,"rain"],["high",22,"fog"]]){
+      T.env.setTier(tier);T.env.setTime(time);T.env.setWeather(weather);
+      for(const [along,right,height] of [[800,34,12],[800,34,45],[1230,150,30]]){
+        const [x,z]=toScene(along,right,[0,0]);T.camera.position.set(x,STAND.groundY+height,z);T.camera.lookAt(x+.01,STAND.groundY,z);T.camera.updateMatrixWorld();
+        for(let i=0;i<30;i++)T.step(.5);await T.until(()=>T.env.ground.settled,"the ground beside the pavement");T.step(0);
+        const strip=only(mine),land=only(o=>/^env:land/.test(o.name)),paved=k=>!(strip[k]===255&&!strip[k+1]&&strip[k+2]===255);let points=0,most=0;const part=[0,0,0,0];
+        const reach=Math.max(1,Math.round(.35/(2*height*Math.tan(25*Math.PI/180)/200)));
+        for(let r=reach;r<200-reach;r++)for(let c=reach;c<320-reach;c++){
+          const k=4*(r*320+c);if(!paved(k)||paved(k-4*reach)&&paved(k+4*reach)&&paved(k-1280*reach)&&paved(k+1280*reach))continue;
+          // Blades stand up and hide different ones half a metre lower. A line is what remains in the mean of some two hundred neighbours.
+          for(let i=0;i<3;i++)part[i]+=strip[k+i]-land[k+i];points++;if(++part[3]===200){most=Math.max(most,...part.slice(0,3).map(d=>Math.abs(d)/200));part.fill(0);}
+        }
+        result.push({tier,time,weather,along,height,points,most:+most.toFixed(2)});
+      }
+    }
+    T.renderer.setClearColor(clear);T.env.setTier("low");T.env.setTime(11);T.env.setWeather("clear");T.step(.05);return result;
+  });
+  console.log("where the grass of the pavement meets the land",joins);
+  for(const j of joins){assert.ok(j.points>=200,"no join to be seen");assert.ok(j.most<=3,`a line shows between the grass beside the pavement and the land, ${j.most} of 255: ${JSON.stringify(j)}`);}
   // The picture for the hot air begins some 30 m away, and ends where the camera of the world ends (haze.mjs reads both from that camera). Looking near the horizon,
   // where sea can be seen as well, it may show none where the usual picture has land. With a camera that ends at 2 km it did.
   const near=await page.evaluate(async()=>{

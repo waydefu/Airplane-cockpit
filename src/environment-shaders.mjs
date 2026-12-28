@@ -27,6 +27,13 @@ vec3 skyAt(vec3 d){
   return textureLod(uSky,uv*${f((L.SKY_W-1)/L.SKY_W)}+${f(.5/L.SKY_W)},0.).rgb;
 }
 vec3 fogged(vec3 c,vec3 fogCol,float dist){vec3 t=exp(-uBeta*dist);return c*t+fogCol*(1.-t);}`;
+/** Colour of the air before the ground: that of the horizon behind it. Looking down, or from high up, the sun is not behind the air any more. */
+export const AIR_OVER=/*glsl*/`
+vec3 airOver(vec3 fromEye){
+  float along=length(fromEye.xz),k=max(smoothstep(.02,.40,-fromEye.y/max(along,1.)),.85*smoothstep(1000.,6000.,-fromEye.y));vec2 way=fromEye.xz/max(along,1.);
+  vec3 c=skyAt(normalize(vec3(way.x,.035,way.y)));
+  return k>0.?mix(c,skyAt(normalize(vec3(-uSunAz.y,.035,uSunAz.x))),k):c;
+}`;
 export const FINISH=/*glsl*/`
 #include <tonemapping_fragment>
 #include <colorspace_fragment>`;

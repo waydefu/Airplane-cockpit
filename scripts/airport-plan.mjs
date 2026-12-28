@@ -8,7 +8,8 @@
 //                      Used for places only: roads, kerbs and forecourt, which the chart does not draw
 //         "示意"        our own choice. Heights and looks of all buildings are 示意, and so is what is not named here
 // Not for navigation.
-import {OBSTACLES, POINTS, toRunwayFrame} from "../src/airport-logic.mjs";
+import {FENCES} from "../src/airport-fence-logic.mjs";
+import {POINTS, toRunwayFrame} from "../src/airport-logic.mjs";
 import {LANE_E} from "../src/painted-lines-logic.mjs";
 
 const RAD = Math.PI / 180;
@@ -50,15 +51,9 @@ export const LANES = from("chart", [
   {id: "E1", width: 23, line: [[2039, 34], [2088, 57], [2122, 76], [2183, 111], [2246, 148], [2275, 168]]},
   {id: "E east", width: 23, line: [[1760, 320], [1953, 263], [2399, 130], [2447, 116], [2486, 108], [2561, 108], [2580, 99], [2590, 80], [2591, 34]]}
 ]);
-/** Concrete of apron 2 and of the stands for helicopters, up to the middle of CC and W. */
-export const APRON_2 = Object.freeze([[608.6, 232], [697.6, 226], [700, 206.3], [692.9, 206.3], [692.9, 179.3], [719.9, 179.3],
-  [719.9, 206.3], [713, 206.3], [728, 223], [768, 221], [766, 182], [896.6, 172], [930, 171], [1073, 171],
-  [1216, 160], [1234, 186], [1239, 234], [1267, 428], [812.9, 456.5], [790, 448], [643, 366], [600, 325], [593, 275]].map(Object.freeze));
-/** Grass within apron 3, north of E, to both sides of the road that crosses it. That it is grass is 示意. */
-export const ISLANDS = from("chart", [
-  {id: "west of the link", outline: [[1540, 302], [1605, 302], [1611, 309], [1621, 343], [1560, 362], [1546, 352], [1540, 340]]},
-  {id: "east of the link", outline: [[1622, 303], [1686, 303], [1689, 323], [1636, 340]]}
-]);
+// The fence, the concrete of apron 2 and the grass within apron 3: the page needs them as well.
+export {FENCES};
+export {APRON_2, ISLANDS} from "../src/pavement-outlines-logic.mjs";
 
 /** Roads that none of our vehicles uses, [u, v] along the middle. */
 export const ROADS_BESIDE = from("plan 2016", [
@@ -75,22 +70,7 @@ export const ROADS_BESIDE = from("plan 2016", [
     [500, 329], [600, 384], [700, 450]]}
 ]);
 
-// ---- the fence: 9 ft on the chart, and 8 ft round the east end; metres
-const [NINE_FEET, EIGHT_FEET] = [2.7, 2.4];
-const beside = OBSTACLES.find(row => row.id === "fence").line;       // [786, 572] beside the tanks to [-53, 145]
-export const FENCES = Object.freeze([
-  {id: "north", source: "chart", height: NINE_FEET, line: [[-113, -148], [-75, -148], [-74, -159], [-40, -159], [-26, -153], [-25, -149], [447, -149], [447, -139], [486, -140], [486, -149],
-    [920, -145.5], [1012, -152], [1022, -252], [1100, -256], [1240, -268], [1380, -279], [1450, -282], [1700, -286], [1700, -260], [1668, -220], [1660, -200], [1657, -172],
-    [1661, -152], [2183, -152], [2217, -145], [2267, -137], [2333, -132], [2400, -129.5], [2500, -133], [2745, -142.5], [2785, -136]]},
-  {id: "east", source: "chart", height: EIGHT_FEET, line: [[2785, -136], [2830, -112], [2860, -80], [2880, -40], [2884, 0], [2884.4, 23.8], [2881.7, 45.6], [2877.7, 75.7], [2863, 82.4],
-    [2840.8, 88.4], [2821.4, 93.5], [2807.6, 98]]},
-  // Beyond [2569, 230] our own line, 示意.
-  {id: "south-east", source: "chart", height: NINE_FEET, line: [[2807.6, 98], [2760.6, 118], [2717.6, 136], [2669.6, 157], [2627.6, 176], [2584.6, 195], [2573.6, 214],
-    [2568.6, 230], [2500, 250], [2382, 250]]},
-  {id: "south-west", source: "chart", height: NINE_FEET, line: [[-113, -148], [-111, -60], [-109, 70], [-101, 92], [-113, 97], [-102, 115], [-80, 136], ...[...beside].reverse(), [793, 576],
-    [798, 561], [835, 569], [885, 590], [905, 604], [930, 630], [1000, 678], [1040, 705], [1080, 735], [1100, 756], [1120, 778], [1135, 801], [1152, 827]]},
-  {id: "south", source: "chart", height: NINE_FEET, line: [[1230, 870], [1340, 853.5], [1530, 824.5]]}
-].map(row => Object.freeze(row)));
+// ---- the fence, whose lines are in the page as well: the lawn of the airfield ends there
 const fenceLine = id => FENCES.find(row => row.id === id).line;
 /** What belongs to the airport: within the fence, and in the south-east within a line of our own, 示意. Outside begins the city. */
 export const GROUNDS = Object.freeze([...fenceLine("north"), ...fenceLine("east").slice(1), ...fenceLine("south-east").slice(1), [2382, 690], [1700, 790],
