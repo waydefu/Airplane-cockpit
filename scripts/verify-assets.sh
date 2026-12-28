@@ -6,17 +6,19 @@ check cockpit.glb 96e8edd4575fdcc25d477836942c68d2c939f0be
 check cockpit-manifest.json e6aad61c33116bb8e8bbfac11e7b03fff5c4c2d3
 check flightgear-source.tar.gz 5575fd7d30f1460e0646f75c294ee6257f8c046a
 check LICENSE.txt 23cb790338e191e29205d6f4123882c0583ef8eb
-check NOTICE.txt d2597b2d8f60b5661fb8f7cd9b165e44758ed230
+check NOTICE.txt 8a1bc9d0e2d9c133efd07e64d591813caf09bfad
 # Five more recordings of the same upstream commit, for public/audio/a320; reviewed together with sources.json there.
 check flightgear-audio-source.tar.gz 3554784ecd1a0a06efc45a4b6e639953c60d44f4
 # Built from the files above by scripts/optimize-assets.mjs; rebuild and review before changing these.
 check cockpit.opt.glb 1c10ee18813168f0447bdc2ac083963009ebadb1
 check cockpit.opt.json d2d7868e75dd0e313d0a66addc51d966dafd0da5
-# Baked from the optimized model by scripts/bake-surface.mjs and scripts/build-surface-detail.mjs.
+# Baked from the optimized model by scripts/bake-surface.mjs, scripts/build-surface-detail.mjs and scripts/bake-cabin-light.mjs.
 check cockpit.surface.bin.gz c617bb6f458a4734ca2d5c5e6499f7ff39549b9e
 check cockpit.surface.json 5f62fd834d047de9e02ffc68bb5ee4a0d5c7106b
 check surface-detail.bin.gz f04fec00c0ce8ac77cabf34847290b24096503b7
 check surface-detail.json 54d901aa174533870b0532204922ea154dc2b01b
+check cabin-light.webp ad8a04385358d2e0f00fcd70bae86b0d2f3cde4c
+check cabin-light.json 053012e0fb0d2daaeb9e66a912a352a3d032497f
 # The aircraft from outside, made from the archive above by scripts/build-aircraft.mjs; ground equipment is our own work.
 check ../aircraft/aircraft.glb c119e53ab7399dd415120265c529e4ae51d32a18
 check ../aircraft/equipment.glb 5fe0ee6d81eff0a6c4e63ca6563d5b877bb9aa05
@@ -41,7 +43,7 @@ const dir="public/assets/a320/",sha=f=>createHash("sha256").update(fs.readFileSy
 const meta=JSON.parse(fs.readFileSync(dir+"cockpit.opt.json","utf8")),fail=m=>{console.error("Asset consistency failure: "+m);process.exit(1);};
 if(meta.sourceSha256!==sha("cockpit.glb"))fail("cockpit.opt.json names another source model");
 if(meta.sha256!==sha("cockpit.opt.glb")||meta.bytes!==fs.statSync(dir+"cockpit.opt.glb").size)fail("cockpit.opt.json describes another model");
-for(const f of ["cockpit.surface.json","surface-detail.json"])if(JSON.parse(fs.readFileSync(dir+f,"utf8")).modelHash!==meta.sha256)fail(f+" was made for another model, run its script again");
+for(const f of ["cockpit.surface.json","surface-detail.json","cabin-light.json"])if(JSON.parse(fs.readFileSync(dir+f,"utf8")).modelHash!==meta.sha256)fail(f+" was made for another model, run its script again");
 const land="public/scenery/taiwan/",list=JSON.parse(fs.readFileSync(land+"index.json","utf8")).packs;
 for(const p of list)if(createHash("sha256").update(fs.readFileSync(land+p.file)).digest("hex")!==p.sha256)fail("scenery file "+p.file);
 const sky="public/assets/sky/",made=JSON.parse(fs.readFileSync(sky+"sky.json","utf8")).files;

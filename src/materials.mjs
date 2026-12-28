@@ -6,6 +6,7 @@ import * as THREE from "three";
 import {ROOM_SIZE,DETAIL_SIZE,DETAIL_LAYERS,readSidecar,sliceRoom,detailLayer,detailLevels,DETAIL_BYTES,ROOM_BYTES,
   computeLight,SUN_MAP,sunMatrix,SUN_VERTEX,SUN_FRAGMENT,VERTEX_PARS,VERTEX_MAIN,FRAGMENT_PARS,FRAGMENT_ALBEDO,FRAGMENT_MAIN,
   SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,LAMP_PARS,LAMP_FRAGMENT,screenRim,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
+import {PICTURE} from "./cabin-light-logic.mjs";
 import {sunLid} from "./sun-lid-logic.mjs";
 import {openFile,readList,fetchKept,DownloadError,PRIORITY} from "./download.mjs";
 import {gunzip} from "./model-pack-logic.mjs";
@@ -29,15 +30,15 @@ const REMOVED=["roughnessmap_fragment","metalnessmap_fragment","normal_fragment_
 /** tone: "cockpit" (default) | "neutral" | "agx" | "aces" for the flight deck only; null follows the renderer. */
 export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   const gl=renderer.getContext(),canvas=renderer.domElement,abort=new AbortController();
-  let level=tier,data=null,room=null,detail=null,disposed=false,pending=false,anisotropy=1,maxAnisotropy=1,applied=null;
-  let plain=false,off=false,making=null; // plain: without micro-detail, as on "low"; off: three.js' own shading
+  let level=tier,data=null,room=null,detail=null,cabin=null,disposed=false,pending=false,anisotropy=1,maxAnisotropy=1,applied=null;
+  let plain=false,off=false,making=null,source=null; // plain: without micro-detail, as on "low"; off: three.js' own shading
   const light=computeLight({}),upgraded=new Set(),color=()=>({value:new THREE.Color(0)}); // daylight until setLight() is called
   // While there is no map, all shadow. Just before sunrise and after sunset none is drawn, neither sun nor moon shines, and a device
   // may refuse to make one: without any, three.js binds a colour picture instead, and WebGL then refuses to draw the whole flight deck.
   const noSunMap=new THREE.DepthTexture(1,1,THREE.UnsignedShortType);noSunMap.compareFunction=THREE.LessEqualCompare;noSunMap.name="surface:no sun";noSunMap.needsUpdate=true;
   const uniforms={uSfSky:color(),uSfGround:color(),uSfSun:color(),uSfCabin:color(),uSfRoom:color(),uSfGlow:color(),
     uSfSunDir:{value:new THREE.Vector3(0,1,0)},uSfCube:{value:null},uSfDetail:{value:null},uSfDim:{value:0},
-    uSfSunMap:{value:noSunMap},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunMaps:{value:1},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0}};
+    uSfSunMap:{value:noSunMap},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunMaps:{value:1},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0},uSfCabinMap:{value:null}};
   const complain=(what,error)=>console.warn("[materials] "+what+": "+(error?.message||error));
 
   function writeLight(){
@@ -166,6 +167,19 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     if(t&&!detail){detail=uniforms.uSfDetail.value=t;if(upgraded.size)refresh();}
   }
   const simple=()=>plain||level==="low"||!detail;
+  // The traced light of the windows. Only on "high" until its cost has been measured on phones; without it all looks as before.
+  let asked=null;
+  const traced=()=>!!cabin&&level==="high"&&!simple();
+  function needCabin(){return level==="high"&&source?asked||=loadCabin().catch(error=>{asked=null;if(!disposed)complain("cabin light",error);}):null;}
+  async function loadCabin(){
+    const {at,hash}=source,info=await readList(at("cabin-light.json"),abort.signal);
+    if(info.modelHash!==hash||info.size.join()!==PICTURE.join())throw new Error("made for another model");
+    const bytes=await fetchKept(at("cabin-light.webp"),{priority:PRIORITY.open,signal:abort.signal,sha256:info.sha256});
+    const image=await createImageBitmap(new Blob([bytes],{type:"image/webp"}),{colorSpaceConversion:"none",premultiplyAlpha:"none"});
+    if(disposed){image.close();return;}
+    const t=new THREE.Texture(image);t.colorSpace=THREE.NoColorSpace;t.flipY=t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;t.name="surface:cabin";t.needsUpdate=true;
+    cabin=uniforms.uSfCabinMap.value=t;if(upgraded.size)refresh();
+  }
   function refresh(){for(const m of upgraded)m.needsUpdate=true;pending=true;}
   function tuneAnisotropy(){
     const wanted=Math.min(maxAnisotropy,level==="high"?4:2);if(wanted===anisotropy)return;
@@ -181,13 +195,14 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
       const signal=abort.signal,at=name=>new URL(name,new URL(baseUrl,document.baseURI)),options={priority:PRIORITY.open,signal};
       const [json,info,hash]=await Promise.all([readList(at("cockpit.surface.json"),signal),readList(at("surface-detail.json"),signal),modelHash||readList(at("cockpit.opt.json"),signal).then(m=>m.sha256)]);
       if(json.modelHash!==hash||info.modelHash!==hash)throw new DownloadError("座艙材質資料屬於另一版模型",{damaged:true});
+      source={at,hash};const light=needCabin(); // it may fail: the flight deck then keeps the light of its corners
       const file=openFile(at("cockpit.surface.bin.gz"),{bytes:json.bytes,sha256:json.sha256,what:"座艙材質"});onFile?.(file);
       const [bin,packed]=await Promise.all([file.whole(options),fetchKept(at("surface-detail.bin.gz"),{...options,sha256:info.sha256})]);
       const meshes=readSidecar(json,await gunzip(bin),hash);
       if(!meshes)throw new Error("座艙材質資料無法使用");
       const cube=makeRoom(await gunzip(packed),info.cabin);
       if(disposed){cube.dispose();return false;}
-      room=cube;await needDetail();if(disposed)return false;
+      room=cube;await needDetail();await light;if(disposed)return false;
       data=meshes;uniforms.uSfCube.value=room;writeLight();
       file.release();return true;
     }finally{outer?.removeEventListener("abort",stop);}
@@ -205,7 +220,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     const before=material.onBeforeCompile,key=material.customProgramCacheKey;
     // feedback.mjs chains its own changes behind these, so they cannot be taken out again, only skipped.
     material.onBeforeCompile=function(shader,rendererUsed){before?.call(this,shader,rendererUsed);if(off)return;Object.assign(shader.uniforms,uniforms);patch(shader);};
-    material.customProgramCacheKey=function(){return (key?.call(this)||"")+(off?"":"|"+suffix+(simple()?"-low":"")+"-"+tone);};
+    material.customProgramCacheKey=function(){return (key?.call(this)||"")+(off?"":"|"+suffix+(simple()?"-low":"")+(traced()?"-cabin":"")+"-"+tone);};
     material.needsUpdate=true;upgraded.add(material);
   }
   function upgradeOpaque(material){
@@ -213,7 +228,8 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     // Cut-out print: soft edges from the multisampled buffer instead of stair steps.
     if(material.alphaTest>0)material.alphaToCoverage=true;
     chain(material,"sf"+kind,shader=>{
-      const define=(simple()?"":"#define SF_DETAIL\n")+({CARPET:"#define SF_CARPET\n#define SF_COLOUR .85\n#define SF_NEUTRAL vec3(.88,1.,1.12)\n",FABRIC:"#define SF_COLOUR .35\n#define SF_NEUTRAL vec3(1.)\n",LABEL:"#define SF_LABEL\n"}[kind]||"");
+      const define=(simple()?"":"#define SF_DETAIL\n")+(traced()?"#define SF_CABIN\n":"")+
+        ({CARPET:"#define SF_CARPET\n#define SF_COLOUR .85\n#define SF_NEUTRAL vec3(.88,1.,1.12)\n",FABRIC:"#define SF_COLOUR .35\n#define SF_NEUTRAL vec3(1.)\n",LABEL:"#define SF_LABEL\n"}[kind]||"");
       let v=shader.vertexShader,f=shader.fragmentShader;
       v=swap(v,"#include <common>","#include <common>"+VERTEX_PARS);
       v=swap(v,"#include <project_vertex>","#include <project_vertex>"+VERTEX_MAIN);
@@ -306,8 +322,8 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     },
     setTier(next){
       if(next===level)return;
-      const was=simple();level=next;tuneAnisotropy();
-      if(simple()!==was)refresh();
+      const was=simple(),lit=traced();level=next;tuneAnisotropy();needCabin();
+      if(simple()!==was||traced()!==lit)refresh();
       pending=true;needDetail().catch(error=>complain("detail",error));
     },
     /** For comparisons: null, "cockpit", "neutral", "agx" or "aces". */
@@ -316,11 +332,11 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     update(now=performance.now(),gap=SUN_GAP_MS,blend=0){followSun(now,gap,blend);const p=pending&&upgraded.size>0;pending=false;return p;},
     /** For tests: how a place finds itself in the sun map. */
     get sunView(){return {matrix:uniforms.uSfSunView.value,direction:sun.drawnFor,texture:sun.texture,ready:sun.ready};},
-    get info(){return {...applied,tier:level,tone,shading:off?"three":simple()?"plain":"full",samples:off?0:simple()?2:4,sunMaps:sun.renders,sun:sun.ready,
-      gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(sun.frame?uniforms.uSfSunMaps.value*SUN_MAP*SUN_MAP*2:0)};},
+    get info(){return {...applied,tier:level,tone,shading:off?"three":simple()?"plain":"full",samples:off?0:simple()?2:traced()?5:4,cabin:traced(),sunMaps:sun.renders,sun:sun.ready,
+      gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(cabin?PICTURE[0]*PICTURE[1]*4:0)+(sun.frame?uniforms.uSfSunMaps.value*SUN_MAP*SUN_MAP*2:0)};},
     dispose(){
       if(disposed)return;disposed=true;abort.abort();canvas.removeEventListener("webglcontextrestored",restored);
-      room?.dispose();detail?.dispose();noSunMap.dispose();sun.texture?.dispose();sun.material?.dispose();sun.lid?.dispose();if(sun.frame&&!gl.isContextLost())gl.deleteFramebuffer(sun.frame);
+      room?.dispose();detail?.dispose();cabin?.image?.close?.();cabin?.dispose();noSunMap.dispose();sun.texture?.dispose();sun.material?.dispose();sun.lid?.dispose();if(sun.frame&&!gl.isContextLost())gl.deleteFramebuffer(sun.frame);
       upgraded.clear();data=null;sun.scene=sun.model=null;
     }
   };

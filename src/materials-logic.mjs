@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Surface data, procedural micro-detail, light model and shader text for the flight deck. No three.js, no DOM.
 import {SCREEN} from "./glass-light-logic.mjs";
+import {CABIN_PARS} from "./cabin-light-logic.mjs";
 export const DETAIL=Object.freeze({none:0,paint:1,plastic:2,leather:3,fabric:4,metal:5,glass:6});
 
 // ---- sidecar ----------------------------------------------------------------------------------------------------
@@ -273,6 +274,8 @@ uniform mediump samplerCube uSfCube;uniform highp sampler2DShadow uSfSunMap;unif
 #ifdef SF_DETAIL
 flat varying vec4 vSfUse;flat varying ivec2 vSfKind;
 uniform mediump sampler2DArray uSfDetail;
+#endif
+#ifdef SF_CABIN${CABIN_PARS}
 #endif`;
 /** Most a non-metal may mirror of the sun, relative to the sun on white paint. */
 export const GLINT=.055;
@@ -336,7 +339,11 @@ float sfNoV=clamp(dot(sfN,sfV),.02,1.);
 // Cone that sees the windows: axis sfB, half angle from its cosine-weighted share.
 float sfCone=sqrt(1.-min(sfOpen,.96));
 vec3 sfOut=mix(uSfGround,uSfSky,smoothstep(-.35,.45,sfB.y));
-vec3 sfE=sfOut*(sfOpen*${f(WINDOW_GAIN)}/(1.+sfOpen*${f(WINDOW_FADE)})*min(max(dot(sfN,sfB),0.)/sfFacing,1.5))+uSfCabin*(sfAo*sfAo*(.8+.2*sfN.y))+uSfGlow*(vSfB.w*sfAo);
+float sfTurn=min(max(dot(sfN,sfB),0.)/sfFacing,1.5);
+vec3 sfE=sfOut*(sfOpen*${f(WINDOW_GAIN)}/(1.+sfOpen*${f(WINDOW_FADE)})*sfTurn)+uSfCabin*(sfAo*sfAo*(.8+.2*sfN.y))+uSfGlow*(vSfB.w*sfAo);
+#ifdef SF_CABIN
+sfE=cabinE(sfE,vSfP,normalize(vSfN),uSfSky,uSfGround,uSfGlow*(vSfB.w*sfAo),sfOpen*(max(dot(normalize(vSfN),sfB)+.25,0.)/(sfFacing+.25)),smoothstep(-.35,.45,sfB.y),sfAo);
+#endif
 float sfNoL=max(dot(sfN,uSfSunDir),0.),sfBeam=smoothstep(0.,.08,sfLevel);
 // Once the aircraft has turned two maps lie side by side. In a turn the light goes over from the one before to the last, point by point: each reads one of them.
 vec4 sfAt=vec4(vSfC.xyz,uSfSunSide);
