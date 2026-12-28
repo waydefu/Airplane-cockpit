@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import {startServer} from "./net-server.mjs";
 import fs from "node:fs";
 import {PARTS} from "../src/code.mjs";
+import {VERSION,outsideFiles} from "../src/library-hosts.mjs";
 import {stateOf,keepTools,sheet,risen,enterCold} from "./browser-kit.mjs";
+const THREE="public/vendor/three-"+VERSION+"/";
 const ASSET=/\.(glb|bin|ktx2|gz|land|avif|webp|sky)$/,OUTSIDE=/rcss\/.*\.(ktx2|gz)$|\.land$|assets\/sky\//;
 const phase=page=>page.locator("#loadStatus").getAttribute("data-phase");
 const text=(page,id)=>page.locator("#"+id).textContent();
@@ -16,7 +18,7 @@ const CONTENT=(()=>{const {files}=read("rcss/manifest.json"),size=name=>fs.statS
   return size("cockpit.opt.glb")+size("cockpit.surface.bin.gz")+size("surface-detail.bin.gz")+Object.entries(files).filter(([name])=>!/^(apron|pano-)/.test(name)).reduce((sum,[,bytes])=>sum+bytes,0);})();
 const ONLY_OUTSIDE={test:path=>/assets\/(aircraft|ground)\/|apron/.test(path)||PARTS.outside.some(name=>path==="src/"+name)};
 /** Modules of the page itself: the browser fetches them before any program runs; index.html tells when one is missing. */
-const ownModule=path=>/src\/[a-z-]+\.mjs$/.test(path)&&!Object.values(PARTS).flat().includes(path.split("/").pop());
+const ownModule=path=>/src\/[a-z-]+\.mjs(\?|$)/.test(path)&&!/\/three\.mjs(\?|$)/.test(path)&&!Object.values(PARTS).flat().includes(path.split("/").pop().split("?")[0]);
 /** Files of the real ground that were asked for; which ones depends on where the eye is. */
 const groundBytes=server=>[...new Set(server.log.map(e=>e.path).filter(path=>path.endsWith(".land")))].reduce((sum,path)=>sum+fs.statSync(new URL("../"+path,import.meta.url)).size,0);
 /** The same for the sky: which files depends on hour and weather. */
@@ -200,22 +202,65 @@ export function networkParts(browser){
         await enter(page,server);await reach(page,"ready");await settled(page);assert.match(await text(page,"netText"),/沒有載入成功：聲音/);
         server.fault=()=>null;await page.locator("#netButton").tap();await expectComplete(page);assert.match((await diagnostics(page))["聲音"],/^正常/);assert.ok(await page.locator("#atcList button").count());
       });
-      for(const [name,how] of [["src/feedback-logic.mjs","missing"],["src/viewer.mjs","damaged"],["src/materials-logic.mjs","damaged"],["loaders/GLTFLoader.js","missing"],["build/three.core.min.js","damaged"]])
+      for(const [name,how] of [["src/feedback-logic.mjs","missing"],["src/viewer.mjs","damaged"],["src/materials-logic.mjs","damaged"],[THREE+"jsm/loaders/GLTFLoader.js","missing"],[THREE+"three.core.min.js","damaged"]])
         await visit({fault:({path,count})=>path!==name?null:how==="missing"?404:count?null:{bytes:Buffer.from("<html>login</html>")}},async(page,server)=>{
-          let broken=true; // for the files that come from the CDN
-          if(!name.startsWith("src/"))await page.route(url=>url.host==="cdn.jsdelivr.net"&&url.pathname.endsWith(name),route=>!broken?route.continue()
-            :how==="missing"?route.fulfill({status:404,headers:{"access-control-allow-origin":"*"}}):route.fulfill({contentType:"text/javascript",headers:{"access-control-allow-origin":"*"},body:"<html>login</html>"}));
           await enter(page,server);await page.evaluate(()=>{document.querySelector('[data-control="BatteryBtn1"]').click();document.querySelector('[data-view="fcu"]').click();});
           await reach(page,"error");const reason=await text(page,"loadMessage");
           assert.equal(await page.locator("#retryButton").isVisible(),true);assert.match(reason,how==="missing"?/404/:/無法啟動/);
           assert.match((await diagnostics(page))["3D 程式"],/^失敗：/);
-          server.fault=()=>null;broken=false;await page.evaluate(()=>{window.samePage=true;});
+          server.fault=()=>null;await page.evaluate(()=>{window.samePage=true;});
           await page.locator("#retryButton").tap();await reach(page,"loading","ready");await reach(page,"ready","error");
           assert.equal(await phase(page),"ready",await text(page,"loadMessage"));
           assert.equal(await stateOf(page,"BatteryBtn1"),"自動");assert.equal(await page.locator("[data-view=fcu]").getAttribute("aria-pressed"),"true");
           assert.equal(await page.evaluate(()=>!!window.samePage),how==="missing","only a failed import needs a new page");
           console.log("retry works after",how,name+":",reason.slice(0,60));
         });
+    },
+    // The files of three.js that this site does not distribute have two sources. The test brings the bytes itself, from
+    // whichever source answers it, so that it does not depend on both at once.
+    "network:hosts":async()=>{
+      const files=new Map();
+      for(const {url,others} of outsideFiles())for(const address of [url,...others]){
+        const response=await fetch(address).catch(()=>null);
+        if(response?.ok){files.set(new URL(url).pathname.split("/").pop(),{contentType:response.headers.get("content-type"),body:Buffer.from(await response.arrayBuffer())});break;}
+      }
+      assert.equal(files.size,3,"no source answers the test itself");
+      const allow={"access-control-allow-origin":"*"},SOURCES=["cdn.jsdelivr.net","unpkg.com"];
+      /** refuses(host, file): true, "silent", or "page" for a page of somebody else instead; everything else is there. Returns the hosts that gave each file. */
+      async function sources(page,refuses){
+        const gave={};
+        await page.route(url=>SOURCES.includes(url.host),route=>{
+          const {host,pathname}=new URL(route.request().url()),name=pathname.split("/").pop();
+          const how=refuses(host,name);if(how==="silent")return;
+          if(how==="page")return route.fulfill({contentType:"text/html",headers:allow,body:"<!doctype html><title>login</title>"});
+          if(how)return route.fulfill({status:403,headers:allow});
+          (gave[name]||=new Set()).add(host);return route.fulfill({...files.get(name),headers:{...allow,"cache-control":"max-age=600"}});
+        });
+        return gave;
+      }
+      const ready=async page=>{await reach(page,"ready","error");assert.equal(await phase(page),"ready",await text(page,"loadMessage"));};
+      for(const refused of [/./,/\.js$/,/\.wasm$/])await visit({},async(page,server)=>{
+        const gave=await sources(page,(host,name)=>host===SOURCES[0]&&refused.test(name));await enter(page,server);await ready(page);await expectComplete(page);
+        for(const name of files.keys())assert.deepEqual([...gave[name]],[SOURCES[refused.test(name)?1:0]],name);
+        assert.match((await diagnostics(page))["3D 程式"],/^正常/);
+      });
+      // A silent host is not waited for, and the one that worked is asked first on the next visit.
+      await visit({},async(page,server)=>{
+        const gave=await sources(page,host=>host===SOURCES[0]&&"silent"),asked=[];await enter(page,server);await ready(page);
+        for(const name of files.keys())assert.deepEqual([...gave[name]],[SOURCES[1]],name);
+        page.on("request",r=>{if(SOURCES.includes(new URL(r.url()).host))asked.push(new URL(r.url()).host);});
+        await enter(page,server);await ready(page);assert.ok(!asked.includes(SOURCES[0]),"the silent host is asked first again");
+      });
+      await visit({},async(page,server)=>{
+        await sources(page,()=>"page");await enter(page,server);await reach(page,"error");
+        const said=await text(page,"loadMessage");assert.match(said,/別的網頁/);assert.doesNotMatch(said,/網站可能剛更新/);
+      });
+      await visit({},async(page,server)=>{
+        let shut=true;const gave=await sources(page,()=>shut);await enter(page,server);await reach(page,"error");
+        assert.match(await text(page,"loadMessage"),/伺服器回應 403/);assert.equal(await page.locator("#retryButton").isVisible(),true);assert.match((await diagnostics(page))["3D 程式"],/^失敗：/);
+        await page.evaluate(()=>{window.samePage=true;});shut=false;await page.locator("#retryButton").tap();await reach(page,"loading","ready");await ready(page);
+        assert.equal(await page.evaluate(()=>!!window.samePage),true);assert.deepEqual([...gave["three.module.js"]],[SOURCES[0]]);
+      });
     },
     // 120 KB/s made six times faster, so that the case stays short: same order, scaled limits.
     "network:slow":()=>visit({fault:({path})=>/airport\.bin/.test(path)?404:null},async(page,server)=>{

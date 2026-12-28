@@ -4,10 +4,10 @@
 import assert from "node:assert/strict";
 import {STEPS} from "../src/guide.mjs";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
-import {browser,errors,enter,sheet,system,part,text,controlIn,skip,goOn,hurry,setSpeed,foldGuide,pressTool} from "./browser-kit.mjs";
+import {browser,errors,enter,sheet,system,part,text,controlIn,skip,goOn,hurry,setSpeed,foldGuide,pressTool,withoutPicture} from "./browser-kit.mjs";
 
 const SIZES={small:[360,740],phone:[393,851],large:[412,915],smallSide:[740,360],side:[851,393],largeSide:[915,412],barred:[360,640],barredSide:[851,330],barredSmallSide:[780,304],narrowSide:[640,360]};
-const flat=(size,more)=>enter({viewport:{width:size[0],height:size[1]},isMobile:true,hasTouch:true},{coach:true,...more,routes:page=>page.route("https://cdn.jsdelivr.net/**",route=>route.abort())});
+const flat=(size,more)=>enter({viewport:{width:size[0],height:size[1]},isMobile:true,hasTouch:true},{coach:true,...more,routes:withoutPicture});
 const visible=(page,selector)=>page.locator(selector).isVisible();
 const overlap=(a,b)=>Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)>1;
 /** Seconds of the alignment that are left, from the status line at the top. */

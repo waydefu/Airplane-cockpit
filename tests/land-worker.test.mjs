@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {registerHooks} from "node:module";
 
-// The browser finds the transcoder through its import map; here any address does, since nothing is unpacked.
-registerHooks({resolve:(name,context,next)=>name==="three/addons/"?{url:"http://x/three/",shortCircuit:true}:next(name,context)});
+// Any ten bytes do for the transcoder, since nothing is unpacked.
+const DECODER="data:text/javascript,export const fetchDecoder=async()=>[new Uint8Array(10),new Uint8Array(10)]";
+registerHooks({resolve:(name,context,next)=>name==="./library-hosts.mjs"?{url:DECODER,shortCircuit:true}:next(name,context)});
 const folder=new URL("../public/scenery/taiwan/",import.meta.url),index=JSON.parse(fs.readFileSync(new URL("index.json",folder)));
 const packs=new Map(index.packs.map(p=>[p.bytes,p])),wait=ms=>new Promise(r=>setTimeout(r,ms));
 globalThis.document={baseURI:"http://x/",addEventListener(){},removeEventListener(){}};
@@ -58,7 +59,7 @@ test("a worker that stopped answering is replaced, also when the ground was buil
 });
 
 test("a closed ground gives the worker nothing more to do",async()=>{
-  renewWorker();held=[];const land=await open(),count=workers.length;land.want(land.catalogue.roots);
+  renewWorker();held=[];const count=workers.length,land=await open();land.want(land.catalogue.roots);
   for(let i=0;i<400&&!(held.length&&land.status.received===land.status.total);i++)await wait(5);
   assert.equal(held.length,1);await wait(20);land.close();held[0]();held=null;await wait(50); // the file was there, the worker still starting
   assert.equal(workers[count].asked,0);

@@ -37,7 +37,7 @@
 
     python3 -m http.server 8000
 
-開啟 http://localhost:8000/ 。Three.js 與貼圖解碼器由固定版本的 CDN 載入，因此需要網路。
+開啟 http://localhost:8000/ 。three.js 大部分由本站提供；它的繪圖程式與貼圖解碼器因授權不由本站散布，瀏覽器會向 cdn.jsdelivr.net 取固定版本，連不上時改向 unpkg.com，因此需要網路。
 
 ## 程式架構
 
