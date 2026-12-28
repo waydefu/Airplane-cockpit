@@ -207,6 +207,15 @@
 
 重建方法：`node scripts/build-ground.mjs`，工具為 meshoptimizer 1.3.0、sharp 0.35.6、KTX-Software 4.4.0。
 
+## 2026-12-28 接駁車，待人工複核
+
+| 檔案 | 改變的內容 |
+| --- | --- |
+| public/assets/ground/bus.glb、bus.json | 新檔案，22.7 KB：接駁車的外形，由 `scripts/build-bus.mjs` 做出來，本專案自製，GPL-2.0-only。貼圖用 `ground.glb` 裡的，自己沒有圖片。照片只用來看尺寸與構造（來源與授權在 REFERENCES 第 20 節），沒有放進檔案，也沒有廠牌 |
+| public/assets/ground/ground.json、NOTICE.txt | 只有來源清單與說明改變；`ground.glb` 逐位元相同 |
+
+重建方法：`node scripts/build-bus.mjs`，工具為 meshoptimizer 1.3.0。
+
 ## 風險與限制
 
 - 2026-11-18 資產匯入 Actions 成功。五項資產與最佳化模型的校驗已納入 CI 及正式部署；本地資產缺失禁止發布，不再回退到外部模型。原始來源包的重建驗證由既有驗收報告提供，並非本次重新執行。

@@ -736,7 +736,7 @@ A4 在本節指 2026-07 修訂版的 5-2-0、5-3-0 節（地勤典型時間，�
 | 行李裝載 | 散裝每分鐘 120 公斤，一件 5.5 秒；前、後貨艙依 3:4 分 | 速率【單一，官方】A4；分法為**示意** |
 | 餐車 | 每台 72 秒；換新舊餐車，重量不計 | 時間【單一，官方】A4；重量為**示意** |
 | 預設數量 | 旅客 144 人、行李 144 件、餐車 4 台、加油 5,000 公斤 | **示意** |
-| 接駁車、排隊的間隔、走路速度、衣服 | 接駁車長 12.6 公尺；排隊間隔 1.6 公尺；步行 1.25 m/s | 自行設計，**示意**。松山 88 號位實際怎麼上機沒有查到 |
+| 排隊的間隔、走路速度、衣服 | 接駁車的外形見第 20 節；排隊間隔 1.6 公尺；步行 1.25 m/s | 自行設計，**示意**。松山 88 號位實際怎麼上機沒有查到 |
 
 ## 17. 繞機檢查（`walk-logic.mjs`、`walk-views.mjs`）
 
@@ -785,3 +785,27 @@ ANSV 的報告讀的是原文，不是摘要：2026-12-27 13:36（UTC）直接�
 | 襟翼手柄還沒放時的計畫：襟翼 1+F，照預定都上來之後的重量 | 和「離場」、主飛行顯示器用同一個算法（`takeoffPlan()`） | 自行設計 | **示意**，不是性能計算 |
 
 沒有放的：飛機缺點與保留故障、離場程序圖、滑行路線、單引擎程序，因為這裡沒有做。Skybrary 的簡報專文只給出檢查訪客的頁面，沒有繞過，所以沒有讀到，也沒有採用。
+
+## 20. 接駁車的外形（`scripts/ground/bus-shell.mjs`、`scripts/ground/bus.mjs`、`bus-logic.mjs`）
+
+查於 2026-12-28。**只取尺寸與構造，外形是自己設計的**，沒有廠牌、沒有航空公司、沒有照片當貼圖。松山實際用哪一種接駁車沒有查到。
+
+| 用在哪裡 | 內容 | 來源 | 程度 |
+| --- | --- | --- | --- |
+| 長 13.9、高 3.1、寬 3.0 公尺（也有 2.7） | 機場專用低底盤接駁車 | [Siemens，Electric bus for airports](https://assets.new.siemens.com/siemens/assets/api/uuid:52495109232b1176df25668b35daa19243bf8b58/electric-bus-for-airports-en.pdf) | 【單一】，廠商資料 |
+| 軸距 7.1 公尺；一階高約 0.29 公尺；車內全平；每側三個寬門；最多 112 人，其中最多 14 個座位 | 同一型的型錄 | [Cobus 3000 型錄](https://wikibus.blob.core.windows.net/sources5752/COBUS%203000.pdf)；人數、寬門與地板高和上一份相符 | 人數、門、地板【確認】，軸距【單一】 |
+| 深色玻璃帶、白色下圍、往後斜的擋風玻璃、車頂冷氣、後排座椅、黃色扶手、駕駛座在左 | 照片，只看不用 | 下表 | 看照片 |
+| 門的寬度 1.46 公尺、門往車內轉開、線條顏色、停的位置、哪些燈亮 | — | 自行設計 | **示意** |
+
+照片都在 Wikimedia Commons，沒有放進倉庫：
+
+| 檔名 | 作者 | 授權 |
+| --- | --- | --- |
+| [Cobus 3000 at HEL 20240512](https://commons.wikimedia.org/wiki/File:Cobus_3000_at_HEL_20240512.jpg)、[at YUL 20260629](https://commons.wikimedia.org/wiki/File:Cobus_3000_at_YUL_20260629.jpg) | VynedJ | CC BY 4.0 |
+| [Cobus 3000, Henri Coandă](https://commons.wikimedia.org/wiki/File:Cobus_3000_-_Henri_Coand%C4%83_Bucarest_Airport.jpg)、[Milan Malpensa](https://commons.wikimedia.org/wiki/File:Buses_Milan_Malpensa_Airport_(Cobus_3000).jpg) | Kevin.B | CC BY-SA 4.0 |
+| [MM Cobus 3000 106](https://commons.wikimedia.org/wiki/File:MM_Cobus_3000_106_Milan_Malpensa_2024_(01).jpg)、[MM e.Cobus 3000 01e](https://commons.wikimedia.org/wiki/File:MM_e.Cobus_3000_01e_Milan_Malpensa_2024_(01).jpg)、[SAS Cobus 3000 Sharjah (01)](https://commons.wikimedia.org/wiki/File:SAS_Cobus_3000_Sharjah_2025_(01).jpg)、[(02)](https://commons.wikimedia.org/wiki/File:SAS_Cobus_3000_Sharjah_2025_(02).jpg) | Bahnfrend | CC BY-SA 4.0 |
+| [Air China Cobus 3000-151](https://commons.wikimedia.org/wiki/File:Air_China_Cobus_3000-151_(20180628103305).jpg) | N509FZ | CC BY-SA 4.0 |
+| [Contrac Cobus 3000](https://commons.wikimedia.org/wiki/File:Contrac_Cobus_3000.jpg) | Stolbovsky | CC BY-SA 3.0 |
+| [Contrac Cobus 3000, nájezd](https://commons.wikimedia.org/wiki/File:Exkurze_Ruzyn%C4%9B,_Contrac_Cobus_3000,_n%C3%A1jezd.jpg)、車內 [interiér](https://commons.wikimedia.org/wiki/File:Exkurze_Ruzyn%C4%9B,_autobus,_interi%C3%A9r.jpg)、[vnitřek](https://commons.wikimedia.org/wiki/File:Exkurze_Ruzyn%C4%9B,_autobus,_vnit%C5%99ek.jpg) | Honza Groh (Jagro) | CC BY-SA 3.0 |
+| 車內 [back interior](https://commons.wikimedia.org/wiki/File:Cobus_3000_back_interior.JPG) | Prateek Karandikar | CC BY-SA 4.0 |
+| 駕駛座 [cockpit](https://commons.wikimedia.org/wiki/File:Contrac_Cobus_3000_cockpit.jpg) | Mattes | 公有領域 |

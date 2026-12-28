@@ -1,0 +1,29 @@
+{
+ "generator": "scripts/build-bus.mjs",
+ "sourceSha256": "a64d5c2a29844fcdcb283838e624a91422263383c3fd174b39032cca9fd8325a",
+ "sources": [
+  "scripts/build-bus.mjs",
+  "scripts/glb.mjs",
+  "scripts/ground/atlas.mjs",
+  "scripts/ground/bus-shell.mjs",
+  "scripts/ground/bus.mjs",
+  "scripts/ground/mesh.mjs",
+  "scripts/ground/openness.mjs",
+  "scripts/ground/vehicle-kit.mjs",
+  "scripts/ground/write-mesh.mjs",
+  "src/model-pack-logic.mjs"
+ ],
+ "asset": {
+  "file": "bus.glb",
+  "bytes": 22736,
+  "sha256": "d9b6418209e7c3a246e7d278049aca3525c763792ddafca79e50fde55aa24912"
+ },
+ "solid": {
+  "triangles": 3978,
+  "vertices": 5897
+ },
+ "panes": {
+  "triangles": 98,
+  "vertices": 196
+ }
+}

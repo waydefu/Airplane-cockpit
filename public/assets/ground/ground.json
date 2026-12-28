@@ -1,6 +1,6 @@
 {
  "generator": "scripts/build-ground.mjs",
- "sourceSha256": "b4976be198d5f541b2f7d9aec3f41b9a24df8ff9355722f917e189e376a104f6",
+ "sourceSha256": "25a0f2ae1fdc26f14f0e17c117c2f6b35507b266ab02758de92e996c137e4562",
  "sources": [
   "scripts/build-ground.mjs",
   "scripts/glb.mjs",
@@ -12,6 +12,7 @@
   "scripts/ground/vehicle-kit.mjs",
   "scripts/ground/vehicles-at-doors.mjs",
   "scripts/ground/vehicles.mjs",
+  "scripts/ground/write-mesh.mjs",
   "src/model-pack-logic.mjs",
   "src/person-pose-logic.mjs"
  ],
