@@ -7,6 +7,8 @@ import {createHash} from "node:crypto";
 import * as C from "../src/cabin-light-logic.mjs";
 import {computeLight,FRAGMENT_MAIN,FRAGMENT_PARS} from "../src/materials-logic.mjs";
 import {interiorLight} from "../src/environment-logic.mjs";
+import {buildBvh,traceScene,posesOf,turn} from "../scripts/bake-surface.mjs";
+import {createProgress,statusText} from "../src/progress-logic.mjs";
 import {plates,quiet,soften,windowTriangles} from "../scripts/bake-cabin-light.mjs";
 
 const at=name=>new URL("../public/assets/a320/"+name,import.meta.url),sha256=b=>createHash("sha256").update(b).digest("hex");
@@ -42,7 +44,16 @@ test("the cabin stays as bright as it was, but what gets little light is dark",(
   assert.ok(C.cabinShare(.03,1)>2.9*C.cabinShare(.0035,1)*.99);
 });
 test("shader: same numbers, one reading, nothing two minus signs could spoil",()=>{
-  assert.equal((C.CABIN_PARS.match(/\btexture\w*\(/g)||[]).length,1);assert.doesNotMatch(C.CABIN_PARS,/--/);
+  assert.equal((C.CABIN_PARS.match(/\btexture\w*\(/g)||[]).length,1);assert.doesNotMatch(C.CABIN_PARS+C.CABIN_VERTEX_PARS,/--/);
+  // What the vertex shader hands over, put into the sums of the fragment shader, gives the place in the picture and the height that the rules give.
+  const sets=[...C.CABIN_VERTEX_PARS.matchAll(/vSfRim=vec4\((.*?)\);vSfUp=vec4\((.*?)\);\s*vSfAt=vec3\((.*?)\)/g)].slice(-C.PANELS.length).map(m=>m.slice(1).map(x=>x.split(",").map(Number)));
+  assert.equal(sets.length,C.PANELS.length);
+  C.PANELS.forEach(({normal:n,axis,from,at,size,low,high},i)=>{
+    const [rim,up,place]=sets[i],h=low+.4*(high-low),p=[0,0,from[0]+30.5*C.TEXEL];p[axis]=from[1]+20.5*C.TEXEL;p[1-axis]=(h-n[axis]*p[axis])/n[1-axis];
+    assert.deepEqual(rim,[...at,at[0]+size[0],at[1]+size[1]]);assert.equal(place[2],axis);
+    assert.ok(Math.abs(p[2]/C.TEXEL+place[0]-at[0]-30.5)<.01&&Math.abs(p[axis]/C.TEXEL+place[1]-at[1]-20.5)<.01);assert.ok(Math.abs(p[0]*up[0]+p[1]*up[1]-up[2]-.4)<.002);
+  });
+  for(const x of [C.CABIN.gain,C.CABIN.ground,C.CABIN.bounce])assert.ok(C.CABIN_PARS.includes(String(x)));
   for(const text of [FRAGMENT_PARS,FRAGMENT_MAIN])assert.match(text,/#ifdef SF_CABIN[^]*#endif/);
 });
 test("the script: touching triangles are one plate, small ones do not count, the upper one wins",()=>{
@@ -58,4 +69,19 @@ test("the script: blur keeps an even field, and the windows look outwards from b
 test("the script: grain goes, the edge of a shadow stays",()=>{
   const W=40,H=20,noisy=Float32Array.from({length:W*H},(_,i)=>(i%W<20?.3:.6)+((i*7919)%13/12-.5)*.04),clean=quiet(noisy,W,H),spread=(a,test)=>{const v=a.filter((_,i)=>test(i%W));return Math.max(...v)-Math.min(...v);};
   assert.ok(spread(clean,x=>x<18)<.5*spread(noisy,x=>x<18));assert.ok(clean[5*W+20]-clean[5*W+19]>.25);
+});
+test("lamps that are lit by day add their light here as well",()=>{
+  const l=interiorLight(12,"cloudy"),at=more=>computeLight({...l,skyColor:l.ambientColor,skyIntensity:l.ambientIntensity,...more}),off=at({}),on=at({dome:1,flood:1});
+  assert.ok(on.lamps[1]>off.lamps[1]+.02);assert.ok(Math.abs((on.cabin[1]-off.cabin[1])-(on.lamps[1]-off.lamps[1]))<1e-9);assert.match(FRAGMENT_MAIN,/cabinE\([^;]*uSfLamps/);
+});
+test("a missing picture is said, with a way to try again, and does not hold up the cockpit",()=>{
+  const p=createProgress();p.done("surfaces");p.fail("light",new Error("503"),()=>{});assert.match(statusText(p).text,/面板上的窗光/);assert.equal(statusText(p).action,"retry");
+  const text=fs.readFileSync(new URL("../src/materials.mjs",import.meta.url),"utf8");assert.doesNotMatch(text,/await (light|needCabin|asked)/);
+});
+test("the script: the face of a turned control looks where the control has turned to",()=>{
+  // A level plate that turns about z. Seen from straight above, the ray must meet it at a right angle to the turned face.
+  const mover={id:"x",axis:[0,0,1],pivot:[0,0,0],centre:[0,0,0],radius:2,from:40,to:40,bvh:buildBvh(Float32Array.from([-1,0,-1,-1,0,1,1,0,-1,1,0,-1,-1,0,1,1,0,1]))};
+  const scene={fixed:buildBvh(Float32Array.from([9,9,9,9,9,10,9,10,9])),movers:[mover]},hit={},n=turn(posesOf(mover)[0],0,1,0),place=[];
+  for(const x of [-.2,.2]){assert.ok(traceScene(scene,x,1,0,0,-1,0,0,hit));place.push([x,1-hit.t]);}
+  const [a,b]=place,along=[b[0]-a[0],b[1]-a[1]];assert.ok(Math.abs(along[0]*n[0]+along[1]*n[1])<1e-5,"at a right angle to the surface: "+n);
 });

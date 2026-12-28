@@ -690,5 +690,5 @@ async function main(){
     console.table(fitting.slice(0,20));
   }
 }
-export {buildBvh,trace,traceScene,bake,throughWindow,materialOf,readGlb,readCockpit,MATERIALS,OUT,FAR};
+export {buildBvh,trace,traceScene,posesOf,turn,bake,throughWindow,materialOf,readGlb,readCockpit,MATERIALS,OUT,FAR};
 if(isMainThread&&process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))await main();

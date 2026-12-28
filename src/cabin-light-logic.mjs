@@ -52,28 +52,40 @@ export function panelAt([x, y, z], n) {
   });
 }
 const f = x => {
-    const s = String(Math.round(x * 1e5) / 1e5);
+    const s = String(Math.round(x * 1e6) / 1e6);
     return /\./.test(s) ? s : s + ".";
   },
   vec = (...v) => `vec${v.length}(${v.map(f).join()})`;
-/** Goes into the fragment shader. cabinE: light on the surface; sky, ground: colours of the light outside; old: light without all this. */
+/**
+ * Goes into the vertex shader: what the pixel needs of the panel a triangle may belong to, by its first corner, so that a pixel has to look at one only.
+ * Where two meet, the one that faces more like the triangle.
+ * Corners lie on the rim of a panel: MARGIN metres more are let in here, the pixel looks exactly.
+ */
+const MARGIN = 0.02;
+export const CABIN_VERTEX_PARS = `
+flat varying vec4 vSfRim,vSfUp;flat varying vec3 vSfAt;
+void cabinPanel(vec3 p,vec3 n){
+vSfRim=vec4(0.);vSfUp=vec4(0.);vSfAt=vec3(0.);float best=${f(LEANS)};
+${PANELS.map(({normal: m, axis, from, size, at, low, high}) => {
+  const box = [from[0] - MARGIN, from[0] + size[0] * TEXEL + MARGIN, from[1] - MARGIN, from[1] + size[1] * TEXEL + MARGIN].map(f),
+    a = "p." + "xy"[axis];
+  return `{float d=p.x*${f(m[0])}+p.y*${f(m[1])},same=n.x*${f(m[0])}+n.y*${f(m[1])};
+if(same>best&&d>${f(low - 0.005)}&&d<${f(high + 0.005)}&&p.z>${box[0]}&&p.z<${box[1]}&&${a}>${box[2]}&&${a}<${box[3]}){best=same;
+vSfRim=${vec(...at, at[0] + size[0], at[1] + size[1])};vSfUp=${vec(m[0] / (high - low), m[1] / (high - low), low / (high - low), 0)};
+vSfAt=${vec(at[0] - from[0] / TEXEL, at[1] - from[1] / TEXEL, axis)};}}`;
+}).join("\n")}
+}`;
+/**
+ * Goes into the fragment shader. cabinE: light on the surface; sky, ground: colours of the light outside; old: light without all this;
+ * glow: light of screens and lamps. uSfCabinDay: cabinDay(), 0 until the picture is there. The picture is read at one of the panels only.
+ */
 export const CABIN_PARS = `
-uniform mediump sampler2D uSfCabinMap;
-vec3 cabinE(vec3 old,vec3 p,vec3 n,vec3 sky,vec3 ground,vec3 glow,float seen,float up,float ao){
-float day=smoothstep(${f(CABIN.from)},${f(CABIN.to)},sky.g);if(day<=0.)return old;
-vec2 at=vec2(-1.);float h=0.;
-${PANELS.map(
-  ({
-    normal: m,
-    axis,
-    from,
-    size,
-    at,
-    low,
-    high
-  }) => `{float d=p.x*${f(m[0])}+p.y*${f(m[1])};vec2 q=(vec2(p.z,p.${"xy"[axis]})-${vec(...from)})*${f(1 / TEXEL)};
-if(n.x*${f(m[0])}+n.y*${f(m[1])}>${f(LEANS)}&&d>${f(low)}&&d<${f(high)}&&all(greaterThan(q,vec2(0.)))&&all(lessThan(q,${vec(...size)}))){at=q+${vec(...at)};h=(d-(${f(low)}))*${f(1 / (high - low))};}}`
-).join("\n")}
-float light=seen+${f(CABIN.bounce)}*ao*ao,share=up;
-if(at.x>=0.){vec3 t=textureLod(uSfCabinMap,at/${vec(...PICTURE)},0.).rgb;if(abs(t.b-h)<${f(SAME_HEIGHT)}){light=t.g*t.g*${f(MOST)};share=t.r;}}
-return mix(old,(sky*share+ground*(${f(CABIN.ground)}*(1.-share)))*(${f(CABIN.gain)}*sqrt(light))+glow,day);}`;
+uniform highp sampler2D uSfCabinMap;uniform vec3 uSfLamps;uniform float uSfCabinDay;flat varying vec4 vSfRim,vSfUp;flat varying vec3 vSfAt;
+vec3 cabinE(vec3 old,vec3 p,vec3 sky,vec3 ground,vec3 glow,float seen,float up,float ao){
+if(uSfCabinDay<=0.)return old;
+float level=-1.,share=up;
+vec2 at=vec2(p.z,vSfAt.z>.5?p.y:p.x)*${f(1 / TEXEL)}+vSfAt.xy;
+if(all(greaterThan(at,vSfRim.xy))&&all(lessThan(at,vSfRim.zw))){vec3 t=textureLod(uSfCabinMap,at/${vec(...PICTURE)},0.).rgb;
+if(abs(t.b-(dot(p.xy,vSfUp.xy)-vSfUp.z))<${f(SAME_HEIGHT)}){level=t.g*${f(Math.sqrt(MOST))};share=t.r;}}
+if(level<0.)level=sqrt(seen+${f(CABIN.bounce)}*ao*ao);
+return mix(old,(sky*share+ground*(${f(CABIN.ground)}-${f(CABIN.ground)}*share))*(${f(CABIN.gain)}*level)+glow,uSfCabinDay);}`;

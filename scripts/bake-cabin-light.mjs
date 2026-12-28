@@ -92,7 +92,7 @@ function fromWindow({traceScene, throughWindow, scene, windows}, px, py, pz, nx,
   out[at + 1] += light * (1 - sky);
 }
 function work(tools, {points, normals, colours, turns, rays: usual, near, coarse, from, to, out}) {
-  const {scene, traceScene} = tools,
+  const {scene, traceScene, turn} = tools,
     hit = {},
     POSES = 8;
   for (let i = from; i < to; i++) {
@@ -162,7 +162,7 @@ function work(tools, {points, normals, colours, turns, rays: usual, near, coarse
         mz = own.normal[hit.id * 3 + 2];
         if (hit.mover >= 0) {
           const m = turns[hit.mover][pose];
-          [mx, my, mz] = [m[0] * mx + m[3] * my + m[6] * mz, m[1] * mx + m[4] * my + m[7] * mz, m[2] * mx + m[5] * my + m[8] * mz];
+          [mx, my, mz] = turn(m, mx, my, mz); // the scene is traced with the ray turned the other way
         }
         if (mx * dx + my * dy + mz * dz > 0) {
           mx = -mx;
@@ -195,8 +195,8 @@ function work(tools, {points, normals, colours, turns, rays: usual, near, coarse
   }
 }
 if (!isMainThread && workerData?.cabin) {
-  const {traceScene, throughWindow} = await import("./bake-surface.mjs"),
-    tools = {scene: workerData.scene, windows: windowTriangles(), traceScene, throughWindow};
+  const {traceScene, throughWindow, turn} = await import("./bake-surface.mjs"),
+    tools = {scene: workerData.scene, windows: windowTriangles(), traceScene, throughWindow, turn};
   parentPort.on("message", ({from, to}) => {
     work(tools, {...workerData, from, to});
     parentPort.postMessage(from);
@@ -358,7 +358,7 @@ function fillFrom(good, W, H, ...fields) {
 }
 
 async function main() {
-  const {readCockpit} = await import("./bake-surface.mjs");
+  const {readCockpit, posesOf} = await import("./bake-surface.mjs");
   const args = process.argv.slice(2),
     option = (name, fallback) => (args.includes("--" + name) ? args[args.indexOf("--" + name) + 1] : fallback);
   const RAYS = Number(option("rays", 192)),
@@ -418,27 +418,7 @@ async function main() {
     });
     return {level, normal};
   });
-  const turns = scene.movers.map(m =>
-    Array.from({length: 8}, (_, i) => {
-      // as posesOf() in bake-surface.mjs
-      const a = ((m.from + ((m.to - m.from) * (i + 0.5)) / 8) * Math.PI) / 180,
-        c = Math.cos(a),
-        s = Math.sin(a),
-        t = 1 - c,
-        [x, y, z] = m.axis;
-      return [
-        t * x * x + c,
-        t * x * y - s * z,
-        t * x * z + s * y,
-        t * x * y + s * z,
-        t * y * y + c,
-        t * y * z - s * x,
-        t * x * z - s * y,
-        t * y * z + s * x,
-        t * z * z + c
-      ];
-    })
-  );
+  const turns = scene.movers.map(posesOf);
   // ---- all panels in one row of points
   const corners = Float32Array.from(fixed),
     made = PANELS.map(panel => ({panel, ...plates({corners, panel})})),

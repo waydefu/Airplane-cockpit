@@ -6,7 +6,7 @@ import * as THREE from "three";
 import {ROOM_SIZE,DETAIL_SIZE,DETAIL_LAYERS,readSidecar,sliceRoom,detailLayer,detailLevels,DETAIL_BYTES,ROOM_BYTES,
   computeLight,SUN_MAP,sunMatrix,SUN_VERTEX,SUN_FRAGMENT,VERTEX_PARS,VERTEX_MAIN,FRAGMENT_PARS,FRAGMENT_ALBEDO,FRAGMENT_MAIN,
   SCREEN_VERTEX_PARS,SCREEN_VERTEX_MAIN,SCREEN_FRAGMENT_PARS,SCREEN_FRAGMENT_MAIN,LAMP_PARS,LAMP_FRAGMENT,screenRim,TONE_GLSL,PRINT_GLSL} from "./materials-logic.mjs";
-import {PICTURE} from "./cabin-light-logic.mjs";
+import {PICTURE,cabinDay} from "./cabin-light-logic.mjs";
 import {sunLid} from "./sun-lid-logic.mjs";
 import {openFile,readList,fetchKept,DownloadError,PRIORITY} from "./download.mjs";
 import {gunzip} from "./model-pack-logic.mjs";
@@ -27,8 +27,9 @@ function rimOf({geometry:{attributes:{position,uv}},matrixWorld}){
 const swap=(text,from,to)=>{if(!text.includes(from))throw new Error("shader chunk "+from+" is missing");return text.replace(from,to);};
 const REMOVED=["roughnessmap_fragment","metalnessmap_fragment","normal_fragment_maps","lights_fragment_begin","lights_fragment_maps","lights_fragment_end","aomap_fragment"];
 
-/** tone: "cockpit" (default) | "neutral" | "agx" | "aces" for the flight deck only; null follows the renderer. */
-export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
+/** onLight(state, error, retry): "ready" or "failed", of the light on the panels, which nothing waits for.
+ * tone: "cockpit" (default) | "neutral" | "agx" | "aces" for the flight deck only; null follows the renderer. */
+export function createSurfaces({renderer,tier="medium",tone="cockpit",onLight=()=>{}}={}){
   const gl=renderer.getContext(),canvas=renderer.domElement,abort=new AbortController();
   let level=tier,data=null,room=null,detail=null,cabin=null,disposed=false,pending=false,anisotropy=1,maxAnisotropy=1,applied=null;
   let plain=false,off=false,making=null,source=null; // plain: without micro-detail, as on "low"; off: three.js' own shading
@@ -36,18 +37,18 @@ export function createSurfaces({renderer,tier="medium",tone="cockpit"}={}){
   // While there is no map, all shadow. Just before sunrise and after sunset none is drawn, neither sun nor moon shines, and a device
   // may refuse to make one: without any, three.js binds a colour picture instead, and WebGL then refuses to draw the whole flight deck.
   const noSunMap=new THREE.DepthTexture(1,1,THREE.UnsignedShortType);noSunMap.compareFunction=THREE.LessEqualCompare;noSunMap.name="surface:no sun";noSunMap.needsUpdate=true;
-  const uniforms={uSfSky:color(),uSfGround:color(),uSfSun:color(),uSfCabin:color(),uSfRoom:color(),uSfGlow:color(),
+  const uniforms={uSfSky:color(),uSfGround:color(),uSfSun:color(),uSfCabin:color(),uSfLamps:color(),uSfRoom:color(),uSfGlow:color(),
     uSfSunDir:{value:new THREE.Vector3(0,1,0)},uSfCube:{value:null},uSfDetail:{value:null},uSfDim:{value:0},
-    uSfSunMap:{value:noSunMap},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunMaps:{value:1},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0},uSfCabinMap:{value:null}};
+    uSfSunMap:{value:noSunMap},uSfSunView:{value:new THREE.Matrix4()},uSfSunSide:{value:0},uSfSunMaps:{value:1},uSfSunViewBefore:{value:new THREE.Matrix4()},uSfSunMix:{value:1},uSfToe:{value:0},uSfCabinMap:{value:null},uSfCabinDay:{value:0}};
   const complain=(what,error)=>console.warn("[materials] "+what+": "+(error?.message||error));
 
   function writeLight(){
-    for(const [key,name] of [["sky","uSfSky"],["ground","uSfGround"],["cabin","uSfCabin"],["room","uSfRoom"],["glow","uSfGlow"]]){
+    for(const [key,name] of [["sky","uSfSky"],["ground","uSfGround"],["cabin","uSfCabin"],["lamps","uSfLamps"],["room","uSfRoom"],["glow","uSfGlow"]]){
       const c=light[key],scale=key==="room"&&room?room.userData.cabin:1;uniforms[name].value.setRGB(c[0]*scale,c[1]*scale,c[2]*scale);
     }
     uniforms.uSfSunDir.value.fromArray(light.direction);
     const shine=sun.ready?1:0;uniforms.uSfSun.value.setRGB(light.sun[0]*shine,light.sun[1]*shine,light.sun[2]*shine);
-    uniforms.uSfToe.value=light.toe;uniforms.uSfDim.value=light.dim;pending=true;
+    uniforms.uSfToe.value=light.toe;uniforms.uSfCabinDay.value=cabin?cabinDay(light.sky[1]):0;uniforms.uSfDim.value=light.dim;pending=true;
   }
 
   // ---- what the sun reaches
@@ -167,18 +168,22 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     if(t&&!detail){detail=uniforms.uSfDetail.value=t;if(upgraded.size)refresh();}
   }
   const simple=()=>plain||level==="low"||!detail;
-  // The traced light of the windows. Only on "high" until its cost has been measured on phones; without it all looks as before.
-  let asked=null;
-  const traced=()=>!!cabin&&level==="high"&&!simple();
-  function needCabin(){return level==="high"&&source?asked||=loadCabin().catch(error=>{asked=null;if(!disposed)complain("cabin light",error);}):null;}
+  // The traced light of the windows. Only on "high" until its cost has been measured on phones. The shaders are ready for it from
+  // the start, so nothing waits for the picture and nothing is compiled again when it arrives; until then all looks as before.
+  let asked=null,bare=false; // bare: this device refuses the shaders with it
+  const traced=()=>level==="high"&&!bare&&!simple();
+  function needCabin(){
+    if(level!=="high"||!source||asked||disposed)return;
+    asked=loadCabin().then(()=>{if(!disposed)onLight("ready");},error=>{asked=null;if(!disposed){complain("cabin light",error);onLight("failed",error,needCabin);}});
+  }
   async function loadCabin(){
     const {at,hash}=source,info=await readList(at("cabin-light.json"),abort.signal);
-    if(info.modelHash!==hash||info.size.join()!==PICTURE.join())throw new Error("made for another model");
+    if(info.modelHash!==hash||info.size.join()!==PICTURE.join())throw new DownloadError("面板的光屬於另一版模型",{damaged:true});
     const bytes=await fetchKept(at("cabin-light.webp"),{priority:PRIORITY.open,signal:abort.signal,sha256:info.sha256});
     const image=await createImageBitmap(new Blob([bytes],{type:"image/webp"}),{colorSpaceConversion:"none",premultiplyAlpha:"none"});
     if(disposed){image.close();return;}
-    const t=new THREE.Texture(image);t.colorSpace=THREE.NoColorSpace;t.flipY=t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;t.name="surface:cabin";t.needsUpdate=true;
-    cabin=uniforms.uSfCabinMap.value=t;if(upgraded.size)refresh();
+    const t=new THREE.Texture(image);t.colorSpace=THREE.NoColorSpace;t.flipY=t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;
+    t.name="surface:cabin";t.needsUpdate=true;cabin=uniforms.uSfCabinMap.value=t;writeLight();
   }
   function refresh(){for(const m of upgraded)m.needsUpdate=true;pending=true;}
   function tuneAnisotropy(){
@@ -195,14 +200,14 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
       const signal=abort.signal,at=name=>new URL(name,new URL(baseUrl,document.baseURI)),options={priority:PRIORITY.open,signal};
       const [json,info,hash]=await Promise.all([readList(at("cockpit.surface.json"),signal),readList(at("surface-detail.json"),signal),modelHash||readList(at("cockpit.opt.json"),signal).then(m=>m.sha256)]);
       if(json.modelHash!==hash||info.modelHash!==hash)throw new DownloadError("座艙材質資料屬於另一版模型",{damaged:true});
-      source={at,hash};const light=needCabin(); // it may fail: the flight deck then keeps the light of its corners
+      source={at,hash};needCabin();
       const file=openFile(at("cockpit.surface.bin.gz"),{bytes:json.bytes,sha256:json.sha256,what:"座艙材質"});onFile?.(file);
       const [bin,packed]=await Promise.all([file.whole(options),fetchKept(at("surface-detail.bin.gz"),{...options,sha256:info.sha256})]);
       const meshes=readSidecar(json,await gunzip(bin),hash);
       if(!meshes)throw new Error("座艙材質資料無法使用");
       const cube=makeRoom(await gunzip(packed),info.cabin);
       if(disposed){cube.dispose();return false;}
-      room=cube;await needDetail();await light;if(disposed)return false;
+      room=cube;await needDetail();if(disposed)return false;
       data=meshes;uniforms.uSfCube.value=room;writeLight();
       file.release();return true;
     }finally{outer?.removeEventListener("abort",stop);}
@@ -300,12 +305,13 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
   }
   /**
    * Call when compiling has finished. False: a driver rejected a program, the materials now want simpler ones (first
-   * without micro-detail, then three.js' own), so compile and call again. Otherwise one bad driver would hide the cockpit.
+   * without the traced light, then without micro-detail, then three.js' own), so compile and call again. Otherwise one bad driver would hide the cockpit.
    */
   function verify(){
     if(off||!upgraded.size||gl.isContextLost())return true;
     const linked=m=>{const p=renderer.properties.get(m).currentProgram?.program;return !p||gl.getProgramParameter(p,gl.LINK_STATUS);};
     if([...upgraded].every(linked))return true;
+    if(traced()){bare=true;complain("this device rejects the traced light; leaving it out","");refresh();return false;}
     complain("this device rejects "+(simple()?"the new shading; keeping the plain look":"the micro-detail shaders; leaving them out"),"");
     if(!simple())plain=true;
     else{off=true;for(const m of upgraded)m.alphaToCoverage=false;}
@@ -332,7 +338,7 @@ const l=detailLevels(Array.from({length:DETAIL_LAYERS},(_,i)=>detailLayer(i)));p
     update(now=performance.now(),gap=SUN_GAP_MS,blend=0){followSun(now,gap,blend);const p=pending&&upgraded.size>0;pending=false;return p;},
     /** For tests: how a place finds itself in the sun map. */
     get sunView(){return {matrix:uniforms.uSfSunView.value,direction:sun.drawnFor,texture:sun.texture,ready:sun.ready};},
-    get info(){return {...applied,tier:level,tone,shading:off?"three":simple()?"plain":"full",samples:off?0:simple()?2:traced()?5:4,cabin:traced(),sunMaps:sun.renders,sun:sun.ready,
+    get info(){return {...applied,tier:level,tone,shading:off?"three":simple()?"plain":"full",samples:off?0:simple()?2:traced()?5:4,cabin:traced()&&!!cabin,sunMaps:sun.renders,sun:sun.ready,
       gpuBytes:(detail?DETAIL_BYTES:0)+(room?ROOM_BYTES:0)+(cabin?PICTURE[0]*PICTURE[1]*4:0)+(sun.frame?uniforms.uSfSunMaps.value*SUN_MAP*SUN_MAP*2:0)};},
     dispose(){
       if(disposed)return;disposed=true;abort.abort();canvas.removeEventListener("webglcontextrestored",restored);
