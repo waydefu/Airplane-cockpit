@@ -1,0 +1,5 @@
+// node -r kept.cjs test.mjs : the pinned library from the copies in cdn/ (fetched once if missing), everything else untouched
+const fs=require("fs"),path=require("path"),{execFileSync}=require("child_process"),{chromium}=require("/opt/node-tools/node_modules/playwright"),launch=chromium.launch.bind(chromium);
+const kept=url=>{const f=path.join(__dirname,"cdn",url.replace(/[^\w.-]/g,"_"));if(!fs.existsSync(f)){execFileSync("curl",["-sf","--retry","4","-o",f+".part",url]);fs.renameSync(f+".part",f);}return f;};
+const serve=async t=>t.route("https://cdn.jsdelivr.net/npm/**",r=>{const f=kept(r.request().url());return r.fulfill({body:fs.readFileSync(f),contentType:/wasm$/.test(f)?"application/wasm":"text/javascript",headers:{"access-control-allow-origin":"*"}});});
+chromium.launch=async o=>{const b=await launch(o),page=b.newPage.bind(b),ctx=b.newContext.bind(b);b.newPage=async x=>{const p=await page(x);await serve(p);return p;};b.newContext=async x=>{const c=await ctx(x);await serve(c);return c;};return b;};

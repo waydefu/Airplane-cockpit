@@ -1,0 +1,6 @@
+Budget for the bus, set 2026-12-28 before the first line of the model:
+- triangles: at most 6,000 for one bus (today about 300), all of it, glass included; at most two buses at once = 12,000 (scene from outside: 190,000 to 250,000)
+- draw calls: at most 1 more than today (body as now, glass new), however many buses; shadow pass as now
+- download: bus.glb at most 45 KB; code at most 5 KB gzip more; ground.glb unchanged; nothing of it before the first outside view
+- memory: no picture of its own (uses the sheet of ground.glb)
+- frame cost against main, same view, software renderer, low/medium/high: whole stand (outFrontLeft) at most +3 %; close to the bus at most +10 %
