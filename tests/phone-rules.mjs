@@ -9,8 +9,8 @@ const SMALLER=[
   [".grip-close,#partClose,.wait-head",57,52], // in the corner of their box, away from everything else
   ["#subtitleStop,#netButton",48,48]           // seldom, and never while something is being steered
 ];
-const LAYERS=["#sidePanel","#waitList","#departMore",".grip-bar","#partCard"];
-const BOXES=[".topline .status",".dock","#coach","#departBar","#timeBox",".grip-bar",".grip-back","#partCard","#sidePanel","#netStatus","#subtitle",".taxi-map",".taxi-pad","#toolsButton","#placeButton"];
+const LAYERS=["#sidePanel","#waitList","#departMore",".grip-bar","#partCard","#walkCard"];
+const BOXES=[".topline .status",".dock","#coach","#departBar","#timeBox",".grip-bar",".grip-back","#partCard","#walkCard","#walkOffer","#tabletOffer","#sidePanel","#netStatus","#subtitle",".taxi-map",".taxi-pad","#toolsButton","#placeButton"];
 
 /** Runs in the page: what is seen, what can be pressed and how large it is for a finger, the words, and how much of the middle is covered. */
 function look({LAYERS,BOXES}){

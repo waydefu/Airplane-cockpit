@@ -7,6 +7,7 @@ import {readPack,CELLS,ROW,CLASSES} from "../src/land-pack-logic.mjs";
 import {prepareSurface,MESH,GRIDS,STEP,LOWEST,SHADE} from "../src/land-surface-logic.mjs";
 import {createDetail,PERIOD,SIZE} from "../src/land-detail-logic.mjs";
 import {LAND_TIERS,LAYERS,FADE_S,tileMesh} from "../src/land-mesh-logic.mjs";
+import {TURF_ON} from "../src/grass.mjs";
 import {placeStand} from "../src/stand-logic.mjs";
 import {STAND,directionFromBearing} from "../src/environment-logic.mjs";
 import {createProjection,placeAirport} from "../src/region-logic.mjs";
@@ -74,8 +75,20 @@ test("the ground keeps to its budget",()=>{
   assert.deepEqual(Object.values(LAND_TIERS).map(t=>[t.split,t.triangles]),[[1.25,50000],[1.5,75000],[1.5,150000]]);assert.equal(FADE_S,.5);
   const chain=n=>n*4/3,bytes=LAYERS*(MESH*MESH*2+chain(CELLS*CELLS*4)+chain(256*256/2));assert.ok(bytes<22.5e6,(bytes/1e6).toFixed(1)+" MB on the graphics card");
   // Pictures looked at for a point on land: colour, surface, pattern twice, and its shadow by day or the lamps at night.
-  const text=fs.readFileSync(new URL("../src/land-shaders.mjs",import.meta.url),"utf8"),ground=text.slice(text.indexOf("LAND_FS="),text.indexOf("SEA_VS=")),land=ground.slice(ground.indexOf("void main"));assert.equal(land.match(/texture(2D)?\(/g).length,6);
-  assert.match(land,/if\(uSunDir\.y>0\.\)\{vec4 e=texture2D/);assert.match(land,/if\(uLamp>0\.\)\{\s*vec3 lamps=texture2D/);
+  const text=fs.readFileSync(new URL("../src/land-shaders.mjs",import.meta.url),"utf8"),ground=text.slice(text.indexOf("LAND_FS="),text.indexOf("SEA_VS=")),land=ground.slice(ground.indexOf("void main"));assert.equal(land.match(/texture(2D|Lod|Grad)?\(/g).length,6);
+  // What a point costs follows from the byte for its cover, as the shader reads it: trees 255, houses 0, neither 128, which is a little more than a half.
+  const limit=(before,after)=>{const m=land.match(new RegExp(before+"([.\\d]+)"+after));assert.ok(m,before);return +m[1];};
+  const some=limit("if\\(uSunDir\\.y>0\\.&&trees\\+houses>","\\)\\{vec4 e=textureLod"),most=limit("if\\(mown<","\\)fine=textureLod"),least=limit("if\\(mown>","\\)a=mix\\(a,turf\\(");
+  assert.match(land,/float trees=max\(0\.,ground\.b\*2\.-1\.\),houses=max\(0\.,1\.-ground\.b\*2\.\)/);assert.match(land,/rest=\(1\.-trees-houses\)/);assert.match(land,/if\(uLamp>0\.\)\{[^{}]*if\(houses\+town>0\.\)lamps=texture2D\(/);
+  const inTurf=TURF_ON.match(/texture(2D|Lod|Grad)?\(/g).length;assert.equal(land.match(/turf\(/g).length,1);
+  // town: 0 on the airfield to 1 forty metres outside it. lawn: 1 within the fence, 0 beyond it.
+  const looks=(byte,town,day,lamps,lawn=1)=>{const b=byte/255*2-1,trees=Math.max(0,b),houses=town*Math.max(0,-b),mown=(1-town)*lawn*(1-trees-houses);return 3+(day&&trees+houses>some)+(mown<most)+(mown>least?inTurf:0)+(lamps&&houses+town>0);};
+  const coverOf=name=>prepareSurface(made(()=>0,name)).surface[0][2],open=coverOf("grass"),forest=coverOf("trees"),built=coverOf("built");
+  assert.equal(looks(open,0,1,0),5,"open grass by day");assert.equal(looks(open,0,0,1),5,"and at night");assert.equal(looks(open,0,1,1),5);
+  for(const byte of [forest,built,open])for(const [day,lamps] of [[1,0],[0,1],[1,1]])assert.ok(looks(byte,1,day,lamps)<=6,"no more than before outside the airport");
+  let worst=0;for(let byte=0;byte<256;byte++)for(const town of [0,.5,1])for(const lawn of [0,.5,1])for(const [day,lamps] of [[1,0],[0,1],[1,1]])worst=Math.max(worst,looks(byte,town,day,lamps,lawn));
+  assert.ok(looks(open,0,1,1,0)<=5,"no more beyond the fence");
+  assert.equal(worst,8,"where the airfield ends among trees, at dusk");
   // The sea between the tiles lies below them everywhere, and more so far away.
   const [,deep,slope]=text.match(/uGroundY-far\*far\*[^;]*?\*1e-6([+-]\d+\.)([+-])far\*\.0004,/);assert.ok(+deep<0&&slope==="-");
   assert.match(fs.readFileSync(new URL("../src/environment.mjs",import.meta.url),"utf8"),/^const REAL_GROUND=true;$/m);

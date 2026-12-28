@@ -236,7 +236,9 @@ test("the airport file has no taxiway lamps of its own, and ours lie in the taxi
   let own=0;for(let i=0;i<lamps.position.length;i+=3)if(inZone(lamps.position[i],lamps.position[i+2]))own++; // of a taxiway that ends in the runway
   // The AIP of 1 October 2026 lists no touchdown-zone lights at Songshan: those of the file stay out, and nothing else does.
   assert.equal(zone(baked),84);assert.equal(zone(all),own);assert.equal(all.info.length/3,baked.info.length/3-84+ours);
-  assert.equal(all.position.length/3,all.color.length/4);assert.ok(ours>300);
+  assert.equal(all.position.length/3,all.color.length/4);
+  // Exact, so that no lamp goes missing unseen. 24 blue ones left when the open concrete of the aprons was drawn: they stood in it.
+  assert.equal(ours-lamps.blue,197);assert.equal(lamps.blue,82);
   const layout=layoutPavement();
   for(let i=0;i<ours;i++){const room=roomAt(layout,lamps.position[3*i],lamps.position[3*i+2]);assert.ok(i<lamps.blue||room>0,"lamp "+i+": "+room);}
 });

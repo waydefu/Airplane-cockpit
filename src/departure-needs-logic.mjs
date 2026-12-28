@@ -21,7 +21,7 @@ import {END_HEIGHT, TAKEOFF_FLAPS} from "./takeoff-speeds-logic.mjs";
 import {countdown} from "./timing-logic.mjs";
 import {countText, noStairs} from "./turnaround-logic.mjs";
 
-const LEAST_FUEL = 1000;                       // kg, 示意: about three times what the way into the climb burns
+export const LEAST_FUEL = 1000;                       // kg, 示意: about three times what the way into the climb burns
 const FUEL_TO_LEAVE = 1500;                    // kg, 示意: the way to the runway burns about 140 of it, waiting 10 a minute
 
 // open(s) says whether it is missing; text and control (with its position) say what the user can do about it. All three
