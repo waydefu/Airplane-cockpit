@@ -45,3 +45,11 @@ test("a browser test in pieces leaves no part out", () => {
   assert.ok(runs.size >= 7, "the rows of the workflow are read: " + [...runs.keys()]);
   for (const [key, parts] of runs) assert.deepEqual([...parts].sort(), partsOf(key.split(" ")[1]).sort(), key);
 });
+
+test("the smoke test in pieces leaves no part out", () => {
+  const smoke = read("tests/browser-smoke.mjs").match(/^const parts=\{\n([^]*?)^\};/m)[1];
+  const all = [...[...smoke.matchAll(/^ {2}async (\w+)\(/gm)].map(m => m[1]), ...[...read("tests/browser-network.mjs").matchAll(/^ {4}"(network:[\w-]+)":/gm)].map(m => m[1])];
+  const run = [...flows.get("browser-smoke.yml").matchAll(/^ {12}parts: (\S+)$/gm)].flatMap(m => m[1].split(","));
+  assert.ok(all.length >= 22, "the parts are read: " + all);
+  assert.deepEqual(run.sort(), all.sort());
+});

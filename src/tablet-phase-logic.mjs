@@ -7,6 +7,7 @@
 import {hasAc, hasDc} from "./electrical-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {crewAtStand} from "./ground-logic.mjs";
+import {sheetIsNew, sheetWaits} from "./loadsheet-logic.mjs";
 
 /** page: id of a page in tablet-logic.mjs; part: number of its part. The tests look both up. */
 const phase = (title, page, part = 0) => Object.freeze({title, page, part});
@@ -14,6 +15,7 @@ export const PHASES = Object.freeze({
   cold: phase("冷艙", "flight"),
   power: phase("供電與校準", "checklist", 0),
   service: phase("上客、裝貨、加油", "ground", 3),
+  loadsheet: phase("最後載重表", "departure", 1),
   start: phase("準備啟動引擎", "departure"),
   running: phase("引擎運轉", "checklist", 2),
   pushback: phase("後推", "departure"),
@@ -53,10 +55,11 @@ export function phaseOf(s, before = "", rest = initialRest()) {
   if (onTheWay) return onTheWay;
   if (engineRunning(s, 0) && engineRunning(s, 1)) return "running";
   if (before === "running" && s.engineMasters.every(Boolean)) return "running"; // one went out by itself: nobody is shutting down
-  if (crewAtStand(s)) return "service";
+  if (crewAtStand(s)) return sheetIsNew(s) && !s.ground.services.clearance ? "loadsheet" : "service";
   const wasRunning = before === "running" || before === "shutdown";
   if (wasRunning && !starting(s) && !s.ground.services.clearance && !preparing(s, rest)) return "shutdown";
   if (starting(s) || running(s) || s.ground.startClearance || s.ground.services.clearance) return "start";
+  if (sheetIsNew(s) && sheetWaits(s) && s.engineMode !== 1 && !s.beacon) return "loadsheet"; // the vehicles have gone early: it still waits, until it is accepted
   if (!hasAc(s)) return "cold"; // also with a switch turned: nothing follows from it yet
   return s.engineMode === 1 || s.beacon ? "start" : "power";
 }

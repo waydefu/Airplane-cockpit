@@ -17,6 +17,7 @@ import {advanceHydraulics, hydraulicsChanging} from "./hydraulic-logic.mjs";
 import {advanceInertial, inertialChanging, initialInertial, irReadout, settleInertial} from "./inertial-logic.mjs";
 import {ANNUNCIATOR_POSITIONS, DOME_POSITIONS} from "./lighting-logic.mjs";
 import {changeLoad as changeAmount, initialLoad} from "./load-logic.mjs";
+import {initialLoadsheet, settleLoadsheet} from "./loadsheet-logic.mjs";
 import {initialMotion} from "./motion-logic.mjs";
 import {advanceStandby, initialStandby, isisStarting, settleStandby} from "./standby-logic.mjs";
 import {initialTablet, settleTablet, touchTablet} from "./tablet-rules-logic.mjs";
@@ -81,6 +82,7 @@ export function initialState() {
     speed: 250, heading: 0, altitude: 1000, // FCU targets: kt, degrees, ft
     sdPage: "",                      // page chosen with an ECAM key; "" is automatic
     ground: initialGround(), load: initialLoad(), // load: chosen and really on board, see load-logic.mjs
+    loadsheet: initialLoadsheet(),   // the paper about it, with the numbers of its moment, see loadsheet-logic.mjs
     standby: initialStandby(), tablet: initialTablet(),
     sweep: {},                       // which way a plain tap moves a control with several positions
     last: "冷艙已就緒，請依序接通電源"
@@ -96,8 +98,9 @@ export function settle(s) {
   settleFcu(s);
   settleStandby(s);
   settleInertial(s);
+  const sheet = settleLoadsheet(s);
   settleTablet(s);
-  return told;
+  return join(told, sheet);
 }
 function finish(s, message) {
   s.last = join(message, settle(s));

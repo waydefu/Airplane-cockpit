@@ -2,11 +2,11 @@
 // The look of the tablet: one layout for every page, so that pages are nothing but lists of rows. Laid out on 1024 x 768.
 // What is painted and what can be touched come from the same numbers. No three.js, no DOM.
 //
-// view: {tabs: [{id, title, current, now}], title, note, part, titles, dark, rows: [{label, value, tone, done, mark, share, go}]}
+// view: {tabs: [{id, title, current, now}], title, note, part, titles, dark, rows: [{label, value, tone, done, mark, share, go, touch}]}
 //   now    a dot: this tab leads back to what belongs to the present phase of the flight
 //   done   true ticked, false open, undefined no box          tone   green | amber | act (what to do next) | "" colour of the value
 //   mark   a symbol in the place of the box, see tablet-marks-logic.mjs          share   0 to 1: a bar along the foot of the row
-//   go     what a touch on the row asks for, or nothing
+//   go     where a touch on the row leads to, or nothing          touch   what it does instead, see touchTablet() in tablet-rules-logic.mjs
 import {createPen} from "./displays-pen-logic.mjs";
 import {paintMark} from "./tablet-marks-logic.mjs";
 
@@ -50,6 +50,7 @@ export function touchAt(view, x, y) {
     if (view.titles[part] !== undefined && inside(place, x, y)) return {part, of: view.tabs.find(tab => tab.current)?.id, title: view.titles[part]};
   }
   const row = view.rows.slice(0, ROWS).find((_, i) => inside(rowAt(i), x, y));
+  if (row?.touch) return {...row.touch, title: row.label};
   return row?.go ? {go: row.go, title: row.label} : null;
 }
 
@@ -111,19 +112,19 @@ function paintHead(c, words, ink, view) {
   }
 }
 function paintRow(pen, words, ink, row, y, isNow) {
-  const {c} = pen, middle = y + ROW / 2, boxed = row.done !== undefined || !!row.mark, from = boxed ? SIDE + 74 : SIDE;
+  const {c} = pen, middle = y + ROW / 2, boxed = row.done !== undefined || !!row.mark, from = boxed ? SIDE + 74 : SIDE, leads = row.go || row.touch;
   // On a list the first thing that is still open stands out and what is done steps back; elsewhere the value matters.
   if (isNow) { c.fillStyle = ink.now; c.fillRect(0, y, 1024, ROW); plate(c, 7, y + 22, 5, ROW - 44, 2, ink.accent); }
   if (row.mark) paintMark(pen, row.mark, SIDE + 28, middle, row.tone === "amber" ? ink.amber : ink.accent);
   else if (boxed) tick(c, ink, SIDE + 28, middle, row.done);
   words(row.label, from, middle + 1, 40, row.done ? ink.soft : row.done === false ? ink.text : ink.name, "left", isNow ? 700 : 400);
   const value = row.done ? ink.soft : {green: ink.green, amber: ink.amber, act: ink.accent}[row.tone] || (row.done === false && !isNow ? ink.soft : ink.text);
-  words(row.value, 1024 - (row.go ? 76 : SIDE + 8), middle + 1, 36, value, "right");
+  words(row.value, 1024 - (leads ? 76 : SIDE + 8), middle + 1, 36, value, "right");
   if (row.share !== undefined) {
     const x = SIDE, w = 1024 - 2 * SIDE, at = y + ROW - 15;
     plate(c, x, at, w, 5, 2, ink.raised); plate(c, x, at, w * row.share, 5, 2, row.tone === "amber" ? ink.amber : ink.green);
   }
-  if (row.go) stroke(c, ink.faint, 3.5, 1024 - 50, middle - 11, 1024 - 39, middle, 1024 - 50, middle + 11);
+  if (leads) stroke(c, ink.faint, 3.5, 1024 - 50, middle - 11, 1024 - 39, middle, 1024 - 50, middle + 11);
 }
 /** c: a 2D context scaled to 1024 x 768. trace: a list that gets every text with its colour, for tests. */
 export function paintTablet(c, view, trace) {
