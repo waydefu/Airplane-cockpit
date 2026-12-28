@@ -9,7 +9,10 @@ const url=process.env.SMOKE_URL||"http://127.0.0.1:8000/";
 const errors=[];
 /** A page with the scenery alone, without the cockpit. Everything that nothing covers is pure magenta. */
 const setUp=async()=>{
-  const load=name=>import(new URL("src/"+name,document.baseURI));await (await load("library-hosts.mjs")).importRenderer(); // the part of three.js that draws
+  const load=name=>import(new URL("src/"+name,document.baseURI));
+  // The part of three.js that draws, from the first source or else the second, as code.mjs does it.
+  const {outsideFiles,importRenderer}=await load("library-hosts.mjs"),{fetchBytes}=await load("download.mjs");
+  await Promise.all(outsideFiles().map(({url,...about})=>fetchBytes(url,about)));await importRenderer();
   const THREE=await import("three"),L=await load("environment-logic.mjs");
   const {createEnvironment}=await load("environment.mjs"),{createTextures}=await load("textures.mjs"),{createProgress}=await load("progress-logic.mjs");
   const canvas=document.createElement("canvas"),renderer=new THREE.WebGLRenderer({canvas});renderer.autoClear=false;renderer.setPixelRatio(1);renderer.setSize(320,200);renderer.setClearColor(0xff00ff);
