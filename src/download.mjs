@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // All downloads of the site. A connection that stalls or drops is picked up where it stopped, everything shares one line
 // ordered by importance, finished parts are kept by store.mjs, and nothing is trusted before size and checksum agree.
-import {STALL_MS,IDLE_MS,STALL_COUNTS,PAUSES_MS,PRIORITY,MAX_REQUESTS,PIECE,partSize,room,addRange,gaps,heldBytes,split,parseContentRange,isFinalStatus,createMeter} from "./download-logic.mjs";
+import {STALL_MS,IDLE_MS,QUIET_MS,STALL_COUNTS,PAUSES_MS,PRIORITY,MAX_REQUESTS,PIECE,partSize,room,addRange,gaps,heldBytes,split,parseContentRange,isFinalStatus,createMeter} from "./download-logic.mjs";
 import {createStore} from "./store.mjs";
 export {STALL_MS,PRIORITY};
 
@@ -17,7 +17,7 @@ const online=()=>globalThis.navigator?.onLine!==false;
 const fileName=url=>new URL(url).pathname.split("/").pop();
 const absolute=url=>new URL(url,globalThis.document?.baseURI).href;
 
-export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_MS,store=createStore()}={}){
+export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,quietMs=QUIET_MS,pauses=PAUSES_MS,store=createStore()}={}){
   let arrived=-Infinity; // when the last bytes came, whatever they belong to
   const meter=createMeter(),files=new Map(),troubles=new Set();
   // The small lists, kept as text: a 3D view that is built again needs no connection for them. doubts counts how often a
@@ -48,13 +48,14 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
   }
 
   // ---- one request
-  /** Hands the response to open(), which may return false to decline it, and then every chunk to take(). */
-  async function request(url,{signal,headers,cache,idle},open,take){
+  /** Hands the response to open(), which may return false to decline it, and then every chunk to take(). idle(), quiet(): nothing came for that long. */
+  async function request(url,{signal,headers,cache,idle,quiet=()=>{}},open,take){
     signal?.throwIfAborted();
-    const local=new AbortController(),stop=()=>local.abort();let timer=0,idleTimer=0,stalled=false;
+    const local=new AbortController(),stop=()=>local.abort();let timer=0,idleTimer=0,quietTimer=0,stalled=false;
     const alive=()=>{
       clearTimeout(timer);timer=setTimeout(()=>{stalled=true;stop();},stallMs);
       clearTimeout(idleTimer);idleTimer=setTimeout(idle,idleMs);
+      clearTimeout(quietTimer);quietTimer=setTimeout(quiet,quietMs);
     };
     signal?.addEventListener("abort",stop);alive();
     try{
@@ -70,7 +71,7 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
       if(stalled)throw new DownloadError("超過 "+Math.round(stallMs/1000)+" 秒沒有收到資料（"+fileName(url)+"）",{stalled:true});
       if(error instanceof DownloadError)throw error;
       throw new DownloadError("網路連線中斷（"+fileName(url)+"）"); // fetch does not say more
-    }finally{clearTimeout(timer);clearTimeout(idleTimer);signal?.removeEventListener("abort",stop);stop();}
+    }finally{clearTimeout(timer);clearTimeout(idleTimer);clearTimeout(quietTimer);signal?.removeEventListener("abort",stop);stop();}
   }
 
   // ---- trying again
@@ -239,17 +240,39 @@ export function createDownloads({stallMs=STALL_MS,idleMs=IDLE_MS,pauses=PAUSES_M
     const file=openFile(url,{bytes,sha256,what,name}),silent=onProgress?file.listen(onProgress):null;
     try{const data=await file.whole({priority,signal});file.release();return data;}finally{silent?.();}
   }
-  /** Small files of unknown size, into and out of the browser's own cache. sha256: checked, and fetched anew once if wrong. */
-  async function fetchBytes(url,{signal,cache,size=32*1024,priority=PRIORITY.code,sha256}={}){
-    const href=absolute(url);
-    const bytes=await persist(async()=>{
+  /**
+   * Small files of unknown size, into and out of the browser's own cache. sha256: checked, and fetched anew once if wrong.
+   * others: further addresses of the same file, on other sites. cameFrom(address) is told which one it came from.
+   */
+  async function fetchBytes(url,{signal,cache,size=32*1024,priority=PRIORITY.code,sha256,others=[],cameFrom=()=>{}}={}){
+    const addresses=[url,...others].map(absolute);
+    async function get(href,cache,signal,quiet){
       const done=await enter(size,priority,signal),chunks=[];
-      try{await request(href,{signal,cache,idle:done},()=>true,chunk=>chunks.push(chunk));}finally{done();}
-      return new Uint8Array(await new Blob(chunks).arrayBuffer());
-    },signal);
-    if(await matches(bytes,sha256))return bytes;
-    if(cache==="reload")throw new DownloadError("內容與已審核版本不符（"+fileName(href)+"）",{damaged:true});
-    return fetchBytes(url,{signal,cache:"reload",size,priority,sha256});
+      try{await request(href,{signal,cache,quiet,idle:done},()=>true,chunk=>chunks.push(chunk));}finally{done();}
+      const bytes=new Uint8Array(await new Blob(chunks).arrayBuffer());
+      if(await matches(bytes,sha256))return bytes;
+      if(cache!=="reload")return get(href,"reload",signal,quiet);
+      // Elsewhere nothing is new: a pinned version stays as it is, so somebody on the way has answered instead.
+      if(others.length)throw new DownloadError("收到的是別的網頁，不是需要的檔案（"+fileName(href)+"）",{final:true});
+      throw new DownloadError("內容與已審核版本不符（"+fileName(href)+"）",{damaged:true});
+    }
+    /** Every address has its turn when one before it fails or falls silent. The first right answer ends the others. */
+    const ask=()=>new Promise((resolve,reject)=>{
+      const all=new AbortController(),stop=()=>all.abort(signal.reason);let asked=0,open=0,worth=null; // worth: of all failures one after which another try may help
+      const end=(how,value)=>{signal?.removeEventListener("abort",stop);how(value);all.abort();};
+      function next(){
+        if(asked===addresses.length||all.signal.aborted)return;
+        const href=addresses[asked++];open++;let turn=()=>{turn=()=>{};next();};
+        get(href,cache,all.signal,()=>turn()).then(bytes=>{if(all.signal.aborted)return;cameFrom(href);end(resolve,bytes);},error=>{
+          if(signal?.aborted||!(error instanceof DownloadError)){if(!all.signal.aborted||signal?.aborted)end(reject,signal?.aborted?signal.reason:error);return;}
+          if(!worth||worth.final)worth=error;
+          open--;turn();if(!open)end(reject,worth);
+        });
+      }
+      if(signal?.aborted){reject(signal.reason);return;}
+      signal?.addEventListener("abort",stop);next();
+    });
+    return persist(ask,signal);
   }
   /** The same for a file that a 3D view needs again when it is built once more: it is kept in the browser store as well. */
   async function fetchKept(url,options){

@@ -6,14 +6,14 @@ import assert from "node:assert/strict";
 import {PUMP_BUTTONS} from "../src/controls-fuel.mjs";
 import {STEPS} from "../src/guide.mjs";
 import {TABLET,TABLETS} from "../src/tablet-logic.mjs";
-import {arrived,browser,deckPoint,risen,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn,foldGuide} from "./browser-kit.mjs";
+import {arrived,browser,deckPoint,risen,errors,url,enter,expectReady,sheet,system,text,stateOf,controlIn,skip,tapTwice,fingers,goOn,foldGuide,withoutPicture} from "./browser-kit.mjs";
 import {broken} from "./phone-rules.mjs";
 
 // The last three are phones on which the browser keeps its address bar.
 const SIZES={small:[360,740],phone:[393,851],large:[412,915],smallSide:[740,360],side:[851,393],largeSide:[915,412],barred:[360,640],barredSide:[851,330],barredSmallSide:[780,304]};
 const options=([width,height])=>({viewport:{width,height},isMobile:true,hasTouch:true});
 /** Without the 3D library the interface works alone, and nothing has to be drawn. */
-const flat=(size,more)=>enter(options(size),{...more,routes:page=>page.route("https://cdn.jsdelivr.net/**",route=>route.abort())});
+const flat=(size,more)=>enter(options(size),{...more,routes:withoutPicture});
 const turn=async(page,[width,height])=>{await page.setViewportSize({width,height});await page.waitForTimeout(350);};
 /** Where something stands. When the interface around it changes, the ring goes away for a moment and is drawn again: wait for it. */
 const placed=async locator=>{for(let i=0;i<20;i++){await locator.waitFor({state:"visible",timeout:5000});const box=await locator.boundingBox();if(box)return box;}assert.fail("it does not stay");};

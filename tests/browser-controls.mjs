@@ -10,7 +10,7 @@ import {answerOf} from "../src/coach-logic.mjs";
 import {roomOf} from "../src/grip-logic.mjs";
 import {initialState,operate,adjustFcu,selectPosition,turnControl} from "../src/sim.mjs";
 import {clockwise,shapeOf} from "../src/panel-shapes-logic.mjs";
-import {arrived,browser,errors,text,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,view,modelPoint,gripPoint,gripNote,slide,controlIn} from "./browser-kit.mjs";
+import {arrived,browser,errors,text,LAYOUTS,wantedLayouts,enter,expectReady,sheet,system,view,modelPoint,gripPoint,gripNote,slide,controlIn,withoutPicture} from "./browser-kit.mjs";
 
 const wanted=part=>!process.env.SMOKE_PARTS||process.env.SMOKE_PARTS===part;
 const CLOSER="已拉近，再點一次操作",closer=[];
@@ -153,7 +153,7 @@ try{
     const options=LAYOUTS[name],current={view:null};
     // Without the 3D library nothing has to be drawn, and the panel must work alone anyway.
     if(wanted("panel")){
-      const flat=await enter(options,{routes:page=>page.route("https://cdn.jsdelivr.net/**",route=>route.abort())});
+      const flat=await enter(options,{routes:withoutPicture});
       // The library is given up after half a minute of attempts, see download.mjs.
       await flat.waitForFunction(()=>document.querySelector("#loadStatus").dataset.phase==="error",null,{timeout:60000});
       await sheet(flat,"systems");
