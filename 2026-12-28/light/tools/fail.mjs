@@ -1,0 +1,9 @@
+import {createRequire} from "node:module";const {chromium}=createRequire("/opt/node-tools/")("playwright");
+const b=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});const p=await b.newPage({viewport:{width:900,height:450}});p.on("pageerror",e=>console.log("ERR",e.message));
+await p.addInitScript(()=>localStorage.setItem("a320-settings-v1",JSON.stringify({tier:"high",coach:false,marksSeen:true,toolsRest:false,time:11,weather:"cloudy",volume:{master:0}})));
+let down=true,asked=0;await p.route("**/cabin-light.*",r=>{asked++;return down?r.fulfill({status:503,body:""}):r.continue();});
+await p.goto("http://127.0.0.1:8198/?depart&alone&panel=0&at=stand");await p.locator("#enterButton").click();const t=Date.now();
+await p.waitForFunction(()=>["ready","error"].includes(document.querySelector("#loadStatus")?.dataset.phase),null,{timeout:90000});console.log(await p.evaluate(()=>document.querySelector("#loadStatus").dataset.phase+" "+document.querySelector("#loadStatus").textContent.slice(0,160)));console.log("座艙開了",((Date.now()-t)/1000).toFixed(1),"秒，已要求",asked,"次");
+await p.waitForFunction(()=>/面板上的窗光/.test(document.querySelector("#netStatus").textContent),null,{timeout:50000}).catch(()=>console.log("沒等到"));console.log(((Date.now()-t)/1000).toFixed(1),"秒",await p.textContent("#netStatus"));
+down=false;const B=()=>p.evaluate(()=>[...document.querySelectorAll("#netStatus button")].map(x=>[x.id,x.hidden,x.textContent]));console.log(JSON.stringify(await B()));await p.evaluate(()=>[...document.querySelectorAll("#netStatus button")].find(x=>!x.hidden).click());
+for(let i=0;i<10;i++){await p.waitForTimeout(1500);console.log(asked,await p.textContent("#netStatus"),await p.evaluate(()=>document.querySelector("#netStatus").hidden));}await b.close();
