@@ -11,6 +11,7 @@ import {EMPTY_KG, GREATEST_KG, LOADS, TASKS, bagsAboard, boardAll} from "../src/
 import {EACH_KG, acceptLoadsheet, holdsShut, lookAtSheet, sheetIsOffered, sheetNeeds, sheetWaits, sheetWeights} from "../src/loadsheet-logic.mjs";
 import {packSave, restoreState} from "../src/state-save-logic.mjs";
 import {PAGES, TABLET, tabletView, touchTabletView} from "../src/tablet-logic.mjs";
+import {PHASES} from "../src/tablet-phase-logic.mjs";
 import {aircraftMass} from "../src/takeoff-speeds-logic.mjs";
 import {follow, onGroundPower, withBothEngines} from "./aircraft-kit.mjs";
 
@@ -88,8 +89,8 @@ test("the tablet turns to it also when the stairs have gone, and from it to the 
   const s = loading(); until(s, x => x.load.aboard.passengers >= 40); call(s, "boarding"); until(s, x => !x.ground.services.boarding); call(s, "stairs");
   until(s, x => sheetWaits(x) && !Object.keys(x.ground.services).some(id => id !== "power")); assert.ok(s.loadsheet.passengers < 60);
   assert.deepEqual([s.tablet.phase, s.tablet.page, s.tablet.part, s.tablet.chosen], ["loadsheet", "departure", 1, false]);
-  operateTablet(s, {show: "loadsheet"}); assert.equal(s.tablet.chosen, false, "a look is no choice"); assert.equal(s.tablet.on, true);
-  call(s, "clearance"); until(s, x => x.ground.startClearance); assert.deepEqual([s.tablet.phase, s.tablet.page, s.tablet.part], ["start", "departure", 0]);
+  operateTablet(s, {look: PHASES.loadsheet}); assert.equal(s.tablet.chosen, false, "a look is no choice"); assert.equal(s.tablet.on, true);
+  operateTablet(s, {leave: true}); call(s, "clearance"); until(s, x => x.ground.startClearance); assert.deepEqual([s.tablet.phase, s.tablet.page, s.tablet.part], ["start", "departure", 0]);
 });
 test("once accepted, a sheet whose vehicles have gone early no longer keeps the tablet from its next page", () => {
   const s = loading(); until(s, x => x.load.aboard.passengers >= 40); call(s, "boarding"); until(s, x => !x.ground.services.boarding); call(s, "stairs");
@@ -98,8 +99,9 @@ test("once accepted, a sheet whose vehicles have gone early no longer keeps the 
 });
 test("a look at it by the button is no choice of a page, whatever the tablet showed before", () => {
   const s = loaded(); operateTablet(s, {wake: true}); operateTablet(s, {page: "weather", title: "天氣"}); assert.equal(s.tablet.chosen, true);
-  operateTablet(s, {show: "loadsheet"}); assert.deepEqual([s.tablet.on, s.tablet.page, s.tablet.part, s.tablet.chosen], [true, "departure", 1, false]);
-  until(s, x => !x.ground.services.boarding); call(s, "clearance"); until(s, one => one.ground.startClearance); assert.deepEqual([s.tablet.page, s.tablet.part], ["departure", 0]);
+  operateTablet(s, {look: PHASES.loadsheet}); assert.deepEqual([s.tablet.on, s.tablet.page, s.tablet.part, s.tablet.chosen], [true, "departure", 1, false]);
+  until(s, x => !x.ground.services.boarding); operateTablet(s, {leave: true});
+  assert.deepEqual([s.tablet.page, s.tablet.chosen], ["weather", true], "what the user had chosen is there again");
 });
 test("it is offered until it has been looked at, accepted or not, and a new edition is offered again", () => {
   const s = loading(); assert.equal(sheetIsOffered(s), false); lookAtSheet(s); until(s, sheetWaits); assert.equal(sheetIsOffered(s), true, "a look at the page before it came does not count");
@@ -162,5 +164,5 @@ test("every row of it fits on the tablet, with the largest numbers", () => {
   Object.assign(s.loadsheet, {passengers: 180, bagsForward: 101, bagsAft: 115, fuel: 18000, edition: 12}); Object.assign(s.load.aboard, {passengers: 180, bagsForward: 101, bagsAft: 115});
   sheets.push(page(s)); s.loadsheet.by = "radio"; sheets.push(page(s)); const open = loading(); open.load.aboard.passengers = 179; open.load.aboard.bagsAft = 114; sheets.push(page(open));
   for (const {rows} of sheets) for (const {label, value} of rows) assert.ok(wide(label) * 40 + wide(value) * 36 < 852, label + " " + value);
-  assert.ok(PAGES.find(({id}) => id === "departure").parts.length === 2); assert.ok(Object.keys(TASKS).includes("catering"), "trolleys weigh nothing and are not waited for");
+  assert.ok(PAGES.find(({id}) => id === "departure").parts.length === 5); assert.ok(Object.keys(TASKS).includes("catering"), "trolleys weigh nothing and are not waited for");
 });

@@ -172,7 +172,7 @@
 | `look-hints-logic.mjs`、`look-away.mjs` | 清單裡的「去看」：每件進行中的事從哪個視角看、看什麼；過去，再用「退回」回來 |
 | `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾、何時讓開；顯示引導列 |
 | `step-list.mjs` | 引導的全部步驟那一頁：打開、打勾，再回到原本的面板 |
-| `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框 |
+| `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框。畫面停下來才出現，因為轉動中按下去只會停住畫面 |
 | `time-control.mjs`、`time-view-logic.mjs` | 網頁的時間：擁有 `runner`；倍率怎麼說、何時出現 |
 | `waits-logic.mjs`、`wait-chip.mjs` | 正在等什麼、排在第幾、好了怎麼說；角落的小倒數與它展開的清單，變綠時響一次提示音 |
 | `bench-panel.mjs` | 「設定」頁的 20 秒幀率測試；下方放長時間測試，兩個不會同時跑 |
@@ -265,7 +265,9 @@
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
 | `ground-time-logic.mjs` | 一次地勤的時間：什麼時候在路上、是否佔路、還要多久；作業時間依數量計算 |
 | `load-logic.mjs` | 要上機的數量（旅客、行李、餐車、加油）：上下限、已上機多少、每一件的秒數，以及機身與載重的公斤數 |
-| `loadsheet-logic.mjs`、`loadsheet-offer.mjs` | 最後載重表：什麼時候送來、抄下那一刻實際上機的人與行李和油箱裡的油、載重變了就作廢、機長接受或當作用無線電收到、看過了沒有；提醒它到了、帶到平板的小按鈕，看過就讓位給繞機檢查（和繞機檢查一起下載） |
+| `loadsheet-logic.mjs` | 最後載重表：什麼時候送來、抄下那一刻實際上機的人與行李和油箱裡的油、載重變了就作廢、機長接受或當作用無線電收到、看過了沒有 |
+| `briefing-logic.mjs`、`tablet-briefing-logic.mjs` | 起飛簡報：什麼時候值得提、看過了沒有；平板上三頁的內容，只寫現在是真的、或註明是計畫的（`expectedTakeoff()`），而且是這個網站做得到的 |
+| `tablet-offer.mjs` | 平板上有東西可以看時的一個小按鈕（最後載重表、起飛簡報）：一次一件，帶到平板，看過就讓位給繞機檢查；和繞機檢查一起下載 |
 | `turnaround-logic.mjs` | 整個上機作業：還有誰沒叫、還在等誰、各做到幾分之幾；引導、平板與離場共用 |
 | `boarding-logic.mjs`、`passenger-logic.mjs`、`passenger-body.mjs`、`passengers.mjs` | 旅客一批一批下車的時刻；登機的旅客與接駁車：每位在哪裡、什麼姿勢、穿什麼（純規則）；低多邊形外形（純數字）；一次繪製畫出全部旅客 |
 | `marshaller-logic.mjs`、`person-pose-logic.mjs` | 地面指揮員的位置與手勢；人員共用的姿勢表、走路與上樓梯的步伐。座艙也用到，所以自成模組 |
@@ -544,7 +546,7 @@
 每個小窗、每一個平板分頁都是一個獨立的 `*-logic.mjs`，登記在一張表。把那一筆的 `on` 改成 `false` 就會關閉，其他的照常運作；兩台平板整個拿掉，則把 `tablet-rules-logic.mjs` 的 `TABLETS_ON` 改成 `false`。執行時某一個小窗出錯，只有它變暗；某一個分頁出錯，只有它寫「這一頁無法顯示」，其他分頁仍可點。兩者都會列在「診斷」。
 
 - **小窗**：寫 `{id, on, name, size, places, lit, fields, paint, tell}`，登記在 `screens-logic.mjs` 的 `ALL_SCREENS`，欄位說明在該檔開頭。`fields` 和系統顯示頁相同：`paint` 只能用這裡列出的值。還沒有功能的窗寫在 `screen-unbuilt-logic.mjs`，不可顯示假數字。
-- **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`（某一部分要不同的註記時加 `notes`），登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法、日夜兩組顏色與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。沒有模擬的電量與網路不畫圖示。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。`touch` 則是點下去直接改變狀態（目前只有接受載重表）。另有三個選用欄位：`mark` 是列前面的小圖示（種類在 `tablet-marks-logic.mjs`），`share` 是 0 到 1 的橫條，`tone` 是數值的顏色（`green` 正常、`amber` 要注意、`act` 藍色，下一個動作）。沒有資料時寫 `NO_DATA`，不留舊值也不猜。會一直跳動的數字不要放進列裡，否則平板會不停重畫。
+- **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`（某一部分要不同的註記時加 `notes`），登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法、日夜兩組顏色與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。沒有模擬的電量與網路不畫圖示。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。`touch` 則是點下去直接改變狀態（接受載重表）或翻到下一頁（起飛簡報）。網站上的按鈕帶人去看某一頁時用 `{look}`：不算使用者自己選的頁，看的時候不會自動換頁，離開後（`{leave}`）回到原來那一頁。`{finish}` 是看完了：網頁帶人離開平板，和「退回」一樣，不改狀態。某些部分要自己數頁時加 `counts`。另有三個選用欄位：`mark` 是列前面的小圖示（種類在 `tablet-marks-logic.mjs`），`share` 是 0 到 1 的橫條，`tone` 是數值的顏色（`green` 正常、`amber` 要注意、`act` 藍色，下一個動作）。沒有資料時寫 `NO_DATA`，不留舊值也不猜。會一直跳動的數字不要放進列裡，否則平板會不停重畫。
 - **分頁列的寬度**：`tabPlaces()` 依名稱長短分配，放不下就丟出錯誤，單元測試會先擋下。現在六頁大約是上限：再加機場圖、航路圖、降落三頁時，要先改成兩排或另一種選單。
 - **依階段自動換頁**：`tablet-phase-logic.mjs` 的 `phaseOf()` 只看實際狀態（匯流排有沒有電、引擎有沒有運轉、停機位有沒有車輛或人員、離場走到哪個階段），不看選定的目標；`PHASES` 寫出每個階段看哪一頁的哪一部分。`sim.mjs` 每次改變狀態後呼叫 `settleTablet()`：階段改變時換頁一次，平板關著時也算。使用者自己選的頁面（`chosen`）不會被換掉；回到有藍點的分頁，或把平板關掉再開，就恢復自動。新增或改變階段只要改這一張表。
 

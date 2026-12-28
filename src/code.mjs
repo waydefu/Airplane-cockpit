@@ -15,7 +15,7 @@ export const PARTS=Object.freeze({
     pointer gesture-logic aim-logic markers interaction displays displays-logic displays-ewd-logic displays-pen-logic displays-sd-logic displays-sd-aircraft-logic
     displays-sd-engine-logic displays-sd-power-logic performance feedback feedback-logic materials materials-logic
     sun-lid-logic glass glass-logic glass-light-logic viewer-screens screens-logic screen-isis-logic screen-clock-logic screen-battery-logic screen-unbuilt-logic
-    panel-names-logic tablet-logic tablet-kit-logic tablet-ground-logic tablet-departure-logic
+    panel-names-logic tablet-logic tablet-kit-logic tablet-ground-logic tablet-briefing-logic tablet-departure-logic
     tablet-about-logic tablet-flight-logic flight-plan-logic tablet-weather-logic tablet-marks-logic weather-logic
     environment environment-ground environment-outside environment-shaders environment-shapes
     painted-lines-logic rubber-logic noise-logic depth-steps rain glass-drops-logic sky sky-shaders sky-shapes draw-runs draw-runs-logic stand-logic region-logic ground-height-logic pavement-place-logic
@@ -32,7 +32,7 @@ export const PARTS=Object.freeze({
   radio:modules("radio atc crew-calls crew-talk-logic tower tower-calls tower-logic handover-logic weather-logic flight-plan-logic speech-player speech-logic"),
   chatter:modules("chatter chatter-logic chatter-scripts chatter-radio chatter-cabin"),
   departure:modules("departure-bar departure-view-logic handover-logic taxi-view-logic taxi-panel taxi-map pavement tug tug-model"),
-  walk:modules("walk walk-logic loadsheet-offer"),
+  walk:modules("walk walk-logic tablet-offer"),
   begin:modules("begin-state-logic"),
   depart:modules("depart depart-script-logic")
 });

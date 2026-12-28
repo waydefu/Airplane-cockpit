@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Something to do while the guide has nothing but a wait: offers it, and fetches it once it could be wanted. Nothing here is ever needed to go on.
-// The walk-round (walk.mjs), which can also be begun from the list of the outside views, and the last load sheet (loadsheet-offer.mjs): together part "walk" of code.mjs.
+// The walk-round (walk.mjs), which can also be begun from the list of the outside views, and what there is to read on the tablet (tablet-offer.mjs): together part "walk" of code.mjs.
 import {sheetIsOffered} from "./loadsheet-logic.mjs";
 import {runningProcedures} from "./procedures-logic.mjs";
 import {qs, toast} from "./ui.mjs";
@@ -24,7 +24,7 @@ export function createWaiting({time, getState, importPart, page, deck, turnTable
   const button = Object.assign(document.createElement("button"), {type: "button", id: "walkButton", textContent: "繞機檢查：沿著飛機走一圈"});
   button.style.gridColumn = "1/-1";
   qs("outsideMap").append(button);
-  let walk = null, sheet = null, asked = -Infinity, wished = false; // wished: the user has asked for it before it was there
+  let walk = null, papers = null, asked = -Infinity, wished = false; // wished: the user has asked for it before it was there
   let resumed = {}; // {flight, left}: the aircraft of an earlier visit, and where its walk was left
   const left = () => walk ? walk.left : resumed.flight === getState() ? resumed.left : null;
   async function fetchWalk() {
@@ -33,7 +33,7 @@ export function createWaiting({time, getState, importPart, page, deck, turnTable
     try {
       const part = await importPart("walk");
       walk = await part.createWalk({getState, page, deck, from: left()});
-      sheet = part.createSheetOffer({getState, page, deck, turnTablet, hasPicture});
+      papers = part.createTabletOffer({getState, page, deck, turnTablet, hasPicture});
       update();
       if (wished) walk.start();
     } catch (error) {
@@ -54,7 +54,7 @@ export function createWaiting({time, getState, importPart, page, deck, turnTable
   function update() {
     const s = getState(), offered = hasTime(s, time.wanted);
     button.hidden = s.departure.stage !== "parked";
-    if (walk) {walk.update({offered}); sheet?.update();}
+    if (walk) {walk.update({offered}); papers?.update({hasTime: offered});}
     else if (offered || sheetIsOffered(s) || WALK_NAMES.includes(page.now().view)) void fetchWalk(); // a later visit begins where the walk was left
   }
   return {

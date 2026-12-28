@@ -4,7 +4,7 @@
 import {isMainButtonShown} from "./ui.mjs";
 import {isOutside} from "./views-outside.mjs";
 import {STOP_COUNT, asideFor, liftFor, nameAt, stopOf, stopText, viewAt} from "./walk-logic.mjs";
-export {createSheetOffer} from "./loadsheet-offer.mjs"; // both are fetched together
+export {createTabletOffer} from "./tablet-offer.mjs"; // both are fetched together
 
 const LAST = STOP_COUNT - 1;
 const DONE = "done"; // instead of a stop: the whole walk is
