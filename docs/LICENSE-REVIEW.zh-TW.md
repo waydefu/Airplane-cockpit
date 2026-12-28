@@ -207,6 +207,19 @@
 
 重建方法：`node scripts/build-ground.mjs`，工具為 meshoptimizer 1.3.0、sharp 0.35.6、KTX-Software 4.4.0。
 
+## 2026-12-28 機外模型的蒙皮，待人工複核
+
+來源檔沒有改動，也沒有加入新的來源、套件或授權。照片只用來比較外觀，沒有放進儲存庫，也沒有任何一部分成為素材；照片的作者與授權在 `docs/REFERENCES.zh-TW.md`。
+
+| 檔案 | 改變的內容 |
+| --- | --- |
+| aircraft.glb／.json | 由同一份 FlightGear 原始檔重建：進氣口內壁整圈都是內襯（原本每隔一個三角形是漆面），排水口、鉸鏈與油箱蓋後面加上淡淡的使用痕跡，每個頂點多記一個編號，說明那塊蒙皮有沒有鉚釘。仍是 GPL-2.0，用同一種壓縮格式。 |
+| equipment.glb | 用同樣的步驟重做，內容逐位元相同。 |
+| src/lamp-sight-data.mjs | 燈光被機身擋住的表，由新的模型重算。 |
+| src/outside-rivets-logic.mjs | 本專案自行撰寫，GPL-2.0-only：鉚釘與細條紋由著色器算出，不是圖片。 |
+
+修改聲明 `public/assets/aircraft/NOTICE.txt` 不變，它寫的「使用痕跡」與「進氣口」已包含以上各項。重建方法：`node scripts/rebuild-models.mjs outside hashes`，工具與版本不變。
+
 ## 風險與限制
 
 - 2026-11-18 資產匯入 Actions 成功。五項資產與最佳化模型的校驗已納入 CI 及正式部署；本地資產缺失禁止發布，不再回退到外部模型。原始來源包的重建驗證由既有驗收報告提供，並非本次重新執行。
