@@ -26,7 +26,7 @@ const between=(value,low,high,what)=>assert.ok(value>=low&&value<=high,what+" "+
 
 test("the whole way: push-back, engines, taxi, line-up, take-off by itself, again, and back to the stand",()=>{
   const flight=readyWithApu(),{s}=flight,seen=[],times={};let braked=null;
-  assert.deepEqual(openNeeds(s),[]);assert.equal(startDeparture(s),"地勤撤離車輛、關閉艙門、拔除電源線");
+  assert.deepEqual(openNeeds(s),[]);assert.equal(startDeparture(s),"地勤撤車、關艙門、拔電源線");
   const total=until(flight,atStage("over"),1800,()=>{
     const id=s.departure.stage;
     if(seen.at(-1)!==id){

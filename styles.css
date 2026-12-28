@@ -583,6 +583,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 @media(max-aspect-ratio:1/1) and (max-height:700px){
   .notes:has(.card:not([hidden])) .waits:not(.is-fast,.is-limited,.is-alone,.is-open){display:none}
   .notes:has(.card:not([hidden]))>.toast{position:absolute;bottom:calc(100% + 8px);justify-self:center}
+  /* So does the line that says who steers: with a Chinese font the card is a line higher than without, and it has to leave the part in sight. */
+  .notes:has(.card:not([hidden])) .depart:not(.is-by-hand) .depart-moving{display:none}
 }
 @media(min-aspect-ratio:1/1) and (max-height:520px){.deck:not(.sheet-open,.is-reading) .notes>.card{grid-area:1/2/span 4;align-self:end;justify-self:stretch}}
 /* ---- a phone whose tools are put away (tools-rest.mjs): the picture has the page, the words are few and small ---- */

@@ -13,7 +13,7 @@ export const NOTES = Object.freeze({
 /** What is going on in each stage. */
 export const STAGE_TEXT = Object.freeze({
   parked: "停在 88 號停機位",
-  clearing: "地勤撤離車輛、關閉艙門、拔除電源線",
+  clearing: "地勤撤車、關艙門、拔電源線",
   cabinReady: "艙門已關好，客艙報告中",
   askPushback: "等待塔台許可後推",
   confirmPush: "請耳機員確認地面淨空",

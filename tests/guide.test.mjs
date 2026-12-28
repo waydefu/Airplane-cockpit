@@ -74,7 +74,7 @@ test("the guide ends ready for the push-back, and a cold aircraft begins at the 
   assert.equal(nextStep(initialState()).index,0);assert.equal(nextStep(onGroundPower()).id,"NavLogoLtSwtch");
   const s=readyToPush();
   assert.match(closingText(s),/^慣性系統還要校準/);run(s,331);assert.equal(closingText(s),"");
-  assert.deepEqual(openNeeds(s),[],"nothing is missing for the push-back");assert.match(startDeparture(s),/地勤撤離/);
+  assert.deepEqual(openNeeds(s),[],"nothing is missing for the push-back");assert.match(startDeparture(s),/地勤撤車/);
 });
 test("whoever has started the engines on the stand is not led back",()=>{
   const s=prepare(withBothEngines());press(s,...SIGNS,"BeaconLtSwtch");
