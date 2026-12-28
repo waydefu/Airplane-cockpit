@@ -9,7 +9,12 @@ import {downloads} from "./download.mjs";
  */
 export async function loadSurfaces({renderer,getTier,base,modelHash,signal,progress}){
   async function fetchThem(){
-    const made=createSurfaces({renderer,tier:getTier()});
+    const made=createSurfaces({renderer,tier:getTier(),onLight(state,error,retry){
+      if(signal.aborted)return;
+      if(state==="ready")progress.done("light");
+      else if(error.damaged){downloads.distrustLists();progress.offer("light","有新版本");}
+      else progress.fail("light",error,()=>{progress.start("light");retry();});
+    }});
     progress.start("surfaces");
     try{
       await made.load(base.href,{modelHash,signal,onFile:file=>progress.start("surfaces",{total:file.bytes,received:()=>file.received()})});

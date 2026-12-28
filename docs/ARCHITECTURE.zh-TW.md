@@ -92,6 +92,7 @@
 - 圖是圓的：正中央是天頂，圓周是地平線，所以頭頂不會擠成一點，也沒有接縫。
 - 場景的光也來自同一份表：霧與遠山的顏色、天光與陽光的色調、玻璃與水面的反射。太陽高時亮度沿用 `environment-logic.mjs` 的計算；太陽低時，天空的圖顯影得比較亮，地面、座艙與窗燈的亮度跟著它走。
 - 陰天、雨和霧的白天，畫面照相機的做法曝光較久：多出來的倍數是 `environment-logic.mjs` 的 `longerUnderCloud()`，太陽 5 度以下不作用、24 度以上全開；太陽低時座艙的光是跟著曝光算的，提早開會讓座艙變暗。天空自己提亮多少是 `sky-logic.mjs` 裡 `MOOD` 的 `noon`。燈看不看得見（`darkFor()`）要先除掉這個倍數，否則雨霧天的飛機燈會消失。朝下、被遮住的面依 `outside-shine-logic.mjs` 的 `UNDERNEATH` 拿回一部分地面反射的日光，各種天氣都有。沒有太陽的白天，東西旁邊沒有影子，底下的柔和陰影由 `outside-contact-logic.mjs` 的 `CLOUDY` 決定，和夜晚用同一組形狀；晴天不畫。座艙白天的窗光是 `materials-logic.mjs` 的 `LIGHT.day`，天亮後才開始加，深夜沿用原來的數字。
+- 座艙白天的窗光：四塊面板（頭頂、中央台、主面板、遮光罩）由 `scripts/bake-cabin-light.mjs` 先追蹤「窗戶的光有多少照得到、其中多少來自天空」，存成 `cabin-light.webp`；裡面沒有亮度，所以任何時間和天氣都能用，太陽移動時也不會跳。其他地方用原有的窗戶能見度加一點反彈。大範圍的亮度跟著光的平方根走，近處照實際比例，整體亮度因此和原本相同。天色變暗時淡出：清晨和日落前後各約一小時是過渡，之後的傍晚和夜晚仍是原本的算法。白天開著的頂燈和面板燈照樣加上去。小圖不擋座艙開啟，到了才淡入；下載失敗時小狀態列會說明，可以重試。目前只在最高畫質開啟，手機量過速度之後再決定標準畫質。
 - 天空的著色器直接輸出最後的顏色，不經過 three.js 的色調映射。其他物件仍用 ACES，所以表裡另有一份換算過的顏色給它們用；改曝光時兩邊要一起看。
 - 先用小圖，再換清晰圖；換天氣或時刻時交叉淡入（使用者選的 3 秒、時間自然經過的 60 秒、減少動態效果時 1.2 秒）。一次最多留兩片雲。淡入時兩片雲用同一個混合後的陽光與天光，同一個畫面不會有兩種顏色的雲；只有高度差很多的雲受光才不同。
 - 飄動：雲跟著風走，走到一片圖的盡頭之前，換成同一片雲的鏡像。風向與風速在 `CLOUD_WIND`。
@@ -206,6 +207,7 @@
 | `glass-logic.mjs`、`glass.mjs`、`viewer-screens.mjs` | 薄面的幾何、圖片排列與點擊位置；合成一次繪製的薄面；把小窗與平板放進座艙 |
 | `panel-names-logic.mjs` | 主要顯示器與沒有功能的按鍵，點到時說什麼 |
 | `materials-logic.mjs`、`materials.mjs` | 座艙材質的規則；套用到模型 |
+| `cabin-light-logic.mjs` | 座艙面板上預先算好的窗光：哪幾塊面板在圖裡、怎麼換成亮度 |
 | `glass-light-logic.mjs` | 顯示器、小窗、平板與燈號的玻璃和光：反光、斜看變暗、邊緣陰影、夜間調暗 |
 | `sun-lid-logic.mjs` | 只給日光計算看的遮板，補上模型沒有封起來的地方 |
 | `rain.mjs` | 雨：眼睛四周的雨絲、地上的水花、擋風玻璃的水珠；第一次下雨才做 |
@@ -726,6 +728,7 @@
 | `cockpit.opt.glb`、`cockpit.opt.json` | `node scripts/optimize-assets.mjs` | 新增控制器或改變登記表順序 |
 | `cockpit.surface.*` | `node scripts/bake-surface.mjs` | 上一項的雜湊改變之後，一定要接著做；控制器多了位置或改變轉角時也要，因為陰影是依各個位置算的（測試不會提醒） |
 | `surface-detail.*` | `node scripts/build-surface-detail.mjs` | 改變材質細節 |
+| `cabin-light.*` | `node scripts/bake-cabin-light.mjs`（約兩分鐘） | `cockpit.opt.glb` 或 `cabin-light-logic.mjs` 的 `PANELS` 改變之後；測試會提醒 |
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`access-parts.mjs`、`service-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `src/lamp-sight-data.mjs` | `node scripts/bake-lamp-sight.mjs`（約半分鐘，只需要 meshoptimizer） | 重做 `aircraft.glb` 之後，或改變 `aircraft-stars-logic.mjs` 的燈位；測試會提醒 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |

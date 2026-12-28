@@ -96,7 +96,7 @@ function bake({scene,points,directions,movers,rays,from,to,out}){
     out[o2]=ao/N;out[o2+1]=win/N;out[o2+2]=wx/N;out[o2+3]=wy/N;out[o2+4]=wz/N;out[o2+5]=back/N;out[o2+6]=touch/N;
   }
 }
-if(!isMainThread){
+if(!isMainThread&&workerData?.directions){
   parentPort.on("message",({from,to})=>{bake({...workerData,from,to});parentPort.postMessage(from);});
 }
 
@@ -264,17 +264,14 @@ const minus=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],size=a=>Math.hypot(a[0],a[1],a[2]);
 const at=(a,i)=>[a[i*3],a[i*3+1],a[i*3+2]];
 
-async function main(){
+/** The flight deck of this repository: its primitives and pictures, and the scene for traceScene(): opaque surfaces, with the turning controls apart. */
+async function readCockpit(say=()=>{}){
   const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url))),ASSETS=path.join(ROOT,"public/assets/a320");
-  const args=process.argv.slice(2),option=(name,fallback)=>args.includes("--"+name)?args[args.indexOf("--"+name)+1]:fallback;
   if(!process.env.A320_TOOLS)throw new Error("Set A320_TOOLS to a directory containing node_modules");
   const require=createRequire(path.join(path.resolve(process.env.A320_TOOLS),"index.js"));
   const {MeshoptDecoder}=await import(pathToFileURL(require.resolve("meshoptimizer")).href),sharp=require("sharp");
   await MeshoptDecoder.ready;
   const {CONTROL_MOTION,ownerOf,standsStill,axisFor,isLampUv,KNOWN_LAMPS}=await import("../src/feedback-logic.mjs");
-  const OUTDIR=path.resolve(option("out",ASSETS)),RAYS=Number(option("rays",128)),THREADS=Math.max(1,Number(option("threads",2))),SECONDS=Number(option("seconds",0));
-  const started=Date.now(),say=(...x)=>console.log(((Date.now()-started)/1000).toFixed(1)+"s",...x);
-
   const modelBytes=fs.readFileSync(path.join(ASSETS,"cockpit.opt.glb")),modelHash=sha256(modelBytes);
   const meta=JSON.parse(fs.readFileSync(path.join(ASSETS,"cockpit.opt.json"),"utf8"));
   if(meta.sha256!==modelHash)throw new Error("cockpit.opt.json does not describe this cockpit.opt.glb (being rebuilt?)");
@@ -296,15 +293,15 @@ async function main(){
     moverOf.set(id,movers.length);movers.push({id,axis:axis.direction,pivot:axis.pivot,from,to,corners:[]});
   }
   // ---- occluders: opaque surfaces only. Lamp legends are hidden while a lamp is off, decals are mostly air.
-  const fixed=[];
+  const fixed=[],origins=new Map(); // origins: mover, or -1 -> of each of its triangles the primitive and the place in its index
   for(const p of prims){
     p.mover=p.fixed||standsStill(p.part)?-1:moverOf.get(ownerOf(p.part))??-1;
     if(p.mode==="MASK"||p.group==="annunciators"||KNOWN_LAMPS.includes(p.part)||/_lit(\.|$)/.test(p.part))continue;
-    const into=p.mover<0?fixed:movers[p.mover].corners,buttons=p.texture==="fd_buttons.png";
+    const into=p.mover<0?fixed:movers[p.mover].corners,key=p.mover<0?-1:movers[p.mover].id,origin=origins.get(key)||[];origins.set(key,origin);const buttons=p.texture==="fd_buttons.png";
     for(let i=0;i<p.index.length;i+=3){
       const t=[p.index[i],p.index[i+1],p.index[i+2]];
       if(buttons&&t.every(v=>isLampUv(p.uv[v*2],p.uv[v*2+1])))continue;
-      for(const v of t)into.push(p.position[v*3],p.position[v*3+1],p.position[v*3+2]);
+      origin.push([p,i]);for(const v of t)into.push(p.position[v*3],p.position[v*3+1],p.position[v*3+2]);
     }
   }
   const scene={fixed:buildBvh(Float32Array.from(fixed)),movers:movers.map(({corners,...m})=>{
@@ -315,6 +312,15 @@ async function main(){
   // Movers without geometry were removed, so look indices up again.
   const live=new Map(scene.movers.map((m,i)=>[m.id,i]));for(const p of prims)p.mover=p.mover<0?-1:live.get(movers[p.mover].id)??-1;
   say("occluders",fixed.length/9,"fixed triangles,",scene.movers.length,"turning controls");
+  return {ASSETS,meta,modelHash,prims,source,images,fixed,scene,origins};
+}
+async function main(){
+  const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url))),ASSETS=path.join(ROOT,"public/assets/a320");
+  const args=process.argv.slice(2),option=(name,fallback)=>args.includes("--"+name)?args[args.indexOf("--"+name)+1]:fallback;
+  const OUTDIR=path.resolve(option("out",ASSETS)),RAYS=Number(option("rays",128)),THREADS=Math.max(1,Number(option("threads",2))),SECONDS=Number(option("seconds",0));
+  const started=Date.now(),say=(...x)=>console.log(((Date.now()-started)/1000).toFixed(1)+"s",...x);
+
+  const {meta,modelHash,prims,source,images,fixed,scene}=await readCockpit(say);
 
   // ---- receivers: every distinct corner (position and normal), whatever mesh it is in
   const groupOf=new Map(),corner=[],normal=[],groupMover=[],tris=[],seenTriangle=new Set();
@@ -684,5 +690,5 @@ async function main(){
     console.table(fitting.slice(0,20));
   }
 }
-export {buildBvh,trace,traceScene,bake,throughWindow,materialOf,readGlb,MATERIALS,OUT,FAR};
+export {buildBvh,trace,traceScene,posesOf,turn,bake,throughWindow,materialOf,readGlb,readCockpit,MATERIALS,OUT,FAR};
 if(isMainThread&&process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))await main();

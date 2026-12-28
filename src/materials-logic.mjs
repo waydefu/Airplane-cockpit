@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Surface data, procedural micro-detail, light model and shader text for the flight deck. No three.js, no DOM.
-import {SCREEN} from "./glass-light-logic.mjs";
+import {SCREEN} from "./glass-light-logic.mjs";import {CABIN_PARS,CABIN_VERTEX_PARS} from "./cabin-light-logic.mjs";
 export const DETAIL=Object.freeze({none:0,paint:1,plastic:2,leather:3,fabric:4,metal:5,glass:6});
 
 // ---- sidecar ----------------------------------------------------------------------------------------------------
@@ -169,7 +169,6 @@ export function detailLevels(layers){
   return layers[0].map((first,l)=>{const d=new Uint8Array(first.length*layers.length);layers.forEach((x,i)=>d.set(x[l],i*first.length));return d;});
 }
 export const DETAIL_BYTES=((size=DETAIL_SIZE)=>{let n=0;for(let s=size;s>=1;s>>=1)n+=s*s*4*DETAIL_LAYERS;return n;})();
-
 // ---- light -------------------------------------------------------------------------------------------------------
 const luma=c=>c[0]*.2126+c[1]*.7152+c[2]*.0722;
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
@@ -179,10 +178,10 @@ export const TINT={sky:.25,ground:.4,sun:.8};
 const tinted=(color,keep,level,out)=>{const l=Math.max(1e-4,luma(color));for(let i=0;i<3;i++)out[i]=mix(1,color[i]/l,keep)*level;return out;};
 /**
  * Radiances the shader multiplies with the baked visibilities. All arrays are reused.
- * sky and ground: what the windows show; sun: direct beam; cabin: light bounced inside; room: brightness of the cabin
+ * sky and ground: what the windows show; sun: direct beam; cabin: light bounced inside, lamps: the part of it that is no daylight; room: brightness of the cabin
  * in reflections; glow: screens in reflections; dim: how far displays are turned down, 0 by day.
  */
-export function createLight(){return {sky:[0,0,0],ground:[0,0,0],sun:[0,0,0],cabin:[0,0,0],room:[0,0,0],glow:[0,0,0],direction:[0,1,0],toe:0,dim:0};}
+export function createLight(){return {sky:[0,0,0],ground:[0,0,0],sun:[0,0,0],cabin:[0,0,0],lamps:[0,0,0],room:[0,0,0],glow:[0,0,0],direction:[0,1,0],toe:0,dim:0};}
 export function computeLight(l,out=createLight()){
   const {sunDirection=[.4,.8,.4],sunColor=[1,.95,.88],sunIntensity=3,skyColor=[.72,.84,1],groundColor=[.34,.33,.31],skyIntensity=2.5,night=false,panel=0,flood=0,dome=0,displays}=l||{};
   const d=Math.hypot(...sunDirection)||1;for(let i=0;i<3;i++)out.direction[i]=sunDirection[i]/d;
@@ -201,7 +200,7 @@ export function computeLight(l,out=createLight()){
   const inside=dome*LIGHT.dome+flood*LIGHT.flood;
   for(let i=0;i<3;i++){
     const day=(out.sky[i]+out.ground[i])*.5;out.glow[i]=[.10,.13,.15][i]*(displays??(panel>0?1:0));
-    out.cabin[i]=day*LIGHT.bounce+[1,.96,.88][i]*(inside*.12+(night?.004:0))+out.glow[i]*.10+[1,.62,.3][i]*panel*.003; // what screens and lit legends scatter
+    out.lamps[i]=[1,.96,.88][i]*(inside*.12+(night?.004:0))+out.glow[i]*.10+[1,.62,.3][i]*panel*.003;out.cabin[i]=day*LIGHT.bounce+out.lamps[i]; // what screens and lit legends scatter
     out.room[i]=day*LIGHT.room+[1,.96,.88][i]*(inside*4+panel*.05);
   }
   out.dim=SCREEN.dim*(1-smooth(.2,2,skyIntensity));
@@ -233,8 +232,7 @@ const f=x=>{const s=String(Math.round(x*1000)/1000);return /\./.test(s)?s:s+".";
 const vec=v=>"vec3("+v.map(f).join()+")";
 export const CLASS_USE=[[0,0,0,.45],[1,1,1,1],[2,1,1,1],[3,1,1,1],[4,1,1,1],[5,1,1,1],[0,0,0,.1]];
 const CLASS_GLSL=`const vec4 SF_CLASS[7]=vec4[7](${CLASS_USE.map(([layer,...k])=>`vec4(${f(1/DETAIL_TILE[layer])},${k.map(f).join()})`).join()});\nconst int SF_LAYER[7]=int[7](${CLASS_USE.map(c=>c[0]).join()});`;
-/** surfaceB.w holds the class in its lower three bits and a paint correction in the others: factor=PAINT_LOW+PAINT_STEP*n. */
-export const PAINT_LOW=.4,PAINT_STEP=.06;
+export const PAINT_LOW=.4,PAINT_STEP=.06; // surfaceB.w: class in the lower three bits, paint correction PAINT_LOW+PAINT_STEP*n in the others
 export const packClass=(detail,paint=1)=>detail+8*Math.max(0,Math.min(31,Math.round((paint-PAINT_LOW)/PAINT_STEP)));
 export const unpackClass=b=>({detail:b&7,paint:PAINT_LOW+PAINT_STEP*(b>>3)});
 export const VERTEX_PARS=`
@@ -244,6 +242,8 @@ varying vec4 vSfA,vSfB,vSfC;varying vec3 vSfN,vSfP;
 #ifdef SF_DETAIL
 flat varying vec4 vSfUse;flat varying ivec2 vSfKind;
 ${CLASS_GLSL}
+#ifdef SF_CABIN${CABIN_VERTEX_PARS}
+#endif
 #endif`;
 const LOST_CODE=packClass(DETAIL.plastic);
 // Attributes that a merged mesh lost read (0,0,0,1); such parts get plain grey plastic values instead of black.
@@ -264,6 +264,9 @@ int kind=min(code&7,6);
 vec3 axis=abs(objectNormal);
 vSfUse=SF_CLASS[kind];
 vSfKind=ivec2(SF_LAYER[kind],axis.x>max(axis.y,axis.z)?0:axis.y>axis.z?1:2);
+#ifdef SF_CABIN
+cabinPanel(vSfP,normalize(vSfN));
+#endif
 #endif
 }`;
 export const FRAGMENT_PARS=`
@@ -273,9 +276,10 @@ uniform mediump samplerCube uSfCube;uniform highp sampler2DShadow uSfSunMap;unif
 #ifdef SF_DETAIL
 flat varying vec4 vSfUse;flat varying ivec2 vSfKind;
 uniform mediump sampler2DArray uSfDetail;
+#endif
+#ifdef SF_CABIN${CABIN_PARS}
 #endif`;
-/** Most a non-metal may mirror of the sun, relative to the sun on white paint. */
-export const GLINT=.055;
+export const GLINT=.055; // most a non-metal may mirror of the sun, relative to the sun on white paint
 // Goes in front of the emissive chunk, so lamps added by feedback.mjs also see the corrected colour.
 // SF_COLOUR: seats and carpet keep part of their colour. SF_LABEL: print that glows by itself is not darkened by occlusion.
 export const FRAGMENT_ALBEDO=`
@@ -336,7 +340,11 @@ float sfNoV=clamp(dot(sfN,sfV),.02,1.);
 // Cone that sees the windows: axis sfB, half angle from its cosine-weighted share.
 float sfCone=sqrt(1.-min(sfOpen,.96));
 vec3 sfOut=mix(uSfGround,uSfSky,smoothstep(-.35,.45,sfB.y));
-vec3 sfE=sfOut*(sfOpen*${f(WINDOW_GAIN)}/(1.+sfOpen*${f(WINDOW_FADE)})*min(max(dot(sfN,sfB),0.)/sfFacing,1.5))+uSfCabin*(sfAo*sfAo*(.8+.2*sfN.y))+uSfGlow*(vSfB.w*sfAo);
+float sfTurn=min(max(dot(sfN,sfB),0.)/sfFacing,1.5);
+vec3 sfE=sfOut*(sfOpen*${f(WINDOW_GAIN)}/(1.+sfOpen*${f(WINDOW_FADE)})*sfTurn)+uSfCabin*(sfAo*sfAo*(.8+.2*sfN.y))+uSfGlow*(vSfB.w*sfAo);
+#ifdef SF_CABIN
+sfE=cabinE(sfE,vSfP,uSfSky,uSfGround,uSfGlow*(vSfB.w*sfAo)+uSfLamps*(sfAo*sfAo*(.8+.2*sfN.y)),sfOpen*(max(dot(normalize(vSfN),sfB)+.25,0.)/(sfFacing+.25)),smoothstep(-.35,.45,sfB.y),sfAo);
+#endif
 float sfNoL=max(dot(sfN,uSfSunDir),0.),sfBeam=smoothstep(0.,.08,sfLevel);
 // Once the aircraft has turned two maps lie side by side. In a turn the light goes over from the one before to the last, point by point: each reads one of them.
 vec4 sfAt=vec4(vSfC.xyz,uSfSunSide);
