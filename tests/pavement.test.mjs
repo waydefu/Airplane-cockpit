@@ -3,14 +3,17 @@
 // nothing of the baked airport in the way.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {HOLDING_POSITION,OBSTACLES,OUR_STAND,POINTS,RUNWAY,STANDS,TAXIWAY_WIDTH} from "../src/airport-logic.mjs";
+import {HOLDING_POSITION,OBSTACLES,OUR_STAND,POINTS,ROADS,RUNWAY,STANDS,TAXIWAY_WIDTH} from "../src/airport-logic.mjs";
 import {OUTER_WHEEL,OUTLINE,WHEELBASE,noseWheelOf,parkedAt,pointOf} from "../src/aircraft-size-logic.mjs";
 import {buildRoute,poseAt} from "../src/tow-route-logic.mjs";
-import {BAKED_GROUND,LAMPS,PAINT,SLOPE,layoutPavement,pavementMesh,roomAt} from "../src/pavement-logic.mjs";
+import {BAKED_GROUND,LAMPS,PAINT,SLOPE,drawnGround,layoutPavement,pavementMesh,roomAt} from "../src/pavement-logic.mjs";
 import {BLUE,GREEN,joinLamps} from "../src/pavement-place-logic.mjs";
+import {APRON_2,ISLANDS,ISLAND_MASTS} from "../src/pavement-outlines-logic.mjs";
+import {MASTS} from "../scripts/build-terrain.mjs";
+import {runwayToScene} from "../src/environment-logic.mjs";
 import {SCENE_ORIGIN,clearance,fromScene,solidPoints} from "./baked-airport-kit.mjs";
 
-const layout=layoutPavement(),mesh=pavementMesh(layout),route=buildRoute();
+const layout=layoutPavement(),ground=drawnGround(layout),mesh=pavementMesh(layout),route=buildRoute();
 const near=(actual,wanted,within,what="")=>assert.ok(Math.abs(actual-wanted)<=within,what+" "+actual+" instead of "+wanted);
 const threes=a=>Array.from({length:a.length/3},(_,i)=>[a[3*i],a[3*i+1],a[3*i+2]]);
 const toLine=(p,points)=>Math.min(...points.slice(1).map((b,i)=>{
@@ -72,6 +75,31 @@ test("the nose wheel follows the painted line",()=>{
     assert.ok(nose[1]<.1||toLine(nose,layout.centres[0])<.1,"at "+route.s[i]);
   }
 });
+test("what is drawn holds the whole pavement, and nothing was left out that would leave a hole",()=>{
+  for(const {id,faces} of layout.areas)for(const [a,b,c] of faces)for(let i=1;i<12;i++)for(let j=1;i+j<12;j++){
+    const [u,v]=[0,1].map(k=>(a[k]*i+b[k]*j+c[k]*(12-i-j))/12);
+    assert.ok(roomAt(ground,u,v)>-1e-3||roomAt(ground,u+.01,v+.01)>0,"nothing drawn under "+id+" at "+u+", "+v);
+  }
+  assert.ok(ground.edge.every(line=>line.closed));assert.equal(ground.edge.length,layout.edge.length+ISLANDS.length+ISLAND_MASTS.length);
+});
+test("the vehicles drive on concrete: no road leaves it, and it holds what the chart shows as apron 2",()=>{
+  // The road north of stand 41 lies up to .7 m over the chart's edge of the apron, that over E 1.6 m over an island: less than either drawing is good to.
+  for(const {id,width,line} of Object.values(ROADS))for(let i=1;i<line.length;i++){
+    const [[a,b],[c,d]]=[line[i-1],line[i]],long=Math.hypot(c-a,d-b);
+    for(let s=0;s<=long;s++)for(const [side,least] of [[0,2],[-width/2,-1.7],[width/2,-1.7]]){
+      const u=a+(c-a)*s/long-(d-b)/long*side,v=b+(d-b)*s/long+(c-a)/long*side;
+      if(v<480)assert.ok(roomAt(ground,u,v)>least,id+" at "+u+", "+v+" is on the grass"); // beyond lie the pictures of the town and no lawn
+    }
+  }
+  for(const [i,[u,v]] of APRON_2.entries())if(i<2||i>7)assert.ok(roomAt(ground,u,v)>-1.1,"corner "+i+" of apron 2");
+});
+test("every mast of the aprons stands on a paved foot",()=>{
+  // MASTS is in the frame of the baked pictures, turned against the runway.
+  const table=(u,v)=>runwayToScene([u,v]),zero=table(0,0),along=table(1,0).map((x,k)=>x-zero[k]),across=table(0,1).map((x,k)=>x-zero[k]),on=(p,way)=>(p[0]-zero[0])*way[0]+(p[1]-zero[1])*way[1];
+  const masts=MASTS.map(p=>[on(p,along),on(p,across)]),near=masts.filter(([,v])=>v<480);assert.ok(near.length>=5);
+  for(const [u,v] of near)assert.ok(roomAt(ground,u,v)>1.8,"the mast at "+u+", "+v+" stands in the grass");
+  for(const mast of ISLAND_MASTS)assert.ok(masts.some(([u,v])=>Math.hypot(u-mast[0],v-mast[1])<.01),"no mast stands at "+mast);
+});
 test("the mesh is small, faces up, and ends in a slope of 4 m",()=>{
   const arrays=[...Object.values(mesh.surface),...Object.values(mesh.paint),mesh.lamps.position];
   const bytes=arrays.reduce((sum,a)=>sum+a.byteLength,0),triangles=(mesh.surface.index.length+mesh.paint.index.length)/3;
@@ -84,12 +112,12 @@ test("the mesh is small, faces up, and ends in a slope of 4 m",()=>{
     assert.ok(up>0,"face looks down at "+a);
     if(a[1]===0&&b[1]===0&&c[1]===0)level++;else slope++;
   }
-  assert.equal(slope,2*layout.edge.reduce((sum,line)=>sum+line.points.length,0),"a slope along every edge");
+  assert.equal(slope,2*ground.edge.reduce((sum,line)=>sum+line.points.length,0),"a slope along every edge");
   assert.ok(level>100);
   for(const [u,height,v] of points){
     assert.ok(height===0||height===-SLOPE.drop);
     // At outer corners its own corner lies farther out, so that both sides are 4 m wide.
-    const wide=-roomAt(layout,u,v);
+    const wide=-roomAt(ground,u,v);
     if(height)assert.ok(wide>SLOPE.width-.02&&wide<=SLOPE.width*Math.SQRT2+.02,"the slope is "+wide+" m wide at "+u+", "+v);
   }
   const {position,index}=mesh.paint;
@@ -158,6 +186,54 @@ test("blue lamps stand beside the taxiways, green ones lie in the centre lines",
     const [u,v]=pointOf(poseAt(route,s,{}),0,right);
     assert.ok(blue.every(q=>Math.hypot(q[0]-u,q[2]-v)>5),"no wheel runs over a lamp");
   }
+});
+test("no edge line and no blue lamp runs across open concrete, wherever a taxiway passes a drawn apron",()=>{
+  // Over the whole airport: the lines as they are laid out, the paint and the lamps as they are drawn. The lines are half a metre wide.
+  const within=1.5,wrong=[];let long=0;
+  const look=(what,u,v)=>{const room=roomAt(ground,u,v);if(room>within)wrong.push(what+" "+u.toFixed(0)+", "+v.toFixed(0)+": "+room.toFixed(1)+" m inside");};
+  for(const {points,closed} of layout.marked)for(let i=closed?0:1;i<points.length;i++){
+    const a=points.at(i-1),b=points[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1]))||1;long+=n;
+    for(let k=0;k<=n;k++)look("line",a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n);
+  }
+  for(const {at,look:kind} of paint)if(kind===PAINT.doubleYellow)look("paint",...at);
+  for(const [u,,v] of blue)look("lamp",u,v);
+  assert.deepEqual(wrong,[]);
+  assert.ok(long>1900,long+" m of line"); // that none is missing: next test
+});
+/** Every half metre of the sides of the taxiways where grass begins, as drawn: place and direction, one after another. */
+const grassSides=(()=>{
+  const facesOf=(areas,yes)=>areas.filter(a=>yes===(!a.apron&&a.id!=="runway")).flatMap(a=>a.faces),out=[];
+  const taxiway=facesOf(layout.areas,true),other=facesOf(ground.areas,false);
+  for(const {points,closed} of ground.edge)for(let i=closed?0:1;i<points.length;i++){
+    const a=points.at(i-1),b=points[i],long=Math.hypot(b[0]-a[0],b[1]-a[1]),du=(b[0]-a[0])/long,dv=(b[1]-a[1])/long;
+    for(let s=.25;s<long;s+=.5){
+      const at=[a[0]+du*s,a[1]+dv*s],near=[.1,-.1].map(x=>[at[0]-dv*x,at[1]+du*x]).find(p=>taxiway.some(face=>inside(face,p)));
+      if(near&&!other.some(face=>inside(face,near)))out.push([...at,Math.atan2(dv,du)]);
+    }
+  }
+  return out;
+})();
+test("every side of a taxiway that borders grass has its blue lamps at the usual distance, so none is missing",()=>{
+  // Chart: here the taxiway goes on, or WH and apron 1 join it. They are not drawn, so there are no lamps although we show grass.
+  const open={"apron 1":[[925,462.5],[972,459]],"N1 to the east":[[1560,168],[1560,193]],WH:[[494,250.5],[577,303]]},seen=new Set();
+  const {apart,turn,out}=LAMPS.blue,dark=[];
+  // Between two lamps nobody is farther from the next one than half their distance. In a bend they stand closer: `since` the last
+  // lamp counts the way in distances and the turn in what one lamp may turn, and there it is time for the next at 1.
+  let since=0,last=null;
+  for(const [u,v,way] of grassSides){
+    const next=Math.min(...blue.map(q=>Math.hypot(q[0]-u,q[2]-v))),step=last?Math.hypot(u-last[0],v-last[1]):Infinity;
+    const name=Object.keys(open).find(n=>toLine([u,v],open[n])<5);
+    since=name||step>2||next<out+1?0:since+step/apart+Math.abs(Math.atan2(Math.sin(way-last[2]),Math.cos(way-last[2])))/turn;
+    last=[u,v,way];
+    if(next<=apart/2+1&&since<=1.1)continue;
+    if(name)seen.add(name);else dark.push(u.toFixed(0)+", "+v.toFixed(0));
+  }
+  assert.deepEqual(dark,[],"grass beside a taxiway without a lamp");
+  assert.deepEqual([...seen].sort(),Object.keys(open).sort(),"no exception that is not needed");
+  assert.ok(grassSides.length>4400,grassSides.length/2+" m of side");
+});
+test("no thin wedge of grass is left between apron 2 and the taxiways at its west end",()=>{
+  for(let u=586;u<=640;u+=.5)for(let v=296;v<=322;v+=.5)assert.ok(roomAt(ground,u,v)>0,"grass at "+u+", "+v);
 });
 test("the circle of the baked ground picture lies around our flight deck, and all stands inside it",()=>{
   const [u,v]=pointOf(parkedAt(OUR_STAND),15.34);

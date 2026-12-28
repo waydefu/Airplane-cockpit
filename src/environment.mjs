@@ -82,7 +82,8 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
   // ---- everything beyond the airport's own picture
   const paved={x:0,z:0,height:0,shown:true,level:false};let pavement=null; // level: the land is, as far as the airport goes
   let horizonPictures=null,cityPicture=null,cityGone=false,landState="off"; // "off" | "loading" | "ready" | "failed"
-  const cityShow=v1(1),land=realGround?createLand({renderer,scene,shared,time:extra.uTime,tier,paved,place(index){const p=placeStand(index);paved.height=p.apron;return p;},onChange:landChanged}):null;
+  const random=q=>()=>(q=q*16807%2147483647)/2147483647,stones=createGrain({pattern,random,tier}); // what the ground looks like up close
+  const cityShow=v1(1),land=realGround?createLand({renderer,scene,shared,time:extra.uTime,grass:{uTurf:stones.uniforms.uTurf,uFine:stones.uniforms.uFine},tier,paved,place(index){const p=placeStand(index);paved.height=p.apron;return p;},onChange:landChanged}):null;
 
   const outsideLight=createOutsideLight();let outsideUniforms=null,light=null;
   let hours=10,weather="clear",time=0,idle=0,disposed=false,pending=true,stirred=false,interior=null,moving=true;
@@ -147,7 +148,7 @@ export function createEnvironment({renderer,tier="phone",textures:pictures,progr
     void group("apron",[["apron"]],([picture])=>{apron.show(picture);pictures.levels.add("outside",sourceOf("apron.ktx2"),[{textures:[picture]}]);},{again:fetchApron,priority:PRIORITY.near,whole:true}).then(done=>{apronBusy=done;});
   }
 
-  const random=q=>()=>(q=q*16807%2147483647)/2147483647,rain=createRain({make,add,put,keep,pattern,random,extra,ship}),stones=createGrain({pattern,random,tier});
+  const rain=createRain({make,add,put,keep,pattern,random,extra,ship});
   /** module: pavement.mjs. As soon as its shaders are ready it is the ground of the airport. For good: a parked aircraft stands on it as well as on the picture. */
   async function pave(module){
     if(pavement||disposed)return;

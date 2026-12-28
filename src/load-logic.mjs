@@ -38,13 +38,14 @@ export function boardAll(s) {
 }
 
 export const bagsAboard = s => s.load.aboard.bagsForward + s.load.aboard.bagsAft;
-const payload = (passengers, bags) => passengers * PASSENGER_KG + bags * BAG_KG;
-export const USUAL_PAYLOAD_KG = payload(LOADS.passengers.usual, LOADS.bags.usual);
+/** kg: so many people and bags. */
+export const payloadOf = (passengers, bags) => passengers * PASSENGER_KG + bags * BAG_KG;
+export const USUAL_PAYLOAD_KG = payloadOf(LOADS.passengers.usual, LOADS.bags.usual);
 /** kg: people and bags that are really on board. */
-export const payloadKg = s => payload(s.load.aboard.passengers, bagsAboard(s));
+export const payloadKg = s => payloadOf(s.load.aboard.passengers, bagsAboard(s));
 
 /** kg the aircraft will weigh once all that is chosen has come in, without the fuel that is still to come. */
-const comesTo = s => EMPTY_KG + payload(Math.max(s.load.wanted.passengers, s.load.aboard.passengers), Math.max(s.load.wanted.bags, bagsAboard(s))) + totalFuel(s);
+const comesTo = s => EMPTY_KG + payloadOf(Math.max(s.load.wanted.passengers, s.load.aboard.passengers), Math.max(s.load.wanted.bags, bagsAboard(s))) + totalFuel(s);
 const fuelMissing = s => Math.max(0, s.load.wanted.fuel - s.load.aboard.fuel);
 const fuelToCome = s => s.load.ended.fuelling && !s.load.again.fuelling ? 0 : fuelMissing(s);
 const FULL_KG = TANK_CAPACITY_KG.reduce((sum, limit) => sum + limit, 0);
@@ -96,6 +97,9 @@ const THERE = {passengers: "機上已經有 ", bags: "已經裝了 ", trolleys: 
 const aboardOf = (s, id) => id === "bags" ? bagsAboard(s) : s.load.aboard[id];
 export const amountText = (id, amount) => Math.floor(amount).toLocaleString("en-US") + " " + LOADS[id].unit;
 
+/** So many of what was chosen have not come: true also when nobody is going to bring them any more. */
+export const isShort = (s, id) => Object.values(TASKS).some(task => task.load === id && task.open(s) > 0);
+
 const PER_BAG = BAG_KG / TIMES.bulkLoadRate.value * 60;   // s
 const PER_PASSENGER = 60 / TIMES.boardingRate.value;
 const KG_PER_SECOND = 5000 / TIMES.fuelWork.value;
@@ -121,3 +125,9 @@ export const TASKS = Object.freeze({
   catering: {load: "trolleys", each: TIMES.cateringTrolley.value, open: s => Math.max(0, s.load.wanted.trolleys - s.load.aboard.trolleys), ...counted("trolleys")},
   fuelling: {load: "fuel", each: 1 / KG_PER_SECOND, open: s => Math.min(fuelMissing(s), roomForFuel(s), roomInTanks(s)), ...counted("fuel")}
 });
+
+/** Its crew brings what is still missing: it is there or will be called, and nobody has sent it away. */
+const willBring = (s, one) => !!s.load.again[one] || !s.load.ended[one] && !(s.ground.services[one] && isOver(s, one));
+const toCome = (s, id) => Object.keys(TASKS).filter(one => TASKS[one].load === id && willBring(s, one)).reduce((sum, one) => sum + TASKS[one].open(s), 0);
+/** kg that are planned and not on board yet: {payload, fuel}. */
+export const kgToCome = s => ({payload: payloadOf(toCome(s, "passengers"), toCome(s, "bags")), fuel: toCome(s, "fuel")});

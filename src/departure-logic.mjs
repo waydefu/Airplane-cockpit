@@ -12,9 +12,11 @@ import {FOOT} from "./air-logic.mjs";
 import {accessFoundText} from "./access-logic.mjs";
 import {NOT_REPORTED, advanceCabinReport} from "./cabin-report-logic.mjs";
 import {DOORS, DOOR_IDS} from "./doors-logic.mjs";
-import {AFTER_START, NEEDS, TO_CONNECT, TO_FLY, TO_LEAVE, TO_LINE_UP, TO_PUSH, TO_TAXI, cableAtNose, lights, missing, now} from "./departure-needs-logic.mjs";
+import {AFTER_START, LEAST_FUEL, NEEDS, TO_CONNECT, TO_FLY, TO_LEAVE, TO_LINE_UP, TO_PUSH, TO_TAXI, cableAtNose, lights, missing, now} from "./departure-needs-logic.mjs";
 import {ANSWERS, BUTTONS, CLEARED_TEXT, END_TEXT, HELD_TEXT, LOCKED, STAGE_TEXT, START_TALK, STOP_TEXT, afterStartText, lineUpText,
   stopText, stoppedByUserText, stoppedText} from "./departure-texts.mjs";
+import {kgToCome} from "./load-logic.mjs";
+import {totalFuel} from "./fuel-logic.mjs";
 import {OUR_STAND, RUNWAY} from "./airport-logic.mjs";
 import {engineRunning, engineStarting} from "./engine-logic.mjs";
 import {advancePower} from "./engine-power-logic.mjs";
@@ -26,7 +28,7 @@ import {arrivedAt, beginTakeoff, driveTo, haltAircraft, inTakeoff, initialMotion
 import {HELD_CONTROLS} from "./takeoff-program-logic.mjs";
 import {PRESETS, ceiling} from "./sky-logic.mjs";
 import {advanceStartTalk, initialStartTalk, startAllowed, startTalk} from "./start-talk-logic.mjs";
-import {END_HEIGHT, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
+import {END_HEIGHT, TAKEOFF_FLAPS, aircraftMass, takeoffPlan} from "./takeoff-speeds-logic.mjs";
 import {CHOCKS_OFF, CHOCK_SECONDS, SETTLED} from "./tug-crew-logic.mjs";
 import {tugPlan} from "./tug-logic.mjs";
 
@@ -78,6 +80,12 @@ export function plannedTakeoff(s) {
   if (s.motion.plan) return {plan: s.motion.plan, refusal: ""};
   const open = [NEEDS.flaps, NEEDS.fuel].find(item => item.open(s));
   return open ? {plan: null, refusal: now(s, open.text)} : {plan: takeoffPlan(aircraftMass(s), s.flapLever, s.departure.conditions), refusal: ""};
+}
+const USUAL_FLAPS = NEEDS.flaps.position; // where the guide and the checklist put the lever
+/** What is planned while people, bags and fuel are still to come: with their weight, whatever the lever says. Not what is set. null: the fuel will not do. */
+export function expectedTakeoff(s) {
+  const {payload, fuel} = kgToCome(s), flaps = TAKEOFF_FLAPS.includes(s.flapLever) ? s.flapLever : USUAL_FLAPS;
+  return totalFuel(s) + fuel < LEAST_FUEL ? null : takeoffPlan(aircraftMass(s) + payload + fuel, flaps, s.departure.conditions);
 }
 
 // ---- the stages ----

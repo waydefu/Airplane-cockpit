@@ -13,10 +13,10 @@ const ABOVE=".topline > *, #netStatus, #subtitle",BELOW="#timeBox, #coach, #depa
 /**
  * getPose(): the pose the 3D picture has or is going to, or nothing without one. getSelected(): the control that is being
  * turned; it has a ring of its own in the 3D picture. isBusy(): the picture may not move by itself now, because a control
- * is selected or a finger is down. onResized(step): the phone has been turned, and the control of this step needs another
+ * is selected or a finger is down. isTurning(): it is on its way to that pose. onResized(step): the phone has been turned, and the control of this step needs another
  * picture. Otherwise the picture never moves to a control unless the user asks for it.
  */
-export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy,onResized}){
+export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy,isTurning,onResized}){
   const ring=document.createElement("div"),scratch=new Float64Array(POSE_SIZE);
   ring.className="guide-mark";ring.hidden=true;ring.setAttribute("aria-hidden","true");canvas.after(ring);
   // step: what the ring is around or, while it is waited for, will be. given: what frame() was told last, and led: what
@@ -68,7 +68,9 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
     Object.assign(ring.style,{width:width+"px",height:height+"px",transform:"translate("+Math.round(at.x-width/2)+"px,"+Math.round(at.y-height/2)+"px)"});
   }
   /** The picture goes somewhere else by itself, or what covers it has changed. On the way the ring would be wrong. */
-  function settle(){ring.hidden=true;ring.classList.remove("is-arriving");clearTimeout(drawing);if(step)drawing=setTimeout(draw,TRANSITION_MS+60);}
+  function settle(){ring.hidden=true;ring.classList.remove("is-arriving");clearTimeout(drawing);if(step)drawing=setTimeout(arrive,TRANSITION_MS+60);}
+  /** The way begins with the first picture of it, which may be late. A press on the way only stops the picture: the ring asks for one when it stands. */
+  function arrive(){if(step&&isTurning())drawing=setTimeout(arrive,60);else draw();}
   /** With this shift the picture is as it was when the ring was drawn: then the ring stays, and does not blink. */
   function isDrawn(at,{right,bottom}){return !ring.hidden&&!!drawn&&Math.hypot(at.x-right/2-drawn.x,at.y-bottom/2-drawn.y)<1&&Math.abs(at.width-drawn.width)<1;}
   function goOn(after){
@@ -121,7 +123,7 @@ export function createGuideMark({deck,canvas,getState,getPose,getSelected,isBusy
       step=next;clearTimeout(going);settle();
       if(next.waiting)return;
       const at=now(next.id);
-      if(at&&isRoomy(at.gap)&&isClear(at,NO_SHIFT,freePart()))draw();else step=null; // led is kept, so the picture does not even slide back
+      if(at&&isRoomy(at.gap)&&isClear(at,NO_SHIFT,freePart())){if(!isTurning())draw();}else step=null; // led is kept, so the picture does not even slide back
     },
     /** Does something at this place of the page lie over the control of a step, as the picture is now? */
     isUnder(next,rect){

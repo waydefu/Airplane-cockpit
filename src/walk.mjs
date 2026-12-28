@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The walk-round on the page: a small button that offers it while the guide waits, and the card that goes with the pictures. Where the walk stops is in
 // walk-views.mjs, what is said there in walk-logic.mjs. It only looks: nothing on the aircraft changes, and it can be left at any stop and taken up again.
+import {isMainButtonShown} from "./ui.mjs";
 import {isOutside} from "./views-outside.mjs";
 import {STOP_COUNT, asideFor, liftFor, nameAt, stopOf, stopText, viewAt} from "./walk-logic.mjs";
+export {createTabletOffer} from "./tablet-offer.mjs"; // both are fetched together
 
 const LAST = STOP_COUNT - 1;
 const DONE = "done"; // instead of a stop: the whole walk is
@@ -59,8 +61,6 @@ export async function createWalk({getState, page, deck, from}) {
     }
     render();
   }
-  /** Something else has a button that is due: then that one is the main button, not one of the walk. */
-  const isDue = () => [...deck.querySelectorAll("#coachGo,#departBar .solid")].some(button => button.offsetHeight);
   function start() {
     if (finished) {at = 0; finished = false;}
     if (page.now().panel) page.close();
@@ -119,7 +119,7 @@ export async function createWalk({getState, page, deck, from}) {
     before.hidden = at === 0 || !!failed;
     next.hidden = at === LAST && !failed;
     put(next, failed ? "再試一次" : "下一站");
-    const main = isDue() ? "quiet" : "solid";
+    const main = isMainButtonShown(deck) ? "quiet" : "solid";
     next.className = main;
     leave.className = next.hidden ? main : "quiet";
     next.setAttribute("aria-label", failed ? "再試一次" : "下一站" + (at < LAST ? "：" + nameAt(at + 1) : ""));

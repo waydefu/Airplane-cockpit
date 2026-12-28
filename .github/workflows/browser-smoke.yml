@@ -109,7 +109,8 @@ jobs:
           - {layout: phone, test: browser-time}
           # Each a quarter of an hour in one piece, the limit of this job. tests/workflows.test.mjs sees to it that no part is left out.
           - {layout: phone, test: browser-touch, parts: "slide,scroll,range,zoom,fit,stack,strip,clear,stand,slow,end,waiting,look,jump,cockpit,crew"} # has its own phones, upright and on their side
-          - {layout: phone, test: browser-touch, parts: "side,rest,low,hand,handSide,card,rules"}
+          - {layout: phone, test: browser-touch, parts: "side,early,rest,low,hand,handSide,card,rules"}
+          - {layout: phone, test: browser-touch, parts: "tablet"}
           - {layout: desktop, test: browser-sound} # numbers only, the same in every layout
           - {layout: phone, test: browser-haze} # has its own layout
           - {layout: phone, test: browser-depart, parts: "way,said,crew"} # the developer switch ?depart

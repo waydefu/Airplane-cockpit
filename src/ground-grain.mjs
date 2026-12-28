@@ -4,6 +4,7 @@
 // downloaded, and their smaller copies average to nothing, so that nothing glitters far away. All of it is 示意. Not at the cheapest quality.
 import * as THREE from "three";
 import {crackPattern,stonePattern,GLARE,GRAIN,JOINTS} from "./ground-grain-logic.mjs";
+import {TURF,turfPattern} from "./grass-logic.mjs";
 import {LAMP_WAY} from "./environment-outside.mjs";
 
 const f=x=>x.toFixed(4);
@@ -78,11 +79,12 @@ void pave(inout vec3 alb,inout vec3 shine_,Paving o,vec3 v,float sunny,vec3 floo
 
 /** The patterns and the switch as uniforms. pattern, random: see environment.mjs. */
 export function createGrain({pattern,random,tier}){
-  const uniforms={uFine:{value:0},uStones:{value:null},uCracks:{value:null}};
+  const uniforms={uFine:{value:0},uStones:{value:null},uCracks:{value:null},uTurf:{value:null}};
   function setTier(id){
     uniforms.uFine.value=id==="low"?0:id==="high"?2:1;if(id==="low"||uniforms.uStones.value)return;
     const make=(data,side,format)=>{const t=pattern(data,side,side,format);t.anisotropy=4;return t;};
     uniforms.uStones.value=make(stonePattern(GRAIN.stones,random(5)),GRAIN.stones,THREE.RGBAFormat);
+    uniforms.uTurf.value=make(turfPattern(random(41)),TURF.size,THREE.RGBAFormat);
     uniforms.uCracks.value=make(crackPattern(GRAIN.lines,random(77)),GRAIN.lines,THREE.RedFormat);
   }
   setTier(tier);return {uniforms,setTier};

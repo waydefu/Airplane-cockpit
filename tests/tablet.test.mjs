@@ -58,10 +58,11 @@ test("rows are large enough for a finger and lead to controls that exist",()=>{
     assert.ok(wide(view.note)*NOTE<=NOTE_ROOM&&wide(view.title)*40<=NOTE_ROOM,"between the arrows: "+view.note);
     assert.ok(view.rows.length>0&&view.rows.length<=ROWS,page.id+" "+part);
     view.rows.forEach((row,i)=>{
-      const touch=at(view,500,218+i*110+55);assert.deepEqual(touch,row.go?{go:row.go,title:row.label}:null);
+      const touch=at(view,500,218+i*110+55);assert.deepEqual(touch,row.go?{go:row.go,title:row.label}:row.touch?{title:row.label,...row.touch}:null);
+      if(row.touch?.part!==undefined)assert.ok(PAGES.find(({id})=>id===row.touch.of).parts[row.touch.part],"leads to a part that is there");
       if(row.go?.id)assert.ok(controlById(row.go.id),row.label);if(row.go?.view)assert.ok(views[row.go.view]);
       assert.ok(row.label&&row.value&&!/undefined|NaN/.test(row.value),row.label+" "+row.value);
-      assert.equal(typeof row.done,page.id==="checklist"?"boolean":"undefined");
+      if(page.id!=="departure"||part!==1)assert.equal(typeof row.done,page.id==="checklist"?"boolean":"undefined");else assert.equal(row.touch,undefined,"the load sheet, see loadsheet.test.mjs");
       // 24 characters of 36 to 40 pixels would run into each other.
       assert.ok(wide(row.label)*40+wide(row.value)*36<1024-26-74-72,row.label+" "+row.value);
     });
