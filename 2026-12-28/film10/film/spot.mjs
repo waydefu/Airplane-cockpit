@@ -1,0 +1,2 @@
+import {reel} from "./reel.mjs";const r=await reel({still:true,width:480,height:202,cold:true,time:18.98,weather:"rain",view:"outFront"});
+console.log(await r.p.evaluate(()=>{const s=(film.stage?.scene||film.scene),out=[];s.traverse(o=>{if(o.isSprite||o.isPoints||o.isPointLight||o.isSpotLight||/lamp|light|wand|beacon|glow|star/i.test(o.name)){let n=[],q=o;while(q){n.push(q.name||q.type);q=q.parent;}let v=true;q=o;while(q){v=v&&q.visible;q=q.parent;}out.push([v,o.type,n.join("<")].join(" "));}});return [...new Set(out)].slice(0,60).join("\n");}));await r.close();

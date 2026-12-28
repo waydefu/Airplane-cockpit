@@ -1,0 +1,3 @@
+D=../deliver; A='volume=-0.9dB,alimiter=limit=0.68:level=0:attack=3:release=60'
+ffmpeg -v error -stats -y -f concat -safe 0 -i plan/hd/list.txt -i plan/mix18.wav -map 0:v -map 1:a -c:v libx264 -preset slow -crf 18 -profile:v high -level 4.1 -maxrate 14M -bufsize 20M -x264-params aq-mode=3:aq-strength=1.1:keyint=60 -pix_fmt yuv420p -color_primaries bt709 -color_trc bt709 -colorspace bt709 -af "$A" -ar 48000 -c:a aac -b:a 256k -shortest -movflags +faststart $D/v10-1080p.mp4 2> plan/hd/final.log; echo "ENC $?" >> plan/hd/final.log
+ffmpeg -v error -y -i $D/v10-1080p.mp4 -channel_layout 5.1 -i plan/mix18-51.wav -map 0:v -map 1:a -c:v copy -af "$A" -c:a aac -b:a 448k -movflags +faststart $D/v10-1080p-surround51.mp4; echo "ALL $?" >> plan/hd/final.log

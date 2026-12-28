@@ -1,0 +1,38 @@
+orbitC|PASS=C node film/one2.mjs
+n_flyby|node film/fly15.mjs n_flyby
+n_orbit|node film/fly15.mjs n_orbit
+n_walk|node film/walk.mjs n_walk
+orbitA|PASS=A node film/one2.mjs
+man|node film/man.mjs
+wake|WEATHER=clear node film/inside9b.mjs wake
+power align|node film/inside9b.mjs power align
+extpress irs navsw apusw master2 master1|node film/inside9b.mjs extpress irs navsw apusw master2 master1
+n_fan|node film/fly15.mjs n_fan
+n_side|node film/fly15.mjs n_side
+n_away|node film/fly15.mjs n_away
+orbitB|PASS=B node film/one2.mjs
+sleep|WEATHER=clear node film/stand13.mjs sleep
+x_line|node film/fly15.mjs x_line
+n_push|node film/fly15.mjs n_push
+n_apu|node film/walk.mjs n_apu
+n_wheel|node film/fly15.mjs n_wheel
+n_gear|node film/fly15.mjs n_gear
+x_climb|node film/fly15.mjs x_climb
+n_tele|node film/fly15.mjs n_tele
+n_thumb|node film/fly15.mjs n_thumb
+n_dawn|node film/dawn.mjs over
+navR navG|node film/stand13.mjs navR navG
+beaconsw brk taxisw|node film/inside9.mjs beaconsw brk taxisw
+flapB|node film/fly15.mjs flapB
+pushT|node film/fly15.mjs pushT
+chocks|node film/fly15.mjs chocks
+unplug|ADV=1.6 node film/cable.mjs film 7
+n_go|node film/go.mjs b
+x_dark|node film/fly15.mjs x_dark
+beacon|node film/fly15.mjs beacon
+x_spool|node film/fly15.mjs x_spool
+x_rot|node film/fly15.mjs x_rot
+x_low|node film/fly15.mjs x_low
+x_wheel|node film/fly15.mjs x_wheel
+x_cap|node film/fly15.mjs x_cap
+flapL|node film/fly15.mjs flapL

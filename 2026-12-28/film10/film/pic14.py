@@ -1,0 +1,44 @@
+"""python3 film/pic11.py OUT [WIDTH]: the pictures of edit11.py with plan/mix14.wav."""
+import sys,os,subprocess
+from PIL import Image
+sys.path.insert(0,"film");from edit14 import *
+W=int(sys.argv[2]) if len(sys.argv)>2 else 640;TH=W*9//16;HD=os.environ.get("HD","clips13/");H=round(W*.41875/2)*2;TOP=(TH-H)//2
+png=lambda n:Image.open(f"cards11/{n}.png").convert("RGBA").resize((W,TH),Image.LANCZOS)
+dur=lambda f:float(subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",f],capture_output=True,text=True,check=True).stdout)
+SUB=[(t,t+dur(f)+.35,png(f"sub{i}")) for i,(t,f,d,z) in enumerate(VOICE) if z];SUB=[(a,min(b,SUB[k+1][0]) if k+1<len(SUB) else b,c) for k,(a,b,c) in enumerate(SUB)]
+line,stamp=png("line"),png("stamp")
+LIFT={"x_spool":1.3,"x_fan":1.3,"x_low":1.2,"x_nose":1.05,"x_rot":1.2,"x_up":1.15,"x_belly":1.4,"x_climb":1.2,"x_dawn":1.1,"x_start":1.3,"bar":1.15,"exhV":1.12,"exhB":1.05,"unplug":1.12,"pin":1.15,"clear":1.15,"chocks":1.15,"master1":1.45,"master2":1.45,"brk":1.35,"extpress":1.2,"irs":1.15,"wake":1.1,"navR":1.1,"navG":1.1,"flapL":.8,"hotB":1.12,"flapB":1.2,"glass":1.15,"x_airA":1.1,"x_airB":1.15,"x_airC":1.1,"x_airD":1.1}
+lut={n:[round(255*(q/255)**(1/g)) for q in range(256)]*3 for n,g in LIFT.items()};count={}
+def put(f,c,a):
+    if a<=0:return
+    if a<1:c=c.copy();c.putalpha(c.getchannel("A").point(lambda q:int(q*a)))
+    f.paste(c,(0,0),c)
+def shot(i,t):
+    t0,n,a,_=SHOTS[i];f=Image.new("RGB",(W,TH))
+    if n=="card:line":put(f,line,min(1,max(0,(t-P0-1.2)/1.2),max(0,(P0+5.6-t)/1.2)));return f
+    if n=="card:title":p=f"cards11/title/{max(0,min(round((END-TITLE+.1)*30)-1,round((t-t0)*FPS))):04d}.png";put(f,Image.open(p).convert("RGBA").resize((W,TH)),1);return f
+    c=count.setdefault(n,len(os.listdir(HD+n)));k=max(1,min(c-1,round((a+t-t0)*FPS)));im=Image.open(f"{HD}{n}/{k:04d}.jpg").convert("RGB")
+    if im.size!=(W,H):im=im.resize((W,H),Image.LANCZOS)
+    if n in lut:im=im.point(lut[n])
+    if n=="man":g=min(1,max(0,(TITLE-.9-t)/1.3));g=g*g*(3-2*g);im=im.point(lambda q:int(q*g)) if g<1 else im
+    if n=="dayO" and t<2.2:g=t/2.2;g=g*g*(3-2*g);im=im.point(lambda q:int(q*g))
+    f.paste(im,(0,TOP));return f
+def frame(t):
+    i=max(k for k,s in enumerate(SHOTS) if s[0]<=t+1e-6);t0,n,a,d=SHOTS[i];f=shot(i,t)
+    if d and t-t0<d:u=(t-t0)/d;f=Image.blend(shot(i-1,t),f,u*u*(3-2*u))
+    x=t-HIT
+    if -6<x<0:u=min(1,max(0,(x+6)/5.2));g=1-.62*u*u*(3-2*u);f=f.point(lambda q:int(q*g))   # it gets darker with the music
+    if 0<=x<.45:f=f.point(lambda q:min(255,int(q*(1+(1-x/.45)**2))))
+    y=t-T(0)
+    if 0<=y<.35:f=f.point(lambda q:min(255,int(q*(1+.7*(1-y/.35)**2))))
+    if STAMP[0]<=t<STAMP[1]:put(f,stamp,min(1,(t-STAMP[0])/.6,(STAMP[1]-t)/.6))
+    for a,b,c in SUB:
+        if a<=t<b:put(f,c,min(1,(t-a)/.15,(b-t)/.3))
+    g=min(1,(END-t)/1.0);return f if g>=1 else f.point(lambda q:int(q*max(0,g)))
+if __name__=="__main__":
+    from multiprocessing import Pool
+    N=round(END*FPS);p=subprocess.Popen(["ffmpeg","-loglevel","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{W}x{TH}","-r",str(FPS),"-i","-","-i","plan/mix14.wav","-c:v","libx264","-crf",os.environ.get("CRF","24"),"-preset","slow","-pix_fmt","yuv420p","-c:a","aac","-aac_pns","0","-b:a",os.environ.get("AB","128k"),"-af","alimiter=limit=0.8:level=false,aresample=48000","-movflags","+faststart","-shortest",sys.argv[1]],stdin=subprocess.PIPE)
+    def one(k):return frame(k/FPS).tobytes()
+    with Pool(3) as q:
+        for z in q.imap(one,range(N),chunksize=20):p.stdin.write(z)
+    p.stdin.close();p.wait()
