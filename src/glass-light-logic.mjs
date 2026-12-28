@@ -29,7 +29,8 @@ vec4 r=textureLod(uSfCube,reflect(-v,n),.6);float k=1.-c;k*=k;
 vec3 p=gl_FragColor.rgb;float y=dot(p,vec3(.2126,.7152,.0722));p*=(1.-uSfDim*y/(y+${f(SCREEN.knee)}))*(1.-${f(SCREEN.side)}*k);
 vec3 add=((r.r*uSfSky+r.g*uSfGround)*.5+r.b*uSfRoom)*(${f(SCREEN.mirror)}+.25*k*k*(1.-c))+uSfSky*(${f(SCREEN.veil)}*(.4+1.2*vSfRim.y/(vSfRim.y+vSfRim.w)));
 vec2 e=min(vSfRim.xy,vSfRim.zw);float s=smoothstep(-.4,${f(SCREEN.shade)},min(e.x,e.y));
-add*=1./(1.+add/(${f(SCREEN_LIMIT)}+${f(SCREEN_GRAZING)}*k));
+float g=sin(vSfP.z*61.+sin(vSfP.y*43.)*2.)*sin(vSfP.y*57.+sin(vSfP.z*37.)*2.3);g=smoothstep(.55,.95,g*.5+.5)*(.75+.25*sin((vSfP.z*.8+vSfP.y)*420.));
+add*=1.6+2.2*g;add*=1./(1.+add/((1.+1.5*g)*2.*${f(SCREEN_LIMIT)}+${f(SCREEN_GRAZING)}*k));
 gl_FragColor.rgb=(p+add)*(.35+.65*s)+uSfRoom*(${f(SCREEN.lip)}*max(0.,1.-abs(vSfRim.w-.35)*2.));
 }`;
 /**
