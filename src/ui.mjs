@@ -41,6 +41,8 @@ export function keepForReload(value){
 export function takeKept(){
   try{const value=JSON.parse(sessionStorage.getItem(KEPT));sessionStorage.removeItem(KEPT);return value;}catch{return null;}
 }
+/** The guide or the bar of the departure has a button that is due: then nothing else may look like the main one. deck: the element around the picture. */
+export const isMainButtonShown=deck=>[...deck.querySelectorAll("#coachGo,#departBar .solid")].some(button=>button.offsetHeight);
 let toastTimer=0;
 export function toast(message){
   const el=qs("targetInfo");

@@ -142,7 +142,7 @@
 | --- | --- | --- | --- |
 | 地面的繪圖記憶體 | 22.3 MB | 約 22 MB | 計算：160 塊 × 0.14 MB |
 | 網頁記憶體（檔案加備用的塊） | 最多約 8.8 MB | 約 10 MB | 桌面瀏覽器飛行測試中的最大值 8.6 MB，全部檔案都在時 8.8 MB；一次大跳躍後可能短暫較高；不含瀏覽器自己與解碼器 |
-| 每個像素讀圖，陸地 | 白天 5 次、夜間 5 次、晨昏 6 次 | 最多 6 次 | 數程式 |
+| 每個像素讀圖，陸地 | 白天 5 次、夜間 5 次、晨昏 6 次；機場開闊的草地任何時候 5 次；機場邊緣 40 m 內、圍籬前 14 m 內草地與樹相接的像素最多 8 次 | 最多 6 次 | 數程式 |
 | 每個像素讀圖，水面 | 5 次；岸邊同時有兩者的像素最多 10 次 | 最多 6 次 | 數程式 |
 
 **都沒有在手機上量過。** 真實地面預設開啟是為了讓真機可以量；幀率與發熱要用內建的幀率測試確認，不合格就先改省電的倍數，再不行就關掉 `REAL_GROUND`。
@@ -172,7 +172,8 @@
 | `tools-rest.mjs` | 手機上沒在用的工具先收起來，留一個鈕叫回來 |
 | `look-hints-logic.mjs`、`look-away.mjs` | 清單裡的「去看」：每件進行中的事從哪個視角看、看什麼；過去，再用「退回」回來 |
 | `coach-logic.mjs`、`coach.mjs` | 引導列的文字：控制器在哪裡、何時打勾、何時讓開；顯示引導列 |
-| `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框 |
+| `step-list.mjs` | 引導的全部步驟那一頁：打開、打勾，再回到原本的面板 |
+| `guide-mark-logic.mjs`、`guide-mark.mjs` | 引導指到的控制器在 3D 畫面的什麼位置、有沒有被介面蓋住；它周圍的框。畫面停下來才出現，因為轉動中按下去只會停住畫面 |
 | `time-control.mjs`、`time-view-logic.mjs` | 網頁的時間：擁有 `runner`；倍率怎麼說、何時出現 |
 | `waits-logic.mjs`、`wait-chip.mjs` | 正在等什麼、排在第幾、好了怎麼說；角落的小倒數與它展開的清單，變綠時響一次提示音 |
 | `bench-panel.mjs` | 「設定」頁的 20 秒幀率測試；下方放長時間測試，兩個不會同時跑 |
@@ -230,6 +231,7 @@
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
 | `outside-shine-logic.mjs`、`outside-shine.mjs` | 漆面與金屬映出四周：天空小圖的大小與多久重畫、漆與鍍鉻的數值；畫那張小圖，算反射光線落在地面哪裡 |
 | `ground-grain-logic.mjs`、`ground-grain.mjs`、`ground-wet.mjs` | 用程式算出石粒與裂縫兩張小圖；水泥與柏油的顆粒、板塊深淺、接縫、修補、油漬與粗糙面的反光（`WORN_PICTURE`：下面已有烘焙的使用痕跡，自己就少加）；機外畫面裡濕地面的倒影 |
+| `grass-logic.mjs`、`grass.mjs` | 用程式算出草葉與草叢的一張 256² 小圖（和鋪面的顆粒一起做成貼圖）；機場草地的顏色：枯綠斑塊、局部淡淡的割草痕跡、鋪面旁磨損的邊、近處的草葉。鋪面的邊坡與真實地面用同一個位置問同一個函式，除了位置、眼睛和磨損的邊沒有別的輸入（斑塊由位置算出，不看衛星圖），中間才沒有界線；`browser-land` 量兩側的顏色。草地自己每點讀兩次貼圖，160 m 外不讀，低畫質只留斑塊；真實地面在開闊的草地上省下樹影、近處圖樣與夜間市區燈光那幾次。大小級數由 `copyFor()` 自己挑，不靠各向異性過濾 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
 | `state-save-logic.mjs`、`state-save.mjs`、`start-screen.mjs` | 存檔的內容、檢查與說明文字；何時讀寫；開場畫面：起點、「接著上次」與放棄前的詢問 |
 | `begin-list-logic.mjs`、`begin-state-logic.mjs` | 飛行可以從哪裡開始與它的用詞；照規則把飛機做到那裡，選了冷艙以外的起點才下載 |
@@ -265,6 +267,9 @@
 | `ground-services.mjs`、`ground-logic.mjs`、`ground-layout.mjs` | 地勤服務表；服務流程的規則；車輛位置與危險區 |
 | `ground-time-logic.mjs` | 一次地勤的時間：什麼時候在路上、是否佔路、還要多久；作業時間依數量計算 |
 | `load-logic.mjs` | 要上機的數量（旅客、行李、餐車、加油）：上下限、已上機多少、每一件的秒數，以及機身與載重的公斤數 |
+| `loadsheet-logic.mjs` | 最後載重表：什麼時候送來、抄下那一刻實際上機的人與行李和油箱裡的油、載重變了就作廢、機長接受或當作用無線電收到、看過了沒有 |
+| `briefing-logic.mjs`、`tablet-briefing-logic.mjs` | 起飛簡報：什麼時候值得提、看過了沒有；平板上三頁的內容，只寫現在是真的、或註明是計畫的（`expectedTakeoff()`），而且是這個網站做得到的 |
+| `tablet-offer.mjs` | 平板上有東西可以看時的一個小按鈕（最後載重表、起飛簡報）：一次一件，帶到平板，看過就讓位給繞機檢查；和繞機檢查一起下載 |
 | `turnaround-logic.mjs` | 整個上機作業：還有誰沒叫、還在等誰、各做到幾分之幾；引導、平板與離場共用 |
 | `boarding-logic.mjs`、`passenger-logic.mjs`、`passenger-body.mjs`、`passengers.mjs` | 旅客一批一批下車的時刻；登機的旅客與接駁車：每位在哪裡、什麼姿勢、穿什麼（純規則）；低多邊形外形（純數字）；一次繪製畫出全部旅客 |
 | `marshaller-logic.mjs`、`person-pose-logic.mjs` | 地面指揮員的位置與手勢；人員共用的姿勢表、走路與上樓梯的步伐。座艙也用到，所以自成模組 |
@@ -299,7 +304,9 @@
 | `start-talk-logic.mjs` | 推出時每具引擎啟動前的問答：機長問、耳機員看引擎後回答；不等就啟動時的提醒；存檔不留，重開再問一次 |
 | `tug-crew-leaves-logic.mjs` | 飛機滑走之後的耳機員與兩位翼尖人員：看著它走遠、走回停機位、看不見了就離開；只依飛機走過的距離 |
 | `tug-drive-logic.mjs`、`tug-logic.mjs`、`tug-crew-logic.mjs` | 航機拖車與拖桿的尺寸、互相牽引的規則、每一段路；每個機位一份計畫 `tugPlan(機位)`，依階段、秒數與已走的距離算出兩者的位置；耳機員與兩位翼尖人員的走位（網頁尚未使用） |
-| `pavement-logic.mjs` | 跑道、滑行道 W、CC、N1、3 號停機坪與航廈前混凝土（範圍為示意）的鋪面：外形、標線、燈位、四周的斜坡。`BAKED_GROUND` 圓內由烘焙的地面圖負責 |
+| `pavement-logic.mjs` | 跑道、滑行道 W、CC、N1、3 號停機坪與航廈前混凝土（範圍為示意）的鋪面：外形、標線、燈位、四周的斜坡。`layoutPavement()` 是我們的飛機能走的範圍，用手滑行的規則也只到這裡；`drawnGround()` 是畫出來的範圍，多了下一列的混凝土。`BAKED_GROUND` 圓內由烘焙的地面圖負責 |
+| `pavement-outlines-logic.mjs` | 我們的飛機用不到、但車道在上面的混凝土：2 號停機坪、3 號停機坪以東，以及其中的兩塊草地與燈桿腳。烘焙的圖也讀同一份航圖外形 |
+| `airport-fence-logic.mjs` | 圍籬的線，以及圍籬內的草地到哪裡為止：每 50 m 一對上下限，在圍籬前 14 m 內淡出；28 跑道頭旁的淺色地面不是草地。著色器與測試用同一組數字 |
 | `pavement-place-logic.mjs`、`pavement.mjs` | 把鋪面和滑行道的藍色邊燈、綠色中線燈放進場景；畫鋪面與標線（飛機可以離開時才下載，燈則一直都用） |
 | `airport-lamps.mjs` | 把機場的燈畫成光點，以及濕地面上的倒影 |
 | `road-lamps-logic.mjs`、`road-lamps.mjs` | 國道上的車燈與場內車輛的頭尾燈：車在哪裡、朝哪邊、多亮；一次畫完，迎面是白、背面是紅。車流為示意。它們照在地面與物體上的光是 `CAR_LIGHT`，和高桿燈的光放在一起 |
@@ -309,7 +316,7 @@
 | `motion-logic.mjs`、`departure-logic.mjs`、`departure-needs-logic.mjs`、`departure-texts.mjs` | 飛機實際的位置與動作；從停機位到起飛的階段表；每個階段還缺什麼、按哪個開關解決；這些階段給使用者看的文字 |
 | `ground-tug.mjs`、`tug-people-logic.mjs` | 機外畫面裡的後推：拖車、三個人、影子與耳機線怎麼平順地跟著離場狀態；這三個人是誰、怎麼走過來、身體做什麼 |
 | `tug.mjs`、`tug-model.mjs` | 畫航機拖車與拖桿；它們的外形，全部在網頁裡用程式做出來，沒有下載檔。需要時才下載 |
-| `waiting.mjs` | 引導只剩等待時可以做的事：什麼時候提出來（還要等 60 秒以上）、下載「繞機」那一部分、「機外」面板裡的按鈕、上次走到哪一站（隨飛行一起存）。沒有一件是非做不可的 |
+| `waiting.mjs` | 引導只剩等待時可以做的事：什麼時候提出來（還要等 60 秒以上）、下載「繞機」那一部分（繞機檢查與載重表的小按鈕）、「機外」面板裡的按鈕、上次走到哪一站（隨飛行一起存）。沒有一件是非做不可的 |
 | `walk.mjs`、`walk-logic.mjs`、`walk-views.mjs` | 繞機檢查：卡片與按鈕；每一站看什麼、現在實際怎麼樣；十二站的鏡頭。直拿手機時，畫面會往上移，橫拿時往左移，讓那一站看的東西不被卡片蓋住（`liftFor()`、`asideFor()`）。前兩個需要時才下載，版面在 `public/walk.css` |
 | `departure-lead.mjs` | 離場列的「帶我去」：帶到缺的開關、按完後回到原本的視角（使用者接著做別的事就不回），開關被離場列蓋住時把畫面移開 |
 | `departure.mjs` | 網頁上的離場：把移動交給網頁的時鐘、哪些控制器現在不能動、需要時才下載「離場」那一部分 |
@@ -541,7 +548,7 @@
 每個小窗、每一個平板分頁都是一個獨立的 `*-logic.mjs`，登記在一張表。把那一筆的 `on` 改成 `false` 就會關閉，其他的照常運作；兩台平板整個拿掉，則把 `tablet-rules-logic.mjs` 的 `TABLETS_ON` 改成 `false`。執行時某一個小窗出錯，只有它變暗；某一個分頁出錯，只有它寫「這一頁無法顯示」，其他分頁仍可點。兩者都會列在「診斷」。
 
 - **小窗**：寫 `{id, on, name, size, places, lit, fields, paint, tell}`，登記在 `screens-logic.mjs` 的 `ALL_SCREENS`，欄位說明在該檔開頭。`fields` 和系統顯示頁相同：`paint` 只能用這裡列出的值。還沒有功能的窗寫在 `screen-unbuilt-logic.mjs`，不可顯示假數字。
-- **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`，登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法、日夜兩組顏色與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。沒有模擬的電量與網路不畫圖示。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。另有三個選用欄位：`mark` 是列前面的小圖示（種類在 `tablet-marks-logic.mjs`），`share` 是 0 到 1 的橫條，`tone` 是數值的顏色（`green` 正常、`amber` 要注意、`act` 藍色，下一個動作）。沒有資料時寫 `NO_DATA`，不留舊值也不猜。會一直跳動的數字不要放進列裡，否則平板會不停重畫。
+- **平板分頁**：寫 `{id, on, title, parts, note, rows(state, part)}`（某一部分要不同的註記時加 `notes`），登記在 `tablet-logic.mjs` 的 `ALL_PAGES`。分頁只提供一列一列的資料，每部分最多五列；畫法、日夜兩組顏色與可點的範圍由 `tablet-kit-logic.mjs` 統一處理。沒有模擬的電量與網路不畫圖示。列上的勾只能來自實際狀態；`go` 說明點下去要帶到哪個控制器、視角或地勤面板。`touch` 則是點下去直接改變狀態（接受載重表）或翻到下一頁（起飛簡報）。網站上的按鈕帶人去看某一頁時用 `{look}`：不算使用者自己選的頁，看的時候不會自動換頁，離開後（`{leave}`）回到原來那一頁。`{finish}` 是看完了：網頁帶人離開平板，和「退回」一樣，不改狀態。某些部分要自己數頁時加 `counts`。另有三個選用欄位：`mark` 是列前面的小圖示（種類在 `tablet-marks-logic.mjs`），`share` 是 0 到 1 的橫條，`tone` 是數值的顏色（`green` 正常、`amber` 要注意、`act` 藍色，下一個動作）。沒有資料時寫 `NO_DATA`，不留舊值也不猜。會一直跳動的數字不要放進列裡，否則平板會不停重畫。
 - **分頁列的寬度**：`tabPlaces()` 依名稱長短分配，放不下就丟出錯誤，單元測試會先擋下。現在六頁大約是上限：再加機場圖、航路圖、降落三頁時，要先改成兩排或另一種選單。
 - **依階段自動換頁**：`tablet-phase-logic.mjs` 的 `phaseOf()` 只看實際狀態（匯流排有沒有電、引擎有沒有運轉、停機位有沒有車輛或人員、離場走到哪個階段），不看選定的目標；`PHASES` 寫出每個階段看哪一頁的哪一部分。`sim.mjs` 每次改變狀態後呼叫 `settleTablet()`：階段改變時換頁一次，平板關著時也算。使用者自己選的頁面（`chosen`）不會被換掉；回到有藍點的分頁，或把平板關掉再開，就恢復自動。新增或改變階段只要改這一張表。
 
@@ -550,6 +557,7 @@
 | 冷艙 | 匯流排沒有交流電 | 航班 |
 | 供電與校準 | 有交流電 | 檢查單「供電與慣性」 |
 | 上客、裝貨、加油 | 停機位有車輛或人員 | 地勤「車輛與人員」 |
+| 最後載重表 | 不會再有東西上機、貨艙門關著，還沒請人關艙門，防撞燈與 ENG MODE 也還沒開；車輛提早離開時也算；引擎一燒油就不再算 | 離場「最後載重表」 |
 | 準備啟動引擎 | 有電且防撞燈打開或 ENG MODE 轉到 IGN/START；正在確認或已確認四周淨空；或只有一具引擎啟動中、運轉中 | 離場 |
 | 引擎運轉 | 兩具引擎都在運轉 | 檢查單「啟動引擎之後」 |
 | 後推、滑行、起飛與爬升 | 離場的階段 | 暫時是離場；機場圖與航路圖做好後改 |
@@ -724,7 +732,7 @@
 | `public/assets/aircraft/*` | `node scripts/build-aircraft.mjs` | 改變 `aircraft-parts.mjs`、`access-parts.mjs`、`service-parts.mjs`、`aircraft-fit.mjs`、`aircraft-lamps.mjs` 的編號、塗裝或 `scripts/aircraft/`；`aircraft-gear.mjs`、`aircraft-linkage-logic.mjs`、行程表改變時也要；首次約 10 分鐘，中斷後可接續 |
 | `src/lamp-sight-data.mjs` | `node scripts/bake-lamp-sight.mjs`（約半分鐘，只需要 meshoptimizer） | 重做 `aircraft.glb` 之後，或改變 `aircraft-stars-logic.mjs` 的燈位；測試會提醒 |
 | `public/assets/ground/*` | `node scripts/build-ground.mjs` | 改變車輛、人員外形或姿勢 |
-| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（2 號停機坪、圍籬、建築、車道）在 `scripts/airport-plan.mjs`；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做。停機坪的使用痕跡在 `scripts/apron-wear.mjs`，車輛停的位置讀 `src/ground-layout.mjs`；那裡的路線改了，就重做 `--only apron,ground` 並更新 `verify-assets.sh` 的雜湊 |
+| `public/assets/rcss/*` | `node scripts/build-terrain.mjs` | 改變窗外場景或市區示意圖；`--only city` 只做市區，`--only atlas` 只做機場與停放飛機的貼圖。上游底圖上的真實公司名稱寫在 `scripts/aircraft/marks.mjs`，建置時塗掉，換底圖時要重新找一遍。`ground-color` 與 `apron` 存的是除以 `CONCRETE_TINT` 的顏色，著色器再乘回來。機場的位置分兩處：飛機與車輛會用到的在 `src/airport-logic.mjs`，只給畫面用的（建築、車道）在 `scripts/airport-plan.mjs`，網頁也要用的 2 號停機坪與圍籬在 `src/` 的兩個小檔；每一項都寫明來源。機場外的國道、街道、河岸與房屋高度在 `scripts/surroundings.mjs`，做成網格的部分在 `scripts/surroundings-mesh.mjs`；前者改變時，真實地面也要重做。停機坪的使用痕跡在 `scripts/apron-wear.mjs`，車輛停的位置讀 `src/ground-layout.mjs`；那裡的路線改了，就重做 `--only apron,ground` 並更新 `verify-assets.sh` 的雜湊 |
 | `public/assets/sky/*` | `bash scripts/sky/build.sh`；只改顏色與亮度（`scripts/sky/skies.py`）時加 `tables` | 改變雲的形狀、天色或天氣種類；全部重做約 1–2 小時，中斷後可接續 |
 | `public/scenery/taiwan/*` | `node scripts/build-land.mjs --moi 資料夾`（見下方） | 改變真實地面或它的高度來源 |
 | `public/audio/a320/*` | `bash scripts/build-audio.sh` | 新增或調整音效；空調聲由 `scripts/synth-aircond.mjs` 計算，沒有錄音 |

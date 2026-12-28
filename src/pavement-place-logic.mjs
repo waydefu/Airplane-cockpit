@@ -2,7 +2,7 @@
 // Brings the pavement of pavement-logic.mjs into the scene, ready for the graphics processor, and the lamps beside and in the
 // taxiways: the airport file holds all other lamps. Pure rules; pavement.mjs draws the pavement, environment.mjs the lamps.
 import {STAND} from "./environment-logic.mjs";
-import {LONGEST, layoutPavement, pavementMesh} from "./pavement-logic.mjs";
+import {LONGEST, drawnGround, layoutPavement, pavementMesh} from "./pavement-logic.mjs";
 import {fromScene, toScene} from "./scene-frame-logic.mjs";
 
 export const BLUE = Object.freeze([25, 76, 255, 255]), GREEN = Object.freeze([20, 255, 107, 255]);
@@ -39,12 +39,12 @@ function smallFaces(position, apron, index) {
  * a corner that two kinds of them share is there twice. paint {position [x, z], line, index}, see pavementMesh().
  */
 export function placePavement(layout = layoutPavement()) {
-  const {surface, paint, lamps} = pavementMesh(layout), index = Uint16Array.from(surface.index);
+  const ground = drawnGround(layout), {surface, paint, lamps} = pavementMesh(layout, ground), index = Uint16Array.from(surface.index);
   const position = [...surface.position], apron = new Array(position.length / 3).fill(0);
   let k = 0;
   const twins = new Map(), used = new Set();
   // The faces of the areas come first, in this order; then the slope, which has the colour of grass.
-  const ranges = layout.areas.map(area => ({concrete: area.id !== "runway", from: k, to: k += 3 * area.faces.length}));
+  const ranges = ground.areas.map(area => ({concrete: area.id !== "runway", from: k, to: k += 3 * area.faces.length}));
   for (const {concrete, from, to} of ranges) if (!concrete) for (let i = from; i < to; i++) used.add(index[i]);
   for (let i = k; i < index.length; i++) used.add(index[i]);
   for (const {concrete, from, to} of ranges) if (concrete) for (let i = from; i < to; i++) {
@@ -67,7 +67,7 @@ export function placePavement(layout = layoutPavement()) {
 }
 
 /** The baked lamps, but for those of the touchdown zone, then those of the taxiways: {position, color, info} as in the airport file. */
-export function joinLamps(baked, {position, blue} = pavementMesh(layoutPavement()).lamps) {
+export function joinLamps(baked, {position, blue} = pavementMesh(layoutPavement(), {areas: [], edge: []}).lamps) {
   const out = {position: [], color: [], info: []};
   for (let i = 0; i < baked.info.length / 3; i++) if (!inTouchdownZone(baked.position[3 * i], baked.position[3 * i + 2])) {
     out.position.push(...baked.position.slice(3 * i, 3 * i + 3));

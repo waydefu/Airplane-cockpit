@@ -9,7 +9,7 @@ import {flightModes} from "./flight-data-logic.mjs";
 import {totalFuel} from "./fuel-logic.mjs";
 import {noSmokingSign, signsSet} from "./signs-logic.mjs";
 import {TAKEOFF_PHASES} from "./takeoff-program-logic.mjs";
-import {TAKEOFF_FLAPS} from "./takeoff-speeds-logic.mjs";
+import {TAKEOFF_FLAPS, ratingOf} from "./takeoff-speeds-logic.mjs";
 import {COLORS as C, LINES, gauge, perEngine, readFields} from "./displays-pen-logic.mjs";
 
 const X = Object.freeze({1: 132, 2: 316}), MIDDLE = 224; // columns of the two engines
@@ -38,7 +38,7 @@ const modes = {};
 /** The rating that the program sets or will set: FLX (reduced), TOGA or CLB; "" without a plan. */
 export function thrustLimit(s) {
   const plan = shownPlan(s), {thrust} = flightModes(s, modes);
-  return !plan ? "" : thrust === "THR CLB" ? "CLB" : thrust === "MAN TOGA" || plan.thrust === 1 ? "TOGA" : "FLX";
+  return !plan ? "" : thrust === "THR CLB" ? "CLB" : thrust === "MAN TOGA" ? "TOGA" : ratingOf(plan);
 }
 function limitN1(s) {
   const limit = thrustLimit(s), plan = shownPlan(s);

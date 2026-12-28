@@ -464,6 +464,8 @@ export function createViewer({canvas,getState,act,notify,loadState,progress,impo
     press(id,direction=1){call(feedback,"press",id,direction);dirty=true;},
     /** Read only: the pose the picture has or is going to. */
     get goal(){return cameras.goal;},
+    /** True until the picture is there. */
+    get turning(){return cameras.turning;},
     /** True while the user has the picture in hand, see pointer.mjs. */
     get inHand(){return pointer.inHand;},
     /** The control selected for turning, or null; see onGrip. */

@@ -42,6 +42,9 @@ export const FULL_THRUST_ABOVE = 72000;        // kg, 示意
 
 export const END_HEIGHT = 3000 * FOOT;         // above the runway: here the demonstration ends without a cloud
 
+/** The rating that a plan sets out with: full or reduced thrust. */
+export const ratingOf = plan => plan.thrust === 1 ? "TOGA" : "FLX";
+
 /**
  * Everything the take-off demonstration sets out with; plain data that is kept in the state. ceiling: metres, null for none
  * (Infinity would not survive saving). The weather is always the reported one: the speeds, the thrust and the runway were
