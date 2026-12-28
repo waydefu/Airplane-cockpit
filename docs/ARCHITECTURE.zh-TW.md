@@ -226,7 +226,7 @@
 | `outside-solids-logic.mjs` | 滑行沿途機外鏡頭不能進入的建築與停著的飛機 |
 | `outside-contact-logic.mjs`、`outside-contact.mjs` | 夜裡輪胎、輪擋、三角錐、樓梯腳、機腹與引擎下的軟影：位置與濃度；畫出來 |
 | `outside-material.mjs`、`outside-shadow.mjs`、`environment-outside.mjs` | 機外物件共用的材質；即時陰影；飛機周圍的機坪與光線 |
-| `outside-rivets-logic.mjs` | 本機蒙皮上的鉚釘排與沿氣流的細條紋：不讀貼圖，由每個像素算出來，只在最高畫質、離眼睛近時有；換到較低畫質時連程式都換掉。機翼與襟翼上隔兩公尺左右就換成較寬較淡的線，移動時才不會跳。位置用部件收起時的，所以跟著襟翼與艙門走。哪一塊有哪一種由部件表裡的 `RIVETED` 編號，建置時寫進模型 |
+| `outside-rivets-logic.mjs` | 本機蒙皮上的鉚釘排與沿氣流的細條紋：不讀貼圖，由每個像素算出來，只在最高畫質、離眼睛近時有；換到較低畫質時連程式都換掉。眼睛稍微移動時，畫面的跳動最多是沒有它們時的 1.10 倍；只有兩公尺外看機翼是 1.24，由維護者看過兩種畫面後選定。位置用部件收起時的，所以跟著襟翼與艙門走。哪一塊有哪一種由部件表裡的 `RIVETED` 編號，建置時寫進模型 |
 | `outside-shine-logic.mjs`、`outside-shine.mjs` | 漆面與金屬映出四周：天空小圖的大小與多久重畫、漆與鍍鉻的數值；畫那張小圖，算反射光線落在地面哪裡 |
 | `ground-grain-logic.mjs`、`ground-grain.mjs`、`ground-wet.mjs` | 用程式算出石粒與裂縫兩張小圖；水泥與柏油的顆粒、板塊深淺、接縫、修補、油漬與粗糙面的反光（`WORN_PICTURE`：下面已有烘焙的使用痕跡，自己就少加）；機外畫面裡濕地面的倒影 |
 | `download-logic.mjs`、`download.mjs`、`store.mjs` | 分段下載與重試的計算；有大小、雜湊與逾時檢查的下載；把收到的段落存在瀏覽器 |
