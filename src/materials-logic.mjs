@@ -230,7 +230,7 @@ export const PRINT_LEAST=Object.freeze([[0,.06,.05],[.07,0,.14],[.09,.14,0]]);
 // What each class does with its tile: tiles per metre, slope, cavity, roughness change (also of the broad smears).
 const f=x=>{const s=String(Math.round(x*1000)/1000);return /\./.test(s)?s:s+".";};
 const vec=v=>"vec3("+v.map(f).join()+")";
-export const CLASS_USE=[[0,0,0,.45],[1,1,1,1],[2,1,1,1],[3,1,1,1],[4,1,1,1],[5,1,1,1],[0,0,0,.1]];
+export const CLASS_USE=[[0,0,0,.45],[1,2.6,3,1.5],[2,1.5,1.8,1.3],[3,1,1,1],[4,1,1,1],[5,1,1,1],[0,0,0,.1]];
 const CLASS_GLSL=`const vec4 SF_CLASS[7]=vec4[7](${CLASS_USE.map(([layer,...k])=>`vec4(${f(1/DETAIL_TILE[layer])},${k.map(f).join()})`).join()});\nconst int SF_LAYER[7]=int[7](${CLASS_USE.map(c=>c[0]).join()});`;
 export const PAINT_LOW=.4,PAINT_STEP=.06; // surfaceB.w: class in the lower three bits, paint correction PAINT_LOW+PAINT_STEP*n in the others
 export const packClass=(detail,paint=1)=>detail+8*Math.max(0,Math.min(31,Math.round((paint-PAINT_LOW)/PAINT_STEP)));
@@ -307,7 +307,12 @@ float orange=pure*step(top,diffuseColor.r)*smoothstep(.12,.22,second)*(1.-smooth
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),.5*orange)*(1.-.3*orange);
 #endif
 #endif
-diffuseColor.rgb*=1.-.36*min(grey,1.)*min(grey,1.); // no paint, print or plastic reflects everything
+#ifdef SF_LABEL
+diffuseColor.rgb*=1.-.12*min(grey,1.)*min(grey,1.);
+#else
+diffuseColor.rgb*=1.-.36*min(grey,1.)*min(grey,1.);
+#endif
+ // no paint, print or plastic reflects everything
 }
 #ifdef SF_DETAIL
 {
@@ -317,8 +322,8 @@ vec4 w=texture(uSfDetail,vec3(duv*${f(1/SMEAR_TILE)},0.));
 sfGrain*=.2+.8*smoothstep(.38,.56,vSfA.z); // polished knobs and levers are nearly smooth
 vec2 s=(d.xy*2.-1.)*(vSfUse.y*sfGrain);
 sfN=normalize(sfN-(vSfKind.y==0?vec3(0.,s.y,s.x):vSfKind.y==1?vec3(s.x,0.,s.y):vec3(s,0.)));
-diffuseColor.rgb*=(1.+(d.z*2.-1.)*vSfUse.z*sfGrain)*(.96+w.z*.08);
-sfRough+=((d.w*2.-1.)+(w.w-.5)*.8*(1.25-sfRough))*vSfUse.w;
+diffuseColor.rgb*=(1.+(d.z*2.-1.)*vSfUse.z*sfGrain)*(.84+w.z*.32)*mix(.7,1.,smoothstep(.3,.95,vSfA.x));
+sfRough+=((d.w*2.-1.)+(w.w-.5)*1.7*(1.25-sfRough))*vSfUse.w;
 }
 vec3 sfCurve=max(abs(dFdx(vSfN)),abs(dFdy(vSfN)));
 sfRough+=min(max(max(sfCurve.x,sfCurve.y),sfCurve.z),.3);
